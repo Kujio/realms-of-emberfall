@@ -380,6 +380,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   std::set<std::int64_t> pending_auctions_;  // listing ids changed since the last flush (game thread)
   bool retry_saves_ = false;                  // a save batch failed: flush again even with nothing new (game thread)
   bool shutting_down_ = false;                // Phase 18: no new connections or packets, and no lingering
+  std::size_t pending_rereads_ = 0;           // Phase 18: login account re-reads on the DB worker
+  static constexpr std::size_t kMaxPendingRereads = 256;
   std::uint32_t auction_retry_tick_ = 0;      // a failed board load is retried at this tick
   bool auctions_loading_ = false;
   // Writes that failed and must go out with the next transaction, newest per character and listing.

@@ -435,6 +435,9 @@ void GameServer::handle(Session& s, const proto::Hello& m) {
 void GameServer::handle(Session& s, const proto::TicketLogin& m) {
   if (s.state != State::AwaitAuth) return violation(s, "ticket login in wrong state");
   if (s.inflight > 0) return;  // Phase 18: a second ticket while the first is being checked: ignored (not used up)
+  // Phase 18: backpressure on the account re-reads below (each comes from a full, rate-limited TLS login,
+  // but a flood of them must not pile up on the database worker). The ticket is kept for a retry.
+  if (pending_rereads_ >= kMaxPendingRereads) return send(s.peer, proto::AuthResult{false, "The server is busy. Please try again."});
   auto redeemed = tickets_.redeem(m.ticket, s.nonce, auth::TicketStore::Clock::now());
   if (!redeemed) {
     ++s.failed_logins;
@@ -451,6 +454,7 @@ void GameServer::handle(Session& s, const proto::TicketLogin& m) {
   // proceeds on its current restrictions (the ticket's copy only names the account). A failed read refuses.
   ++s.inflight;
   const net::PeerId peer = s.peer;
+  ++pending_rereads_;
   db::AccountRecord snapshot = std::move(redeemed->account);
   db_.post([this, peer, snapshot = std::move(snapshot)](db::Repository& repo, db::DbWorker& w) {
     std::optional<db::AccountRecord> fresh;
@@ -461,6 +465,7 @@ void GameServer::handle(Session& s, const proto::TicketLogin& m) {
     }
     if (fresh) fresh->password_hash.clear();
     w.complete([this, peer, fresh = std::move(fresh)] {
+      --pending_rereads_;  // (whether or not the session is still there)
       Session* sp = find_session(peer);
       if (!sp) return;
       if (sp->inflight > 0) --sp->inflight;
