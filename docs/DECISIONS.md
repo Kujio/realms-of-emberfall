@@ -1804,7 +1804,9 @@ is another game's race name, and it was replaced.
 - **Separate send and receive limits.** ENet has one packet limit for both directions. It is raised to
   128 KiB (`EnetConfig::max_send_size`, above the largest message the protocol can encode in practice), and
   the 4 KiB client limit is enforced by the transport itself (an oversized packet closes the connection)
-  as well as by the game server. Incoming reassembly stays bounded by the 4 KiB limit.
+  as well as by the game server. ENet still reassembles an incoming packet up to the 128 KiB host limit
+  before the transport refuses it; what a peer may buffer is capped by maximumWaitingData (64 x the
+  receive limit, about 260 KiB).
 - **One transaction for corpses and saves.** Corpse writes join the save carry and go out through
   `apply_batch` with characters and listings, rather than in their own transactions behind them. A row
   whose character was deleted meanwhile is skipped there instead of failing the whole batch.
@@ -1822,13 +1824,18 @@ is another game's race name, and it was replaced.
   round it, and the time it spends there counts toward giving up the chase.
 - **Hashing off the database thread.** Argon2id runs on the login service's worker threads (bounded by the
   per-address cap of 8 and 16 workers) and holds one of a few server-wide hashing slots (half the cores,
-  1 to 4), so 16 at once cannot exhaust memory; the database job only reads or stores the account. A registration whose wait timed out
-  is cancelled, so the client is never told "busy" while the account is created anyway.
+  1 to 4), so 16 at once cannot exhaust memory; a worker waits at most a second for one, then answers
+  "busy" and is free again. The database job only reads or stores the account. A
+  registration whose wait timed out is cancelled if it has not started yet, so it does not create the
+  account later. One that was already being stored when the wait ran out may still create it: the client
+  was told "busy", and a retry then says the name is taken (signing in works). That is rare and harmless.
 - **Version 0.11.0, protocol v22.** No message changed shape, but an 0.10 client does not understand a
   refused camp: it would return to character select while the character stays in the world. So the
   protocol version moves on and older clients are told to update.
 - **Login connections per address: 8, with 16 workers and a 3 s deadline.** A cap of 2 refused players
   behind one address logging in together (the live test's bots on 127.0.0.1 showed it). Idle sockets are
   bounded by the per-address rate limit (0.2 a second after a burst of 10) times the deadline: well under
-  one socket per address on average, so it takes many addresses, not two, to fill the workers. A
-  non-blocking login server would remove the limit altogether (not done).
+  one socket per address on average, so it takes many addresses, not two, to keep the workers filled.
+  A burst is the exception: two addresses can each open 8 at once (their burst of 10 allows it) and hold
+  all 16 workers for up to one deadline (3 s), after which the refill rate keeps them from doing it
+  again for about 40 s. A non-blocking login server would remove the limit altogether (not done).

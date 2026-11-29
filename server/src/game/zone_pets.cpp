@@ -242,7 +242,7 @@ void Zone::pet_think(MobEntity& m, ZoneSink& sink) {
     // Phase 18: reach counts only in sight; a pet blocked by a wall walks round it instead of waiting.
     const bool sight = horizontal_distance(m.pos, t->pos) <= r * 1.5f && collision_.segment_clear(m.pos, t->pos);
     mob_move_toward(m, t->pos, m.def->run_speed, sight ? r * 0.7f : 0.0f);
-    if (tick_ >= m.swing_ready_tick && horizontal_distance(m.pos, t->pos) <= r && sight) {
+    if (tick_ >= m.swing_ready_tick && horizontal_distance(m.pos, t->pos) <= r && collision_.segment_clear(m.pos, t->pos)) {  // where it stands now
       m.swing_ready_tick = tick_ + std::max<std::uint32_t>(1, ticks(m.def->attack_delay * attack_delay_multiplier(m.buffs)));
       pet_swing(m, *t, sink);
     }

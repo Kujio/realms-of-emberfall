@@ -34,7 +34,8 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 ## Known limitations
 
 - The audit's remaining medium and low findings are listed in docs/PROGRESS.md (Phase 18).
-- Everything listed for 0.10.0 and earlier below still applies.
+- Everything listed under Known limitations for 0.10.0 and earlier still applies: see the full notes in
+  [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
 
 # Realms of Emberfall 0.10.0
 

@@ -451,7 +451,9 @@ void Zone::check_zone_lines(PlayerEntity& p, ZoneSink& sink) {
   if (to->raid && !raid_of(p)) {
     if (p.line_refused_tick == 0 || tick_ - p.line_refused_tick >= ticks(3.0f)) {
       p.line_refused_tick = tick_;
-      send(sink, p, proto::ChatMessage{kChatSystem, "", to->name + " is a raid dungeon: only a raid may enter. Group leaders form one with /raidinvite."});
+      // Phase 18: right after a start the raids are still loading: say so, rather than "only a raid".
+      send(sink, p, proto::ChatMessage{kChatSystem, "", raid_entry_checks_ ? to->name + " is a raid dungeon: only a raid may enter. Group leaders form one with /raidinvite."
+                                                                          : "The raids are still being restored after a restart: try again in a moment."});
     }
     return;
   }

@@ -582,6 +582,7 @@ void GameServer::handle(Session& s, const proto::CharCreate& m) {
         case db::DbStatus::Ok:
           r.message = rec.name + " has entered the realm.";
           r.character = to_summary(rec);
+          sp->listed_chars.push_back(rec.id);  // deletable at once, before the new list arrives
           spdlog::info("account '{}' created character '{}' ({} {})", sp->username, rec.name, rec.race, rec.class_id);
           break;
         case db::DbStatus::Duplicate: r.message = "That name is already taken."; break;
@@ -598,23 +599,31 @@ void GameServer::handle(Session& s, const proto::CharCreate& m) {
 void GameServer::handle(Session& s, const proto::CharDelete& m) {
   if (s.state != State::CharSelect) return violation(s, "char delete in wrong state");
   if (s.inflight > 0) return send(s.peer, proto::CharDeleteResult{false, m.char_id, "Please wait for the previous request to finish."});
-  if (Session* old = lingering_for_account(s.account_id); old && old->char_id == static_cast<std::int64_t>(m.char_id)) end_linger(old->peer);
+  const auto char_id = static_cast<std::int64_t>(m.char_id);
+  // Phase 18: only a character this account was shown (its list, or one it just created). Anything else
+  // is refused here, before the board is touched: the database refuses another account's character
+  // anyway, and a list read only partly would otherwise let a delete through with its listings left on.
+  if (std::find(s.listed_chars.begin(), s.listed_chars.end(), char_id) == s.listed_chars.end())
+    return send(s.peer, proto::CharDeleteResult{false, m.char_id, "Character not found."});
+  if (Session* old = lingering_for_account(s.account_id); old && old->char_id == char_id) end_linger(old->peer);
   ++s.inflight;
   const net::PeerId peer = s.peer;
   const std::int64_t account = s.account_id;
-  const auto char_id = static_cast<std::int64_t>(m.char_id);
   // Phase 18: the database drops the character's auction listings with it (ON DELETE CASCADE), so they
   // leave the board now: a later sale or expiry would write a listing whose seller is gone, and that
   // write (failing on the foreign key) would hold back every save after it. Changes already made to them
   // go out first, while the seller still exists; a failed delete puts them back.
   flush_item_saves();
-  // Only the account's own character (as last listed to it): a request for someone else's is refused below
-  // by the database, and must not take that character's listings off the board meanwhile.
-  const bool own = std::find(s.listed_chars.begin(), s.listed_chars.end(), char_id) != s.listed_chars.end();
-  std::vector<AuctionListing> listings = own ? auctions_.take_seller(char_id) : std::vector<AuctionListing>{};
+  std::vector<AuctionListing> listings = auctions_.take_seller(char_id);
   for (const auto& l : listings) pending_auctions_.erase(l.id);
   db_.post([this, peer, account, char_id, listings = std::move(listings)](db::Repository& repo, db::DbWorker& w) mutable {
-    const auto st = repo.delete_character(account, char_id);
+    // The completion always runs (a throw is a failure), so the listings go back and the session is freed.
+    db::DbStatus st = db::DbStatus::Error;
+    try {
+      st = repo.delete_character(account, char_id);
+    } catch (const std::exception& e) {
+      spdlog::error("deleting character {} failed: {}", char_id, e.what());
+    }
     if (st == db::DbStatus::Ok) {
       carry_.chars.erase(char_id);  // nothing left to retry for a deleted character
       for (const auto& l : listings) carry_.up.erase(l.id);

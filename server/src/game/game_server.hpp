@@ -414,6 +414,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   bool raids_loading_ = false;
   std::uint32_t raid_retry_tick_ = 0;
   std::set<std::int64_t> guild_busy_;    // guilds with a change being stored
+  std::set<std::int64_t> guild_promote_pending_;  // Phase 18: leaderless guilds waiting for that change
+  void guild_promote_if_leaderless(std::int64_t gid);
   std::unique_ptr<ChatFilter> filter_;
   std::unordered_map<std::int64_t, net::PeerId> online_chars_;  // in-world character -> session
   std::unordered_map<std::string, std::int64_t> online_names_;  // lower-case name -> in-world character

@@ -48,6 +48,9 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
   LoginOutcome out;
   // One deadline for the whole request: waiting for a hashing slot and for the database both count.
   const auto deadline = std::chrono::steady_clock::now() + timeout;
+  // A slot is waited for at most a second: under a flood of logins the server says it is busy at once and
+  // frees this worker, rather than holding it until the whole timeout runs out.
+  const auto slot_wait = [&] { return std::min(deadline, std::chrono::steady_clock::now() + std::chrono::seconds(1)); };
   const std::string username = normalize_username(req.username);
   out.username = username;
   if (auto err = validate_username(username)) {
@@ -75,7 +78,7 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
   const bool is_register = req.is_register;
   std::optional<std::string> hash;
   if (is_register) {
-    const HashSlot slot(hash_slots_, deadline);
+    const HashSlot slot(hash_slots_, slot_wait());
     if (!slot.held()) {
       out.message = "The server is busy. Please try again.";
       return out;
@@ -123,7 +126,7 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     }
     account = {r.id, username, {}, false, 0, {}, 0};
   } else {
-    const HashSlot slot(hash_slots_, deadline);
+    const HashSlot slot(hash_slots_, slot_wait());
     if (!slot.held()) {
       out.message = "The server is busy. Please try again.";
       return out;

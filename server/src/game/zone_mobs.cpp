@@ -267,7 +267,8 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
         mob_specials(m, tid, sink);
         if (!find_mob(mid) || !m.alive()) break;
       }
-      if (tick_ >= m.swing_ready_tick && horizontal_distance(m.pos, tpos) <= r && sight) {  // Phase 18: no swings through walls
+      // Phase 18: no swings through walls, checked again where the mob now stands (it may have moved).
+      if (tick_ >= m.swing_ready_tick && horizontal_distance(m.pos, tpos) <= r && collision_.segment_clear(m.pos, tpos)) {
         m.swing_ready_tick = tick_ + std::max<std::uint32_t>(1, ticks(m.def->attack_delay * attack_delay_multiplier(m.buffs)));
         if (PlayerEntity* tp = find(tid)) mob_swing(m, *tp, sink, false);
         else if (MobEntity* o = find_mob(tid); o && o->is_pet()) mob_swing_pet(m, *o, sink);

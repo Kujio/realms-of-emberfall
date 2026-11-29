@@ -670,13 +670,16 @@ void GameServer::guild_write(std::int64_t guild_id, net::PeerId actor, std::func
     const db::DbStatus st = write(repo);
     w.complete([this, guild_id, actor, st, apply = std::move(apply), failed = std::move(failed)] {
       guild_busy_.erase(guild_id);
+      // Phase 18: a leader promotion that waited for this change runs once it is stored or refused.
+      const bool promote = guild_promote_pending_.erase(guild_id) > 0;
       if (st == db::DbStatus::Ok) {
         apply();
-        return;
+      } else {
+        spdlog::error("a change to guild {} could not be saved", guild_id);
+        if (failed) failed();
+        if (Session* a = find_session(actor); a && a->state == State::InWorld) system_to(*a, "That could not be saved. Please try again.");
       }
-      spdlog::error("a change to guild {} could not be saved", guild_id);
-      if (failed) failed();
-      if (Session* a = find_session(actor); a && a->state == State::InWorld) system_to(*a, "That could not be saved. Please try again.");
+      if (promote) guild_promote_if_leaderless(guild_id);
     });
   });
 }
@@ -968,18 +971,27 @@ void GameServer::guild_after_character_deleted(std::int64_t char_id) {
     return;
   }
   if (g->leader_count() == 0) {
-    auto top = std::min_element(g->members.begin(), g->members.end(), [](const GuildMember& a, const GuildMember& b) { return a.rank < b.rank; });
-    top->rank = 0;
-    const std::int64_t cid = top->char_id;
-    // Phase 18: an update, never an insert. The new leader may be leaving at this moment (a /guildleave
-    // stored just ahead of this), and re-adding them would leave a guild in the database that is gone
-    // from memory, with them stuck in it until the next start. A leader that is gone is no error.
-    db_.post([gid, cid](db::Repository& repo, db::DbWorker&) {
-      if (repo.set_guild_ranks(gid, {{cid, 0}}) == db::DbStatus::Error)
-        spdlog::error("saving guild {}'s new leader failed; it is chosen again at the next start", gid);
-    });
-    guild_broadcast(*g, top->name + " now leads the guild.");
+    // Phase 18: a change to this guild still being stored (a member's /guildleave, say) goes first; the
+    // promotion waits for it, so it never picks someone who is just leaving.
+    if (guild_busy_.contains(gid)) guild_promote_pending_.insert(gid);
+    else guild_promote_if_leaderless(gid);
   }
+  guild_dirty(gid);
+}
+
+void GameServer::guild_promote_if_leaderless(std::int64_t gid) {
+  Guild* g = guilds_.find(gid);
+  if (!g || g->members.empty() || g->leader_count() > 0) return;
+  auto top = std::min_element(g->members.begin(), g->members.end(), [](const GuildMember& a, const GuildMember& b) { return a.rank < b.rank; });
+  top->rank = 0;
+  const std::int64_t cid = top->char_id;
+  // An update, never an insert (a member gone from the table stays gone). If it fails, the next start
+  // chooses a leader again.
+  db_.post([gid, cid](db::Repository& repo, db::DbWorker&) {
+    if (repo.set_guild_ranks(gid, {{cid, 0}}) != db::DbStatus::Ok)
+      spdlog::error("saving guild {}'s new leader failed; it is chosen again at the next start", gid);
+  });
+  guild_broadcast(*g, top->name + " now leads the guild.");
   guild_dirty(gid);
 }
 

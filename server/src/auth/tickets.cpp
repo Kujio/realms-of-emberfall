@@ -1,5 +1,6 @@
 #include "auth/tickets.hpp"
 
+#include <iterator>
 #include <vector>
 
 #include <sodium.h>
@@ -64,7 +65,11 @@ void TicketStore::update_account(std::int64_t account_id, const std::function<vo
   auto& list = recent_[account_id];
   std::erase_if(list, [&](const Change& c) { return c.until <= now; });
   list.push_back({change, now + std::chrono::seconds(60)});
-  if (recent_.size() > kMaxTickets) recent_.clear();  // bounded (moderation is rare; this is a backstop)
+  if (recent_.size() > kMaxTickets)  // bounded: drop what has run out everywhere (never a live change)
+    for (auto it = recent_.begin(); it != recent_.end();) {
+      std::erase_if(it->second, [&](const Change& c) { return c.until <= now; });
+      it = it->second.empty() ? recent_.erase(it) : std::next(it);
+    }
   for (auto& [ticket, e] : tickets_)
     if (e.account.id == account_id) change(e.account);
 }
