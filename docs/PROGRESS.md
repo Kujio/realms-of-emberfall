@@ -102,6 +102,9 @@ Each one fixed here was checked against the code first; the IDs below are the au
   (replay counter wrap, key zeroing, log injection, the bag-while-casting check, ammo need rolls, talk
   steps' save flag, NaN guards in the spatial hash, stale corpses of deleted characters, client polish).
 - No dedicated tests for H8, H10 and H12 (covered by the existing combat and travel tests).
+- A character-list read that fails part way is still sent as it is (from before this phase): the client
+  can miss a character until the next list. Deletion is safe either way (the session keeps every id it
+  was shown). Detecting the failure and retrying needs `list_characters` to report it.
 
 **Next**
 - Candidates: the rest of the audit's medium findings (M3 and M17 on the client's login flow first), the
