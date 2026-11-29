@@ -47,8 +47,13 @@ class TicketStore {
 
   // Phase 18: a ban or mute placed while a ticket waits applies to it too (the ticket carries a snapshot
   // of the account taken when it was issued), and so to a ticket issued in the next minute from an
-  // account read just before the change was stored (a login under way at that moment).
-  void update_account(std::int64_t account_id, const std::function<void(db::AccountRecord&)>& change);
+  // account read just before the change was stored (a login under way at that moment). `ban` is
+  // {until, reason} (until 0 lifts it); `muted_until` likewise. Either may be left out.
+  struct BanState {
+    std::int64_t until = 0;
+    std::string reason;
+  };
+  void restrict_account(std::int64_t account_id, std::optional<BanState> ban, std::optional<std::int64_t> muted_until);
 
   std::size_t size() const;
 
@@ -60,11 +65,15 @@ class TicketStore {
     Clock::time_point expires;
   };
   void purge_expired_locked(Clock::time_point now);
-  struct Change {
-    std::function<void(db::AccountRecord&)> apply;
+  // The latest restriction state per account (not a history: one entry each), kept a minute.
+  struct Recent {
+    std::optional<BanState> ban;
+    std::optional<std::int64_t> muted_until;
     Clock::time_point until;
   };
-  std::unordered_map<std::int64_t, std::vector<Change>> recent_;  // per account, kept a minute
+  static void apply(const Recent& r, db::AccountRecord& a);
+  std::unordered_map<std::int64_t, Recent> recent_;  // at most kMaxRecent entries
+  static constexpr std::size_t kMaxRecent = 4096;
 
   mutable std::mutex mu_;
   std::unordered_map<std::string, Entry> tickets_;

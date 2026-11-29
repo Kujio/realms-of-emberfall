@@ -46,7 +46,11 @@ struct FlakyRepository final : db::Repository {
   int fail = 0;
   std::optional<db::AccountRecord> find_account(std::string_view u) override { return real.find_account(u); }
   db::DbStatus create_account(std::string_view u, std::string_view h, std::int64_t& id) override { return real.create_account(u, h, id); }
-  std::vector<db::CharacterRecord> list_characters(std::int64_t a) override { return real.list_characters(a); }
+  int empty_lists = 0;  // Phase 18: list reads that come back empty, as a read failing part way would
+  std::vector<db::CharacterRecord> list_characters(std::int64_t a) override {
+    if (empty_lists > 0) return --empty_lists, std::vector<db::CharacterRecord>{};
+    return real.list_characters(a);
+  }
   db::DbStatus create_character(db::CharacterRecord& r, int m) override { return real.create_character(r, m); }
   db::DbStatus delete_character(std::int64_t a, std::int64_t c) override { return real.delete_character(a, c); }
   std::optional<db::CharacterRecord> load_character(std::int64_t a, std::int64_t c) override { return real.load_character(a, c); }

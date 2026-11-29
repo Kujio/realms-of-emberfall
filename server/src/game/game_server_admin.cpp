@@ -251,14 +251,8 @@ void GameServer::gm_restrict(Session& s, const Command& c, bool ban, bool lift) 
                                       : "account " + acct->username + " for " + describe_duration(seconds) + (reason.empty() ? "" : ": " + reason);
       audit_as(gm_account, gm_char, what, name, detail);
       // Phase 18: so does a login ticket issued before the change and not yet redeemed.
-      tickets_.update_account(acct->id, [ban, until, reason](db::AccountRecord& a) {  // kept a while: by value
-        if (ban) {
-          a.banned_until = until;
-          a.ban_reason = reason;
-        } else {
-          a.muted_until = until;
-        }
-      });
+      if (ban) tickets_.restrict_account(acct->id, auth::TicketStore::BanState{until, reason}, std::nullopt);
+      else tickets_.restrict_account(acct->id, std::nullopt, until);
       // Online sessions of that account feel it at once.
       for (auto& [p, o] : sessions_) {
         if (o.account_id != acct->id || o.closing) continue;

@@ -99,7 +99,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     bool is_admin = false;
     std::int64_t char_id = 0;
     std::string char_name;
-    std::vector<std::int64_t> listed_chars;  // Phase 18: the account's characters as last listed to it
+    std::vector<std::int64_t> listed_chars;  // Phase 18: the account's characters it has been shown (and not deleted)
     std::string city;
     std::string zone_id;
     EntityId entity = 0;

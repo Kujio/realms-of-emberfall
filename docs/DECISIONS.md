@@ -1838,4 +1838,4 @@ is another game's race name, and it was replaced.
   one socket per address on average, so it takes many addresses, not two, to keep the workers filled.
   A burst is the exception: two addresses can each open 8 at once (their burst of 10 allows it) and hold
   all 16 workers for up to one deadline (3 s), after which the refill rate keeps them from doing it
-  again for about 40 s. A non-blocking login server would remove the limit altogether (not done).
+  again for about 30 s (the six tokens a second burst needs). A non-blocking login server would remove the limit altogether (not done).

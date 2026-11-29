@@ -192,11 +192,8 @@ TEST_CASE("a ban or mute reaches a login ticket that is still waiting", "[audit]
   db::AccountRecord other = acct;
   other.id = 43;
   const auto c = tickets.issue(other, "nonce-c", now);
-  tickets.update_account(42, [](db::AccountRecord& r) {
-    r.banned_until = 999;
-    r.ban_reason = "griefing";
-    r.muted_until = 555;
-  });
+  tickets.restrict_account(42, auth::TicketStore::BanState{999, "griefing"}, std::nullopt);
+  tickets.restrict_account(42, std::nullopt, 555);  // a mute too: both stay
   const auto ra = tickets.redeem(a.ticket, "nonce-a", now);
   REQUIRE(ra);
   CHECK(ra->account.banned_until == 999);
@@ -420,10 +417,7 @@ TEST_CASE("a ban stored during a login reaches the ticket it issues", "[audit][a
   db::AccountRecord read_before;  // read before the ban landed
   read_before.id = 77;
   read_before.username = "midway";
-  tickets.update_account(77, [](db::AccountRecord& r) {
-    r.banned_until = 1234;
-    r.ban_reason = "caught";
-  });
+  tickets.restrict_account(77, auth::TicketStore::BanState{1234, "caught"}, std::nullopt);
   const auto now = auth::TicketStore::Clock::now();
   const auto t = tickets.issue(read_before, "nonce", now);
   const auto got = tickets.redeem(t.ticket, "nonce", now);
@@ -456,4 +450,40 @@ TEST_CASE("password hashing is capped server-wide", "[audit][auth]") {
   CHECK(second.message == "The server is busy. Please try again.");
   CHECK(svc.authenticate({"secondcomer", "password123", true, "n2"}, std::chrono::seconds(10)).ok);  // free again
   db.stop_and_flush();
+}
+
+// C2 (review): the characters a session may delete are the ones it has been shown. A list read that
+// failed part way must not drop one (here: the list after a creation comes back empty).
+TEST_CASE("a character stays deletable when a list read comes back short", "[audit][server]") {
+  using namespace wire;
+  Harness h(200, true);
+  Client a(h);
+  a.login("shortlist", "password123", true);
+  h.flaky->empty_lists = 1;  // the list sent after the creation is short
+  a.send(proto::CharCreate{"Fleeting", "highlander", "warrior", "emberhold", 0});
+  h.tick();
+  const auto made = h.last<proto::CharCreateResult>(a.peer);
+  REQUIRE(made);
+  REQUIRE(made->ok);
+  a.send(proto::CharDelete{made->character.id});
+  h.tick();
+  const auto del = h.last<proto::CharDeleteResult>(a.peer);
+  REQUIRE(del);
+  CHECK(del->ok);
+}
+
+// H4 (review): the recent-restriction table keeps one entry per account (the latest state, not every
+// change) and stays bounded however many accounts are moderated in a minute.
+TEST_CASE("the recent-restriction table stays bounded", "[audit][auth]") {
+  auth::TicketStore tickets;
+  for (std::int64_t id = 1; id <= 6000; ++id) tickets.restrict_account(id, auth::TicketStore::BanState{id, "spam"}, std::nullopt);
+  for (int i = 0; i < 50; ++i) tickets.restrict_account(6000, std::nullopt, i);  // repeats overwrite
+  db::AccountRecord last;
+  last.id = 6000;
+  const auto now = auth::TicketStore::Clock::now();
+  const auto t = tickets.issue(last, "n", now);
+  const auto got = tickets.redeem(t.ticket, "n", now);
+  REQUIRE(got);
+  CHECK(got->account.banned_until == 6000);  // the newest are kept
+  CHECK(got->account.muted_until == 49);
 }

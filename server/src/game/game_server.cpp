@@ -487,8 +487,11 @@ void GameServer::request_char_list(Session& s) {
       Session* sp = find_session(peer);
       if (!sp) return;
       if (sp->inflight > 0) --sp->inflight;
-      sp->listed_chars.clear();
-      for (const auto& c : list.characters) sp->listed_chars.push_back(static_cast<std::int64_t>(c.id));
+      // Added to, never replaced: a list read that failed part way must not drop a character this account
+      // owns (it could no longer be deleted). An id leaves only when its character is deleted.
+      for (const auto& c : list.characters)
+        if (const auto id = static_cast<std::int64_t>(c.id); std::find(sp->listed_chars.begin(), sp->listed_chars.end(), id) == sp->listed_chars.end())
+          sp->listed_chars.push_back(id);
       if (!sp->closing) send(peer, list);
     });
   });
@@ -639,6 +642,7 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
       Session* sp = find_session(peer);
       if (!sp) return;
       if (sp->inflight > 0) --sp->inflight;
+      if (ok) std::erase(sp->listed_chars, char_id);
       if (sp->closing) return;
       send(peer, proto::CharDeleteResult{ok, static_cast<std::uint64_t>(char_id), ok ? "Character deleted." : "Character not found."});
       if (ok) spdlog::info("account '{}' deleted character {}", sp->username, char_id);
