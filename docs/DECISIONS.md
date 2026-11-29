@@ -1821,7 +1821,8 @@ is another game's race name, and it was replaced.
   only within 1.5x reach for chasing mobs to keep the tick light. A mob in reach but behind a wall walks
   round it, and the time it spends there counts toward giving up the chase.
 - **Hashing off the database thread.** Argon2id runs on the login service's worker threads (bounded by the
-  per-address cap of 8 and 16 workers); the database job only reads or stores the account. A registration whose wait timed out
+  per-address cap of 8 and 16 workers) and holds one of a few server-wide hashing slots (half the cores,
+  1 to 4), so 16 at once cannot exhaust memory; the database job only reads or stores the account. A registration whose wait timed out
   is cancelled, so the client is never told "busy" while the account is created anyway.
 - **Version 0.11.0, protocol v22.** No message changed shape, but an 0.10 client does not understand a
   refused camp: it would return to character select while the character stays in the world. So the

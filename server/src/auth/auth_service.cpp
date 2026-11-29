@@ -1,9 +1,11 @@
 #include "auth/auth_service.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <future>
 #include <optional>
+#include <thread>
 
 #include "auth/bans.hpp"
 #include "auth/names.hpp"
@@ -12,16 +14,40 @@ namespace ef::auth {
 
 namespace {
 constexpr std::size_t kNonceMax = 64;
+
+std::ptrdiff_t slots_for(unsigned requested) {
+  if (requested > 0) return std::min<std::ptrdiff_t>(requested, 64);
+  const unsigned cores = std::max(1u, std::thread::hardware_concurrency());
+  return std::clamp<std::ptrdiff_t>(cores / 2, 1, 4);
 }
 
-AuthService::AuthService(db::DbWorker& db, TicketStore& tickets, PasswordParams params)
-    : db_(db), tickets_(tickets), params_(params) {
+// One of the server-wide hashing slots, held while a password is hashed or checked.
+class HashSlot {
+ public:
+  HashSlot(std::counting_semaphore<64>& s, std::chrono::steady_clock::time_point deadline) : s_(s), held_(s.try_acquire_until(deadline)) {}
+  ~HashSlot() {
+    if (held_) s_.release();
+  }
+  HashSlot(const HashSlot&) = delete;
+  HashSlot& operator=(const HashSlot&) = delete;
+  bool held() const { return held_; }
+
+ private:
+  std::counting_semaphore<64>& s_;
+  bool held_;
+};
+}  // namespace
+
+AuthService::AuthService(db::DbWorker& db, TicketStore& tickets, PasswordParams params, unsigned hash_slots)
+    : db_(db), tickets_(tickets), params_(params), hash_slots_(slots_for(hash_slots)) {
   auto dummy = hash_password("not-a-real-password-just-timing", params_);
   dummy_hash_ = std::make_shared<const std::string>(dummy.value_or(std::string()));
 }
 
 LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::milliseconds timeout) {
   LoginOutcome out;
+  // One deadline for the whole request: waiting for a hashing slot and for the database both count.
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
   const std::string username = normalize_username(req.username);
   out.username = username;
   if (auto err = validate_username(username)) {
@@ -49,6 +75,11 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
   const bool is_register = req.is_register;
   std::optional<std::string> hash;
   if (is_register) {
+    const HashSlot slot(hash_slots_, deadline);
+    if (!slot.held()) {
+      out.message = "The server is busy. Please try again.";
+      return out;
+    }
     hash = hash_password(req.password, params_);
     if (!hash) {
       out.message = "Registration failed. Please try again.";
@@ -76,7 +107,7 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     out.message = "The server is busy. Please try again.";
     return out;
   };
-  if (future.wait_for(timeout) != std::future_status::ready) return busy();
+  if (future.wait_until(deadline) != std::future_status::ready) return busy();
   Result r;
   try {
     r = future.get();
@@ -92,6 +123,11 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     }
     account = {r.id, username, {}, false, 0, {}, 0};
   } else {
+    const HashSlot slot(hash_slots_, deadline);
+    if (!slot.held()) {
+      out.message = "The server is busy. Please try again.";
+      return out;
+    }
     if (!r.account || !verify_password(r.account->password_hash, req.password)) {
       if (!r.account) verify_password(*dummy_hash_, req.password);  // the same time either way
       out.message = "Invalid username or password.";

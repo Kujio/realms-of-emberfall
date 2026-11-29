@@ -55,7 +55,7 @@ Each one fixed here was checked against the code first; the IDs below are the au
     128 KiB; clients are still held to 4 KiB (checked at the transport too).
   - **H2:** at most 8 login connections per address at once, 16 workers and a 3 s deadline (with the per-address rate limit, an address holds well under one socket on average), a fresh deadline for the reply (also M1),
     and idle entries dropped instead of every limit when the per-address table fills.
-  - **H3:** password hashing runs on the login service's threads, not the database worker every save
+  - **H3:** password hashing runs on the login service's threads (a few at a time, server-wide), not the database worker every save
     uses, and a registration that timed out no longer creates the account later.
   - **H4:** a ban or mute reaches login tickets issued before it (`TicketStore::update_account`).
   - **H5:** no camping out of a fight; a fighter kicked by a second login or for bad packets lingers like a

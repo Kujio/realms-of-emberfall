@@ -1,6 +1,8 @@
-// Phase 18: fixes from the codebase audit (codebase_audit_report.md), one test case (or a few) per finding.
+// Phase 18: fixes from an external codebase audit (kept outside the repository; IDs as in docs/PROGRESS.md),
+// one test case (or a few) per finding.
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
+#include <atomic>
 #include <future>
 #include <thread>
 
@@ -428,4 +430,30 @@ TEST_CASE("a ban stored during a login reaches the ticket it issues", "[audit][a
   REQUIRE(got);
   CHECK(got->account.banned_until == 1234);
   CHECK(got->account.ban_reason == "caught");
+}
+
+// H3 (review): with hashing on the login threads, every worker could run a 64 MiB Argon2id at once. The
+// hashes computed at the same time are capped server-wide; a login that cannot get a slot within its
+// timeout is told the server is busy instead of piling on.
+TEST_CASE("password hashing is capped server-wide", "[audit][auth]") {
+  REQUIRE(auth::init_crypto());
+  db::DbWorker db{std::make_unique<db::SqliteRepository>(":memory:"), db::DbWorker::Mode::Threaded};
+  auth::TicketStore tickets;
+  const auth::PasswordParams slow{4, 64u * 1024u * 1024u};  // a few hundred milliseconds per hash
+  auth::AuthService svc{db, tickets, slow, 1};               // one hash at a time
+  std::atomic<bool> started = false;
+  auth::LoginOutcome first;
+  std::thread a([&] {
+    started = true;
+    first = svc.authenticate({"firstcomer", "password123", true, "n1"}, std::chrono::seconds(10));
+  });
+  while (!started) std::this_thread::yield();
+  std::this_thread::sleep_for(std::chrono::milliseconds(30));  // the first one holds the only slot
+  const auto second = svc.authenticate({"secondcomer", "password123", true, "n2"}, std::chrono::milliseconds(20));
+  a.join();
+  CHECK(first.ok);
+  CHECK_FALSE(second.ok);
+  CHECK(second.message == "The server is busy. Please try again.");
+  CHECK(svc.authenticate({"secondcomer", "password123", true, "n2"}, std::chrono::seconds(10)).ok);  // free again
+  db.stop_and_flush();
 }
