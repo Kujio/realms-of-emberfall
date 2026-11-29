@@ -487,3 +487,27 @@ TEST_CASE("the recent-restriction table stays bounded", "[audit][auth]") {
   CHECK(got->account.banned_until == 6000);  // the newest are kept
   CHECK(got->account.muted_until == 49);
 }
+
+// H4 (review): the login re-reads the account when its ticket is redeemed, so a ban stored after the
+// TLS login read the account counts even when nothing updated the waiting ticket.
+TEST_CASE("redeeming a ticket re-reads the account's restrictions", "[audit][server][auth]") {
+  using namespace wire;
+  Harness h;
+  Client a(h);
+  a.hello();
+  const auto out = a.tls_login("stale", "password123", true);
+  REQUIRE(out.ok);
+  // A ban lands in the database directly (as if stored between the TLS read and the ticket), with no
+  // update to the waiting ticket.
+  h.db.post([](db::Repository& repo, db::DbWorker&) {
+    const auto acct = repo.find_account("stale");
+    REQUIRE(acct);
+    REQUIRE(repo.set_account_ban(acct->id, std::int64_t{4102444800}, "caught late") == db::DbStatus::Ok);
+  });
+  a.send(proto::TicketLogin{out.ticket});
+  h.tick();
+  const auto res = h.last<proto::AuthResult>(a.peer);
+  REQUIRE(res);
+  CHECK_FALSE(res->ok);
+  CHECK(res->message.find("caught late") != std::string::npos);
+}

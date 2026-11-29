@@ -1839,3 +1839,8 @@ is another game's race name, and it was replaced.
   A burst is the exception: two addresses can each open 8 at once (their burst of 10 allows it) and hold
   all 16 workers for up to one deadline (3 s), after which the refill rate keeps them from doing it
   again for about 30 s (the six tokens a second burst needs). A non-blocking login server would remove the limit altogether (not done).
+- **A login re-reads the account when its ticket is redeemed.** The TLS login reads the account, and a
+  ban, mute or admin change can be stored between that read and the ticket's redemption. Rather than
+  rely on updating waiting tickets alone (a bounded cache that could drop an entry), the game server
+  reads the account again before completing the login and uses its current restrictions; a failed read
+  refuses the login. The recent-restriction cache in the ticket store stays as a second line.

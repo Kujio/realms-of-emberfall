@@ -434,6 +434,7 @@ void GameServer::handle(Session& s, const proto::Hello& m) {
 
 void GameServer::handle(Session& s, const proto::TicketLogin& m) {
   if (s.state != State::AwaitAuth) return violation(s, "ticket login in wrong state");
+  if (s.inflight > 0) return;  // Phase 18: a second ticket while the first is being checked: ignored (not used up)
   auto redeemed = tickets_.redeem(m.ticket, s.nonce, auth::TicketStore::Clock::now());
   if (!redeemed) {
     ++s.failed_logins;
@@ -445,7 +446,32 @@ void GameServer::handle(Session& s, const proto::TicketLogin& m) {
   // Everything from here on, both ways, is sealed with the key the client got over TLS (Phase 10),
   // starting with the AuthResult that complete_login sends.
   transport_.enable_encryption(s.peer, redeemed->session_key);
-  complete_login(s, redeemed->account);
+  // Phase 18: the ticket carries the account as it was read during the TLS login, which may be just
+  // before a ban, mute or admin change was stored. The account is read again here, so the login
+  // proceeds on its current restrictions (the ticket's copy only names the account). A failed read refuses.
+  ++s.inflight;
+  const net::PeerId peer = s.peer;
+  db::AccountRecord snapshot = std::move(redeemed->account);
+  db_.post([this, peer, snapshot = std::move(snapshot)](db::Repository& repo, db::DbWorker& w) {
+    std::optional<db::AccountRecord> fresh;
+    try {
+      fresh = repo.find_account(snapshot.username);
+    } catch (const std::exception& e) {
+      spdlog::error("re-reading account '{}' at login failed: {}", snapshot.username, e.what());
+    }
+    if (fresh) fresh->password_hash.clear();
+    w.complete([this, peer, fresh = std::move(fresh)] {
+      Session* sp = find_session(peer);
+      if (!sp) return;
+      if (sp->inflight > 0) --sp->inflight;
+      if (sp->closing || sp->state != State::AwaitAuth) return;
+      if (!fresh) {
+        send(peer, proto::AuthResult{false, "The server is busy. Please log in again."});
+        return kick(*sp, "The server is busy. Please log in again.");
+      }
+      complete_login(*sp, *fresh);
+    });
+  });
 }
 
 void GameServer::complete_login(Session& s, const db::AccountRecord& account) {
