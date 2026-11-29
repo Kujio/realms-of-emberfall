@@ -206,9 +206,11 @@ void Zone::complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q
   if (!q.items.empty()) mark_inventory(p);
   if (q.coin > 0) add_coin(p.id, static_cast<std::uint64_t>(q.coin), sink);
   for (const auto& [f, v] : q.faction) adjust_faction(p.id, f, v, sink);
-  const int lvl = std::clamp(q.level, 1, rules_.max_level);
+  // Phase 18: a quest of the top level is sized on the last level that still has a step (59 to 60), so
+  // its experience reaches those still levelling; award_xp gives nothing to someone already at the top.
+  const int lvl = std::clamp(q.level, 1, std::max(1, rules_.max_level - 1));
   const std::uint64_t step = lvl >= rules_.max_level ? 0 : total_xp_for_level(lvl + 1, rules_.xp) - total_xp_for_level(lvl, rules_.xp);
-  if (const std::uint64_t xp = quest_xp(q.xp_levels, step); xp > 0) {
+  if (const std::uint64_t xp = quest_xp(q.xp_levels, step); xp > 0 && p.xp < total_xp_for_level(rules_.max_level, rules_.xp)) {
     send(sink, p, proto::ChatMessage{kChatSystem, "", "You gain experience!"});
     award_xp(p, xp, sink);
   }

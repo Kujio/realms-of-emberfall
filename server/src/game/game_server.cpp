@@ -150,6 +150,7 @@ Zone* GameServer::ensure_zone(const std::string& id) {
   z->set_groups(&groups_);
   z->set_raids(&raids_);
   z->set_raid_evictions(&raid_evict_due_);
+  z->set_tick(tick_);  // before anything is restored into it
   z->set_wall_clock(unix_now() + wall_offset_);  // Phase 15: right from the start, not only from its first tick
   zones_.emplace(id, std::move(zone));
   zone_empty_since_[id] = tick_;
@@ -337,6 +338,11 @@ Zone* GameServer::zone_for(const Session& s) {
 // --------------------------------------------------------------------------- transport events
 
 void GameServer::on_connect(net::PeerId peer, const std::string& address) {
+  if (shutting_down_) {  // Phase 18: the drain after shutdown takes no new players
+    send(peer, proto::Kick{"The server is shutting down."});
+    transport_.disconnect_later(peer);
+    return;
+  }
   if (sessions_.size() >= static_cast<std::size_t>(cfg_.max_players) + 16) {
     spdlog::warn("rejecting {}: server full", address);
     send(peer, proto::Kick{"The server is full. Please try again later."});
@@ -351,6 +357,7 @@ void GameServer::on_connect(net::PeerId peer, const std::string& address) {
 void GameServer::on_disconnect(net::PeerId peer) {
   Session* s = find_session(peer);
   if (!s) return;
+  if (s->lingering) return;  // already staying in the world (a kicked fighter): its linger runs out on its own
   if (s->state == State::InWorld && start_linger(*s)) return;
   if (s->state == State::InWorld) leave_world(*s);
   if (s->account_id != 0) {
@@ -363,7 +370,7 @@ void GameServer::on_disconnect(net::PeerId peer) {
 
 void GameServer::on_packet(net::PeerId peer, std::uint8_t channel, std::span<const std::uint8_t> data) {
   Session* sp = find_session(peer);
-  if (!sp || sp->closing) return;
+  if (!sp || sp->closing || shutting_down_) return;
   Session& s = *sp;
 
   if (data.size() > cfg_.max_packet_size) {
@@ -480,6 +487,8 @@ void GameServer::request_char_list(Session& s) {
       Session* sp = find_session(peer);
       if (!sp) return;
       if (sp->inflight > 0) --sp->inflight;
+      sp->listed_chars.clear();
+      for (const auto& c : list.characters) sp->listed_chars.push_back(static_cast<std::int64_t>(c.id));
       if (!sp->closing) send(peer, list);
     });
   });
@@ -594,13 +603,29 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
   const net::PeerId peer = s.peer;
   const std::int64_t account = s.account_id;
   const auto char_id = static_cast<std::int64_t>(m.char_id);
-  db_.post([this, peer, account, char_id](db::Repository& repo, db::DbWorker& w) {
+  // Phase 18: the database drops the character's auction listings with it (ON DELETE CASCADE), so they
+  // leave the board now: a later sale or expiry would write a listing whose seller is gone, and that
+  // write (failing on the foreign key) would hold back every save after it. Changes already made to them
+  // go out first, while the seller still exists; a failed delete puts them back.
+  flush_item_saves();
+  // Only the account's own character (as last listed to it): a request for someone else's is refused below
+  // by the database, and must not take that character's listings off the board meanwhile.
+  const bool own = std::find(s.listed_chars.begin(), s.listed_chars.end(), char_id) != s.listed_chars.end();
+  std::vector<AuctionListing> listings = own ? auctions_.take_seller(char_id) : std::vector<AuctionListing>{};
+  for (const auto& l : listings) pending_auctions_.erase(l.id);
+  db_.post([this, peer, account, char_id, listings = std::move(listings)](db::Repository& repo, db::DbWorker& w) mutable {
     const auto st = repo.delete_character(account, char_id);
-    if (st == db::DbStatus::Ok) carry_.chars.erase(char_id);  // nothing left to retry for a deleted character
-    w.complete([this, peer, char_id, st] {
+    if (st == db::DbStatus::Ok) {
+      carry_.chars.erase(char_id);  // nothing left to retry for a deleted character
+      for (const auto& l : listings) carry_.up.erase(l.id);
+      std::erase_if(carry_.corpse_up, [&](const auto& e) { return e.second.char_id == char_id; });  // went with it
+    }
+    w.complete([this, peer, char_id, st, listings = std::move(listings)]() mutable {
       // The character is gone whether or not its account is still connected: tidy its guild and its
       // group first (Phase 12: an offline member would otherwise wait out the grace period).
       const bool ok = st == db::DbStatus::Ok;
+      if (!ok)
+        for (auto& l : listings) auctions_.add(std::move(l));
       if (ok) guild_after_character_deleted(char_id);
       Session* sp = find_session(peer);
       if (!sp) return;
@@ -622,6 +647,18 @@ void GameServer::handle(Session& s, const proto::EnterWorld& m) {
     // Back from a dropped connection: the same character is picked up where it stands; any other choice
     // lets the lingering one leave the world first (its save is queued ahead of the load below).
     if (old->char_id == static_cast<std::int64_t>(m.char_id)) return reclaim(s, *old);
+    // Phase 18: another character waits until this one's linger runs out, or dropping the connection
+    // mid-fight and picking an alt would take the fighter out of the world at once.
+    const std::uint32_t left = old->linger_until > tick_ ? old->linger_until - tick_ : 0;
+    if (left > 0) {
+      proto::EnterWorldResult r;
+      r.ok = false;
+      const auto secs = (left + cfg_.tick_rate - 1) / std::max<std::uint32_t>(1, cfg_.tick_rate);
+      r.message = old->char_name + " left in the middle of a fight and stays in the world for " + std::to_string(secs) +
+                  " more second" + (secs == 1 ? "" : "s") + ".";
+      send(s.peer, r);
+      return;
+    }
     end_linger(old->peer);
   }
   flush_item_saves();  // anything pending goes out first (the DB worker runs jobs in order)
@@ -810,6 +847,12 @@ void GameServer::transfer(Session& s, Zone& from, const ZoneTransfer& t) {
   Zone* to = ensure_zone(t.to.zone);
   PlayerEntity* p = from.find(s.entity);
   if (!p) return;
+  // Phase 18: killed in the same tick it set off (a zone line crossed as the killing blow landed), the
+  // player stays: carrying them over would bring them back to life at 1 HP on the other side.
+  if (p->dead) {
+    p->transferring = false;
+    return;
+  }
   if (!to) {
     spdlog::error("'{}': transfer to unknown zone '{}' refused", s.char_name, t.to.zone);
     p->transferring = false;
@@ -878,6 +921,13 @@ void GameServer::leave_world(Session& s) {
 
 void GameServer::handle(Session& s, const proto::Logout& /*m*/) {
   if (s.state == State::InWorld) {
+    // Phase 18: no camping out of a fight (a dropped connection lingers instead, see start_linger).
+    if (cfg_.linger_seconds > 0)
+      if (Zone* z = zone_for(s); z && z->player_in_combat(s.entity)) {
+        system_to(s, "You cannot leave the world in the middle of a fight.");
+        send(s.peer, proto::LogoutResult{false});
+        return;
+      }
     leave_world(s);
     send(s.peer, proto::LogoutResult{true});
     request_char_list(s);
@@ -933,8 +983,11 @@ void GameServer::handle(Session& s, const proto::UseAbility& m) {
 
 void GameServer::handle(Session& s, const proto::RespawnRequest& /*m*/) {
   if (Zone* z = world_action(s, "respawn in wrong state")) {
+    // Phase 18: saved only when it did respawn (a living player asking used to force a full save each time).
+    const PlayerEntity* before = z->find(s.entity);
+    const bool was_dead = before && before->dead;
     z->respawn(s.entity, *this);
-    if (const PlayerEntity* p = z->find(s.entity)) save_soon(*p);
+    if (const PlayerEntity* p = z->find(s.entity); p && was_dead && !p->dead) save_soon(*p);
   }
 }
 
@@ -1067,7 +1120,11 @@ void GameServer::handle(Session& s, const proto::TradeSetCoin& m) {
 }
 
 void GameServer::handle(Session& s, const proto::TradeAccept& m) {
-  if (Zone* z = world_action(s, "trade in wrong state")) z->trade_accept(s.entity, m.accept, *this, m.trade_id, m.revision);
+  Zone* z = world_action(s, "trade in wrong state");
+  if (!z) return;
+  // Phase 18: an accept from the wire always names the offer it saw (trade id 0 skipped that check).
+  if (m.accept && m.trade_id == 0) return system_to(s, "The trade changed; look it over and accept again.");
+  z->trade_accept(s.entity, m.accept, *this, m.trade_id, m.revision);
 }
 
 void GameServer::handle(Session& s, const proto::TradeCancel& /*m*/) {
@@ -1278,7 +1335,7 @@ void GameServer::expire_auctions() {
   flush_item_saves();
 }
 
-void GameServer::flush_item_saves(bool all) {
+void GameServer::flush_item_saves(bool all, std::vector<db::CorpseRecord> corpse_up, std::vector<std::int64_t> corpse_del) {
   std::vector<db::CharacterRecord> batch;
   for (auto& [peer, s] : sessions_) {
     if (s.state != State::InWorld) continue;
@@ -1296,19 +1353,21 @@ void GameServer::flush_item_saves(bool all) {
     else del.push_back(id);
   }
   pending_auctions_.clear();
-  if (batch.empty() && up.empty() && del.empty() && !retry_saves_) return;
+  if (batch.empty() && up.empty() && del.empty() && corpse_up.empty() && corpse_del.empty() && !retry_saves_) return;
   retry_saves_ = false;
-  db_.post([this, batch = std::move(batch), up = std::move(up), del = std::move(del)](db::Repository& repo, db::DbWorker& w) mutable {
-    if (commit_with_carry(repo, std::move(batch), std::move(up), del)) return;
+  db_.post([this, batch = std::move(batch), up = std::move(up), del = std::move(del), corpse_up = std::move(corpse_up),
+            corpse_del = std::move(corpse_del)](db::Repository& repo, db::DbWorker& w) mutable {
+    if (commit_with_carry(repo, std::move(batch), std::move(up), del, std::move(corpse_up), corpse_del)) return;
     w.complete([this] {
-      spdlog::error("saving characters and auction listings failed three times; they are kept and retried with the next save");
+      spdlog::error("saving characters, auction listings and corpses failed three times; they are kept and retried with the next save");
       retry_saves_ = true;
     });
   });
 }
 
 bool GameServer::commit_with_carry(db::Repository& repo, std::vector<db::CharacterRecord> chars, std::vector<db::AuctionRecord> up,
-                                   const std::vector<std::int64_t>& del) {
+                                   const std::vector<std::int64_t>& del, std::vector<db::CorpseRecord> corpse_up,
+                                   const std::vector<std::int64_t>& corpse_del) {
   // What failed before goes out with this batch; anything newer in this batch replaces it.
   SaveCarry merged = std::move(carry_);
   carry_ = {};
@@ -1321,6 +1380,14 @@ bool GameServer::commit_with_carry(db::Repository& repo, std::vector<db::Charact
     merged.up.erase(id);
     merged.del.insert(id);
   }
+  for (auto& c : corpse_up) {
+    merged.corpse_del.erase(c.id);
+    merged.corpse_up.insert_or_assign(c.id, std::move(c));
+  }
+  for (std::int64_t id : corpse_del) {
+    merged.corpse_up.erase(id);
+    merged.corpse_del.insert(id);
+  }
   if (merged.empty()) return true;
   std::vector<db::CharacterRecord> all_chars;
   all_chars.reserve(merged.chars.size());
@@ -1329,10 +1396,16 @@ bool GameServer::commit_with_carry(db::Repository& repo, std::vector<db::Charact
   all_up.reserve(merged.up.size());
   for (const auto& [id, a] : merged.up) all_up.push_back(a);
   std::vector<std::int64_t> all_del(merged.del.begin(), merged.del.end());
+  std::vector<db::CorpseRecord> all_corpses;
+  all_corpses.reserve(merged.corpse_up.size());
+  for (const auto& [id, c] : merged.corpse_up) all_corpses.push_back(c);
+  std::vector<std::int64_t> all_corpse_del(merged.corpse_del.begin(), merged.corpse_del.end());
   db::DbStatus st = db::DbStatus::Error;
   for (int attempt = 0; attempt < 3 && st != db::DbStatus::Ok; ++attempt) {
     if (attempt > 0) std::this_thread::sleep_for(std::chrono::milliseconds(50 * attempt));
-    st = all_up.empty() && all_del.empty() ? repo.save_characters(all_chars) : repo.apply_auction(all_up, all_del, all_chars, true);
+    // Phase 18: one path for every batch. It skips rows (listings, corpses) whose character was deleted
+    // meanwhile instead of failing on the foreign key, which would hold back every later save.
+    st = repo.apply_batch(all_chars, all_up, all_del, all_corpses, all_corpse_del);
   }
   if (st == db::DbStatus::Ok) return true;
   carry_ = std::move(merged);
@@ -1347,6 +1420,7 @@ void GameServer::tick() {
   const std::int64_t wall = unix_now() + wall_offset_;
   for (auto& [id, zone] : zones_) {
     zone->set_wall_clock(wall);
+    zone->set_raid_entry_checks(groups_loaded_ && raids_loaded_);
     zone->tick(tick_, *this);
   }
   process_transfers();
@@ -1374,7 +1448,8 @@ void GameServer::autosave() {
   flush_item_saves(true);
 }
 
-void GameServer::shutdown(const std::string& reason) {
+bool GameServer::shutdown(const std::string& reason) {
+  shutting_down_ = true;  // from here: no new connections or packets, and kicked fighters leave at once
   autosave();
   for (auto& [peer, s] : sessions_) kick(s, reason);
   process_closes();
@@ -1382,19 +1457,22 @@ void GameServer::shutdown(const std::string& reason) {
   // write still queued may yet fail, and a completion may post more work (the groups' load starts the
   // raids'), so the worker settles first: its jobs finish and their completions run until nothing more
   // arrives (a failure is known only once its completion has run). A few rounds, then whatever still
-  // fails is reported.
+  // fails is reported. Phase 18: so are character, listing and corpse saves that failed (the carry).
   auto settle = [this] {
     if (!db_.settle()) spdlog::warn("shutdown: the database worker was still busy after settling");
   };
   for (int round = 0; round < 3; ++round) {
     settle();
-    if (group_write_failed_.empty() && raid_write_failed_.empty()) return;
+    if (group_write_failed_.empty() && raid_write_failed_.empty() && !retry_saves_) return true;
+    if (retry_saves_) flush_item_saves();
     for (const std::uint32_t id : std::set<std::uint32_t>(group_write_failed_)) persist_group(id);
     for (const std::uint32_t id : std::set<std::uint32_t>(raid_write_failed_)) persist_raid(id);
   }
   settle();
   for (const std::uint32_t id : group_write_failed_) spdlog::error("group {} could not be saved before shutdown", id);
   for (const std::uint32_t id : raid_write_failed_) spdlog::error("raid {} could not be saved before shutdown", id);
+  if (retry_saves_) spdlog::error("some characters, auction listings or corpses could not be saved before shutdown");
+  return group_write_failed_.empty() && raid_write_failed_.empty() && !retry_saves_;
 }
 
 void GameServer::violation(Session& s, const char* reason) {
@@ -1424,6 +1502,12 @@ void GameServer::process_closes() {
       end_linger(peer);
       continue;
     }
+    // Phase 18: a kicked fighter (a second login on the account, too many bad packets) lingers like a
+    // dropped one: a kick is no quicker way out of a fight than pulling the cable.
+    if (s->state == State::InWorld && start_linger(*s)) {
+      transport_.disconnect_later(peer);
+      continue;
+    }
     if (s->state == State::InWorld) leave_world(*s);
     if (s->account_id != 0) {
       auto it = online_accounts_.find(s->account_id);
@@ -1441,55 +1525,35 @@ void GameServer::zone_send(const PlayerEntity& to, std::uint8_t channel, std::sp
 }
 
 void GameServer::zone_player_died(const PlayerEntity& p, const CorpseEntity& corpse) {
-  flush_item_saves();  // anything pending (a trade partner, a listing) is stored before this one character
   std::string zone_id;
   Zone* z = zone_of_player(p, &zone_id);
   Session* s = find_session(p.session);
   if (!z || !s) return;
   spdlog::info("'{}' ({}) died at {:.0f},{:.0f} in {}; corpse holds {} and {} stack(s), {} XP lost", p.name, s->username,
                p.pos.x, p.pos.z, zone_id, format_coin(corpse.coin), corpse.items.size(), corpse.xp_lost);
-  auto rec = corpse_record(zone_id, corpse, *z);
-  auto owner = snapshot(*s, p);
-  db_.post([this, rec = std::move(rec), owner = std::move(owner)](db::Repository& repo, db::DbWorker&) {
-    // Saves still waiting (perhaps both sides of a trade) go out first, together; this write then lands on top.
-    // While they keep failing, this write waits too, so the stored state never splits a transfer.
-    if (!carry_.empty() && !commit_with_carry(repo, {}, {}, {})) {
-      spdlog::error("a corpse write was skipped: earlier saves are still failing");
-      return;
-    }
-    repo.create_corpse(rec, owner);
-  });
+  // Phase 18: the corpse and the stripped character go out in one transaction with every other waiting
+  // save, and stay together (kept and retried) if it fails: never a character stripped with no corpse.
+  mark_dirty(*s);
+  flush_item_saves(false, {corpse_record(zone_id, corpse, *z)});
 }
 
 void GameServer::zone_corpse_looted(const CorpseEntity& corpse, const PlayerEntity& looter) {
-  flush_item_saves();
   std::string zone_id;
   Zone* z = zone_of_player(looter, &zone_id);
   Session* s = find_session(looter.session);
   if (!z || !s) return;
-  auto who = snapshot(*s, looter);
+  mark_dirty(*s);
   if (!corpse.player_corpse) {
-    mark_dirty(*s);
     flush_item_saves();
     return;
   }
-  auto rec = corpse_record(zone_id, corpse, *z);
-  db_.post([this, rec = std::move(rec), who = std::move(who)](db::Repository& repo, db::DbWorker&) {
-    // Saves still waiting (perhaps both sides of a trade) go out first, together; this write then lands on top.
-    // While they keep failing, this write waits too, so the stored state never splits a transfer.
-    if (!carry_.empty() && !commit_with_carry(repo, {}, {}, {})) {
-      spdlog::error("a corpse write was skipped: earlier saves are still failing");
-      return;
-    }
-    repo.update_corpse(rec, who);
-  });
+  flush_item_saves(false, {corpse_record(zone_id, corpse, *z)});  // what left the corpse and where it went, together
 }
 
 void GameServer::zone_corpse_removed(const CorpseEntity& corpse) {
   if (!corpse.player_corpse || corpse.db_id == 0) return;
   spdlog::info("corpse of '{}' decayed", corpse.owner_name);
-  const std::int64_t id = corpse.db_id;
-  db_.post([id](db::Repository& repo, db::DbWorker&) { repo.delete_corpse(id); });
+  flush_item_saves(false, {}, {corpse.db_id});
 }
 
 void GameServer::zone_character_changed(const PlayerEntity& p) { save_soon(p); }
@@ -1512,23 +1576,13 @@ void GameServer::zone_trade_completed(const PlayerEntity& a, const PlayerEntity&
 }
 
 void GameServer::zone_corpse_resurrected(const CorpseEntity& corpse, const PlayerEntity& owner) {
-  flush_item_saves();
   std::string zone_id;
   Zone* z = zone_of_player(owner, &zone_id);
   Session* s = find_session(owner.session);
   if (!z || !s) return;
   spdlog::info("'{}' was resurrected at their corpse in {}", owner.name, zone_id);
-  auto rec = corpse_record(zone_id, corpse, *z);
-  auto who = snapshot(*s, owner);
-  db_.post([this, rec = std::move(rec), who = std::move(who)](db::Repository& repo, db::DbWorker&) {
-    // Saves still waiting (perhaps both sides of a trade) go out first, together; this write then lands on top.
-    // While they keep failing, this write waits too, so the stored state never splits a transfer.
-    if (!carry_.empty() && !commit_with_carry(repo, {}, {}, {})) {
-      spdlog::error("a corpse write was skipped: earlier saves are still failing");
-      return;
-    }
-    repo.update_corpse(rec, who);
-  });
+  mark_dirty(*s);
+  flush_item_saves(false, {corpse_record(zone_id, corpse, *z)});  // the experience back and the corpse's, together
 }
 
 void GameServer::zone_correction(const PlayerEntity& to, const char* reason) {
@@ -1559,7 +1613,7 @@ void GameServer::send_server_status(const Session& s) {
 }
 
 bool GameServer::start_linger(Session& s) {
-  if (cfg_.linger_seconds == 0 || s.closing || s.lingering) return false;
+  if (cfg_.linger_seconds == 0 || s.lingering || shutting_down_) return false;
   Zone* z = zone_for(s);
   if (!z || !z->player_in_combat(s.entity)) return false;
   z->trade_cancel(s.entity, s.char_name + " is no longer here; the trade is cancelled.", *this);
@@ -1624,6 +1678,7 @@ void GameServer::reclaim(Session& s, Session& old) {
   s.reply_to = old.reply_to;
   s.group_hash = 0;
   p->session = s.peer;
+  p->gm = s.is_admin;  // Phase 18: as the account is now (an admin flag revoked meanwhile counts)
   z->reset_interest(p->id);
   z->reset_input_seq(p->id, false, 0);  // the new connection counts its inputs from 1
   online_chars_[s.char_id] = s.peer;

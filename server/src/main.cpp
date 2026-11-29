@@ -319,7 +319,7 @@ int main(int argc, char** argv) {
                  g_stop_signal == SIGTERM ? "SIGTERM" : "SIGINT");
     stats.shutting_down = true;
     login_server.stop();
-    server.shutdown("The server is shutting down. Your character has been saved.");
+    const bool saved = server.shutdown("The server is shutting down. Your character has been saved.");
     transport.flush();
     // Give clients a moment to receive the kick and disconnect cleanly.
     const auto deadline = clock::now() + std::chrono::milliseconds(1500);
@@ -327,7 +327,8 @@ int main(int argc, char** argv) {
     db.stop_and_flush();
     db.drain();
     if (health) health->stop();
-    spdlog::info("shutdown complete; all characters saved");
+    if (saved) spdlog::info("shutdown complete; all characters saved");
+    else spdlog::error("shutdown complete, but some saves failed (see the errors above)");
   } catch (const std::exception& e) {
     spdlog::critical("fatal: {}", e.what());
     spdlog::shutdown();

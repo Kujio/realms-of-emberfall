@@ -3,6 +3,7 @@
 // summoning a fleeing target, and add phases. Pure triggers live in mob_specials.hpp.
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 #include "game/zone.hpp"
 
@@ -34,16 +35,25 @@ void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink
     damage_player(p, dmg, m.id, m.def->name, sink);
     if (!find(pid) || p.dead) return;
   }
-  ActiveBuff probe = build_buff(a, m.def->level, 0, 0, "", tick_, 1.0f / dt_, rules_.spells);
+  // Phase 18: lasting effects capped by the target's level (a root or fear that holds only lower levels)
+  // pass over a player above the cap, as they do from a player's spell on a mob.
+  const auto capped = [&](const EffectDef& e) { return is_lasting(e.type) && e.max_target_level > 0 && p.level > e.max_target_level; };
+  std::optional<AbilityDef> eligible;
+  if (std::any_of(a.effects.begin(), a.effects.end(), capped)) {
+    eligible = a;
+    std::erase_if(eligible->effects, capped);
+  }
+  const AbilityDef& lasting = eligible ? *eligible : a;
+  ActiveBuff probe = build_buff(lasting, m.def->level, 0, 0, "", tick_, 1.0f / dt_, rules_.spells);
   if (!has_lasting_part(probe)) return;
-  const StackAction act = force_effect(p.id, a, m.def->level, sink, m.id, m.def->name);
+  const StackAction act = force_effect(p.id, lasting, m.def->level, sink, m.id, m.def->name);
   if (act == StackAction::Add || act == StackAction::Replace) {
     CombatKind kind = CombatKind::Debuff;
-    if (a.has(EffectType::Root)) kind = CombatKind::Root;
-    else if (a.has(EffectType::Fear)) kind = CombatKind::Fear;
-    else if (a.has(EffectType::Snare)) kind = CombatKind::Snare;
-    else if (a.has(EffectType::Stun)) kind = CombatKind::Stun;
-    const std::uint32_t ms = static_cast<std::uint32_t>(std::lround(a.lasting_seconds() * 1000.0f));
+    if (lasting.has(EffectType::Root)) kind = CombatKind::Root;
+    else if (lasting.has(EffectType::Fear)) kind = CombatKind::Fear;
+    else if (lasting.has(EffectType::Snare)) kind = CombatKind::Snare;
+    else if (lasting.has(EffectType::Stun)) kind = CombatKind::Stun;
+    const std::uint32_t ms = static_cast<std::uint32_t>(std::lround(lasting.lasting_seconds() * 1000.0f));
     combat_event(p.pos, m.id, p.id, kind, ms, a.name, sink, a.resist);
   }
 }
@@ -145,7 +155,13 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
           mob_cast(m, *a, *tp, sink);
           break;
         }
-        // Area: everyone within `range` of the target (or of the mob).
+        // Area: everyone within `range` of the target (or of the mob). Phase 18: a blast aimed at a target
+        // needs it within the spell's reach and in sight (not across the dungeon or through a wall), and
+        // the blast itself does not go through walls.
+        if (!around_self) {
+          const float reach_to = a->range > 0.0f ? a->range : 40.0f;
+          if (d > reach_to || !collision_.segment_clear(m.pos, tp->pos)) break;
+        }
         m.special_ready[i] = tick_ + ticks(s.every);
         const Vec3 centre = around_self ? m.pos : tp->pos;
         mob_say(m, s.message, sink);
@@ -153,7 +169,7 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
         grid_.query(centre.x, centre.z, s.range, scratch_dead_);
         const std::vector<EntityId> hit(scratch_dead_.begin(), scratch_dead_.end());
         for (EntityId id : hit)
-          if (PlayerEntity* p = find(id); p && !p->dead && horizontal_distance(p->pos, centre) <= s.range) {
+          if (PlayerEntity* p = find(id); p && !p->dead && horizontal_distance(p->pos, centre) <= s.range && collision_.segment_clear(centre, p->pos)) {
             if (!find_mob(m.id) || !m.alive()) return;
             mob_cast(m, *a, *p, sink);
           }

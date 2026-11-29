@@ -16,7 +16,11 @@ struct EnetConfig {
   std::string bind_address = "0.0.0.0";
   std::uint16_t port = 7777;
   std::uint32_t max_peers = 256;
-  std::uint32_t max_packet_size = 4096;
+  std::uint32_t max_packet_size = 4096;  // the largest packet a client may send (the game server checks it too)
+  // Phase 18: the largest packet the server sends. ENet applies one limit to both directions, so it is
+  // raised to this: a full spellbook, inventory or guild roster is well over 4 KiB. Incoming reassembly
+  // stays bounded by max_packet_size (maximumWaitingData).
+  std::uint32_t max_send_size = 128 * 1024;
   std::uint32_t max_connections_per_ip = 8;
   std::uint8_t channels = 2;
 };
@@ -47,6 +51,7 @@ class EnetTransport final : public Transport {
 
   _ENetHost* host_ = nullptr;
   std::uint8_t channels_;
+  std::uint32_t max_recv_;  // incoming packets larger than this close the connection (ENet's own limit is the send limit)
   PeerId next_id_ = 1;
   std::uint64_t bytes_sent_ = 0;
   std::uint64_t bytes_received_ = 0;

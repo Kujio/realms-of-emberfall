@@ -21,21 +21,50 @@ var _request: PackedByteArray = PackedByteArray()
 var _buffer: PackedByteArray = PackedByteArray()
 
 
-## SHA-256 over the certificate's DER, formatted like `openssl x509 -fingerprint -sha256`.
-static func fingerprint(cert_pem: String) -> String:
+## The base64 body of the one certificate in `cert_pem`, or "" unless it holds exactly one certificate and
+## nothing else (Phase 18: a second certificate appended after the pinned one would otherwise be trusted
+## too, since loading a PEM loads every certificate in it).
+static func certificate_body(cert_pem: String) -> String:
 	var body: String = ""
-	var inside: bool = false
+	var state: int = 0  # 0 before the block, 1 inside it, 2 after it
 	for line: String in cert_pem.split("\n"):
 		var l: String = line.strip_edges()
-		if l.begins_with("-----BEGIN CERTIFICATE"):
-			inside = true
-		elif l.begins_with("-----END CERTIFICATE"):
-			break
-		elif inside:
+		if l.is_empty():
+			continue
+		if state == 0 and l == "-----BEGIN CERTIFICATE-----":
+			state = 1
+		elif state == 1 and l == "-----END CERTIFICATE-----":
+			state = 2
+		elif state == 1 and not l.begins_with("-----"):
 			body += l
+		else:
+			return ""  # text outside the block, a second block, or a broken one
+	if state != 2 or body.is_empty():
+		return ""
+	return body
+
+
+## The certificate as a PEM holding only that one block (what the TLS connection is told to trust).
+static func single_certificate(cert_pem: String) -> String:
+	var body: String = certificate_body(cert_pem)
+	if body.is_empty():
+		return ""
+	var lines: PackedStringArray = PackedStringArray(["-----BEGIN CERTIFICATE-----"])
+	for i: int in range(0, body.length(), 64):
+		lines.append(body.substr(i, 64))
+	lines.append("-----END CERTIFICATE-----")
+	return "\n".join(lines) + "\n"
+
+
+## SHA-256 over the certificate's DER, formatted like `openssl x509 -fingerprint -sha256`; "" when the PEM
+## is not exactly one valid certificate.
+static func fingerprint(cert_pem: String) -> String:
+	var body: String = certificate_body(cert_pem)
 	if body.is_empty():
 		return ""
 	var der: PackedByteArray = Marshalls.base64_to_raw(body)
+	if der.is_empty():
+		return ""  # not base64
 	var ctx: HashingContext = HashingContext.new()
 	ctx.start(HashingContext.HASH_SHA256)
 	ctx.update(der)
@@ -47,8 +76,12 @@ static func fingerprint(cert_pem: String) -> String:
 
 
 func start(ip: String, port: int, cert_pem: String, request_packet: PackedByteArray) -> Error:
+	# Only the one pinned certificate is trusted, never anything sent along with it.
+	var single: String = single_certificate(cert_pem)
+	if single.is_empty():
+		return ERR_INVALID_DATA
 	_cert = X509Certificate.new()
-	var err: Error = _cert.load_from_string(cert_pem)
+	var err: Error = _cert.load_from_string(single)
 	if err != OK:
 		return err
 	_tcp = StreamPeerTCP.new()

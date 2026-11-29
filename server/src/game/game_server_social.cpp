@@ -971,8 +971,12 @@ void GameServer::guild_after_character_deleted(std::int64_t char_id) {
     auto top = std::min_element(g->members.begin(), g->members.end(), [](const GuildMember& a, const GuildMember& b) { return a.rank < b.rank; });
     top->rank = 0;
     const std::int64_t cid = top->char_id;
+    // Phase 18: an update, never an insert. The new leader may be leaving at this moment (a /guildleave
+    // stored just ahead of this), and re-adding them would leave a guild in the database that is gone
+    // from memory, with them stuck in it until the next start. A leader that is gone is no error.
     db_.post([gid, cid](db::Repository& repo, db::DbWorker&) {
-      if (repo.set_guild_member(gid, cid, 0) != db::DbStatus::Ok) spdlog::error("saving guild {}'s new leader failed; it is chosen again at the next start", gid);
+      if (repo.set_guild_ranks(gid, {{cid, 0}}) == db::DbStatus::Error)
+        spdlog::error("saving guild {}'s new leader failed; it is chosen again at the next start", gid);
     });
     guild_broadcast(*g, top->name + " now leads the guild.");
   }

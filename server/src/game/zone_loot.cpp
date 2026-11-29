@@ -151,6 +151,11 @@ void Zone::finish_roll(std::uint32_t roll_id, ZoneSink& sink) {
   CorpseItem& it = c->items[r.index];
   it.roll = 0;
   const std::string name = item_name(it.stack.item_id);
+  // Phase 18: someone who already holds this lore item cannot win it (it would sit reserved on the
+  // corpse, untakable, until the corpse decayed): their roll counts as a pass.
+  if (const ItemDef* d = content_.find_item(it.stack.item_id); d && d->lore)
+    for (auto& e : r.entries)
+      if (const PlayerEntity* rp = find_by_char(e.char_id); rp && lore_conflict(rp->inv, *d)) e.choice = RollChoice::Pass;
   const int winner = resolve_rolls(r.entries, rng_);
   std::string text;
   if (winner < 0) {
@@ -342,7 +347,8 @@ void Zone::loot_take(EntityId player, EntityId corpse_id, std::uint8_t slot, Zon
       continue;
     }
     const ItemDef* def = content_.find_item(it.stack.item_id);
-    if (!c->player_corpse && def && lore_conflict(p.inv, *def)) {
+    // Phase 18: own corpses too: a second copy picked up while the first lay on the corpse must not make two.
+    if (def && lore_conflict(p.inv, *def)) {
       send(sink, p, proto::ChatMessage{kChatSystem, "", def->name + " is lore: you already have one."});
       continue;
     }

@@ -372,6 +372,7 @@ void Zone::vendor_buy(EntityId player, EntityId npc, std::string_view item_id, i
   const NpcEntity* n = npc_in_reach(p, npc, "vendor");
   auto say = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSystem, "", text}); };
   if (!n) return say("You are too far away from that merchant.");
+  if (npc_refuses(p, *n->def, sink)) return;  // Phase 18: not only when the window opens
   VendorState& v = vendor_state(*n);
   const ItemDef* d = content_.find_item(item_id);
   if (!d) return say("The merchant does not have that.");
@@ -430,6 +431,7 @@ void Zone::vendor_sell(EntityId player, EntityId npc, SlotCode slot, int count, 
   auto say = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSystem, "", text}); };
   const NpcEntity* n = npc_in_reach(p, npc, "vendor");
   if (!n) return say("You are too far away from that merchant.");
+  if (npc_refuses(p, *n->def, sink)) return;  // Phase 18
   const MoveContext ctx = move_context(p);
   ItemStackState* s = pack_slot(slot) && slot_valid(p.inv, slot, content_, ctx.bank_slots) ? p.inv.at(slot) : nullptr;
   if (!s || s->empty()) return say("Sell from your pack: take it off or out of the bank first.");

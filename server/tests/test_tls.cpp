@@ -218,3 +218,34 @@ TEST_CASE("TLS login service rate-limits per IP", "[tls]") {
   CHECK(ok == 3);
   CHECK(refused == 3);
 }
+
+// Phase 18 (audit H2): idle connections held open from one address used to occupy every worker until
+// their deadline, so two addresses could keep anyone from logging in. One address now holds at most
+// max_concurrent_per_ip at a time; a further one is closed at once, and logins from elsewhere go on.
+TEST_CASE("TLS login service caps the connections one address holds at once", "[tls]") {
+  net::TlsLoginConfig cfg;
+  cfg.max_concurrent_per_ip = 2;
+  LoginFixture f(cfg);
+  const auto open_idle = [&] {
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(f.server->port());
+    ::inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+    REQUIRE(::connect(fd, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0);
+    return fd;
+  };
+  const int a = open_idle();
+  const int b = open_idle();
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));  // both accepted and being served (idle)
+  const auto asked = std::chrono::steady_clock::now();
+  const RawResult third = raw_exchange(f.server->port(), "");
+  // Closed well inside the 2 s handshake deadline: refused on arrival, not served and timed out.
+  CHECK(std::chrono::steady_clock::now() - asked < std::chrono::milliseconds(1000));
+  CHECK(third.server_closed);  // refused at once, not after the deadline
+  CHECK(third.data.empty());
+  ::close(a);
+  ::close(b);
+  std::this_thread::sleep_for(std::chrono::milliseconds(2500));  // their workers time out and let go
+  CHECK(f.login("capped", "password123", true, "n").ok);  // the address may connect again
+}

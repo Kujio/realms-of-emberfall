@@ -442,7 +442,15 @@ void Zone::resolve_ability(PlayerEntity& p, const AbilityDef& a, EntityId target
 StackAction Zone::place_buff(std::vector<ActiveBuff>& host, ActiveBuff&& b) {
   const auto d = decide_stacking(host, b, rules_.spells.buff_slots, rules_.spells.debuff_slots);
   if (d.action == StackAction::Add) host.push_back(std::move(b));
-  else if (d.action == StackAction::Replace) host[d.index] = std::move(b);
+  else if (d.action == StackAction::Replace) {
+    // Phase 18: the same effect from the same caster refreshed (a song pulsing every 6 s over its own 3 s
+    // ticks, a DoT recast) keeps the tick already due, so a refresh never skips a tick.
+    const ActiveBuff& old = host[d.index];
+    if (old.ability_id == b.ability_id && old.caster == b.caster && old.periodics.size() == b.periodics.size())
+      for (std::size_t i = 0; i < b.periodics.size(); ++i)
+        b.periodics[i].next_tick = std::min(b.periodics[i].next_tick, old.periodics[i].next_tick);
+    host[d.index] = std::move(b);
+  }
   return d.action;
 }
 
@@ -506,7 +514,7 @@ void Zone::apply_detrimental(PlayerEntity& p, const AbilityDef& a, MobEntity& m,
         const bool capped = e.max_target_level > 0 && m.def->level > e.max_target_level;
         const bool lands = magical ? !m.def->stun_immune && !capped : stun_lands(p.level, m.def->level, m.def->stun_immune, cr);
         if (lands) {
-          m.stunned_until = tick_ + ticks(e.duration);
+          m.stunned_until = std::max(m.stunned_until, tick_ + ticks(e.duration));  // Phase 18: a short stun never cuts a long one
           m.swing_ready_tick = std::max(m.swing_ready_tick, m.stunned_until);
           m.changed_tick = tick_;
           combat_event(m.pos, p.id, m.id, CombatKind::Stun, ms_of(ticks(e.duration), dt_), a.name, sink, a.resist);
@@ -1090,6 +1098,7 @@ void Zone::scribe_spell(EntityId player, int slot, ZoneSink& sink) {
   if (!pp) return;
   PlayerEntity& p = *pp;
   auto tell = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSystem, "", text}); };
+  if (p.dead) return tell("You are dead.");  // Phase 18
   if (p.trade != 0) return tell("You cannot do that while trading.");
   const auto code = static_cast<SlotCode>(std::clamp(slot, 0, 0xFFFF));
   ItemStackState* sp = slot >= 0 && slot <= 0xFFFF && !in_bank(code) && slot_valid(p.inv, code, content_, rules_.economy.bank_slots) ? p.inv.at(code) : nullptr;
@@ -1154,6 +1163,7 @@ void Zone::trainer_buy(EntityId player, EntityId npc, std::string_view item_id, 
   if (!n || !std::binary_search(p.known.begin(), p.known.end(), npc)) return tell("You don't see anyone to buy from.");
   if (p.dead) return tell("You are dead.");
   if (horizontal_distance(p.pos, n->pos) > rules_.combat.loot_range * 1.5f) return tell("You are too far away to trade with " + n->def->name + ".");
+  if (npc_refuses(p, *n->def, sink)) return;  // Phase 18: not only when the window opens
   if (p.trade != 0) return tell("You cannot do that while trading.");
   const bool sold = std::find(n->def->sells.begin(), n->def->sells.end(), item_id) != n->def->sells.end();
   const ItemDef* it = sold ? content_.find_item(item_id) : nullptr;

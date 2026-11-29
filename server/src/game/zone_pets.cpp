@@ -65,11 +65,10 @@ bool Zone::make_charmed(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
     m.buffs_dirty = true;
     return false;
   }
-  // The mob forgets its fight: nobody is on its hate list, and nobody is fighting it.
+  // The mob forgets its fight: nobody is on its hate list, and nobody is fighting it. Phase 18: who had
+  // hurt it is remembered (damage_by, the guards' share): charming a wounded mob and letting it go must not
+  // wipe their claim to the kill and hand it to the charmer.
   m.threat.clear();
-  m.damage_by.clear();
-  m.npc_damage = 0;  // the guards' share of that fight goes too: it cannot claim a later kill
-  m.npc_kill = false;
   for (auto& [id, o] : mobs_) {
     o.threat.remove(m.id);
     if (o.is_pet() && o.pet_target == m.id) o.pet_target = 0;
@@ -240,8 +239,10 @@ void Zone::pet_think(MobEntity& m, ZoneSink& sink) {
   }
   if (t) {
     const float r = std::max(reach(m), reach(*t));
-    mob_move_toward(m, t->pos, m.def->run_speed, r * 0.7f);
-    if (tick_ >= m.swing_ready_tick && horizontal_distance(m.pos, t->pos) <= r) {
+    // Phase 18: reach counts only in sight; a pet blocked by a wall walks round it instead of waiting.
+    const bool sight = horizontal_distance(m.pos, t->pos) <= r * 1.5f && collision_.segment_clear(m.pos, t->pos);
+    mob_move_toward(m, t->pos, m.def->run_speed, sight ? r * 0.7f : 0.0f);
+    if (tick_ >= m.swing_ready_tick && horizontal_distance(m.pos, t->pos) <= r && sight) {
       m.swing_ready_tick = tick_ + std::max<std::uint32_t>(1, ticks(m.def->attack_delay * attack_delay_multiplier(m.buffs)));
       pet_swing(m, *t, sink);
     }
@@ -290,7 +291,7 @@ void Zone::pet_swing(MobEntity& pet, MobEntity& target, ZoneSink& sink) {
 void Zone::mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink) {
   if (!m.alive() || !pet.alive() || !pet.is_pet()) return;
   const AttackerView a{m.def->level, m.stats.offense, m.stats.hit, 0.0f,
-                       std::max(0.1f, 1.0f + stat_total(m.buffs, BuffStat::MeleeDamagePct) / 100.0f)};
+                       std::max(0.1f, 1.0f + stat_total(m.buffs, BuffStat::MeleeDamagePct) / 100.0f) * (1.0f + m.enrage_pct / 100.0f)};  // Phase 18: enraged at pets too
   const int avoid = pet.stats.avoid_skill;
   const DefenderView d{pet.def->level, pet.stats.defense, mob_ac(pet), avoid, avoid, 0,
                        std::max(0.0f, 1.0f + stat_total(pet.buffs, BuffStat::DamageTakenPct) / 100.0f)};
@@ -327,7 +328,7 @@ void Zone::mob_swing_mob(MobEntity& m, MobEntity& target, ZoneSink& sink) {
     return;
   }
   const AttackerView a{m.def->level, m.stats.offense, m.stats.hit, 0.0f,
-                       std::max(0.1f, 1.0f + stat_total(m.buffs, BuffStat::MeleeDamagePct) / 100.0f)};
+                       std::max(0.1f, 1.0f + stat_total(m.buffs, BuffStat::MeleeDamagePct) / 100.0f) * (1.0f + m.enrage_pct / 100.0f)};  // Phase 18: enraged at pets too
   const int avoid = target.stats.avoid_skill;
   const DefenderView d{target.def->level, target.stats.defense, mob_ac(target), avoid, avoid, 0,
                        std::max(0.0f, 1.0f + stat_total(target.buffs, BuffStat::DamageTakenPct) / 100.0f)};

@@ -200,6 +200,12 @@ class Repository {
   // (the game server's retries re-send its current state, which may already be partly stored).
   virtual DbStatus apply_auction(const std::vector<AuctionRecord>& upserts, const std::vector<std::int64_t>& deletes,
                                  const std::vector<CharacterRecord>& chars, bool missing_ok) = 0;
+  // Phase 18: characters, listings and corpses in one transaction (a death, a corpse looted or a
+  // resurrection, together with every save still waiting), so a failure keeps them all for the retry
+  // and a crash never stores one side of a move without the other. Missing listings and corpses are skipped.
+  virtual DbStatus apply_batch(const std::vector<CharacterRecord>& chars, const std::vector<AuctionRecord>& auction_upserts,
+                               const std::vector<std::int64_t>& auction_deletes, const std::vector<CorpseRecord>& corpse_upserts,
+                               const std::vector<std::int64_t>& corpse_deletes) = 0;
 
   // Moderation (Phase 7).
   // The account that owns a character (case-insensitive name), for bans and mutes by character name.

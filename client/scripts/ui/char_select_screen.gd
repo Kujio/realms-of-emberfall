@@ -41,11 +41,20 @@ func _ready() -> void:
 	add_child(_confirm)
 
 	Session.char_list_updated.connect(_populate)
-	Session.char_delete_finished.connect(func(ok: bool, message: String) -> void: UI.set_status(_status, message, not ok))
+	# Phase 18: methods, not lambdas, so the connections to the Session autoload end with this screen.
+	Session.char_delete_finished.connect(_on_delete_finished)
 	Session.enter_world_failed.connect(_on_enter_failed)
-	Session.status_changed.connect(func(text: String, is_error: bool) -> void: UI.set_status(_status, text, is_error))
+	Session.status_changed.connect(_on_status)
 	_populate()
 	Session.request_char_list()
+
+
+func _on_delete_finished(ok: bool, message: String) -> void:
+	UI.set_status(_status, message, not ok)
+
+
+func _on_status(text: String, is_error: bool) -> void:
+	UI.set_status(_status, text, is_error)
 
 
 func _populate() -> void:

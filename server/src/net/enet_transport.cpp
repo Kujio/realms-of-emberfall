@@ -1,5 +1,6 @@
 #include "net/enet_transport.hpp"
 
+#include <algorithm>
 #include <array>
 #include <stdexcept>
 
@@ -16,7 +17,7 @@ std::string format_address(const ENetAddress& a) {
 }
 }  // namespace
 
-EnetTransport::EnetTransport(const EnetConfig& cfg) : channels_(cfg.channels) {
+EnetTransport::EnetTransport(const EnetConfig& cfg) : channels_(cfg.channels), max_recv_(cfg.max_packet_size) {
   if (enet_initialize() != 0) throw std::runtime_error("enet_initialize failed");
   ENetAddress addr{};
   if (enet_address_set_host_ip(&addr, cfg.bind_address.c_str()) != 0) {
@@ -29,7 +30,7 @@ EnetTransport::EnetTransport(const EnetConfig& cfg) : channels_(cfg.channels) {
     enet_deinitialize();
     throw std::runtime_error("cannot bind UDP " + cfg.bind_address + ":" + std::to_string(cfg.port));
   }
-  host_->maximumPacketSize = cfg.max_packet_size;
+  host_->maximumPacketSize = std::max(cfg.max_packet_size, cfg.max_send_size);
   host_->maximumWaitingData = static_cast<std::size_t>(cfg.max_packet_size) * 64u;
   host_->duplicatePeers = cfg.max_connections_per_ip;
 }
@@ -91,7 +92,13 @@ bool EnetTransport::dispatch(void* raw, TransportHandler& handler) {
     case ENET_EVENT_TYPE_RECEIVE: {
       auto it = ids_.find(ev.peer);
       if (it != ids_.end()) {
-        handler.on_packet(it->second, ev.channelID, std::span<const std::uint8_t>(ev.packet->data, ev.packet->dataLength));
+        if (ev.packet->dataLength > max_recv_) {  // no client sends this much: drop it and the connection
+          spdlog::warn("peer {}: incoming packet of {} bytes is over the limit; closing the connection", it->second,
+                       ev.packet->dataLength);
+          enet_peer_disconnect_later(ev.peer, 0);
+        } else {
+          handler.on_packet(it->second, ev.channelID, std::span<const std::uint8_t>(ev.packet->data, ev.packet->dataLength));
+        }
       }
       enet_packet_destroy(ev.packet);
       return true;

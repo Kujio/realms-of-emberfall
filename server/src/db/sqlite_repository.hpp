@@ -55,6 +55,9 @@ class SqliteRepository final : public Repository {
   std::optional<std::vector<AuctionRecord>> load_auctions() override;
   DbStatus apply_auction(const std::vector<AuctionRecord>& upserts, const std::vector<std::int64_t>& deletes,
                          const std::vector<CharacterRecord>& chars, bool missing_ok) override;
+  DbStatus apply_batch(const std::vector<CharacterRecord>& chars, const std::vector<AuctionRecord>& auction_upserts,
+                       const std::vector<std::int64_t>& auction_deletes, const std::vector<CorpseRecord>& corpse_upserts,
+                       const std::vector<std::int64_t>& corpse_deletes) override;
   std::optional<AccountRecord> find_account_by_character(std::string_view char_name) override;
   DbStatus set_account_ban(std::int64_t account_id, std::int64_t until, std::string_view reason) override;
   DbStatus set_account_mute(std::int64_t account_id, std::int64_t until) override;

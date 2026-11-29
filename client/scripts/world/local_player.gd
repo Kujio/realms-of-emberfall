@@ -114,12 +114,35 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var mb: InputEventMouseButton = event as InputEventMouseButton
-	if mb != null and mb.button_index == MOUSE_BUTTON_RIGHT:
-		mouselook = mb.pressed
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mouselook else Input.MOUSE_MODE_VISIBLE
+	if mb != null and mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+		_set_mouselook(true)
 	var mm: InputEventMouseMotion = event as InputEventMouseMotion
 	if mm != null and mouselook:
 		_mouse_yaw -= mm.relative.x * MOUSE_SENSITIVITY
+
+
+## Phase 18: the release is seen here, before any UI can swallow it (a button under the cursor would
+## otherwise keep the mouse captured and hidden).
+func _input(event: InputEvent) -> void:
+	var mb: InputEventMouseButton = event as InputEventMouseButton
+	if mb != null and mb.button_index == MOUSE_BUTTON_RIGHT and not mb.pressed and mouselook:
+		_set_mouselook(false)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and mouselook:
+		_set_mouselook(false)
+
+
+## Leaving the world (a zone change, a disconnect, camping) never leaves the mouse captured.
+func _exit_tree() -> void:
+	if mouselook or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_set_mouselook(false)
+
+
+func _set_mouselook(on: bool) -> void:
+	mouselook = on
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
 
 
 func _process(_delta: float) -> void:

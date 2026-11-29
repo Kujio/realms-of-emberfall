@@ -667,9 +667,15 @@ class Zone {
   void set_raids(const RaidRegistry* raids) { player_raids_ = raids; }
   // Phase 17: the game server's raid-dungeon eviction deadlines (without one, the zone keeps its own).
   void set_raid_evictions(RaidEvictTable* table) { shared_evict_due_ = table; }
+  // Phase 18: off until the game server has loaded its groups and raids after a start (until then nobody
+  // looks to be in a raid, and raiders logging in would be counted down to eviction).
+  void set_raid_entry_checks(bool on) { raid_entry_checks_ = on; }
   const Raid* raid_of(const PlayerEntity& p) const;
   // Phase 15: real time (unix seconds) for raid lockouts; the game server sets it every tick.
   void set_wall_clock(std::int64_t unix_seconds) { wall_now_ = unix_seconds; }
+  // Phase 18: a zone loaded while the server runs starts on the server's tick, so the deadlines of what is
+  // restored into it before its first tick (corpses, buffs, recast timers) are not measured from 0.
+  void set_tick(std::uint32_t server_tick) { tick_ = server_tick; }
   std::int64_t wall_clock() const { return wall_now_; }
   // Like group_here, over the whole raid when `p` is in one (the loot party, group-aware threat).
   std::vector<PlayerEntity*> allies_here(const PlayerEntity& p, const Vec3& where, float range, bool alive_only);
@@ -1066,6 +1072,7 @@ class Zone {
   const RaidRegistry* player_raids_ = nullptr;    // Phase 14 (owned by the game server)
   RaidEvictTable* shared_evict_due_ = nullptr;  // Phase 17 (owned by the game server)
   RaidEvictTable own_evict_due_;                // used when there is no shared table (bare test zones)
+  bool raid_entry_checks_ = true;
   RaidEvictTable& evict_due() { return shared_evict_due_ ? *shared_evict_due_ : own_evict_due_; }
   std::int64_t wall_now_ = 0;                     // Phase 15: unix seconds (set_wall_clock)
 };

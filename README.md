@@ -17,9 +17,9 @@ world of hubs, wilds and dungeons connected by zone lines, ferries and portals.
 - **Client:** Godot 4 (GDScript), third-person low-poly 3D. Ships as one Windows `.exe` (and an
   installer).
 - **Content:** all data-driven JSON under `content/`: 14 classes with 25-30+ abilities each, 160+ mob
-  types, 700+ items, 27 zones, 81 quests with an epic chain per class.
+  types, 1,000+ items, 28 zones, 93 quests with an epic chain per class, and tradeskills.
 
-Version 0.1.0. Art is placeholder until the Phase 9 art pass (see [ASSETS.md](ASSETS.md)).
+Version 0.10.0. Art comes from free asset packs plus generated stand-ins (see [ASSETS.md](ASSETS.md)).
 
 ## Playing
 

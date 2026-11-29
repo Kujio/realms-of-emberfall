@@ -347,6 +347,21 @@ TEST_CASE("a detrimental song burns its target each pulse and stops when the tar
   CHECK_FALSE(zone.find(p)->song.active());
 }
 
+
+// Phase 18 (audit H11): a song pulses every 6 s, but its burn ticks every 3 s. Each pulse used to replace
+// the effect with a fresh schedule just before the tick due that moment, so every other tick was lost.
+TEST_CASE("a song's burn ticks on its own interval, not only between pulses", "[classes][songs][zone][audit]") {
+  Zone zone(test_zone(), content(), kDt, 63);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const auto p = zone.add_player(caster("bard", 12, {"chant_of_embers"}));
+  const auto m = zone.spawn_mob(dummy(1, 200.0f), {0, 0, -10});
+  zone.tick(++t, sink);
+  zone.set_target(p, m, sink);
+  REQUIRE(cast(zone, sink, t, p, 0, m));
+  run(zone, sink, t, 20 * 30 + 10);
+  CHECK(events(sink, p, CombatKind::DotTick) >= 9);  // every 3 s for 30 s (five, before the fix)
+}
 // ---------------------------------------------------------------- positionals
 
 TEST_CASE("backstab needs the rogue behind its target", "[classes][positional][zone]") {
@@ -394,9 +409,9 @@ TEST_CASE("charm makes a mob a pet until it breaks, then it turns on the charmer
   CHECK(zone.find(p)->pet == m);
   CHECK(zone.find_mob(m)->charmed);
   CHECK(zone.find_mob(m)->threat.empty());
-  // That fight is forgotten, the guards' share included: it cannot claim a later kill.
-  CHECK(zone.find_mob(m)->npc_damage == 0);
-  CHECK_FALSE(zone.find_mob(m)->npc_kill);
+  // Phase 18 (audit H9): who had hurt it is remembered, the guards' share included, so charming a
+  // wounded mob and letting it go cannot hand the charmer a kill others had earned.
+  CHECK(zone.find_mob(m)->npc_damage == 500);
   // Charmed mobs are pets: not valid enemies.
   zone.set_auto_attack(p, true, sink);
   CHECK_FALSE(zone.find(p)->auto_attack);

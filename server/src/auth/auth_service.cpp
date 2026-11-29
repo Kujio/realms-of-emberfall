@@ -1,7 +1,9 @@
 #include "auth/auth_service.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <future>
+#include <optional>
 
 #include "auth/bans.hpp"
 #include "auth/names.hpp"
@@ -35,66 +37,77 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     return out;
   }
 
+  // Phase 18: the slow part (Argon2id, tens of milliseconds and 64 MiB) runs here, on the login
+  // service's own thread. The database worker that every game save goes through only looks the account
+  // up or stores it, so a stream of logins (even made-up ones) cannot hold back the game's saves.
   struct Result {
-    bool ok = false;
-    std::string message;
-    db::AccountRecord account;
+    bool done = false;  // the job ran (a timed-out job may still be queued)
+    db::DbStatus status = db::DbStatus::Error;
+    std::optional<db::AccountRecord> account;
+    std::int64_t id = 0;
   };
+  const bool is_register = req.is_register;
+  std::optional<std::string> hash;
+  if (is_register) {
+    hash = hash_password(req.password, params_);
+    if (!hash) {
+      out.message = "Registration failed. Please try again.";
+      return out;
+    }
+  }
   auto promise = std::make_shared<std::promise<Result>>();
   auto future = promise->get_future();
-  const PasswordParams params = params_;
-  auto dummy = dummy_hash_;
-  const std::string password = req.password;
-  const bool is_register = req.is_register;
-  db_.post([promise, username, password, params, dummy, is_register](db::Repository& repo, db::DbWorker&) {
+  auto cancelled = std::make_shared<std::atomic<bool>>(false);
+  db_.post([promise, cancelled, username, hash, is_register](db::Repository& repo, db::DbWorker&) {
     Result r;
-    if (is_register) {
-      auto hash = hash_password(password, params);
-      std::int64_t id = 0;
-      const auto st = hash ? repo.create_account(username, *hash, id) : db::DbStatus::Error;
-      if (st == db::DbStatus::Ok) {
-        r.ok = true;
-        r.account = {id, username, {}, false, 0, {}, 0};
-      } else {
-        r.message = st == db::DbStatus::Duplicate ? "That username is already taken." : "Registration failed. Please try again.";
-      }
+    r.done = true;
+    if (cancelled->load()) {  // the client was already told the server is busy: do not act on it now
+      r.done = false;
+    } else if (is_register) {
+      r.status = repo.create_account(username, *hash, r.id);
     } else {
-      auto acct = repo.find_account(username);
-      if (acct && verify_password(acct->password_hash, password)) {
-        // A banned account is told so (only once the password is right, so a ban reveals nothing to guessers).
-        const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-        if (auto refusal = ban_refusal(acct->banned_until, acct->ban_reason, now)) {
-          r.message = *refusal;
-        } else {
-          r.ok = true;
-          r.account = *acct;
-        }
-      } else {
-        if (!acct) verify_password(*dummy, password);
-        r.message = "Invalid username or password.";
-      }
+      r.account = repo.find_account(username);
+      r.status = db::DbStatus::Ok;
     }
     promise->set_value(std::move(r));
   });
-
-  if (future.wait_for(timeout) != std::future_status::ready) {
+  const auto busy = [&] {
+    cancelled->store(true);
     out.message = "The server is busy. Please try again.";
     return out;
-  }
+  };
+  if (future.wait_for(timeout) != std::future_status::ready) return busy();
   Result r;
   try {
     r = future.get();
   } catch (const std::future_error&) {  // job dropped (shutdown) or threw before answering
-    out.message = "The server is busy. Please try again.";
-    return out;
+    return busy();
   }
-  if (!r.ok) {
-    out.message = r.message;
-    return out;
+  if (!r.done) return busy();
+  db::AccountRecord account;
+  if (is_register) {
+    if (r.status != db::DbStatus::Ok) {
+      out.message = r.status == db::DbStatus::Duplicate ? "That username is already taken." : "Registration failed. Please try again.";
+      return out;
+    }
+    account = {r.id, username, {}, false, 0, {}, 0};
+  } else {
+    if (!r.account || !verify_password(r.account->password_hash, req.password)) {
+      if (!r.account) verify_password(*dummy_hash_, req.password);  // the same time either way
+      out.message = "Invalid username or password.";
+      return out;
+    }
+    // A banned account is told so (only once the password is right, so a ban reveals nothing to guessers).
+    const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    if (auto refusal = ban_refusal(r.account->banned_until, r.account->ban_reason, now)) {
+      out.message = *refusal;
+      return out;
+    }
+    account = *r.account;
   }
   out.ok = true;
   out.message = is_register ? "Account created." : "Signed in.";
-  auto issued = tickets_.issue(r.account, req.session_nonce, TicketStore::Clock::now());
+  auto issued = tickets_.issue(account, req.session_nonce, TicketStore::Clock::now());
   out.ticket = std::move(issued.ticket);
   out.session_key = net::session_key_hex(issued.session_key);
   return out;

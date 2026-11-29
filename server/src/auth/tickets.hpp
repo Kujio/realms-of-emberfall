@@ -8,10 +8,12 @@
 
 #include <chrono>
 #include <cstddef>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "db/repository.hpp"
 #include "net/packet_crypto.hpp"
@@ -43,6 +45,11 @@ class TicketStore {
   // A nonce mismatch does not consume the ticket (so a sniffer can't burn a legitimate login).
   std::optional<Redeemed> redeem(const std::string& ticket, const std::string& session_nonce, Clock::time_point now);
 
+  // Phase 18: a ban or mute placed while a ticket waits applies to it too (the ticket carries a snapshot
+  // of the account taken when it was issued), and so to a ticket issued in the next minute from an
+  // account read just before the change was stored (a login under way at that moment).
+  void update_account(std::int64_t account_id, const std::function<void(db::AccountRecord&)>& change);
+
   std::size_t size() const;
 
  private:
@@ -53,6 +60,11 @@ class TicketStore {
     Clock::time_point expires;
   };
   void purge_expired_locked(Clock::time_point now);
+  struct Change {
+    std::function<void(db::AccountRecord&)> apply;
+    Clock::time_point until;
+  };
+  std::unordered_map<std::int64_t, std::vector<Change>> recent_;  // per account, kept a minute
 
   mutable std::mutex mu_;
   std::unordered_map<std::string, Entry> tickets_;

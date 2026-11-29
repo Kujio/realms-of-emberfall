@@ -141,9 +141,30 @@ void TlsLoginServer::stop() {
 
 bool TlsLoginServer::allow_ip(const std::string& ip) {
   std::lock_guard lock(ip_mu_);
-  if (per_ip_.size() > 10000) per_ip_.clear();  // crude bound under address-spraying floods
+  const double now = now_seconds();
+  // Phase 18: one address may hold only a few connections at once, or a handful of idle sockets from two
+  // addresses would occupy every worker and nobody could log in.
+  if (auto a = active_per_ip_.find(ip); a != active_per_ip_.end() && a->second >= cfg_.max_concurrent_per_ip) return false;
+  if (per_ip_.size() > 10000) {
+    // Forget addresses whose budget has refilled (idle ones), not every limit at once.
+    for (auto it = per_ip_.begin(); it != per_ip_.end();) {  // (a loop: refilling a bucket changes it)
+      if (!active_per_ip_.contains(it->first) && it->second.tokens(now) >= cfg_.attempt_burst_per_ip) it = per_ip_.erase(it);
+      else ++it;
+    }
+    if (per_ip_.size() > 10000 && !per_ip_.contains(ip)) return false;  // still flooded: no room for a new address
+  }
   auto it = per_ip_.try_emplace(ip, cfg_.attempts_per_second_per_ip, cfg_.attempt_burst_per_ip).first;
-  return it->second.consume(1.0, now_seconds());
+  if (!it->second.consume(1.0, now)) return false;
+  ++active_per_ip_[ip];
+  return true;
+}
+
+void TlsLoginServer::release_ip(const std::string& ip) {
+  std::lock_guard lock(ip_mu_);
+  auto it = active_per_ip_.find(ip);
+  if (it == active_per_ip_.end()) return;
+  if (it->second <= 1) active_per_ip_.erase(it);
+  else --it->second;
 }
 
 void TlsLoginServer::accept_loop() {
@@ -163,6 +184,7 @@ void TlsLoginServer::accept_loop() {
     std::lock_guard lock(q_mu_);
     if (queue_.size() >= cfg_.queue_capacity) {
       ::close(fd);  // overloaded: shed load rather than queue unbounded work
+      release_ip(ip);
       continue;
     }
     queue_.push_back({fd, std::move(ip)});
@@ -181,13 +203,14 @@ void TlsLoginServer::worker_loop() {
       queue_.pop_front();
     }
     handle(job.fd, job.ip);
+    release_ip(job.ip);
     ::close(job.fd);
   }
 }
 
 void TlsLoginServer::handle(int fd, const std::string& ip) {
   const SigpipeGuard no_sigpipe;
-  const auto deadline = Clock::now() + cfg_.io_deadline;
+  auto deadline = Clock::now() + cfg_.io_deadline;  // the handshake and request (the response gets its own)
   std::unique_ptr<SSL, SslFree> ssl(SSL_new(ctx_));
   if (!ssl) return;
   SSL_set_fd(ssl.get(), fd);
@@ -252,6 +275,9 @@ void TlsLoginServer::handle(int fd, const std::string& ip) {
     ++failed_;
     spdlog::info("TLS login: failed for '{}' from {}: {}", outcome.username, ip, outcome.message);
   }
+  // Phase 18: the answer gets a fresh deadline: the database wait above may have used up the first one,
+  // and the account would be created or signed in with the client never told.
+  deadline = Clock::now() + cfg_.io_deadline;
   send_result({outcome.ok, outcome.message, outcome.ticket, outcome.session_key});
 }
 

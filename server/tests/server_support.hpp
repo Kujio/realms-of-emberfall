@@ -64,6 +64,11 @@ struct FlakyRepository final : db::Repository {
     if (fail > 0) return --fail, db::DbStatus::Error;
     return real.apply_auction(u, d, c, ok);
   }
+  db::DbStatus apply_batch(const std::vector<db::CharacterRecord>& c, const std::vector<db::AuctionRecord>& u, const std::vector<std::int64_t>& d,
+                           const std::vector<db::CorpseRecord>& cu, const std::vector<std::int64_t>& cd) override {
+    if (fail > 0) return --fail, db::DbStatus::Error;
+    return real.apply_batch(c, u, d, cu, cd);
+  }
   std::optional<db::AccountRecord> find_account_by_character(std::string_view n) override { return real.find_account_by_character(n); }
   db::DbStatus set_account_ban(std::int64_t a, std::int64_t u, std::string_view r) override { return real.set_account_ban(a, u, r); }
   db::DbStatus set_account_mute(std::int64_t a, std::int64_t u) override { return real.set_account_mute(a, u); }

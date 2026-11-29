@@ -455,13 +455,9 @@ void Zone::check_zone_lines(PlayerEntity& p, ZoneSink& sink) {
     }
     return;
   }
-  ZoneTransfer t;
-  t.player = p.id;
-  t.char_id = p.char_id;
-  t.to = {to->id, {e->at.x, to->ground_at(e->at.x, e->at.z), e->at.z}, e->at.yaw};
-  t.reason = "zone line";
-  p.transferring = true;
-  transfers_.push_back(std::move(t));
+  // Phase 18: like any move out of the zone, it stops the cast, closes the loot window and takes the player
+  // off every threat list at once, so nothing in the rest of this tick fights someone already leaving.
+  move_player_to(p, {to->id, {e->at.x, to->ground_at(e->at.x, e->at.z), e->at.z}, e->at.yaw}, sink, "zone line");
 }
 
 std::vector<ZoneTransfer> Zone::take_transfers() {

@@ -28,6 +28,12 @@ TicketStore::Issued TicketStore::issue(const db::AccountRecord& account, const s
   if (tickets_.size() >= kMaxTickets) tickets_.erase(tickets_.begin());  // hard cap under abuse
   Issued out{random_hex_token(), net::random_session_key()};
   db::AccountRecord copy = account;
+  // Changes stored in the last minute: this account may have been read before one of them landed.
+  if (auto r = recent_.find(account.id); r != recent_.end()) {
+    std::erase_if(r->second, [&](const Change& c) { return c.until <= now; });
+    for (const auto& c : r->second) c.apply(copy);
+    if (r->second.empty()) recent_.erase(r);
+  }
   copy.password_hash.clear();  // never keep hashes around longer than needed
   tickets_[out.ticket] = Entry{std::move(copy), session_nonce, out.session_key, now + kTtl};
   return out;
@@ -50,6 +56,17 @@ std::optional<TicketStore::Redeemed> TicketStore::redeem(const std::string& tick
   sodium_memzero(it->second.session_key.data(), it->second.session_key.size());
   tickets_.erase(it);
   return out;
+}
+
+void TicketStore::update_account(std::int64_t account_id, const std::function<void(db::AccountRecord&)>& change) {
+  std::lock_guard lock(mu_);
+  const auto now = Clock::now();
+  auto& list = recent_[account_id];
+  std::erase_if(list, [&](const Change& c) { return c.until <= now; });
+  list.push_back({change, now + std::chrono::seconds(60)});
+  if (recent_.size() > kMaxTickets) recent_.clear();  // bounded (moderation is rare; this is a backstop)
+  for (auto& [ticket, e] : tickets_)
+    if (e.account.id == account_id) change(e.account);
 }
 
 std::size_t TicketStore::size() const {

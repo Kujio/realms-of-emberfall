@@ -955,7 +955,7 @@ func show_roll(msg: Dictionary) -> void:
 	(UI.button(box, "Greed", func() -> void: _answer_roll(roll_id, 1)) as Button).custom_minimum_size = Vector2(70, 30)
 	(UI.button(box, "Pass", func() -> void: _answer_roll(roll_id, 0)) as Button).custom_minimum_size = Vector2(70, 30)
 	var timer: SceneTreeTimer = get_tree().create_timer(float(msg["expires_ms"]) / 1000.0)
-	timer.timeout.connect(func() -> void: _drop_roll(roll_id))
+	timer.timeout.connect(_drop_roll.bind(roll_id))  # Phase 18: a method: the connection ends if this window goes first
 
 
 func _answer_roll(roll_id: int, choice: int) -> void:
