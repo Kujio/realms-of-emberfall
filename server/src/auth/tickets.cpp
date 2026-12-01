@@ -92,6 +92,14 @@ void TicketStore::restrict_account(std::int64_t account_id, std::optional<BanSta
     if (e.account.id == account_id) apply(r, e.account);
 }
 
+void TicketStore::revoke(const std::string& ticket) {
+  std::lock_guard lock(mu_);
+  const auto it = tickets_.find(ticket);
+  if (it == tickets_.end()) return;
+  sodium_memzero(it->second.session_key.data(), it->second.session_key.size());
+  tickets_.erase(it);
+}
+
 std::size_t TicketStore::size() const {
   std::lock_guard lock(mu_);
   return tickets_.size();

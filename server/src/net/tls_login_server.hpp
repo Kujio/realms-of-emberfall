@@ -63,7 +63,7 @@ class TlsLoginServer {
     std::string ip;
     auth::LoginRequest request;
     std::chrono::steady_clock::time_point expires;  // the request's whole time, queue wait included
-    auth::AuthService::GoneFlag gone;  // set when the connection closes: nothing more is started for it
+    auth::AuthService::GoneFlag gone;  // cancelled when the connection closes: nothing more is started for it
   };
   struct AuthDone {
     std::uint64_t conn;

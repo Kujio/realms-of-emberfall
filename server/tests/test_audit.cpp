@@ -592,7 +592,8 @@ TEST_CASE("a login with nobody waiting or no time left starts nothing", "[audit]
   db::DbWorker db{std::make_unique<db::SqliteRepository>(":memory:"), db::DbWorker::Mode::Inline};
   auth::TicketStore tickets;
   auth::AuthService svc{db, tickets, auth::PasswordParams::minimum()};
-  const auto gone = std::make_shared<std::atomic<bool>>(true);
+  const auto gone = std::make_shared<auth::LoginCancel>();
+  gone->cancel();
   const std::string busy = "The server is busy. Please try again.";
 
   auto out = svc.authenticate({"latecomer", "password123", true, "n", "127.0.0.1"}, std::chrono::seconds(5), gone);
@@ -612,6 +613,44 @@ TEST_CASE("a login with nobody waiting or no time left starts nothing", "[audit]
     CHECK(out.message == busy);
   }
   CHECK(svc.authenticate({"latecomer", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);  // not locked
+}
+
+// Phase 19 (PR #13 review): a close and a side effect race for one atomic: a close first means the effect
+// never starts; a close during it lets it finish (and stays).
+TEST_CASE("a login's cancel and its side effects take turns", "[audit][auth]") {
+  auth::LoginCancel open;
+  REQUIRE(open.begin());
+  open.cancel();  // lands while the effect runs
+  open.end();
+  CHECK(open.cancelled());
+  CHECK_FALSE(open.begin());
+  auth::LoginCancel twice;
+  REQUIRE(twice.begin());
+  twice.end();
+  CHECK(twice.begin());  // effects one after another
+  twice.end();
+  CHECK_FALSE(twice.cancelled());
+}
+
+// Phase 19 (PR #13 review): a ticket whose answer never reached its client (the connection closed or ran
+// out of time first) is withdrawn by the login service: it cannot be redeemed, and others are untouched.
+TEST_CASE("a withdrawn ticket cannot be redeemed", "[audit][auth]") {
+  REQUIRE(auth::init_crypto());
+  db::DbWorker db{std::make_unique<db::SqliteRepository>(":memory:"), db::DbWorker::Mode::Inline};
+  auth::TicketStore tickets;
+  auth::AuthService svc{db, tickets, auth::PasswordParams::minimum()};
+  const auto lost = svc.authenticate({"unlucky", "password123", true, "n1", "127.0.0.1"}, std::chrono::seconds(5));
+  REQUIRE(lost.ok);
+  const auto kept = svc.authenticate({"unlucky", "password123", false, "n2", "127.0.0.1"}, std::chrono::seconds(5));
+  REQUIRE(kept.ok);
+  REQUIRE(tickets.size() == 2);
+  svc.withdraw(lost.ticket);
+  svc.withdraw(lost.ticket);  // again: nothing there, nothing happens
+  svc.withdraw("not-a-ticket");
+  CHECK(tickets.size() == 1);
+  const auto now = auth::TicketStore::Clock::now();
+  CHECK_FALSE(tickets.redeem(lost.ticket, "n1", now));
+  CHECK(tickets.redeem(kept.ticket, "n2", now));
 }
 
 // Phase 19 (PR #13 review): a failed corpse load keeps the world closed (a corpse left out would hide its

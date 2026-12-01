@@ -84,9 +84,11 @@ struct TlsLoginServer::Conn {
   std::vector<std::uint8_t> out;  // the framed answer
   std::size_t sent = 0;
   Clock::time_point deadline;
-  // Phase 19 (PR #13 review): set when this connection closes, so a worker already on its request starts
-  // nothing more for it (no account creation, no ticket).
-  std::shared_ptr<std::atomic<bool>> gone = std::make_shared<std::atomic<bool>>(false);
+  // Phase 19 (PR #13 review): cancelled when this connection closes, so a worker already on its request
+  // starts nothing more for it (no account creation, failed-login count or ticket).
+  std::shared_ptr<auth::LoginCancel> gone = std::make_shared<auth::LoginCancel>();
+  // The ticket in the answer being written: withdrawn if the connection closes before all of it is sent.
+  std::string ticket;
 };
 
 TlsLoginServer::~TlsLoginServer() {
@@ -147,6 +149,8 @@ void TlsLoginServer::stop() {
   {
     std::lock_guard lock(q_mu_);
     jobs_.clear();
+    for (const auto& d : done_)  // answers never sent
+      if (!d.result.ticket.empty()) auth_.withdraw(d.result.ticket);
     done_.clear();
   }
   for (const int fd : {listen_fd_, wake_r_, wake_w_})
@@ -226,7 +230,8 @@ void TlsLoginServer::close_conn(std::uint64_t id) {
   auto it = conns_.find(id);
   if (it == conns_.end()) return;
   Conn& c = *it->second;
-  c.gone->store(true);
+  c.gone->cancel();
+  if (!c.ticket.empty()) auth_.withdraw(c.ticket);  // its answer was never sent in full
   if (c.state == Conn::State::Auth) {  // a request still queued is dropped: nothing is done for a closed connection
     std::lock_guard lock(q_mu_);
     std::erase_if(jobs_, [id](const AuthJob& j) { return j.conn == id; });
@@ -325,7 +330,7 @@ void TlsLoginServer::drive(Conn& c) {
         }
         q_cv_.notify_one();
         c.state = Conn::State::Auth;
-        c.want = 0;  // nothing to do on the socket until the answer comes
+        c.want = POLLRDHUP;  // nothing to read until the answer comes, but a hang-up is noticed at once
         c.deadline = expires + cfg_.io_deadline;
         return;
       }
@@ -341,6 +346,7 @@ void TlsLoginServer::drive(Conn& c) {
           c.sent += static_cast<std::size_t>(rc);
         }
         SSL_shutdown(ssl);  // one try: the answer is sent either way
+        c.ticket.clear();  // delivered: the client holds it now
         c.state = Conn::State::Done;
         return;
       }
@@ -384,18 +390,31 @@ void TlsLoginServer::io_loop() {
       std::lock_guard lock(q_mu_);
       done.swap(done_);
     }
-    // An answer that comes after its connection's time is up is not sent (the connection closes below).
+    // An answer that comes after its connection's time is up is not sent (the connection closes below), and
+    // a ticket in an answer that is never sent is withdrawn (PR #13 review).
     const auto answered_at = Clock::now();
     for (auto& d : done)
       if (auto it = conns_.find(d.conn);
           it != conns_.end() && it->second->state == Conn::State::Auth && it->second->deadline > answered_at) {
+        it->second->ticket = d.result.ticket;
         respond(*it->second, d.result);
         drive(*it->second);
+      } else if (!d.result.ticket.empty()) {
+        auth_.withdraw(d.result.ticket);
       }
     // Sockets that are ready.
     for (std::size_t i = 2; i < pfds.size(); ++i)
       if (pfds[i].revents != 0)
-        if (auto it = conns_.find(ids[i - 2]); it != conns_.end()) drive(*it->second);
+        if (auto it = conns_.find(ids[i - 2]); it != conns_.end()) {
+          Conn& c = *it->second;
+          // Phase 19 (PR #13 review): a client that hangs up while its login runs is closed now (cancelling the
+          // worker's remaining steps), not at the deadline.
+          if (c.state == Conn::State::Auth) {
+            if ((pfds[i].revents & (POLLRDHUP | POLLHUP | POLLERR | POLLNVAL)) != 0) c.state = Conn::State::Done;
+            continue;
+          }
+          drive(c);
+        }
     if (pfds[0].revents != 0) accept_ready();
     // Finished, failed and timed-out connections close.
     const auto now = Clock::now();

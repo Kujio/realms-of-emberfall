@@ -1870,7 +1870,12 @@ is another game's race name, and it was replaced.
   starts nothing new once its time is up or its connection closed: no hashing, no account creation, no
   ticket. The account write and the timeout race for one claim, so a client told "busy" never gets an
   account made behind its back; a write that won the claim finishes, and an account made too late for a
-  ticket is answered "Account created. Please log in."
+  ticket is answered "Account created. Please log in." A connection waiting on its login is polled for a
+  hang-up and closed at once. The close and each side effect (the account read or write, a failed-login
+  count, the ticket) share one atomic (`LoginCancel`): a close first means the effect never starts; a close
+  during it lets it finish. A connection can still close just after its ticket
+  is issued, so the login service withdraws the ticket of any answer it does not send in full (a closed or
+  timed-out connection, or shutdown) rather than leaving it to expire.
 - **The health endpoint is local by default** (`health_bind` 127.0.0.1). Docker's `server.json` sets
   0.0.0.0 inside the container, and the compose file maps it to the host's loopback only.
 - **Earned faction standing is capped by what shows** (true race's start plus earned stays within

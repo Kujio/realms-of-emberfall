@@ -64,6 +64,9 @@ class TicketStore {
   void close_nonce(const std::string& nonce);
   bool nonce_live(const std::string& nonce) const;  // true when tracking is off
 
+  // Phase 19 (PR #13 review): drops a ticket whose answer never reached its client (wiped; unknown: no-op).
+  void revoke(const std::string& ticket);
+
   std::size_t size() const;
 
  private:

@@ -36,6 +36,23 @@ class HashSlot {
   std::counting_semaphore<64>& s_;
   bool held_;
 };
+
+// Phase 19 (PR #13 review): one side effect of a login, started only while its connection is still open
+// (always, with no connection to watch); see LoginCancel.
+class Effect {
+ public:
+  explicit Effect(LoginCancel* c) : c_(c), ok_(!c || c->begin()) {}
+  ~Effect() {
+    if (c_ && ok_) c_->end();
+  }
+  Effect(const Effect&) = delete;
+  Effect& operator=(const Effect&) = delete;
+  bool ok() const { return ok_; }
+
+ private:
+  LoginCancel* c_;
+  bool ok_;
+};
 }  // namespace
 
 AuthService::AuthService(db::DbWorker& db, TicketStore& tickets, PasswordParams params, unsigned hash_slots)
@@ -52,7 +69,7 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
   // frees this worker, rather than holding it until the whole timeout runs out.
   const auto slot_wait = [&] { return std::min(deadline, std::chrono::steady_clock::now() + std::chrono::seconds(1)); };
   // Phase 19 (PR #13 review): past the deadline, or with nobody left to answer, nothing new is started.
-  const auto too_late = [deadline, gone] { return std::chrono::steady_clock::now() >= deadline || (gone && gone->load()); };
+  const auto too_late = [deadline, gone] { return std::chrono::steady_clock::now() >= deadline || (gone && gone->cancelled()); };
   const std::string username = normalize_username(req.username);
   out.username = username;
   if (auto err = validate_username(username)) {
@@ -116,12 +133,14 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
   // that was told the server is busy.
   enum : int { kWaiting = 0, kClaimed = 1, kGivenUp = 2 };
   auto claim = std::make_shared<std::atomic<int>>(kWaiting);
-  db_.post([promise, claim, too_late, username, hash, is_register](db::Repository& repo, db::DbWorker&) {
+  db_.post([promise, claim, too_late, gone, username, hash, is_register](db::Repository& repo, db::DbWorker&) {
     Result r;
     r.done = true;
     int expected = kWaiting;
     if (too_late() || !claim->compare_exchange_strong(expected, kClaimed)) {
       r.done = false;  // given up on, past its time, or nobody waiting: do not act on it now
+    } else if (const Effect effect(gone.get()); !effect.ok()) {
+      r.done = false;  // the connection closed just now
     } else if (is_register) {
       r.status = repo.create_account(username, *hash, r.id);
     } else {
@@ -152,10 +171,6 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
       return out;
     }
     account = {r.id, username, {}, false, 0, {}, 0};
-    if (too_late()) {  // made, but no ticket so late: the client logs in with it
-      out.message = "Account created. Please log in.";
-      return out;
-    }
   } else {
     // Phase 19 (PR #13 review): a failed read is the server's trouble, not a wrong password (no backoff).
     if (r.status != db::DbStatus::Ok) {
@@ -169,7 +184,7 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     }
     if (!r.account || !verify_password(r.account->password_hash, req.password)) {
       if (!r.account) verify_password(*dummy_hash_, req.password);  // the same time either way
-      note_failed_login(req.ip + "|" + username);
+      if (const Effect effect(gone.get()); effect.ok()) note_failed_login(req.ip + "|" + username);
       out.message = "Invalid username or password.";
       return out;
     }
@@ -179,12 +194,14 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
       out.message = *refusal;
       return out;
     }
-    if (too_late()) {  // the password was right, but no ticket so late
-      out.message = "The server is busy. Please try again.";
-      return out;
-    }
     account = *r.account;
     clear_failed_logins(req.ip + "|" + username);
+  }
+  // No ticket so late, or for a connection that closed (an account just made is kept: the client logs in).
+  const Effect effect(gone.get());
+  if (!effect.ok() || std::chrono::steady_clock::now() >= deadline) {
+    out.message = is_register ? "Account created. Please log in." : "The server is busy. Please try again.";
+    return out;
   }
   out.ok = true;
   out.message = is_register ? "Account created." : "Signed in.";

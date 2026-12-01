@@ -3,7 +3,10 @@
 
 #include <cerrno>
 #include <filesystem>
+#include <future>
 #include <thread>
+
+#include <openssl/ssl.h>
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -165,6 +168,53 @@ TEST_CASE("TLS login service registers, signs in, and issues bound tickets", "[t
   auto invalid = f.login("x", "password123", false, "nonce-5");
   CHECK_FALSE(invalid.ok);
   CHECK(f.server->logins_ok() == 2);
+}
+
+// Phase 19 (PR #13 review): a client that hangs up while its login waits is noticed at once (not at the
+// deadline), and the login's remaining steps are cancelled: no account is made and no ticket issued.
+TEST_CASE("TLS login service cancels the login of a client that hangs up", "[tls]") {
+  LoginFixture f;
+  // Hold the database so the login is still waiting on it when the client goes.
+  std::promise<void> holding;
+  f.db.post([&holding](db::Repository&, db::DbWorker&) {
+    holding.set_value();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+  });
+  holding.get_future().wait();
+
+  SSL_CTX* ctx = SSL_CTX_new(TLS_client_method());
+  REQUIRE(ctx);
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in a{};
+  a.sin_family = AF_INET;
+  a.sin_port = htons(f.server->port());
+  ::inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+  REQUIRE(::connect(fd, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0);
+  SSL* ssl = SSL_new(ctx);
+  SSL_set_fd(ssl, fd);
+  REQUIRE(SSL_connect(ssl) == 1);
+  const auto req = net::frame(proto::encode_packet(proto::TlsLogin{"quitter", "password123", true, "nonce-q"}));
+  REQUIRE(SSL_write(ssl, req.data(), static_cast<int>(req.size())) == static_cast<int>(req.size()));
+  ::shutdown(fd, SHUT_WR);  // hang up (a FIN; the socket stays open on our side)
+
+  // Closed on the server long before the database is free again.
+  const auto start = std::chrono::steady_clock::now();
+  while (f.server->open_connections() > 0 && std::chrono::steady_clock::now() - start < std::chrono::milliseconds(1000))
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  CHECK(f.server->open_connections() == 0);
+
+  f.db.wait_idle();  // the held job, then the login's own (cancelled)
+  const auto settle = std::chrono::steady_clock::now();
+  while (f.server->logins_failed() == 0 && std::chrono::steady_clock::now() - settle < std::chrono::seconds(3))
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  CHECK(f.server->logins_failed() == 1);
+  CHECK(f.server->logins_ok() == 0);
+  CHECK(f.tickets.size() == 0);
+  CHECK(f.login("quitter", "password123", true, "nonce-r").ok);  // the name was never taken
+
+  SSL_free(ssl);
+  ::close(fd);
+  SSL_CTX_free(ctx);
 }
 
 TEST_CASE("TLS client refuses a server whose certificate is not the pinned one", "[tls]") {
