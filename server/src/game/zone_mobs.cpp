@@ -217,13 +217,16 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     const Vec3 away{m.pos.x + dx / d * 5.0f, m.pos.y, m.pos.z + dz / d * 5.0f};
     const float step = m.def->run_speed * 0.6f * dt_;  // where this tick would take it, not the 5 m aim point
     const Vec3 next{m.pos.x + dx / d * step, m.pos.y, m.pos.z + dz / d * step};
-    if (m.def->leash_radius <= 0.0f || horizontal_distance(next, m.home) <= m.def->leash_radius) {
+    // A mob already past the leash (a chase carried it out) may still run back toward home: the limit is
+    // the leash or where it stands now, whichever is farther (PR #13 review).
+    const float limit = std::max(m.def->leash_radius, horizontal_distance(m.pos, m.home));
+    if (m.def->leash_radius <= 0.0f || horizontal_distance(next, m.home) <= limit) {
       // A wall in the way sends it along a path whose waypoint may lie elsewhere: a step that would still
-      // end past the leash is taken back (PR #13 review).
+      // end farther out than that is taken back (PR #13 review).
       const Vec3 before = m.pos;
       const auto before_changed = m.changed_tick;
       mob_move_toward(m, away, m.def->run_speed * 0.6f, 0.0f);
-      if (m.def->leash_radius > 0.0f && horizontal_distance(m.pos, m.home) > m.def->leash_radius) {
+      if (m.def->leash_radius > 0.0f && horizontal_distance(m.pos, m.home) > limit) {
         m.pos = before;
         m.changed_tick = before_changed;
       }

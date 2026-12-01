@@ -3,6 +3,7 @@
 // them (each Argon2id run takes tens of milliseconds and 64 MiB); the DB worker only reads and stores accounts.
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <deque>
@@ -39,7 +40,12 @@ class AuthService {
   // 1 to 4). A login that cannot get one within its timeout is told the server is busy.
   AuthService(db::DbWorker& db, TicketStore& tickets, PasswordParams params, unsigned hash_slots = 0);
 
-  LoginOutcome authenticate(const LoginRequest& req, std::chrono::milliseconds timeout);
+  // Set by the caller when nobody is waiting for the answer any more (the connection closed).
+  using GoneFlag = std::shared_ptr<const std::atomic<bool>>;
+
+  // Phase 19 (PR #13 review): nothing new is started once `timeout` has run out or `gone` is set: no hashing,
+  // no account creation, no ticket. A database write already under way finishes, and its result is reported.
+  LoginOutcome authenticate(const LoginRequest& req, std::chrono::milliseconds timeout, GoneFlag gone = nullptr);
 
  private:
   db::DbWorker& db_;

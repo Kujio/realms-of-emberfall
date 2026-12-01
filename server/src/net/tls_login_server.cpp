@@ -84,6 +84,9 @@ struct TlsLoginServer::Conn {
   std::vector<std::uint8_t> out;  // the framed answer
   std::size_t sent = 0;
   Clock::time_point deadline;
+  // Phase 19 (PR #13 review): set when this connection closes, so a worker already on its request starts
+  // nothing more for it (no account creation, no ticket).
+  std::shared_ptr<std::atomic<bool>> gone = std::make_shared<std::atomic<bool>>(false);
 };
 
 TlsLoginServer::~TlsLoginServer() {
@@ -223,6 +226,7 @@ void TlsLoginServer::close_conn(std::uint64_t id) {
   auto it = conns_.find(id);
   if (it == conns_.end()) return;
   Conn& c = *it->second;
+  c.gone->store(true);
   if (c.state == Conn::State::Auth) {  // a request still queued is dropped: nothing is done for a closed connection
     std::lock_guard lock(q_mu_);
     std::erase_if(jobs_, [id](const AuthJob& j) { return j.conn == id; });
@@ -311,7 +315,7 @@ void TlsLoginServer::drive(Conn& c) {
         {
           std::lock_guard lock(q_mu_);
           if (jobs_.size() < cfg_.queue_capacity) {
-            jobs_.push_back({c.id, c.ip, {req.username, req.password, req.is_register, req.session_nonce, c.ip}, expires});
+            jobs_.push_back({c.id, c.ip, {req.username, req.password, req.is_register, req.session_nonce, c.ip}, expires, c.gone});
             queued = true;
           }
         }
@@ -422,7 +426,7 @@ void TlsLoginServer::worker_loop() {
       spdlog::info("TLS login: request from {} expired in the queue", job.ip);
       continue;  // its connection times out (and is closed) on the I/O thread
     }
-    auto outcome = auth_.authenticate(job.request, left);
+    auto outcome = auth_.authenticate(job.request, left, job.gone);
     if (outcome.ok) {
       ++ok_;
       spdlog::info("TLS login: '{}' {} from {}", outcome.username, is_register ? "registered" : "signed in", job.ip);

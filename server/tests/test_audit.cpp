@@ -585,6 +585,35 @@ TEST_CASE("a failed account read is busy, not a failed login", "[audit][auth]") 
   CHECK(svc.authenticate({"steady", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);  // not locked
 }
 
+// Phase 19 (PR #13 review): a login whose connection is gone, or whose time ran out, starts nothing more:
+// no account is created and no ticket is issued (and nothing counts as a failed login).
+TEST_CASE("a login with nobody waiting or no time left starts nothing", "[audit][auth]") {
+  REQUIRE(auth::init_crypto());
+  db::DbWorker db{std::make_unique<db::SqliteRepository>(":memory:"), db::DbWorker::Mode::Inline};
+  auth::TicketStore tickets;
+  auth::AuthService svc{db, tickets, auth::PasswordParams::minimum()};
+  const auto gone = std::make_shared<std::atomic<bool>>(true);
+  const std::string busy = "The server is busy. Please try again.";
+
+  auto out = svc.authenticate({"latecomer", "password123", true, "n", "127.0.0.1"}, std::chrono::seconds(5), gone);
+  CHECK_FALSE(out.ok);
+  CHECK(out.ticket.empty());
+  CHECK(out.message == busy);
+  out = svc.authenticate({"latecomer", "password123", true, "n", "127.0.0.1"}, std::chrono::milliseconds(0));
+  CHECK_FALSE(out.ok);
+  CHECK(out.ticket.empty());
+  CHECK(out.message == busy);
+  REQUIRE(svc.authenticate({"latecomer", "password123", true, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);  // never made
+
+  for (int i = 0; i < 6; ++i) {
+    out = svc.authenticate({"latecomer", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5), gone);
+    CHECK_FALSE(out.ok);
+    CHECK(out.ticket.empty());
+    CHECK(out.message == busy);
+  }
+  CHECK(svc.authenticate({"latecomer", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);  // not locked
+}
+
 // Phase 19 (PR #13 review): a failed corpse load keeps the world closed (a corpse left out would hide its
 // owner's gear all run long) and is read again; the world opens once it is in.
 TEST_CASE("a failed corpse load keeps the world closed until the retry", "[audit][server]") {

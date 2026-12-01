@@ -86,12 +86,14 @@ code first. IDs are the audit's.
   false after a disconnect; the combat log's slow line; a key capture cut short; the login screen's
   server probe closes with it.
 - **PR #13 review:** a queued login gets only what is left of its time (none once it expired in the
-  queue, and a closed connection's request is dropped); a failed account read is "busy", never a failed
+  queue, a closed connection's request is dropped, and a worker already on one starts no account
+  creation or ticket once its time is up or its connection closed); a failed account read is "busy", never a failed
   login; a failed corpse load is retried and the world opens only once corpses are in; a feared mob's
-  step along a path is taken back if it ends past the leash; a ferry leaves behind someone stunned,
+  step along a path is taken back if it ends past the leash (one already past it may still run back
+  toward home); a ferry leaves behind someone stunned,
   mesmerized or feared on the dock; abandoning takes a gift back from the bank too, and quest gifts must
-  be no-trade; a quest grants a lore item once and one at a time (both checked by the content
-  validators; self-test: 57); the login service clears OpenSSL's error queue before each step.
+  be no-trade with no vendor value; a quest grants a lore item once (gift and rewards together) and one
+  at a time (all checked by the content validators; self-test: 59); the login service clears OpenSSL's error queue before each step.
 - **Version** 0.12.0. The protocol (v22) and the database schema (v12) are unchanged.
 
 **Verified**

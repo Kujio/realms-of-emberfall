@@ -1866,16 +1866,22 @@ is another game's race name, and it was replaced.
   read again in 10 s: letting players in first would let a corpse made meanwhile be loaded twice.
 - **A login's time runs from when it is queued.** The worker gets what is left of `auth_timeout` (nothing
   once it ran out in the queue: no hashing or account creation), a closed connection's queued request is
-  dropped, and an answer after the connection's deadline is not sent.
+  dropped, and an answer after the connection's deadline is not sent. A worker already on a request
+  starts nothing new once its time is up or its connection closed: no hashing, no account creation, no
+  ticket. The account write and the timeout race for one claim, so a client told "busy" never gets an
+  account made behind its back; a write that won the claim finishes, and an account made too late for a
+  ticket is answered "Account created. Please log in."
 - **The health endpoint is local by default** (`health_bind` 127.0.0.1). Docker's `server.json` sets
   0.0.0.0 inside the container, and the compose file maps it to the host's loopback only.
 - **Earned faction standing is capped by what shows** (true race's start plus earned stays within
   -2000..2000): no hidden reserve. An illusion changes what a faction sees, not the cap.
 - **Abandoning a quest hands back its gifts** (what is still in the pack or the bank), so accepting and
   abandoning cannot mint them. Gifts must be no-trade (the content checks it), so those are the only
-  places one can be; a destroyed or sold-off one is simply gone.
+  places one can be; a destroyed or sold-off one is simply gone. Gifts must also have no vendor value, so
+  selling one and accepting again mints no coin. A lore item may appear once across a quest's gift and
+  its rewards together (a carried lore gift would block the same item as the reward).
 - **A feared mob cowers at its leash edge** rather than being driven across the zone; the fear still
-  holds it.
+  holds it. One a chase already carried past the leash may run back toward home, never farther out.
 - **A path too long for one search window** returns the part the window covers, heading for the goal;
   mobs re-plan as they move, so long trips work in steps.
 - **Version 0.12.0, protocol v22 unchanged:** no message changed, and 0.11 clients still work with this

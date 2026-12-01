@@ -44,13 +44,15 @@ AuthService::AuthService(db::DbWorker& db, TicketStore& tickets, PasswordParams 
   dummy_hash_ = std::make_shared<const std::string>(dummy.value_or(std::string()));
 }
 
-LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::milliseconds timeout) {
+LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::milliseconds timeout, GoneFlag gone) {
   LoginOutcome out;
   // One deadline for the whole request: waiting for a hashing slot and for the database both count.
   const auto deadline = std::chrono::steady_clock::now() + timeout;
   // A slot is waited for at most a second: under a flood of logins the server says it is busy at once and
   // frees this worker, rather than holding it until the whole timeout runs out.
   const auto slot_wait = [&] { return std::min(deadline, std::chrono::steady_clock::now() + std::chrono::seconds(1)); };
+  // Phase 19 (PR #13 review): past the deadline, or with nobody left to answer, nothing new is started.
+  const auto too_late = [deadline, gone] { return std::chrono::steady_clock::now() >= deadline || (gone && gone->load()); };
   const std::string username = normalize_username(req.username);
   out.username = username;
   if (auto err = validate_username(username)) {
@@ -97,6 +99,10 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
       out.message = "The server is busy. Please try again.";
       return out;
     }
+    if (too_late()) {
+      out.message = "The server is busy. Please try again.";
+      return out;
+    }
     hash = hash_password(req.password, params_);
     if (!hash) {
       out.message = "Registration failed. Please try again.";
@@ -105,12 +111,17 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
   }
   auto promise = std::make_shared<std::promise<Result>>();
   auto future = promise->get_future();
-  auto cancelled = std::make_shared<std::atomic<bool>>(false);
-  db_.post([promise, cancelled, username, hash, is_register](db::Repository& repo, db::DbWorker&) {
+  // Whoever gets here first decides: the job claims the request (and then always runs it to the end), or
+  // the waiter gives up on it (and the job then does nothing). So an account is never created for a client
+  // that was told the server is busy.
+  enum : int { kWaiting = 0, kClaimed = 1, kGivenUp = 2 };
+  auto claim = std::make_shared<std::atomic<int>>(kWaiting);
+  db_.post([promise, claim, too_late, username, hash, is_register](db::Repository& repo, db::DbWorker&) {
     Result r;
     r.done = true;
-    if (cancelled->load()) {  // the client was already told the server is busy: do not act on it now
-      r.done = false;
+    int expected = kWaiting;
+    if (too_late() || !claim->compare_exchange_strong(expected, kClaimed)) {
+      r.done = false;  // given up on, past its time, or nobody waiting: do not act on it now
     } else if (is_register) {
       r.status = repo.create_account(username, *hash, r.id);
     } else {
@@ -119,11 +130,14 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     promise->set_value(std::move(r));
   });
   const auto busy = [&] {
-    cancelled->store(true);
     out.message = "The server is busy. Please try again.";
     return out;
   };
-  if (future.wait_until(deadline) != std::future_status::ready) return busy();
+  if (future.wait_until(deadline) != std::future_status::ready) {
+    int expected = kWaiting;
+    if (claim->compare_exchange_strong(expected, kGivenUp)) return busy();
+    future.wait();  // the job already started its one statement: its result stands
+  }
   Result r;
   try {
     r = future.get();
@@ -138,6 +152,10 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
       return out;
     }
     account = {r.id, username, {}, false, 0, {}, 0};
+    if (too_late()) {  // made, but no ticket so late: the client logs in with it
+      out.message = "Account created. Please log in.";
+      return out;
+    }
   } else {
     // Phase 19 (PR #13 review): a failed read is the server's trouble, not a wrong password (no backoff).
     if (r.status != db::DbStatus::Ok) {
@@ -145,7 +163,7 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
       return out;
     }
     const HashSlot slot(hash_slots_, slot_wait());
-    if (!slot.held()) {
+    if (!slot.held() || too_late()) {
       out.message = "The server is busy. Please try again.";
       return out;
     }
@@ -159,6 +177,10 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     if (auto refusal = ban_refusal(r.account->banned_until, r.account->ban_reason, now)) {
       out.message = *refusal;
+      return out;
+    }
+    if (too_late()) {  // the password was right, but no ticket so late
+      out.message = "The server is busy. Please try again.";
       return out;
     }
     account = *r.account;
