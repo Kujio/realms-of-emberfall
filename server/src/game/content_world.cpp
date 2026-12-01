@@ -574,13 +574,16 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
   // Mob levels fit their zone's band (within 2), hubs hold only guards, and some outdoor zone or dungeon
   // covers every level from 1 to max_level: no dead end on the way to 60.
   {
-    std::vector<bool> covered(static_cast<std::size_t>(c.rules.max_level) + 2, false);
+    // Phase 18: max_level is checked elsewhere; an out-of-range one must not size this table (a negative
+    // value used to wrap to a huge size and throw instead of being reported).
+    const int top = std::clamp(c.rules.max_level, 0, 1000);
+    std::vector<bool> covered(static_cast<std::size_t>(top) + 2, false);
     bool any_real = false;
     for (const auto& z : c.zones) {
       if (z.kind == "test") continue;
       any_real = true;
       if (z.kind == "outdoor" || z.kind == "dungeon")
-        for (int L = std::max(1, z.level_min); L <= std::min(z.level_max, c.rules.max_level); ++L) covered[static_cast<std::size_t>(L)] = true;
+        for (int L = std::max(1, z.level_min); L <= std::min(z.level_max, top); ++L) covered[static_cast<std::size_t>(L)] = true;
       for (const auto& sp : z.spawns)
         for (const std::string* mid : {&sp.mob, &sp.rare}) {
           const MobDef* m = mid->empty() ? nullptr : c.find_mob(*mid);
@@ -597,7 +600,7 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
         }
     }
     if (any_real)
-      for (int L = 1; L <= c.rules.max_level; ++L)
+      for (int L = 1; L <= top; ++L)
         if (!covered[static_cast<std::size_t>(L)]) {
           e.push_back("no outdoor zone or dungeon covers level " + std::to_string(L) + " (a dead end on the way to max_level)");
           break;

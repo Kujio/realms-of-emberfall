@@ -958,13 +958,16 @@ func _on_world_message(msg: Dictionary) -> void:
 				UI.sound("tell")
 		Proto.PLAYER_STATS:
 			var old_level: int = my_level
+			# Phase 18: the first stats after entering only set the level (the character list it started from
+			# can be older than a level gained since): only a rise seen in this world is a level-up.
+			var first: bool = stats.is_empty()
 			stats = msg
 			my_level = int(msg["level"])
 			if my_level != old_level:
 				hud.world_ui.call("refresh_level")  # an open world map recolours its bands
 			if float(msg["run_speed"]) > 0.0:
 				local_player.run_speed = float(msg["run_speed"])
-			if my_level > old_level:
+			if my_level > old_level and not first:
 				level_ups += 1
 				UI.sound("level_up")
 				fx.spawn(Effects.impact_for("level_up", ""), local_player, 0)
@@ -1636,6 +1639,11 @@ func _open_settings() -> void:
 ## Whether a full-screen window (Settings, Credits) is open over the world: no walking or hotkeys then.
 ## A text field has the keyboard: the chat line or the station window's recipe search.
 func _typing() -> bool:
+	# Phase 18: any text field with the focus (bank and trade coin, auction search, guild message,
+	# friend names, craft counts), not only the chat line and the recipe search.
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		return true
 	return chat.is_typing() or bool(hud.crafts.call("is_typing"))
 
 

@@ -34,6 +34,9 @@ bool take_offer(Inventory& inv, const TradeSide& side, std::vector<ItemStackStat
     ItemStackState* s = inv.at(side.slots[i]);
     const auto& want = side.offered[i];
     if (!s || s->empty() || s->item_id != want.item_id || s->count != want.count) return why = "The trade changed; please check it again.", false;
+    // Phase 18: a bag offered empty may have been filled since (a quest reward, a summoned item): it would
+    // leave with the bag and its contents would stay behind under an empty slot.
+    if (bag_has_items(inv, side.slots[i])) return why = "The trade changed; please check it again.", false;
     out.push_back(*s);
     *s = {};
   }

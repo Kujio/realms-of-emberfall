@@ -1079,8 +1079,14 @@ func _capture_and_report() -> void:
 	var linger: float = float(opts["linger"])
 	if linger > 0.0:
 		await get_tree().create_timer(linger).timeout
-	Session.logout()
 	_state = "camping"
+	# Phase 18: camping is refused mid-fight (combat lasts a few seconds after the last blow), so ask again
+	# until the server lets the character go, as a player would.
+	var tries: int = 0
+	while _state == "camping" and Session.in_world and tries < 30:
+		Session.logout()
+		tries += 1
+		await get_tree().create_timer(2.0).timeout
 
 
 ## What a character screen's model preview shows (race/gender/class, and whether a real model loaded).

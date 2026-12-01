@@ -53,7 +53,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   // One fixed simulation step.
   void tick();
   // Saves everyone, sends a Kick with `reason` to every session, and schedules disconnects.
-  void shutdown(const std::string& reason);
+  // Saves everyone and stops; returns false when something could not be saved (it is logged).
+  bool shutdown(const std::string& reason);
 
   std::size_t session_count() const { return sessions_.size(); }
   std::size_t players_in_world() const;
@@ -98,6 +99,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     bool is_admin = false;
     std::int64_t char_id = 0;
     std::string char_name;
+    std::vector<std::int64_t> listed_chars;  // Phase 18: the account's characters it has been shown (and not deleted)
     std::string city;
     std::string zone_id;
     EntityId entity = 0;
@@ -303,12 +305,14 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   // with `all`), every character whose last save failed, and every listing changed since, in one
   // transaction. A failed batch is retried (from current state) with the next flush, so related changes
   // (both sides of a trade, a listing and its seller) are never stored apart.
-  void flush_item_saves(bool all = false);
+  // Phase 18: corpse writes (a death, a corpse looted, a resurrection, a decay) go in the same transaction.
+  void flush_item_saves(bool all = false, std::vector<db::CorpseRecord> corpse_up = {}, std::vector<std::int64_t> corpse_del = {});
   void mark_dirty(const Session& s);
   // DB thread: commit a batch together with whatever failed before (carry_); on failure the whole merged
   // batch becomes the new carry. Returns true when everything is stored.
   bool commit_with_carry(db::Repository& repo, std::vector<db::CharacterRecord> chars, std::vector<db::AuctionRecord> up,
-                         const std::vector<std::int64_t>& del);
+                         const std::vector<std::int64_t>& del, std::vector<db::CorpseRecord> corpse_up = {},
+                         const std::vector<std::int64_t>& corpse_del = {});
   // Auctions: collect what sold or expired for this seller, then show the board.
   void collect_auctions(Session& s, Zone& z);
   void send_auction_page(Session& s, const AuctionQuery& q);
@@ -375,6 +379,9 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   bool auctions_loaded_ = false;
   std::set<std::int64_t> pending_auctions_;  // listing ids changed since the last flush (game thread)
   bool retry_saves_ = false;                  // a save batch failed: flush again even with nothing new (game thread)
+  bool shutting_down_ = false;                // Phase 18: no new connections or packets, and no lingering
+  std::size_t pending_rereads_ = 0;           // Phase 18: login account re-reads on the DB worker
+  static constexpr std::size_t kMaxPendingRereads = 256;
   std::uint32_t auction_retry_tick_ = 0;      // a failed board load is retried at this tick
   bool auctions_loading_ = false;
   // Writes that failed and must go out with the next transaction, newest per character and listing.
@@ -383,7 +390,9 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     std::map<std::int64_t, db::CharacterRecord> chars;
     std::map<std::int64_t, db::AuctionRecord> up;
     std::set<std::int64_t> del;
-    bool empty() const { return chars.empty() && up.empty() && del.empty(); }
+    std::map<std::int64_t, db::CorpseRecord> corpse_up;  // Phase 18: newest per corpse
+    std::set<std::int64_t> corpse_del;
+    bool empty() const { return chars.empty() && up.empty() && del.empty() && corpse_up.empty() && corpse_del.empty(); }
   };
   SaveCarry carry_;
   std::vector<std::uint8_t> send_buf_;
@@ -407,6 +416,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   bool raids_loading_ = false;
   std::uint32_t raid_retry_tick_ = 0;
   std::set<std::int64_t> guild_busy_;    // guilds with a change being stored
+  std::set<std::int64_t> guild_promote_pending_;  // Phase 18: leaderless guilds waiting for that change
+  void guild_promote_if_leaderless(std::int64_t gid);
   std::unique_ptr<ChatFilter> filter_;
   std::unordered_map<std::int64_t, net::PeerId> online_chars_;  // in-world character -> session
   std::unordered_map<std::string, std::int64_t> online_names_;  // lower-case name -> in-world character

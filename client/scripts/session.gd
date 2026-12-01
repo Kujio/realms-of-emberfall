@@ -25,7 +25,7 @@ const SecureLogin := preload("res://scripts/net/secure_login.gd")
 const SETTINGS_PATH: String = "user://settings.cfg"
 const KNOWN_SERVERS_PATH: String = "user://known_servers.cfg"
 const DEFAULT_PORT: int = 7777
-const CLIENT_BUILD: String = "emberfall-client 0.10.0"
+const CLIENT_BUILD: String = "emberfall-client 0.11.0"
 
 var server_address: String = "127.0.0.1:7777"
 var last_username: String = ""
@@ -246,7 +246,7 @@ func _on_message(msg: Dictionary) -> void:
 			else:
 				enter_world_failed.emit(str(msg["message"]))
 		Proto.LOGOUT_RESULT:
-			if in_world:
+			if in_world and bool(msg["ok"]):  # refused mid-fight (Phase 18): the server says why in chat
 				in_world = false
 				returned_to_select.emit()
 		Proto.KICK:

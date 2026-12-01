@@ -46,7 +46,11 @@ struct FlakyRepository final : db::Repository {
   int fail = 0;
   std::optional<db::AccountRecord> find_account(std::string_view u) override { return real.find_account(u); }
   db::DbStatus create_account(std::string_view u, std::string_view h, std::int64_t& id) override { return real.create_account(u, h, id); }
-  std::vector<db::CharacterRecord> list_characters(std::int64_t a) override { return real.list_characters(a); }
+  int empty_lists = 0;  // Phase 18: list reads that come back empty, as a read failing part way would
+  std::vector<db::CharacterRecord> list_characters(std::int64_t a) override {
+    if (empty_lists > 0) return --empty_lists, std::vector<db::CharacterRecord>{};
+    return real.list_characters(a);
+  }
   db::DbStatus create_character(db::CharacterRecord& r, int m) override { return real.create_character(r, m); }
   db::DbStatus delete_character(std::int64_t a, std::int64_t c) override { return real.delete_character(a, c); }
   std::optional<db::CharacterRecord> load_character(std::int64_t a, std::int64_t c) override { return real.load_character(a, c); }
@@ -63,6 +67,11 @@ struct FlakyRepository final : db::Repository {
                              bool ok) override {
     if (fail > 0) return --fail, db::DbStatus::Error;
     return real.apply_auction(u, d, c, ok);
+  }
+  db::DbStatus apply_batch(const std::vector<db::CharacterRecord>& c, const std::vector<db::AuctionRecord>& u, const std::vector<std::int64_t>& d,
+                           const std::vector<db::CorpseRecord>& cu, const std::vector<std::int64_t>& cd) override {
+    if (fail > 0) return --fail, db::DbStatus::Error;
+    return real.apply_batch(c, u, d, cu, cd);
   }
   std::optional<db::AccountRecord> find_account_by_character(std::string_view n) override { return real.find_account_by_character(n); }
   db::DbStatus set_account_ban(std::int64_t a, std::int64_t u, std::string_view r) override { return real.set_account_ban(a, u, r); }

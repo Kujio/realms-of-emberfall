@@ -1,3 +1,42 @@
+# Realms of Emberfall 0.11.0
+
+Fixes from a codebase audit. The protocol changed (v22), so update both the client and the server. The
+database is unchanged (schema v12).
+
+## Downloads
+
+- `EmberfallSetup-0.11.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.11.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is fixed
+
+- **Druids, wizards and other casters with a full spellbook** can enter the world again (the spellbook
+  was too large to send, and the connection closed).
+- **Corpses are safe.** A corpse waiting in a zone that loads later no longer vanishes with your gear,
+  and a death, a loot or a resurrection is never stored half done, even while the database is having
+  trouble.
+- **Deleting a character with auction listings** no longer stops the server from saving anything.
+- **The login connection** trusts only the server's pinned certificate, and a few idle connections can
+  no longer keep everyone from logging in.
+- **No way out of a fight:** camping in combat is refused, and logging in elsewhere or being kicked
+  leaves a fighter in the world for the usual linger.
+- **Fairer fights:** walls block aggro, melee and boss blasts; a boss that resets heals fully; charming a
+  monster no longer takes others' kill credit; enrage counts against pets too; song burns tick every 3 s.
+- **Items:** a lore item on your own corpse cannot make a second copy; a bag that was filled after it was
+  offered stops the trade; a disliked merchant or trainer refuses every request, not just the window.
+- **Client:** the mouse is never left captured after a zone change; typing in any text field no longer
+  walks your character; no false level-up flourish when you change zones.
+
+## Known limitations
+
+- The audit's remaining medium and low findings are listed in docs/PROGRESS.md (Phase 18).
+- Everything listed under Known limitations for 0.10.0 and earlier still applies: see the full notes in
+  [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+
 # Realms of Emberfall 0.10.0
 
 Ranged fighting and raid entry. The protocol changed (v21), so update both the client and the server.
@@ -303,8 +342,6 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
   connection it was issued for, and whoever presents it gets a connection sealed with a key only
   the real client has.
 - Everything listed for 0.2.0 below still applies, except encryption.
-
-3. **Tradeskills**, a **guild bank**, **raids** with lockouts.
 
 # Realms of Emberfall 0.2.0
 

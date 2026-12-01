@@ -134,7 +134,7 @@ TEST_CASE("reconnecting mid-fight reclaims the same character where it stands", 
   CHECK(horizontal_distance(h.server->zone(ew.zone_id)->find(ew.entity_id)->pos, before) > 1.0f);
 }
 
-TEST_CASE("choosing another character lets the lingering one leave first", "[server][reconnect]") {
+TEST_CASE("another character waits until the lingering one has left", "[server][reconnect]") {
   Harness h;
   Client a(h);
   const auto ew = a.login_and_enter("twochars", "Firstone");
@@ -147,6 +147,16 @@ TEST_CASE("choosing another character lets the lingering one leave first", "[ser
   auto created = h.last<proto::CharCreateResult>(b.peer);
   REQUIRE(created);
   REQUIRE(created->ok);
+  // Phase 18: refused while the fighter still lingers (or picking an alt would be a way out of the fight).
+  b.send(proto::EnterWorld{created->character.id});
+  h.tick(2);
+  auto refused = h.last<proto::EnterWorldResult>(b.peer);
+  REQUIRE(refused);
+  CHECK_FALSE(refused->ok);
+  CHECK(refused->message.find("Firstone left in the middle of a fight") != std::string::npos);
+  CHECK(h.server->lingering_count() == 1);
+  h.tick(static_cast<int>(h.cfg.linger_seconds * h.cfg.tick_rate) + 20);  // the linger runs out
+  CHECK(h.server->lingering_count() == 0);
   b.send(proto::EnterWorld{created->character.id});
   h.tick(2);
   CHECK(h.server->lingering_count() == 0);
@@ -185,4 +195,51 @@ TEST_CASE("a connection that never logs in is dropped after the login timeout", 
   auto kick = h.last<proto::Kick>(idle.peer);
   REQUIRE(kick);
   CHECK(kick->reason.find("timed out") != std::string::npos);
+}
+
+// Phase 18 (audit H5): the other ways out of a fight that skipped the linger.
+TEST_CASE("camping is refused mid-fight", "[server][reconnect][audit]") {
+  Harness h;
+  Client a(h);
+  const auto ew = a.login_and_enter("camper", "Camper");
+  start_fight(h, a, ew);
+  a.send(proto::Logout{});
+  h.tick();
+  auto res = h.last<proto::LogoutResult>(a.peer);
+  REQUIRE(res);
+  CHECK_FALSE(res->ok);
+  CHECK(h.server->players_in_world() == 1);
+  bool told = false;
+  for (const auto& c : h.received<proto::ChatMessage>(a.peer)) told = told || c.text == "You cannot leave the world in the middle of a fight.";
+  CHECK(told);
+}
+
+TEST_CASE("a fighter kicked by a second login lingers like a dropped one", "[server][reconnect][audit]") {
+  Harness h;
+  Client a(h);
+  const auto ew = a.login_and_enter("doubled", "Doubled");
+  start_fight(h, a, ew);
+  Client b(h);
+  b.login("doubled", "password123", false);  // the live session elsewhere is kicked
+  h.tick(2);
+  CHECK(h.server->lingering_count() == 1);
+  CHECK(h.server->players_in_world() == 1);
+  CHECK(h.server->zone(ew.zone_id)->find(ew.entity_id) != nullptr);  // still standing in the fight
+  h.server->on_disconnect(a.peer);  // the kicked connection goes: the linger carries on
+  h.tick();
+  CHECK(h.server->lingering_count() == 1);
+  h.tick(static_cast<int>(h.cfg.linger_seconds * h.cfg.tick_rate) + 20);
+  CHECK(h.server->lingering_count() == 0);
+  CHECK(h.server->players_in_world() == 0);
+}
+
+TEST_CASE("a fighter kicked for bad packets lingers too", "[server][reconnect][audit]") {
+  Harness h;
+  Client a(h);
+  const auto ew = a.login_and_enter("noisy", "Noisy");
+  start_fight(h, a, ew);
+  for (std::uint32_t i = 0; i < h.cfg.max_violations + 2; ++i) a.send(proto::CharDelete{1});  // wrong state, each a violation
+  h.tick(2);
+  CHECK(h.server->lingering_count() == 1);
+  CHECK(h.server->zone(ew.zone_id)->find(ew.entity_id) != nullptr);
 }

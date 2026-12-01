@@ -44,6 +44,19 @@ AuctionListing& AuctionHouse::add(AuctionListing l) {
 
 void AuctionHouse::remove(std::int64_t id) { listings_.erase(id); }
 
+std::vector<AuctionListing> AuctionHouse::take_seller(std::int64_t seller) {
+  std::vector<AuctionListing> out;
+  for (auto it = listings_.begin(); it != listings_.end();) {
+    if (it->second.seller_char != seller) {
+      ++it;
+      continue;
+    }
+    out.push_back(std::move(it->second));
+    it = listings_.erase(it);
+  }
+  return out;
+}
+
 std::vector<AuctionListing*> AuctionHouse::expire(std::int64_t now) {
   std::vector<AuctionListing*> out;
   for (auto& [id, l] : listings_)

@@ -165,9 +165,12 @@ jobs:
           cd dist
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
+      # Only this release's section (the newest, at the top), not every version's notes.
+      - name: This release's notes
+        run: awk 'NR > 1 && /^# Realms of Emberfall /{ exit } { print }' docs/RELEASE_NOTES.md > release_body.md
       - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ needs.version.outputs.tag }}
           name: Realms of Emberfall ${{ needs.version.outputs.tag }}
-          body_path: docs/RELEASE_NOTES.md
+          body_path: release_body.md
           files: dist/*

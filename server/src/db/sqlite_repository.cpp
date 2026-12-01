@@ -1003,6 +1003,54 @@ DbStatus SqliteRepository::apply_auction(const std::vector<AuctionRecord>& upser
   }
 }
 
+DbStatus SqliteRepository::apply_batch(const std::vector<CharacterRecord>& chars, const std::vector<AuctionRecord>& auction_upserts,
+                                       const std::vector<std::int64_t>& auction_deletes, const std::vector<CorpseRecord>& corpse_upserts,
+                                       const std::vector<std::int64_t>& corpse_deletes) {
+  try {
+    Tx tx(db_);
+    // A row whose character was deleted meanwhile is skipped: it went with the character (ON DELETE
+    // CASCADE), and writing it would fail the foreign key and hold back everything else in the batch.
+    Stmt exists(db_, "SELECT 1 FROM characters WHERE id = ?1;");
+    const auto character_exists = [&](std::int64_t id) {
+      exists.bind(1, id);
+      const int rc = exists.step();
+      if (rc != SQLITE_ROW && rc != SQLITE_DONE) throw std::runtime_error(exists.error());  // a failed lookup is no "gone"
+      exists.reset();
+      return rc == SQLITE_ROW;
+    };
+    Stmt up(db_,
+            "INSERT OR REPLACE INTO auctions (id, seller_char, seller_name, item_id, count, price, listed_at, expires_at, state, buyer)"
+            " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10);");
+    for (const auto& a : auction_upserts) {
+      if (!character_exists(a.seller_char)) continue;
+      up.bind(1, a.id).bind(2, a.seller_char).bind(3, a.seller_name).bind(4, a.item_id).bind(5, a.count).bind(6, to_i64(a.price));
+      up.bind(7, a.listed_at).bind(8, a.expires_at).bind(9, a.state).bind(10, a.buyer);
+      if (up.step() != SQLITE_DONE) throw std::runtime_error(up.error());
+      up.reset();
+    }
+    Stmt del(db_, "DELETE FROM auctions WHERE id = ?1;");
+    for (std::int64_t id : auction_deletes) {
+      del.bind(1, id);
+      if (del.step() != SQLITE_DONE) throw std::runtime_error(del.error());
+      del.reset();
+    }
+    for (const auto& c : corpse_upserts)
+      if (character_exists(c.char_id)) write_corpse(c);
+    Stmt cdel(db_, "DELETE FROM corpses WHERE id = ?1;");
+    for (std::int64_t id : corpse_deletes) {
+      cdel.bind(1, id);
+      if (cdel.step() != SQLITE_DONE) throw std::runtime_error(cdel.error());
+      cdel.reset();
+    }
+    for (const auto& c : chars) save_one(c);
+    tx.commit();
+    return DbStatus::Ok;
+  } catch (const std::exception& e) {
+    spdlog::error("apply_batch failed: {}", e.what());
+    return DbStatus::Error;
+  }
+}
+
 // ---------------------------------------------------------------- moderation (Phase 7)
 
 namespace {

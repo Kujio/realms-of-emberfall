@@ -90,6 +90,7 @@ void Zone::call_assist(MobEntity& m, EntityId target) {
     if (!o || !o->alive() || o->is_pet() || !o->def->assist || o->def->faction != m.def->faction) continue;
     if (o->state != AiState::Idle && o->state != AiState::Wander) continue;
     if (horizontal_distance(o->pos, m.pos) > o->def->assist_radius) continue;
+    if (!collision_.segment_clear(o->pos, m.pos)) continue;  // Phase 18: allies call for help, not through walls
     o->threat.add(target, 1.0);
     set_mob_state(*o, AiState::Chase);
     o->last_melee_tick = tick_;
@@ -437,6 +438,13 @@ void Zone::player_combat(PlayerEntity& p, ZoneSink& sink) {
   if (horizontal_distance(p.pos, m->pos) > reach(*m)) {
     if (tick_ - p.range_warn_tick >= ticks(3.0f) || p.range_warn_tick == 0) {
       combat_text(p, "Your target is too far away, get closer!", sink);
+      p.range_warn_tick = tick_;
+    }
+    return;
+  }
+  if (!collision_.segment_clear(p.pos, m->pos)) {  // Phase 18: no swings through a wall, however close
+    if (tick_ - p.range_warn_tick >= ticks(3.0f) || p.range_warn_tick == 0) {
+      combat_text(p, "You cannot see your target.", sink);
       p.range_warn_tick = tick_;
     }
     return;

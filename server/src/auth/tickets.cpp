@@ -1,5 +1,7 @@
 #include "auth/tickets.hpp"
 
+#include <algorithm>
+#include <iterator>
 #include <vector>
 
 #include <sodium.h>
@@ -28,6 +30,11 @@ TicketStore::Issued TicketStore::issue(const db::AccountRecord& account, const s
   if (tickets_.size() >= kMaxTickets) tickets_.erase(tickets_.begin());  // hard cap under abuse
   Issued out{random_hex_token(), net::random_session_key()};
   db::AccountRecord copy = account;
+  // Changes stored in the last minute: this account may have been read before one of them landed.
+  if (auto r = recent_.find(account.id); r != recent_.end()) {
+    if (r->second.until <= now) recent_.erase(r);
+    else apply(r->second, copy);
+  }
   copy.password_hash.clear();  // never keep hashes around longer than needed
   tickets_[out.ticket] = Entry{std::move(copy), session_nonce, out.session_key, now + kTtl};
   return out;
@@ -50,6 +57,33 @@ std::optional<TicketStore::Redeemed> TicketStore::redeem(const std::string& tick
   sodium_memzero(it->second.session_key.data(), it->second.session_key.size());
   tickets_.erase(it);
   return out;
+}
+
+void TicketStore::apply(const Recent& r, db::AccountRecord& a) {
+  if (r.ban) {
+    a.banned_until = r.ban->until;
+    a.ban_reason = r.ban->reason;
+  }
+  if (r.muted_until) a.muted_until = *r.muted_until;
+}
+
+void TicketStore::restrict_account(std::int64_t account_id, std::optional<BanState> ban, std::optional<std::int64_t> muted_until) {
+  std::lock_guard lock(mu_);
+  const auto now = Clock::now();
+  auto it = recent_.find(account_id);
+  if (it == recent_.end() && recent_.size() >= kMaxRecent) {
+    // Bounded: drop what has run out, and if every entry is still live, the one closest to running out.
+    std::erase_if(recent_, [&](const auto& e) { return e.second.until <= now; });
+    if (recent_.size() >= kMaxRecent)
+      recent_.erase(std::min_element(recent_.begin(), recent_.end(), [](const auto& x, const auto& y) { return x.second.until < y.second.until; }));
+  }
+  if (it != recent_.end() && it->second.until <= now) it->second = {};  // an old entry starts afresh (it was found: no eviction ran)
+  Recent& r = recent_[account_id];  // the latest state: a later change overwrites, never piles up
+  if (ban) r.ban = ban;
+  if (muted_until) r.muted_until = muted_until;
+  r.until = now + std::chrono::seconds(60);
+  for (auto& [ticket, e] : tickets_)
+    if (e.account.id == account_id) apply(r, e.account);
 }
 
 std::size_t TicketStore::size() const {

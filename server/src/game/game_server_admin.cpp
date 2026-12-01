@@ -250,6 +250,9 @@ void GameServer::gm_restrict(Session& s, const Command& c, bool ban, bool lift) 
       const std::string detail = lift ? std::string("account ") + acct->username
                                       : "account " + acct->username + " for " + describe_duration(seconds) + (reason.empty() ? "" : ": " + reason);
       audit_as(gm_account, gm_char, what, name, detail);
+      // Phase 18: so does a login ticket issued before the change and not yet redeemed.
+      if (ban) tickets_.restrict_account(acct->id, auth::TicketStore::BanState{until, reason}, std::nullopt);
+      else tickets_.restrict_account(acct->id, std::nullopt, until);
       // Online sessions of that account feel it at once.
       for (auto& [p, o] : sessions_) {
         if (o.account_id != acct->id || o.closing) continue;

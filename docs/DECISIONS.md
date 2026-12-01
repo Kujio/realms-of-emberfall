@@ -1795,3 +1795,52 @@ is another game's race name, and it was replaced.
 - **Stackable gear drops as a handful** (5-10) from loot pools; one arrow or one throwing axe was a
   useless drop. Thrown weapons cost a tenth of the old set price each, and smiths make ten per combine.
 
+
+## Phase 18: Audit fixes
+
+- **Scope.** An external audit (kept outside the repository) listed 55 findings. This phase fixes the 4
+  critical and the high ones, each checked against the code first, plus the medium and low ones that are
+  clear and contained. The rest are listed in PROGRESS.md for a later phase.
+- **Separate send and receive limits.** ENet has one packet limit for both directions. It is raised to
+  128 KiB (`EnetConfig::max_send_size`, above the largest message the protocol can encode in practice), and
+  the 4 KiB client limit is enforced by the transport itself (an oversized packet closes the connection)
+  as well as by the game server. ENet still reassembles an incoming packet up to the 128 KiB host limit
+  before the transport refuses it; what a peer may buffer is capped by maximumWaitingData (64 x the
+  receive limit, about 260 KiB).
+- **One transaction for corpses and saves.** Corpse writes join the save carry and go out through
+  `apply_batch` with characters and listings, rather than in their own transactions behind them. A row
+  whose character was deleted meanwhile is skipped there instead of failing the whole batch.
+- **No escape from a fight.** Camping in combat is refused (the client stays in the world when the
+  `LogoutResult` says no). A kick of a character in combat lingers like a dropped connection, except during
+  a shutdown. Another character of the account may enter only once the linger ends.
+- **A charm keeps the fight's credit.** Phase 12 cleared `damage_by` and the guards' share when a mob was
+  charmed (a charmed mob "forgets its fight"). That let a charmer take any wounded mob's credit by
+  charming and releasing it, so the record is kept now; only threat is cleared.
+- **Bosses always reset whole.** A mob with specials heals fully when it leashes home, even when its foes
+  vanished (feign death). Its enrage and adds reset as it leashes, and keeping its wounds would make a
+  feign death a free way to strip those.
+- **Sight for melee.** Melee, proximity aggro and assist calls need a clear line (`segment_clear`), checked
+  only within 1.5x reach for chasing mobs to keep the tick light. A mob in reach but behind a wall walks
+  round it, and the time it spends there counts toward giving up the chase.
+- **Hashing off the database thread.** Argon2id runs on the login service's worker threads (bounded by the
+  per-address cap of 8 and 16 workers) and holds one of a few server-wide hashing slots (half the cores,
+  1 to 4), so 16 at once cannot exhaust memory; a worker waits at most a second for one, then answers
+  "busy" and is free again. The database job only reads or stores the account. A
+  registration whose wait timed out is cancelled if it has not started yet, so it does not create the
+  account later. One that was already being stored when the wait ran out may still create it: the client
+  was told "busy", and a retry then says the name is taken (signing in works). That is rare and harmless.
+- **Version 0.11.0, protocol v22.** No message changed shape, but an 0.10 client does not understand a
+  refused camp: it would return to character select while the character stays in the world. So the
+  protocol version moves on and older clients are told to update.
+- **Login connections per address: 8, with 16 workers and a 3 s deadline.** A cap of 2 refused players
+  behind one address logging in together (the live test's bots on 127.0.0.1 showed it). Idle sockets are
+  bounded by the per-address rate limit (0.2 a second after a burst of 10) times the deadline: well under
+  one socket per address on average, so it takes many addresses, not two, to keep the workers filled.
+  A burst is the exception: two addresses can each open 8 at once (their burst of 10 allows it) and hold
+  all 16 workers for up to one deadline (3 s), after which the refill rate keeps them from doing it
+  again for about 30 s (the six tokens a second burst needs). A non-blocking login server would remove the limit altogether (not done).
+- **A login re-reads the account when its ticket is redeemed.** The TLS login reads the account, and a
+  ban, mute or admin change can be stored between that read and the ticket's redemption. Rather than
+  rely on updating waiting tickets alone (a bounded cache that could drop an entry), the game server
+  reads the account again before completing the login and uses its current restrictions; a failed read
+  refuses the login. The recent-restriction cache in the ticket store stays as a second line.

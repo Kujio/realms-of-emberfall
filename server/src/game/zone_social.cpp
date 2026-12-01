@@ -19,6 +19,7 @@ const Raid* Zone::raid_of(const PlayerEntity& p) const {
 // inside without one: they logged in there, their raid disbanded or dropped their group, or a game master
 // sent them in. They get raid evict_seconds to join a raid (or leave), then are moved out. Game masters stay.
 void Zone::raid_entry_step(PlayerEntity& p, ZoneSink& sink) {
+  if (!raid_entry_checks_) return;  // groups and raids still loading: decide nothing yet
   if (!def_.raid || !player_raids_ || p.gm || p.dead || p.transferring) {  // (no raid registry: a bare test zone)
     p.raid_evict_tick = 0;
     if (auto& table = evict_due(); !table.empty() && !p.dead) table.erase(p.char_id);

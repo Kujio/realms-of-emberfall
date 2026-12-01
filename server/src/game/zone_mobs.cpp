@@ -73,8 +73,9 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
       m.dest = m.pos;
       if (old == AiState::Leash) {
         // Reset after evading home, unless its foes simply vanished (feign death, evade): then it
-        // walked home as it was.
-        if (!m.forgot) m.hp = m.stats.max_hp;
+        // walked home as it was. Phase 18: a mob with specials (a boss) always resets whole: its enrage
+        // and adds reset as it leashes, and keeping its wounds would let a feign death strip those for free.
+        if (!m.forgot || !m.def->specials.empty()) m.hp = m.stats.max_hp;
         m.fled = false;
         m.forgot = false;
       }
@@ -189,6 +190,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
       if (!m.def->faction.empty() && content_.find_faction(m.def->faction) && !attacks_on_sight(regard(*p, m.def->faction))) continue;
       // Sneaking players have to come closer before they are noticed.
       if (p->sneaking && horizontal_distance(p->pos, m.pos) > sneak_r) continue;
+      if (!collision_.segment_clear(m.pos, p->pos)) continue;  // Phase 18: noticed only in sight, not through a wall
       pick = p;
       break;
     }
@@ -223,7 +225,10 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   in.target_distance = has_t ? horizontal_distance(m.pos, tpos) : 0.0f;
   in.distance_from_spawn = horizontal_distance(m.pos, m.home);
   in.state_seconds = static_cast<float>(tick_ - m.state_tick) * dt_;
-  if (has_t && in.target_distance <= r) m.last_melee_tick = tick_;
+  // Phase 18: reach counts only in sight: a foe behind a wall is neither hit nor treated as in melee (the
+  // mob walks round to it, and gives up the chase in time like any kited mob).
+  const bool sight = has_t && in.target_distance <= r * 1.5f && collision_.segment_clear(m.pos, tpos);  // (only near matters)
+  if (sight && in.target_distance <= r) m.last_melee_tick = tick_;
   in.seconds_since_melee = static_cast<float>(tick_ - m.last_melee_tick) * dt_;
   in.at_destination = horizontal_distance(m.pos, m.dest) < 0.5f;
   in.wander_due = m.def->wander_radius > 0.0f && tick_ >= m.next_wander_tick;
@@ -256,13 +261,14 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
       break;
     case AiState::Aggro:
       if (!has_t) break;
-      mob_move_toward(m, tpos, speed, r * 0.7f);  // follow a target edging away
+      mob_move_toward(m, tpos, speed, sight ? r * 0.7f : 0.0f);  // follow a target edging away (or round a wall)
       if (!m.def->specials.empty()) {
         const EntityId mid = m.id;
         mob_specials(m, tid, sink);
         if (!find_mob(mid) || !m.alive()) break;
       }
-      if (tick_ >= m.swing_ready_tick && horizontal_distance(m.pos, tpos) <= r) {
+      // Phase 18: no swings through walls, checked again where the mob now stands (it may have moved).
+      if (tick_ >= m.swing_ready_tick && horizontal_distance(m.pos, tpos) <= r && collision_.segment_clear(m.pos, tpos)) {
         m.swing_ready_tick = tick_ + std::max<std::uint32_t>(1, ticks(m.def->attack_delay * attack_delay_multiplier(m.buffs)));
         if (PlayerEntity* tp = find(tid)) mob_swing(m, *tp, sink, false);
         else if (MobEntity* o = find_mob(tid); o && o->is_pet()) mob_swing_pet(m, *o, sink);

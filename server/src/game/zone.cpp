@@ -451,17 +451,15 @@ void Zone::check_zone_lines(PlayerEntity& p, ZoneSink& sink) {
   if (to->raid && !raid_of(p)) {
     if (p.line_refused_tick == 0 || tick_ - p.line_refused_tick >= ticks(3.0f)) {
       p.line_refused_tick = tick_;
-      send(sink, p, proto::ChatMessage{kChatSystem, "", to->name + " is a raid dungeon: only a raid may enter. Group leaders form one with /raidinvite."});
+      // Phase 18: right after a start the raids are still loading: say so, rather than "only a raid".
+      send(sink, p, proto::ChatMessage{kChatSystem, "", raid_entry_checks_ ? to->name + " is a raid dungeon: only a raid may enter. Group leaders form one with /raidinvite."
+                                                                          : "The raids are still being restored after a restart: try again in a moment."});
     }
     return;
   }
-  ZoneTransfer t;
-  t.player = p.id;
-  t.char_id = p.char_id;
-  t.to = {to->id, {e->at.x, to->ground_at(e->at.x, e->at.z), e->at.z}, e->at.yaw};
-  t.reason = "zone line";
-  p.transferring = true;
-  transfers_.push_back(std::move(t));
+  // Phase 18: like any move out of the zone, it stops the cast, closes the loot window and takes the player
+  // off every threat list at once, so nothing in the rest of this tick fights someone already leaving.
+  move_player_to(p, {to->id, {e->at.x, to->ground_at(e->at.x, e->at.z), e->at.z}, e->at.yaw}, sink, "zone line");
 }
 
 std::vector<ZoneTransfer> Zone::take_transfers() {

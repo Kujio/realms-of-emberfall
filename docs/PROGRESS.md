@@ -26,8 +26,89 @@ the gaps recorded below.
 - [x] Phase 15: Raid rules and smarter fights (raid lockouts on raid bosses' treasure and raid-only dungeons, schema v11; a main assist and target marks; mobs that heal and rally their allies; feared players run; protocol v19)
 - [x] Phase 16: Supplies and know-how (arrows used up; recipe books, schema v12; crafting quests that count combines; combines that take time; a target reticle; name tags scaled for distance; protocol v20)
 - [x] Phase 17: Ranged fighting and raid entry (a ranged auto-attack; thrown weapons that stack and are used up; raid dungeons that move out anyone not in a raid; raid marks cleared on death; others see a crafter at work; protocol v21)
+- [x] Phase 18: Audit fixes (the four critical and the high findings of a codebase audit, and the clearest medium and low ones; protocol v22)
 
 ## Phase notes
+
+### Phase 18: Audit fixes (completed 2026-11-28, version 0.11.0)
+
+An external audit of the whole codebase reported 4 critical, 19 high, 18 medium and 14 low findings.
+Each one fixed here was checked against the code first; the IDs below are the audit's.
+
+**Done**
+- **Critical**
+  - **C1, certificate pinning:** the client fingerprinted only the first certificate of the PEM it was
+    sent but trusted all of them. It now accepts exactly one certificate (anything more, or text outside
+    it, is refused) and trusts only that one (`secure_login.gd`).
+  - **C2, deleting a character with listings:** its listings leave the board (and the save carry) with it,
+    so a later sale or expiry no longer writes a listing whose seller is gone, a write that failed and held
+    back every save after it (`AuctionHouse::take_seller`). A failed delete puts them back.
+  - **C3, zones loaded late:** a zone loaded while the server runs starts on the server's tick
+    (`Zone::set_tick`), so corpses, buffs and recast timers restored into it keep their time left. Before,
+    a waiting corpse could be deleted, gear and all, on the zone's first tick.
+  - **C4, corpse saves:** a death, a corpse looted, a resurrection and a decay now go in one transaction
+    with every waiting save (`Repository::apply_batch`), and are kept and retried with them if it fails.
+    Before, a corpse write was dropped while earlier saves were failing, and loot was stored in two steps.
+- **High**
+  - **H1:** ENet's one packet limit applied to the server's own packets, and a full spellbook (a druid's:
+    5,022 bytes) is over 4 KiB, so such characters could not enter the world. The server may now send up to
+    128 KiB; clients are still held to 4 KiB (checked at the transport too).
+  - **H2:** at most 8 login connections per address at once, 16 workers and a 3 s deadline (with the per-address rate limit, an address holds well under one socket on average), a fresh deadline for the reply (also M1),
+    and idle entries dropped instead of every limit when the per-address table fills.
+  - **H3:** password hashing runs on the login service's threads (a few at a time, server-wide), not the database worker every save
+    uses, and a registration that timed out no longer creates the account later.
+  - **H4:** a ban or mute reaches login tickets issued before it (`TicketStore::update_account`).
+  - **H5:** no camping out of a fight; a fighter kicked by a second login or for bad packets lingers like a
+    dropped one; another character of the account waits until the linger ends.
+  - **H6:** shutdown retries failed character, listing and corpse saves, takes no new connections or
+    packets, lets nobody linger, and reports whether everything was saved.
+  - **H7:** a new guild leader is promoted with an update only, so a member leaving at that moment is never
+    put back into the guild.
+  - **H8:** a zone line hands the player over like any other move out (cast stopped, loot closed, off every
+    threat list), and a player killed in the tick they crossed stays.
+  - **H9:** charming a mob no longer wipes who had hurt it, so kill credit cannot be taken that way.
+  - **H10:** enrage applies to a mob's swings at pets and other mobs too.
+  - **H11:** a refreshed effect from the same caster keeps the tick already due, so a song's burn ticks
+    every 3 s instead of every 6.
+  - **H12:** a mob with specials heals fully when it resets, even when its foes feigned death.
+  - **H13:** walls block proximity aggro, assist calls, melee (players, mobs and pets), and boss AoEs (a
+    targeted one also needs its target in range and in sight). A mob behind a wall walks round it.
+  - **H14:** looting one's own corpse checks lore like any other loot.
+  - **H15:** a bag offered empty and filled before the trade completes stops the trade.
+  - **H16:** buying, selling and training check faction on every request, not only when the window
+    opens; a negative `max_level` is reported instead of crashing the loader.
+  - **H17-H19 (client):** the mouse is never left captured (released in `_input`, on focus loss and on
+    leaving the world); Session signals and the roll timer connect to methods; any focused text field
+    stops movement.
+- **Medium and low:** M5 (respawn requests from the living no longer force saves), M6 (reclaiming a
+  lingering character refreshes its game-master flag), M7 (raid eviction waits for groups and raids to
+  load), M8 (a lore item's roll passes over those who hold one), M10 (a level-60 quest gives experience to
+  those still levelling), M13a (mob spells respect `max_target_level`), M13e (a short stun never cuts a
+  long one), M16 (no false level-up effect on zoning); a trade accept must name the offer, no scribing
+  while dead; README, release notes, the e2e summary, the installer's licence files, and a release body
+  that carries only that release's notes.
+- **Version** 0.11.0, **protocol v22** (no message changed, but a refused camp needs the new client). The
+  database schema (v12) is unchanged.
+
+**Verified**
+- **Server:** Catch2, warning-free, also under ASan/UBSan. `test_audit.cpp` has one test (or more) per
+  critical finding and most high ones; `test_reconnect.cpp` covers the linger bypasses, `test_tls.cpp`
+  the per-address cap, `test_classes.cpp` the song ticks and the charm change.
+- **Client:** a test of the certificate check (one certificate, two, junk after it, bad base64).
+
+**Stubbed / not done**
+- From the audit, still open: H3's nonce check before hashing and per-account login backoff; boss on-hit
+  procs against pets (H10); M2-M4, M9, M11, M12, M13 b/c/d/f, M14, M15, M17, M18; most low findings
+  (replay counter wrap, key zeroing, log injection, the bag-while-casting check, ammo need rolls, talk
+  steps' save flag, NaN guards in the spatial hash, stale corpses of deleted characters, client polish).
+- No dedicated tests for H8, H10 and H12 (covered by the existing combat and travel tests).
+- A character-list read that fails part way is still sent as it is (from before this phase): the client
+  can miss a character until the next list. Deletion is safe either way (the session keeps every id it
+  was shown). Detecting the failure and retrying needs `list_characters` to report it.
+
+**Next**
+- Candidates: the rest of the audit's medium findings (M3 and M17 on the client's login flow first), the
+  art in ART_TODO.md, raid roles.
 
 ### Phase 17: Ranged fighting and raid entry (completed 2026-11-26, version 0.10.0)
 

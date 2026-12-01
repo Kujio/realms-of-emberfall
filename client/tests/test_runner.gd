@@ -21,6 +21,7 @@ const AudioLib := preload("res://scripts/audio.gd")
 const UiLib := preload("res://scripts/ui/ui.gd")
 const PacketCrypto := preload("res://scripts/net/packet_crypto.gd")
 const NetClient := preload("res://scripts/net/net_client.gd")
+const SecureLoginLib := preload("res://scripts/net/secure_login.gd")
 const ProtoLib := preload("res://scripts/net/protocol.gd")
 const CraftUi := preload("res://scripts/ui/craft_ui.gd")
 const TargetReticle := preload("res://scripts/world/target_reticle.gd")
@@ -66,6 +67,7 @@ func _run() -> void:
 	await _test_craft_ui()
 	await _test_reticle_and_tags()
 	_test_ranged_and_work()
+	_test_certificate_pinning()
 	await _test_chat_window()
 	await _test_social_ui()
 	_test_keybinds()
@@ -1964,3 +1966,33 @@ func _test_net_client_sealing() -> void:
 	net2.free()
 	net3.free()
 	net4.free()
+
+
+## Phase 18 (audit C1): the pinned fingerprint covers the one certificate the client then trusts; a PEM
+## carrying a second certificate (one an interceptor appended) is refused, not half-trusted.
+const TEST_CERT: String = """-----BEGIN CERTIFICATE-----
+MIIBizCCATGgAwIBAgIUA2gvKKBku0EDIpORCeBtLoCH17IwCgYIKoZIzj0EAwIw
+GzEZMBcGA1UEAwwQZW1iZXJmYWxsLXNlcnZlcjAeFw0yNjExMjkwMDM4MDFaFw0z
+NjExMjYwMDM4MDFaMBsxGTAXBgNVBAMMEGVtYmVyZmFsbC1zZXJ2ZXIwWTATBgcq
+hkjOPQIBBggqhkjOPQMBBwNCAASRNpg7BX4EY9RLrExGJuzBNau3ql/hv2C0n6Ph
+Y5itJkEMDPFBgBw8OxJ/POt5gNpyGpIPf3ffI35niqMikPGMo1MwUTAdBgNVHQ4E
+FgQU2eUnJXIVOSK5pwK/yYTnPdb86tswHwYDVR0jBBgwFoAU2eUnJXIVOSK5pwK/
+yYTnPdb86tswDwYDVR0TAQH/BAUwAwEB/zAKBggqhkjOPQQDAgNIADBFAiEA5cEg
+bMA0PMlkEe61wBWo/pteGTCUCluhkCFdB74WycYCIDjtcn5pK2yDkwFwE3I+HrPz
+envTT21JefzzcTP8MlI9
+-----END CERTIFICATE-----
+"""
+const TEST_CERT_FP: String = "E1:24:51:1F:FC:10:25:E8:02:2F:47:F9:C1:61:79:46:73:C8:EA:EA:05:A8:94:08:B5:D5:5C:4E:82:F5:F5:69"
+
+func _test_certificate_pinning() -> void:
+	section("certificate pinning")
+	check(SecureLoginLib.fingerprint(TEST_CERT) == TEST_CERT_FP, "the fingerprint matches openssl's")
+	check(SecureLoginLib.fingerprint(TEST_CERT.replace("\n", "\r\n")) == TEST_CERT_FP, "line endings do not matter")
+	check(SecureLoginLib.fingerprint(TEST_CERT + TEST_CERT).is_empty(), "a PEM with a second certificate has no fingerprint")
+	check(SecureLoginLib.fingerprint(TEST_CERT + "trailing junk\n").is_empty(), "text after the certificate is refused")
+	check(SecureLoginLib.fingerprint("-----BEGIN CERTIFICATE-----\n!!!!\n-----END CERTIFICATE-----\n").is_empty(), "a body that is not base64 is refused")
+	check(SecureLoginLib.single_certificate(TEST_CERT + TEST_CERT).is_empty(), "nothing is trusted from a two-certificate PEM")
+	var cert: X509Certificate = X509Certificate.new()
+	check(cert.load_from_string(SecureLoginLib.single_certificate(TEST_CERT)) == OK, "the single certificate still loads")
+	var login: RefCounted = SecureLoginLib.new()
+	check(login.start("127.0.0.1", 1, TEST_CERT + TEST_CERT, PackedByteArray()) == ERR_INVALID_DATA, "a login refuses a PEM with two certificates")

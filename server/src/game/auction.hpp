@@ -49,6 +49,8 @@ class AuctionHouse {
   int count_for(std::int64_t seller) const;
   AuctionListing& add(AuctionListing l);
   void remove(std::int64_t id);
+  // Phase 18: takes every listing of a character off the board (it is being deleted) and returns them.
+  std::vector<AuctionListing> take_seller(std::int64_t seller);
   // Active listings whose time ran out by `now` become Expired; returns them.
   std::vector<AuctionListing*> expire(std::int64_t now);
   // Sold and expired listings waiting for their seller.
