@@ -107,6 +107,13 @@ func _finish(online: bool, message: String) -> void:
 	done = true
 
 
+## Phase 19 (audit, low): stops a probe still waiting (its screen went), closing its connection.
+func cancel() -> void:
+	if not done:
+		_close()
+		done = true
+
+
 func _close() -> void:
 	if _peer != null and _peer.get_state() == ENetPacketPeer.STATE_CONNECTED:
 		_peer.peer_disconnect_now()

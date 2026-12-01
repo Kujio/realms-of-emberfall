@@ -30,6 +30,7 @@ std::int64_t unix_now() {
 void write_all(int fd, std::string_view data) {
   while (!data.empty()) {
     const ssize_t n = ::send(fd, data.data(), data.size(), MSG_NOSIGNAL);
+    if (n < 0 && errno == EINTR) continue;  // Phase 19: interrupted, not failed
     if (n <= 0) return;
     data.remove_prefix(static_cast<std::size_t>(n));
   }
@@ -132,6 +133,7 @@ void HealthServer::serve_client(int fd) const {
     pollfd pfd{fd, POLLIN, 0};
     if (::poll(&pfd, 1, static_cast<int>(std::min<long long>(left, 200))) <= 0) continue;
     const ssize_t n = ::recv(fd, buf.data() + used, buf.size() - used, 0);
+    if (n < 0 && errno == EINTR) continue;
     if (n <= 0) break;
     used += static_cast<std::size_t>(n);
     if (std::string_view(buf.data(), used).find("\r\n\r\n") != std::string_view::npos) {
@@ -139,7 +141,10 @@ void HealthServer::serve_client(int fd) const {
       break;
     }
   }
+  // Phase 19 (audit M2): only a whole request is answered; one that filled the buffer without ending its
+  // headers gets a 400, never the health data.
   if (!complete && used < buf.size()) return;  // timed out, disconnected, or shutting down
+  if (!complete) return write_all(fd, "HTTP/1.0 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
   const std::string_view req(buf.data(), used);
   std::string body;
   std::string status;

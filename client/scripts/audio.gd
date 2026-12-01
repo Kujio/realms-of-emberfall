@@ -128,6 +128,10 @@ func set_channel(channel: String, event: String) -> void:
 	channel_event[channel] = event
 	var old: AudioStreamPlayer = _channel_player.get(channel) as AudioStreamPlayer
 	if old != null and is_instance_valid(old):
+		# Phase 19 (audit M18): a fade-in still running would fight the fade-out (volume jumps): stop it.
+		var fading_in: Tween = old.get_meta("fade", null) as Tween
+		if fading_in != null and fading_in.is_valid():
+			fading_in.kill()
 		var out: Tween = old.create_tween()
 		out.tween_property(old, "volume_db", -60.0, FADE_S)
 		out.tween_callback(old.queue_free)
@@ -145,7 +149,9 @@ func set_channel(channel: String, event: String) -> void:
 	add_child(p)
 	p.play()
 	var target: float = float(def.get("volume_db", 0.0))
-	p.create_tween().tween_property(p, "volume_db", target, FADE_S)
+	var fade_in: Tween = p.create_tween()
+	fade_in.tween_property(p, "volume_db", target, FADE_S)
+	p.set_meta("fade", fade_in)
 	_channel_player[channel] = p
 
 

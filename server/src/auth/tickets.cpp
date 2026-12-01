@@ -19,7 +19,10 @@ std::string random_hex_token(std::size_t bytes) {
 
 void TicketStore::purge_expired_locked(Clock::time_point now) {
   for (auto it = tickets_.begin(); it != tickets_.end();) {
-    if (it->second.expires <= now) it = tickets_.erase(it);
+    if (it->second.expires <= now) {
+      sodium_memzero(it->second.session_key.data(), it->second.session_key.size());  // Phase 19: wiped, not just dropped
+      it = tickets_.erase(it);
+    }
     else ++it;
   }
 }
@@ -27,7 +30,10 @@ void TicketStore::purge_expired_locked(Clock::time_point now) {
 TicketStore::Issued TicketStore::issue(const db::AccountRecord& account, const std::string& session_nonce, Clock::time_point now) {
   std::lock_guard lock(mu_);
   if (tickets_.size() >= kMaxTickets / 2) purge_expired_locked(now);
-  if (tickets_.size() >= kMaxTickets) tickets_.erase(tickets_.begin());  // hard cap under abuse
+  if (tickets_.size() >= kMaxTickets) {  // hard cap under abuse
+    sodium_memzero(tickets_.begin()->second.session_key.data(), tickets_.begin()->second.session_key.size());
+    tickets_.erase(tickets_.begin());
+  }
   Issued out{random_hex_token(), net::random_session_key()};
   db::AccountRecord copy = account;
   // Changes stored in the last minute: this account may have been read before one of them landed.
@@ -89,6 +95,46 @@ void TicketStore::restrict_account(std::int64_t account_id, std::optional<BanSta
 std::size_t TicketStore::size() const {
   std::lock_guard lock(mu_);
   return tickets_.size();
+}
+
+
+void TicketStore::track_nonces(bool on) {
+  std::lock_guard lock(mu_);
+  track_nonces_ = on;
+}
+
+void TicketStore::open_nonce(const std::string& nonce) {
+  std::lock_guard lock(mu_);
+  if (!nonce.empty()) open_nonces_.insert(nonce);
+}
+
+void TicketStore::close_nonce(const std::string& nonce) {
+  std::lock_guard lock(mu_);
+  open_nonces_.erase(nonce);
+}
+
+bool TicketStore::nonce_live(const std::string& nonce) const {
+  std::lock_guard lock(mu_);
+  return !track_nonces_ || open_nonces_.contains(nonce);
+}
+
+NonceLease::NonceLease(TicketStore& store, std::string nonce) : store_(&store), nonce_(std::move(nonce)) { store_->open_nonce(nonce_); }
+
+NonceLease::NonceLease(NonceLease&& o) noexcept : store_(o.store_), nonce_(std::move(o.nonce_)) { o.store_ = nullptr; }
+
+NonceLease& NonceLease::operator=(NonceLease&& o) noexcept {
+  if (this != &o) {
+    release();
+    store_ = o.store_;
+    nonce_ = std::move(o.nonce_);
+    o.store_ = nullptr;
+  }
+  return *this;
+}
+
+void NonceLease::release() {
+  if (store_) store_->close_nonce(nonce_);
+  store_ = nullptr;
 }
 
 }  // namespace ef::auth

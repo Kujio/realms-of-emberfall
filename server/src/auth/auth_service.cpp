@@ -54,6 +54,7 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
   const std::string username = normalize_username(req.username);
   out.username = username;
   if (auto err = validate_username(username)) {
+    out.username = "(invalid name)";  // Phase 19 (audit, low): never logged as sent (no line breaks or junk in the log)
     out.message = *err;
     return out;
   }
@@ -65,6 +66,19 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     out.message = "Invalid session. Please reconnect.";
     return out;
   }
+  // Phase 19: the login must be for a live game connection of this server still waiting to log in (no
+  // password work for a made-up or stale one).
+  if (!tickets_.nonce_live(req.session_nonce)) {
+    out.message = "Your game connection was lost. Please reconnect.";
+    return out;
+  }
+  // Phase 19: an address with many failed logins on this account just now is refused for a while, before
+  // any hashing. Keyed by address and account, so nobody can lock someone else out from elsewhere.
+  if (!req.is_register)
+    if (const auto wait = locked_for(req.ip + "|" + username); wait > 0) {
+      out.message = "Too many failed logins. Try again in " + std::to_string(wait) + " seconds.";
+      return out;
+    }
 
   // Phase 18: the slow part (Argon2id, tens of milliseconds and 64 MiB) runs here, on the login
   // service's own thread. The database worker that every game save goes through only looks the account
@@ -133,6 +147,7 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     }
     if (!r.account || !verify_password(r.account->password_hash, req.password)) {
       if (!r.account) verify_password(*dummy_hash_, req.password);  // the same time either way
+      note_failed_login(req.ip + "|" + username);
       out.message = "Invalid username or password.";
       return out;
     }
@@ -143,6 +158,7 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
       return out;
     }
     account = *r.account;
+    clear_failed_logins(req.ip + "|" + username);
   }
   out.ok = true;
   out.message = is_register ? "Account created." : "Signed in.";
@@ -150,6 +166,42 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
   out.ticket = std::move(issued.ticket);
   out.session_key = net::session_key_hex(issued.session_key);
   return out;
+}
+
+
+int AuthService::locked_for(const std::string& username) {
+  std::lock_guard lock(fail_mu_);
+  const auto it = failures_.find(username);
+  if (it == failures_.end()) return 0;
+  const auto left = it->second.locked_until - std::chrono::steady_clock::now();
+  if (left <= std::chrono::steady_clock::duration::zero()) return 0;
+  return static_cast<int>(std::chrono::ceil<std::chrono::seconds>(left).count());  // a last half second still counts
+}
+
+void AuthService::note_failed_login(const std::string& username) {
+  constexpr std::size_t kMaxFailures = 5;
+  const auto window = std::chrono::minutes(10);
+  const auto lockout = std::chrono::seconds(60);
+  std::lock_guard lock(fail_mu_);
+  const auto now = std::chrono::steady_clock::now();
+  if (failures_.size() > 10000)  // bounded: forget records with no failure in the window and no lock
+    std::erase_if(failures_, [&](const auto& e) {
+      return (e.second.times.empty() || now - e.second.times.back() > window) && e.second.locked_until <= now;
+    });
+  Failures& f = failures_[username];
+  // Five failures within any ten minutes lock it (a sliding window of the latest five).
+  f.times.push_back(now);
+  while (!f.times.empty() && now - f.times.front() > window) f.times.pop_front();
+  while (f.times.size() > kMaxFailures) f.times.pop_front();
+  if (f.times.size() >= kMaxFailures) {
+    f.locked_until = now + lockout;
+    f.times.clear();  // a fresh count after the lock
+  }
+}
+
+void AuthService::clear_failed_logins(const std::string& username) {
+  std::lock_guard lock(fail_mu_);
+  failures_.erase(username);
 }
 
 }  // namespace ef::auth

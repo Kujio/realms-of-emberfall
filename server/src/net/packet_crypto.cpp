@@ -1,6 +1,7 @@
 #include "net/packet_crypto.hpp"
 
 #include <cstring>
+#include <limits>
 #include <stdexcept>
 
 #include <openssl/evp.h>
@@ -133,6 +134,9 @@ PacketCipher::Open PacketCipher::open(std::span<const std::uint8_t> sealed, std:
   if (sodium_memcmp(want.data(), sealed.data() + body, kSealTagBytes) != 0) return Open::BadTag;
   const std::uint64_t counter = get_u64_le(sealed.data());
   if (in_order ? counter != recv_next_ : counter < recv_next_) return Open::Replay;
+  // Phase 19 (audit, low): the last counter value is never accepted, so recv_next_ cannot wrap to 0 and let
+  // every earlier packet be replayed (unreachable in practice: 2^64 packets).
+  if (counter == std::numeric_limits<std::uint64_t>::max()) return Open::Replay;
   const std::size_t n = body - kSealCounterBytes;
   out.resize(n);
   if (!impl_->crypt(counter, sealed.data() + kSealCounterBytes, n, out.data())) return Open::Malformed;

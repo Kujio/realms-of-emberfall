@@ -460,6 +460,13 @@ void Zone::close_loot(PlayerEntity& p, ZoneSink& sink, const std::string& messag
   if (c->empty() && !c->player_corpse) remove_corpse(cid, sink);
 }
 
+void Zone::remove_corpses_of(std::int64_t char_id, ZoneSink& sink) {
+  std::vector<EntityId> gone;
+  for (const auto& [id, c] : corpses_)
+    if (c.player_corpse && c.owner_char_id == char_id) gone.push_back(id);
+  for (const EntityId id : gone) remove_corpse(id, sink);
+}
+
 void Zone::remove_corpse(EntityId id, ZoneSink& sink) {
   auto it = corpses_.find(id);
   if (it == corpses_.end()) return;

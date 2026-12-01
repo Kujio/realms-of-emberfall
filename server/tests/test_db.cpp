@@ -58,15 +58,15 @@ TEST_CASE("character limit, uniqueness, ownership", "[db]") {
   auto dup = make_char(b, "AONE");
   CHECK(repo.create_character(dup, 4) == DbStatus::Duplicate);
 
-  auto list = repo.list_characters(a);
+  auto list = repo.list_characters(a).value();
   REQUIRE(list.size() == 4);
-  CHECK(repo.list_characters(b).empty());
+  CHECK(repo.list_characters(b).value().empty());
 
   // Bob cannot load or delete Alice's character.
   CHECK_FALSE(repo.load_character(b, list[0].id).has_value());
   CHECK(repo.delete_character(b, list[0].id) == DbStatus::NotFound);
   CHECK(repo.delete_character(a, list[0].id) == DbStatus::Ok);
-  CHECK(repo.list_characters(a).size() == 3);
+  CHECK(repo.list_characters(a).value().size() == 3);
 }
 
 TEST_CASE("character state persists", "[db]") {
@@ -115,7 +115,7 @@ TEST_CASE("character state persists", "[db]") {
     REQUIRE(c->items.size() == 1);
     CHECK(c->items[0].slot == 1);
     CHECK(c->items[0].count == 2);
-    CHECK(repo.list_characters(acct).at(0).level == 7);
+    CHECK(repo.list_characters(acct).value().at(0).level == 7);
   }
   std::filesystem::remove(path);
   std::filesystem::remove(path.string() + "-wal");
@@ -403,7 +403,7 @@ TEST_CASE("gender is stored at creation and read back", "[db][models]") {
   m.gender = 1;
   REQUIRE(repo.create_character(f, 4) == DbStatus::Ok);
   REQUIRE(repo.create_character(m, 4) == DbStatus::Ok);
-  auto list = repo.list_characters(acct);
+  auto list = repo.list_characters(acct).value();
   REQUIRE(list.size() == 2);
   CHECK(list[0].gender == 0);
   CHECK(list[1].gender == 1);

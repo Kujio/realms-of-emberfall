@@ -393,7 +393,7 @@ TEST_CASE("a registration that timed out does not create the account later", "[a
   std::promise<void> release;
   auto released = release.get_future().share();
   db.post([released](db::Repository&, db::DbWorker&) { released.wait(); });
-  const auto out = svc.authenticate({"latecomer", "password123", true, "nonce"}, std::chrono::milliseconds(50));
+  const auto out = svc.authenticate({"latecomer", "password123", true, "nonce", "127.0.0.1"}, std::chrono::milliseconds(50));
   CHECK_FALSE(out.ok);
   CHECK(out.message == "The server is busy. Please try again.");
   release.set_value();  // now the queued registration runs (and must do nothing)
@@ -406,7 +406,7 @@ TEST_CASE("a registration that timed out does not create the account later", "[a
   checked.get_future().wait();
   CHECK_FALSE(exists);
   // And a later attempt registers normally.
-  CHECK(svc.authenticate({"latecomer", "password123", true, "nonce"}, std::chrono::seconds(5)).ok);
+  CHECK(svc.authenticate({"latecomer", "password123", true, "nonce", "127.0.0.1"}, std::chrono::seconds(5)).ok);
   db.stop_and_flush();
 }
 
@@ -439,16 +439,16 @@ TEST_CASE("password hashing is capped server-wide", "[audit][auth]") {
   auth::LoginOutcome first;
   std::thread a([&] {
     started = true;
-    first = svc.authenticate({"firstcomer", "password123", true, "n1"}, std::chrono::seconds(10));
+    first = svc.authenticate({"firstcomer", "password123", true, "n1", "127.0.0.1"}, std::chrono::seconds(10));
   });
   while (!started) std::this_thread::yield();
   std::this_thread::sleep_for(std::chrono::milliseconds(30));  // the first one holds the only slot
-  const auto second = svc.authenticate({"secondcomer", "password123", true, "n2"}, std::chrono::milliseconds(20));
+  const auto second = svc.authenticate({"secondcomer", "password123", true, "n2", "127.0.0.1"}, std::chrono::milliseconds(20));
   a.join();
   CHECK(first.ok);
   CHECK_FALSE(second.ok);
   CHECK(second.message == "The server is busy. Please try again.");
-  CHECK(svc.authenticate({"secondcomer", "password123", true, "n2"}, std::chrono::seconds(10)).ok);  // free again
+  CHECK(svc.authenticate({"secondcomer", "password123", true, "n2", "127.0.0.1"}, std::chrono::seconds(10)).ok);  // free again
   db.stop_and_flush();
 }
 
@@ -510,4 +510,60 @@ TEST_CASE("redeeming a ticket re-reads the account's restrictions", "[audit][ser
   REQUIRE(res);
   CHECK_FALSE(res->ok);
   CHECK(res->message.find("caught late") != std::string::npos);
+}
+
+// Phase 19 (audit H3, rest): a TLS login must name a live game connection of this server that is still
+// waiting to log in; anything else is refused before any password work.
+TEST_CASE("a TLS login for no live connection is refused before hashing", "[audit][server][auth]") {
+  using namespace wire;
+  Harness h;
+  CHECK(h.auth->authenticate({"ghost", "password123", true, "made-up-nonce", "127.0.0.1"}, std::chrono::seconds(5)).message ==
+        "Your game connection was lost. Please reconnect.");
+  Client a(h);
+  a.hello();
+  const auto first = a.tls_login("living", "password123", true);  // its nonce is live
+  REQUIRE(first.ok);
+  a.send(proto::TicketLogin{first.ticket});
+  h.tick();
+  REQUIRE(h.last<proto::AuthResult>(a.peer)->ok);
+  // Logged in: the connection's nonce is no longer open for another TLS login.
+  CHECK_FALSE(a.tls_login("living", "password123", false).ok);
+}
+
+// Phase 19 (audit H3, rest): failed logins on one account lock it for a while.
+TEST_CASE("repeated failed logins lock the account for a minute", "[audit][auth]") {
+  REQUIRE(auth::init_crypto());
+  db::DbWorker db{std::make_unique<db::SqliteRepository>(":memory:"), db::DbWorker::Mode::Inline};
+  auth::TicketStore tickets;
+  auth::AuthService svc{db, tickets, auth::PasswordParams::minimum()};
+  REQUIRE(svc.authenticate({"guarded", "password123", true, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);
+  for (int i = 0; i < 5; ++i)
+    CHECK(svc.authenticate({"guarded", "wrongpass99", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).message == "Invalid username or password.");
+  const auto locked = svc.authenticate({"guarded", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5));  // even the right one
+  CHECK_FALSE(locked.ok);
+  CHECK(locked.message.find("Too many failed logins") != std::string::npos);
+  CHECK(svc.authenticate({"otheracct", "password123", true, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);  // others are untouched
+  // The lock is for the address the failures came from: the owner elsewhere still gets in.
+  CHECK(svc.authenticate({"guarded", "password123", false, "n", "10.0.0.2"}, std::chrono::seconds(5)).ok);
+}
+
+// Phase 19 (PR #12 follow-up): a character-list read that fails is never sent half-empty; the list is
+// read again a moment later.
+TEST_CASE("a failed character-list read is retried, not sent short", "[audit][server]") {
+  using namespace wire;
+  Harness h(200, true);
+  Client a(h);
+  a.login("retried", "password123", true);
+  a.send(proto::CharCreate{"Kept", "highlander", "warrior", "emberhold", 0});
+  h.tick();
+  REQUIRE(h.last<proto::CharCreateResult>(a.peer)->ok);
+  const auto lists_before = h.received<proto::CharList>(a.peer).size();
+  h.flaky->failed_lists = 1;
+  a.send(proto::CharListRequest{});
+  h.tick();
+  CHECK(h.received<proto::CharList>(a.peer).size() == lists_before);  // nothing sent for the failed read
+  h.tick(static_cast<int>(h.cfg.tick_rate) + 1);
+  const auto lists = h.received<proto::CharList>(a.peer);
+  REQUIRE(lists.size() == lists_before + 1);
+  CHECK(lists.back().characters.size() == 1);  // the retry found the character
 }

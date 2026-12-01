@@ -63,6 +63,11 @@ class Parser {
       errors_.push_back(where + ": '" + key + "' must be an integer");
       return fallback;
     }
+    // Phase 19 (audit M12): an unsigned value above LLONG_MAX would wrap to a negative one (maybe in range).
+    if (j.at(key).is_number_unsigned() && j.at(key).get<unsigned long long>() > 1000000000ULL) {
+      errors_.push_back(where + ": '" + key + "' is out of range");
+      return fallback;
+    }
     const auto v = j.at(key).get<long long>();
     if (v < -1000000000LL || v > 1000000000LL) {
       errors_.push_back(where + ": '" + key + "' is out of range");

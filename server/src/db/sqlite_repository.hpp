@@ -43,7 +43,7 @@ class SqliteRepository final : public Repository {
 
   std::optional<AccountRecord> find_account(std::string_view username) override;
   DbStatus create_account(std::string_view username, std::string_view password_hash, std::int64_t& out_id) override;
-  std::vector<CharacterRecord> list_characters(std::int64_t account_id) override;
+  std::optional<std::vector<CharacterRecord>> list_characters(std::int64_t account_id) override;
   DbStatus create_character(CharacterRecord& rec, int max_per_account) override;
   DbStatus delete_character(std::int64_t account_id, std::int64_t char_id) override;
   std::optional<CharacterRecord> load_character(std::int64_t account_id, std::int64_t char_id) override;

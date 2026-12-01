@@ -26,7 +26,7 @@ struct Config {
   std::uint32_t login_attempt_burst = 10;
 
   // Health/admin HTTP endpoint (0 disables).
-  std::string health_bind = "0.0.0.0";
+  std::string health_bind = "127.0.0.1";  // Phase 19 (audit M2): local only unless configured (Docker sets 0.0.0.0)
   std::uint16_t health_port = 7778;
 
   // Storage / content

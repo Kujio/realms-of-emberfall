@@ -313,7 +313,15 @@ void parse_zones(Parser& p, const ContentDocs& docs, Content& c) {
             p.error(w + ".terrain.hills[" + std::to_string(k) + "]: must be [x, z, radius, height]");
             continue;
           }
-          z.terrain.hills.push_back({h[0].get<float>(), h[1].get<float>(), h[2].get<float>(), h[3].get<float>()});
+          const Hill hill{h[0].get<float>(), h[1].get<float>(), h[2].get<float>(), h[3].get<float>()};
+          // Phase 19 (audit M12): finite and of a sane size (a huge number becomes inf, which hashing and
+          // the ground height cannot take).
+          const auto sane = [](float v) { return std::isfinite(v) && std::fabs(v) <= 100000.0f; };
+          if (!sane(hill.x) || !sane(hill.z) || !sane(hill.radius) || !sane(hill.height) || hill.radius <= 0.0f) {
+            p.error(w + ".terrain.hills[" + std::to_string(k) + "]: values must be finite, radius above 0");
+            continue;
+          }
+          z.terrain.hills.push_back(hill);
         }
       }
     }

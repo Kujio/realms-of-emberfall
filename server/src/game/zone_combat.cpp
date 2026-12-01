@@ -320,11 +320,16 @@ std::string Zone::ranged_problem(const PlayerEntity& p, const RangedWeapon& w) c
   return "";
 }
 
-void Zone::set_sitting(EntityId player, bool sitting, ZoneSink& /*sink*/) {
+void Zone::set_sitting(EntityId player, bool sitting, ZoneSink& sink) {
   PlayerEntity* p = find(player);
   if (!p || p->dead || p->sitting == sitting) return;
   p->sitting = sitting;
-  if (sitting) stop_attacks(*p);
+  if (sitting) {
+    stop_attacks(*p);
+    // Phase 19 (audit M13b): sitting down ends a cast and a song (no sitting regen while casting).
+    if (p->cast.casting()) interrupt_cast(*p, CastResult::Interrupted, "You sit down and stop casting.", sink);
+    if (p->song.active()) stop_song(*p, "You sit down and stop singing.", sink);
+  }
   p->changed_tick = tick_;
 }
 

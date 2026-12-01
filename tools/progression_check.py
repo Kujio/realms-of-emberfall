@@ -189,6 +189,9 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
         for g in q.get("give", []):
             if items.get(g.get("item", ""), {}).get("kind") != "quest":
                 c.err(f"{w}: only quest items are handed out on accepting ('{g.get('item')}')")
+            count = g.get("count", 1)
+            if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= 100:
+                c.err(f"{w}: given counts must be 1..100")  # Phase 19, as the server checks
         r = q.get("rewards", {}) or {}
         for it in r.get("items", []):
             if it.get("item") not in items:

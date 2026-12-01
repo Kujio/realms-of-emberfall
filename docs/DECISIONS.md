@@ -1844,3 +1844,31 @@ is another game's race name, and it was replaced.
   rely on updating waiting tickets alone (a bounded cache that could drop an entry), the game server
   reads the account again before completing the login and uses its current restrictions; a failed read
   refuses the login. The recent-restriction cache in the ticket store stays as a second line.
+
+## Phase 19: The rest of the audit
+
+- **A non-blocking login service.** Phase 18 could only bound the blocking design (a thread per
+  connection). Now one I/O thread drives every TLS connection with `poll` (OpenSSL in non-blocking mode:
+  `SSL_accept`/`SSL_read`/`SSL_write` return on want-read or want-write), and the auth workers (4) do only
+  the slow part. A connection costs a socket; up to 1024 at once (`max_connections`), 8 per address, the
+  rate limit and a deadline at every stage. The class keeps its interface.
+- **Logins name a live connection.** The ticket store keeps the nonces of game connections waiting to
+  log in (a move-only `NonceLease` in each session), and `AuthService` refuses any other before hashing.
+  Tracking is on only when a game server runs (the TLS tests drive the login service alone).
+- **Failed-login backoff per address and account: 5 failures in any 10 minutes lock that pair for 60 s.**
+  Keyed by address too, so nobody can lock an owner out from elsewhere by guessing wrong on purpose; it
+  still slows guessing from any one address. Checked before any hashing; a success clears it.
+- **A failed character-list read is retried, never sent.** `list_characters` returns nullopt on a failed
+  read (an interface change); the game server asks again a second later.
+- **The health endpoint is local by default** (`health_bind` 127.0.0.1). Docker's `server.json` sets
+  0.0.0.0 inside the container, and the compose file maps it to the host's loopback only.
+- **Earned faction standing is capped by what shows** (true race's start plus earned stays within
+  -2000..2000): no hidden reserve. An illusion changes what a faction sees, not the cap.
+- **Abandoning a quest hands back its gifts** (what is still carried in the pack), so accepting and
+  abandoning cannot mint them.
+- **A feared mob cowers at its leash edge** rather than being driven across the zone; the fear still
+  holds it.
+- **A path too long for one search window** returns the part the window covers, heading for the goal;
+  mobs re-plan as they move, so long trips work in steps.
+- **Version 0.12.0, protocol v22 unchanged:** no message changed, and 0.11 clients still work with this
+  server (they lack only the client-side fixes).

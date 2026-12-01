@@ -7,6 +7,7 @@
 #include <thread>
 #include <type_traits>
 
+#include <sodium.h>
 #include <spdlog/spdlog.h>
 
 #include "auth/bans.hpp"
@@ -95,6 +96,7 @@ GameServer::GameServer(const Config& cfg, const Content& content, net::Transport
       cert_pem_(std::move(cert_pem)),
       autosave_every_ticks_(std::max<std::uint32_t>(1, cfg.autosave_seconds * cfg.tick_rate)),
       dt_(1.0f / static_cast<float>(cfg.tick_rate)), groups_(content.social.group_max), raids_(content.social.raid_max_groups), filter_(make_filter(content.social)) {
+  tickets_.track_nonces(true);  // Phase 19: TLS logins must name a live connection of this server
   {
     std::string part;
     for (char ch : cfg_.start_zone + ",") {
@@ -428,6 +430,7 @@ void GameServer::handle(Session& s, const proto::Hello& m) {
   }
   s.state = State::AwaitAuth;
   s.nonce = auth::random_hex_token(16);
+  s.nonce_lease = auth::NonceLease(tickets_, s.nonce);
   send(s.peer, proto::HelloResult{true, proto::kProtocolVersion, "Welcome to Realms of Emberfall.", login_port_, cert_pem_, s.nonce});
   send_server_status(s);
 }
@@ -449,6 +452,7 @@ void GameServer::handle(Session& s, const proto::TicketLogin& m) {
   // Everything from here on, both ways, is sealed with the key the client got over TLS (Phase 10),
   // starting with the AuthResult that complete_login sends.
   transport_.enable_encryption(s.peer, redeemed->session_key);
+  sodium_memzero(redeemed->session_key.data(), redeemed->session_key.size());  // Phase 19: the transport has its copy
   // Phase 18: the ticket carries the account as it was read during the TLS login, which may be just
   // before a ban, mute or admin change was stored. The account is read again here, so the login
   // proceeds on its current restrictions (the ticket's copy only names the account). A failed read refuses.
@@ -490,6 +494,7 @@ void GameServer::complete_login(Session& s, const db::AccountRecord& account) {
     // A lingering character waits to be reclaimed (EnterWorld); a live session elsewhere is replaced.
     if (Session* old = find_session(it->second); old && !old->lingering) kick(*old, "Your account was logged in from another location.");
   }
+  s.nonce_lease.release();  // Phase 19: logged in: no further TLS login for this connection
   online_accounts_[account.id] = s.peer;
   s.account_id = account.id;
   s.username = account.username;
@@ -511,13 +516,19 @@ void GameServer::request_char_list(Session& s) {
   const std::int64_t account = s.account_id;
   const auto max_chars = static_cast<std::uint8_t>(content_.rules.max_characters_per_account);
   db_.post([this, peer, account, max_chars](db::Repository& repo, db::DbWorker& w) {
+    auto rows = repo.list_characters(account);  // nullopt: the read failed
     proto::CharList list;
     list.max_characters = max_chars;
-    for (const auto& r : repo.list_characters(account)) list.characters.push_back(to_summary(r));
-    w.complete([this, peer, list] {
+    if (rows)
+      for (const auto& r : *rows) list.characters.push_back(to_summary(r));
+    w.complete([this, peer, list, ok = rows.has_value()] {
       Session* sp = find_session(peer);
       if (!sp) return;
       if (sp->inflight > 0) --sp->inflight;
+      if (!ok) {  // Phase 19: tried again in a moment rather than shown a list that may be short
+        char_list_retry_.insert(peer);
+        return;
+      }
       // Added to, never replaced: a list read that failed part way must not drop a character this account
       // owns (it could no longer be deleted). An id leaves only when its character is deleted.
       for (const auto& c : list.characters)
@@ -669,7 +680,12 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
       const bool ok = st == db::DbStatus::Ok;
       if (!ok)
         for (auto& l : listings) auctions_.add(std::move(l));
-      if (ok) guild_after_character_deleted(char_id);
+      if (ok) {
+        guild_after_character_deleted(char_id);
+        // Phase 19 (audit, low): its corpses go too, loaded or parked (the rows went with the character).
+        for (auto& [zid, zone] : zones_) zone->remove_corpses_of(char_id, *this);
+        for (auto& [zid, parked] : parked_corpses_) std::erase_if(parked, [&](const CorpseInit& c) { return c.owner_char_id == char_id; });
+      }
       Session* sp = find_session(peer);
       if (!sp) return;
       if (sp->inflight > 0) --sp->inflight;
@@ -1473,6 +1489,9 @@ void GameServer::tick() {
   if (tick_ % std::max<std::uint32_t>(1, cfg_.tick_rate) == 0) {
     expire_lingers();
     expire_logins();
+    // Phase 19: character lists whose read failed are asked for again (never sent partial).
+    for (const net::PeerId peer : std::exchange(char_list_retry_, {}))
+      if (Session* sp = find_session(peer); sp && !sp->closing && sp->state == State::CharSelect) request_char_list(*sp);
     flush_item_saves();
   }
   if (!auctions_loaded_ && !auctions_loading_ && auction_retry_tick_ != 0 && tick_ >= auction_retry_tick_) load_auctions();

@@ -1,3 +1,42 @@
+# Realms of Emberfall 0.12.0
+
+The rest of the codebase audit. Clients and servers of 0.11 and 0.12 work together (protocol v22); the
+database is unchanged (schema v12).
+
+## Downloads
+
+- `EmberfallSetup-0.12.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.12.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is fixed
+
+- **Logging in holds up under load.** The login service no longer gives each connection a thread, so a
+  crowd of slow or idle connections cannot keep anyone out; a login must come from a live game
+  connection, and repeated wrong passwords lock an account name for a minute.
+- **Your character list** is never shown short when the server has trouble reading it: it asks again.
+- **Quests:** a lore item is never handed over twice (gifts, rewards, quest drops, summoned items), and
+  abandoning a quest takes back what its giver gave you.
+- **Factions:** standing stops at the top or bottom you can see; nothing builds up out of sight.
+- **Fights:** sitting down ends a spell or song; sending your pet in ends feign death and stealth; a
+  drain on a charmed monster heals you for nothing; feared monsters stop at their leash; you cannot step
+  onto a ferry or accept a resurrection while stunned, mesmerized or feared.
+- **Pathing:** monsters headed somewhere far away now find their way instead of standing still.
+- **Client:** dungeon walls match the server's exactly (no snaps at corners), the target highlight
+  follows a target the server picked (/assist), music no longer jumps in volume, the combat log's slow
+  line reads properly, and the login flow ignores anything a server sends before the connection is
+  secured.
+- **Server operators:** the health endpoint listens only on the machine itself unless configured.
+
+## Known limitations
+
+- The few audit findings still open are listed in docs/PROGRESS.md (Phase 19).
+- Everything listed under Known limitations for 0.11.0 and earlier still applies: see the full notes in
+  [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+
 # Realms of Emberfall 0.11.0
 
 Fixes from a codebase audit. The protocol changed (v22), so update both the client and the server. The

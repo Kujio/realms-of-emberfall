@@ -926,6 +926,15 @@ func _test_world_geometry() -> void:
 	t.tiles = PackedByteArray([1, 1, 1, 1, 0, 1, 1, 1, 1])
 	check(t.resolve(Vector2(2.1, 3.0), 0.4).x >= 2.4 - 0.0001, "out of a wall tile")
 	check(t.overlaps(-5.0, -5.0, 0.1), "outside the tile grid is wall")
+	# Phase 19 (audit M15): a body near a solid cell's corner is tested as a circle against its box, as the
+	# server does: diagonally clear of the corner is not blocked, though a square around it would touch.
+	var corner: ZoneGeom = ZoneGeom.new()
+	corner.tile_w = 3
+	corner.tile_h = 3
+	corner.tile_cell = 2.0
+	corner.tiles = PackedByteArray([1, 0, 0, 0, 0, 0, 0, 0, 0])  # only the first cell is wall
+	check(not corner.overlaps(2.35, 2.35, 0.4), "clear of a wall cell's corner, diagonally")
+	check(corner.overlaps(2.2, 2.2, 0.4), "but touching it closer in")
 	# The same slide along a wall as the server's movement test.
 	var w: ZoneGeom = ZoneGeom.new()
 	w.boxes.append(PackedFloat32Array([5.0, 0.0, 1.0, 10.0, 0.0]))

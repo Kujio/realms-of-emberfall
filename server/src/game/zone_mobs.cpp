@@ -212,7 +212,13 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     const float dx = m.pos.x - from.x;
     const float dz = m.pos.z - from.z;
     const float d = std::max(0.001f, std::sqrt(dx * dx + dz * dz));
-    mob_move_toward(m, {m.pos.x + dx / d * 5.0f, m.pos.y, m.pos.z + dz / d * 5.0f}, m.def->run_speed * 0.6f, 0.0f);
+    // Phase 19 (audit M13f): fear never runs a mob past its leash: at the edge it cowers where it stands
+    // (a fear cannot drag it across the zone, away from where it would reset).
+    const Vec3 away{m.pos.x + dx / d * 5.0f, m.pos.y, m.pos.z + dz / d * 5.0f};
+    const float step = m.def->run_speed * 0.6f * dt_;  // where this tick would take it, not the 5 m aim point
+    const Vec3 next{m.pos.x + dx / d * step, m.pos.y, m.pos.z + dz / d * step};
+    if (m.def->leash_radius <= 0.0f || horizontal_distance(next, m.home) <= m.def->leash_radius)
+      mob_move_toward(m, away, m.def->run_speed * 0.6f, 0.0f);
     m.last_melee_tick = tick_;  // fleeing in fear is not being kited
     return;
   }

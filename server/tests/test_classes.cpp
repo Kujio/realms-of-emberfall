@@ -840,3 +840,19 @@ TEST_CASE("pets drop mobs that leash home, and a guarding pet comes back when it
   CHECK(zone.find_mob(pet)->pet_mode == PetMode::Follow);
   CHECK(horizontal_distance(zone.find_mob(pet)->pos, spot) > 10.0f);
 }
+
+// Phase 19 (audit M13b): sitting down ends a cast in progress (no sitting regen while casting).
+TEST_CASE("sitting down stops a spell being cast", "[classes][spells][zone][audit]") {
+  Zone zone(test_zone(), content(), kDt, 65);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const auto p = zone.add_player(caster("wizard", 12, {"ember_dart"}));
+  const auto m = zone.spawn_mob(dummy(5), {0, 0, -10});
+  zone.tick(++t, sink);
+  zone.set_target(p, m, sink);
+  zone.cast_spell(p, 0, m, sink);
+  REQUIRE(zone.find(p)->cast.casting());
+  zone.set_sitting(p, true, sink);
+  CHECK_FALSE(zone.find(p)->cast.casting());
+  CHECK(zone.find(p)->sitting);
+}

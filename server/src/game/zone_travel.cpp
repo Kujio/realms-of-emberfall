@@ -57,6 +57,8 @@ void Zone::travel_choose(EntityId player, EntityId npc, std::string_view dest, Z
   if (p.dead) return say("You are dead.");
   if (p.transferring) return;
   if (p.trade != 0) return say("You cannot travel while trading.");
+  // Phase 19 (audit, low): no stepping onto a ferry or through a portal while stunned, mesmerized or feared.
+  if (p.stunned_until > tick_ || (control_bits(p.buffs) & (kControlMez | kControlFear)) != 0) return say("You cannot do that right now.");
   const NpcEntity* n = npc_in_reach(p, npc, nullptr);
   if (!n || !travel_role(n->def->role)) return say("You are too far away.");
   if (npc_refuses(p, *n->def, sink)) return;

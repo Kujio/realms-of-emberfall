@@ -623,3 +623,21 @@ TEST_CASE("mob support specials cast friendly spells; raid zones parse their fla
     CHECK_THAT(world_error(d), Catch::Matchers::ContainsSubstring("social.raid.lockout_hours must be 0..336"));
   }
 }
+
+// Phase 19 (audit M14): start and goal further apart than one search window (160 cells) used to fail
+// outright. The search now returns the part of the way its window covers, heading for the goal.
+TEST_CASE("nav grid: a far goal gives a path that heads toward it", "[world][nav][audit]") {
+  const CollisionMap map({}, {{0, 100, 1, 10, 0}}, {});  // something to avoid, far off the route
+  NavGrid nav;
+  nav.build({-300, -50, 300, 150}, 1.0f, map, 0.5f);
+  REQUIRE_FALSE(nav.empty());
+  std::vector<Vec3> path;
+  REQUIRE(nav.find_path({-280, 0, 0}, {280, 0, 0}, path));
+  REQUIRE_FALSE(path.empty());
+  CHECK(path.back().x > -280.0f + 30.0f);  // a good way toward the goal
+  Vec3 at{-280, 0, 0};
+  for (const auto& w : path) {
+    CHECK(nav.line_walkable(at, w));
+    at = w;
+  }
+}

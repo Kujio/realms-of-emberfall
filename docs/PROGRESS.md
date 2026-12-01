@@ -27,8 +27,83 @@ the gaps recorded below.
 - [x] Phase 16: Supplies and know-how (arrows used up; recipe books, schema v12; crafting quests that count combines; combines that take time; a target reticle; name tags scaled for distance; protocol v20)
 - [x] Phase 17: Ranged fighting and raid entry (a ranged auto-attack; thrown weapons that stack and are used up; raid dungeons that move out anyone not in a raid; raid marks cleared on death; others see a crafter at work; protocol v21)
 - [x] Phase 18: Audit fixes (the four critical and the high findings of a codebase audit, and the clearest medium and low ones; protocol v22)
+- [x] Phase 19: The rest of the audit (a non-blocking login service; logins tied to a live connection, with backoff; the medium and most low findings; version 0.12.0, protocol v22)
 
 ## Phase notes
+
+### Phase 19: The rest of the audit (completed 2026-12-01, version 0.12.0)
+
+Phase 18 left part of the codebase audit open; this phase takes the rest, each finding checked against the
+code first. IDs are the audit's.
+
+**Done**
+- **A non-blocking login service** (`tls_login_server.cpp`, the H2/H3 remainder and the PR #12 Aikido
+  finding): one I/O thread drives every connection with `poll` (the TLS handshake, the request and the
+  reply never block), and a small pool of auth workers does only the password hash and the database. An
+  idle or slow client costs a socket, never a thread; up to 1024 connections at once, 8 per address, the
+  per-address rate limit and a deadline at each stage. 40 idle connections and one worker still let a
+  real login through at once (test).
+- **A TLS login must name a live game connection** (H3): the ticket store tracks the session nonces of
+  connections still waiting to log in (`NonceLease`, held by each session until its login completes or
+  it goes); a login for any other nonce is refused before any password work.
+- **Failed-login backoff** (H3): 5 failed logins on an account from one address within 10 minutes lock
+  that address out of it for 60 s (before any hashing; the owner elsewhere and other accounts unaffected).
+- **A failed character-list read is retried**, never sent short (`list_characters` returns nullopt on a
+  failed read; the game server asks again a second later). The PR #12 follow-up.
+- **M2:** the health endpoint listens on 127.0.0.1 unless configured (Docker's `server.json` keeps
+  0.0.0.0 inside the container, mapped to the host's loopback), answers only whole requests (a 400 for a
+  request that fills the buffer), and retries on EINTR.
+- **M4:** the repository calls that could throw (account, character list and load, delete, corpse,
+  auction, guild loads and member writes) turn a failure into their failure result, so no completion is
+  skipped and no flag (`auctions_loading_`, `guild_busy_`, `inflight`) is left set.
+- **M9:** earned faction standing stops where the shown standing tops out (no hidden reserve past Ally
+  or debt past Scowls).
+- **M11:** lore holds for quest gifts, quest rewards, quest drops and summoned items; abandoning a quest
+  hands back what its giver gave (no minting by accepting and abandoning); quest drops count the whole
+  inventory.
+- **M12:** the content loader refuses non-finite terrain hills, computes the "fits in a pack" check in
+  64 bits, refuses unsigned integers past the range instead of wrapping them, and checks given counts
+  (and `progression_check.py` too, with a self-test copy: 55 now).
+- **M13:** sitting ends a cast or song (b); sending a pet in ends feign death and stealth (c); a drain
+  heals its caster only by what it dealt (d: nothing from a charmed mob); a feared mob never runs past its
+  leash (f).
+- **M14:** healer threat and an idle pet's search use the spatial grid, not every mob in the zone; a
+  path whose ends are further apart than one search window returns the part it covers, heading for the
+  goal (it used to fail outright), and smoothing looks at most 32 cells ahead.
+- **Client, M3/M17:** before the connection is sealed only the greeting, the server status, a kick and
+  a refused login are taken; one greeting per connection (a second cannot swap the server under an open
+  trust prompt); a lost connection clears the pending greeting and password, and the trust prompt then
+  says so instead of hanging.
+- **Client, M15:** dungeon tile collision matches the server's (the circle tested against each cell's
+  box; the cell range taken once). **M18:** a target the server switched moves the nameplate highlight;
+  a fade-out stops the fade-in it replaces.
+- **Lows:** the replay counters refuse their last value (no wrap); dropped and redeemed ticket keys are
+  wiped; an invalid username is never logged as sent; the client counts password length in UTF-8 bytes;
+  ammunition only for those who use its weapon (Need rolls); the bag holding an item being cast from
+  cannot move; a quest talk step marks the character for saving; the spatial hash guards against NaN;
+  dismissing a charmed boss add frees the charmer's pet slot; no ferry, portal or resurrection while
+  stunned, mesmerized or feared; a deleted character's corpses leave memory too; `Net.is_encrypted()` is
+  false after a disconnect; the combat log's slow line; a key capture cut short; the login screen's
+  server probe closes with it.
+- **Version** 0.12.0. The protocol (v22) and the database schema (v12) are unchanged.
+
+**Verified**
+- **Server:** Catch2, warning-free, also under ASan/UBSan. New tests: the idle-connection and
+  live-nonce login tests, the backoff, the character-list retry, the faction ceiling, the quest gift
+  handed back, sitting ending a cast, a far path heading for its goal.
+- **Client:** new checks for the dungeon tile corner. The client end-to-end test ran in the full check.
+
+**Stubbed / not done**
+- Boss on-hit procs against pets (H10's remainder): those procs cast player-targeted spells; pets would
+  need their own handling.
+- Lows left: the TLS identity's key PEM is not wiped after loading; `tls.cpp`'s client-side EINTR
+  retries; a jump in `MoveInput::seq` is not logged as a teleport attempt; `segment_clear` steps 1 m (a
+  very thin corner can be clipped); the `SqliteRepository` constructor's error paths; spurious raid
+  leader announcements and duplicate kick messages; `leave_world`'s double save on a dead logout across
+  zones; per-frame `find_children()` in `LocalPlayer.set_flags2()`; the clutter material cache.
+
+**Next**
+- Candidates: the art in ART_TODO.md, raid roles, and the lows above.
 
 ### Phase 18: Audit fixes (completed 2026-11-28, version 0.11.0)
 

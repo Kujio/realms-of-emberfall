@@ -5,7 +5,10 @@
 
 #include <chrono>
 #include <memory>
+#include <deque>
+#include <mutex>
 #include <semaphore>
+#include <unordered_map>
 #include <string>
 
 #include "auth/password.hpp"
@@ -19,6 +22,7 @@ struct LoginRequest {
   std::string password;
   bool is_register = false;
   std::string session_nonce;
+  std::string ip;  // Phase 19: where it came from (failed-login backoff is per address and account)
 };
 
 struct LoginOutcome {
@@ -43,6 +47,17 @@ class AuthService {
   PasswordParams params_;
   std::shared_ptr<const std::string> dummy_hash_;  // equalizes timing for unknown usernames
   std::counting_semaphore<64> hash_slots_;
+
+  // Phase 19: failed logins per (address, account name): 5 within 10 minutes lock that pair for 60 s.
+  struct Failures {
+    std::deque<std::chrono::steady_clock::time_point> times;  // the latest failures (at most 5)
+    std::chrono::steady_clock::time_point locked_until;
+  };
+  int locked_for(const std::string& username);  // seconds left (0: not locked)
+  void note_failed_login(const std::string& username);
+  void clear_failed_logins(const std::string& username);
+  std::mutex fail_mu_;
+  std::unordered_map<std::string, Failures> failures_;
 };
 
 }  // namespace ef::auth

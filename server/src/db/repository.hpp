@@ -174,7 +174,8 @@ class Repository {
   virtual DbStatus create_account(std::string_view username, std::string_view password_hash, std::int64_t& out_id) = 0;
 
   // Summaries for character select (no inventory).
-  virtual std::vector<CharacterRecord> list_characters(std::int64_t account_id) = 0;
+  // Phase 19: nullopt when the read failed (a partial list would hide characters the account has).
+  virtual std::optional<std::vector<CharacterRecord>> list_characters(std::int64_t account_id) = 0;
   // Atomically enforces max_per_account and name uniqueness. On success sets rec.id.
   virtual DbStatus create_character(CharacterRecord& rec, int max_per_account) = 0;
   virtual DbStatus delete_character(std::int64_t account_id, std::int64_t char_id) = 0;

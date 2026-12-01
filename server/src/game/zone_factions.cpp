@@ -23,6 +23,10 @@ void Zone::adjust_faction(EntityId player, std::string_view faction, int delta, 
   if (!p || !f || delta == 0) return;
   const int before = standing(*p, faction);
   p->factions.add(faction, delta);
+  // Phase 19 (audit M9): earned standing stays within what the true race's start plus it can show (the
+  // visible -2000..2000), so there is no hidden reserve beyond Ally (or debt past Scowls) to burn or repay.
+  const int base = f->standing_for(p->race, 0);
+  p->factions.set(faction, std::clamp(p->factions.earned(faction), kFactionMin - base, kFactionMax - base));
   const int after = standing(*p, faction);
   p->save_dirty = true;
   p->factions_dirty = true;

@@ -46,8 +46,10 @@ struct FlakyRepository final : db::Repository {
   int fail = 0;
   std::optional<db::AccountRecord> find_account(std::string_view u) override { return real.find_account(u); }
   db::DbStatus create_account(std::string_view u, std::string_view h, std::int64_t& id) override { return real.create_account(u, h, id); }
-  int empty_lists = 0;  // Phase 18: list reads that come back empty, as a read failing part way would
-  std::vector<db::CharacterRecord> list_characters(std::int64_t a) override {
+  int empty_lists = 0;  // Phase 18: list reads that come back empty (an account whose list looks short)
+  int failed_lists = 0;  // Phase 19: list reads that fail
+  std::optional<std::vector<db::CharacterRecord>> list_characters(std::int64_t a) override {
+    if (failed_lists > 0) return --failed_lists, std::nullopt;
     if (empty_lists > 0) return --empty_lists, std::vector<db::CharacterRecord>{};
     return real.list_characters(a);
   }
@@ -188,7 +190,7 @@ struct Client {
   auth::LoginOutcome tls_login(const std::string& user, const std::string& pass, bool is_register) {
     auto hr = h.last<proto::HelloResult>(peer);
     REQUIRE(hr);
-    return h.auth->authenticate({user, pass, is_register, hr->session_nonce}, std::chrono::seconds(5));
+    return h.auth->authenticate({user, pass, is_register, hr->session_nonce, "127.0.0.1"}, std::chrono::seconds(5));
   }
 
   // Hello + TLS register/login + ticket redemption on the game connection.

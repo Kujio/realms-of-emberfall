@@ -718,13 +718,19 @@ void SqliteRepository::migrate() {
 }
 
 std::optional<AccountRecord> SqliteRepository::find_account(std::string_view username) {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   Stmt s(db_, "SELECT id, username, password_hash, is_admin, banned_until, ban_reason, muted_until FROM accounts WHERE username = ?1;");
   s.bind(1, username);
   if (s.step() != SQLITE_ROW) return std::nullopt;
   return AccountRecord{s.col_i64(0), s.col_text(1), s.col_text(2), s.col_int(3) != 0, s.col_i64(4), s.col_text(5), s.col_i64(6)};
+  } catch (const std::exception& e) {
+    spdlog::error("find_account failed: {}", e.what());
+    return std::nullopt;
+  }
 }
 
 DbStatus SqliteRepository::create_account(std::string_view username, std::string_view password_hash, std::int64_t& out_id) {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   Stmt s(db_, "INSERT INTO accounts (username, password_hash, created_at) VALUES (?1, ?2, ?3);");
   s.bind(1, username).bind(2, password_hash).bind(3, unix_now());
   const int rc = s.step();
@@ -735,16 +741,28 @@ DbStatus SqliteRepository::create_account(std::string_view username, std::string
   }
   out_id = sqlite3_last_insert_rowid(db_);
   return DbStatus::Ok;
+  } catch (const std::exception& e) {
+    spdlog::error("create_account failed: {}", e.what());
+    return DbStatus::Error;
+  }
 }
 
-std::vector<CharacterRecord> SqliteRepository::list_characters(std::int64_t account_id) {
+std::optional<std::vector<CharacterRecord>> SqliteRepository::list_characters(std::int64_t account_id) {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   std::vector<CharacterRecord> out;
   Stmt s(db_, (std::string("SELECT ") + kCharColumns + " FROM characters WHERE account_id = ?1 ORDER BY id;").c_str());
   s.bind(1, account_id);
   int rc = SQLITE_ROW;
   while ((rc = s.step()) == SQLITE_ROW) out.push_back(read_character(s));
-  if (rc != SQLITE_DONE) spdlog::error("list_characters {}: query failed: {}", account_id, s.error());
+  if (rc != SQLITE_DONE) {
+    spdlog::error("list_characters {}: query failed: {}", account_id, s.error());
+    return std::nullopt;  // never a partial list
+  }
   return out;
+  } catch (const std::exception& e) {
+    spdlog::error("list_characters failed: {}", e.what());
+    return std::nullopt;
+  }
 }
 
 DbStatus SqliteRepository::create_character(CharacterRecord& rec, int max_per_account) {
@@ -792,6 +810,7 @@ DbStatus SqliteRepository::create_character(CharacterRecord& rec, int max_per_ac
 }
 
 DbStatus SqliteRepository::delete_character(std::int64_t account_id, std::int64_t char_id) {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   Stmt s(db_, "DELETE FROM characters WHERE id = ?1 AND account_id = ?2;");
   s.bind(1, char_id).bind(2, account_id);
   if (s.step() != SQLITE_DONE) {
@@ -799,9 +818,14 @@ DbStatus SqliteRepository::delete_character(std::int64_t account_id, std::int64_
     return DbStatus::Error;
   }
   return sqlite3_changes(db_) > 0 ? DbStatus::Ok : DbStatus::NotFound;
+  } catch (const std::exception& e) {
+    spdlog::error("delete_character failed: {}", e.what());
+    return DbStatus::Error;
+  }
 }
 
 std::optional<CharacterRecord> SqliteRepository::load_character(std::int64_t account_id, std::int64_t char_id) {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   Stmt s(db_, (std::string("SELECT ") + kCharColumns + " FROM characters WHERE id = ?1 AND account_id = ?2;").c_str());
   s.bind(1, char_id).bind(2, account_id);
   if (s.step() != SQLITE_ROW) return std::nullopt;
@@ -817,6 +841,10 @@ std::optional<CharacterRecord> SqliteRepository::load_character(std::int64_t acc
     return std::nullopt;
   }
   return rec;
+  } catch (const std::exception& e) {
+    spdlog::error("load_character failed: {}", e.what());
+    return std::nullopt;
+  }
 }
 
 void SqliteRepository::save_one(const CharacterRecord& c) {
@@ -900,6 +928,7 @@ DbStatus SqliteRepository::update_corpse(const CorpseRecord& corpse, const Chara
 }
 
 DbStatus SqliteRepository::delete_corpse(std::int64_t corpse_id) {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   Stmt s(db_, "DELETE FROM corpses WHERE id = ?1;");
   s.bind(1, corpse_id);
   if (s.step() != SQLITE_DONE) {
@@ -907,9 +936,14 @@ DbStatus SqliteRepository::delete_corpse(std::int64_t corpse_id) {
     return DbStatus::Error;
   }
   return sqlite3_changes(db_) > 0 ? DbStatus::Ok : DbStatus::NotFound;
+  } catch (const std::exception& e) {
+    spdlog::error("delete_corpse failed: {}", e.what());
+    return DbStatus::Error;
+  }
 }
 
 std::vector<CorpseRecord> SqliteRepository::load_corpses(std::int64_t now_unix) {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   std::vector<CorpseRecord> out;
   {
     Stmt del(db_, "DELETE FROM corpses WHERE expires_at <= ?1;");
@@ -945,9 +979,14 @@ std::vector<CorpseRecord> SqliteRepository::load_corpses(std::int64_t now_unix) 
   // Corpses not read stay in the table and are restored on the next start; say so loudly.
   if (rc != SQLITE_DONE) spdlog::error("load_corpses: query failed after {} corpse(s): {}", out.size(), s.error());
   return out;
+  } catch (const std::exception& e) {
+    spdlog::error("load_corpses failed: {}", e.what());
+    return {};
+  }
 }
 
 std::optional<std::vector<AuctionRecord>> SqliteRepository::load_auctions() {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   std::vector<AuctionRecord> out;
   Stmt s(db_, "SELECT id, seller_char, seller_name, item_id, count, price, listed_at, expires_at, state, buyer FROM auctions ORDER BY id;");
   int rc = SQLITE_ROW;
@@ -970,6 +1009,10 @@ std::optional<std::vector<AuctionRecord>> SqliteRepository::load_auctions() {
     return std::nullopt;
   }
   return out;
+  } catch (const std::exception& e) {
+    spdlog::error("load_auctions failed: {}", e.what());
+    return std::nullopt;
+  }
 }
 
 DbStatus SqliteRepository::apply_auction(const std::vector<AuctionRecord>& upserts, const std::vector<std::int64_t>& deletes,
@@ -1066,12 +1109,17 @@ DbStatus changed_one(sqlite3* db, int rc, const std::string& error, const char* 
 }  // namespace
 
 std::optional<AccountRecord> SqliteRepository::find_account_by_character(std::string_view char_name) {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   Stmt s(db_,
          "SELECT a.id, a.username, a.password_hash, a.is_admin, a.banned_until, a.ban_reason, a.muted_until FROM accounts a"
          " JOIN characters c ON c.account_id = a.id WHERE c.name = ?1 COLLATE NOCASE;");
   s.bind(1, char_name);
   if (s.step() != SQLITE_ROW) return std::nullopt;
   return AccountRecord{s.col_i64(0), s.col_text(1), s.col_text(2), s.col_int(3) != 0, s.col_i64(4), s.col_text(5), s.col_i64(6)};
+  } catch (const std::exception& e) {
+    spdlog::error("find_account_by_character failed: {}", e.what());
+    return std::nullopt;
+  }
 }
 
 DbStatus SqliteRepository::set_account_ban(std::int64_t account_id, std::int64_t until, std::string_view reason) {
@@ -1118,6 +1166,7 @@ std::vector<AuditRecord> SqliteRepository::recent_audit(int limit) {
 // ---------------------------------------------------------------- guilds (Phase 7)
 
 std::optional<std::vector<GuildRecord>> SqliteRepository::load_guilds() {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   std::vector<GuildRecord> out;
   {
     Stmt g(db_, "SELECT id, name, motd FROM guilds ORDER BY id;");
@@ -1143,6 +1192,10 @@ std::optional<std::vector<GuildRecord>> SqliteRepository::load_guilds() {
     return std::nullopt;
   }
   return out;
+  } catch (const std::exception& e) {
+    spdlog::error("load_guilds failed: {}", e.what());
+    return std::nullopt;
+  }
 }
 
 DbStatus SqliteRepository::create_guild(std::string_view name, std::int64_t leader_char, std::int64_t& out_id) {
@@ -1167,6 +1220,7 @@ DbStatus SqliteRepository::create_guild(std::string_view name, std::int64_t lead
 }
 
 std::optional<std::vector<GroupRecord>> SqliteRepository::load_groups() {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   std::vector<GroupRecord> out;
   {
     Stmt g(db_, "SELECT id, leader, loot_rule FROM groups ORDER BY id;");
@@ -1192,6 +1246,10 @@ std::optional<std::vector<GroupRecord>> SqliteRepository::load_groups() {
     return std::nullopt;
   }
   return out;
+  } catch (const std::exception& e) {
+    spdlog::error("load_groups failed: {}", e.what());
+    return std::nullopt;
+  }
 }
 
 DbStatus SqliteRepository::save_group(const GroupRecord& group) {
@@ -1239,6 +1297,7 @@ DbStatus SqliteRepository::delete_group(std::int64_t group_id) {
 }
 
 std::optional<std::vector<RaidRecord>> SqliteRepository::load_raids() {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   std::vector<RaidRecord> out;
   {
     Stmt r(db_, "SELECT id, leader, loot_rule, main_assist FROM raids ORDER BY id;");
@@ -1261,6 +1320,10 @@ std::optional<std::vector<RaidRecord>> SqliteRepository::load_raids() {
     return std::nullopt;
   }
   return out;
+  } catch (const std::exception& e) {
+    spdlog::error("load_raids failed: {}", e.what());
+    return std::nullopt;
+  }
 }
 
 DbStatus SqliteRepository::save_raid(const RaidRecord& raid) {
@@ -1325,13 +1388,19 @@ DbStatus SqliteRepository::delete_guild(std::int64_t guild_id) {
 }
 
 DbStatus SqliteRepository::set_guild_motd(std::int64_t guild_id, std::string_view motd) {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   Stmt s(db_, "UPDATE guilds SET motd = ?1 WHERE id = ?2;");
   s.bind(1, motd).bind(2, guild_id);
   const int rc = s.step();
   return changed_one(db_, rc, s.error(), "set_guild_motd");
+  } catch (const std::exception& e) {
+    spdlog::error("set_guild_motd failed: {}", e.what());
+    return DbStatus::Error;
+  }
 }
 
 DbStatus SqliteRepository::set_guild_member(std::int64_t guild_id, std::int64_t char_id, int rank) {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   Stmt s(db_,
          "INSERT INTO guild_members (char_id, guild_id, rank) VALUES (?1, ?2, ?3)"
          " ON CONFLICT(char_id) DO UPDATE SET rank = excluded.rank WHERE guild_members.guild_id = excluded.guild_id;");
@@ -1343,13 +1412,22 @@ DbStatus SqliteRepository::set_guild_member(std::int64_t guild_id, std::int64_t 
     return DbStatus::Error;
   }
   return sqlite3_changes(db_) > 0 ? DbStatus::Ok : DbStatus::Duplicate;  // they are in another guild
+  } catch (const std::exception& e) {
+    spdlog::error("set_guild_member failed: {}", e.what());
+    return DbStatus::Error;
+  }
 }
 
 DbStatus SqliteRepository::remove_guild_member(std::int64_t char_id) {
+  try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   Stmt s(db_, "DELETE FROM guild_members WHERE char_id = ?1;");
   s.bind(1, char_id);
   const int rc = s.step();
   return changed_one(db_, rc, s.error(), "remove_guild_member");
+  } catch (const std::exception& e) {
+    spdlog::error("remove_guild_member failed: {}", e.what());
+    return DbStatus::Error;
+  }
 }
 
 DbStatus SqliteRepository::set_guild_ranks(std::int64_t guild_id, const std::vector<std::pair<std::int64_t, int>>& ranks) {

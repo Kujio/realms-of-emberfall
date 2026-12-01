@@ -104,6 +104,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     std::string zone_id;
     EntityId entity = 0;
     std::string nonce;  // binds TLS login tickets to this connection
+    auth::NonceLease nonce_lease;  // Phase 19: the nonce is live (a TLS login may use it) until the login completes
     // Phase 7
     std::int64_t muted_until = 0;  // account mute (auth/bans.hpp)
     SocialLists social;            // friends, ignore list, muted channels (saved with the character)
@@ -381,6 +382,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   bool retry_saves_ = false;                  // a save batch failed: flush again even with nothing new (game thread)
   bool shutting_down_ = false;                // Phase 18: no new connections or packets, and no lingering
   std::size_t pending_rereads_ = 0;           // Phase 18: login account re-reads on the DB worker
+  std::set<net::PeerId> char_list_retry_;     // Phase 19: character lists to read again (the last read failed)
   static constexpr std::size_t kMaxPendingRereads = 256;
   std::uint32_t auction_retry_tick_ = 0;      // a failed board load is retried at this tick
   bool auctions_loading_ = false;

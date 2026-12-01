@@ -1006,6 +1006,8 @@ SELF_TESTS = [
     ("social.json", lambda d: d["raid"].__setitem__("max_groups", 13), "social.raid.max_groups must be 2..12"),
     ("social.json", lambda d: d["raid"].__setitem__("lockout_hours", 400), "social.raid.lockout_hours must be 0..336"),
     ("social.json", lambda d: d["raid"].__setitem__("evict_seconds", 1), "social.raid.evict_seconds must be 5..600"),
+    ("quests.json", lambda d: next(q for q in d["quests"] if q["id"] == "letter_to_thornwood")["give"][0].__setitem__("count", 0),
+     "given counts must be 1..100"),
     ("npcs.json", lambda d: next(n for n in d["npcs"] if n.get("id") == "saltmarsh_soulbinder").__setitem__("zone", "emberwyrm_lair"),
      "nobody may bind in a raid dungeon"),
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m["id"] == "ashen_acolyte")["specials"].append(

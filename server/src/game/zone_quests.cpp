@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "game/crafting.hpp"
 #include "game/zone.hpp"
 
 namespace ef::game {
@@ -76,6 +77,7 @@ void Zone::advance_at_npc(PlayerEntity& p, const NpcDef& n, ZoneSink& sink) {
           quest_say(p, n, s.say, sink);
           send(sink, p, proto::ChatMessage{kChatSystem, "", q->name + ": " + s.text + " - done."});
           p.journal_dirty = true;
+          p.save_dirty = true;  // Phase 19 (audit, low): a talk step is progress to save
           moved = true;
         }
       } else if (s.type == QuestStepType::Collect && q->turn_in_npc() == n.id) {
@@ -160,6 +162,10 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
     const QuestRefusal r = p.quests.can_accept(*q, p.level, p.class_id);
     if (r == QuestRefusal::Full) return back("Your mind is already full of errands. Finish or abandon one first.");
     if (r != QuestRefusal::None) return back(n->def->greeting);
+    // Phase 19 (audit M11): a lore item they already have is not handed over again.
+    for (const auto& g : q->give)
+      if (const ItemDef* d = content_.find_item(g.item); d && lore_conflict(p.inv, *d))
+        return back("You already carry " + d->name + ", and there can be only one.");
     // Whatever the giver hands over must fit; nothing is given unless all of it does.
     Inventory trial = p.inv;
     for (const auto& g : q->give) {
@@ -191,6 +197,9 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
 }
 
 void Zone::complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q, ZoneSink& sink) {
+  for (const auto& r : q.items)  // Phase 19 (audit M11): a lore reward they already hold waits
+    if (const ItemDef* d = content_.find_item(r.item); d && lore_conflict(p.inv, *d))
+      return send_dialog(p, n, "You already hold " + d->name + ", and there can be only one. Part with it, then come back.", sink);
   Inventory trial = p.inv;
   for (const auto& r : q.items) {
     ItemStackState st{r.item, r.count, 0};
@@ -225,6 +234,14 @@ void Zone::quest_abandon(EntityId player, std::string_view quest_id, ZoneSink& s
   if (!p) return;
   const QuestDef* q = content_.find_quest(quest_id);
   if (!q || !p->quests.abandon(quest_id)) return;
+  // Phase 19 (audit M11): what the giver handed over goes back with the errand (as much as is still
+  // carried), or accepting and abandoning again would mint it without end.
+  bool took = false;
+  for (const auto& g : q->give) took = take_from_pack(p->inv, g.item, g.count) > 0 || took;
+  if (took) {
+    mark_inventory(*p);
+    send(sink, *p, proto::ChatMessage{kChatSystem, "", "You hand back what you were given for it."});
+  }
   p->journal_dirty = true;
   p->save_dirty = true;
   send(sink, *p, proto::ChatMessage{kChatSystem, "", "You abandon the quest: " + q->name + "."});
@@ -261,7 +278,9 @@ void Zone::quest_on_kill(PlayerEntity& p, const MobDef& m, ZoneSink& sink) {
     if (!a || a->step >= static_cast<int>(q->steps.size())) continue;
     const QuestStepDef& s = q->steps[static_cast<std::size_t>(a->step)];
     if (s.type != QuestStepType::Collect || std::find(s.drops_from.begin(), s.drops_from.end(), m.id) == s.drops_from.end()) continue;
-    if (carried(p, s.item) >= s.count || !rng_.chance(s.chance)) continue;
+    // Phase 19 (audit M11): counted everywhere (a stash in the bank is still had), and never a second lore copy.
+    if (count_item(p.inv, s.item) >= s.count || !rng_.chance(s.chance)) continue;
+    if (const ItemDef* qd = content_.find_item(s.item); qd && lore_conflict(p.inv, *qd)) continue;
     ItemStackState st{s.item, 1, 0};
     if (!give_item(p, st)) {
       send(sink, p, proto::ChatMessage{kChatSystem, "", "You see " + item_name(s.item) + " but have no room to carry it."});

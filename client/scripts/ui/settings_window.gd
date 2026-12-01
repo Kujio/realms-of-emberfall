@@ -211,6 +211,7 @@ func _input(event: InputEvent) -> void:
 
 func close() -> void:
 	_capturing = ""
+	_refresh_binds()  # Phase 19 (audit, low): a key capture cut short shows the binding again, not "Press a key..."
 	Settings.save()
 	UI.sound("ui_close")
 	visible = false

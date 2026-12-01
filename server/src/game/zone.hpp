@@ -508,6 +508,8 @@ class Zone {
   std::size_t player_count() const { return players_.size(); }
   std::size_t mob_count() const { return mobs_.size(); }
   std::size_t corpse_count() const { return corpses_.size(); }
+  // Phase 19 (audit, low): a deleted character's corpses go with it (their rows went with the character).
+  void remove_corpses_of(std::int64_t char_id, ZoneSink& sink);
   const std::map<EntityId, CorpseEntity>& corpses() const { return corpses_; }
   // Phase 12: whether two monsters fight each other: a city guard and a wild monster (no pets, no
   // two guards), either way round.
@@ -1055,6 +1057,7 @@ class Zone {
   std::vector<KnownRef> scratch_known_ref_;
   std::vector<EntityId> scratch_diff_;
   std::vector<EntityId> scratch_near_;
+  std::vector<EntityId> scratch_scan_;  // Phase 19: nearby-mob lookups (healer threat, a pet's next foe)
   std::vector<EntityId> scratch_dead_;
   // A snapshot entry due for one watcher: when it last went out, the entry, and where to stamp the send.
   struct DueEntity {

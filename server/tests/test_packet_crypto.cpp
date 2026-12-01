@@ -270,7 +270,7 @@ TEST_CASE("a login through the game server seals everything after the ticket", "
   proto::HelloResult hr;
   REQUIRE(proto::decode_packet(link.sent.at(0).data, hr));  // the handshake is readable
   REQUIRE(hr.ok);
-  const auto out = auth_service.authenticate({"sealed", "password123", true, hr.session_nonce}, std::chrono::seconds(5));
+  const auto out = auth_service.authenticate({"sealed", "password123", true, hr.session_nonce, "127.0.0.1"}, std::chrono::seconds(5));
   REQUIRE(out.ok);
   net::SessionKey key{};
   REQUIRE(net::parse_session_key_hex(out.session_key, key));

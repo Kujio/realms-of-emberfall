@@ -249,3 +249,32 @@ TEST_CASE("TLS login service caps the connections one address holds at once", "[
   std::this_thread::sleep_for(std::chrono::milliseconds(2500));  // their workers time out and let go
   CHECK(f.login("capped", "password123", true, "n").ok);  // the address may connect again
 }
+
+// Phase 19: the login service no longer gives each connection a thread. Idle connections (sockets
+// that never finish a handshake) cost a socket each and hold nothing up: a real login still goes
+// through at once, even with a single auth worker.
+TEST_CASE("idle login connections do not hold up a real login", "[tls]") {
+  net::TlsLoginConfig cfg;
+  cfg.workers = 1;
+  cfg.max_concurrent_per_ip = 64;
+  cfg.attempt_burst_per_ip = 64;
+  LoginFixture f(cfg);
+  std::vector<int> idle;
+  for (int i = 0; i < 40; ++i) {
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(f.server->port());
+    ::inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+    REQUIRE(::connect(fd, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0);
+    idle.push_back(fd);
+  }
+  // Wait (up to a few seconds on a loaded or ASan build) until the I/O thread has taken all 40.
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (f.server->open_connections() < 40 && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  CHECK(f.server->open_connections() == 40);
+  const auto t0 = std::chrono::steady_clock::now();
+  CHECK(f.login("notblocked", "password123", true, "n").ok);
+  CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(1800));  // inside the idle ones' 2 s deadline
+  for (const int fd : idle) ::close(fd);
+}
