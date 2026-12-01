@@ -567,3 +567,50 @@ TEST_CASE("a failed character-list read is retried, not sent short", "[audit][se
   REQUIRE(lists.size() == lists_before + 1);
   CHECK(lists.back().characters.size() == 1);  // the retry found the character
 }
+
+// Phase 19 (PR #13 review): an account read that fails says the server is busy and never counts as a
+// failed login (no lock for the owner from the server's own trouble).
+TEST_CASE("a failed account read is busy, not a failed login", "[audit][auth]") {
+  REQUIRE(auth::init_crypto());
+  auto repo = std::make_unique<wire::FlakyRepository>();
+  wire::FlakyRepository* flaky = repo.get();
+  db::DbWorker db{std::move(repo), db::DbWorker::Mode::Inline};
+  auth::TicketStore tickets;
+  auth::AuthService svc{db, tickets, auth::PasswordParams::minimum()};
+  REQUIRE(svc.authenticate({"steady", "password123", true, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);
+  flaky->failed_account_reads = 6;
+  for (int i = 0; i < 6; ++i)
+    CHECK(svc.authenticate({"steady", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).message ==
+          "The server is busy. Please try again.");
+  CHECK(svc.authenticate({"steady", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);  // not locked
+}
+
+// Phase 19 (PR #13 review): a failed corpse load keeps the world closed (a corpse left out would hide its
+// owner's gear all run long) and is read again; the world opens once it is in.
+TEST_CASE("a failed corpse load keeps the world closed until the retry", "[audit][server]") {
+  using namespace wire;
+  Harness h(200, true);
+  h.tick();  // the first server's load is done
+  h.server.reset();
+  h.flaky->failed_corpse_loads = 1;
+  h.server = std::make_unique<GameServer>(h.cfg, h.content, h.transport, h.db, h.tickets, 7779, "test-cert");
+  Client a(h);
+  a.login("patient");
+  a.send(proto::CharCreate{"Waiter", "highlander", "warrior", "emberhold", 0});
+  h.tick();
+  const auto created = h.last<proto::CharCreateResult>(a.peer);
+  REQUIRE(created);
+  REQUIRE(created->ok);
+  a.send(proto::EnterWorld{created->character.id});
+  h.tick();
+  auto ew = h.last<proto::EnterWorldResult>(a.peer);
+  REQUIRE(ew);
+  CHECK_FALSE(ew->ok);
+  CHECK(ew->message.find("still being set up") != std::string::npos);
+  h.tick(10 * static_cast<int>(h.cfg.tick_rate) + 2);  // the retry
+  a.send(proto::EnterWorld{created->character.id});
+  h.tick();
+  ew = h.last<proto::EnterWorldResult>(a.peer);
+  REQUIRE(ew);
+  CHECK(ew->ok);
+}

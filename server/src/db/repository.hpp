@@ -169,7 +169,15 @@ class Repository {
   Repository(const Repository&) = delete;
   Repository& operator=(const Repository&) = delete;
 
-  virtual std::optional<AccountRecord> find_account(std::string_view username) = 0;
+  // Phase 19 (PR #13 review): Ok with the account, or with nullopt when there is no such account; Error when
+  // the read failed (which a login must not count as a wrong password).
+  virtual DbStatus read_account(std::string_view username, std::optional<AccountRecord>& out) = 0;
+  // The account, or nullopt when there is none or the read failed.
+  std::optional<AccountRecord> find_account(std::string_view username) {
+    std::optional<AccountRecord> out;
+    read_account(username, out);
+    return out;
+  }
   // On success sets out_id.
   virtual DbStatus create_account(std::string_view username, std::string_view password_hash, std::int64_t& out_id) = 0;
 
@@ -190,8 +198,9 @@ class Repository {
   // Looting: the corpse's remaining contents and the looter's new state, in one transaction.
   virtual DbStatus update_corpse(const CorpseRecord& corpse, const CharacterRecord& looter) = 0;
   virtual DbStatus delete_corpse(std::int64_t corpse_id) = 0;
-  // Deletes corpses that expired before `now_unix`, then returns the rest.
-  virtual std::vector<CorpseRecord> load_corpses(std::int64_t now_unix) = 0;
+  // Deletes corpses that expired before `now_unix`, then returns the rest. Phase 19 (PR #13 review):
+  // nullopt when the read failed (never an empty or partial set the game would take as all of them).
+  virtual std::optional<std::vector<CorpseRecord>> load_corpses(std::int64_t now_unix) = 0;
 
   // Auctions (Phase 5). Listing changes are always written together with the characters whose items or
   // coin moved, in one transaction, so an item is either on the board or in a pack, never both.

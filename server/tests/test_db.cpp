@@ -147,7 +147,7 @@ TEST_CASE("corpses persist, update atomically with the looter, and expire", "[db
   REQUIRE(repo.create_corpse(corpse, dave) == DbStatus::Ok);
   CHECK(repo.create_corpse(corpse, dave) == DbStatus::Ok);  // replace, not duplicate
 
-  auto loaded = repo.load_corpses(1000);
+  auto loaded = repo.load_corpses(1000).value();
   REQUIRE(loaded.size() == 1);
   CHECK(loaded[0].owner_name == "Dave");
   CHECK(loaded[0].coin == 55);
@@ -159,7 +159,7 @@ TEST_CASE("corpses persist, update atomically with the looter, and expire", "[db
   dave.coin = 55;
   dave.items = {{0, "rat_whisker", 2}};
   REQUIRE(repo.update_corpse(corpse, dave) == DbStatus::Ok);
-  loaded = repo.load_corpses(1000);
+  loaded = repo.load_corpses(1000).value();
   REQUIRE(loaded.size() == 1);
   CHECK(loaded[0].coin == 0);
   CHECK(loaded[0].items.size() == 1);
@@ -168,7 +168,7 @@ TEST_CASE("corpses persist, update atomically with the looter, and expire", "[db
   CHECK(after->coin == 55);
   CHECK(after->items.size() == 1);
 
-  CHECK(repo.load_corpses(3000).empty());  // expired ones are deleted on load
+  CHECK(repo.load_corpses(3000).value().empty());  // expired ones are deleted on load
   CHECK(repo.delete_corpse(424242) == DbStatus::NotFound);
 
   corpse.expires_at = 9000;
@@ -177,7 +177,7 @@ TEST_CASE("corpses persist, update atomically with the looter, and expire", "[db
   // Deleting the character removes its corpses too.
   REQUIRE(repo.create_corpse(corpse, dave) == DbStatus::Ok);
   REQUIRE(repo.delete_character(acct, c.id) == DbStatus::Ok);
-  CHECK(repo.load_corpses(1000).empty());
+  CHECK(repo.load_corpses(1000).value().empty());
 }
 
 TEST_CASE("a Phase 1 (schema v1) database upgrades in place", "[db]") {
@@ -211,7 +211,7 @@ TEST_CASE("a Phase 1 (schema v1) database upgrades in place", "[db]") {
     CHECK(c->xp == 0);
     CHECK(c->hp == -1);
     CHECK(c->bind_zone.empty());  // the server falls back to the starting city
-    CHECK(repo.load_corpses(0).empty());
+    CHECK(repo.load_corpses(0).value().empty());
   }
   std::filesystem::remove(path);
   std::filesystem::remove(path.string() + "-wal");
@@ -306,7 +306,7 @@ TEST_CASE("saving a character that no longer exists fails the whole transfer", "
   corpse.expires_at = 100;
   CHECK(repo.save_characters({ghost}) == DbStatus::Error);
   CHECK(repo.update_corpse(corpse, ghost) == DbStatus::Error);
-  CHECK(repo.load_corpses(0).empty());  // rolled back
+  CHECK(repo.load_corpses(0).value().empty());  // rolled back
 }
 
 TEST_CASE("spellbook, gems, buffs, and recast timers persist (schema v3)", "[db][spells]") {

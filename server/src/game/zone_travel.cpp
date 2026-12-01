@@ -108,7 +108,9 @@ void Zone::tick_travel(ZoneSink& sink) {
     p->traveling_npc = 0;
     auto say = [&](const std::string& text) { send(sink, *p, proto::ChatMessage{kChatSystem, "", text}); };
     const NpcEntity* n = npc_in_reach(*p, d.npc, "ferry");
-    if (!n || p->dead || p->transferring || p->trade != 0) {
+    // Phase 19 (PR #13 review): stunned, mesmerized or feared while waiting on the dock misses the boat too.
+    const bool controlled = p->stunned_until > tick_ || (control_bits(p->buffs) & (kControlMez | kControlFear)) != 0;
+    if (!n || p->dead || p->transferring || p->trade != 0 || controlled) {
       if (!p->transferring) say("The ferry sails without you.");
       continue;
     }

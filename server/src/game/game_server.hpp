@@ -385,6 +385,9 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   std::set<net::PeerId> char_list_retry_;     // Phase 19: character lists to read again (the last read failed)
   static constexpr std::size_t kMaxPendingRereads = 256;
   std::uint32_t auction_retry_tick_ = 0;      // a failed board load is retried at this tick
+  bool corpses_loaded_ = false;               // Phase 19: stored corpses are in the world (it opens then)
+  bool corpses_loading_ = false;
+  std::uint32_t corpse_retry_tick_ = 0;       // a failed corpse load is retried at this tick
   bool auctions_loading_ = false;
   // Writes that failed and must go out with the next transaction, newest per character and listing.
   // Touched only by DB jobs, which run one at a time and in order.

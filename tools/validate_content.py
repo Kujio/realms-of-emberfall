@@ -1008,6 +1008,10 @@ SELF_TESTS = [
     ("social.json", lambda d: d["raid"].__setitem__("evict_seconds", 1), "social.raid.evict_seconds must be 5..600"),
     ("quests.json", lambda d: next(q for q in d["quests"] if q["id"] == "letter_to_thornwood")["give"][0].__setitem__("count", 0),
      "given counts must be 1..100"),
+    ("items.json", lambda d: next(i for i in d["items"] if i["id"] == "sealed_letter").pop("no_trade"),
+     "items handed out on accepting must be no-trade"),
+    ("quests.json", lambda d: next(q for q in d["quests"] if q["id"] == "epic_warrior_3")["rewards"]["items"][0].__setitem__("count", 2),
+     "may be granted only once, one at a time"),
     ("npcs.json", lambda d: next(n for n in d["npcs"] if n.get("id") == "saltmarsh_soulbinder").__setitem__("zone", "emberwyrm_lair"),
      "nobody may bind in a raid dungeon"),
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m["id"] == "ashen_acolyte")["specials"].append(

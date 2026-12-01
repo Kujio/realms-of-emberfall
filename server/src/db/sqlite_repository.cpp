@@ -717,15 +717,23 @@ void SqliteRepository::migrate() {
   }
 }
 
-std::optional<AccountRecord> SqliteRepository::find_account(std::string_view username) {
+DbStatus SqliteRepository::read_account(std::string_view username, std::optional<AccountRecord>& out) {
+  out.reset();
   try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   Stmt s(db_, "SELECT id, username, password_hash, is_admin, banned_until, ban_reason, muted_until FROM accounts WHERE username = ?1;");
   s.bind(1, username);
-  if (s.step() != SQLITE_ROW) return std::nullopt;
-  return AccountRecord{s.col_i64(0), s.col_text(1), s.col_text(2), s.col_int(3) != 0, s.col_i64(4), s.col_text(5), s.col_i64(6)};
+  const int rc = s.step();
+  if (rc == SQLITE_DONE) return DbStatus::Ok;  // no such account
+  if (rc != SQLITE_ROW) {
+    spdlog::error("read_account failed: {}", s.error());
+    return DbStatus::Error;
+  }
+  out = AccountRecord{s.col_i64(0), s.col_text(1), s.col_text(2), s.col_int(3) != 0, s.col_i64(4), s.col_text(5), s.col_i64(6)};
+  return DbStatus::Ok;
   } catch (const std::exception& e) {
-    spdlog::error("find_account failed: {}", e.what());
-    return std::nullopt;
+    spdlog::error("read_account failed: {}", e.what());
+    out.reset();
+    return DbStatus::Error;
   }
 }
 
@@ -942,7 +950,7 @@ DbStatus SqliteRepository::delete_corpse(std::int64_t corpse_id) {
   }
 }
 
-std::vector<CorpseRecord> SqliteRepository::load_corpses(std::int64_t now_unix) {
+std::optional<std::vector<CorpseRecord>> SqliteRepository::load_corpses(std::int64_t now_unix) {
   try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   std::vector<CorpseRecord> out;
   {
@@ -976,12 +984,15 @@ std::vector<CorpseRecord> SqliteRepository::load_corpses(std::int64_t now_unix) 
     c.items = parse_items(s.col_text(12));
     out.push_back(std::move(c));
   }
-  // Corpses not read stay in the table and are restored on the next start; say so loudly.
-  if (rc != SQLITE_DONE) spdlog::error("load_corpses: query failed after {} corpse(s): {}", out.size(), s.error());
+  // Phase 19 (PR #13 review): a read cut short is a failure (the game reads them all again later).
+  if (rc != SQLITE_DONE) {
+    spdlog::error("load_corpses: query failed after {} corpse(s): {}", out.size(), s.error());
+    return std::nullopt;
+  }
   return out;
   } catch (const std::exception& e) {
     spdlog::error("load_corpses failed: {}", e.what());
-    return {};
+    return std::nullopt;
   }
 }
 

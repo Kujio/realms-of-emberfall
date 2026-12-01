@@ -16,7 +16,8 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 
 - **Logging in holds up under load.** The login service no longer gives each connection a thread, so a
   crowd of slow or idle connections cannot keep anyone out; a login must come from a live game
-  connection, and repeated wrong passwords lock an account name for a minute.
+  connection, and five wrong passwords for an account from one address make that address wait a minute
+  before trying it again (logins to that account from anywhere else are unaffected).
 - **Your character list** is never shown short when the server has trouble reading it: it asks again.
 - **Quests:** a lore item is never handed over twice (gifts, rewards, quest drops, summoned items), and
   abandoning a quest takes back what its giver gave you.
@@ -27,8 +28,8 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 - **Pathing:** monsters headed somewhere far away now find their way instead of standing still.
 - **Client:** dungeon walls match the server's exactly (no snaps at corners), the target highlight
   follows a target the server picked (/assist), music no longer jumps in volume, the combat log's slow
-  line reads properly, and the login flow ignores anything a server sends before the connection is
-  secured.
+  line reads properly, and before the connection is secured the login flow takes only the server's
+  greeting (once), its status, a kick or a refused login, and ignores anything else.
 - **Server operators:** the health endpoint listens only on the machine itself unless configured.
 
 ## Known limitations

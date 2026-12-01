@@ -41,7 +41,7 @@ class SqliteRepository final : public Repository {
   void backup_to(const std::string& dest);
   ~SqliteRepository() override;
 
-  std::optional<AccountRecord> find_account(std::string_view username) override;
+  DbStatus read_account(std::string_view username, std::optional<AccountRecord>& out) override;
   DbStatus create_account(std::string_view username, std::string_view password_hash, std::int64_t& out_id) override;
   std::optional<std::vector<CharacterRecord>> list_characters(std::int64_t account_id) override;
   DbStatus create_character(CharacterRecord& rec, int max_per_account) override;
@@ -51,7 +51,7 @@ class SqliteRepository final : public Repository {
   DbStatus create_corpse(const CorpseRecord& corpse, const CharacterRecord& owner_after) override;
   DbStatus update_corpse(const CorpseRecord& corpse, const CharacterRecord& looter) override;
   DbStatus delete_corpse(std::int64_t corpse_id) override;
-  std::vector<CorpseRecord> load_corpses(std::int64_t now_unix) override;
+  std::optional<std::vector<CorpseRecord>> load_corpses(std::int64_t now_unix) override;
   std::optional<std::vector<AuctionRecord>> load_auctions() override;
   DbStatus apply_auction(const std::vector<AuctionRecord>& upserts, const std::vector<std::int64_t>& deletes,
                          const std::vector<CharacterRecord>& chars, bool missing_ok) override;

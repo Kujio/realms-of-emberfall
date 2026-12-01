@@ -223,6 +223,10 @@ void TlsLoginServer::close_conn(std::uint64_t id) {
   auto it = conns_.find(id);
   if (it == conns_.end()) return;
   Conn& c = *it->second;
+  if (c.state == Conn::State::Auth) {  // a request still queued is dropped: nothing is done for a closed connection
+    std::lock_guard lock(q_mu_);
+    std::erase_if(jobs_, [id](const AuthJob& j) { return j.conn == id; });
+  }
   release_ip(c.ip);
   c.ssl.reset();
   ::close(c.fd);
@@ -256,6 +260,9 @@ void TlsLoginServer::drive(Conn& c) {
     return false;
   };
   for (;;) {
+    // Every connection shares this thread's error queue: start each step with it empty, so a leftover
+    // (an ignored SSL_shutdown, another connection) never reads as this call's failure (PR #13 review).
+    ERR_clear_error();
     switch (c.state) {
       case Conn::State::Handshake: {
         const int rc = SSL_accept(ssl);
@@ -298,10 +305,13 @@ void TlsLoginServer::drive(Conn& c) {
           continue;
         }
         bool queued = false;
+        // Phase 19 (PR #13 review): the auth time runs from here, the wait in the queue included; a worker
+        // that reaches the job late gets only what is left of it, and none once it is gone.
+        const auto expires = Clock::now() + cfg_.auth_timeout;
         {
           std::lock_guard lock(q_mu_);
           if (jobs_.size() < cfg_.queue_capacity) {
-            jobs_.push_back({c.id, c.ip, {req.username, req.password, req.is_register, req.session_nonce, c.ip}});
+            jobs_.push_back({c.id, c.ip, {req.username, req.password, req.is_register, req.session_nonce, c.ip}, expires});
             queued = true;
           }
         }
@@ -312,7 +322,7 @@ void TlsLoginServer::drive(Conn& c) {
         q_cv_.notify_one();
         c.state = Conn::State::Auth;
         c.want = 0;  // nothing to do on the socket until the answer comes
-        c.deadline = Clock::now() + cfg_.auth_timeout + cfg_.io_deadline;
+        c.deadline = expires + cfg_.io_deadline;
         return;
       }
       case Conn::State::Auth:
@@ -370,8 +380,11 @@ void TlsLoginServer::io_loop() {
       std::lock_guard lock(q_mu_);
       done.swap(done_);
     }
+    // An answer that comes after its connection's time is up is not sent (the connection closes below).
+    const auto answered_at = Clock::now();
     for (auto& d : done)
-      if (auto it = conns_.find(d.conn); it != conns_.end() && it->second->state == Conn::State::Auth) {
+      if (auto it = conns_.find(d.conn);
+          it != conns_.end() && it->second->state == Conn::State::Auth && it->second->deadline > answered_at) {
         respond(*it->second, d.result);
         drive(*it->second);
       }
@@ -403,7 +416,13 @@ void TlsLoginServer::worker_loop() {
       jobs_.pop_front();
     }
     const bool is_register = job.request.is_register;
-    auto outcome = auth_.authenticate(job.request, cfg_.auth_timeout);
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(job.expires - Clock::now());
+    if (left <= std::chrono::milliseconds::zero()) {  // waited out its time in the queue: no hashing or database work
+      ++failed_;
+      spdlog::info("TLS login: request from {} expired in the queue", job.ip);
+      continue;  // its connection times out (and is closed) on the I/O thread
+    }
+    auto outcome = auth_.authenticate(job.request, left);
     if (outcome.ok) {
       ++ok_;
       spdlog::info("TLS login: '{}' {} from {}", outcome.username, is_register ? "registered" : "signed in", job.ip);

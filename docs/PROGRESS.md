@@ -63,7 +63,7 @@ code first. IDs are the audit's.
   inventory.
 - **M12:** the content loader refuses non-finite terrain hills, computes the "fits in a pack" check in
   64 bits, refuses unsigned integers past the range instead of wrapping them, and checks given counts
-  (and `progression_check.py` too, with a self-test copy: 55 now).
+  (and `progression_check.py` too, with a self-test copy: 57 now).
 - **M13:** sitting ends a cast or song (b); sending a pet in ends feign death and stealth (c); a drain
   heals its caster only by what it dealt (d: nothing from a charmed mob); a feared mob never runs past its
   leash (f).
@@ -85,6 +85,13 @@ code first. IDs are the audit's.
   stunned, mesmerized or feared; a deleted character's corpses leave memory too; `Net.is_encrypted()` is
   false after a disconnect; the combat log's slow line; a key capture cut short; the login screen's
   server probe closes with it.
+- **PR #13 review:** a queued login gets only what is left of its time (none once it expired in the
+  queue, and a closed connection's request is dropped); a failed account read is "busy", never a failed
+  login; a failed corpse load is retried and the world opens only once corpses are in; a feared mob's
+  step along a path is taken back if it ends past the leash; a ferry leaves behind someone stunned,
+  mesmerized or feared on the dock; abandoning takes a gift back from the bank too, and quest gifts must
+  be no-trade; a quest grants a lore item once and one at a time (both checked by the content
+  validators; self-test: 57); the login service clears OpenSSL's error queue before each step.
 - **Version** 0.12.0. The protocol (v22) and the database schema (v12) are unchanged.
 
 **Verified**

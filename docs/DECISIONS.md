@@ -1860,12 +1860,20 @@ is another game's race name, and it was replaced.
   still slows guessing from any one address. Checked before any hashing; a success clears it.
 - **A failed character-list read is retried, never sent.** `list_characters` returns nullopt on a failed
   read (an interface change); the game server asks again a second later.
+- **Failed reads are not "nothing there" (PR #13 review).** `read_account` returns a status (an error is
+  "the server is busy" and no failed-login count; `find_account` stays as a wrapper), and `load_corpses`
+  returns nullopt on a failure. A failed corpse load keeps the world closed ("still being set up") and is
+  read again in 10 s: letting players in first would let a corpse made meanwhile be loaded twice.
+- **A login's time runs from when it is queued.** The worker gets what is left of `auth_timeout` (nothing
+  once it ran out in the queue: no hashing or account creation), a closed connection's queued request is
+  dropped, and an answer after the connection's deadline is not sent.
 - **The health endpoint is local by default** (`health_bind` 127.0.0.1). Docker's `server.json` sets
   0.0.0.0 inside the container, and the compose file maps it to the host's loopback only.
 - **Earned faction standing is capped by what shows** (true race's start plus earned stays within
   -2000..2000): no hidden reserve. An illusion changes what a faction sees, not the cap.
-- **Abandoning a quest hands back its gifts** (what is still carried in the pack), so accepting and
-  abandoning cannot mint them.
+- **Abandoning a quest hands back its gifts** (what is still in the pack or the bank), so accepting and
+  abandoning cannot mint them. Gifts must be no-trade (the content checks it), so those are the only
+  places one can be; a destroyed or sold-off one is simply gone.
 - **A feared mob cowers at its leash edge** rather than being driven across the zone; the fear still
   holds it.
 - **A path too long for one search window** returns the part the window covers, heading for the goal;

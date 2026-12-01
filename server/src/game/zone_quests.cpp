@@ -235,9 +235,20 @@ void Zone::quest_abandon(EntityId player, std::string_view quest_id, ZoneSink& s
   const QuestDef* q = content_.find_quest(quest_id);
   if (!q || !p->quests.abandon(quest_id)) return;
   // Phase 19 (audit M11): what the giver handed over goes back with the errand (as much as is still
-  // carried), or accepting and abandoning again would mint it without end.
+  // carried or banked), or accepting and abandoning again would mint it without end. Gifts are no-trade
+  // (the content checks it), so the pack and the bank are everywhere they can be.
   bool took = false;
-  for (const auto& g : q->give) took = take_from_pack(p->inv, g.item, g.count) > 0 || took;
+  for (const auto& g : q->give) {
+    int taken = take_from_pack(p->inv, g.item, g.count);
+    p->inv.for_each_mut([&](SlotCode s, ItemStackState& st) {
+      if (taken >= g.count || !in_bank(s) || st.item_id != g.item) return;
+      const int take = std::min(g.count - taken, st.count);
+      st.count -= take;
+      taken += take;
+      if (st.count <= 0) st = {};
+    });
+    took = taken > 0 || took;
+  }
   if (took) {
     mark_inventory(*p);
     send(sink, *p, proto::ChatMessage{kChatSystem, "", "You hand back what you were given for it."});

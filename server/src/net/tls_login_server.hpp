@@ -62,6 +62,7 @@ class TlsLoginServer {
     std::uint64_t conn;
     std::string ip;
     auth::LoginRequest request;
+    std::chrono::steady_clock::time_point expires;  // the request's whole time, queue wait included
   };
   struct AuthDone {
     std::uint64_t conn;

@@ -189,6 +189,8 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
         for g in q.get("give", []):
             if items.get(g.get("item", ""), {}).get("kind") != "quest":
                 c.err(f"{w}: only quest items are handed out on accepting ('{g.get('item')}')")
+            elif not items.get(g.get("item", ""), {}).get("no_trade"):
+                c.err(f"{w}: items handed out on accepting must be no-trade ('{g.get('item')}')")  # abandoning takes them back
             count = g.get("count", 1)
             if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= 100:
                 c.err(f"{w}: given counts must be 1..100")  # Phase 19, as the server checks
@@ -196,6 +198,12 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
         for it in r.get("items", []):
             if it.get("item") not in items:
                 c.err(f"{w}: rewards unknown item '{it.get('item')}'")
+        for grants in (q.get("give", []), r.get("items", [])):  # Phase 19, as the server checks
+            seen: set = set()
+            for g in grants:
+                if items.get(g.get("item", ""), {}).get("lore") and (g.get("count", 1) != 1 or g.get("item") in seen):
+                    c.err(f"{w}: lore item '{g.get('item')}' may be granted only once, one at a time")
+                seen.add(g.get("item"))
         for f in (r.get("faction") or {}):
             if f not in factions:
                 c.err(f"{w}: rewards standing with unknown faction '{f}'")

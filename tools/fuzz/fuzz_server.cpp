@@ -89,7 +89,7 @@ struct World {
     proto::HelloResult hr;
     if (!transport.last(peer, hr)) return;
     const std::string user = "fuzzer" + std::to_string(++accounts);
-    const auto out = auth->authenticate({user, "fuzzpassword", true, hr.session_nonce}, std::chrono::seconds(5));
+    const auto out = auth->authenticate({user, "fuzzpassword", true, hr.session_nonce, "127.0.0.1"}, std::chrono::seconds(5));
     if (!out.ok) return;
     send(proto::TicketLogin{out.ticket});
     tick();

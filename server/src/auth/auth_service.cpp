@@ -114,8 +114,7 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     } else if (is_register) {
       r.status = repo.create_account(username, *hash, r.id);
     } else {
-      r.account = repo.find_account(username);
-      r.status = db::DbStatus::Ok;
+      r.status = repo.read_account(username, r.account);
     }
     promise->set_value(std::move(r));
   });
@@ -140,6 +139,11 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     }
     account = {r.id, username, {}, false, 0, {}, 0};
   } else {
+    // Phase 19 (PR #13 review): a failed read is the server's trouble, not a wrong password (no backoff).
+    if (r.status != db::DbStatus::Ok) {
+      out.message = "The server is busy. Please try again.";
+      return out;
+    }
     const HashSlot slot(hash_slots_, slot_wait());
     if (!slot.held()) {
       out.message = "The server is busy. Please try again.";

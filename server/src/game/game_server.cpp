@@ -189,11 +189,21 @@ void GameServer::unload_idle_zones() {
 
 void GameServer::load_corpses() {
   const std::int64_t now = unix_now();
+  corpses_loading_ = true;
   db_.post([this, now](db::Repository& repo, db::DbWorker& w) {
     auto corpses = repo.load_corpses(now);
     w.complete([this, now, corpses = std::move(corpses)] {
+      corpses_loading_ = false;
+      if (!corpses) {
+        // Phase 19 (PR #13 review): nobody enters the world until the corpses are in (a corpse left out
+        // would hide its owner's gear all run long); read them again shortly.
+        spdlog::error("loading player corpses failed; retrying in 10 s");
+        corpse_retry_tick_ = tick_ + 10 * std::max<std::uint32_t>(1, cfg_.tick_rate);
+        return;
+      }
+      corpses_loaded_ = true;
       std::size_t placed = 0;
-      for (const auto& c : corpses) {
+      for (const auto& c : *corpses) {
         if (!content_.find_zone(c.zone)) {
           spdlog::warn("corpse {} of '{}' is in unknown zone '{}'; leaving it in the database", c.id, c.owner_name, c.zone);
           continue;
@@ -703,6 +713,13 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
 void GameServer::handle(Session& s, const proto::EnterWorld& m) {
   if (s.state != State::CharSelect) return violation(s, "enter world in wrong state");
   if (s.inflight > 0) return;
+  if (!corpses_loaded_) {  // Phase 19 (PR #13 review): the world opens once every stored corpse is in it
+    proto::EnterWorldResult r;
+    r.ok = false;
+    r.message = "The world is still being set up. Please try again in a moment.";
+    send(s.peer, r);
+    return;
+  }
   if (Session* old = lingering_for_account(s.account_id)) {
     // Back from a dropped connection: the same character is picked up where it stands; any other choice
     // lets the lingering one leave the world first (its save is queued ahead of the load below).
@@ -1494,6 +1511,7 @@ void GameServer::tick() {
       if (Session* sp = find_session(peer); sp && !sp->closing && sp->state == State::CharSelect) request_char_list(*sp);
     flush_item_saves();
   }
+  if (!corpses_loaded_ && !corpses_loading_ && corpse_retry_tick_ != 0 && tick_ >= corpse_retry_tick_) load_corpses();
   if (!auctions_loaded_ && !auctions_loading_ && auction_retry_tick_ != 0 && tick_ >= auction_retry_tick_) load_auctions();
   if (tick_ % std::max<std::uint32_t>(1, cfg_.tick_rate * 60) == 0) expire_auctions();
   if (!guilds_loaded_ && !guilds_loading_ && guild_retry_tick_ != 0 && tick_ >= guild_retry_tick_) load_guilds();

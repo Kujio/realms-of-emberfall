@@ -156,6 +156,7 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
       const ItemDef* it = c.find_item(r.item);
       if (!it) e.push_back(w + "gives unknown item '" + r.item + "'");
       else if (it->kind != "quest") e.push_back(w + "only quest items are handed out on accepting");
+      else if (!it->no_trade) e.push_back(w + "items handed out on accepting must be no-trade");  // abandoning takes them back
       if (r.count < 1 || r.count > 100) e.push_back(w + "given counts must be 1..100");  // Phase 19 (audit M12)
     }
     for (const auto& r : q.items) {
@@ -163,6 +164,14 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
       if (r.count < 1 || r.count > 100) e.push_back(w + "reward counts must be 1..100");
     }
     if (q.items.size() > 4) e.push_back(w + "at most 4 reward items");
+    // Phase 19 (PR #13 review): a lore item is granted one at a time (the check at accepting and at the
+    // reward compares with what is carried, so a grant must never add two).
+    for (const auto* list : {&q.give, &q.items}) {
+      std::set<std::string> lore_seen;
+      for (const auto& r : *list)
+        if (const ItemDef* it = c.find_item(r.item); it && it->lore && (r.count != 1 || !lore_seen.insert(r.item).second))
+          e.push_back(w + "lore item '" + r.item + "' may be granted only once, one at a time");
+    }
     for (const auto& [f, v] : q.faction) {
       if (!c.find_faction(f)) e.push_back(w + "rewards standing with unknown faction '" + f + "'");
       if (v < -500 || v > 500) e.push_back(w + "faction rewards must be -500..500");
