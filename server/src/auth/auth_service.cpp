@@ -195,7 +195,6 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
       return out;
     }
     account = *r.account;
-    clear_failed_logins(req.ip + "|" + username);
   }
   // No ticket so late, or for a connection that closed (an account just made is kept: the client logs in).
   const Effect effect(gone.get());
@@ -203,6 +202,9 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     out.message = is_register ? "Account created. Please log in." : "The server is busy. Please try again.";
     return out;
   }
+  // Only a login that goes through wipes the failure count: one refused as too late or cancelled leaves the
+  // backoff in place (PR #13 review).
+  if (!is_register) clear_failed_logins(req.ip + "|" + username);
   out.ok = true;
   out.message = is_register ? "Account created." : "Signed in.";
   auto issued = tickets_.issue(account, req.session_nonce, TicketStore::Clock::now());

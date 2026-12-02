@@ -88,7 +88,8 @@ code first. IDs are the audit's.
 - **PR #13 review:** a queued login gets only what is left of its time (none once it expired in the
   queue, a closed connection's request is dropped, and a worker already on one starts no account
   creation, failed-login count or ticket once its time is up or its connection closed (a hang-up is
-  noticed at once), and a ticket whose answer is not sent in full is withdrawn); a failed account read is "busy", never a failed
+  noticed at once, before any answer in the same poll cycle), and a ticket whose answer is not sent in full,
+  or is due on a socket that has already hung up, is withdrawn); a failed account read is "busy", never a failed
   login; a failed corpse load is retried and the world opens only once corpses are in; a feared mob's
   step along a path is taken back if it ends past the leash (one already past it may still run back
   toward home); a ferry leaves behind someone stunned,

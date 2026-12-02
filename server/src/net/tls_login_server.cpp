@@ -45,6 +45,15 @@ struct SslFree {
   void operator()(SSL* s) const { SSL_free(s); }
 };
 
+// What poll reports when the client has hung up (or its socket failed).
+constexpr short kHangUp = POLLRDHUP | POLLHUP | POLLERR | POLLNVAL;
+
+// True when a hang-up is already pending on the socket (checked without waiting).
+bool peer_hung_up(int fd) {
+  pollfd p{fd, POLLRDHUP, 0};
+  return ::poll(&p, 1, 0) > 0 && (p.revents & kHangUp) != 0;
+}
+
 }  // namespace
 
 TlsLoginServer::TlsLoginServer(const TlsIdentity& identity, auth::AuthService& auth, TlsLoginConfig cfg)
@@ -337,6 +346,13 @@ void TlsLoginServer::drive(Conn& c) {
       case Conn::State::Auth:
         return;
       case Conn::State::Write: {
+        // A client that has already hung up never reads the answer: it is not written, and close_conn withdraws
+        // its ticket. A write that succeeds into the socket buffer is no proof the client is still there
+        // (PR #13 review).
+        if (peer_hung_up(c.fd)) {
+          c.state = Conn::State::Done;
+          return;
+        }
         while (c.sent < c.out.size()) {
           const int rc = SSL_write(ssl, c.out.data() + c.sent, static_cast<int>(c.out.size() - c.sent));
           if (rc <= 0) {
@@ -384,6 +400,15 @@ void TlsLoginServer::io_loop() {
       while (::read(wake_r_, drain.data(), drain.size()) > 0) {
       }
     }
+    // Phase 19 (PR #13 review): hang-ups first. A client that hangs up while its login runs is closed now
+    // (cancelling the worker's remaining steps), not at the deadline, and an answer for it that arrives in this
+    // same cycle is withdrawn below instead of being written to a socket nobody reads.
+    for (std::size_t i = 2; i < pfds.size(); ++i)
+      if ((pfds[i].revents & kHangUp) != 0)
+        if (auto it = conns_.find(ids[i - 2]); it != conns_.end() && it->second->state == Conn::State::Auth) {
+          it->second->state = Conn::State::Done;
+          it->second->gone->cancel();
+        }
     // Answers from the auth workers.
     std::vector<AuthDone> done;
     {
@@ -407,12 +432,8 @@ void TlsLoginServer::io_loop() {
       if (pfds[i].revents != 0)
         if (auto it = conns_.find(ids[i - 2]); it != conns_.end()) {
           Conn& c = *it->second;
-          // Phase 19 (PR #13 review): a client that hangs up while its login runs is closed now (cancelling the
-          // worker's remaining steps), not at the deadline.
-          if (c.state == Conn::State::Auth) {
-            if ((pfds[i].revents & (POLLRDHUP | POLLHUP | POLLERR | POLLNVAL)) != 0) c.state = Conn::State::Done;
-            continue;
-          }
+          // A waiting login polls only for a hang-up, and those were handled above.
+          if (c.state == Conn::State::Auth || c.state == Conn::State::Done) continue;
           drive(c);
         }
     if (pfds[0].revents != 0) accept_ready();

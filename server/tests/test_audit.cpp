@@ -547,6 +547,23 @@ TEST_CASE("repeated failed logins lock the account for a minute", "[audit][auth]
   CHECK(svc.authenticate({"guarded", "password123", false, "n", "10.0.0.2"}, std::chrono::seconds(5)).ok);
 }
 
+// Phase 19 (PR #13 review): only a login that goes through (a ticket issued) wipes the failure count; the
+// wipe sits behind the same cancel and deadline check as the ticket.
+TEST_CASE("a login that goes through starts the failure count afresh", "[audit][auth]") {
+  REQUIRE(auth::init_crypto());
+  db::DbWorker db{std::make_unique<db::SqliteRepository>(":memory:"), db::DbWorker::Mode::Inline};
+  auth::TicketStore tickets;
+  auth::AuthService svc{db, tickets, auth::PasswordParams::minimum()};
+  REQUIRE(svc.authenticate({"fumbler", "password123", true, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);
+  const auto wrong = [&] {
+    for (int i = 0; i < 4; ++i) svc.authenticate({"fumbler", "wrongpass99", false, "n", "127.0.0.1"}, std::chrono::seconds(5));
+  };
+  wrong();
+  REQUIRE(svc.authenticate({"fumbler", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);
+  wrong();  // four more: eight in all, but only four since the login
+  CHECK(svc.authenticate({"fumbler", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);
+}
+
 // Phase 19 (PR #12 follow-up): a character-list read that fails is never sent half-empty; the list is
 // read again a moment later.
 TEST_CASE("a failed character-list read is retried, not sent short", "[audit][server]") {

@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <future>
 #include <thread>
+#include <utility>
+#include <vector>
 
 #include <openssl/ssl.h>
 
@@ -214,6 +216,52 @@ TEST_CASE("TLS login service cancels the login of a client that hangs up", "[tls
 
   SSL_free(ssl);
   ::close(fd);
+  SSL_CTX_free(ctx);
+}
+
+// Phase 19 (PR #13 review): a client that hangs up straight after its request never leaves a ticket behind,
+// however its answer and its hang-up fall across the I/O thread's poll cycles: the hang-up is handled before
+// the answers of the same cycle, and an answer is not written once a hang-up is pending.
+TEST_CASE("TLS login service leaves no ticket for clients that hang up", "[tls]") {
+  net::TlsLoginConfig cfg;
+  cfg.max_concurrent_per_ip = 64;  // every client comes from 127.0.0.1
+  cfg.attempt_burst_per_ip = 64.0;
+  LoginFixture f(cfg);
+  SSL_CTX* ctx = SSL_CTX_new(TLS_client_method());
+  REQUIRE(ctx);
+  constexpr int kClients = 16;
+  // Half-closed (a FIN), not closed: a close with the server's unread session tickets would be a reset instead.
+  std::vector<std::pair<SSL*, int>> clients;
+  for (int i = 0; i < kClients; ++i) {
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(f.server->port());
+    ::inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+    REQUIRE(::connect(fd, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0);
+    SSL* ssl = SSL_new(ctx);
+    SSL_set_fd(ssl, fd);
+    REQUIRE(SSL_connect(ssl) == 1);
+    const std::string n = std::to_string(i);
+    const auto req = net::frame(proto::encode_packet(proto::TlsLogin{"leaver" + n, "password123", true, "nonce-" + n}));
+    REQUIRE(SSL_write(ssl, req.data(), static_cast<int>(req.size())) == static_cast<int>(req.size()));
+    ::shutdown(fd, SHUT_WR);
+    clients.emplace_back(ssl, fd);
+  }
+  // Every login ends (made and withdrawn, or cancelled) and every connection closes. A ticket that slipped out
+  // would live for its whole 30 s TTL, far past this wait.
+  const auto start = std::chrono::steady_clock::now();
+  while ((f.server->logins_ok() + f.server->logins_failed() < kClients || f.server->open_connections() > 0 ||
+          f.tickets.size() > 0) &&
+         std::chrono::steady_clock::now() - start < std::chrono::seconds(10))
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  CHECK(f.server->logins_ok() + f.server->logins_failed() == kClients);
+  CHECK(f.server->open_connections() == 0);
+  CHECK(f.tickets.size() == 0);
+  for (auto [ssl, fd] : clients) {
+    SSL_free(ssl);
+    ::close(fd);
+  }
   SSL_CTX_free(ctx);
 }
 
