@@ -40,6 +40,10 @@ TEST_CASE("character names", "[auth]") {
   CHECK(validate_character_name("Aldric2").has_value());
   CHECK(validate_character_name("Al Dric").has_value());
   CHECK(validate_character_name("Abcdefghijklmnop").has_value());
+  // A command keyword is not a name (any spelling normalizes to this one).
+  CHECK(reserved_character_name(normalize_character_name("CLEAR")));
+  CHECK_FALSE(validate_character_name("Clear").has_value());  // still a name in /ignore, /gm ban
+  CHECK_FALSE(reserved_character_name("Clearwater"));
 }
 
 TEST_CASE("chat sanitization", "[auth]") {

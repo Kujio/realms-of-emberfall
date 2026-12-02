@@ -264,7 +264,8 @@ bool tiles_clear(const TileGrid& g, const Vec3& a, const Vec3& b) {
   int iz = g.cell_z(a.z);
   const int x1 = g.cell_x(b.x);
   const int z1 = g.cell_z(b.z);
-  if (g.solid_cell(ix, iz)) return false;
+  // Both end cells first: rounding can end the walk a hair short of the last one (PR #14 review).
+  if (g.solid_cell(ix, iz) || g.solid_cell(x1, z1)) return false;
   const float dx = b.x - a.x;
   const float dz = b.z - a.z;
   const int sx = dx > 0.0f ? 1 : (dx < 0.0f ? -1 : 0);

@@ -52,12 +52,17 @@ the gaps recorded below.
   "now leads the raid" and no second kick message; a dead logout to a bind in another zone saves once and
   sends no zone change; `set_flags2` walks meshes only on a change; material-less clutter shares one
   material.
+- **PR #14 review fixes:** a mob spell's stun now lands on the player or pet it hits (it was dropped,
+  for players too since Phase 18); line of sight checks both end cells first; "Clear" is a reserved
+  name for new characters (it is the role commands' keyword); the smoke bot does not sit straight back
+  down after an interrupted rest.
 - **Version** 0.13.0, protocol v23, schema v13.
 
 **Verified**
 - **Server:** Catch2, warning-free, also under ASan/UBSan. New tests: main tanks and the puller (pure
   and over the wire, across a restart), the v13 schema and a failed migration, procs and rampage on a
-  pet, the exact tile walk, a sequence jump, the kick and leader messages, a dead logout across zones.
+  pet, the exact tile walk (and a wall in the end cell), a sequence jump, the kick and leader messages, a
+  dead logout across zones, a mob's stun on a player and a pet, the reserved name.
 - **Client:** checks for the role tags and buttons, and the shared clutter material.
 
 **Stubbed / not done**

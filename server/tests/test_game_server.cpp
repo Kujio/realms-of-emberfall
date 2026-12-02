@@ -170,6 +170,9 @@ TEST_CASE("character rules are enforced server-side", "[server]") {
   a.send(proto::CharCreate{"X1", "deepkin", "warrior", "cragmouth", 0});  // bad name
   h.tick();
   CHECK_FALSE(h.last<proto::CharCreateResult>(a.peer)->ok);
+  a.send(proto::CharCreate{"clear", "deepkin", "warrior", "cragmouth", 0});  // a command keyword
+  h.tick();
+  CHECK(h.last<proto::CharCreateResult>(a.peer)->message == "That name is reserved.");
 
   const char* names[] = {"Aone", "Atwo", "Athree", "Afour", "Afive"};
   for (const char* n : names) {

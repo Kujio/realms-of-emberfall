@@ -9,6 +9,10 @@
 
 namespace ef::game {
 
+namespace {
+std::uint32_t stun_ms(const EffectDef& e) { return static_cast<std::uint32_t>(std::lround(e.duration * 1000.0f)); }
+}  // namespace
+
 void Zone::mob_say(const MobEntity& m, const std::string& text, ZoneSink& sink) {
   if (text.empty()) return;
   broadcast(m.pos, proto::ChatMessage{kChatSay, m.def->name, text}, sink);
@@ -35,6 +39,15 @@ void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink
     damage_player(p, dmg, m.id, m.def->name, sink);
     if (!find(pid) || p.dead) return;
   }
+  // Phase 20 (PR #14 review): a stun is no lasting effect (no buff line holds it), so it lands here, as a
+  // player's stun on a mob does: a short stun never cuts a long one, and a cap on the target's level holds.
+  for (const auto& e : a.effects) {
+    if (e.type != EffectType::Stun || (e.max_target_level > 0 && p.level > e.max_target_level)) continue;
+    p.stunned_until = std::max(p.stunned_until, tick_ + ticks(e.duration));
+    p.swing_ready_tick = std::max(p.swing_ready_tick, p.stunned_until);
+    if (p.cast.casting()) interrupt_cast(p, CastResult::Interrupted, "You are stunned!", sink);
+    combat_event(p.pos, m.id, p.id, CombatKind::Stun, stun_ms(e), a.name, sink, a.resist);
+  }
   // Phase 18: lasting effects capped by the target's level (a root or fear that holds only lower levels)
   // pass over a player above the cap, as they do from a player's spell on a mob.
   const auto capped = [&](const EffectDef& e) { return is_lasting(e.type) && e.max_target_level > 0 && p.level > e.max_target_level; };
@@ -52,7 +65,6 @@ void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink
     if (lasting.has(EffectType::Root)) kind = CombatKind::Root;
     else if (lasting.has(EffectType::Fear)) kind = CombatKind::Fear;
     else if (lasting.has(EffectType::Snare)) kind = CombatKind::Snare;
-    else if (lasting.has(EffectType::Stun)) kind = CombatKind::Stun;
     const std::uint32_t ms = static_cast<std::uint32_t>(std::lround(lasting.lasting_seconds() * 1000.0f));
     combat_event(p.pos, m.id, p.id, kind, ms, a.name, sink, a.resist);
   }
@@ -328,9 +340,22 @@ void Zone::mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneS
     const MobEntity* still = find_mob(pid);
     if (!still || !still->alive() || !m.alive()) return;
   }
-  const MobEntity* now = find_mob(pid);
+  MobEntity* now = find_mob(pid);
   if (!now || !now->alive()) return;
   const int pet_level = now->def->level;
+  // Phase 20 (PR #14 review): a stun lands as a player's stun on a mob does (see mob_cast): stun
+  // immunity and the level cap hold, and a short stun never cuts a long one.
+  for (const auto& e : a.effects) {
+    if (e.type != EffectType::Stun) continue;
+    if (now->def->stun_immune || (e.max_target_level > 0 && pet_level > e.max_target_level)) {
+      combat_event(now->pos, mid, pid, CombatKind::StunFail, 0, a.name, sink, a.resist);
+      continue;
+    }
+    now->stunned_until = std::max(now->stunned_until, tick_ + ticks(e.duration));
+    now->swing_ready_tick = std::max(now->swing_ready_tick, now->stunned_until);
+    now->changed_tick = tick_;
+    combat_event(now->pos, mid, pid, CombatKind::Stun, stun_ms(e), a.name, sink, a.resist);
+  }
   const auto capped = [&](const EffectDef& e) { return is_lasting(e.type) && e.max_target_level > 0 && pet_level > e.max_target_level; };
   std::optional<AbilityDef> eligible;
   if (std::any_of(a.effects.begin(), a.effects.end(), capped)) {
@@ -346,9 +371,8 @@ void Zone::mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneS
   if (lasting.has(EffectType::Root)) kind = CombatKind::Root;
   else if (lasting.has(EffectType::Fear)) kind = CombatKind::Fear;
   else if (lasting.has(EffectType::Snare)) kind = CombatKind::Snare;
-  else if (lasting.has(EffectType::Stun)) kind = CombatKind::Stun;
   const std::uint32_t ms = static_cast<std::uint32_t>(std::lround(lasting.lasting_seconds() * 1000.0f));
-  combat_event(pet.pos, mid, pid, kind, ms, a.name, sink, a.resist);
+  combat_event(now->pos, mid, pid, kind, ms, a.name, sink, a.resist);
 }
 
 }  // namespace ef::game

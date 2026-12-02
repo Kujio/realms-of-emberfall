@@ -561,6 +561,7 @@ void GameServer::handle(Session& s, const proto::CharCreate& m) {
 
   const std::string name = auth::normalize_character_name(m.name);
   if (auto err = auth::validate_character_name(name)) return fail(*err);
+  if (auth::reserved_character_name(name)) return fail("That name is reserved.");
   const RaceDef* race = content_.find_race(m.race);
   if (!race) return fail("Unknown race.");
   const ClassDef* cls = content_.find_class(m.class_id);

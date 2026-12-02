@@ -125,6 +125,17 @@ TEST_CASE("line of sight through wall tiles: every cell crossed, and no gap at a
   open.cell = 1;
   open.solid.assign(4, 0);
   CHECK(tiles_clear(open, {0.5f, 0, 0.5f}, {1.000000238418579f, 0, 0.9999997615814209f}));
+  // A wall in the end cell blocks even when rounding stops the walk short of it (CodeRabbit's case: ten
+  // steps of 0.1 add up to a hair past 1), from either end; an open end cell before that wall does not.
+  TileGrid row;
+  row.w = 12;
+  row.h = 1;
+  row.cell = 1;
+  row.solid.assign(12, 0);
+  row.solid[10] = 1;
+  CHECK_FALSE(tiles_clear(row, {0, 0, 0.5f}, {10, 0, 0.5f}));
+  CHECK_FALSE(tiles_clear(row, {10, 0, 0.5f}, {0, 0, 0.5f}));
+  CHECK(tiles_clear(row, {0, 0, 0.5f}, {9.5f, 0, 0.5f}));
 }
 
 TEST_CASE("stepping into a wall slides along it and follows the terrain", "[world][geom][movement]") {

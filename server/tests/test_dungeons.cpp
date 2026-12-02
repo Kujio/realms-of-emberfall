@@ -295,6 +295,64 @@ TEST_CASE("a pet tanking a mob still takes its procs, and its rampage reaches th
   CHECK(g.b().threat.top() == gpet);  // the pet still holds it: the player was hit by rampage
 }
 
+TEST_CASE("a boss's stun proc stuns the player it hits, and the pet that tanks it", "[dungeons][specials][pets]") {
+  // Phase 20 (PR #14 review): a stun is no lasting effect, so a mob spell's stun used to be dropped. The
+  // cobra's venom gains a 3 s stun here (no shipped mob spell stuns yet; content may add one).
+  Content c = content();
+  const MobSpecial* proc = special(*c.find_mob("venomfang_cobra"), MobSpecialType::Proc);
+  REQUIRE(proc);
+  AbilityDef* venom = nullptr;
+  for (auto& s : c.mob_spells)
+    if (s.id == proc->effect) venom = &s;
+  REQUIRE(venom);
+  EffectDef stun;
+  stun.type = EffectType::Stun;
+  stun.duration = 3.0f;
+  venom->effects.push_back(stun);
+  const int level = c.find_mob("venomfang_cobra")->level;
+  Zone zone(test_zone(), c, kDt, 21);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId hero = zone.add_player(at(1.5f, 0, "Stunned", level));
+  const EntityId cobra = zone.spawn_mob(*c.find_mob("venomfang_cobra"), {0, 0, 0});
+  zone.tick(++t, sink);
+  zone.find_mob(cobra)->threat.add(hero, 10.0);
+  const auto stun_events = [&](EntityId on) {
+    int n = 0;
+    for (const auto& e : sink.all<proto::CombatEvent>(hero))
+      if (e.kind == static_cast<std::uint8_t>(CombatKind::Stun) && e.target_id == on && e.ability == venom->name) ++n;
+    return n;
+  };
+  bool stunned = false;
+  for (int i = 0; i < 20 * 120 && !stunned; ++i) {
+    zone.find(hero)->hp = zone.find(hero)->stats.max_hp;
+    zone.find_mob(cobra)->hp = zone.find_mob(cobra)->stats.max_hp;
+    zone.tick(++t, sink);
+    stunned = zone.find(hero)->stunned_until > t;
+  }
+  REQUIRE(stunned);
+  CHECK(stun_events(hero) >= 1);
+  CHECK(zone.find(hero)->stunned_until <= t + zone.ticks(3.0f));
+  // The same bite on a pet holding the cobra stuns the pet.
+  zone.restore_pet(hero, c.pets.front().id, level, 1.0f, sink);
+  const EntityId pet = zone.find(hero)->pet;
+  REQUIRE(pet != 0);
+  zone.find_mob(pet)->pos = {1.0f, 0.0f, 0.0f};
+  zone.find(hero)->pos = {30.0f, 0.0f, 0.0f};
+  zone.find_mob(cobra)->threat.add(pet, 100000.0);
+  bool pet_stunned = false;
+  for (int i = 0; i < 20 * 120 && !pet_stunned; ++i) {
+    zone.find(hero)->hp = zone.find(hero)->stats.max_hp;
+    if (MobEntity* p = zone.find_mob(pet); p && p->alive()) p->hp = p->stats.max_hp;
+    zone.find_mob(cobra)->hp = zone.find_mob(cobra)->stats.max_hp;
+    zone.tick(++t, sink);
+    REQUIRE(zone.find_mob(pet));
+    pet_stunned = zone.find_mob(pet)->stunned_until > t;
+  }
+  CHECK(pet_stunned);
+  CHECK(stun_events(pet) >= 1);
+}
+
 TEST_CASE("named rares take their trash type's place, one at a time", "[dungeons][spawns]") {
   ZoneDef z = test_zone();
   MobSpawn sp;

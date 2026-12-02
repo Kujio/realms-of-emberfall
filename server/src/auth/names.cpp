@@ -49,6 +49,10 @@ std::optional<std::string> validate_character_name(std::string_view n) {
   return std::nullopt;
 }
 
+// Phase 20: a word that commands take in place of a name (/raidassist clear, /maintank clear, /puller
+// clear) cannot be a new character's name, or that character could never be named for the role.
+bool reserved_character_name(std::string_view normalized) { return normalized == "Clear"; }
+
 std::string sanitize_chat(std::string_view text) {
   std::string out;
   out.reserve(text.size());

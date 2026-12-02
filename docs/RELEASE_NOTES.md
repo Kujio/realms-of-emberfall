@@ -25,11 +25,13 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 
 - **Pets no longer dodge a boss's tricks:** its poisons and other on-hit effects land on a pet that tanks
   it, and its rampage can strike the pet or the players beside it.
+- **A mob's stun now lands** on the player or pet it hits (it used to deal only its damage).
 - **Line of sight** no longer slips past the corner of a dungeon wall.
 - **Raid chat** no longer announces a new leader when the leader has not changed, and a group removed from
   the raid is told once.
 - **Logging out while dead** with your bind in another zone saves you there once, quietly.
-- **Server operators:** the TLS private key is wiped from memory once loaded, and a database upgrade step
+- **Server operators:** the PEM text of the TLS private key is wiped from memory once the login server has
+  loaded the key (OpenSSL keeps the loaded key, which TLS needs), and a database upgrade step
   that fails is rolled back and the file is closed (steps that finished before it stay done).
 
 ## Known limitations

@@ -1383,9 +1383,11 @@ class Bot {
         if (target_ != 0 && !mobs_.contains(target_)) target_ = 0;
         // Phase 20: between fights, a wounded fighter sits until it is nearly whole again (it used to pull
         // the next mob at any health, and now and then died to level-appropriate mobs in the smoke test).
-        // Hurt while sitting (something attacked), or after a minute, it stands and fights on.
+        // Hurt while sitting (something attacked), or after a minute, it stands and fights on, and does not
+        // sit again until its next fight or for 20 s (it used to sit straight back down the next tick).
+        if (target_ != 0) no_rest_until_ = 0.0;
         if (target_ == 0 && !o_.die && !o_.caster && max_hp_ > 0) {
-          if (!resting_ && hp_ * 10 < max_hp_ * 6) {
+          if (!resting_ && hp_ * 10 < max_hp_ * 6 && t >= no_rest_until_) {
             conn_.send(proto::SetSitting{true});
             resting_ = true;
             rest_since_ = t;
@@ -1394,6 +1396,7 @@ class Bot {
           } else if (resting_ && (hp_ * 20 >= max_hp_ * 19 || hp_ < rest_hp_ || t - rest_since_ > 60.0)) {
             conn_.send(proto::SetSitting{false});
             resting_ = false;
+            if (hp_ * 20 < max_hp_ * 19) no_rest_until_ = t + 20.0;  // cut short, not healed
           } else if (resting_) {
             rest_hp_ = std::max(rest_hp_, hp_);
           }
@@ -1760,6 +1763,7 @@ class Bot {
   bool resting_ = false;
   double rest_since_ = 0.0;
   int rest_hp_ = 0;
+  double no_rest_until_ = 0.0;  // after a rest cut short: no new one before this (or the next fight)
   int rests_ = 0;
   std::uint64_t coin_ = 0;
   int items_ = 0;
