@@ -109,6 +109,11 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     std::int64_t id = 0;
   };
   const bool is_register = req.is_register;
+  // Phase 19 (PR #13 review): a login already cancelled or out of time asks nothing of the database worker.
+  if (too_late()) {
+    out.message = "The server is busy. Please try again.";
+    return out;
+  }
   std::optional<std::string> hash;
   if (is_register) {
     const HashSlot slot(hash_slots_, slot_wait());

@@ -1871,7 +1871,7 @@ is another game's race name, and it was replaced.
   ticket. The account write and the timeout race for one claim, so a client told "busy" never gets an
   account made behind its back; a write that won the claim finishes, and an account made too late for a
   ticket is answered "Account created. Please log in." A connection waiting on its login is polled for a
-  hang-up and closed at once. The close and each side effect (the account read or write, a failed-login
+  hang-up and closed at once, and its request is dropped from the queue if no worker has taken it yet. The close and each side effect (the account read or write, a failed-login
   count, the ticket) share one atomic (`LoginCancel`): a close first means the effect never starts; a close
   during it lets it finish. A connection can still close just after its ticket
   is issued, so the login service withdraws the ticket of any answer it does not send in full (a closed or

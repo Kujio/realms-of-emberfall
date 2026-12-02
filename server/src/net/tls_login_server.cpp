@@ -241,7 +241,8 @@ void TlsLoginServer::close_conn(std::uint64_t id) {
   Conn& c = *it->second;
   c.gone->cancel();
   if (!c.ticket.empty()) auth_.withdraw(c.ticket);  // its answer was never sent in full
-  if (c.state == Conn::State::Auth) {  // a request still queued is dropped: nothing is done for a closed connection
+  {  // a request still queued is dropped: nothing is done for a closed connection. Whatever its state now (a
+     // hang-up marks it Done first), so not only while it waits in Auth (PR #13 review).
     std::lock_guard lock(q_mu_);
     std::erase_if(jobs_, [id](const AuthJob& j) { return j.conn == id; });
   }
@@ -467,6 +468,11 @@ void TlsLoginServer::worker_loop() {
       ++failed_;
       spdlog::info("TLS login: request from {} expired in the queue", job.ip);
       continue;  // its connection times out (and is closed) on the I/O thread
+    }
+    if (job.gone && job.gone->cancelled()) {  // its client left while it was queued: nothing to do (PR #13 review)
+      ++failed_;
+      spdlog::info("TLS login: request from {} dropped, the client hung up", job.ip);
+      continue;
     }
     auto outcome = auth_.authenticate(job.request, left, job.gone);
     if (outcome.ok) {
