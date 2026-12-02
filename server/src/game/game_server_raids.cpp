@@ -62,6 +62,9 @@ bool GameServer::raid_command(Session& s, const Command& c) {
   if (is({"raid", "raidinfo"})) return raid_info(s), true;
   if (is({"raidassist", "rassist", "mainassist", "ma"})) return raid_assist(s, lower(c.arg(0)) == "clear" ? "clear" : name_or_target(s, c)), true;
   if (is({"mark", "rmark", "raidmark"})) return raid_mark(s, c), true;
+  if (is({"maintank", "mt", "raidtank", "rtank"})) return raid_tank(s, c), true;
+  if (is({"puller", "raidpuller", "rpuller"})) return raid_puller(s, lower(c.arg(0)) == "clear" ? "clear" : name_or_target(s, c)), true;
+  if (is({"tmt", "targetmt", "targettank"})) return target_main_tank(s, c), true;
   if (is({"lockouts", "lockout"})) return show_lockouts(s), true;
   return false;
 }
@@ -134,22 +137,20 @@ void GameServer::raid_kick(Session& s, const std::string& name) {
     if (c.error == RaidError::SameGroup) return system_to(s, "That is your own group. Disband the raid (/raiddisband) or hand it over first.");
     return system_to(s, raid_error_text(c.error));
   }
-  for (const auto& m : removed)
+  std::vector<std::int64_t> told;
+  for (const auto& m : removed) {
+    told.push_back(m.char_id);
     if (Session* t = in_world_by_char(m.char_id)) system_to(*t, "Your group has been removed from the raid.");
-  raid_changed(c, c.disbanded ? "The raid has disbanded." : target_name + "'s group has been removed from the raid.", s.char_id);
+  }
+  // Phase 20 (audit, low): the removed group hears it once, not again in raid chat.
+  raid_changed(c, c.disbanded ? "The raid has disbanded." : target_name + "'s group has been removed from the raid.", s.char_id, told);
 }
 
 void GameServer::raid_make_leader(Session& s, const std::string& name) {
   const Raid* r = raids_.raid_of(groups_, s.char_id);
   if (!r) return system_to(s, raid_error_text(RaidError::NotInRaid));
-  std::int64_t target = 0;
   std::string target_name;
-  for (const std::int64_t cid : RaidRegistry::members(*r, groups_))
-    if (const Group* g = groups_.group_of(cid))
-      if (const GroupMemberRef* m = g->member(cid); m && lower(m->name) == lower(name)) {
-        target = cid;
-        target_name = m->name;
-      }
+  const std::int64_t target = raid_member_named(*r, name, target_name);
   if (target == 0) return system_to(s, raid_error_text(RaidError::NotMember));
   const RaidChange c = raids_.make_leader(groups_, s.char_id, target);
   if (!c.ok()) return system_to(s, raid_error_text(c.error));
@@ -186,6 +187,11 @@ void GameServer::raid_info(Session& s) {
   if (r->assist != 0)
     if (const Group* ag = groups_.group_of(r->assist))
       if (const GroupMemberRef* m = ag->member(r->assist)) assist = " Main assist: " + m->name + ".";
+  std::string tanks;
+  for (std::size_t i = 0; i < r->tanks.size(); ++i)
+    if (const std::string n = raid_member_name(r->tanks[i]); !n.empty()) tanks += (tanks.empty() ? "" : ", ") + std::to_string(i + 1) + " " + n;
+  if (!tanks.empty()) assist += " Main tanks: " + tanks + ".";
+  if (const std::string n = raid_member_name(r->puller); !n.empty()) assist += " Puller: " + n + ".";
   system_to(s, "Raid: " + std::to_string(r->groups.size()) + " of " + std::to_string(raids_.max_groups()) + " groups, " + std::to_string(online) +
                    " of " + std::to_string(members) + " members online. Leader: " + (lead ? lead->name : std::string("?")) + "." + assist +
                    " " + loot_text(r->loot));
@@ -198,17 +204,108 @@ void GameServer::raid_assist(Session& s, const std::string& name) {
   std::int64_t target = 0;
   std::string target_name;
   if (name != "clear") {
-    for (const std::int64_t cid : RaidRegistry::members(*r, groups_))
-      if (const Group* g = groups_.group_of(cid))
-        if (const GroupMemberRef* m = g->member(cid); m && lower(m->name) == lower(name)) {
-          target = cid;
-          target_name = m->name;
-        }
+    target = raid_member_named(*r, name, target_name);
     if (target == 0) return system_to(s, raid_error_text(RaidError::NotMember));
   }
   const RaidChange c = raids_.set_assist(groups_, s.char_id, target);
   if (!c.ok()) return system_to(s, raid_error_text(c.error));
   raid_changed(c, target == 0 ? "The raid has no main assist." : target_name + " is the raid's main assist: /assist follows their target.");
+}
+
+std::int64_t GameServer::raid_member_named(const Raid& r, const std::string& name, std::string& spelled) const {
+  const std::string want = lower(name);
+  for (const std::int64_t cid : RaidRegistry::members(r, groups_))
+    if (const Group* g = groups_.group_of(cid))
+      if (const GroupMemberRef* m = g->member(cid); m && lower(m->name) == want) {
+        spelled = m->name;
+        return cid;
+      }
+  return 0;
+}
+
+std::string GameServer::raid_member_name(std::int64_t char_id) const {
+  if (char_id == 0) return {};
+  if (const Group* g = groups_.group_of(char_id))
+    if (const GroupMemberRef* m = g->member(char_id)) return m->name;
+  return {};
+}
+
+// /maintank [1-3] [NAME] names a main tank (no slot: the first free one; no name: your target);
+// /maintank [1-3] clear empties one slot, /maintank clear all of them.
+void GameServer::raid_tank(Session& s, const Command& c) {
+  const Raid* r = raids_.raid_of(groups_, s.char_id);
+  if (!r) return system_to(s, raid_error_text(RaidError::NotInRaid));
+  std::size_t at = 0;
+  int slot = 0;
+  if (const std::string& a = c.arg(0); a.size() == 1 && a[0] >= '0' && a[0] <= '9') {
+    slot = a[0] - '0';
+    at = 1;
+    if (slot < 1 || slot > kRaidTanks) return system_to(s, raid_error_text(RaidError::BadTankSlot));
+  }
+  const bool clear = lower(c.arg(at)) == "clear";
+  if (clear && slot == 0) {
+    const RaidChange ch = raids_.clear_tanks(groups_, s.char_id);
+    if (!ch.ok()) return system_to(s, raid_error_text(ch.error));
+    return raid_changed(ch, "The raid has no main tanks.");
+  }
+  std::int64_t target = 0;
+  std::string target_name;
+  if (!clear) {
+    const std::string name = name_or_target(s, c, at);
+    if (name.empty()) return system_to(s, "Usage: /maintank [1-3] NAME (or target them), /maintank [1-3] clear, /maintank clear.");
+    target = raid_member_named(*r, name, target_name);
+    if (target == 0) return system_to(s, raid_error_text(RaidError::NotMember));
+  }
+  const RaidChange ch = raids_.set_tank(groups_, s.char_id, slot, target);
+  if (!ch.ok()) return system_to(s, raid_error_text(ch.error));
+  if (target == 0) return raid_changed(ch, "Main tank " + std::to_string(slot) + " is cleared.");
+  const Raid* after = raids_.raid_of(groups_, s.char_id);
+  int placed = slot;
+  if (after)
+    for (std::size_t i = 0; i < after->tanks.size(); ++i)
+      if (after->tanks[i] == target) placed = static_cast<int>(i) + 1;
+  raid_changed(ch, target_name + " is the raid's main tank " + std::to_string(placed) + ": /tmt targets the first main tank here.");
+}
+
+void GameServer::raid_puller(Session& s, const std::string& name) {
+  const Raid* r = raids_.raid_of(groups_, s.char_id);
+  if (!r) return system_to(s, raid_error_text(RaidError::NotInRaid));
+  if (name.empty()) return system_to(s, "Usage: /puller NAME (or target them), or /puller clear.");
+  std::int64_t target = 0;
+  std::string target_name;
+  if (name != "clear") {
+    target = raid_member_named(*r, name, target_name);
+    if (target == 0) return system_to(s, raid_error_text(RaidError::NotMember));
+  }
+  const RaidChange c = raids_.set_puller(groups_, s.char_id, target);
+  if (!c.ok()) return system_to(s, raid_error_text(c.error));
+  raid_changed(c, target == 0 ? "The raid has no puller." : target_name + " pulls for the raid.");
+}
+
+// /tmt [1-3]: targets that main tank, or with no number the first one who is here and alive.
+void GameServer::target_main_tank(Session& s, const Command& c) {
+  const Raid* r = raids_.raid_of(groups_, s.char_id);
+  if (!r) return system_to(s, raid_error_text(RaidError::NotInRaid));
+  Zone* z = zone_for(s);
+  if (!z || !player_of(s)) return;
+  int slot = 0;
+  if (const std::string& a = c.arg(0); !a.empty()) {
+    slot = a.size() == 1 && a[0] >= '1' && a[0] <= '9' ? a[0] - '0' : 0;
+    if (slot < 1 || slot > kRaidTanks) return system_to(s, "Usage: /tmt [1-3] targets a main tank (no number: the first one here).");
+  }
+  if (std::all_of(r->tanks.begin(), r->tanks.end(), [](std::int64_t t) { return t == 0; }))
+    return system_to(s, "Your raid has no main tank. The raid leader names one with /maintank NAME.");
+  if (slot != 0 && r->tanks[static_cast<std::size_t>(slot - 1)] == 0)
+    return system_to(s, "Your raid has no main tank " + std::to_string(slot) + ".");
+  for (std::size_t i = 0; i < r->tanks.size(); ++i) {
+    if (slot != 0 && static_cast<int>(i) + 1 != slot) continue;
+    const Session* t = r->tanks[i] != 0 ? in_world_by_char(r->tanks[i]) : nullptr;
+    const PlayerEntity* tp = t && t->zone_id == s.zone_id ? z->find(t->entity) : nullptr;
+    if (!tp || (slot == 0 && tp->dead)) continue;
+    z->set_target(s.entity, tp->id, *this);
+    return;
+  }
+  system_to(s, slot != 0 ? "Main tank " + std::to_string(slot) + " is not here." : "None of your raid's main tanks is here and alive.");
 }
 
 void GameServer::raid_mark(Session& s, const Command& c) {
@@ -255,14 +352,15 @@ void GameServer::show_lockouts(Session& s) {
 
 // ------------------------------------------------------------------------- state, saving
 
-void GameServer::raid_changed(const RaidChange& c, const std::string& message, std::int64_t except) {
+void GameServer::raid_changed(const RaidChange& c, const std::string& message, std::int64_t except, const std::vector<std::int64_t>& quiet) {
   if (c.ok()) persist_raid(c.id());
   raids_.prune_invites(groups_);  // a new raid leader, or a raid gone: invitations from the old one lapse
   for (const std::uint32_t gid : c.groups)
     if (const Group* g = groups_.find(gid))
       for (const auto& m : g->members)
         if (Session* ms = in_world_by_char(m.char_id)) {
-          if (!message.empty() && m.char_id != except) send_chat(*ms, ChatChannel::Raid, "", message);
+          if (!message.empty() && m.char_id != except && std::find(quiet.begin(), quiet.end(), m.char_id) == quiet.end())
+            send_chat(*ms, ChatChannel::Raid, "", message);
           send_raid_state(*ms, true);
         }
 }
@@ -270,10 +368,16 @@ void GameServer::raid_changed(const RaidChange& c, const std::string& message, s
 void GameServer::raids_reconcile() {
   for (const RaidChange& c : raids_.reconcile(groups_)) {
     std::string message;
-    if (c.disbanded) message = "The raid has disbanded.";
-    else if (const Raid* r = raids_.find(c.raid))
+    const Raid* r = raids_.find(c.raid);
+    if (c.disbanded) {
+      message = "The raid has disbanded.";
+    } else if (r && c.new_leader) {
       if (const Group* g = groups_.group_of(r->leader))
         if (const GroupMemberRef* m = g->member(r->leader)) message = m->name + " now leads the raid.";
+    } else if (r && c.groups.size() > r->groups.size()) {
+      // Phase 20 (audit, low): the lead is unchanged, so no "now leads" for it; a group that broke up is gone.
+      message = "A group has left the raid.";
+    }
     raid_changed(c, message);
   }
 }
@@ -289,6 +393,10 @@ void GameServer::send_raid_state(Session& s, bool force) {
     if (r->assist != 0)
       if (const Group* ag = groups_.group_of(r->assist))
         if (const GroupMemberRef* m = ag->member(r->assist)) st.main_assist = m->name;
+    st.tank1 = raid_member_name(r->tanks[0]);
+    st.tank2 = raid_member_name(r->tanks[1]);
+    st.tank3 = raid_member_name(r->tanks[2]);
+    st.puller = raid_member_name(r->puller);
     // Marks on mobs in this member's zone (the mob may since have died: the client shows what it sees).
     for (std::size_t i = 0; i < r->marks.size(); ++i)
       if (r->marks[i].entity != 0 && r->marks[i].zone == s.zone_id) st.marks.push_back({static_cast<std::uint8_t>(i + 1), r->marks[i].entity});
@@ -341,6 +449,8 @@ void GameServer::persist_raid(std::uint32_t id) {
   rec.leader = r->leader;
   rec.loot_rule = static_cast<int>(r->loot);
   rec.main_assist = r->assist;
+  rec.tanks = r->tanks;
+  rec.puller = r->puller;
   for (const std::uint32_t g : r->groups) rec.groups.push_back(g);
   db_.post([this, rec = std::move(rec)](db::Repository& repo, db::DbWorker& w) {
     if (repo.save_raid(rec) != db::DbStatus::Error) return;
@@ -374,6 +484,8 @@ void GameServer::load_raids() {
         r.leader = rec.leader;
         r.loot = rec.loot_rule == static_cast<int>(RaidLoot::NeedGreed) ? RaidLoot::NeedGreed : RaidLoot::Master;
         r.assist = rec.main_assist;
+        r.tanks = rec.tanks;
+        r.puller = rec.puller;
         for (const std::int64_t g : rec.groups)
           if (g > 0 && g <= 0xFFFFFFFFLL) r.groups.push_back(static_cast<std::uint32_t>(g));
         if (rec.id <= 0 || rec.id > 0xFFFFFFFFLL || !raids_.restore(std::move(r), groups_)) {

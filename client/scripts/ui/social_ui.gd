@@ -336,13 +336,23 @@ func _build_raid() -> void:
 	_raid_buttons["assist"] = _button(row2, "Main assist", func() -> void:
 		if selected_raider != "":
 			send_command("raidassist " + selected_raider))
-	_raid_buttons["mark"] = _button(row2, "Mark target", func() -> void: send_command("mark " + str(_next_mark())))
-	_raid_buttons["unmark"] = _button(row2, "Clear marks", func() -> void: send_command("mark clear"))
+	# Phase 20: main tanks and the puller (the leader picks a raider; one row, so the window keeps its height).
+	_raid_buttons["tank"] = _button(row2, "Main tank", func() -> void:
+		if selected_raider != "":
+			send_command("maintank " + selected_raider))
+	_raid_buttons["puller"] = _button(row2, "Puller", func() -> void:
+		if selected_raider != "":
+			send_command("puller " + selected_raider))
+	_raid_buttons["untank"] = _button(row2, "No tanks", func() -> void: send_command("maintank clear"))
+	_raid_buttons["mark"] = _button(row2, "Mark", func() -> void: send_command("mark " + str(_next_mark())))
+	_raid_buttons["unmark"] = _button(row2, "Unmark", func() -> void: send_command("mark clear"))
 	# Assist names the main assist: a bare /assist would follow a targeted player instead.
 	_raid_buttons["assist_ma"] = _button(row2, "Assist", func() -> void:
 		var ma: String = str(raid.get("main_assist", ""))
 		if ma != "":
 			send_command("assist " + ma))
+	# Phase 20: targets the first main tank here (/tmt).
+	_raid_buttons["tmt"] = _button(row2, "Tank", func() -> void: send_command("tmt"))
 
 
 ## A RaidState message: the raid's groups side by side, in the order they joined.
@@ -385,19 +395,50 @@ func set_raid(msg: Dictionary) -> void:
 		selected_raider = ""
 	var full: bool = groups.size() >= int(msg.get("max_groups", 12))
 	_raid_buttons["invite"].disabled = (in_raid and (not i_lead or full)) or (not in_raid and not _leads_group())
-	_raid_buttons["kick"].disabled = not i_lead or selected_raider == ""
-	_raid_buttons["leader"].disabled = not i_lead or selected_raider == ""
+	# Phase 20: you may pick your own row (to name yourself main tank or puller), but not remove or hand
+	# the lead to yourself.
+	var picked_other: bool = selected_raider != "" and selected_raider != my_name
+	_raid_buttons["kick"].disabled = not i_lead or not picked_other
+	_raid_buttons["leader"].disabled = not i_lead or not picked_other
 	_raid_buttons["assist"].disabled = not i_lead or selected_raider == ""
-	var i_mark: bool = i_lead or (in_raid and assist == my_name)
+	var tanks: Array[String] = raid_tanks(msg)
+	var i_mark: bool = i_lead or (in_raid and (assist == my_name or tanks.has(my_name)))
 	_raid_buttons["mark"].disabled = not i_mark
 	_raid_buttons["unmark"].disabled = not i_mark or (msg.get("marks", []) as Array).is_empty()
 	_raid_buttons["assist_ma"].disabled = not in_raid or assist == "" or assist == my_name
+	_raid_buttons["tank"].disabled = not i_lead or selected_raider == ""
+	_raid_buttons["untank"].disabled = not i_lead or tanks.is_empty()
+	_raid_buttons["puller"].disabled = not i_lead or selected_raider == ""
+	_raid_buttons["tmt"].disabled = not in_raid or tanks.is_empty() or (tanks.size() == 1 and tanks[0] == my_name)
 	_raid_buttons["leave"].disabled = not in_raid or not i_lead_group
 	_raid_buttons["disband"].disabled = not i_lead
 	_raid_loot.disabled = not i_lead
 	_raid_loot.select(clampi(int(msg["loot_rule"]), 0, 1))
 	if in_raid and not was_in:
 		_raid_win.visible = true  # joining a raid opens its window
+
+
+## Phase 20: the raid's main tanks in slot order (empty slots left out).
+static func raid_tanks(msg: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for k: String in ["tank1", "tank2", "tank3"]:
+		var n: String = str(msg.get(k, ""))
+		if n != "":
+			out.append(n)
+	return out
+
+
+## Phase 20: a raider's roles as short tags: MA (main assist), MT1-MT3 (main tanks), PL (puller).
+static func raid_roles(msg: Dictionary, who_name: String) -> String:
+	var tags: Array[String] = []
+	if str(msg.get("main_assist", "")) == who_name:
+		tags.append("MA")
+	for i: int in 3:
+		if str(msg.get("tank%d" % (i + 1), "")) == who_name:
+			tags.append("MT%d" % (i + 1))
+	if str(msg.get("puller", "")) == who_name:
+		tags.append("PL")
+	return " ".join(tags)
 
 
 ## The lowest mark number not in use (1 when all three are: it moves).
@@ -448,8 +489,9 @@ func _raider_row(m: Dictionary, leader: String) -> Control:
 	row.add_child(box)
 	var online: bool = bool(m.get("online", true))
 	var lvl: int = int(m["level"])
-	# A star marks the raid leader; "(gl)" a group leader.
-	var marks: String = (" *" if who_name == leader else "") + (" (gl)" if bool(m["group_leader"]) else "")
+	# A star marks the raid leader; "(gl)" a group leader; then the raider's roles (MA, MT1-3, PL).
+	var roles: String = raid_roles(raid, who_name)
+	var marks: String = (" *" if who_name == leader else "") + (" (gl)" if bool(m["group_leader"]) else "") + ((" [" + roles + "]") if roles != "" else "")
 	var state: String = "  dead" if bool(m["dead"]) else ("  offline" if not online else "")
 	var colour: Color = Color(0.9, 0.9, 0.9)
 	if not online:
@@ -475,7 +517,7 @@ func _raider_row(m: Dictionary, leader: String) -> Control:
 
 
 func select_raider(who_name: String) -> void:
-	selected_raider = who_name if who_name != my_name else ""
+	selected_raider = who_name
 	set_raid(raid)
 
 

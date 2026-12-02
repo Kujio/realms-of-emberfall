@@ -236,6 +236,65 @@ TEST_CASE("procs cast through the spell engine: a venomous bite poisons", "[dung
   CHECK(ticks_seen < 0);  // it keeps ticking
 }
 
+TEST_CASE("a pet tanking a mob still takes its procs, and its rampage reaches the players beside it", "[dungeons][specials][pets]") {
+  // Phase 20 (audit H10): a venomous bite poisons the pet tanking the cobra, and the poison keeps ticking.
+  Fight f("venomfang_cobra", {{3.0f, 0}});
+  f.zone.restore_pet(f.players[0], content().pets.front().id, mob("venomfang_cobra").level, 1.0f, f.sink);
+  const EntityId pet = f.zone.find(f.players[0])->pet;
+  REQUIRE(pet != 0);
+  f.zone.find_mob(pet)->pos = {1.0f, 0.0f, 0.0f};
+  f.b().threat.add(pet, 100000.0);
+  const MobSpecial* proc = special(mob("venomfang_cobra"), MobSpecialType::Proc);
+  REQUIRE(proc);
+  const AbilityDef* venom = content().find_mob_spell(proc->effect);
+  REQUIRE(venom);
+  const auto keep_pet = [&] {  // neither the pet nor the cobra dies while we watch
+    if (MobEntity* p = f.zone.find_mob(pet); p && p->alive()) p->hp = p->stats.max_hp;
+    if (MobEntity* c = f.zone.find_mob(f.boss); c && c->alive()) c->hp = c->stats.max_hp;
+  };
+  bool poisoned = false;
+  for (int i = 0; i < 20 * 120 && !poisoned; ++i) {
+    keep_pet();
+    f.run(1);
+    REQUIRE(f.zone.find_mob(pet));
+    for (const auto& b : f.zone.find_mob(pet)->buffs) poisoned = poisoned || b.ability_id == venom->id;
+  }
+  CHECK(poisoned);
+  const auto pet_ticks = [&] {
+    int n = 0;
+    for (const auto& e : f.sink.all<proto::CombatEvent>(f.players[0]))
+      if (e.kind == static_cast<std::uint8_t>(CombatKind::DotTick) && e.target_id == pet && e.ability == venom->name) ++n;
+    return n;
+  };
+  const int before = pet_ticks();
+  for (int i = 0; i < f.T(7.0f); ++i) {
+    keep_pet();
+    f.run(1);
+  }
+  CHECK(pet_ticks() > before);  // the poison ticks on the pet
+  // A pet tanking an ogre: its rampage still swings at a player beside it.
+  Fight g("mine_ogre", {{2.0f, 0}});
+  g.zone.restore_pet(g.players[0], content().pets.front().id, mob("mine_ogre").level, 1.0f, g.sink);
+  const EntityId gpet = g.zone.find(g.players[0])->pet;
+  REQUIRE(gpet != 0);
+  g.zone.find_mob(gpet)->pos = {1.0f, 0.0f, 0.0f};
+  g.b().threat.add(gpet, 100000.0);
+  const auto swings_at_player = [&] {
+    int n = 0;
+    for (const auto& e : g.sink.all<proto::CombatEvent>(g.players[0]))
+      if (e.source_id == g.boss && e.target_id == g.players[0] && e.ability.empty()) ++n;
+    return n;
+  };
+  for (int i = 0; i < 20 * 120 && swings_at_player() == 0; ++i) {
+    if (MobEntity* p = g.zone.find_mob(gpet); p && p->alive()) p->hp = p->stats.max_hp;
+    if (MobEntity* o = g.zone.find_mob(g.boss); o && o->alive()) o->hp = o->stats.max_hp;
+    g.run(1);
+  }
+  CHECK(swings_at_player() > 0);
+  REQUIRE(g.zone.find_mob(g.boss));
+  CHECK(g.b().threat.top() == gpet);  // the pet still holds it: the player was hit by rampage
+}
+
 TEST_CASE("named rares take their trash type's place, one at a time", "[dungeons][spawns]") {
   ZoneDef z = test_zone();
   MobSpawn sp;

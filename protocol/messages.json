@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 22,
+  "version": 23,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -845,7 +845,11 @@
       {"name": "max_groups", "type": "u8"},
       {"name": "members", "type": "array", "of": "RaidMember", "max": 72},
       {"name": "main_assist", "type": "string", "max": 15, "_comment": "Phase 15: the raid's main assist (/assist with no name follows them); empty = none"},
-      {"name": "marks", "type": "array", "of": "RaidMark", "max": 3, "_comment": "Phase 15: the marked targets in your zone"}
+      {"name": "marks", "type": "array", "of": "RaidMark", "max": 3, "_comment": "Phase 15: the marked targets in your zone"},
+      {"name": "tank1", "type": "string", "max": 15, "_comment": "Phase 20: main tank 1 (/tmt with no number targets the first one here); empty = none"},
+      {"name": "tank2", "type": "string", "max": 15, "_comment": "Phase 20: main tank 2; empty = none"},
+      {"name": "tank3", "type": "string", "max": 15, "_comment": "Phase 20: main tank 3; empty = none"},
+      {"name": "puller", "type": "string", "max": 15, "_comment": "Phase 20: the raid's puller; empty = none"}
     ]},
     {"id": 154, "name": "CraftStarted", "dir": "s2c", "channel": 0, "_comment": "Phase 16: a combine has begun; its CraftResult follows when the work is done (or stopped: refused).", "fields": [
       {"name": "recipe_id", "type": "string", "max": 48},

@@ -965,6 +965,8 @@ void GameServer::transfer(Session& s, Zone& from, const ZoneTransfer& t) {
   s.entity = eid;
   s.zone_id = to->def().id;
   spdlog::info("'{}' ({}) moved {} -> {} by {}", s.char_name, s.username, from_id, to->def().id, t.reason);
+  // Leaving the world, the client is told nothing and nothing is saved here: leave_world saves once.
+  if (s.leaving) return;
   send_enter_result(s, *to, *np, true);
   if (!pet_id.empty()) to->restore_pet(eid, pet_id, pet_level, pet_hp, *this);
   // A zone change saves the character, together with everyone else's pending changes.
@@ -979,7 +981,9 @@ void GameServer::leave_world(Session& s) {
     // A dead character camps out at their bind point; the corpse stays where it fell.
     if (const PlayerEntity* p = zone->find(s.entity); p && p->dead) {
       zone->respawn(s.entity, *this);
+      s.leaving = true;
       process_transfers();  // a bind in another zone: move there first, so that is what gets saved
+      s.leaving = false;
       zone = zone_for(s);
       if (!zone) return;
     }

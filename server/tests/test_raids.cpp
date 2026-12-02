@@ -2,6 +2,7 @@
 // groups, restoring), the experience rule, a raid kill in a zone (credit, shared experience, master loot
 // and need before greed), and raids over the wire (commands, RaidState, raid chat, a restart).
 // Phase 15: the main assist and target marks, raid lockouts, raid-only dungeons.
+// Phase 20: main tanks and the puller.
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
@@ -1167,6 +1168,240 @@ TEST_CASE("a mark on a monster clears when it dies", "[raid][marks]") {
   CHECK(raids.forget_marks_on("hollowmere_crypts", 0).empty());
 }
 
+TEST_CASE("the raid leader names main tanks 1-3 and a puller; main tanks mark targets", "[raid]") {
+  GroupRegistry groups = make_groups({{1, 2}, {3, 4}, {5, 6}});
+  RaidRegistry raids(12);
+  REQUIRE(raids.invite(groups, 1, "A", 3, 1e9).ok());
+  const std::uint32_t rid = raids.accept(groups, 3, 0.0).raid;
+  REQUIRE(raids.invite(groups, 1, "A", 5, 1e9).ok());
+  REQUIRE(raids.accept(groups, 5, 0.0).ok());
+  const auto tanks = [&] { return raids.find(rid)->tanks; };
+  using Tanks = std::array<std::int64_t, kRaidTanks>;
+  // Only the leader, only members, slots 1..3 (0 = the first free one).
+  CHECK(raids.set_tank(groups, 3, 1, 4).error == RaidError::NotRaidLeader);
+  CHECK(raids.set_tank(groups, 1, 1, 99).error == RaidError::NotMember);
+  CHECK(raids.set_tank(groups, 1, 4, 4).error == RaidError::BadTankSlot);
+  CHECK(raids.set_tank(groups, 1, -1, 4).error == RaidError::BadTankSlot);
+  CHECK(raids.set_tank(groups, 1, 0, 0).error == RaidError::BadTankSlot);
+  REQUIRE(raids.set_tank(groups, 1, 0, 4).ok());
+  REQUIRE(raids.set_tank(groups, 1, 0, 6).ok());
+  CHECK(tanks() == Tanks{4, 6, 0});
+  REQUIRE(raids.set_tank(groups, 1, 0, 4).ok());  // already one: keeps the place
+  CHECK(tanks() == Tanks{4, 6, 0});
+  REQUIRE(raids.set_tank(groups, 1, 3, 4).ok());  // moves, never in two slots
+  CHECK(tanks() == Tanks{0, 6, 4});
+  REQUIRE(raids.set_tank(groups, 1, 0, 2).ok());
+  CHECK(tanks() == Tanks{2, 6, 4});
+  CHECK(raids.set_tank(groups, 1, 0, 3).error == RaidError::TanksFull);
+  REQUIRE(raids.set_tank(groups, 1, 2, 0).ok());  // slot 2 cleared
+  CHECK(tanks() == Tanks{2, 0, 4});
+  // The puller: the leader names a member.
+  CHECK(raids.set_puller(groups, 4, 2).error == RaidError::NotRaidLeader);
+  CHECK(raids.set_puller(groups, 1, 99).error == RaidError::NotMember);
+  REQUIRE(raids.set_puller(groups, 1, 6).ok());
+  CHECK(raids.find(rid)->puller == 6);
+  // A main tank marks targets; the puller (no other role) does not.
+  REQUIRE(raids.set_mark(groups, 4, 1, "z", 77).ok());
+  CHECK(raids.set_mark(groups, 6, 2, "z", 88).error == RaidError::NotMarker);
+  REQUIRE(raids.clear_marks(groups, 2).ok());
+  // Roles go with a group removed from the raid.
+  REQUIRE(raids.kick(groups, 1, gid(groups, 5)).ok());
+  CHECK(raids.find(rid)->puller == 0);
+  REQUIRE(raids.set_tank(groups, 1, 2, 3).ok());
+  CHECK(tanks() == Tanks{2, 3, 4});
+  REQUIRE(raids.clear_tanks(groups, 3).error == RaidError::NotRaidLeader);
+  REQUIRE(raids.clear_tanks(groups, 1).ok());
+  CHECK(tanks() == Tanks{0, 0, 0});
+  // A restored raid keeps roles held by members, drops the rest, and never names one tank twice.
+  GroupRegistry g2 = make_groups({{1, 2}, {3, 4}});
+  RaidRegistry r2(12);
+  Raid saved;
+  saved.id = 9;
+  saved.leader = 1;
+  saved.groups = {gid(g2, 1), gid(g2, 3)};
+  saved.tanks = {4, 99, 4};
+  saved.puller = 2;
+  REQUIRE(r2.restore(saved, g2));
+  CHECK(r2.find(9)->tanks == Tanks{4, 0, 0});
+  CHECK(r2.find(9)->puller == 2);
+  // One who leaves their group (and so the raid) loses the role at reconcile.
+  GroupRegistry g3 = make_groups({{1, 2}, {3, 4, 7}});
+  RaidRegistry r3(12);
+  saved.groups = {gid(g3, 1), gid(g3, 3)};
+  saved.tanks = {7, 0, 0};
+  saved.puller = 7;
+  REQUIRE(r3.restore(saved, g3));
+  REQUIRE(g3.leave(7).ok());
+  CHECK_FALSE(r3.reconcile(g3).empty());
+  CHECK(r3.find(9)->tanks == Tanks{0, 0, 0});
+  CHECK(r3.find(9)->puller == 0);
+}
+
+TEST_CASE("main tanks, the puller and /tmt over the wire, kept across a restart", "[raid][server]") {
+  using namespace wire;
+  const auto path = std::filesystem::temp_directory_path() / ("emberfall_raid20_" + std::to_string(::getpid()) + ".db");
+  std::filesystem::remove(path);
+  {
+    Harness h(200, false, "proving_flats", 1, path.string());
+    h.tick();
+    REQUIRE(h.server->groups_loaded());
+    Client a1(h), a2(h), b1(h), b2(h);
+    a1.login_and_enter("ta1", "Tarvo");
+    a2.login_and_enter("ta2", "Tilde", "cleric");
+    b1.login_and_enter("tb1", "Torben");
+    b2.login_and_enter("tb2", "Tessa", "wizard");
+    h.tick(2);
+    a1.cmd("invite Tilde");
+    a2.cmd("join");
+    b1.cmd("invite Tessa");
+    b2.cmd("join");
+    h.tick(5);
+    a1.cmd("raidinvite Torben");
+    b1.cmd("raidaccept");
+    h.tick(5);
+    REQUIRE(h.server->raids().all().size() == 1);
+    // /tmt with no main tank says so.
+    a2.cmd("tmt");
+    CHECK(raid_heard(h, a2, "Your raid has no main tank."));
+    // Only the leader names them; slots fill in order.
+    b1.cmd("maintank Torben");
+    CHECK(raid_heard(h, b1, "Only the raid leader can do that."));
+    a1.cmd("maintank Nobody");
+    CHECK(raid_heard(h, a1, "They are not in your raid."));
+    a1.cmd("maintank 4 Torben");
+    CHECK(raid_heard(h, a1, "Main tanks are numbered 1 to 3."));
+    a1.cmd("maintank Torben");
+    a1.cmd("maintank 3 Tarvo");
+    a1.cmd("puller Tessa");
+    h.tick(2);
+    CHECK(raid_heard(h, a2, "Torben is the raid's main tank 1"));
+    CHECK(raid_heard(h, a2, "Tarvo is the raid's main tank 3"));
+    CHECK(raid_heard(h, a2, "Tessa pulls for the raid."));
+    for (Client* c : {&a1, &a2, &b1, &b2}) {
+      const auto st = h.last<proto::RaidState>(c->peer);
+      REQUIRE(st);
+      CHECK(st->tank1 == "Torben");
+      CHECK(st->tank2.empty());
+      CHECK(st->tank3 == "Tarvo");
+      CHECK(st->puller == "Tessa");
+    }
+    // /tmt targets the first main tank here; /tmt 3 the third.
+    Zone* z = h.server->zone("proving_flats");
+    REQUIRE(z);
+    const auto target_of = [&](const std::string& name) {
+      EntityId t = 0;
+      z->for_each_player([&](const PlayerEntity& p) {
+        if (p.name == name) t = p.target;
+      });
+      return t;
+    };
+    const auto id_of = [&](const std::string& name) {
+      EntityId id = 0;
+      z->for_each_player([&](const PlayerEntity& p) {
+        if (p.name == name) id = p.id;
+      });
+      return id;
+    };
+    a2.cmd("tmt");
+    h.tick(2);
+    CHECK(target_of("Tilde") == id_of("Torben"));
+    a2.cmd("tmt 3");
+    h.tick(2);
+    CHECK(target_of("Tilde") == id_of("Tarvo"));
+    a2.cmd("tmt 2");
+    CHECK(raid_heard(h, a2, "Your raid has no main tank 2."));
+    a2.cmd("tmt 9");
+    CHECK(raid_heard(h, a2, "Usage: /tmt"));
+    a1.cmd("raid");
+    CHECK(raid_heard(h, a1, "Main tanks: 1 Torben, 3 Tarvo. Puller: Tessa."));
+    // A main tank marks a target.
+    Vec3 here;
+    z->for_each_player([&](const PlayerEntity& p) {
+      if (p.name == "Torben") here = p.pos;
+    });
+    static MobDef calm = mob("road_brigand");
+    calm.aggro_radius = 0;
+    const EntityId foe = z->spawn_mob(calm, {here.x + 2.0f, here.y, here.z});
+    REQUIRE(foe != 0);
+    h.tick(2);
+    b1.send(proto::SetTarget{foe});
+    h.tick(2);
+    b1.cmd("mark 1");
+    h.tick(2);
+    REQUIRE(h.last<proto::RaidState>(a2.peer)->marks.size() == 1);
+    for (Client* c : {&a1, &a2, &b1, &b2}) c->send(proto::Logout{});
+    h.tick(10);
+  }
+  {
+    // A restart keeps the main tanks and the puller.
+    Harness h(200, false, "proving_flats", 1, path.string());
+    h.tick(3);
+    REQUIRE(h.server->raids().all().size() == 1);
+    const Raid& r = h.server->raids().all().begin()->second;
+    CHECK(r.tanks[0] != 0);
+    CHECK(r.tanks[1] == 0);
+    CHECK(r.tanks[2] != 0);
+    CHECK(r.puller != 0);
+  }
+  std::filesystem::remove(path);
+}
+
+TEST_CASE("a removed group hears it once; a group breaking up announces no new leader", "[raid][server][audit]") {
+  // Phase 20 (audit, low).
+  using namespace wire;
+  Harness h(200, false, "proving_flats", 1);
+  h.tick();
+  REQUIRE(h.server->groups_loaded());
+  Client a1(h), a2(h), b1(h), b2(h), c1(h), c2(h);
+  a1.login_and_enter("ka1", "Kalda");
+  a2.login_and_enter("ka2", "Kesk");
+  b1.login_and_enter("kb1", "Lorn");
+  b2.login_and_enter("kb2", "Lyss");
+  c1.login_and_enter("kc1", "Mott");
+  c2.login_and_enter("kc2", "Mira");
+  h.tick(2);
+  a1.cmd("invite Kesk");
+  a2.cmd("join");
+  b1.cmd("invite Lyss");
+  b2.cmd("join");
+  c1.cmd("invite Mira");
+  c2.cmd("join");
+  h.tick(5);
+  a1.cmd("raidinvite Lorn");
+  b1.cmd("raidaccept");
+  h.tick(5);
+  a1.cmd("raidinvite Mott");
+  c1.cmd("raidaccept");
+  h.tick(5);
+  REQUIRE(h.server->raids().all().begin()->second.groups.size() == 3);
+  const auto count = [&](const Client& c, const std::string& needle) {
+    int n = 0;
+    for (const auto& m : h.received<proto::ChatMessage>(c.peer))
+      if (m.text.find(needle) != std::string::npos) ++n;
+    return n;
+  };
+  // Mott's group is removed: Mira hears it once.
+  a1.cmd("raidkick Mott");
+  h.tick(3);
+  CHECK(count(c2, "Your group has been removed from the raid.") == 1);
+  CHECK(count(c2, "group has been removed from the raid.") == 1);
+  CHECK(count(a2, "Mott's group has been removed from the raid.") == 1);
+  // Mott's group back in; then Lyss, the main assist, leaves her group: it breaks up and leaves the raid,
+  // the lead stays with Kalda, and nobody is told she now leads.
+  a1.cmd("raidinvite Mott");
+  c1.cmd("raidaccept");
+  h.tick(5);
+  a1.cmd("raidassist Lyss");
+  h.tick(2);
+  const int leads_before = count(a2, "now leads the raid.");
+  b2.cmd("disband");
+  h.tick(5);
+  CHECK(count(a2, "now leads the raid.") == leads_before);
+  CHECK(count(a2, "A group has left the raid.") == 1);
+  REQUIRE(h.server->raids().all().size() == 1);
+  CHECK(h.server->raids().all().begin()->second.assist == 0);
+}
+
 TEST_CASE("main assist, marks and lockouts over the wire", "[raid][server][lockout]") {
   using namespace wire;
   const auto path = std::filesystem::temp_directory_path() / ("emberfall_raid15_" + std::to_string(::getpid()) + ".db");
@@ -1223,7 +1458,7 @@ TEST_CASE("main assist, marks and lockouts over the wire", "[raid][server][locko
     CHECK(raid_heard(h, a1, "Nyssa marks "));
     a2.send(proto::SetTarget{foe});
     a2.cmd("mark 1");
-    CHECK(raid_heard(h, a2, "Only the raid leader or main assist can mark targets."));
+    CHECK(raid_heard(h, a2, "Only the raid leader, main assist or a main tank can mark targets."));
     a1.cmd("mark 7");
     CHECK(raid_heard(h, a1, "Usage: /mark"));
     // /assist with no name follows the main assist's target.

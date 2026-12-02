@@ -918,7 +918,9 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
   std::vector<PendingTick> ticks_due;
   for (auto it = m.buffs.begin(); it != m.buffs.end();) {
     ActiveBuff& b = *it;
-    if (b.harms_over_time() && b.caster != 0 && !find(b.caster)) {  // DoTs end when their caster leaves
+    // DoTs end when their caster leaves (Phase 20: or, cast by a mob on a pet, when that mob is gone or dead).
+    const MobEntity* mob_caster = b.caster != 0 && !find(b.caster) ? find_mob(b.caster) : nullptr;
+    if (b.harms_over_time() && b.caster != 0 && !find(b.caster) && !(mob_caster && mob_caster->alive())) {
       std::erase_if(b.periodics, [](const PeriodicLine& l) { return l.amount < 0; });
       m.buffs_dirty = true;
     }
@@ -960,6 +962,8 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
             combat_event(caster->pos, caster->id, caster->id, CombatKind::HotTick, static_cast<std::uint32_t>(back), t.ability, sink, t.school);
           }
         }
+      } else if (mm->is_pet()) {  // Phase 20: a boss's DoT on a pet
+        damage_pet(*mm, -t.amount, 0, sink, false);
       } else {  // a world-cast DoT (force_effect): damage without loot or XP credit
         mm->hp -= -t.amount;
         mm->changed_tick = tick_;

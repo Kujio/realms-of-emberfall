@@ -294,15 +294,22 @@ func _rebuild_body() -> void:
 		_tag.position = Vector3(0.0, visual.nameplate_height(), 0.0)
 
 
-## Feigning lies us down; hiding draws us faintly.
+## Feigning lies us down; hiding draws us faintly. Called every frame: the meshes are walked only when the
+## hidden state changes or the body was rebuilt (a new visual), not each time (Phase 20, audit low).
 func set_flags2(f2: int) -> void:
 	feigned = (f2 & 1) != 0
-	if visual != null:
-		for n: Node in visual.find_children("*", "GeometryInstance3D", true, false):
-			(n as GeometryInstance3D).transparency = 0.6 if (f2 & 2) != 0 else 0.0
+	var faint: bool = (f2 & 2) != 0
+	if visual == null or (faint == _faint and visual == _faint_visual):
+		return
+	_faint = faint
+	_faint_visual = visual
+	for n: Node in visual.find_children("*", "GeometryInstance3D", true, false):
+		(n as GeometryInstance3D).transparency = 0.6 if faint else 0.0
 
 
 var feigned: bool = false
+var _faint: bool = false
+var _faint_visual: Node = null  # the visual the faintness was last applied to
 
 
 func set_state_flags(dead: bool, sitting: bool, stunned: bool, in_combat: bool) -> void:

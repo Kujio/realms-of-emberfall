@@ -172,6 +172,7 @@ struct PlayerEntity {
   bool has_seq = false;
   Vec3 last_pred;
   std::uint32_t last_pred_seq = 0;
+  std::uint32_t last_pred_tick = 0;  // Phase 20: the server tick that input arrived on
   bool has_pred = false;
   std::uint32_t check_cooldown = 0;  // ticks to skip teleport/desync checks after a correction
 
@@ -837,12 +838,14 @@ class Zone {
   void release_pet(MobEntity& m, bool hostile, const char* message, ZoneSink& sink);
   void pet_think(MobEntity& m, ZoneSink& sink);
   void pet_swing(MobEntity& pet, MobEntity& target, ZoneSink& sink);
-  void mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink);
+  // `extra`: a rampage swing (no on-hit effects of its own).
+  void mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink, bool extra = false);
   // Phase 12: a guard and a wild monster fighting each other.
   void guard_scan(MobEntity& guard, ZoneSink& sink);
   void mob_swing_mob(MobEntity& m, MobEntity& target, ZoneSink& sink);
   void damage_mob_by_mob(MobEntity& victim, MobEntity& attacker, int damage, ZoneSink& sink);
-  void damage_pet(MobEntity& pet, int damage, EntityId source, ZoneSink& sink);
+  // `direct`: a hit (false for a tick, which never breaks a root). `source` 0: no one to remember.
+  void damage_pet(MobEntity& pet, int damage, EntityId source, ZoneSink& sink, bool direct = true);
   void kill_pet(MobEntity& pet, ZoneSink& sink);
   // Takes a summoned pet out of the world (no corpse) and out of every hate list.
   void remove_pet_entity(MobEntity& pet, ZoneSink& sink);
@@ -893,6 +896,12 @@ class Zone {
   void mob_specials(MobEntity& m, EntityId target, ZoneSink& sink);
   void mob_on_hit(MobEntity& m, PlayerEntity& p, ZoneSink& sink);
   void mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink& sink);
+  // Phase 20 (audit H10): a mob's on-hit procs and rampage after a hit on a pet, and a proc's spell on a pet.
+  void mob_on_hit_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink);
+  void mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneSink& sink);
+  // Rampage: one extra swing at another foe on the mob's hate list in reach (a player or a pet), never at
+  // `except`. True if it swung.
+  bool mob_rampage(MobEntity& m, EntityId except, const std::string& message, ZoneSink& sink);
   // Phase 15: support specials. The ally a friendly mob spell would help most (nullptr = nobody needs it),
   // and casting it on them.
   MobEntity* support_target(const MobEntity& m, const AbilityDef& a, const MobSpecial& s);

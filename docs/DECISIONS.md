@@ -1910,3 +1910,43 @@ is another game's race name, and it was replaced.
   mobs re-plan as they move, so long trips work in steps.
 - **Version 0.12.0, protocol v22 unchanged:** no message changed, and 0.11 clients still work with this
   server (they lack only the client-side fixes).
+
+## Phase 20: Raid roles and loose ends
+
+- **Main tanks are three ordered slots, plus one puller** (`Raid::tanks`, `Raid::puller`; schema v13 adds
+  `raids.tank1..tank3` and `raids.puller`). Three is what a raid uses in practice: a main tank and the
+  ones who take over in turn. Slots stay put when one is cleared, so "main tank 2" keeps meaning the same
+  person. `/maintank NAME` with no slot takes the first free one; naming someone already in a slot moves
+  them (never two slots). Only the raid leader names them, as with the main assist. Roles are dropped
+  for anyone who leaves the raid, at the same points as the main assist (a group removed, reconcile,
+  restore).
+- **`/tmt [1-3]` targets a main tank** (with no number, the first one here and alive), for healers. It goes
+  through the zone's ordinary `set_target`, so the target must be in view, as for `/target`.
+- **Main tanks may mark targets**, beside the raid leader and main assist: the tanks are the ones who
+  pick up what is marked. The puller has no other power; the role is there to be seen (raid window
+  tags MA, MT1-MT3, PL).
+- **RaidState carries the roles as four names** (`tank1..tank3`, `puller`; protocol v23), not a role field
+  per member: the slots are positional and a name per slot says so directly.
+- **A boss's on-hit effects land on a pet that tanks it** (audit H10's remainder). Its procs go through
+  `mob_cast_pet`: resisted against the pet's resists and level, damage dealt with `damage_pet`, the
+  lasting part placed with the boss as caster. A DoT cast by a mob keeps ticking while that mob lives
+  (one cast by a player still ends when the player leaves), and a feared pet runs from the mob that
+  feared it. Rampage swings at a player or a pet on the hate list. A rampage swing at a pet fires no
+  on-hit effects of its own (as with players).
+- **The smoke bot rests** below 60% health between fights and stands at 95%, when hurt while sitting, or
+  after a minute. Deaths to level-appropriate mobs were the smoke test's only flake.
+- **Wall tiles block line of sight exactly:** `tiles_clear` walks the grid cell by cell, and a segment
+  through the point where two wall tiles meet corner to corner is blocked. The quarter-cell samples it
+  replaces could step over a corner.
+- **An input's sequence number covers no more steps than the ticks that passed** (plus 20, a second of
+  jitter), so a jump in the number cannot widen the teleport check.
+- **A dead logout to a bind in another zone** moves the character there with no EnterWorldResult and no
+  save of its own (`Session::leaving`); `leave_world` saves once.
+- **Raid announcements:** reconcile names a new leader only when the lead passed (`RaidChange::new_leader`);
+  a group that broke up is announced as "A group has left the raid." A removed group hears it once.
+- **Smaller fixes:** the TLS key's PEM is wiped once the login server's context holds the key; the
+  client-side TLS calls retry on EINTR and check `SSL_new`; a failed migration rolls back its step and
+  closes the database (a throwing constructor runs no destructor); the client walks its meshes for the
+  hidden look only when that changes, and material-less clutter shares one material.
+- **Version 0.13.0, protocol v23, schema v13.** RaidState changed, so clients and servers must both update;
+  the server upgrades the database in place.

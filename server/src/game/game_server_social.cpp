@@ -45,7 +45,9 @@ const char* const kHelp[] = {
     "Chat: /say /shout /ooc /tell NAME /reply /gsay /rsay /guildsay /emote.",
     "Groups: /invite [NAME] /join /decline /disband /kick NAME /makeleader NAME /lootrule ng|rr.",
     ("Raids (whole groups): /raidinvite [NAME] (a group leader) /raidaccept /raiddecline /raidleave /raidkick NAME /raidleader NAME "
-     "/raidloot master|ng /raidassist [NAME|clear] /mark [1-3|clear] /raiddisband /raid /lockouts."),
+     "/raidloot master|ng /raiddisband /raid /lockouts."),
+    ("Raid roles: /raidassist [NAME|clear] /maintank [1-3] [NAME|clear] /puller [NAME|clear] /tmt [1-3] (target a main tank) "
+     "/mark [1-3|clear] (the leader, main assist or a main tank)."),
     ("Guilds: /guildcreate NAME /guildinvite [NAME] /guildjoin /guilddecline /guildleave /guildremove NAME /guildpromote NAME "
      "/guilddemote NAME /guildleader NAME /guildmotd [TEXT] /guilddisband /guild."),
     "Social: /friend [NAME] /ignore [NAME] /channel NAME on|off /who [all] [NAME] [CLASS] [RACE] [N-M] [ZONE] [guild NAME].",

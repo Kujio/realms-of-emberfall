@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 22;
+inline constexpr std::uint16_t kProtocolVersion = 23;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -3825,6 +3825,10 @@ struct RaidState {
   std::vector<RaidMember> members;
   std::string main_assist;
   std::vector<RaidMark> marks;
+  std::string tank1;
+  std::string tank2;
+  std::string tank3;
+  std::string puller;
   void encode(Writer& w) const {
     w.u32(raid_id);
     w.str(leader, 15);
@@ -3843,6 +3847,10 @@ struct RaidState {
         marks[i].encode(w);
       }
     }
+    w.str(tank1, 15);
+    w.str(tank2, 15);
+    w.str(tank3, 15);
+    w.str(puller, 15);
   }
   bool decode(Reader& r) {
     if (!r.u32(raid_id)) return false;
@@ -3870,6 +3878,10 @@ struct RaidState {
         marks.push_back(v);
       }
     }
+    if (!r.str(tank1, 15)) return false;
+    if (!r.str(tank2, 15)) return false;
+    if (!r.str(tank3, 15)) return false;
+    if (!r.str(puller, 15)) return false;
     return true;
   }
 };

@@ -329,7 +329,10 @@ void Zone::apply_inputs(PlayerEntity& p, ZoneSink& sink) {
     const Vec3 next = step_position(p.pos, in.intent, speed, dt_, b, collision_, def_.terrain, kPlayerRadius);
     if (p.check_cooldown == 0) {
       if (p.has_pred) {
-        const std::uint32_t steps = in.seq - p.last_pred_seq;
+        // Phase 20 (audit, low): the steps an input may cover come from its sequence number, but never more
+        // than the ticks that really passed (plus a second of jitter): jumping the number buys no distance.
+        const std::uint32_t real = tick_ - p.last_pred_tick + 20;
+        const std::uint32_t steps = std::min(in.seq - p.last_pred_seq, real);
         if (!is_plausible_displacement(p.last_pred, in.predicted, check_speed, dt_, steps,
                                        rules_.movement.teleport_tolerance)) {
           sink.zone_violation(p, "teleport");
@@ -344,6 +347,7 @@ void Zone::apply_inputs(PlayerEntity& p, ZoneSink& sink) {
     p.last_applied_seq = in.seq;
     p.last_pred = in.predicted;
     p.last_pred_seq = in.seq;
+    p.last_pred_tick = tick_;
     p.has_pred = true;
   }
   if (feared && !fled) flee_step();  // no input this tick: the run goes on regardless

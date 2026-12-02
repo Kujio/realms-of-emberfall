@@ -107,6 +107,30 @@ TEST_CASE("teleport claims are flagged and corrected", "[zone]") {
   CHECK(zone.find(a)->pos.z == Approx(0.70f));  // server position is unaffected by the claim
 }
 
+TEST_CASE("jumping the input sequence number buys no distance", "[zone]") {
+  // Phase 20 (audit, low): a far claim with a sequence number far ahead is still a teleport.
+  Zone zone(test_zone(), content(), kDt);
+  RecordingSink sink;
+  const auto a = zone.add_player(at(0, 0, "A"));
+  zone.queue_input(a, 1, {0, 1, 0}, {0, 0, 0.35f});
+  zone.tick(1, sink);
+  zone.queue_input(a, 100000, {0, 1, 0}, {0, 0, 150.0f});
+  zone.tick(2, sink);
+  REQUIRE(sink.violations.size() == 1);
+  CHECK(sink.violations[0].second == "teleport");
+  // Inputs lost in transit still cover the time that really passed: no violation.
+  Zone z2(test_zone(), content(), kDt);
+  RecordingSink s2;
+  const auto b = z2.add_player(at(0, 0, "B"));
+  z2.queue_input(b, 1, {0, 1, 0}, {0, 0, 0.35f});
+  z2.tick(1, s2);
+  for (std::uint32_t t = 2; t < 12; ++t) z2.tick(t, s2);
+  const float far = 0.35f + content().rules.movement.run_speed * kDt * 11.0f;
+  z2.queue_input(b, 12, {0, 1, 0}, {0, 0, far});
+  z2.tick(12, s2);
+  CHECK(s2.violations.empty());
+}
+
 TEST_CASE("gradual desync triggers a correction without a violation", "[zone]") {
   const MovementRules& rules = content().rules.movement;
   Zone zone(test_zone(), content(), kDt);

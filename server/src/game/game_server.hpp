@@ -114,6 +114,9 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     bool friends_dirty = false;    // send FriendsList with the next social tick
     std::uint64_t group_hash = 0;  // the last GroupState sent
     std::uint64_t raid_hash = 0;   // Phase 14: the last RaidState sent
+    // Phase 20 (audit, low): leaving the world (a dead logout moving to a bind in another zone): the move
+    // sends no EnterWorldResult and saves nothing itself; leave_world saves once.
+    bool leaving = false;
     // Phase 8: the connection dropped mid-fight and the character stays in the world until this tick.
     // The transport no longer knows the peer (ids are never reused), so anything sent to it is dropped.
     bool lingering = false;
@@ -221,9 +224,18 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   // Phase 15: the main assist, target marks and lockouts.
   void raid_assist(Session& s, const std::string& name);
   void raid_mark(Session& s, const Command& c);
+  // Phase 20: main tanks 1..3, the puller, and targeting a main tank.
+  void raid_tank(Session& s, const Command& c);
+  void raid_puller(Session& s, const std::string& name);
+  void target_main_tank(Session& s, const Command& c);
+  // The raid member named `name` (any case), and their name as spelled; 0 if none.
+  std::int64_t raid_member_named(const Raid& r, const std::string& name, std::string& spelled) const;
+  // A raid member's name as spelled ("" for 0 or someone no longer in a group).
+  std::string raid_member_name(std::int64_t char_id) const;
   void show_lockouts(Session& s);
   // Refreshes, tells and saves everyone a raid change touched.
-  void raid_changed(const RaidChange& c, const std::string& message, std::int64_t except = 0);
+  // `quiet`: members told already in their own words (a group removed): no second message.
+  void raid_changed(const RaidChange& c, const std::string& message, std::int64_t except = 0, const std::vector<std::int64_t>& quiet = {});
   // After any group change: groups gone, leaders gone or offline (RaidRegistry::reconcile).
   void raids_reconcile();
   void send_raid_state(Session& s, bool force);

@@ -100,6 +100,33 @@ TEST_CASE("collision: bodies are pushed out of circles, rotated boxes and wall t
   }
 }
 
+TEST_CASE("line of sight through wall tiles: every cell crossed, and no gap at a corner", "[world][geom][audit]") {
+  // Phase 20 (audit, low): 4 x 4 cells of 4 m. Walls at (1,1) and (2,2) touch only at the point (8, 8).
+  TileGrid t;
+  t.w = 4;
+  t.h = 4;
+  t.cell = 4;
+  t.solid.assign(16, 0);
+  t.solid[1 * 4 + 1] = 1;
+  t.solid[2 * 4 + 2] = 1;
+  const CollisionMap map({}, {}, t);
+  CHECK_FALSE(map.segment_clear({2, 0, 14}, {14, 0, 2}));   // through the corner where the walls touch
+  CHECK(map.segment_clear({2, 0, 2}, {2, 0, 14}));          // down the first column: open
+  CHECK_FALSE(map.segment_clear({2, 0, 6}, {14, 0, 6}));    // straight through (1,1)
+  // A line clipping 7 cm of a tile's corner, between two of the old quarter-cell samples.
+  CHECK_FALSE(map.segment_clear({3.95f, 0, 12}, {13, 0, 2.95f}));
+  CHECK(map.segment_clear({0.5f, 0, 0.5f}, {15.5f, 0, 0.5f}));  // along the open first row
+  CHECK(map.segment_clear({5, 0, 13}, {5, 0, 13}));            // a point in an open cell
+  CHECK_FALSE(tiles_clear(t, {-1, 0, 2}, {2, 0, 2}));           // outside the grid counts as wall
+  // A crossing that rounding puts just past the segment's end is no corner (CodeRabbit's case).
+  TileGrid open;
+  open.w = 2;
+  open.h = 2;
+  open.cell = 1;
+  open.solid.assign(4, 0);
+  CHECK(tiles_clear(open, {0.5f, 0, 0.5f}, {1.000000238418579f, 0, 0.9999997615814209f}));
+}
+
 TEST_CASE("stepping into a wall slides along it and follows the terrain", "[world][geom][movement]") {
   const CollisionMap map({}, {{5, 0, 1, 10, 0}}, {});
   Terrain terrain;

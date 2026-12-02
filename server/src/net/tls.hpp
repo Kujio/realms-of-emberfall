@@ -34,6 +34,10 @@ class TlsError : public std::runtime_error {
 // file exists, the files don't parse, or the key doesn't match the certificate.
 TlsIdentity load_or_create_tls_identity(const std::string& cert_path, const std::string& key_path);
 
+// Phase 20 (audit, low): wipes the private key's PEM from memory once it has been loaded where it is used
+// (the login server's TLS context), so a later memory dump does not hold it.
+void forget_private_key(TlsIdentity& id);
+
 // SHA-256 fingerprint of a PEM certificate ("AB:CD:..."), or "" if it doesn't parse.
 std::string cert_fingerprint(const std::string& cert_pem);
 

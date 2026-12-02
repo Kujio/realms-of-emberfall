@@ -303,9 +303,19 @@ SqliteRepository::SqliteRepository(const std::string& path, DbCheck check, OpenM
     }
   }
   if (!server) return;  // operator tools leave the schema exactly as they found it
-  exec("PRAGMA synchronous=NORMAL;");
-  exec("PRAGMA foreign_keys=ON;");
-  migrate();
+  // Phase 20 (audit, low): a failed setup or migration rolls back the step it was in (each runs as one
+  // transaction, which a failing statement leaves open) and closes the database: a constructor that throws
+  // runs no destructor, so the handle would otherwise leak.
+  try {
+    exec("PRAGMA synchronous=NORMAL;");
+    exec("PRAGMA foreign_keys=ON;");
+    migrate();
+  } catch (...) {
+    if (sqlite3_get_autocommit(db_) == 0) sqlite3_exec(db_, "ROLLBACK;", nullptr, nullptr, nullptr);
+    sqlite3_close(db_);
+    db_ = nullptr;
+    throw;
+  }
 }
 
 SqliteRepository::~SqliteRepository() { sqlite3_close(db_); }
@@ -713,6 +723,20 @@ void SqliteRepository::migrate() {
       COMMIT;
     )sql");
     version = 12;
+    spdlog::info("database migrated to schema v{}", version);
+  }
+  if (version < 13) {
+    // Phase 20: a raid's main tanks and puller.
+    exec(R"sql(
+      BEGIN;
+      ALTER TABLE raids ADD COLUMN tank1 INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE raids ADD COLUMN tank2 INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE raids ADD COLUMN tank3 INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE raids ADD COLUMN puller INTEGER NOT NULL DEFAULT 0;
+      PRAGMA user_version = 13;
+      COMMIT;
+    )sql");
+    version = 13;
     spdlog::info("database migrated to schema v{}", version);
   }
 }
@@ -1311,9 +1335,10 @@ std::optional<std::vector<RaidRecord>> SqliteRepository::load_raids() {
   try {  // Phase 19 (audit M4): a failure is this call's failure result, never an exception
   std::vector<RaidRecord> out;
   {
-    Stmt r(db_, "SELECT id, leader, loot_rule, main_assist FROM raids ORDER BY id;");
+    Stmt r(db_, "SELECT id, leader, loot_rule, main_assist, tank1, tank2, tank3, puller FROM raids ORDER BY id;");
     int rc = SQLITE_ROW;
-    while ((rc = r.step()) == SQLITE_ROW) out.push_back({r.col_i64(0), r.col_i64(1), r.col_int(2), {}, r.col_i64(3)});
+    while ((rc = r.step()) == SQLITE_ROW)
+      out.push_back({r.col_i64(0), r.col_i64(1), r.col_int(2), {}, r.col_i64(3), {r.col_i64(4), r.col_i64(5), r.col_i64(6)}, r.col_i64(7)});
     if (rc != SQLITE_DONE) {
       spdlog::error("load_raids: reading raids failed: {}", r.error());
       return std::nullopt;
@@ -1340,10 +1365,13 @@ std::optional<std::vector<RaidRecord>> SqliteRepository::load_raids() {
 DbStatus SqliteRepository::save_raid(const RaidRecord& raid) {
   try {
     Tx tx(db_);
-    Stmt r(db_, "INSERT INTO raids (id, leader, loot_rule, main_assist) VALUES (?1, ?2, ?3, ?4)"
+    Stmt r(db_, "INSERT INTO raids (id, leader, loot_rule, main_assist, tank1, tank2, tank3, puller)"
+                " VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"
                 " ON CONFLICT(id) DO UPDATE SET leader = excluded.leader, loot_rule = excluded.loot_rule,"
-                " main_assist = excluded.main_assist;");
+                " main_assist = excluded.main_assist, tank1 = excluded.tank1, tank2 = excluded.tank2,"
+                " tank3 = excluded.tank3, puller = excluded.puller;");
     r.bind(1, raid.id).bind(2, raid.leader).bind(3, raid.loot_rule).bind(4, raid.main_assist);
+    r.bind(5, raid.tanks[0]).bind(6, raid.tanks[1]).bind(7, raid.tanks[2]).bind(8, raid.puller);
     if (r.step() != SQLITE_DONE) throw std::runtime_error(r.error());
     Stmt clear(db_, "DELETE FROM raid_groups WHERE raid_id = ?1;");
     clear.bind(1, raid.id);

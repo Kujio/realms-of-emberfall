@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 22
+const PROTOCOL_VERSION: int = 23
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -3164,6 +3164,10 @@ static func encode_raid_state(m: Dictionary = {}) -> PackedByteArray:
 	w.u16(cnt_marks)
 	for i in range(cnt_marks):
 		_enc_RaidMark(w, arr_marks[i])
+	w.text(str(m.get("tank1", "")), 15)
+	w.text(str(m.get("tank2", "")), 15)
+	w.text(str(m.get("tank3", "")), 15)
+	w.text(str(m.get("puller", "")), 15)
 	return w.data()
 
 static func _dec_msg_153(r: Reader) -> Dictionary:
@@ -3191,6 +3195,10 @@ static func _dec_msg_153(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["marks"] = arr_marks
+	m["tank1"] = r.text(15)
+	m["tank2"] = r.text(15)
+	m["tank3"] = r.text(15)
+	m["puller"] = r.text(15)
 	return m
 
 static func encode_craft_started(m: Dictionary = {}) -> PackedByteArray:

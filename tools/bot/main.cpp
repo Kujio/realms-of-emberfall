@@ -1381,7 +1381,24 @@ class Bot {
         }
       } else {
         if (target_ != 0 && !mobs_.contains(target_)) target_ = 0;
-        if (target_ == 0 && t >= next_pick) {
+        // Phase 20: between fights, a wounded fighter sits until it is nearly whole again (it used to pull
+        // the next mob at any health, and now and then died to level-appropriate mobs in the smoke test).
+        // Hurt while sitting (something attacked), or after a minute, it stands and fights on.
+        if (target_ == 0 && !o_.die && !o_.caster && max_hp_ > 0) {
+          if (!resting_ && hp_ * 10 < max_hp_ * 6) {
+            conn_.send(proto::SetSitting{true});
+            resting_ = true;
+            rest_since_ = t;
+            rest_hp_ = hp_;
+            ++rests_;
+          } else if (resting_ && (hp_ * 20 >= max_hp_ * 19 || hp_ < rest_hp_ || t - rest_since_ > 60.0)) {
+            conn_.send(proto::SetSitting{false});
+            resting_ = false;
+          } else if (resting_) {
+            rest_hp_ = std::max(rest_hp_, hp_);
+          }
+        }
+        if (target_ == 0 && t >= next_pick && !resting_) {
           next_pick = t + 0.5;
           // Even-con prey first, but after 30 s without a fight anything suitable will do (the even
           // camp may be taken by other players).
@@ -1445,7 +1462,7 @@ class Bot {
             conn_.send(proto::UseAbility{"rising_kick", target_});
             next_kick = t + 6.2;
           }
-        } else if (float cx = 0, cz = 0; pick_camp(*zone, cx, cz)) {
+        } else if (float cx = 0, cz = 0; !resting_ && pick_camp(*zone, cx, cz)) {
           move = true;
           gx = cx;
           gz = cz;
@@ -1484,9 +1501,9 @@ class Bot {
       log("spells: %d casts completed, %d interrupted, %d spell hits (%d with %s); book %zu spells; buffs on me: %zu", casts_done_,
           casts_interrupted_, spell_hits_, bought_hits_, bought_name_.c_str(), book_.size(), self_buffs_.size());
     log("fight: %d kills, %d corpses looted, %d deaths, level %u -> %d (%u XP into level), %llu copper, %d items, "
-        "%d combat events, %d abilities used, %d skill-ups, %d corrections, corpse recovered: %s",
+        "%d combat events, %d abilities used, %d skill-ups, %d corrections, corpse recovered: %s, rests: %d",
         kills_, loots_, deaths_, start_level, level_, xp_into_, static_cast<unsigned long long>(coin_), items_, combat_events_,
-        abilities_ok_, skill_ups_, corrections_, corpse_recovered_ ? "yes" : "no");
+        abilities_ok_, skill_ups_, corrections_, corpse_recovered_ ? "yes" : "no", rests_);
     int failures = 0;
     auto fail = [&](const char* why) {
       log("FAIL: %s", why);
@@ -1739,6 +1756,11 @@ class Bot {
   std::uint64_t xp_total_seen_ = 0;
   std::uint32_t xp_into_ = 0;
   int hp_ = 0, max_hp_ = 0;
+  // Phase 20: sitting to rest between fights.
+  bool resting_ = false;
+  double rest_since_ = 0.0;
+  int rest_hp_ = 0;
+  int rests_ = 0;
   std::uint64_t coin_ = 0;
   int items_ = 0;
   int combat_events_ = 0;

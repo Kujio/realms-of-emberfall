@@ -28,8 +28,43 @@ the gaps recorded below.
 - [x] Phase 17: Ranged fighting and raid entry (a ranged auto-attack; thrown weapons that stack and are used up; raid dungeons that move out anyone not in a raid; raid marks cleared on death; others see a crafter at work; protocol v21)
 - [x] Phase 18: Audit fixes (the four critical and the high findings of a codebase audit, and the clearest medium and low ones; protocol v22)
 - [x] Phase 19: The rest of the audit (a non-blocking login service; logins tied to a live connection, with backoff; the medium and most low findings; version 0.12.0, protocol v22)
+- [x] Phase 20: Raid roles and loose ends (main tanks 1-3 and a puller, /tmt, schema v13; boss procs and rampage against pets; the smoke bot rests; the audit's last lows; version 0.13.0, protocol v23)
 
 ## Phase notes
+
+### Phase 20: Raid roles and loose ends (completed 2026-12-02, version 0.13.0)
+
+**Done**
+- **Raid roles:** the raid leader names up to three main tanks (`/maintank [1-3] NAME|clear`, in order:
+  slots stay put) and a puller (`/puller NAME|clear`). `/tmt [1-3]` targets a main tank (no number: the
+  first here and alive). Main tanks may mark targets. `/raid` lists them; RaidState carries them
+  (protocol v23); they are saved with the raid (schema v13) and dropped for anyone who leaves it.
+- **Client:** the raid window tags each raider's roles (MA, MT1-MT3, PL) and gains Main tank, Puller,
+  No tanks and Tank (target the first main tank) in its second button row; a main tank's Mark buttons
+  are enabled. The window keeps its size.
+- **Boss on-hit procs and rampage against pets** (H10's remainder): a proc's spell lands on a pet that
+  tanks (resisted against the pet, its DoT ticking on while the boss lives, its fear running the pet
+  from the boss); rampage swings at a player or a pet.
+- **The smoke bot rests** between fights (sits below 60%, stands at 95%, when hurt, or after a minute).
+- **The audit's last lows:** the TLS key PEM is wiped after loading; client-side TLS retries on EINTR and
+  checks `SSL_new`; a jump in `MoveInput::seq` is a teleport like any other; line of sight walks wall
+  tiles exactly (no clipped corners); a failed migration step rolls back and the database is closed; no spurious
+  "now leads the raid" and no second kick message; a dead logout to a bind in another zone saves once and
+  sends no zone change; `set_flags2` walks meshes only on a change; material-less clutter shares one
+  material.
+- **Version** 0.13.0, protocol v23, schema v13.
+
+**Verified**
+- **Server:** Catch2, warning-free, also under ASan/UBSan. New tests: main tanks and the puller (pure
+  and over the wire, across a restart), the v13 schema and a failed migration, procs and rampage on a
+  pet, the exact tile walk, a sequence jump, the kick and leader messages, a dead logout across zones.
+- **Client:** checks for the role tags and buttons, and the shared clutter material.
+
+**Stubbed / not done**
+- The puller has no powers beyond being shown. No keybinding for `/tmt` (it is a button and a command).
+
+**Next**
+- Candidates: the art in ART_TODO.md.
 
 ### Phase 19: The rest of the audit (completed 2026-12-01, version 0.12.0)
 

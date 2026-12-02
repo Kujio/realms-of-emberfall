@@ -29,6 +29,8 @@ struct RaidMark {
   std::uint32_t entity = 0;  // 0 = unmarked
 };
 inline constexpr int kRaidMarks = 3;
+// Phase 20: main tanks 1..3, in the order the raid falls back on them.
+inline constexpr int kRaidTanks = 3;
 
 struct Raid {
   std::uint32_t id = 0;
@@ -37,7 +39,11 @@ struct Raid {
   RaidLoot loot = RaidLoot::Master;
   // Phase 15: the main assist (0 = none), whom `/assist` with no name follows; saved with the raid.
   std::int64_t assist = 0;
-  // Phase 15: marks 1..3 (index 0..2), set by the leader or main assist; not saved (they name entities).
+  // Phase 20: main tanks 1..3 (index 0..2; 0 = an empty slot) and the puller (0 = none); saved with the raid.
+  std::array<std::int64_t, kRaidTanks> tanks{};
+  std::int64_t puller = 0;
+  // Phase 15: marks 1..3 (index 0..2), set by the leader, main assist or a main tank (Phase 20); not saved
+  // (they name entities).
   std::array<RaidMark, kRaidMarks> marks{};
   bool has_group(std::uint32_t g) const;
 };
@@ -57,8 +63,10 @@ enum class RaidError : std::uint8_t {
   NoInvite,          // nothing to accept, or it is no longer good
   NotMember,         // they are not in your raid
   TargetOffline,     // the lead cannot go to someone offline
-  NotMarker,         // Phase 15: only the raid leader or main assist marks targets
+  NotMarker,         // Phase 15: only the raid leader, main assist or a main tank marks targets
   BadMark,           // Phase 15: marks are numbered 1..3
+  BadTankSlot,       // Phase 20: main tanks are numbered 1..3
+  TanksFull,         // Phase 20: all three main tank slots are taken
 };
 
 const char* raid_error_text(RaidError e);
@@ -79,6 +87,7 @@ struct RaidChange {
   std::vector<std::uint32_t> groups;    // groups to refresh, including any that left
   bool disbanded = false;
   std::uint32_t gone = 0;               // a raid that dissolved (to forget it in the database)
+  bool new_leader = false;              // Phase 20: reconcile passed the lead on (announce it only then)
   bool ok() const { return error == RaidError::Ok; }
   std::uint32_t id() const { return raid != 0 ? raid : gone; }
 };
@@ -105,10 +114,17 @@ class RaidRegistry {
   RaidChange disband(const GroupRegistry& groups, std::int64_t leader);
   // Phase 15: the raid leader names the main assist (a member; 0 clears it).
   RaidChange set_assist(const GroupRegistry& groups, std::int64_t leader, std::int64_t target);
-  // Phase 15: the raid leader or main assist puts mark `slot` (1..3) on `entity` in `zone` (0 clears it).
+  // Phase 20: the raid leader puts `target` (a member) in main tank slot `slot` (1..3); 0 clears that slot.
+  // Slot 0 means the first free slot. Someone already in another slot moves to this one.
+  RaidChange set_tank(const GroupRegistry& groups, std::int64_t leader, int slot, std::int64_t target);
+  // Phase 20: the raid leader clears every main tank slot.
+  RaidChange clear_tanks(const GroupRegistry& groups, std::int64_t leader);
+  // Phase 20: the raid leader names the puller (a member; 0 clears it).
+  RaidChange set_puller(const GroupRegistry& groups, std::int64_t leader, std::int64_t target);
+  // Phase 15: the raid leader, main assist or (Phase 20) a main tank puts mark `slot` (1..3) on `entity` in `zone` (0 clears it).
   // A target already carrying another mark moves to this one.
   RaidChange set_mark(const GroupRegistry& groups, std::int64_t who, int slot, const std::string& zone, std::uint32_t entity);
-  // Phase 15: clears every mark (the raid leader or main assist).
+  // Phase 15: clears every mark (the raid leader, main assist or a main tank).
   RaidChange clear_marks(const GroupRegistry& groups, std::int64_t who);
   // A zone unloading: every mark in it is dropped (a reloaded zone numbers its entities afresh, so an
   // old mark would land on a stranger). Returns how many marks went.
@@ -116,12 +132,13 @@ class RaidRegistry {
   // Phase 17: marks on one monster that died clear; the raids that changed.
   std::vector<RaidChange> forget_marks_on(const std::string& zone, std::uint32_t entity);
   // After any group change: groups that are gone leave their raid, a leader who is no longer in the raid
-  // or is offline hands the lead to the first member online, a main assist no longer in it is dropped,
-  // and a raid left with one group dissolves.
+  // or is offline hands the lead to the first member online, a main assist, main tank or puller no longer
+  // in it is dropped, and a raid left with one group dissolves.
   std::vector<RaidChange> reconcile(const GroupRegistry& groups);
   // Puts back a saved raid. Groups that no longer exist (or are in another raid) are dropped; refused
   // (false) if fewer than two remain, there are more than the maximum, or the id is taken. A leader who
-  // is no longer in it is replaced by the first member; a main assist no longer in it is dropped.
+  // is no longer in it is replaced by the first member; a main assist, main tank or puller no longer in it
+  // is dropped.
   bool restore(Raid r, const GroupRegistry& groups);
   // Invitations older than `now`, removed (invitee, invitation).
   std::vector<std::pair<std::int64_t, RaidInvite>> expire_invites(double now);
@@ -149,6 +166,9 @@ class RaidRegistry {
   RaidChange dissolve(Raid& r);
   static std::int64_t first_online(const Raid& r, const GroupRegistry& groups);
   static bool in_raid(const Raid& r, const GroupRegistry& groups, std::int64_t char_id);
+  // Clears every role (main assist, main tanks, puller) held by someone no longer in the raid.
+  static bool drop_roles_outside(Raid& r, const GroupRegistry& groups);
+  Raid* led_raid(const GroupRegistry& groups, std::int64_t leader, RaidError& error);
 
   int max_;
   std::uint32_t next_id_ = 1;

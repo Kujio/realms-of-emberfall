@@ -22,8 +22,10 @@ const char* raid_error_text(RaidError e) {
     case RaidError::NoInvite: return "You have no raid invitation (or it is no longer good).";
     case RaidError::NotMember: return "They are not in your raid.";
     case RaidError::TargetOffline: return "They are offline.";
-    case RaidError::NotMarker: return "Only the raid leader or main assist can mark targets.";
+    case RaidError::NotMarker: return "Only the raid leader, main assist or a main tank can mark targets.";
     case RaidError::BadMark: return "Marks are numbered 1 to 3.";
+    case RaidError::BadTankSlot: return "Main tanks are numbered 1 to 3.";
+    case RaidError::TanksFull: return "The raid already has three main tanks. Name a slot to replace one: /maintank 1-3 NAME.";
   }
   return "";
 }
@@ -60,6 +62,20 @@ std::vector<std::int64_t> RaidRegistry::members(const Raid& r, const GroupRegist
 bool RaidRegistry::in_raid(const Raid& r, const GroupRegistry& groups, std::int64_t char_id) {
   const Group* g = groups.group_of(char_id);
   return g && r.has_group(g->id);
+}
+
+bool RaidRegistry::drop_roles_outside(Raid& r, const GroupRegistry& groups) {
+  bool changed = false;
+  const auto drop = [&](std::int64_t& who) {
+    if (who != 0 && !in_raid(r, groups, who)) {
+      who = 0;
+      changed = true;
+    }
+  };
+  drop(r.assist);
+  for (std::int64_t& t : r.tanks) drop(t);
+  drop(r.puller);
+  return changed;
 }
 
 std::int64_t RaidRegistry::first_online(const Raid& r, const GroupRegistry& groups) {
@@ -192,7 +208,7 @@ RaidChange RaidRegistry::remove_group(Raid& r, std::uint32_t group, const GroupR
     if (next != 0) r.leader = next;
     else if (const Group* g = groups.find(r.groups.front())) r.leader = g->leader;
   }
-  if (r.assist != 0 && !in_raid(r, groups, r.assist)) r.assist = 0;
+  drop_roles_outside(r, groups);
   RaidChange c = touched(r);
   add_group(c.groups, group);
   return c;
@@ -247,20 +263,63 @@ RaidChange RaidRegistry::disband(const GroupRegistry& groups, std::int64_t leade
   return dissolve(*r);
 }
 
-RaidChange RaidRegistry::set_assist(const GroupRegistry& groups, std::int64_t leader, std::int64_t target) {
+Raid* RaidRegistry::led_raid(const GroupRegistry& groups, std::int64_t leader, RaidError& error) {
   const Group* mine = groups.group_of(leader);
   Raid* r = mine ? mutable_raid_of_group(mine->id) : nullptr;
-  if (!r) return fail(RaidError::NotInRaid);
-  if (r->leader != leader) return fail(RaidError::NotRaidLeader);
+  error = !r ? RaidError::NotInRaid : (r->leader != leader ? RaidError::NotRaidLeader : RaidError::Ok);
+  return error == RaidError::Ok ? r : nullptr;
+}
+
+RaidChange RaidRegistry::set_assist(const GroupRegistry& groups, std::int64_t leader, std::int64_t target) {
+  RaidError error = RaidError::Ok;
+  Raid* r = led_raid(groups, leader, error);
+  if (!r) return fail(error);
   if (target != 0 && !in_raid(*r, groups, target)) return fail(RaidError::NotMember);
   r->assist = target;
+  return touched(*r);
+}
+
+RaidChange RaidRegistry::set_tank(const GroupRegistry& groups, std::int64_t leader, int slot, std::int64_t target) {
+  RaidError error = RaidError::Ok;
+  Raid* r = led_raid(groups, leader, error);
+  if (!r) return fail(error);
+  if (slot < 0 || slot > kRaidTanks || (slot == 0 && target == 0)) return fail(RaidError::BadTankSlot);
+  if (target != 0 && !in_raid(*r, groups, target)) return fail(RaidError::NotMember);
+  if (slot == 0) {
+    // The first free slot; one already a main tank keeps their place.
+    if (std::find(r->tanks.begin(), r->tanks.end(), target) != r->tanks.end()) return touched(*r);
+    const auto free = std::find(r->tanks.begin(), r->tanks.end(), std::int64_t{0});
+    if (free == r->tanks.end()) return fail(RaidError::TanksFull);
+    *free = target;
+    return touched(*r);
+  }
+  if (target != 0) std::replace(r->tanks.begin(), r->tanks.end(), target, std::int64_t{0});  // moves, never doubles
+  r->tanks[static_cast<std::size_t>(slot - 1)] = target;
+  return touched(*r);
+}
+
+RaidChange RaidRegistry::clear_tanks(const GroupRegistry& groups, std::int64_t leader) {
+  RaidError error = RaidError::Ok;
+  Raid* r = led_raid(groups, leader, error);
+  if (!r) return fail(error);
+  r->tanks = {};
+  return touched(*r);
+}
+
+RaidChange RaidRegistry::set_puller(const GroupRegistry& groups, std::int64_t leader, std::int64_t target) {
+  RaidError error = RaidError::Ok;
+  Raid* r = led_raid(groups, leader, error);
+  if (!r) return fail(error);
+  if (target != 0 && !in_raid(*r, groups, target)) return fail(RaidError::NotMember);
+  r->puller = target;
   return touched(*r);
 }
 
 Raid* RaidRegistry::marker_raid(const GroupRegistry& groups, std::int64_t who, RaidError& error) {
   const Group* mine = groups.group_of(who);
   Raid* r = mine ? mutable_raid_of_group(mine->id) : nullptr;
-  error = !r ? RaidError::NotInRaid : (r->leader != who && r->assist != who ? RaidError::NotMarker : RaidError::Ok);
+  const bool tank = r && std::find(r->tanks.begin(), r->tanks.end(), who) != r->tanks.end();
+  error = !r ? RaidError::NotInRaid : (r->leader != who && r->assist != who && !tank ? RaidError::NotMarker : RaidError::Ok);
   return error == RaidError::Ok ? r : nullptr;
 }
 
@@ -320,6 +379,7 @@ std::vector<RaidChange> RaidRegistry::reconcile(const GroupRegistry& groups) {
     Raid& r = it->second;
     const std::vector<std::uint32_t> before = r.groups;
     bool changed = false;
+    bool lead_passed = false;
     // Groups that disbanded leave the raid.
     for (const std::uint32_t g : before)
       if (!groups.find(g)) {
@@ -344,15 +404,14 @@ std::vector<RaidChange> RaidRegistry::reconcile(const GroupRegistry& groups) {
       if (next != 0 && next != r.leader) {
         r.leader = next;
         changed = true;
+        lead_passed = true;
       }
     }
-    // A main assist who left the raid is no longer one (one who is offline keeps the job).
-    if (r.assist != 0 && !in_raid(r, groups, r.assist)) {
-      r.assist = 0;
-      changed = true;
-    }
+    // A main assist, main tank or puller who left the raid loses the role (one who is offline keeps it).
+    if (drop_roles_outside(r, groups)) changed = true;
     if (changed) {
       RaidChange c = touched(r);
+      c.new_leader = lead_passed;
       for (const std::uint32_t g : before) add_group(c.groups, g);
       out.push_back(std::move(c));
     }
@@ -371,7 +430,11 @@ bool RaidRegistry::restore(Raid r, const GroupRegistry& groups) {
   if (r.loot != RaidLoot::Master && r.loot != RaidLoot::NeedGreed) r.loot = RaidLoot::Master;
   if (!in_raid(r, groups, r.leader))
     if (const Group* g = groups.find(r.groups.front())) r.leader = g->leader;
-  if (r.assist != 0 && !in_raid(r, groups, r.assist)) r.assist = 0;
+  // Saved roles: kept only for members, and a main tank named in two slots keeps the first.
+  for (std::size_t i = 0; i < r.tanks.size(); ++i)
+    for (std::size_t j = 0; j < i; ++j)
+      if (r.tanks[i] != 0 && r.tanks[i] == r.tanks[j]) r.tanks[i] = 0;
+  drop_roles_outside(r, groups);
   r.marks = {};
   for (const std::uint32_t g : r.groups) raid_of_[g] = r.id;
   next_id_ = std::max(next_id_, r.id + 1);
