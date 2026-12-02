@@ -1890,6 +1890,9 @@ is another game's race name, and it was replaced.
   - the waiter and the database job's claim decide whether an account is made, so a client told "busy" never
     gets one;
   - the I/O thread delivers an answer or withdraws its ticket.
+  Each side effect's deadline check sits inside its cancellation bracket (`Effect`), next to the hang-up
+  check, so the database job, the wiping of the failure count and the ticket are all started before the
+  deadline or not at all.
   A wrong password counts toward the backoff even when the deadline passed during the hash. Gating it on
   time would let a flood that slows logins buy uncounted guesses.
 - **The health endpoint is local by default** (`health_bind` 127.0.0.1). Docker's `server.json` sets
