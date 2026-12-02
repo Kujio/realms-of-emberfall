@@ -474,4 +474,13 @@ void RaidRegistry::prune_invites(const GroupRegistry& groups) {
   }
 }
 
+bool role_arg_is_clear(std::string_view arg) {
+  constexpr std::string_view kClear = "clear";
+  return arg.size() == kClear.size() && std::equal(arg.begin(), arg.end(), kClear.begin(), [](char a, char b) {
+           return (a >= 'A' && a <= 'Z' ? static_cast<char>(a - 'A' + 'a') : a) == b;
+         });
+}
+
+std::string_view role_arg_name(std::string_view arg) { return arg.starts_with('=') ? arg.substr(1) : arg; }
+
 }  // namespace ef::game

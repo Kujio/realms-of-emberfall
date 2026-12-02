@@ -10,7 +10,9 @@
 namespace ef::game {
 
 namespace {
-std::uint32_t stun_ms(const EffectDef& e) { return static_cast<std::uint32_t>(std::lround(e.duration * 1000.0f)); }
+// A stun held for `ticks` whole ticks, in ms: what the target really waits (a longer stun it already had
+// included), not the content's seconds.
+std::uint32_t stun_ms(std::uint32_t ticks, float dt) { return static_cast<std::uint32_t>(std::lround(static_cast<float>(ticks) * dt * 1000.0f)); }
 }  // namespace
 
 void Zone::mob_say(const MobEntity& m, const std::string& text, ZoneSink& sink) {
@@ -42,11 +44,16 @@ void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink
   // Phase 20 (PR #14 review): a stun is no lasting effect (no buff line holds it), so it lands here, as a
   // player's stun on a mob does: a short stun never cuts a long one, and a cap on the target's level holds.
   for (const auto& e : a.effects) {
-    if (e.type != EffectType::Stun || (e.max_target_level > 0 && p.level > e.max_target_level)) continue;
+    if (e.type != EffectType::Stun) continue;
+    if (e.max_target_level > 0 && p.level > e.max_target_level) {
+      combat_event(p.pos, m.id, p.id, CombatKind::StunFail, 0, a.name, sink, a.resist);
+      continue;
+    }
     p.stunned_until = std::max(p.stunned_until, tick_ + ticks(e.duration));
     p.swing_ready_tick = std::max(p.swing_ready_tick, p.stunned_until);
+    p.changed_tick = tick_;  // others see the stunned flag at once
     if (p.cast.casting()) interrupt_cast(p, CastResult::Interrupted, "You are stunned!", sink);
-    combat_event(p.pos, m.id, p.id, CombatKind::Stun, stun_ms(e), a.name, sink, a.resist);
+    combat_event(p.pos, m.id, p.id, CombatKind::Stun, stun_ms(p.stunned_until - tick_, dt_), a.name, sink, a.resist);
   }
   // Phase 18: lasting effects capped by the target's level (a root or fear that holds only lower levels)
   // pass over a player above the cap, as they do from a player's spell on a mob.
@@ -354,7 +361,7 @@ void Zone::mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneS
     now->stunned_until = std::max(now->stunned_until, tick_ + ticks(e.duration));
     now->swing_ready_tick = std::max(now->swing_ready_tick, now->stunned_until);
     now->changed_tick = tick_;
-    combat_event(now->pos, mid, pid, CombatKind::Stun, stun_ms(e), a.name, sink, a.resist);
+    combat_event(now->pos, mid, pid, CombatKind::Stun, stun_ms(now->stunned_until - tick_, dt_), a.name, sink, a.resist);
   }
   const auto capped = [&](const EffectDef& e) { return is_lasting(e.type) && e.max_target_level > 0 && pet_level > e.max_target_level; };
   std::optional<AbilityDef> eligible;

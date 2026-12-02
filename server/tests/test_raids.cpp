@@ -1168,6 +1168,19 @@ TEST_CASE("a mark on a monster clears when it dies", "[raid][marks]") {
   CHECK(raids.forget_marks_on("hollowmere_crypts", 0).empty());
 }
 
+TEST_CASE("a role command's argument: `clear` in any case, or =NAME for a raider whatever their name", "[raid]") {
+  // Phase 20 (PR #14 review).
+  CHECK(role_arg_is_clear("clear"));
+  CHECK(role_arg_is_clear("CLEAR"));
+  CHECK(role_arg_is_clear("Clear"));
+  CHECK_FALSE(role_arg_is_clear("=Clear"));
+  CHECK_FALSE(role_arg_is_clear("Clearwater"));
+  CHECK_FALSE(role_arg_is_clear(""));
+  CHECK(role_arg_name("=Clear") == "Clear");
+  CHECK(role_arg_name("Tilde") == "Tilde");
+  CHECK(role_arg_name("=") == "");
+}
+
 TEST_CASE("the raid leader names main tanks 1-3 and a puller; main tanks mark targets", "[raid]") {
   GroupRegistry groups = make_groups({{1, 2}, {3, 4}, {5, 6}});
   RaidRegistry raids(12);
@@ -1329,6 +1342,29 @@ TEST_CASE("main tanks, the puller and /tmt over the wire, kept across a restart"
     b1.cmd("mark 1");
     h.tick(2);
     REQUIRE(h.last<proto::RaidState>(a2.peer)->marks.size() == 1);
+    // "=NAME" is always a raider, never the keyword, and `clear` in any case still clears (PR #14 review:
+    // the raid window sends "=NAME", so a raider called Clear made before the name was reserved is safe).
+    a1.cmd("puller =Tilde");
+    a1.cmd("maintank 2 =tilde");
+    h.tick(2);
+    CHECK(h.last<proto::RaidState>(a2.peer)->puller == "Tilde");
+    CHECK(h.last<proto::RaidState>(a2.peer)->tank2 == "Tilde");
+    const auto not_in_raid = [&] {
+      int n = 0;
+      for (const auto& m : h.received<proto::ChatMessage>(a1.peer))
+        if (m.text.find("They are not in your raid.") != std::string::npos) ++n;
+      return n;
+    };
+    const int refused = not_in_raid();
+    a1.cmd("maintank =Clear");  // a name, not the keyword: nobody here is called Clear
+    h.tick();
+    CHECK(not_in_raid() == refused + 1);
+    a1.cmd("maintank 2 CLEAR");
+    a1.cmd("puller =Tessa");
+    h.tick(2);
+    CHECK(h.last<proto::RaidState>(a2.peer)->tank1 == "Torben");
+    CHECK(h.last<proto::RaidState>(a2.peer)->tank2.empty());
+    CHECK(h.last<proto::RaidState>(a2.peer)->puller == "Tessa");
     for (Client* c : {&a1, &a2, &b1, &b2}) c->send(proto::Logout{});
     h.tick(10);
   }

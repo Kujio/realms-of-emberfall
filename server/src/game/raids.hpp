@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "game/groups.hpp"
@@ -176,5 +177,11 @@ class RaidRegistry {
   std::map<std::uint32_t, std::uint32_t> raid_of_;  // group id -> raid id
   std::map<std::int64_t, RaidInvite> invites_;      // invitee -> invitation
 };
+
+// Phase 20 (PR #14 review): /raidassist, /maintank and /puller take `clear` (any case) where a name goes.
+// "=NAME" always means the raider NAME, never the keyword (names are letters only), so the raid window can
+// name a raider called Clear who was made before that name was reserved.
+bool role_arg_is_clear(std::string_view arg);
+std::string_view role_arg_name(std::string_view arg);  // "=Clear" -> "Clear"; anything else as it is
 
 }  // namespace ef::game

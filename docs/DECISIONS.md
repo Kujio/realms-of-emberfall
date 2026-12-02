@@ -1951,7 +1951,8 @@ is another game's race name, and it was replaced.
 - **"Clear" is a reserved character name** (PR #14 review). `/raidassist`, `/maintank` and `/puller` take
   `clear` where a name goes, so a raider called Clear could never be given a role. New characters cannot
   take the name; the check is only at creation, so one who already has it can still be named in
-  `/ignore` and `/gm ban`.
+  `/ignore` and `/gm ban`. For such a character, `=NAME` always means the raider NAME and never the
+  keyword (names are letters only), and the raid window's role buttons always send that form.
 - **A line of sight that grazes a wall-tile corner is blocked** when either side tile is solid. Crossings
   within 1e-6 of each other in segment time count as one corner: a millionth of the segment's length, far
   below the noise in positions, and any smaller and rounding could slip a ray between two tiles that touch
@@ -1959,8 +1960,9 @@ is another game's race name, and it was replaced.
 - **A mob spell's stun lands** on the player or pet it hits (PR #14 review). A stun is no lasting effect
   (no buff line holds it), so `force_effect` dropped it; mob spells on players had the same gap since
   Phase 18, unnoticed because no shipped mob spell stuns. It follows a player's stun on a mob: the
-  target's level cap and a pet's stun immunity hold, a short stun never cuts a long one, and a stunned
-  player's cast is interrupted.
+  target's level cap (failing with a StunFail event) and a pet's stun immunity hold, a short stun never
+  cuts a long one, a stunned player's cast is interrupted, and the event reports the whole ticks of the
+  stun that stands (a longer one already held included; a player's stun on a mob now reports the same).
 - **Line of sight checks both end cells first**, so rounding that ends the grid walk a hair early cannot
   skip a wall in the last cell (PR #14 review).
 - **Version 0.13.0, protocol v23, schema v13.** RaidState changed, so clients and servers must both update;

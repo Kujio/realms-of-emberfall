@@ -517,7 +517,7 @@ void Zone::apply_detrimental(PlayerEntity& p, const AbilityDef& a, MobEntity& m,
           m.stunned_until = std::max(m.stunned_until, tick_ + ticks(e.duration));  // Phase 18: a short stun never cuts a long one
           m.swing_ready_tick = std::max(m.swing_ready_tick, m.stunned_until);
           m.changed_tick = tick_;
-          combat_event(m.pos, p.id, m.id, CombatKind::Stun, ms_of(ticks(e.duration), dt_), a.name, sink, a.resist);
+          combat_event(m.pos, p.id, m.id, CombatKind::Stun, ms_of(m.stunned_until - tick_, dt_), a.name, sink, a.resist);  // the stun that stands
           engage(m, p, 5.0, sink);
         } else {
           combat_event(m.pos, p.id, m.id, CombatKind::StunFail, 0, a.name, sink, a.resist);

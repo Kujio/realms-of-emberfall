@@ -54,7 +54,8 @@ the gaps recorded below.
   material.
 - **PR #14 review fixes:** a mob spell's stun now lands on the player or pet it hits (it was dropped,
   for players too since Phase 18); line of sight checks both end cells first; "Clear" is a reserved
-  name for new characters (it is the role commands' keyword); the smoke bot does not sit straight back
+  name for new characters (it is the role commands' keyword), and `=NAME` (what the raid window sends)
+  always names a raider; the smoke bot does not sit straight back
   down after an interrupted rest.
 - **Version** 0.13.0, protocol v23, schema v13.
 

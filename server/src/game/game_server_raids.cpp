@@ -60,10 +60,10 @@ bool GameServer::raid_command(Session& s, const Command& c) {
     return system_to(s, "Usage: /raidloot master (the leader hands out loot) | ng (need before greed)"), true;
   }
   if (is({"raid", "raidinfo"})) return raid_info(s), true;
-  if (is({"raidassist", "rassist", "mainassist", "ma"})) return raid_assist(s, lower(c.arg(0)) == "clear" ? "clear" : name_or_target(s, c)), true;
+  if (is({"raidassist", "rassist", "mainassist", "ma"})) return raid_assist(s, role_arg_is_clear(c.arg(0)) ? "clear" : name_or_target(s, c)), true;
   if (is({"mark", "rmark", "raidmark"})) return raid_mark(s, c), true;
   if (is({"maintank", "mt", "raidtank", "rtank"})) return raid_tank(s, c), true;
-  if (is({"puller", "raidpuller", "rpuller"})) return raid_puller(s, lower(c.arg(0)) == "clear" ? "clear" : name_or_target(s, c)), true;
+  if (is({"puller", "raidpuller", "rpuller"})) return raid_puller(s, role_arg_is_clear(c.arg(0)) ? "clear" : name_or_target(s, c)), true;
   if (is({"tmt", "targetmt", "targettank"})) return target_main_tank(s, c), true;
   if (is({"lockouts", "lockout"})) return show_lockouts(s), true;
   return false;
@@ -213,7 +213,7 @@ void GameServer::raid_assist(Session& s, const std::string& name) {
 }
 
 std::int64_t GameServer::raid_member_named(const Raid& r, const std::string& name, std::string& spelled) const {
-  const std::string want = lower(name);
+  const std::string want = lower(std::string(role_arg_name(name)));  // "=NAME": a raider, never the keyword
   for (const std::int64_t cid : RaidRegistry::members(r, groups_))
     if (const Group* g = groups_.group_of(cid))
       if (const GroupMemberRef* m = g->member(cid); m && lower(m->name) == want) {
@@ -242,7 +242,7 @@ void GameServer::raid_tank(Session& s, const Command& c) {
     at = 1;
     if (slot < 1 || slot > kRaidTanks) return system_to(s, raid_error_text(RaidError::BadTankSlot));
   }
-  const bool clear = lower(c.arg(at)) == "clear";
+  const bool clear = role_arg_is_clear(c.arg(at));
   if (clear && slot == 0) {
     const RaidChange ch = raids_.clear_tanks(groups_, s.char_id);
     if (!ch.ok()) return system_to(s, raid_error_text(ch.error));

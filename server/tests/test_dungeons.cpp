@@ -2,6 +2,7 @@
 // fear, summoning), mob specials (procs, casts, enrage, rampage), named rares, and the named loot.
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <set>
 
 #include "zone_support.hpp"
@@ -333,6 +334,20 @@ TEST_CASE("a boss's stun proc stuns the player it hits, and the pet that tanks i
   REQUIRE(stunned);
   CHECK(stun_events(hero) >= 1);
   CHECK(zone.find(hero)->stunned_until <= t + zone.ticks(3.0f));
+  // A short stun on a long one leaves the long one standing, and the event reports what stands.
+  zone.find(hero)->stunned_until = t + zone.ticks(300.0f);
+  const int stuns = stun_events(hero);
+  for (int i = 0; i < 20 * 120 && stun_events(hero) == stuns; ++i) {
+    zone.find(hero)->hp = zone.find(hero)->stats.max_hp;
+    zone.find_mob(cobra)->hp = zone.find_mob(cobra)->stats.max_hp;
+    zone.tick(++t, sink);
+  }
+  REQUIRE(stun_events(hero) > stuns);
+  std::uint32_t reported = 0;
+  for (const auto& e : sink.all<proto::CombatEvent>(hero))
+    if (e.kind == static_cast<std::uint8_t>(CombatKind::Stun) && e.target_id == hero) reported = e.amount;
+  CHECK(reported > 3000);  // the long stun's remainder, not the bite's 3 s
+  zone.find(hero)->stunned_until = 0;
   // The same bite on a pet holding the cobra stuns the pet.
   zone.restore_pet(hero, c.pets.front().id, level, 1.0f, sink);
   const EntityId pet = zone.find(hero)->pet;
@@ -351,6 +366,54 @@ TEST_CASE("a boss's stun proc stuns the player it hits, and the pet that tanks i
   }
   CHECK(pet_stunned);
   CHECK(stun_events(pet) >= 1);
+}
+
+TEST_CASE("a mob's stun reports the time it really holds, and a level cap fails it out loud", "[dungeons][specials]") {
+  // Phase 20 (PR #14 review). The cobra's venom gains a stun of `seconds`, capped at `cap` (0 = none).
+  const int level = mob("venomfang_cobra").level;
+  const auto bite = [&](float seconds, int cap, CombatKind want, std::uint32_t& amount, bool& stunned) {
+    Content c = content();
+    const MobSpecial* proc = special(*c.find_mob("venomfang_cobra"), MobSpecialType::Proc);
+    REQUIRE(proc);
+    AbilityDef* venom = nullptr;
+    for (auto& s : c.mob_spells)
+      if (s.id == proc->effect) venom = &s;
+    REQUIRE(venom);
+    EffectDef stun;
+    stun.type = EffectType::Stun;
+    stun.duration = seconds;
+    stun.max_target_level = cap;
+    venom->effects.push_back(stun);
+    Zone zone(test_zone(), c, kDt, 21);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId hero = zone.add_player(at(1.5f, 0, "Bitten", level));
+    const EntityId cobra = zone.spawn_mob(*c.find_mob("venomfang_cobra"), {0, 0, 0});
+    zone.tick(++t, sink);
+    zone.find_mob(cobra)->threat.add(hero, 10.0);
+    stunned = false;
+    bool seen = false;
+    for (int i = 0; i < 20 * 120 && !seen; ++i) {
+      zone.find(hero)->hp = zone.find(hero)->stats.max_hp;
+      zone.find_mob(cobra)->hp = zone.find_mob(cobra)->stats.max_hp;
+      zone.tick(++t, sink);
+      stunned = stunned || zone.find(hero)->stunned_until > t;
+      for (const auto& e : sink.all<proto::CombatEvent>(hero))
+        if (e.kind == static_cast<std::uint8_t>(want) && e.target_id == hero && e.ability == venom->name) {
+          seen = true;
+          amount = e.amount;
+        }
+    }
+    REQUIRE(seen);
+    return zone.ticks(seconds);
+  };
+  std::uint32_t amount = 0;
+  bool stunned = false;
+  const std::uint32_t held = bite(0.12f, 0, CombatKind::Stun, amount, stunned);  // not a whole number of ticks
+  CHECK(stunned);
+  CHECK(amount == static_cast<std::uint32_t>(std::lround(static_cast<float>(held) * kDt * 1000.0f)));
+  bite(3.0f, level - 1, CombatKind::StunFail, amount, stunned);  // the hero is above the cap
+  CHECK_FALSE(stunned);
 }
 
 TEST_CASE("named rares take their trash type's place, one at a time", "[dungeons][spawns]") {

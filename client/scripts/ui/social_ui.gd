@@ -335,14 +335,15 @@ func _build_raid() -> void:
 	box.add_child(row2)
 	_raid_buttons["assist"] = _button(row2, "Main assist", func() -> void:
 		if selected_raider != "":
-			send_command("raidassist " + selected_raider))
+			send_command("raidassist =" + selected_raider))
 	# Phase 20: main tanks and the puller (the leader picks a raider; one row, so the window keeps its height).
+	# "=NAME" is always that raider, never the server's `clear` keyword (PR #14 review).
 	_raid_buttons["tank"] = _button(row2, "Main tank", func() -> void:
 		if selected_raider != "":
-			send_command("maintank " + selected_raider))
+			send_command("maintank =" + selected_raider))
 	_raid_buttons["puller"] = _button(row2, "Puller", func() -> void:
 		if selected_raider != "":
-			send_command("puller " + selected_raider))
+			send_command("puller =" + selected_raider))
 	_raid_buttons["untank"] = _button(row2, "No tanks", func() -> void: send_command("maintank clear"))
 	_raid_buttons["mark"] = _button(row2, "Mark", func() -> void: send_command("mark " + str(_next_mark())))
 	_raid_buttons["unmark"] = _button(row2, "Unmark", func() -> void: send_command("mark clear"))
