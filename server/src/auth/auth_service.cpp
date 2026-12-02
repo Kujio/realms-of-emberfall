@@ -36,6 +36,29 @@ class HashSlot {
   std::counting_semaphore<64>& s_;
   bool held_;
 };
+
+// Phase 19 (PR #13 review): one side effect of a login, started only while its connection is still open
+// (always, with no connection to watch) and before its deadline; see LoginCancel. Both are checked inside the
+// bracket, so neither a hang-up nor the deadline can slip in between the check and the effect's start.
+class Effect {
+ public:
+  Effect(LoginCancel* c, std::chrono::steady_clock::time_point deadline) : c_(c), ok_(!c || c->begin()) {
+    if (ok_ && std::chrono::steady_clock::now() >= deadline) {
+      if (c_) c_->end();
+      ok_ = false;
+    }
+  }
+  ~Effect() {
+    if (c_ && ok_) c_->end();
+  }
+  Effect(const Effect&) = delete;
+  Effect& operator=(const Effect&) = delete;
+  bool ok() const { return ok_; }
+
+ private:
+  LoginCancel* c_;
+  bool ok_;
+};
 }  // namespace
 
 AuthService::AuthService(db::DbWorker& db, TicketStore& tickets, PasswordParams params, unsigned hash_slots)
@@ -44,16 +67,19 @@ AuthService::AuthService(db::DbWorker& db, TicketStore& tickets, PasswordParams 
   dummy_hash_ = std::make_shared<const std::string>(dummy.value_or(std::string()));
 }
 
-LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::milliseconds timeout) {
+LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::milliseconds timeout, GoneFlag gone) {
   LoginOutcome out;
   // One deadline for the whole request: waiting for a hashing slot and for the database both count.
   const auto deadline = std::chrono::steady_clock::now() + timeout;
   // A slot is waited for at most a second: under a flood of logins the server says it is busy at once and
   // frees this worker, rather than holding it until the whole timeout runs out.
   const auto slot_wait = [&] { return std::min(deadline, std::chrono::steady_clock::now() + std::chrono::seconds(1)); };
+  // Phase 19 (PR #13 review): past the deadline, or with nobody left to answer, nothing new is started.
+  const auto too_late = [deadline, gone] { return std::chrono::steady_clock::now() >= deadline || (gone && gone->cancelled()); };
   const std::string username = normalize_username(req.username);
   out.username = username;
   if (auto err = validate_username(username)) {
+    out.username = "(invalid name)";  // Phase 19 (audit, low): never logged as sent (no line breaks or junk in the log)
     out.message = *err;
     return out;
   }
@@ -65,6 +91,19 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     out.message = "Invalid session. Please reconnect.";
     return out;
   }
+  // Phase 19: the login must be for a live game connection of this server still waiting to log in (no
+  // password work for a made-up or stale one).
+  if (!tickets_.nonce_live(req.session_nonce)) {
+    out.message = "Your game connection was lost. Please reconnect.";
+    return out;
+  }
+  // Phase 19: an address with many failed logins on this account just now is refused for a while, before
+  // any hashing. Keyed by address and account, so nobody can lock someone else out from elsewhere.
+  if (!req.is_register)
+    if (const auto wait = locked_for(req.ip + "|" + username); wait > 0) {
+      out.message = "Too many failed logins. Try again in " + std::to_string(wait) + " seconds.";
+      return out;
+    }
 
   // Phase 18: the slow part (Argon2id, tens of milliseconds and 64 MiB) runs here, on the login
   // service's own thread. The database worker that every game save goes through only looks the account
@@ -76,10 +115,19 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     std::int64_t id = 0;
   };
   const bool is_register = req.is_register;
+  // Phase 19 (PR #13 review): a login already cancelled or out of time asks nothing of the database worker.
+  if (too_late()) {
+    out.message = "The server is busy. Please try again.";
+    return out;
+  }
   std::optional<std::string> hash;
   if (is_register) {
     const HashSlot slot(hash_slots_, slot_wait());
     if (!slot.held()) {
+      out.message = "The server is busy. Please try again.";
+      return out;
+    }
+    if (too_late()) {
       out.message = "The server is busy. Please try again.";
       return out;
     }
@@ -91,26 +139,35 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
   }
   auto promise = std::make_shared<std::promise<Result>>();
   auto future = promise->get_future();
-  auto cancelled = std::make_shared<std::atomic<bool>>(false);
-  db_.post([promise, cancelled, username, hash, is_register](db::Repository& repo, db::DbWorker&) {
+  // Whoever gets here first decides: the job claims the request (and then always runs it to the end), or
+  // the waiter gives up on it (and the job then does nothing). So an account is never created for a client
+  // that was told the server is busy.
+  enum : int { kWaiting = 0, kClaimed = 1, kGivenUp = 2 };
+  auto claim = std::make_shared<std::atomic<int>>(kWaiting);
+  db_.post([promise, claim, deadline, gone, username, hash, is_register](db::Repository& repo, db::DbWorker&) {
     Result r;
     r.done = true;
-    if (cancelled->load()) {  // the client was already told the server is busy: do not act on it now
-      r.done = false;
+    int expected = kWaiting;
+    if (!claim->compare_exchange_strong(expected, kClaimed)) {
+      r.done = false;  // given up on: do not act on it now
+    } else if (const Effect effect(gone.get(), deadline); !effect.ok()) {
+      r.done = false;  // past its time, or the connection closed just now
     } else if (is_register) {
       r.status = repo.create_account(username, *hash, r.id);
     } else {
-      r.account = repo.find_account(username);
-      r.status = db::DbStatus::Ok;
+      r.status = repo.read_account(username, r.account);
     }
     promise->set_value(std::move(r));
   });
   const auto busy = [&] {
-    cancelled->store(true);
     out.message = "The server is busy. Please try again.";
     return out;
   };
-  if (future.wait_until(deadline) != std::future_status::ready) return busy();
+  if (future.wait_until(deadline) != std::future_status::ready) {
+    int expected = kWaiting;
+    if (claim->compare_exchange_strong(expected, kGivenUp)) return busy();
+    future.wait();  // the job already started its one statement: its result stands
+  }
   Result r;
   try {
     r = future.get();
@@ -126,13 +183,21 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     }
     account = {r.id, username, {}, false, 0, {}, 0};
   } else {
+    // Phase 19 (PR #13 review): a failed read is the server's trouble, not a wrong password (no backoff).
+    if (r.status != db::DbStatus::Ok) {
+      out.message = "The server is busy. Please try again.";
+      return out;
+    }
     const HashSlot slot(hash_slots_, slot_wait());
-    if (!slot.held()) {
+    if (!slot.held() || too_late()) {
       out.message = "The server is busy. Please try again.";
       return out;
     }
     if (!r.account || !verify_password(r.account->password_hash, req.password)) {
       if (!r.account) verify_password(*dummy_hash_, req.password);  // the same time either way
+      // Counted even past the deadline (DECISIONS.md: a flood that slows logins must not buy uncounted guesses).
+      if (const Effect effect(gone.get(), std::chrono::steady_clock::time_point::max()); effect.ok())
+        note_failed_login(req.ip + "|" + username);
       out.message = "Invalid username or password.";
       return out;
     }
@@ -144,12 +209,58 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     }
     account = *r.account;
   }
+  // No ticket so late, or for a connection that closed (an account just made is kept: the client logs in).
+  // The failure count is wiped and the ticket issued inside this one bracket.
+  const Effect effect(gone.get(), deadline);
+  if (!effect.ok()) {
+    out.message = is_register ? "Account created. Please log in." : "The server is busy. Please try again.";
+    return out;
+  }
+  // Only a login that goes through wipes the failure count: one refused as too late or cancelled leaves the
+  // backoff in place (PR #13 review).
+  if (!is_register) clear_failed_logins(req.ip + "|" + username);
   out.ok = true;
   out.message = is_register ? "Account created." : "Signed in.";
   auto issued = tickets_.issue(account, req.session_nonce, TicketStore::Clock::now());
   out.ticket = std::move(issued.ticket);
   out.session_key = net::session_key_hex(issued.session_key);
   return out;
+}
+
+
+int AuthService::locked_for(const std::string& username) {
+  std::lock_guard lock(fail_mu_);
+  const auto it = failures_.find(username);
+  if (it == failures_.end()) return 0;
+  const auto left = it->second.locked_until - std::chrono::steady_clock::now();
+  if (left <= std::chrono::steady_clock::duration::zero()) return 0;
+  return static_cast<int>(std::chrono::ceil<std::chrono::seconds>(left).count());  // a last half second still counts
+}
+
+void AuthService::note_failed_login(const std::string& username) {
+  constexpr std::size_t kMaxFailures = 5;
+  const auto window = std::chrono::minutes(10);
+  const auto lockout = std::chrono::seconds(60);
+  std::lock_guard lock(fail_mu_);
+  const auto now = std::chrono::steady_clock::now();
+  if (failures_.size() > 10000)  // bounded: forget records with no failure in the window and no lock
+    std::erase_if(failures_, [&](const auto& e) {
+      return (e.second.times.empty() || now - e.second.times.back() > window) && e.second.locked_until <= now;
+    });
+  Failures& f = failures_[username];
+  // Five failures within any ten minutes lock it (a sliding window of the latest five).
+  f.times.push_back(now);
+  while (!f.times.empty() && now - f.times.front() > window) f.times.pop_front();
+  while (f.times.size() > kMaxFailures) f.times.pop_front();
+  if (f.times.size() >= kMaxFailures) {
+    f.locked_until = now + lockout;
+    f.times.clear();  // a fresh count after the lock
+  }
+}
+
+void AuthService::clear_failed_logins(const std::string& username) {
+  std::lock_guard lock(fail_mu_);
+  failures_.erase(username);
 }
 
 }  // namespace ef::auth

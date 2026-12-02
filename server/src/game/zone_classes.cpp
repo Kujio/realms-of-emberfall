@@ -226,6 +226,10 @@ void Zone::pick_lock(PlayerEntity& p, const AbilityDef& a, EntityId npc, ZoneSin
 void Zone::summon_item(PlayerEntity& p, const EffectDef& e, ZoneSink& sink) {
   const ItemDef* it = content_.find_item(e.ref);
   if (!it) return;
+  if (lore_conflict(p.inv, *it)) {  // Phase 19 (audit M11): never a second lore copy
+    combat_text(p, "You already have " + it->name + "; the conjuring fades.", sink);
+    return;
+  }
   const int count = std::max(1, static_cast<int>(std::lround(e.value)));
   ItemStackState stack{it->id, count, e.duration > 0.0f ? tick_ + std::max<std::uint32_t>(1, ticks(e.duration)) : 0u};
   const bool all = give_item(p, stack);

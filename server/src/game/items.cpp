@@ -127,6 +127,8 @@ bool usable_by(const ItemDef& it, const RaceDef& race, const ClassDef& cls) {
   if (!it.equippable() || !class_allowed(it, cls.id) || !race_allowed(it, race.id)) return false;
   if (it.kind == "armor" && !armor_allowed(it.armor, cls.armor)) return false;
   if ((it.kind == "weapon" || it.kind == "shield") && !listed(cls.weapons, it.weapon)) return false;
+  // Phase 19 (audit, low): ammunition only for those who use its weapon (no Need rolls on arrows from a wizard).
+  if (it.kind == "ammo" && !it.weapon.empty() && !listed(cls.weapons, it.weapon)) return false;
   return true;
 }
 

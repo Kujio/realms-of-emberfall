@@ -136,7 +136,7 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
         case QuestStepType::Collect: {
           const ItemDef* it = c.find_item(s.item);
           if (!it) e.push_back(w + "collect step names unknown item '" + s.item + "'");
-          else if (s.count > it->stack * 8) e.push_back(w + "collect count cannot fit in a pack");
+          else if (static_cast<long long>(s.count) > static_cast<long long>(it->stack) * 8) e.push_back(w + "collect count cannot fit in a pack");  // (64-bit: no overflow)
           for (const auto& m : s.drops_from)
             if (!c.find_mob(m)) e.push_back(w + "drops_from names unknown mob '" + m + "'");
           if (!s.drops_from.empty() && it && it->kind != "quest") e.push_back(w + "only quest items drop from 'drops_from' (kind quest)");
@@ -156,12 +156,24 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
       const ItemDef* it = c.find_item(r.item);
       if (!it) e.push_back(w + "gives unknown item '" + r.item + "'");
       else if (it->kind != "quest") e.push_back(w + "only quest items are handed out on accepting");
+      else if (!it->no_trade) e.push_back(w + "items handed out on accepting must be no-trade");  // abandoning takes them back
+      // PR #13 review: and worth nothing to a vendor (sell, abandon, accept again would mint coin).
+      else if (it->value > 0) e.push_back(w + "items handed out on accepting must have no vendor value");
+      if (r.count < 1 || r.count > 100) e.push_back(w + "given counts must be 1..100");  // Phase 19 (audit M12)
     }
     for (const auto& r : q.items) {
       if (!c.find_item(r.item)) e.push_back(w + "rewards unknown item '" + r.item + "'");
       if (r.count < 1 || r.count > 100) e.push_back(w + "reward counts must be 1..100");
     }
     if (q.items.size() > 4) e.push_back(w + "at most 4 reward items");
+    // Phase 19 (PR #13 review): a lore item is granted one at a time (the check at accepting and at the
+    // reward compares with what is carried, so a grant must never add two). Across the gift and the reward
+    // too: a lore gift still carried would block the same item as a reward, leaving the quest unfinishable.
+    std::set<std::string> lore_seen;
+    for (const auto* list : {&q.give, &q.items})
+      for (const auto& r : *list)
+        if (const ItemDef* it = c.find_item(r.item); it && it->lore && (r.count != 1 || !lore_seen.insert(r.item).second))
+          e.push_back(w + "lore item '" + r.item + "' may be granted only once, one at a time");
     for (const auto& [f, v] : q.faction) {
       if (!c.find_faction(f)) e.push_back(w + "rewards standing with unknown faction '" + f + "'");
       if (v < -500 || v > 500) e.push_back(w + "faction rewards must be -500..500");

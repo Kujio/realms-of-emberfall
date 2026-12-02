@@ -1173,6 +1173,12 @@ func _on_target_info(msg: Dictionary) -> void:
 		return
 	if eid != target_id:
 		hud.spells.call("clear_target_buffs")
+		# Phase 19 (audit M18): a target the server switched (/assist, a new target after a death) moves
+		# the nameplate highlight too, not only one the player clicked.
+		if target_id != 0 and remotes.has(target_id):
+			(remotes[target_id] as RemoteEntity).set_selected(false)
+		if remotes.has(eid):
+			(remotes[eid] as RemoteEntity).set_selected(true)
 	target_id = eid
 	target_con = int(msg["con"])
 	target_regard = int(msg.get("regard", 255))
@@ -1313,7 +1319,8 @@ func _on_combat_event(e: Dictionary) -> void:
 			line = "%s slows to a crawl." % _cap(t)
 			color = Color(0.6, 0.85, 1.0)
 		Ev.SLOW:
-			line = "%s %s attacks slow down." % [_cap(t), "Your" if at_me else "'s"]
+			# Phase 19 (audit, low): "Your attacks slow down." / "A gnoll's attacks slow down." (not "YOU Your ...").
+			line = "Your attacks slow down." if at_me else "%s's attacks slow down." % _cap(t)
 		Ev.FEAR:
 			line = "%s flees in terror!" % _cap(t)
 			color = Color(1.0, 0.85, 0.5)

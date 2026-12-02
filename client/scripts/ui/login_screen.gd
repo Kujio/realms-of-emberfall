@@ -71,6 +71,9 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	UI.sound_loop("ambience", false)
+	if _probe != null:  # Phase 19 (audit, low): a probe still asking closes with the screen
+		_probe.cancel()
+		_probe = null
 
 
 func _process(delta: float) -> void:

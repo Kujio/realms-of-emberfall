@@ -378,13 +378,17 @@ TEST_CASE("travel NPCs: soulbinders bind, waystones charge, ferries sail after b
   const Vec3 fpos = zone.find_npc(boat)->pos;
   const EntityId f1 = zone.add_player(at(fpos.x + 1, fpos.z, "Sailor", 10));
   const EntityId f2 = zone.add_player(at(fpos.x - 1, fpos.z, "Lubber", 10));
+  const EntityId f3 = zone.add_player(at(fpos.x, fpos.z + 1, "Dozer", 10));
   zone.tick(++t, sink);
   zone.find(f1)->coin = 100;
   zone.find(f2)->coin = 100;
+  zone.find(f3)->coin = 100;
   zone.travel_choose(f1, boat, "cragmouth", sink);
   zone.travel_choose(f2, boat, "cragmouth", sink);
+  zone.travel_choose(f3, boat, "cragmouth", sink);
   CHECK(zone.take_transfers().empty());
   zone.find(f2)->pos = {fpos.x - 60, 0, fpos.z};
+  zone.find(f3)->stunned_until = t + 1000;  // Phase 19 (PR #13 review): stunned on the dock misses it too
   for (int i = 0; i < 45; ++i) zone.tick(++t, sink);
   moves = zone.take_transfers();
   REQUIRE(moves.size() == 1);
@@ -392,6 +396,8 @@ TEST_CASE("travel NPCs: soulbinders bind, waystones charge, ferries sail after b
   CHECK(zone.find(f1)->coin == 70);
   CHECK(zone.find(f2)->coin == 100);
   CHECK(sink.chat_count(f2, "sails without you") == 1);
+  CHECK(zone.find(f3)->coin == 100);
+  CHECK(sink.chat_count(f3, "sails without you") == 1);
 }
 
 TEST_CASE("a summoned pet follows its owner into the next zone", "[world][zone][pets]") {
@@ -621,5 +627,23 @@ TEST_CASE("mob support specials cast friendly spells; raid zones parse their fla
     auto d = base;
     d.social["raid"]["lockout_hours"] = 400;
     CHECK_THAT(world_error(d), Catch::Matchers::ContainsSubstring("social.raid.lockout_hours must be 0..336"));
+  }
+}
+
+// Phase 19 (audit M14): start and goal further apart than one search window (160 cells) used to fail
+// outright. The search now returns the part of the way its window covers, heading for the goal.
+TEST_CASE("nav grid: a far goal gives a path that heads toward it", "[world][nav][audit]") {
+  const CollisionMap map({}, {{0, 100, 1, 10, 0}}, {});  // something to avoid, far off the route
+  NavGrid nav;
+  nav.build({-300, -50, 300, 150}, 1.0f, map, 0.5f);
+  REQUIRE_FALSE(nav.empty());
+  std::vector<Vec3> path;
+  REQUIRE(nav.find_path({-280, 0, 0}, {280, 0, 0}, path));
+  REQUIRE_FALSE(path.empty());
+  CHECK(path.back().x > -280.0f + 30.0f);  // a good way toward the goal
+  Vec3 at{-280, 0, 0};
+  for (const auto& w : path) {
+    CHECK(nav.line_walkable(at, w));
+    at = w;
   }
 }

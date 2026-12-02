@@ -129,6 +129,12 @@ void Zone::remove_pet_entity(MobEntity& pet, ZoneSink& sink) {
       pl.target = 0;
       send_target_info(pl, sink);
     }
+  // Phase 19 (audit, low): the owner lets go of it too (a charmed boss add dismissed with its boss left
+  // the charmer holding a pet that was gone).
+  if (PlayerEntity* owner = find(pet.owner); owner && owner->pet == pet.id) {
+    owner->pet = 0;
+    send_pet_status(*owner, sink, true);
+  }
   pet.owner = 0;
   pet.owner_char = 0;
   pet.pet_target = 0;
@@ -225,7 +231,13 @@ void Zone::pet_think(MobEntity& m, ZoneSink& sink) {
     }
     if (!t) {
       float best = pr.assist_radius;
-      for (auto& [id, o] : mobs_) {
+      // Phase 19 (audit M14): only mobs near the owner, from the spatial grid, not every mob in the zone.
+      scratch_scan_.clear();
+      grid_.query(owner->pos.x, owner->pos.z, best, scratch_scan_);
+      for (const EntityId oid : scratch_scan_) {
+        MobEntity* op = find_mob(oid);
+        if (!op) continue;
+        MobEntity& o = *op;
         if (!o.alive() || o.is_pet() || o.state == AiState::Leash) continue;
         if (!o.threat.contains(owner->id) && !o.threat.contains(m.id)) continue;
         const float d = horizontal_distance(o.pos, owner->pos);
@@ -419,6 +431,9 @@ void Zone::pet_command(EntityId player, PetOrder order, EntityId target, ZoneSin
         say("That is too far away, master.");
         break;
       }
+      // Phase 19 (audit M13c): sending a pet in is an attack: feign death and stealth end, as for any other.
+      break_stealth(p, true, sink);
+      if (p.feigned) stand_from_feign(p, sink);
       pet->pet_target = t->id;
       pet->passive_until = 0;
       say("Attacking " + t->def->name + ", master.");

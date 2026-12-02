@@ -58,15 +58,15 @@ TEST_CASE("character limit, uniqueness, ownership", "[db]") {
   auto dup = make_char(b, "AONE");
   CHECK(repo.create_character(dup, 4) == DbStatus::Duplicate);
 
-  auto list = repo.list_characters(a);
+  auto list = repo.list_characters(a).value();
   REQUIRE(list.size() == 4);
-  CHECK(repo.list_characters(b).empty());
+  CHECK(repo.list_characters(b).value().empty());
 
   // Bob cannot load or delete Alice's character.
   CHECK_FALSE(repo.load_character(b, list[0].id).has_value());
   CHECK(repo.delete_character(b, list[0].id) == DbStatus::NotFound);
   CHECK(repo.delete_character(a, list[0].id) == DbStatus::Ok);
-  CHECK(repo.list_characters(a).size() == 3);
+  CHECK(repo.list_characters(a).value().size() == 3);
 }
 
 TEST_CASE("character state persists", "[db]") {
@@ -115,7 +115,7 @@ TEST_CASE("character state persists", "[db]") {
     REQUIRE(c->items.size() == 1);
     CHECK(c->items[0].slot == 1);
     CHECK(c->items[0].count == 2);
-    CHECK(repo.list_characters(acct).at(0).level == 7);
+    CHECK(repo.list_characters(acct).value().at(0).level == 7);
   }
   std::filesystem::remove(path);
   std::filesystem::remove(path.string() + "-wal");
@@ -147,7 +147,7 @@ TEST_CASE("corpses persist, update atomically with the looter, and expire", "[db
   REQUIRE(repo.create_corpse(corpse, dave) == DbStatus::Ok);
   CHECK(repo.create_corpse(corpse, dave) == DbStatus::Ok);  // replace, not duplicate
 
-  auto loaded = repo.load_corpses(1000);
+  auto loaded = repo.load_corpses(1000).value();
   REQUIRE(loaded.size() == 1);
   CHECK(loaded[0].owner_name == "Dave");
   CHECK(loaded[0].coin == 55);
@@ -159,7 +159,7 @@ TEST_CASE("corpses persist, update atomically with the looter, and expire", "[db
   dave.coin = 55;
   dave.items = {{0, "rat_whisker", 2}};
   REQUIRE(repo.update_corpse(corpse, dave) == DbStatus::Ok);
-  loaded = repo.load_corpses(1000);
+  loaded = repo.load_corpses(1000).value();
   REQUIRE(loaded.size() == 1);
   CHECK(loaded[0].coin == 0);
   CHECK(loaded[0].items.size() == 1);
@@ -168,7 +168,7 @@ TEST_CASE("corpses persist, update atomically with the looter, and expire", "[db
   CHECK(after->coin == 55);
   CHECK(after->items.size() == 1);
 
-  CHECK(repo.load_corpses(3000).empty());  // expired ones are deleted on load
+  CHECK(repo.load_corpses(3000).value().empty());  // expired ones are deleted on load
   CHECK(repo.delete_corpse(424242) == DbStatus::NotFound);
 
   corpse.expires_at = 9000;
@@ -177,7 +177,7 @@ TEST_CASE("corpses persist, update atomically with the looter, and expire", "[db
   // Deleting the character removes its corpses too.
   REQUIRE(repo.create_corpse(corpse, dave) == DbStatus::Ok);
   REQUIRE(repo.delete_character(acct, c.id) == DbStatus::Ok);
-  CHECK(repo.load_corpses(1000).empty());
+  CHECK(repo.load_corpses(1000).value().empty());
 }
 
 TEST_CASE("a Phase 1 (schema v1) database upgrades in place", "[db]") {
@@ -211,7 +211,7 @@ TEST_CASE("a Phase 1 (schema v1) database upgrades in place", "[db]") {
     CHECK(c->xp == 0);
     CHECK(c->hp == -1);
     CHECK(c->bind_zone.empty());  // the server falls back to the starting city
-    CHECK(repo.load_corpses(0).empty());
+    CHECK(repo.load_corpses(0).value().empty());
   }
   std::filesystem::remove(path);
   std::filesystem::remove(path.string() + "-wal");
@@ -306,7 +306,7 @@ TEST_CASE("saving a character that no longer exists fails the whole transfer", "
   corpse.expires_at = 100;
   CHECK(repo.save_characters({ghost}) == DbStatus::Error);
   CHECK(repo.update_corpse(corpse, ghost) == DbStatus::Error);
-  CHECK(repo.load_corpses(0).empty());  // rolled back
+  CHECK(repo.load_corpses(0).value().empty());  // rolled back
 }
 
 TEST_CASE("spellbook, gems, buffs, and recast timers persist (schema v3)", "[db][spells]") {
@@ -403,7 +403,7 @@ TEST_CASE("gender is stored at creation and read back", "[db][models]") {
   m.gender = 1;
   REQUIRE(repo.create_character(f, 4) == DbStatus::Ok);
   REQUIRE(repo.create_character(m, 4) == DbStatus::Ok);
-  auto list = repo.list_characters(acct);
+  auto list = repo.list_characters(acct).value();
   REQUIRE(list.size() == 2);
   CHECK(list[0].gender == 0);
   CHECK(list[1].gender == 1);

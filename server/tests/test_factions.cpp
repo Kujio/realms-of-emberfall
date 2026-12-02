@@ -266,3 +266,24 @@ TEST_CASE("faction standing and quest progress survive a save (schema v7)", "[fa
   CHECK(back->factions[0].second == -40);
   CHECK(back->quests == R"({"active":{"q":1}})");
 }
+
+// Phase 19 (audit M9): standing cannot be banked past what shows. Earned standing stops where the shown
+// standing tops out (Ally, 2000), so a later loss shows at once instead of eating an unseen reserve.
+TEST_CASE("faction standing has no hidden reserve beyond the visible range", "[factions][zone][audit]") {
+  const Content& c = content();
+  Zone zone(test_zone(), c, kDt, 37);
+  RecordingSink sink;
+  auto init = at(0, 0, "Banker", 20);
+  const EntityId p = zone.add_player(init);
+  zone.tick(1, sink);
+  const std::string faction = "emberhold_watch";
+  REQUIRE(c.find_faction(faction));
+  zone.adjust_faction(p, faction, 5000, sink);  // far past Ally
+  CHECK(zone.standing(*zone.find(p), faction) == kFactionMax);
+  zone.adjust_faction(p, faction, -10, sink);
+  CHECK(zone.standing(*zone.find(p), faction) == kFactionMax - 10);  // the loss shows at once
+  zone.adjust_faction(p, faction, -9000, sink);
+  CHECK(zone.standing(*zone.find(p), faction) == kFactionMin);
+  zone.adjust_faction(p, faction, 10, sink);
+  CHECK(zone.standing(*zone.find(p), faction) == kFactionMin + 10);
+}

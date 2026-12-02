@@ -1844,3 +1844,69 @@ is another game's race name, and it was replaced.
   rely on updating waiting tickets alone (a bounded cache that could drop an entry), the game server
   reads the account again before completing the login and uses its current restrictions; a failed read
   refuses the login. The recent-restriction cache in the ticket store stays as a second line.
+
+## Phase 19: The rest of the audit
+
+- **A non-blocking login service.** Phase 18 could only bound the blocking design (a thread per
+  connection). Now one I/O thread drives every TLS connection with `poll` (OpenSSL in non-blocking mode:
+  `SSL_accept`/`SSL_read`/`SSL_write` return on want-read or want-write), and the auth workers (4) do only
+  the slow part. A connection costs a socket; up to 1024 at once (`max_connections`), 8 per address, the
+  rate limit and a deadline at every stage. The class keeps its interface.
+- **Logins name a live connection.** The ticket store keeps the nonces of game connections waiting to
+  log in (a move-only `NonceLease` in each session), and `AuthService` refuses any other before hashing.
+  Tracking is on only when a game server runs (the TLS tests drive the login service alone).
+- **Failed-login backoff per address and account: 5 failures in any 10 minutes lock that pair for 60 s.**
+  Keyed by address too, so nobody can lock an owner out from elsewhere by guessing wrong on purpose; it
+  still slows guessing from any one address. Checked before any hashing; a success clears it.
+- **A failed character-list read is retried, never sent.** `list_characters` returns nullopt on a failed
+  read (an interface change); the game server asks again a second later.
+- **Failed reads are not "nothing there" (PR #13 review).** `read_account` returns a status (an error is
+  "the server is busy" and no failed-login count; `find_account` stays as a wrapper), and `load_corpses`
+  returns nullopt on a failure. A failed corpse load keeps the world closed ("still being set up") and is
+  read again in 10 s: letting players in first would let a corpse made meanwhile be loaded twice.
+- **A login's time runs from when it is queued.** The worker gets what is left of `auth_timeout` (nothing
+  once it ran out in the queue: no hashing or account creation), a closed connection's queued request is
+  dropped, and an answer after the connection's deadline is not sent. A worker already on a request
+  starts nothing new once its time is up or its connection closed: no hashing, no account creation, no
+  ticket. The account write and the timeout race for one claim, so a client told "busy" never gets an
+  account made behind its back; a write that won the claim finishes, and an account made too late for a
+  ticket is answered "Account created. Please log in." A connection waiting on its login is polled for a
+  hang-up and closed at once, and its request is dropped from the queue if no worker has taken it yet. The close and each side effect (the account read or write, a failed-login
+  count, the ticket) share one atomic (`LoginCancel`): a close first means the effect never starts; a close
+  during it lets it finish. A connection can still close just after its ticket
+  is issued, so the login service withdraws the ticket of any answer it does not send in full (a closed or
+  timed-out connection, or shutdown) rather than leaving it to expire. Each poll cycle handles hang-ups
+  before the workers' answers, and an answer is not written once a hang-up is pending on its socket, since
+  a write that lands in the socket buffer proves nothing. A client that goes in the instant after that
+  check is no different from one that leaves after reading its answer. Its ticket simply expires
+  unredeemed. A right password wipes the failure count only together with the ticket, behind the same check,
+  so a login refused as too late or cancelled leaves the backoff in place.
+- **A half-close on the login stream is a hang-up.** TCP shows a client that closed and one that only shut
+  its sending side the same way (a FIN) until a write fails, and a write that lands in the socket buffer
+  proves nothing. So the rule is that a login client keeps both sides open until it has read its answer.
+  The C++ client, the bot and the Godot client all do.
+- **The auth deadline is a budget, not a guarantee.** The checks against it only avoid starting work that
+  is no longer wanted, and the clock can always pass just after a check. The guarantees come from elsewhere:
+  - the waiter and the database job's claim decide whether an account is made, so a client told "busy" never
+    gets one;
+  - the I/O thread delivers an answer or withdraws its ticket.
+  Each side effect's deadline check sits inside its cancellation bracket (`Effect`), next to the hang-up
+  check, so the database job, the wiping of the failure count and the ticket are all started before the
+  deadline or not at all.
+  A wrong password counts toward the backoff even when the deadline passed during the hash. Gating it on
+  time would let a flood that slows logins buy uncounted guesses.
+- **The health endpoint is local by default** (`health_bind` 127.0.0.1). Docker's `server.json` sets
+  0.0.0.0 inside the container, and the compose file maps it to the host's loopback only.
+- **Earned faction standing is capped by what shows** (true race's start plus earned stays within
+  -2000..2000): no hidden reserve. An illusion changes what a faction sees, not the cap.
+- **Abandoning a quest hands back its gifts** (what is still in the pack or the bank), so accepting and
+  abandoning cannot mint them. Gifts must be no-trade (the content checks it), so those are the only
+  places one can be; a destroyed or sold-off one is simply gone. Gifts must also have no vendor value, so
+  selling one and accepting again mints no coin. A lore item may appear once across a quest's gift and
+  its rewards together (a carried lore gift would block the same item as the reward).
+- **A feared mob cowers at its leash edge** rather than being driven across the zone; the fear still
+  holds it. One a chase already carried past the leash may run back toward home, never farther out.
+- **A path too long for one search window** returns the part the window covers, heading for the goal;
+  mobs re-plan as they move, so long trips work in steps.
+- **Version 0.12.0, protocol v22 unchanged:** no message changed, and 0.11 clients still work with this
+  server (they lack only the client-side fixes).

@@ -130,6 +130,8 @@ func _process(_delta: float) -> void:
 				connected.emit()
 			ENetConnection.EVENT_DISCONNECT:
 				var was_connecting: bool = _connecting
+				_crypto = null  # Phase 19: a lost connection is no longer sealed (a new one starts plain)
+				_sealed_seen = false
 				_host.destroy()
 				_host = null
 				_peer = null

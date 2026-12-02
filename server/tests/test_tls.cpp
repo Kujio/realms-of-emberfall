@@ -3,7 +3,12 @@
 
 #include <cerrno>
 #include <filesystem>
+#include <future>
 #include <thread>
+#include <utility>
+#include <vector>
+
+#include <openssl/ssl.h>
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -60,6 +65,40 @@ RawResult raw_exchange(std::uint16_t port, const std::string& bytes) {
   }
   ::close(fd);
   return out;
+}
+
+// A raw TLS client (no certificate check) that has sent one login request and keeps its socket open.
+struct SentLogin {
+  SSL* ssl = nullptr;
+  int fd = -1;
+};
+
+SentLogin send_login(SSL_CTX* ctx, std::uint16_t port, const proto::TlsLogin& login) {
+  SentLogin s;
+  s.fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in a{};
+  a.sin_family = AF_INET;
+  a.sin_port = htons(port);
+  ::inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+  REQUIRE(::connect(s.fd, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0);
+  s.ssl = SSL_new(ctx);
+  SSL_set_fd(s.ssl, s.fd);
+  REQUIRE(SSL_connect(s.ssl) == 1);
+  const auto req = net::frame(proto::encode_packet(login));
+  REQUIRE(SSL_write(s.ssl, req.data(), static_cast<int>(req.size())) == static_cast<int>(req.size()));
+  return s;
+}
+
+void free_login(const SentLogin& s) {
+  SSL_free(s.ssl);
+  ::close(s.fd);
+}
+
+// Waits up to `limit` for `done` to hold.
+template <typename F>
+void wait_for(F done, std::chrono::milliseconds limit) {
+  const auto start = std::chrono::steady_clock::now();
+  while (!done() && std::chrono::steady_clock::now() - start < limit) std::this_thread::sleep_for(std::chrono::milliseconds(10));
 }
 
 struct LoginFixture {
@@ -167,6 +206,114 @@ TEST_CASE("TLS login service registers, signs in, and issues bound tickets", "[t
   CHECK(f.server->logins_ok() == 2);
 }
 
+// Phase 19 (PR #13 review): a client that hangs up while its login waits is noticed at once (not at the
+// deadline), and the login's remaining steps are cancelled: no account is made and no ticket issued.
+TEST_CASE("TLS login service cancels the login of a client that hangs up", "[tls]") {
+  LoginFixture f;
+  // Hold the database so the login is still waiting on it when the client goes.
+  std::promise<void> holding;
+  f.db.post([&holding](db::Repository&, db::DbWorker&) {
+    holding.set_value();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+  });
+  holding.get_future().wait();
+
+  SSL_CTX* ctx = SSL_CTX_new(TLS_client_method());
+  REQUIRE(ctx);
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in a{};
+  a.sin_family = AF_INET;
+  a.sin_port = htons(f.server->port());
+  ::inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+  REQUIRE(::connect(fd, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0);
+  SSL* ssl = SSL_new(ctx);
+  SSL_set_fd(ssl, fd);
+  REQUIRE(SSL_connect(ssl) == 1);
+  const auto req = net::frame(proto::encode_packet(proto::TlsLogin{"quitter", "password123", true, "nonce-q"}));
+  REQUIRE(SSL_write(ssl, req.data(), static_cast<int>(req.size())) == static_cast<int>(req.size()));
+  // Hang up only once a worker is inside the login, its database job queued behind the held one (a request
+  // still in the auth queue would just be dropped; the next test covers that).
+  wait_for([&] { return f.db.queued_jobs() == 1; }, std::chrono::seconds(1));
+  REQUIRE(f.db.queued_jobs() == 1);
+  ::shutdown(fd, SHUT_WR);  // hang up (a FIN; the socket stays open on our side)
+
+  // Closed on the server long before the database is free again.
+  const auto start = std::chrono::steady_clock::now();
+  while (f.server->open_connections() > 0 && std::chrono::steady_clock::now() - start < std::chrono::milliseconds(1000))
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  CHECK(f.server->open_connections() == 0);
+
+  f.db.wait_idle();  // the held job, then the login's own (cancelled)
+  const auto settle = std::chrono::steady_clock::now();
+  while (f.server->logins_failed() == 0 && std::chrono::steady_clock::now() - settle < std::chrono::seconds(3))
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  CHECK(f.server->logins_failed() == 1);
+  CHECK(f.server->logins_ok() == 0);
+  CHECK(f.tickets.size() == 0);
+  CHECK(f.login("quitter", "password123", true, "nonce-r").ok);  // the name was never taken
+
+  SSL_free(ssl);
+  ::close(fd);
+  SSL_CTX_free(ctx);
+}
+
+// Phase 19 (PR #13 review): a client that hangs up straight after its request never leaves a ticket behind,
+// however its answer and its hang-up fall across the I/O thread's poll cycles: the hang-up is handled before
+// the answers of the same cycle, and an answer is not written once a hang-up is pending.
+TEST_CASE("TLS login service leaves no ticket for clients that hang up", "[tls]") {
+  net::TlsLoginConfig cfg;
+  cfg.max_concurrent_per_ip = 64;  // every client comes from 127.0.0.1
+  cfg.attempt_burst_per_ip = 64.0;
+  LoginFixture f(cfg);
+  SSL_CTX* ctx = SSL_CTX_new(TLS_client_method());
+  REQUIRE(ctx);
+  constexpr int kClients = 16;
+  // Half-closed (a FIN), not closed: a close with the server's unread session tickets would be a reset instead.
+  std::vector<SentLogin> clients;
+  for (int i = 0; i < kClients; ++i) {
+    const std::string n = std::to_string(i);
+    clients.push_back(send_login(ctx, f.server->port(), {"leaver" + n, "password123", true, "nonce-" + n}));
+    ::shutdown(clients.back().fd, SHUT_WR);
+  }
+  // Every connection closes, and no ticket is left. A ticket that slipped out would live for its whole 30 s
+  // TTL, far past this wait. (A login dropped from the queue counts as neither made nor failed.)
+  wait_for([&] { return f.server->open_connections() == 0 && f.tickets.size() == 0; }, std::chrono::seconds(10));
+  CHECK(f.server->open_connections() == 0);
+  CHECK(f.tickets.size() == 0);
+  for (const auto& c : clients) free_login(c);
+  SSL_CTX_free(ctx);
+}
+
+// Phase 19 (PR #13 review): a request still queued for an auth worker when its client hangs up is dropped
+// from the queue: no worker, hashing or database work is spent on it.
+TEST_CASE("TLS login service drops the queued request of a client that hangs up", "[tls]") {
+  net::TlsLoginConfig cfg;
+  cfg.workers = 1;  // one worker, kept busy by the first login
+  LoginFixture f(cfg);
+  std::promise<void> holding;
+  f.db.post([&holding](db::Repository&, db::DbWorker&) {
+    holding.set_value();
+    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+  });
+  holding.get_future().wait();
+  SSL_CTX* ctx = SSL_CTX_new(TLS_client_method());
+  REQUIRE(ctx);
+  const SentLogin first = send_login(ctx, f.server->port(), {"holder", "password123", true, "nonce-h"});
+  const SentLogin queued = send_login(ctx, f.server->port(), {"queued", "password123", true, "nonce-q"});
+  ::shutdown(queued.fd, SHUT_WR);
+  wait_for([&] { return f.server->open_connections() == 1; }, std::chrono::seconds(1));
+  CHECK(f.server->open_connections() == 1);  // the queued one closed while the worker was still busy
+
+  wait_for([&] { return f.server->logins_ok() == 1; }, std::chrono::seconds(5));
+  f.db.wait_idle();
+  CHECK(f.server->logins_ok() == 1);      // the first login went through
+  CHECK(f.server->logins_failed() == 0);  // the queued one never reached the worker
+  CHECK(f.login("queued", "password123", true, "nonce-r").ok);  // and made no account
+  free_login(first);
+  free_login(queued);
+  SSL_CTX_free(ctx);
+}
+
 TEST_CASE("TLS client refuses a server whose certificate is not the pinned one", "[tls]") {
   LoginFixture f;
   const auto other_dir = temp_dir("emberfall_tls_other");
@@ -248,4 +395,33 @@ TEST_CASE("TLS login service caps the connections one address holds at once", "[
   ::close(b);
   std::this_thread::sleep_for(std::chrono::milliseconds(2500));  // their workers time out and let go
   CHECK(f.login("capped", "password123", true, "n").ok);  // the address may connect again
+}
+
+// Phase 19: the login service no longer gives each connection a thread. Idle connections (sockets
+// that never finish a handshake) cost a socket each and hold nothing up: a real login still goes
+// through at once, even with a single auth worker.
+TEST_CASE("idle login connections do not hold up a real login", "[tls]") {
+  net::TlsLoginConfig cfg;
+  cfg.workers = 1;
+  cfg.max_concurrent_per_ip = 64;
+  cfg.attempt_burst_per_ip = 64;
+  LoginFixture f(cfg);
+  std::vector<int> idle;
+  for (int i = 0; i < 40; ++i) {
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_port = htons(f.server->port());
+    ::inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+    REQUIRE(::connect(fd, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0);
+    idle.push_back(fd);
+  }
+  // Wait (up to a few seconds on a loaded or ASan build) until the I/O thread has taken all 40.
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (f.server->open_connections() < 40 && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  CHECK(f.server->open_connections() == 40);
+  const auto t0 = std::chrono::steady_clock::now();
+  CHECK(f.login("notblocked", "password123", true, "n").ok);
+  CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(1800));  // inside the idle ones' 2 s deadline
+  for (const int fd : idle) ::close(fd);
 }

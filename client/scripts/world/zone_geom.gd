@@ -106,8 +106,14 @@ func resolve(p: Vector2, radius: float) -> Vector2:
 				p = push_box(p, radius, b[0], b[1], b[2], b[3], b[4])
 		if tile_w > 0:
 			var half: float = tile_cell * 0.5
-			for iz: int in range(cell_z(p.y - radius), cell_z(p.y + radius) + 1):
-				for ix: int in range(cell_x(p.x - radius), cell_x(p.x + radius) + 1):
+			# Phase 19 (audit M15): the cell range is taken once, before any push (as the server does), not
+			# again from a position each push already moved.
+			var ix0: int = cell_x(p.x - radius)
+			var ix1: int = cell_x(p.x + radius)
+			var iz0: int = cell_z(p.y - radius)
+			var iz1: int = cell_z(p.y + radius)
+			for iz: int in range(iz0, iz1 + 1):
+				for ix: int in range(ix0, ix1 + 1):
 					if solid_cell(ix, iz):
 						p = push_box(p, radius, tile_origin.x + (float(ix) + 0.5) * tile_cell,
 							tile_origin.y + (float(iz) + 0.5) * tile_cell, half, half, 0.0)
@@ -125,9 +131,13 @@ func overlaps(x: float, z: float, radius: float) -> bool:
 		if push_box(p, radius, b[0], b[1], b[2], b[3], b[4]) != p:
 			return true
 	if tile_w > 0:
+		var half: float = tile_cell * 0.5
 		for iz: int in range(cell_z(z - radius), cell_z(z + radius) + 1):
 			for ix: int in range(cell_x(x - radius), cell_x(x + radius) + 1):
-				if solid_cell(ix, iz):
+				# Phase 19 (audit M15): a circle against the cell's box, as the server tests it (a box
+				# overlap would call a body near a cell's corner blocked when the server lets it pass).
+				if solid_cell(ix, iz) and push_box(p, radius, tile_origin.x + (float(ix) + 0.5) * tile_cell,
+						tile_origin.y + (float(iz) + 0.5) * tile_cell, half, half, 0.0) != p:
 					return true
 	return false
 

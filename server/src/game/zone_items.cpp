@@ -184,7 +184,10 @@ void Zone::move_item(EntityId player, SlotCode from, SlotCode to, int count, Zon
     return;
   }
   // A clicky being cast from must not move out from under the spell.
-  if (p.cast.casting() && p.cast.item_slot != kNoSlot && (p.cast.item_slot == from || p.cast.item_slot == to)) {
+  // Phase 19 (audit, low): nor may the bag that holds it.
+  const SlotCode cast_bag = p.cast.casting() && p.cast.item_slot != kNoSlot ? bag_parent(p.cast.item_slot) : kNoSlot;
+  if (p.cast.casting() && p.cast.item_slot != kNoSlot &&
+      (p.cast.item_slot == from || p.cast.item_slot == to || (cast_bag != kNoSlot && (cast_bag == from || cast_bag == to)))) {
     send(sink, p, proto::ChatMessage{kChatSystem, "", "You are using that item."});
     p.inv_dirty = true;
     return;

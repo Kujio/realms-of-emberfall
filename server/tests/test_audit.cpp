@@ -393,7 +393,7 @@ TEST_CASE("a registration that timed out does not create the account later", "[a
   std::promise<void> release;
   auto released = release.get_future().share();
   db.post([released](db::Repository&, db::DbWorker&) { released.wait(); });
-  const auto out = svc.authenticate({"latecomer", "password123", true, "nonce"}, std::chrono::milliseconds(50));
+  const auto out = svc.authenticate({"latecomer", "password123", true, "nonce", "127.0.0.1"}, std::chrono::milliseconds(50));
   CHECK_FALSE(out.ok);
   CHECK(out.message == "The server is busy. Please try again.");
   release.set_value();  // now the queued registration runs (and must do nothing)
@@ -406,7 +406,7 @@ TEST_CASE("a registration that timed out does not create the account later", "[a
   checked.get_future().wait();
   CHECK_FALSE(exists);
   // And a later attempt registers normally.
-  CHECK(svc.authenticate({"latecomer", "password123", true, "nonce"}, std::chrono::seconds(5)).ok);
+  CHECK(svc.authenticate({"latecomer", "password123", true, "nonce", "127.0.0.1"}, std::chrono::seconds(5)).ok);
   db.stop_and_flush();
 }
 
@@ -439,16 +439,16 @@ TEST_CASE("password hashing is capped server-wide", "[audit][auth]") {
   auth::LoginOutcome first;
   std::thread a([&] {
     started = true;
-    first = svc.authenticate({"firstcomer", "password123", true, "n1"}, std::chrono::seconds(10));
+    first = svc.authenticate({"firstcomer", "password123", true, "n1", "127.0.0.1"}, std::chrono::seconds(10));
   });
   while (!started) std::this_thread::yield();
   std::this_thread::sleep_for(std::chrono::milliseconds(30));  // the first one holds the only slot
-  const auto second = svc.authenticate({"secondcomer", "password123", true, "n2"}, std::chrono::milliseconds(20));
+  const auto second = svc.authenticate({"secondcomer", "password123", true, "n2", "127.0.0.1"}, std::chrono::milliseconds(20));
   a.join();
   CHECK(first.ok);
   CHECK_FALSE(second.ok);
   CHECK(second.message == "The server is busy. Please try again.");
-  CHECK(svc.authenticate({"secondcomer", "password123", true, "n2"}, std::chrono::seconds(10)).ok);  // free again
+  CHECK(svc.authenticate({"secondcomer", "password123", true, "n2", "127.0.0.1"}, std::chrono::seconds(10)).ok);  // free again
   db.stop_and_flush();
 }
 
@@ -510,4 +510,192 @@ TEST_CASE("redeeming a ticket re-reads the account's restrictions", "[audit][ser
   REQUIRE(res);
   CHECK_FALSE(res->ok);
   CHECK(res->message.find("caught late") != std::string::npos);
+}
+
+// Phase 19 (audit H3, rest): a TLS login must name a live game connection of this server that is still
+// waiting to log in; anything else is refused before any password work.
+TEST_CASE("a TLS login for no live connection is refused before hashing", "[audit][server][auth]") {
+  using namespace wire;
+  Harness h;
+  CHECK(h.auth->authenticate({"ghost", "password123", true, "made-up-nonce", "127.0.0.1"}, std::chrono::seconds(5)).message ==
+        "Your game connection was lost. Please reconnect.");
+  Client a(h);
+  a.hello();
+  const auto first = a.tls_login("living", "password123", true);  // its nonce is live
+  REQUIRE(first.ok);
+  a.send(proto::TicketLogin{first.ticket});
+  h.tick();
+  REQUIRE(h.last<proto::AuthResult>(a.peer)->ok);
+  // Logged in: the connection's nonce is no longer open for another TLS login.
+  CHECK_FALSE(a.tls_login("living", "password123", false).ok);
+}
+
+// Phase 19 (audit H3, rest): failed logins on one account lock it for a while.
+TEST_CASE("repeated failed logins lock the account for a minute", "[audit][auth]") {
+  REQUIRE(auth::init_crypto());
+  db::DbWorker db{std::make_unique<db::SqliteRepository>(":memory:"), db::DbWorker::Mode::Inline};
+  auth::TicketStore tickets;
+  auth::AuthService svc{db, tickets, auth::PasswordParams::minimum()};
+  REQUIRE(svc.authenticate({"guarded", "password123", true, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);
+  for (int i = 0; i < 5; ++i)
+    CHECK(svc.authenticate({"guarded", "wrongpass99", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).message == "Invalid username or password.");
+  const auto locked = svc.authenticate({"guarded", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5));  // even the right one
+  CHECK_FALSE(locked.ok);
+  CHECK(locked.message.find("Too many failed logins") != std::string::npos);
+  CHECK(svc.authenticate({"otheracct", "password123", true, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);  // others are untouched
+  // The lock is for the address the failures came from: the owner elsewhere still gets in.
+  CHECK(svc.authenticate({"guarded", "password123", false, "n", "10.0.0.2"}, std::chrono::seconds(5)).ok);
+}
+
+// Phase 19 (PR #13 review): only a login that goes through (a ticket issued) wipes the failure count; the
+// wipe sits behind the same cancel and deadline check as the ticket.
+TEST_CASE("a login that goes through starts the failure count afresh", "[audit][auth]") {
+  REQUIRE(auth::init_crypto());
+  db::DbWorker db{std::make_unique<db::SqliteRepository>(":memory:"), db::DbWorker::Mode::Inline};
+  auth::TicketStore tickets;
+  auth::AuthService svc{db, tickets, auth::PasswordParams::minimum()};
+  REQUIRE(svc.authenticate({"fumbler", "password123", true, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);
+  const auto wrong = [&] {
+    for (int i = 0; i < 4; ++i) svc.authenticate({"fumbler", "wrongpass99", false, "n", "127.0.0.1"}, std::chrono::seconds(5));
+  };
+  wrong();
+  REQUIRE(svc.authenticate({"fumbler", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);
+  wrong();  // four more: eight in all, but only four since the login
+  CHECK(svc.authenticate({"fumbler", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);
+}
+
+// Phase 19 (PR #12 follow-up): a character-list read that fails is never sent half-empty; the list is
+// read again a moment later.
+TEST_CASE("a failed character-list read is retried, not sent short", "[audit][server]") {
+  using namespace wire;
+  Harness h(200, true);
+  Client a(h);
+  a.login("retried", "password123", true);
+  a.send(proto::CharCreate{"Kept", "highlander", "warrior", "emberhold", 0});
+  h.tick();
+  REQUIRE(h.last<proto::CharCreateResult>(a.peer)->ok);
+  const auto lists_before = h.received<proto::CharList>(a.peer).size();
+  h.flaky->failed_lists = 1;
+  a.send(proto::CharListRequest{});
+  h.tick();
+  CHECK(h.received<proto::CharList>(a.peer).size() == lists_before);  // nothing sent for the failed read
+  h.tick(static_cast<int>(h.cfg.tick_rate) + 1);
+  const auto lists = h.received<proto::CharList>(a.peer);
+  REQUIRE(lists.size() == lists_before + 1);
+  CHECK(lists.back().characters.size() == 1);  // the retry found the character
+}
+
+// Phase 19 (PR #13 review): an account read that fails says the server is busy and never counts as a
+// failed login (no lock for the owner from the server's own trouble).
+TEST_CASE("a failed account read is busy, not a failed login", "[audit][auth]") {
+  REQUIRE(auth::init_crypto());
+  auto repo = std::make_unique<wire::FlakyRepository>();
+  wire::FlakyRepository* flaky = repo.get();
+  db::DbWorker db{std::move(repo), db::DbWorker::Mode::Inline};
+  auth::TicketStore tickets;
+  auth::AuthService svc{db, tickets, auth::PasswordParams::minimum()};
+  REQUIRE(svc.authenticate({"steady", "password123", true, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);
+  flaky->failed_account_reads = 6;
+  for (int i = 0; i < 6; ++i)
+    CHECK(svc.authenticate({"steady", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).message ==
+          "The server is busy. Please try again.");
+  CHECK(svc.authenticate({"steady", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);  // not locked
+}
+
+// Phase 19 (PR #13 review): a login whose connection is gone, or whose time ran out, starts nothing more:
+// no account is created and no ticket is issued (and nothing counts as a failed login).
+TEST_CASE("a login with nobody waiting or no time left starts nothing", "[audit][auth]") {
+  REQUIRE(auth::init_crypto());
+  db::DbWorker db{std::make_unique<db::SqliteRepository>(":memory:"), db::DbWorker::Mode::Inline};
+  auth::TicketStore tickets;
+  auth::AuthService svc{db, tickets, auth::PasswordParams::minimum()};
+  const auto gone = std::make_shared<auth::LoginCancel>();
+  gone->cancel();
+  const std::string busy = "The server is busy. Please try again.";
+
+  auto out = svc.authenticate({"latecomer", "password123", true, "n", "127.0.0.1"}, std::chrono::seconds(5), gone);
+  CHECK_FALSE(out.ok);
+  CHECK(out.ticket.empty());
+  CHECK(out.message == busy);
+  out = svc.authenticate({"latecomer", "password123", true, "n", "127.0.0.1"}, std::chrono::milliseconds(0));
+  CHECK_FALSE(out.ok);
+  CHECK(out.ticket.empty());
+  CHECK(out.message == busy);
+  REQUIRE(svc.authenticate({"latecomer", "password123", true, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);  // never made
+
+  for (int i = 0; i < 6; ++i) {
+    out = svc.authenticate({"latecomer", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5), gone);
+    CHECK_FALSE(out.ok);
+    CHECK(out.ticket.empty());
+    CHECK(out.message == busy);
+  }
+  CHECK(svc.authenticate({"latecomer", "password123", false, "n", "127.0.0.1"}, std::chrono::seconds(5)).ok);  // not locked
+}
+
+// Phase 19 (PR #13 review): a close and a side effect race for one atomic: a close first means the effect
+// never starts; a close during it lets it finish (and stays).
+TEST_CASE("a login's cancel and its side effects take turns", "[audit][auth]") {
+  auth::LoginCancel open;
+  REQUIRE(open.begin());
+  open.cancel();  // lands while the effect runs
+  open.end();
+  CHECK(open.cancelled());
+  CHECK_FALSE(open.begin());
+  auth::LoginCancel twice;
+  REQUIRE(twice.begin());
+  twice.end();
+  CHECK(twice.begin());  // effects one after another
+  twice.end();
+  CHECK_FALSE(twice.cancelled());
+}
+
+// Phase 19 (PR #13 review): a ticket whose answer never reached its client (the connection closed or ran
+// out of time first) is withdrawn by the login service: it cannot be redeemed, and others are untouched.
+TEST_CASE("a withdrawn ticket cannot be redeemed", "[audit][auth]") {
+  REQUIRE(auth::init_crypto());
+  db::DbWorker db{std::make_unique<db::SqliteRepository>(":memory:"), db::DbWorker::Mode::Inline};
+  auth::TicketStore tickets;
+  auth::AuthService svc{db, tickets, auth::PasswordParams::minimum()};
+  const auto lost = svc.authenticate({"unlucky", "password123", true, "n1", "127.0.0.1"}, std::chrono::seconds(5));
+  REQUIRE(lost.ok);
+  const auto kept = svc.authenticate({"unlucky", "password123", false, "n2", "127.0.0.1"}, std::chrono::seconds(5));
+  REQUIRE(kept.ok);
+  REQUIRE(tickets.size() == 2);
+  svc.withdraw(lost.ticket);
+  svc.withdraw(lost.ticket);  // again: nothing there, nothing happens
+  svc.withdraw("not-a-ticket");
+  CHECK(tickets.size() == 1);
+  const auto now = auth::TicketStore::Clock::now();
+  CHECK_FALSE(tickets.redeem(lost.ticket, "n1", now));
+  CHECK(tickets.redeem(kept.ticket, "n2", now));
+}
+
+// Phase 19 (PR #13 review): a failed corpse load keeps the world closed (a corpse left out would hide its
+// owner's gear all run long) and is read again; the world opens once it is in.
+TEST_CASE("a failed corpse load keeps the world closed until the retry", "[audit][server]") {
+  using namespace wire;
+  Harness h(200, true);
+  h.tick();  // the first server's load is done
+  h.server.reset();
+  h.flaky->failed_corpse_loads = 1;
+  h.server = std::make_unique<GameServer>(h.cfg, h.content, h.transport, h.db, h.tickets, 7779, "test-cert");
+  Client a(h);
+  a.login("patient");
+  a.send(proto::CharCreate{"Waiter", "highlander", "warrior", "emberhold", 0});
+  h.tick();
+  const auto created = h.last<proto::CharCreateResult>(a.peer);
+  REQUIRE(created);
+  REQUIRE(created->ok);
+  a.send(proto::EnterWorld{created->character.id});
+  h.tick();
+  auto ew = h.last<proto::EnterWorldResult>(a.peer);
+  REQUIRE(ew);
+  CHECK_FALSE(ew->ok);
+  CHECK(ew->message.find("still being set up") != std::string::npos);
+  h.tick(10 * static_cast<int>(h.cfg.tick_rate) + 2);  // the retry
+  a.send(proto::EnterWorld{created->character.id});
+  h.tick();
+  ew = h.last<proto::EnterWorldResult>(a.peer);
+  REQUIRE(ew);
+  CHECK(ew->ok);
 }

@@ -44,10 +44,16 @@ struct FakeTransport final : net::Transport {
 struct FlakyRepository final : db::Repository {
   db::SqliteRepository real{":memory:"};
   int fail = 0;
-  std::optional<db::AccountRecord> find_account(std::string_view u) override { return real.find_account(u); }
+  int failed_account_reads = 0;  // Phase 19: account reads that fail
+  db::DbStatus read_account(std::string_view u, std::optional<db::AccountRecord>& out) override {
+    if (failed_account_reads > 0) return --failed_account_reads, out.reset(), db::DbStatus::Error;
+    return real.read_account(u, out);
+  }
   db::DbStatus create_account(std::string_view u, std::string_view h, std::int64_t& id) override { return real.create_account(u, h, id); }
-  int empty_lists = 0;  // Phase 18: list reads that come back empty, as a read failing part way would
-  std::vector<db::CharacterRecord> list_characters(std::int64_t a) override {
+  int empty_lists = 0;  // Phase 18: list reads that come back empty (an account whose list looks short)
+  int failed_lists = 0;  // Phase 19: list reads that fail
+  std::optional<std::vector<db::CharacterRecord>> list_characters(std::int64_t a) override {
+    if (failed_lists > 0) return --failed_lists, std::nullopt;
     if (empty_lists > 0) return --empty_lists, std::vector<db::CharacterRecord>{};
     return real.list_characters(a);
   }
@@ -61,7 +67,11 @@ struct FlakyRepository final : db::Repository {
   db::DbStatus create_corpse(const db::CorpseRecord& c, const db::CharacterRecord& o) override { return real.create_corpse(c, o); }
   db::DbStatus update_corpse(const db::CorpseRecord& c, const db::CharacterRecord& l) override { return real.update_corpse(c, l); }
   db::DbStatus delete_corpse(std::int64_t id) override { return real.delete_corpse(id); }
-  std::vector<db::CorpseRecord> load_corpses(std::int64_t now) override { return real.load_corpses(now); }
+  int failed_corpse_loads = 0;  // Phase 19: corpse loads that fail
+  std::optional<std::vector<db::CorpseRecord>> load_corpses(std::int64_t now) override {
+    if (failed_corpse_loads > 0) return --failed_corpse_loads, std::nullopt;
+    return real.load_corpses(now);
+  }
   std::optional<std::vector<db::AuctionRecord>> load_auctions() override { return real.load_auctions(); }
   db::DbStatus apply_auction(const std::vector<db::AuctionRecord>& u, const std::vector<std::int64_t>& d, const std::vector<db::CharacterRecord>& c,
                              bool ok) override {
@@ -188,7 +198,7 @@ struct Client {
   auth::LoginOutcome tls_login(const std::string& user, const std::string& pass, bool is_register) {
     auto hr = h.last<proto::HelloResult>(peer);
     REQUIRE(hr);
-    return h.auth->authenticate({user, pass, is_register, hr->session_nonce}, std::chrono::seconds(5));
+    return h.auth->authenticate({user, pass, is_register, hr->session_nonce, "127.0.0.1"}, std::chrono::seconds(5));
   }
 
   // Hello + TLS register/login + ticket redemption on the game connection.

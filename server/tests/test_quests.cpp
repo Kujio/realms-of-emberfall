@@ -327,3 +327,26 @@ TEST_CASE("a repeatable quest cannot be a prerequisite (it never counts as done)
   }
   CHECK(msg.find("is repeatable, which never counts as done") != std::string::npos);
 }
+
+// Phase 19 (audit M11): abandoning an errand hands back what its giver gave, so accepting and abandoning
+// again cannot mint copies.
+TEST_CASE("abandoning a quest hands back what its giver gave", "[quests][zone][audit]") {
+  QuestTown town(5);
+  const EntityId wenlow = town.npc("scholar_wenlow");
+  REQUIRE(wenlow);
+  for (int round = 0; round < 3; ++round) {
+    town.zone->npc_choose(town.p, wenlow, "accept:letter_to_thornwood", town.sink);
+    CHECK(town.zone->carried(*town.zone->find(town.p), "sealed_letter") == 1);
+    town.zone->quest_abandon(town.p, "letter_to_thornwood", town.sink);
+    CHECK(town.zone->carried(*town.zone->find(town.p), "sealed_letter") == 0);  // never piles up
+  }
+  // Banked first: it is taken from the bank (PR #13 review).
+  town.zone->npc_choose(town.p, wenlow, "accept:letter_to_thornwood", town.sink);
+  Inventory& inv = town.zone->find(town.p)->inv;
+  for (auto& st : inv.general)
+    if (st.item_id == "sealed_letter") std::swap(st, inv.bank[0]);
+  REQUIRE(inv.bank[0].item_id == "sealed_letter");
+  town.zone->quest_abandon(town.p, "letter_to_thornwood", town.sink);
+  CHECK(inv.bank[0].empty());
+  CHECK(town.zone->carried(*town.zone->find(town.p), "sealed_letter") == 0);
+}

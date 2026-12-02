@@ -25,7 +25,7 @@ const SecureLogin := preload("res://scripts/net/secure_login.gd")
 const SETTINGS_PATH: String = "user://settings.cfg"
 const KNOWN_SERVERS_PATH: String = "user://known_servers.cfg"
 const DEFAULT_PORT: int = 7777
-const CLIENT_BUILD: String = "emberfall-client 0.11.0"
+const CLIENT_BUILD: String = "emberfall-client 0.12.0"
 
 var server_address: String = "127.0.0.1:7777"
 var last_username: String = ""
@@ -90,8 +90,10 @@ func login(address: String, user: String, password: String, register: bool) -> v
 	if user.strip_edges().length() < 3 or user.strip_edges().length() > 16:
 		status_changed.emit("Username must be 3-16 characters.", true)
 		return
-	if password.length() < 8 or password.length() > 64:
-		status_changed.emit("Password must be 8-64 characters.", true)
+	# Phase 19 (audit, low): counted in UTF-8 bytes, as the server counts it (accented letters take two).
+	var pass_bytes: int = password.to_utf8_buffer().size()
+	if pass_bytes < 8 or pass_bytes > 64:
+		status_changed.emit("Password must be 8 to 64 bytes long (an accented letter counts as two).", true)
 		return
 	var host: String = str(parsed[0])
 	var ip: String = host if host.is_valid_ip_address() else IP.resolve_hostname(host, IP.TYPE_ANY)
@@ -145,6 +147,9 @@ func logout() -> void:
 ## Answer to trust_requested: pin the fingerprint and continue, or abort the login.
 func trust_server(accept: bool) -> void:
 	if _hello.is_empty():
+		# Phase 19 (audit M17): the connection went while the prompt was open: say so, don't hang.
+		if accept:
+			status_changed.emit("The connection to the server was lost. Please log in again.", true)
 		return
 	if not accept:
 		_pending_pass = ""
@@ -184,6 +189,7 @@ func _option_name(kind: String, id: String) -> String:
 
 
 func _on_connected() -> void:
+	_hello = {}  # Phase 19: one greeting per connection
 	status_changed.emit("Connected. Checking version...", false)
 	Net.send(Proto.encode_hello({"protocol_version": Proto.PROTOCOL_VERSION, "client_build": CLIENT_BUILD}))
 
@@ -194,6 +200,11 @@ func _on_connection_failed(reason: String) -> void:
 
 func _on_disconnected(reason: String) -> void:
 	var was_active: bool = authenticated
+	# Phase 19 (audit M17): nothing of the lost connection carries over (a trust prompt still open
+	# then reports the loss instead of logging in on a dead connection).
+	_hello = {}
+	_pending_pass = ""
+	_cancel_login()
 	in_world = false
 	authenticated = false
 	if was_active:
@@ -204,8 +215,17 @@ func _on_disconnected(reason: String) -> void:
 
 func _on_message(msg: Dictionary) -> void:
 	var id: int = msg["_id"]
+	# Phase 19 (audit M3): before the connection is sealed only the greeting, the server status, a kick
+	# and a refused login may arrive; anything else (a forged "logged in", world data) is ignored.
+	if not Net.is_encrypted():
+		var plain_ok: bool = id == Proto.HELLO_RESULT or id == Proto.SERVER_STATUS or id == Proto.KICK \
+			or (id == Proto.AUTH_RESULT and not bool(msg["ok"]))
+		if not plain_ok:
+			return
 	match id:
 		Proto.HELLO_RESULT:
+			if not _hello.is_empty():
+				return  # Phase 19 (audit M3): one greeting per connection; a second cannot swap the server
 			if bool(msg["ok"]):
 				_on_hello_ok(msg)
 			else:

@@ -386,6 +386,42 @@ TEST_CASE("root, snare, slow, and fear change how a mob moves and fights", "[spe
   }
 }
 
+// Phase 19 (audit M13f, PR #13 review): fear never takes a mob farther past its leash, but one already past
+// it (carried out by a chase) may run back toward home; inside the leash it stops at the edge.
+TEST_CASE("a feared mob never runs farther past its leash, but may run back inside it", "[spells][zone][cc]") {
+  static MobDef tethered = [] {
+    MobDef d = dummy(10, 500.0f);
+    d.leash_radius = 20.0f;
+    return d;
+  }();
+  SECTION("past the leash, feared toward home: it comes back") {
+    Zone zone(test_zone(), content(), kDt, 32);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const auto p = zone.add_player(at(60, 0, "Chaser", 60));
+    const auto m = zone.spawn_mob(tethered, {0, 0, 0});
+    zone.tick(++t, sink);
+    zone.find_mob(m)->pos = {30, 0, 0};  // ten metres past the leash, between home and the caster
+    zone.force_effect(m, lasting("test_fear", EffectType::Fear, 6), 30, sink, p);
+    run(zone, sink, t, 20);
+    CHECK(zone.find_mob(m)->pos.x < 28.0f);
+  }
+  SECTION("inside the leash, feared outward: it stops at the edge") {
+    Zone zone(test_zone(), content(), kDt, 33);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const auto p = zone.add_player(at(-5, 0, "Scarer", 60));
+    const auto m = zone.spawn_mob(tethered, {0, 0, 0});
+    zone.tick(++t, sink);
+    zone.force_effect(m, lasting("test_fear", EffectType::Fear, 6), 30, sink, p);
+    for (int i = 0; i < 20 * 5; ++i) {
+      run(zone, sink, t, 1);
+      REQUIRE(horizontal_distance(zone.find_mob(m)->pos, zone.find_mob(m)->home) <= 20.0f);
+    }
+    CHECK(zone.find_mob(m)->pos.x > 15.0f);  // it did run, as far as the leash
+  }
+}
+
 TEST_CASE("debuffs lower a mob's defenses; a cure strips harmful effects from a friend", "[spells][zone]") {
   Zone zone(test_zone(), content(), kDt, 31);
   RecordingSink sink;

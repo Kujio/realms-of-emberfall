@@ -107,8 +107,17 @@ bool NavGrid::find_path(const Vec3& from, const Vec3& to, std::vector<Vec3>& out
   const int mz = (sz + std::clamp(iz(to.z), 0, h_ - 1)) / 2;
   const int win_w = std::min(kWindow, w_);
   const int win_h = std::min(kWindow, h_);
-  const int wx0 = std::clamp(mx - win_w / 2, 0, w_ - win_w);
-  const int wz0 = std::clamp(mz - win_h / 2, 0, h_ - win_h);
+  int wx0 = std::clamp(mx - win_w / 2, 0, w_ - win_w);
+  int wz0 = std::clamp(mz - win_h / 2, 0, h_ - win_h);
+  // Phase 19 (audit M14): start and goal too far apart for one window: the window sits around the start,
+  // leaning toward the goal, and the search returns the part of the way it covers (the mover re-plans as
+  // it goes) rather than failing outright.
+  if (!(sx >= wx0 && sz >= wz0 && sx < wx0 + win_w && sz < wz0 + win_h)) {
+    const int lean_x = std::clamp(std::clamp(ix(to.x), 0, w_ - 1) - sx, -win_w / 4, win_w / 4);
+    const int lean_z = std::clamp(std::clamp(iz(to.z), 0, h_ - 1) - sz, -win_h / 4, win_h / 4);
+    wx0 = std::clamp(sx + lean_x - win_w / 2, 0, w_ - win_w);
+    wz0 = std::clamp(sz + lean_z - win_h / 2, 0, h_ - win_h);
+  }
   auto in_win = [&](int cx, int cz) { return cx >= wx0 && cz >= wz0 && cx < wx0 + win_w && cz < wz0 + win_h; };
   if (!in_win(sx, sz)) return false;
   const int gx = std::clamp(ix(to.x), wx0, wx0 + win_w - 1);
@@ -190,7 +199,8 @@ bool NavGrid::find_path(const Vec3& from, const Vec3& to, std::vector<Vec3>& out
   std::size_t i = 1;
   while (i < cells_.size()) {
     std::size_t far = i;
-    for (std::size_t j = cells_.size() - 1; j > i; --j) {
+    // Phase 19 (audit M14): look at most 32 cells ahead (a long path made this cubic).
+    for (std::size_t j = std::min(cells_.size() - 1, i + 32); j > i; --j) {
       const Vec3 cj = center(wx0 + cells_[j] % win_w, wz0 + cells_[j] / win_w);
       if (line_walkable(anchor, cj)) {
         far = j;

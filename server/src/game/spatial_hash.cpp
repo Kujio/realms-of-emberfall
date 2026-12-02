@@ -10,6 +10,7 @@ SpatialHash::SpatialHash(float cell_size) : inv_cell_(1.0f / (cell_size > 0.0f ?
 
 std::int32_t SpatialHash::cell_coord(float v) const {
   const float c = std::floor(v * inv_cell_);
+  if (!std::isfinite(c)) return 0;  // Phase 19 (audit, low): NaN or inf would make the cast below undefined
   constexpr float kLimit = 1.0e9f;
   return static_cast<std::int32_t>(std::clamp(c, -kLimit, kLimit));
 }

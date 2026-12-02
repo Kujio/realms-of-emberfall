@@ -759,8 +759,12 @@ void Zone::healer_threat(PlayerEntity& healer, const PlayerEntity& t, double amo
   if (amount <= 0.0 || healer.dead) return;
   const float r = rules_.spells.heal_aggro_radius;
   std::vector<EntityId> engaged;
-  for (const auto& [id, m] : mobs_)
-    if (m.alive() && m.state != AiState::Leash && m.threat.contains(t.id) && horizontal_distance(m.pos, healer.pos) <= r)
+  // Phase 19 (audit M14): only mobs near the healer, from the spatial grid, not every mob in the zone.
+  scratch_scan_.clear();
+  grid_.query(healer.pos.x, healer.pos.z, r, scratch_scan_);
+  for (const EntityId id : scratch_scan_)
+    if (const MobEntity* m = find_mob(id); m && m->alive() && m->state != AiState::Leash && m->threat.contains(t.id) &&
+                                          horizontal_distance(m->pos, healer.pos) <= r)
       engaged.push_back(id);
   if (engaged.empty()) return;
   const double per = split ? heal_threat(static_cast<int>(std::lround(amount)), engaged.size()) : amount;
@@ -801,6 +805,17 @@ void Zone::rez_response(EntityId player, std::uint32_t offer_id, bool accept, Zo
   if (!pp) return;
   PlayerEntity& p = *pp;
   if (p.rez.corpse == 0 || p.rez.id != offer_id) return;  // stale: a newer offer replaced it (or none)
+  // Phase 19 (audit, low): accepting is no way out of a stun, mesmerize or fear: answer once free (the
+  // offer stays until it fades).
+  if (accept && !p.dead && (p.stunned_until > tick_ || (control_bits(p.buffs) & (kControlMez | kControlFear)) != 0)) {
+    send(sink, p, proto::ChatMessage{kChatSystem, "", "You cannot accept that right now."});
+    // The client closed its prompt on the click: the same offer comes back with the time it has left.
+    const std::uint32_t left = p.rez.expires_tick > tick_ ? p.rez.expires_tick - tick_ : 0;
+    if (left > 0)
+      send(sink, p, proto::RezOffer{p.rez.id, p.rez.caster_name, static_cast<std::uint8_t>(std::clamp(std::lround(p.rez.pct), 0L, 100L)),
+                                    p.rez.corpse, ms_of(left, dt_)});
+    return;
+  }
   const RezOffer o = p.rez;
   p.rez = {};
   if (o.corpse == 0) return;
@@ -930,8 +945,12 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
       combat_event(mm->pos, t.caster, mid, t.drain > 0.0f ? CombatKind::DrainTick : CombatKind::DotTick, static_cast<std::uint32_t>(-t.amount),
                    t.ability, sink, t.school);
       if (caster) {
-        const int dealt = std::min(-t.amount, mm->hp);
+        // Phase 19 (audit M13d): what the tick really took (a charmed mob, a pet or a leashing one takes
+        // nothing), so a drain never heals its caster for damage it did not deal.
+        const int hp_before = mm->hp;
         damage_mob(*mm, *caster, -t.amount, 0.0, sink, false);
+        const MobEntity* after = find_mob(mid);
+        const int dealt = std::max(0, hp_before - (after && after->alive() ? after->hp : 0));
         // A drain's tick flows back to its caster (no healer threat: it is the caster's own life).
         if (t.drain > 0.0f && !caster->dead && caster->hp < caster->stats.max_hp) {
           const int back = std::min(caster->stats.max_hp - caster->hp, static_cast<int>(std::lround(static_cast<float>(dealt) * t.drain)));

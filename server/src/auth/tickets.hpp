@@ -13,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "db/repository.hpp"
@@ -55,6 +56,17 @@ class TicketStore {
   };
   void restrict_account(std::int64_t account_id, std::optional<BanState> ban, std::optional<std::int64_t> muted_until);
 
+  // Phase 19: session nonces of live game connections still waiting to log in. While tracking is on (the
+  // game server turns it on), a TLS login is checked against them before any password work: a login
+  // for no live connection is refused at once.
+  void track_nonces(bool on);
+  void open_nonce(const std::string& nonce);
+  void close_nonce(const std::string& nonce);
+  bool nonce_live(const std::string& nonce) const;  // true when tracking is off
+
+  // Phase 19 (PR #13 review): drops a ticket whose answer never reached its client (wiped; unknown: no-op).
+  void revoke(const std::string& ticket);
+
   std::size_t size() const;
 
  private:
@@ -77,6 +89,26 @@ class TicketStore {
 
   mutable std::mutex mu_;
   std::unordered_map<std::string, Entry> tickets_;
+  bool track_nonces_ = false;
+  std::unordered_set<std::string> open_nonces_;
+};
+
+// Phase 19: a session's hold on its nonce in the ticket store's live set, given back when the session is
+// done waiting to log in (its login completed) or goes. Move-only.
+class NonceLease {
+ public:
+  NonceLease() = default;
+  NonceLease(TicketStore& store, std::string nonce);
+  NonceLease(NonceLease&& o) noexcept;
+  NonceLease& operator=(NonceLease&& o) noexcept;
+  NonceLease(const NonceLease&) = delete;
+  NonceLease& operator=(const NonceLease&) = delete;
+  ~NonceLease() { release(); }
+  void release();
+
+ private:
+  TicketStore* store_ = nullptr;
+  std::string nonce_;
 };
 
 }  // namespace ef::auth
