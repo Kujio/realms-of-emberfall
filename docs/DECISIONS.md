@@ -1881,6 +1881,17 @@ is another game's race name, and it was replaced.
   check is no different from one that leaves after reading its answer. Its ticket simply expires
   unredeemed. A right password wipes the failure count only together with the ticket, behind the same check,
   so a login refused as too late or cancelled leaves the backoff in place.
+- **A half-close on the login stream is a hang-up.** TCP shows a client that closed and one that only shut
+  its sending side the same way (a FIN) until a write fails, and a write that lands in the socket buffer
+  proves nothing. So the rule is that a login client keeps both sides open until it has read its answer.
+  The C++ client, the bot and the Godot client all do.
+- **The auth deadline is a budget, not a guarantee.** The checks against it only avoid starting work that
+  is no longer wanted, and the clock can always pass just after a check. The guarantees come from elsewhere:
+  - the waiter and the database job's claim decide whether an account is made, so a client told "busy" never
+    gets one;
+  - the I/O thread delivers an answer or withdraws its ticket.
+  A wrong password counts toward the backoff even when the deadline passed during the hash. Gating it on
+  time would let a flood that slows logins buy uncounted guesses.
 - **The health endpoint is local by default** (`health_bind` 127.0.0.1). Docker's `server.json` sets
   0.0.0.0 inside the container, and the compose file maps it to the host's loopback only.
 - **Earned faction standing is capped by what shows** (true race's start plus earned stays within

@@ -348,7 +348,9 @@ void TlsLoginServer::drive(Conn& c) {
       case Conn::State::Write: {
         // A client that has already hung up never reads the answer: it is not written, and close_conn withdraws
         // its ticket. A write that succeeds into the socket buffer is no proof the client is still there
-        // (PR #13 review).
+        // (PR #13 review). TCP cannot tell a closed client from one that only shut its sending side until a
+        // write fails, so the login stream's rule is that a client keeps both sides open until it has read
+        // its answer (ours do); a half-close counts as hanging up.
         if (peer_hung_up(c.fd)) {
           c.state = Conn::State::Done;
           return;
