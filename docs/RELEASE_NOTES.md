@@ -1,3 +1,44 @@
+# Realms of Emberfall 0.13.0
+
+Raid roles and the last fixes from the codebase audit. The protocol changed (v23), so update both the
+client and the server. The database gains columns (schema v13); the server upgrades an older database in
+place on its first start.
+
+## Downloads
+
+- `EmberfallSetup-0.13.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.13.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Main tanks and a puller.** The raid leader names up to three main tanks (`/maintank NAME`, or
+  `/maintank 2 NAME` for a slot; Main tank in the raid window) and a puller (`/puller NAME`). Healers
+  target the first main tank here with `/tmt` (or `/tmt 2`, or the Tank button). Main tanks can mark
+  targets too. The raid window shows everyone's role (MA, MT1-MT3, PL), and the roles last across a
+  restart.
+
+## What is fixed
+
+- **Pets no longer dodge a boss's tricks:** its poisons and other on-hit effects land on a pet that tanks
+  it, and its rampage can strike the pet or the players beside it.
+- **A mob's stun now lands** on the player or pet it hits (it used to deal only its damage).
+- **Line of sight** no longer slips past the corner of a dungeon wall.
+- **Raid chat** no longer announces a new leader when the leader has not changed, and a group removed from
+  the raid is told once.
+- **Logging out while dead** with your bind in another zone saves you there once, quietly.
+- **Server operators:** the PEM text of the TLS private key is wiped from memory once the login server has
+  loaded the key (OpenSSL keeps the loaded key, which TLS needs), and a database upgrade step
+  that fails is rolled back and the file is closed (steps that finished before it stay done).
+
+## Known limitations
+
+- Everything listed under Known limitations for 0.12.0 and earlier still applies: see the full notes in
+  [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+
 # Realms of Emberfall 0.12.0
 
 The rest of the codebase audit. Clients and servers of 0.11 and 0.12 work together (protocol v22); the

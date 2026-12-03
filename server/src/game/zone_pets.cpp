@@ -197,9 +197,11 @@ void Zone::pet_think(MobEntity& m, ZoneSink& sink) {
     // A pet in fear (say, a charmed mob that was feared first) runs from the fear's caster, or its
     // own owner, and obeys nothing until the fear ends.
     Vec3 from = owner->pos;
-    for (const auto& b : m.buffs)
-      if ((b.control() & kControlFear) != 0)
-        if (const PlayerEntity* c = find(b.caster)) from = c->pos;
+    for (const auto& b : m.buffs) {
+      if ((b.control() & kControlFear) == 0) continue;
+      if (const PlayerEntity* c = find(b.caster)) from = c->pos;
+      else if (const MobEntity* cm = find_mob(b.caster)) from = cm->pos;  // Phase 20: a boss's proc
+    }
     const float dx = m.pos.x - from.x;
     const float dz = m.pos.z - from.z;
     const float d = std::max(0.001f, std::sqrt(dx * dx + dz * dz));
@@ -300,7 +302,7 @@ void Zone::pet_swing(MobEntity& pet, MobEntity& target, ZoneSink& sink) {
   else engage_id(target, pet.id, static_cast<double>(threat_mult));
 }
 
-void Zone::mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink) {
+void Zone::mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink, bool extra) {
   if (!m.alive() || !pet.alive() || !pet.is_pet()) return;
   const AttackerView a{m.def->level, m.stats.offense, m.stats.hit, 0.0f,
                        std::max(0.1f, 1.0f + stat_total(m.buffs, BuffStat::MeleeDamagePct) / 100.0f) * (1.0f + m.enrage_pct / 100.0f)};  // Phase 18: enraged at pets too
@@ -315,16 +317,24 @@ void Zone::mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink) {
   const int shield = (pet.pet_def ? pet_damage_shield(*pet.pet_def, pet.def->level) : 0) +
                      static_cast<int>(std::lround(stat_total(pet.buffs, BuffStat::DamageShield)));
   const EntityId pid = pet.id;
+  const EntityId mid = m.id;
   if (shield > 0) reflect_damage_shield(m, pid, shield, sink);
-  if (MobEntity* still = find_mob(pid); still && still->alive() && still->is_pet()) damage_pet(*still, out.damage, m.id, sink);
+  MobEntity* still = find_mob(pid);
+  if (!still || !still->alive() || !still->is_pet()) return;
+  damage_pet(*still, out.damage, mid, sink);
+  // Phase 20 (audit H10): a boss's on-hit procs and rampage fire on a hit at a pet too.
+  MobEntity* attacker = find_mob(mid);
+  MobEntity* pet_now = find_mob(pid);
+  if (!extra && attacker && attacker->alive() && !attacker->def->specials.empty() && pet_now && pet_now->alive() && pet_now->is_pet())
+    mob_on_hit_pet(*attacker, *pet_now, sink);
 }
 
-void Zone::damage_pet(MobEntity& pet, int damage, EntityId source, ZoneSink& sink) {
+void Zone::damage_pet(MobEntity& pet, int damage, EntityId source, ZoneSink& sink, bool direct) {
   if (!pet.alive() || damage <= 0) return;
   pet.hp -= damage;
   pet.changed_tick = tick_;
-  on_mob_damaged(pet, true, sink);
-  pet.threat.add(source, static_cast<double>(damage));  // a pet remembers who hurt it
+  on_mob_damaged(pet, direct, sink);
+  if (source != 0) pet.threat.add(source, static_cast<double>(damage));  // a pet remembers who hurt it
   if (PlayerEntity* owner = find(pet.owner)) mark_combat(*owner);
   if (pet.hp > 0) return;
   if (pet.charmed) kill_mob(pet, nullptr, sink);

@@ -9,6 +9,12 @@
 
 namespace ef::game {
 
+namespace {
+// A stun held for `ticks` whole ticks, in ms: what the target really waits (a longer stun it already had
+// included), not the content's seconds.
+std::uint32_t stun_ms(std::uint32_t ticks, float dt) { return static_cast<std::uint32_t>(std::lround(static_cast<float>(ticks) * dt * 1000.0f)); }
+}  // namespace
+
 void Zone::mob_say(const MobEntity& m, const std::string& text, ZoneSink& sink) {
   if (text.empty()) return;
   broadcast(m.pos, proto::ChatMessage{kChatSay, m.def->name, text}, sink);
@@ -35,6 +41,20 @@ void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink
     damage_player(p, dmg, m.id, m.def->name, sink);
     if (!find(pid) || p.dead) return;
   }
+  // Phase 20 (PR #14 review): a stun is no lasting effect (no buff line holds it), so it lands here, as a
+  // player's stun on a mob does: a short stun never cuts a long one, and a cap on the target's level holds.
+  for (const auto& e : a.effects) {
+    if (e.type != EffectType::Stun) continue;
+    if (e.max_target_level > 0 && p.level > e.max_target_level) {
+      combat_event(p.pos, m.id, p.id, CombatKind::StunFail, 0, a.name, sink, a.resist);
+      continue;
+    }
+    p.stunned_until = std::max(p.stunned_until, tick_ + ticks(e.duration));
+    p.swing_ready_tick = std::max(p.swing_ready_tick, p.stunned_until);
+    p.changed_tick = tick_;  // others see the stunned flag at once
+    if (p.cast.casting()) interrupt_cast(p, CastResult::Interrupted, "You are stunned!", sink);
+    combat_event(p.pos, m.id, p.id, CombatKind::Stun, stun_ms(p.stunned_until - tick_, dt_), a.name, sink, a.resist);
+  }
   // Phase 18: lasting effects capped by the target's level (a root or fear that holds only lower levels)
   // pass over a player above the cap, as they do from a player's spell on a mob.
   const auto capped = [&](const EffectDef& e) { return is_lasting(e.type) && e.max_target_level > 0 && p.level > e.max_target_level; };
@@ -52,7 +72,6 @@ void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink
     if (lasting.has(EffectType::Root)) kind = CombatKind::Root;
     else if (lasting.has(EffectType::Fear)) kind = CombatKind::Fear;
     else if (lasting.has(EffectType::Snare)) kind = CombatKind::Snare;
-    else if (lasting.has(EffectType::Stun)) kind = CombatKind::Stun;
     const std::uint32_t ms = static_cast<std::uint32_t>(std::lround(lasting.lasting_seconds() * 1000.0f));
     combat_event(p.pos, m.id, p.id, kind, ms, a.name, sink, a.resist);
   }
@@ -253,26 +272,114 @@ void Zone::mob_support(MobEntity& m, const AbilityDef& a, MobEntity& ally, ZoneS
 }
 
 void Zone::mob_on_hit(MobEntity& m, PlayerEntity& p, ZoneSink& sink) {
+  const EntityId pid = p.id;
   for (const MobSpecial& s : m.def->specials) {
-    if (!m.alive() || p.dead) return;
+    if (!m.alive() || !find(pid) || p.dead) return;
     if (s.type == MobSpecialType::Proc && rng_.chance(s.chance)) {
       if (const AbilityDef* a = content_.find_mob_spell(s.effect)) {
         mob_say(m, s.message, sink);
         mob_cast(m, *a, p, sink);
       }
     } else if (s.type == MobSpecialType::Rampage && rng_.chance(s.chance)) {
-      // Another foe on its hate list, in reach.
-      const float r = reach(m);
-      for (const auto& entry : m.threat.entries()) {
-        if (entry.id == p.id) continue;
-        PlayerEntity* other = find(entry.id);
-        if (!other || other->dead || horizontal_distance(other->pos, m.pos) > r) continue;
-        mob_say(m, s.message.empty() ? "goes on a rampage!" : s.message, sink);
-        mob_swing(m, *other, sink, true);
-        break;
-      }
+      mob_rampage(m, pid, s.message, sink);
     }
   }
+}
+
+// Phase 20 (audit H10): the same on a pet's hit, so tanking a boss with a pet dodges none of its mechanics.
+void Zone::mob_on_hit_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink) {
+  const EntityId pid = pet.id;  // `pet` may be gone after a proc: looked up again each time
+  for (const MobSpecial& s : m.def->specials) {
+    MobEntity* still = find_mob(pid);
+    if (!m.alive() || !still || !still->alive() || !still->is_pet()) return;
+    if (s.type == MobSpecialType::Proc && rng_.chance(s.chance)) {
+      if (const AbilityDef* a = content_.find_mob_spell(s.effect)) {
+        mob_say(m, s.message, sink);
+        mob_cast_pet(m, *a, *still, sink);
+      }
+    } else if (s.type == MobSpecialType::Rampage && rng_.chance(s.chance)) {
+      mob_rampage(m, pid, s.message, sink);
+    }
+  }
+}
+
+bool Zone::mob_rampage(MobEntity& m, EntityId except, const std::string& message, ZoneSink& sink) {
+  // Another foe on its hate list, in reach and in sight (no swing through a wall): a player or a pet.
+  const float r = reach(m);
+  std::vector<EntityId> foes;
+  for (const auto& entry : m.threat.entries())
+    if (entry.id != except) foes.push_back(entry.id);
+  for (const EntityId id : foes) {
+    if (PlayerEntity* other = find(id)) {
+      if (other->dead || horizontal_distance(other->pos, m.pos) > r || !collision_.segment_clear(m.pos, other->pos)) continue;
+      mob_say(m, message.empty() ? "goes on a rampage!" : message, sink);
+      mob_swing(m, *other, sink, true);
+      return true;
+    }
+    if (MobEntity* pet = find_mob(id); pet && pet->alive() && pet->is_pet() && horizontal_distance(pet->pos, m.pos) <= r &&
+                                       collision_.segment_clear(m.pos, pet->pos)) {
+      mob_say(m, message.empty() ? "goes on a rampage!" : message, sink);
+      mob_swing_pet(m, *pet, sink, true);
+      return true;
+    }
+  }
+  return false;
+}
+
+// Phase 20 (audit H10): a mob's spell on a pet: resisted against the pet's resists, its damage dealt to the
+// pet, and its lasting part (a DoT, root, snare, stun or fear) placed on the pet with the mob as caster.
+void Zone::mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneSink& sink) {
+  if (!m.alive() || !pet.alive() || !pet.is_pet()) return;
+  const bool deals = a.has(EffectType::Damage);
+  const float chance = resist_chance(a.resist, mob_resist(pet, a.resist), m.def->level, pet.def->level, rules_.spells);
+  const ResistRoll roll = roll_resist(chance, deals, rules_.spells, rng_);
+  if (roll.resisted) {
+    combat_event(pet.pos, m.id, pet.id, CombatKind::Resist, 0, a.name, sink, a.resist);
+    return;
+  }
+  const EntityId pid = pet.id;
+  const EntityId mid = m.id;
+  for (const auto& e : a.effects) {
+    if (e.type != EffectType::Damage) continue;
+    const int dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(effect_amount(e, m.def->level)) * roll.fraction)));
+    combat_event(pet.pos, mid, pid, CombatKind::SpellHit, static_cast<std::uint32_t>(dmg), a.name, sink, a.resist);
+    if (MobEntity* still = find_mob(pid); still && still->alive()) damage_pet(*still, dmg, mid, sink);
+    const MobEntity* still = find_mob(pid);
+    if (!still || !still->alive() || !m.alive()) return;
+  }
+  MobEntity* now = find_mob(pid);
+  if (!now || !now->alive()) return;
+  const int pet_level = now->def->level;
+  // Phase 20 (PR #14 review): a stun lands as a player's stun on a mob does (see mob_cast): stun
+  // immunity and the level cap hold, and a short stun never cuts a long one.
+  for (const auto& e : a.effects) {
+    if (e.type != EffectType::Stun) continue;
+    if (now->def->stun_immune || (e.max_target_level > 0 && pet_level > e.max_target_level)) {
+      combat_event(now->pos, mid, pid, CombatKind::StunFail, 0, a.name, sink, a.resist);
+      continue;
+    }
+    now->stunned_until = std::max(now->stunned_until, tick_ + ticks(e.duration));
+    now->swing_ready_tick = std::max(now->swing_ready_tick, now->stunned_until);
+    now->changed_tick = tick_;
+    combat_event(now->pos, mid, pid, CombatKind::Stun, stun_ms(now->stunned_until - tick_, dt_), a.name, sink, a.resist);
+  }
+  const auto capped = [&](const EffectDef& e) { return is_lasting(e.type) && e.max_target_level > 0 && pet_level > e.max_target_level; };
+  std::optional<AbilityDef> eligible;
+  if (std::any_of(a.effects.begin(), a.effects.end(), capped)) {
+    eligible = a;
+    std::erase_if(eligible->effects, capped);
+  }
+  const AbilityDef& lasting = eligible ? *eligible : a;
+  ActiveBuff probe = build_buff(lasting, m.def->level, 0, 0, "", tick_, 1.0f / dt_, rules_.spells);
+  if (!has_lasting_part(probe)) return;
+  const StackAction act = force_effect(pid, lasting, m.def->level, sink, mid, m.def->name);
+  if (act != StackAction::Add && act != StackAction::Replace) return;
+  CombatKind kind = CombatKind::Debuff;
+  if (lasting.has(EffectType::Root)) kind = CombatKind::Root;
+  else if (lasting.has(EffectType::Fear)) kind = CombatKind::Fear;
+  else if (lasting.has(EffectType::Snare)) kind = CombatKind::Snare;
+  const std::uint32_t ms = static_cast<std::uint32_t>(std::lround(lasting.lasting_seconds() * 1000.0f));
+  combat_event(now->pos, mid, pid, kind, ms, a.name, sink, a.resist);
 }
 
 }  // namespace ef::game

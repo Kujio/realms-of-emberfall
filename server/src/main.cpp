@@ -208,7 +208,7 @@ int main(int argc, char** argv) {
     ef::net::EnetTransport transport(ncfg);
     spdlog::info("listening on udp://{}:{}", cfg.bind_address, cfg.port);
 
-    const ef::net::TlsIdentity identity = ef::net::load_or_create_tls_identity(cfg.tls_cert, cfg.tls_key);
+    ef::net::TlsIdentity identity = ef::net::load_or_create_tls_identity(cfg.tls_cert, cfg.tls_key);
     spdlog::info("TLS certificate {} SHA-256 fingerprint {}", cfg.tls_cert, identity.fingerprint);
     spdlog::info("  players verify this fingerprint the first time they connect; publish it where they can see it");
 
@@ -220,6 +220,7 @@ int main(int argc, char** argv) {
     lcfg.attempts_per_second_per_ip = static_cast<double>(cfg.login_attempts_per_minute) / 60.0;
     lcfg.attempt_burst_per_ip = static_cast<double>(cfg.login_attempt_burst);
     ef::net::TlsLoginServer login_server(identity, auth_service, lcfg);
+    ef::net::forget_private_key(identity);  // the login server's TLS context holds it now
     login_server.start();
 
     // Packets are sealed after login (Phase 10): the game server sends through `secure`, and ENet

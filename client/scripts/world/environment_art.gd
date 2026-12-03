@@ -17,6 +17,7 @@ static var density_scale: float = 1.0
 
 static var _data: Dictionary = {}
 static var _meshes: Dictionary = {}  # model -> Array of [Mesh, Transform3D] (or [] when missing)
+static var _plain_material: StandardMaterial3D = null  # for clutter meshes that carry no material
 
 
 static func data() -> Dictionary:
@@ -74,7 +75,11 @@ static func _mesh_parts(model: String) -> Array:
 static func _clutter_material(mesh: Mesh, tint: Color) -> Material:
 	var src: BaseMaterial3D = mesh.surface_get_material(0) as BaseMaterial3D if mesh.get_surface_count() > 0 else null
 	if src == null:
-		src = StandardMaterial3D.new()
+		# Phase 20 (audit, low): one shared plain material, so the tint cache (keyed by material) stays
+		# one entry per tint instead of growing with every material-less mesh.
+		if _plain_material == null:
+			_plain_material = StandardMaterial3D.new()
+		src = _plain_material
 	return PropVariants._material(src, tint)
 
 

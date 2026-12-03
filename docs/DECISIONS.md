@@ -1910,3 +1910,60 @@ is another game's race name, and it was replaced.
   mobs re-plan as they move, so long trips work in steps.
 - **Version 0.12.0, protocol v22 unchanged:** no message changed, and 0.11 clients still work with this
   server (they lack only the client-side fixes).
+
+## Phase 20: Raid roles and loose ends
+
+- **Main tanks are three ordered slots, plus one puller** (`Raid::tanks`, `Raid::puller`; schema v13 adds
+  `raids.tank1..tank3` and `raids.puller`). Three is what a raid uses in practice: a main tank and the
+  ones who take over in turn. Slots stay put when one is cleared, so "main tank 2" keeps meaning the same
+  person. `/maintank NAME` with no slot takes the first free one; naming someone already in a slot moves
+  them (never two slots). Only the raid leader names them, as with the main assist. Roles are dropped
+  for anyone who leaves the raid, at the same points as the main assist (a group removed, reconcile,
+  restore).
+- **`/tmt [1-3]` targets a main tank** (with no number, the first one here and alive), for healers. It goes
+  through the zone's ordinary `set_target`, so the target must be in view, as for `/target`.
+- **Main tanks may mark targets**, beside the raid leader and main assist: the tanks are the ones who
+  pick up what is marked. The puller has no other power; the role is there to be seen (raid window
+  tags MA, MT1-MT3, PL).
+- **RaidState carries the roles as four names** (`tank1..tank3`, `puller`; protocol v23), not a role field
+  per member: the slots are positional and a name per slot says so directly.
+- **A boss's on-hit effects land on a pet that tanks it** (audit H10's remainder). Its procs go through
+  `mob_cast_pet`: resisted against the pet's resists and level, damage dealt with `damage_pet`, the
+  lasting part placed with the boss as caster. A DoT cast by a mob keeps ticking while that mob lives
+  (one cast by a player still ends when the player leaves), and a feared pet runs from the mob that
+  feared it. Rampage swings at a player or a pet on the hate list. A rampage swing at a pet fires no
+  on-hit effects of its own (as with players).
+- **The smoke bot rests** below 60% health between fights and stands at 95%, when hurt while sitting, or
+  after a minute. Deaths to level-appropriate mobs were the smoke test's only flake.
+- **Wall tiles block line of sight exactly:** `tiles_clear` walks the grid cell by cell, and a segment
+  through the point where two wall tiles meet corner to corner is blocked. The quarter-cell samples it
+  replaces could step over a corner.
+- **An input's sequence number covers no more steps than the ticks that passed** (plus 20, a second of
+  jitter), so a jump in the number cannot widen the teleport check.
+- **A dead logout to a bind in another zone** moves the character there with no EnterWorldResult and no
+  save of its own (`Session::leaving`); `leave_world` saves once.
+- **Raid announcements:** reconcile names a new leader only when the lead passed (`RaidChange::new_leader`);
+  a group that broke up is announced as "A group has left the raid." A removed group hears it once.
+- **Smaller fixes:** the TLS key's PEM is wiped once the login server's context holds the key; the
+  client-side TLS calls retry on EINTR and check `SSL_new`; a failed migration rolls back its step and
+  closes the database (a throwing constructor runs no destructor); the client walks its meshes for the
+  hidden look only when that changes, and material-less clutter shares one material.
+- **"Clear" is a reserved character name** (PR #14 review). `/raidassist`, `/maintank` and `/puller` take
+  `clear` where a name goes, so a raider called Clear could never be given a role. New characters cannot
+  take the name; the check is only at creation, so one who already has it can still be named in
+  `/ignore` and `/gm ban`. For such a character, `=NAME` always means the raider NAME and never the
+  keyword (names are letters only), and the raid window's role buttons always send that form.
+- **A line of sight that grazes a wall-tile corner is blocked** when either side tile is solid. Crossings
+  within 1e-6 of each other in segment time count as one corner: a millionth of the segment's length, far
+  below the noise in positions, and any smaller and rounding could slip a ray between two tiles that touch
+  corner to corner.
+- **A mob spell's stun lands** on the player or pet it hits (PR #14 review). A stun is no lasting effect
+  (no buff line holds it), so `force_effect` dropped it; mob spells on players had the same gap since
+  Phase 18, unnoticed because no shipped mob spell stuns. It follows a player's stun on a mob: the
+  target's level cap (failing with a StunFail event) and a pet's stun immunity hold, a short stun never
+  cuts a long one, a stunned player's cast is interrupted, and the event reports the whole ticks of the
+  stun that stands (a longer one already held included; a player's stun on a mob now reports the same).
+- **Line of sight checks both end cells first**, so rounding that ends the grid walk a hair early cannot
+  skip a wall in the last cell (PR #14 review).
+- **Version 0.13.0, protocol v23, schema v13.** RaidState changed, so clients and servers must both update;
+  the server upgrades the database in place.

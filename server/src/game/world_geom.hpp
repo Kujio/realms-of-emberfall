@@ -57,6 +57,10 @@ struct TileGrid {
   int cell_z(float z) const;
 };
 
+// Phase 20: true if the segment from `a` to `b` crosses no solid cell of `g` (both end cells included),
+// walking every cell it passes through; a corner where two solid cells touch blocks it.
+bool tiles_clear(const TileGrid& g, const Vec3& a, const Vec3& b);
+
 class CollisionMap {
  public:
   CollisionMap() = default;

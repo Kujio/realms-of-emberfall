@@ -2,6 +2,7 @@
 // implementation can be swapped in later without touching game code.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -148,6 +149,8 @@ struct RaidRecord {
   int loot_rule = 0;
   std::vector<std::int64_t> groups;
   std::int64_t main_assist = 0;  // Phase 15 (schema v11): 0 = none
+  std::array<std::int64_t, 3> tanks{};  // Phase 20 (schema v13): main tanks 1..3, 0 = an empty slot
+  std::int64_t puller = 0;              // Phase 20 (schema v13): 0 = none
 };
 
 // One game master action (Phase 7), kept for review.

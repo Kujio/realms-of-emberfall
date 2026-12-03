@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace ef::game {
 
@@ -250,14 +251,57 @@ bool CollisionMap::segment_clear(const Vec3& a, const Vec3& b) const {
     box_local(w, b.x, b.z, bx, bz);
     if (segment_hits_aabb(ax, az, bx, bz, w.hx, w.hz)) return false;
   }
-  if (!tiles_.empty()) {
-    // Walk the segment in quarter-cell steps (cheap and plenty for spell ranges).
-    const float len = std::sqrt(len_sq);
-    const int steps = std::max(1, static_cast<int>(std::ceil(len / (tiles_.cell * 0.25f))));
-    for (int i = 1; i < steps; ++i) {
-      const float t = static_cast<float>(i) / static_cast<float>(steps);
-      if (tiles_.solid_cell(tiles_.cell_x(a.x + dx * t), tiles_.cell_z(a.z + dz * t))) return false;
+  if (!tiles_.empty() && !tiles_clear(tiles_, a, b)) return false;
+  return true;
+}
+
+// Phase 20 (audit, low): every wall tile the segment crosses, found exactly by walking the grid cell by cell
+// (it used to sample points a quarter cell apart, which could slip past the corner of a tile). A segment
+// through the very point where two wall tiles touch corner to corner is blocked too: no seeing through a
+// gap of zero width.
+bool tiles_clear(const TileGrid& g, const Vec3& a, const Vec3& b) {
+  int ix = g.cell_x(a.x);
+  int iz = g.cell_z(a.z);
+  const int x1 = g.cell_x(b.x);
+  const int z1 = g.cell_z(b.z);
+  // Both end cells first: rounding can end the walk a hair short of the last one (PR #14 review).
+  if (g.solid_cell(ix, iz) || g.solid_cell(x1, z1)) return false;
+  const float dx = b.x - a.x;
+  const float dz = b.z - a.z;
+  const int sx = dx > 0.0f ? 1 : (dx < 0.0f ? -1 : 0);
+  const int sz = dz > 0.0f ? 1 : (dz < 0.0f ? -1 : 0);
+  constexpr float kNever = std::numeric_limits<float>::infinity();
+  // Along the segment (t from 0 to 1): where the next cell boundary on each axis is, and a cell's width.
+  const auto first = [&](float from, float d, int i, int s_, float origin) {
+    if (s_ == 0) return kNever;
+    const float edge = origin + static_cast<float>(s_ > 0 ? i + 1 : i) * g.cell;
+    return (edge - from) / d;
+  };
+  float tx = first(a.x, dx, ix, sx, g.origin_x);
+  float tz = first(a.z, dz, iz, sz, g.origin_z);
+  const float step_x = sx != 0 ? g.cell / std::fabs(dx) : kNever;
+  const float step_z = sz != 0 ? g.cell / std::fabs(dz) : kNever;
+  constexpr float kTie = 1e-6f;
+  // Never more cells than the walk between the end cells needs (a guard against rounding).
+  for (int left = std::abs(x1 - ix) + std::abs(z1 - iz) + 2; (ix != x1 || iz != z1) && left > 0; --left) {
+    // A crossing past the end of the segment is never taken (rounding can leave the end cell a hair away).
+    if (std::min(tx, tz) > 1.0f) break;
+    // A corner only where both crossings fall within the segment.
+    const bool corner = std::fabs(tx - tz) <= kTie && tx <= 1.0f && tz <= 1.0f;
+    if (!corner && tx < tz) {
+      ix += sx;
+      tx += step_x;
+    } else if (!corner) {
+      iz += sz;
+      tz += step_z;
+    } else {  // through a corner: both side cells count
+      if (g.solid_cell(ix + sx, iz) || g.solid_cell(ix, iz + sz)) return false;
+      ix += sx;
+      iz += sz;
+      tx += step_x;
+      tz += step_z;
     }
+    if (g.solid_cell(ix, iz)) return false;
   }
   return true;
 }

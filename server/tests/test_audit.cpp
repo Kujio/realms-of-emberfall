@@ -148,6 +148,38 @@ TEST_CASE("deleting a character takes its listings off the board, and saves keep
 // C4: a corpse write that came while earlier saves were failing was dropped ("a corpse write was
 // skipped"), and the stripped character was stored later anyway: the gear on the corpse was lost. The
 // corpse now goes in the same transaction as the character and is kept and retried with it.
+TEST_CASE("logging out dead, bound in another zone: no zone change is sent, and the bind is saved", "[audit][server]") {
+  // Phase 20 (audit, low): the move to the bind used to send an EnterWorldResult and save twice.
+  using namespace wire;
+  Harness h(200, false, "proving_flats");
+  Client a(h);
+  auto ew = a.login_and_enter("camper", "Camper");
+  Zone* z = h.server->zone(ew.zone_id);
+  REQUIRE(z);
+  // Bound at Emberhold's soulbinder.
+  const std::string bind = "emberhold";
+  REQUIRE(bind != ew.zone_id);
+  z->find(ew.entity_id)->bind_zone = bind;
+  z->find(ew.entity_id)->bind_pos = {0.0f, 0.0f, 0.0f};
+  h.tick();
+  z->find(ew.entity_id)->hp = 1;
+  z->spawn_mob(*h.content.find_mob("grimjaw"), {ew.x + 2.0f, 0.0f, ew.z + 1.0f});
+  for (int i = 0; i < 20 * 60 && !h.last<proto::PlayerDied>(a.peer); ++i) h.tick();
+  REQUIRE(h.last<proto::PlayerDied>(a.peer));
+  const std::size_t enters = h.received<proto::EnterWorldResult>(a.peer).size();
+  a.send(proto::Logout{});
+  h.tick(3);
+  REQUIRE(h.last<proto::LogoutResult>(a.peer));
+  CHECK(h.last<proto::LogoutResult>(a.peer)->ok);
+  CHECK(h.received<proto::EnterWorldResult>(a.peer).size() == enters);
+  a.send(proto::CharListRequest{});
+  h.tick(3);
+  const auto list = h.last<proto::CharList>(a.peer);
+  REQUIRE(list);
+  REQUIRE(list->characters.size() == 1);
+  CHECK(list->characters[0].zone == bind);
+}
+
 TEST_CASE("a death while saves are failing keeps the corpse for the retry", "[audit][server][corpse]") {
   using namespace wire;
   Harness h(200, true);  // a database whose saves can be made to fail

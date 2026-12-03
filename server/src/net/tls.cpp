@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include <openssl/bn.h>
+#include <openssl/crypto.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
@@ -99,6 +100,7 @@ void write_file(const std::string& path, const std::string& data, mode_t mode) {
   std::size_t off = 0;
   while (off < data.size()) {
     const ssize_t n = ::write(fd, data.data() + off, data.size() - off);
+    if (n < 0 && errno == EINTR) continue;
     if (n <= 0) {
       ::close(fd);
       throw TlsError("cannot write " + path);
@@ -151,13 +153,23 @@ TlsIdentity generate_identity() {
 
 // Waits for fd readiness until the deadline. Returns false on timeout/error.
 bool wait_fd(int fd, short events, std::chrono::steady_clock::time_point deadline) {
-  const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
-  if (left <= 0) return false;
-  pollfd pfd{fd, events, 0};
-  return ::poll(&pfd, 1, static_cast<int>(left)) > 0;
+  for (;;) {  // Phase 20 (audit, low): a signal cuts the wait short, never the deadline
+    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
+    if (left <= 0) return false;
+    pollfd pfd{fd, events, 0};
+    const int rc = ::poll(&pfd, 1, static_cast<int>(left));
+    if (rc < 0 && errno == EINTR) continue;
+    return rc > 0;
+  }
 }
 
 }  // namespace
+
+void forget_private_key(TlsIdentity& id) {
+  if (!id.key_pem.empty()) OPENSSL_cleanse(id.key_pem.data(), id.key_pem.size());
+  id.key_pem.clear();
+  id.key_pem.shrink_to_fit();
+}
 
 SigpipeGuard::SigpipeGuard() {
   sigset_t pending;
@@ -248,7 +260,8 @@ std::vector<std::uint8_t> tls_request(const std::string& host, std::uint16_t por
     if (fd < 0) continue;
     const int flags = ::fcntl(fd, F_GETFL, 0);
     ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-    if (::connect(fd, ai->ai_addr, ai->ai_addrlen) != 0 && errno != EINPROGRESS) {
+    // An interrupted connect goes on in the background, as one in progress does (Phase 20, audit low).
+    if (::connect(fd, ai->ai_addr, ai->ai_addrlen) != 0 && errno != EINPROGRESS && errno != EINTR) {
       ::close(fd);
       fd = -1;
       continue;
@@ -273,6 +286,7 @@ std::vector<std::uint8_t> tls_request(const std::string& host, std::uint16_t por
   X509_STORE_add_cert(SSL_CTX_get_cert_store(ctx.get()), pinned.get());
   SSL_CTX_set_verify(ctx.get(), SSL_VERIFY_PEER, nullptr);
   SslPtr ssl(SSL_new(ctx.get()));
+  if (!ssl) throw TlsError("SSL_new failed");
   SSL_set_fd(ssl.get(), fd);
   SSL_set1_host(ssl.get(), kTlsServerName);
   // SSL_set_tlsext_host_name() is a macro with a C-style cast; call what it expands to.

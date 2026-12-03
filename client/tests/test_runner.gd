@@ -997,6 +997,11 @@ func _test_surfaces() -> void:
 	var EnvironmentArt := preload("res://scripts/world/environment_art.gd")
 	# Every texture a biome names is bundled.
 	var named: Dictionary = {"macro": true, "clouds": true, "water_normal": true}
+	# Phase 20 (audit, low): clutter meshes with no material share one tinted material per tint.
+	var clutter_tint: Color = Color(0.9, 0.8, 0.7)
+	var m1: Material = EnvironmentArt._clutter_material(ArrayMesh.new(), clutter_tint)
+	var m2: Material = EnvironmentArt._clutter_material(ArrayMesh.new(), clutter_tint)
+	check(m1 == m2, "material-less clutter meshes share their tinted material")
 	var env: Dictionary = EnvironmentArt.data()
 	var blocks: Array = [env.get("default", {})]
 	blocks.append_array((env.get("biomes", {}) as Dictionary).values())
@@ -1702,10 +1707,45 @@ func _test_social_ui() -> void:
 	check(not (rb["assist"] as Button).disabled and (rb["unmark"] as Button).disabled, "the leader names one; no marks to clear")
 	(rb["assist"] as Button).emit_signal("pressed")
 	sent = ui.get("sent")
-	check(str(sent.back()) == "raidassist Hilde", "main assist names the chosen raider")
+	check(str(sent.back()) == "raidassist =Hilde", "main assist names the chosen raider")
 	(rb["assist_ma"] as Button).emit_signal("pressed")
 	sent = ui.get("sent")
 	check(str(sent.back()) == "assist Hilde", "Assist names the main assist (even with another player targeted): %s" % str(sent.back()))
+	# Phase 20: main tanks and the puller. The leader names them; roles show on each row; a main tank marks.
+	ui.call("select_raider", "Hilde")
+	check(not (rb["tank"] as Button).disabled and not (rb["puller"] as Button).disabled, "the leader names main tanks and the puller")
+	check((rb["untank"] as Button).disabled and (rb["tmt"] as Button).disabled, "no main tank yet: nothing to clear or target")
+	(rb["tank"] as Button).emit_signal("pressed")
+	sent = ui.get("sent")
+	check(str(sent.back()) == "maintank =Hilde", "Main tank names the chosen raider: %s" % str(sent.back()))
+	(rb["puller"] as Button).emit_signal("pressed")
+	sent = ui.get("sent")
+	check(str(sent.back()) == "puller =Hilde", "Puller names the chosen raider")
+	ui.call("set_raid", {"raid_id": 4, "leader": "Garrick", "loot_rule": 1, "max_groups": 12, "members": raiders,
+		"main_assist": "Hilde", "marks": [], "tank1": "", "tank2": "Aldric", "tank3": "", "puller": "Hilde"})
+	check(str(ui.call("raid_roles", ui.get("raid"), "Hilde")) == "MA PL", "the main assist who pulls: %s" % str(ui.call("raid_roles", ui.get("raid"), "Hilde")))
+	check(str(ui.call("raid_roles", ui.get("raid"), "Aldric")) == "MT2", "main tank 2")
+	check(not (rb["mark"] as Button).disabled, "a main tank marks targets")
+	check((rb["tank"] as Button).disabled and (rb["untank"] as Button).disabled, "only the raid leader names or clears main tanks")
+	check((rb["tmt"] as Button).disabled, "the only main tank has nobody to target")
+	var row_text: String = ""
+	for g: Node in (ui.get("_raid_grid") as Control).get_children():
+		for lbl: Node in g.find_children("*", "Label", true, false):
+			if (lbl as Label).text.begins_with("Aldric"):
+				row_text = (lbl as Label).text
+	check(row_text.contains("[MT2]"), "the main tank's row shows the role: %s" % row_text)
+	ui.call("set_raid", {"raid_id": 4, "leader": "Garrick", "loot_rule": 1, "max_groups": 12, "members": raiders,
+		"main_assist": "", "marks": [], "tank1": "Garrick", "tank2": "", "tank3": "", "puller": ""})
+	check(not (rb["tmt"] as Button).disabled, "a raider targets the main tank")
+	(rb["tmt"] as Button).emit_signal("pressed")
+	sent = ui.get("sent")
+	check(str(sent.back()) == "tmt", "Target tank asks for the first main tank here")
+	# The leader may pick their own row to take a role, but cannot remove their own group or hand the lead to
+	# themselves.
+	ui.call("set_raid", {"raid_id": 4, "leader": "Aldric", "loot_rule": 1, "max_groups": 12, "members": raiders})
+	ui.call("select_raider", "Aldric")
+	check(not (rb["tank"] as Button).disabled and not (rb["puller"] as Button).disabled, "the leader names themselves main tank or puller")
+	check((rb["kick"] as Button).disabled and (rb["leader"] as Button).disabled, "but does not remove or lead-hand to themselves")
 	ui.call("set_raid", {"raid_id": 4, "leader": "Garrick", "loot_rule": 1, "max_groups": 12, "members": raiders})
 	ui.call("show_invite", {"kind": 2, "from_name": "Garrick", "guild_name": "", "expires_ms": 60000})
 	check(str((ui.get("_invite_text") as Label).text).contains("invites your group to join a raid"), "a raid invitation pops up")

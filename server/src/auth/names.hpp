@@ -25,6 +25,9 @@ std::optional<std::string> validate_password(std::string_view password);
 // "aLDRIC" -> "Aldric". Only meaningful for ASCII letter names.
 std::string normalize_character_name(std::string_view name);
 std::optional<std::string> validate_character_name(std::string_view normalized);
+// A valid name that new characters still cannot take (a command keyword). Checked only at creation, so
+// a character who already has it can still be named in /ignore, /gm ban and the like.
+bool reserved_character_name(std::string_view normalized);
 
 // Strips control characters, collapses whitespace runs, trims, and caps length (UTF-8 safe).
 std::string sanitize_chat(std::string_view text);
