@@ -35,7 +35,8 @@ cleanup() { [ -n "$SP" ] && kill -TERM "$SP" 2>/dev/null && wait "$SP" 2>/dev/nu
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT TERM
 up=0
-for _ in $(seq 100); do curl -sf --max-time 2 "http://127.0.0.1:$HPORT/health" > /dev/null && { up=1; break; }; sleep 0.1; done
+# Up to 30 s, as in live_test.sh: an ASan build loads the content slowly, more so on a busy machine.
+for _ in $(seq 300); do curl -sf --max-time 2 "http://127.0.0.1:$HPORT/health" > /dev/null && { up=1; break; }; sleep 0.1; done
 [ $up -eq 1 ] || { echo "FAIL: the server did not come up"; cat "$WORK/server.out"; exit 1; }
 
 step "login, create, fight to level 3 and loot every kill, then trade (in the background)"

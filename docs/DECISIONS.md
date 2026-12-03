@@ -1967,3 +1967,18 @@ is another game's race name, and it was replaced.
   skip a wall in the last cell (PR #14 review).
 - **Version 0.13.0, protocol v23, schema v13.** RaidState changed, so clients and servers must both update;
   the server upgrades the database in place.
+
+## Between phases: faster checks (2026-12-03)
+
+- **Unit tests run in parallel** (`ctest -j`). Each Catch2 test case is its own process with its own temp
+  files and ports, so they were already independent; 448 tests pass at `-j16`. Under ASan a test that
+  loads the content takes about 6 s, so the serial ASan suite took 38 minutes on a 30-thread machine and
+  25 on a CI runner; in parallel it takes about 4 minutes on that machine.
+- **CI is split into parallel jobs** (content checks, release build and tests with the simulators and the
+  load test, ASan unit tests, ASan live and smoke tests, fuzzing, client e2e, Docker, Windows export). A push
+  waits for the slowest job instead of the sum of every step (about 70 minutes before). Each compiling job
+  builds only the targets it runs, so two jobs that both need the release server each compile it; that
+  costs runner minutes, not wall time. No build cache yet: the builds are a few minutes each.
+- **`tools/scripts/full_check.sh`** is the local pre-PR check, run side by side (about 14 minutes, against
+  about 80 one stage at a time). The load test runs alone at the end because its p99 tick limit would be
+  unfair on a busy machine. Each server-based stage gets its own ports.

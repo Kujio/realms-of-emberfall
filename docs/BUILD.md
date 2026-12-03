@@ -41,8 +41,8 @@ Requirements: CMake 3.22+, Ninja, GCC 12+ or Clang 15+, pkg-config, libsodium, a
 nlohmann/json, spdlog, SQLite, Catch2) are fetched by CMake at configure time, pinned by version and SHA-256.
 
 ```sh
-cmake --preset release && cmake --build --preset release && ctest --preset release
-cmake --preset asan    && cmake --build --preset asan    && ctest --preset asan    # ASan + UBSan
+cmake --preset release && cmake --build --preset release && ctest --preset release -j "$(nproc)"
+cmake --preset asan    && cmake --build --preset asan    && ctest --preset asan -j "$(nproc)"    # ASan + UBSan
 cmake --preset debug   && cmake --build --preset debug
 cmake --preset fuzz    && cmake --build --preset fuzz     # libFuzzer targets (Clang + ASan/UBSan)
 ```
@@ -63,6 +63,24 @@ Database tools (the server never starts the game for these):
 
 Binaries land in `build/<preset>/server/emberfall-server` and `build/<preset>/tools/bot/emberfall-bot`.
 Warnings are errors in every preset.
+
+The unit tests are independent processes, so run them in parallel (`-j`). Under ASan each test that
+loads the game content takes about 6 s, so one at a time the ASan suite takes over half an hour.
+
+### The full check before a pull request
+
+`tools/scripts/full_check.sh <godot-binary> [jobs]` runs every check CI runs except running the fuzzers and
+building the Docker image, with independent stages side by side:
+
+1. builds the release, asan and fuzz presets at the same time;
+2. runs both unit test suites, the simulators, the live bot tests (release and ASan), the smoke test, the
+   content and generator checks, and a Godot lane (zone export check, client tests, Windows export,
+   client e2e), each server on its own ports;
+3. runs the load test alone, so nothing else skews its tick times.
+
+Set `PYTHON` to an interpreter with numpy and Pillow if `python3` lacks them (the texture check needs
+them). It prints one line per stage and exits 1 if any failed; logs stay in the directory it prints. On a
+30-thread machine it takes about 15 minutes; the client e2e test is the longest stage.
 
 ### Running
 
