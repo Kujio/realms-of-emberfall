@@ -1982,3 +1982,9 @@ is another game's race name, and it was replaced.
 - **`tools/scripts/full_check.sh`** is the local pre-PR check, run side by side (about 14 minutes, against
   about 80 one stage at a time). The load test runs alone at the end because its p99 tick limit would be
   unfair on a busy machine. Each server-based stage gets its own ports.
+- **The full check's unit tests run at low priority** (`nice -n 10`, a third of the threads). The live, smoke and
+  client tests beside them judge their bots in real time (a one-second re-login must see snapshots), and on a
+  machine already busy with other work the unit tests at full width starved them into false failures.
+- **Server start-up waits are a 30-second deadline by the clock**, each health request capped at the time left,
+  in both `live_test.sh` and `smoke_test.sh` (PR #15 review): a fixed count of attempts could stretch to
+  minutes if the health port accepted connections but never answered.

@@ -2,14 +2,15 @@
 # The whole local check before a pull request, with independent stages run side by side.
 #
 # Usage: tools/scripts/full_check.sh <godot-binary> [jobs]
-#   jobs    CPU threads to use (default: all of them)
+#   jobs    sizes the builds' and test suites' parallelism (default: all threads). It is a hint, not a
+#           cap: the stages of each step still run side by side, so the machine stays busy beyond it.
 #   PYTHON  interpreter for the content and generator checks (default python3); it needs numpy and
 #           Pillow for gen_textures (apt python3-numpy python3-pil, or a venv from tools/requirements.txt)
 #
 # Stages, in three steps:
 #   1. Configure, then build the release, asan and fuzz presets at the same time.
 #   2. At the same time, each server on its own ports:
-#        unit tests (release and ASan, both in parallel), the balance and progression simulators,
+#        unit tests (release and ASan, both in parallel, at low priority), the balance and progression simulators,
 #        the live bot test (release and ASan), the smoke test (ASan), the content, protocol and generator
 #        checks, and one Godot lane: import, zone export check, client tests, Windows export, client e2e.
 #   3. The load test alone, so nothing else skews its tick times.
@@ -21,15 +22,16 @@ set -u
 GODOT=${1:?usage: tools/scripts/full_check.sh <godot-binary> [jobs]}
 JOBS=${2:-$(nproc)}
 PY=${PYTHON:-python3}
-cd "$(dirname "$0")/../.." || exit 1
+# A relative Godot path is the caller's, so resolve it before moving to the repository root.
 case $GODOT in /*) ;; *) GODOT="$PWD/$GODOT" ;; esac
+cd "$(dirname "$0")/../.." || exit 1
 [ -x "$GODOT" ] || { echo "not an executable: $GODOT"; exit 1; }
-"$PY" -c 'import numpy, PIL' 2>/dev/null   || { echo "$PY lacks numpy or Pillow (gen_textures needs them); set PYTHON to one that has them"; exit 1; }
+"$PY" -c 'import numpy, PIL' 2>/dev/null \
+  || { echo "$PY lacks numpy or Pillow (gen_textures needs them); set PYTHON to one that has them"; exit 1; }
 
 LOGS=$(mktemp -d -t full_check.XXXXXX)
 START=$(date +%s)
 third=$(( JOBS / 3 > 1 ? JOBS / 3 : 1 ))
-half=$(( JOBS / 2 > 1 ? JOBS / 2 : 1 ))
 failed=0
 
 # Runs one stage in the background: its output goes to <name>.log, its exit code and seconds to <name>.rc.
@@ -96,8 +98,10 @@ for p in release asan fuzz; do report "build_$p" 'warning|error'; done
 [ $failed = 0 ] || { echo "a build failed; stopping"; exit 1; }
 
 # 2. Everything that does not need a quiet machine.
-stage unit_release ctest --preset release -j 4
-stage unit_asan    ctest --preset asan -j "$half"
+# The unit tests are batch work: low priority and a third of the threads, so the servers, bots and Godot
+# clients beside them (whose checks run in real time) are not starved, on a machine that may be busy anyway.
+stage unit_release nice -n 10 ctest --preset release -j 4
+stage unit_asan    nice -n 10 ctest --preset asan -j "$third"
 stage simulators   simulators
 stage live_release bash tools/scripts/live_test.sh build/release 17777
 stage live_asan    bash tools/scripts/live_test.sh build/asan 17787

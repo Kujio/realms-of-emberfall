@@ -75,7 +75,8 @@ building the Docker image, with independent stages side by side:
 1. builds the release, asan and fuzz presets at the same time;
 2. runs both unit test suites, the simulators, the live bot tests (release and ASan), the smoke test, the
    content and generator checks, and a Godot lane (zone export check, client tests, Windows export,
-   client e2e), each server on its own ports;
+   client e2e), each server on its own ports. The unit tests run at low priority on a third of the
+   threads, so the live, smoke and client tests, whose checks run in real time, keep their timing;
 3. runs the load test alone, so nothing else skews its tick times.
 
 Set `PYTHON` to an interpreter with numpy and Pillow if `python3` lacks them (the texture check needs
