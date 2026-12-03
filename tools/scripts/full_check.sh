@@ -100,7 +100,7 @@ for p in release asan fuzz; do report "build_$p" 'warning|error'; done
 # 2. Everything that does not need a quiet machine.
 # The unit tests are batch work: low priority and a third of the threads, so the servers, bots and Godot
 # clients beside them (whose checks run in real time) are not starved, on a machine that may be busy anyway.
-stage unit_release nice -n 10 ctest --preset release -j 4
+stage unit_release nice -n 10 ctest --preset release -j "$third"
 stage unit_asan    nice -n 10 ctest --preset asan -j "$third"
 stage simulators   simulators
 stage live_release bash tools/scripts/live_test.sh build/release 17777
