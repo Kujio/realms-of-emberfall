@@ -32,6 +32,20 @@ the gaps recorded below.
 
 ## Phase notes
 
+### Between phases: faster checks (2026-12-03)
+
+**Done**
+- **Unit tests in parallel** (`ctest -j`): the ASan suite went from 38 minutes to about 4 on thor, the
+  release suite from 71 s to about 10 s.
+- **CI split into parallel jobs** instead of one server job running every step in turn (60-75 minutes a push).
+- **`tools/scripts/full_check.sh <godot>`:** the local pre-PR check (every build, both test suites, the
+  simulators, live, smoke, content and generator checks, client tests, zone export check, Windows export,
+  client e2e and the load test), with independent stages side by side: about 14 minutes instead of about 80.
+
+**Stubbed / not done**
+- No compiler cache in CI; each compiling job builds from scratch.
+- The client e2e test (about 10 minutes, its Godot clients mostly one after another) is now the longest stage.
+
 ### Phase 20: Raid roles and loose ends (completed 2026-12-02, version 0.13.0)
 
 **Done**

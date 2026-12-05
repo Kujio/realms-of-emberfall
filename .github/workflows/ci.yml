@@ -21,17 +21,19 @@ env:
   GODOT_VERSION: "4.7.2"
 
 jobs:
-  server:
-    name: Server (Linux build, tests, Docker)
+  # The checks run as parallel jobs, so a push waits for the slowest job, not for the sum of every step.
+  # Each job that compiles builds only the targets it runs; unit tests run in parallel (ctest -j).
+  checks:
+    name: Content, protocol and generated files
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false  # nothing here pushes
-      - name: Install build dependencies
+      - name: Install generator dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ninja-build pkg-config libsodium-dev libssl-dev python3-numpy python3-pil
+          sudo apt-get install -y --no-install-recommends python3-numpy python3-pil
 
       - name: Generated protocol files are up to date
         run: python3 tools/gen_protocol.py --check
@@ -56,11 +58,23 @@ jobs:
           python3 tools/gen_icons.py --check
           python3 tools/gen_textures.py --check
 
+  release:
+    name: Server release build, unit tests, simulators, load test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false  # nothing here pushes
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config libsodium-dev libssl-dev
+
       - name: Build (release, warnings are errors)
         run: cmake --preset release && cmake --build --preset release
 
       - name: Unit tests (release)
-        run: ctest --preset release
+        run: ctest --preset release -j "$(nproc)"
 
       - name: Balance simulator report (every class solo, levels 1-60)
         run: ./build/release/tools/balance_sim/emberfall-balance-sim --fights 8
@@ -68,11 +82,41 @@ jobs:
       - name: Progression simulator (time to level 1-60 per class, solo and grouped; fails on outliers)
         run: ./build/release/tools/balance_sim/emberfall-balance-sim --progression --step 3 --fights 4 --factor 1.4 --strict
 
-      - name: Build (ASan + UBSan)
-        run: cmake --preset asan && cmake --build --preset asan
+      - name: Load test (100 bots in four zones for 60 s; fails if the p99 tick exceeds 25 ms)
+        run: bash tools/scripts/load_test.sh build/release 100 60
+
+  asan-unit:
+    name: Server unit tests (ASan + UBSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false  # nothing here pushes
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config libsodium-dev libssl-dev
+
+      - name: Build the unit tests (ASan + UBSan, warnings are errors)
+        run: cmake --preset asan && cmake --build --preset asan --target emberfall-tests
 
       - name: Unit tests (ASan + UBSan)
-        run: ctest --preset asan
+        run: ctest --preset asan -j "$(nproc)"
+
+  asan-live:
+    name: Live and smoke tests against a running server (ASan + UBSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false  # nothing here pushes
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config libsodium-dev libssl-dev
+
+      - name: Build the server and the bot (ASan + UBSan, warnings are errors)
+        run: cmake --preset asan && cmake --build --preset asan --target emberfall-server emberfall-bot
 
       - name: Live server test with bots, version mismatch, and fuzzing (ASan + UBSan)
         run: bash tools/scripts/live_test.sh build/asan
@@ -80,16 +124,41 @@ jobs:
       - name: End-to-end smoke test (login, create, level, loot, trade, logout; ASan + UBSan)
         run: SMOKE_SKIP_BUILD=1 bash tools/scripts/smoke_test.sh asan
 
-      - name: Load test (100 bots in four zones for 60 s; fails if the p99 tick exceeds 25 ms)
-        run: bash tools/scripts/load_test.sh build/release 100 60
-
-      - name: Coverage-guided fuzzing (decoder and a live session, 2 minutes each; Clang, ASan + UBSan)
+  fuzz:
+    name: Coverage-guided fuzzing (Clang, ASan + UBSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false  # nothing here pushes
+      - name: Install build dependencies
         run: |
-          sudo apt-get install -y --no-install-recommends clang libclang-rt-18-dev
-          cmake --preset fuzz && cmake --build --preset fuzz
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config libsodium-dev libssl-dev clang libclang-rt-18-dev
+
+      - name: Build the fuzz targets
+        run: cmake --preset fuzz && cmake --build --preset fuzz
+
+      - name: Fuzz the decoder and a live session (2 minutes each)
+        run: |
           mkdir -p fuzz/protocol fuzz/server
           build/fuzz/tools/fuzz/emberfall-fuzz-protocol fuzz/protocol -max_total_time=120 -max_len=2048
           build/fuzz/tools/fuzz/emberfall-fuzz-server fuzz/server -max_total_time=120 -max_len=4096 -rss_limit_mb=4096
+
+  e2e:
+    name: End-to-end test with headless Godot clients
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false  # nothing here pushes
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config libsodium-dev libssl-dev
+
+      - name: Build the server and the bot (release, warnings are errors)
+        run: cmake --preset release && cmake --build --preset release --target emberfall-server emberfall-bot
 
       - name: Cache Godot
         id: godot-cache
@@ -104,11 +173,18 @@ jobs:
         if: steps.godot-cache.outputs.cache-hit != 'true'
         run: bash tools/scripts/install_godot.sh ~/godot "$GODOT_VERSION"
 
-      - name: End-to-end test with two headless Godot clients
+      - name: End-to-end test with headless Godot clients
         run: |
           ~/godot/godot --headless --path client --import
           bash tools/scripts/client_e2e.sh ~/godot/godot build/release
 
+  docker:
+    name: Docker image
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false  # nothing here pushes
       - name: Build Docker image
         run: docker build -f deploy/Dockerfile -t emberfall-server:ci .
 
