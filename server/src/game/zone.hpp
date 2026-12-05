@@ -261,6 +261,7 @@ struct PlayerEntity {
   } work;
   bool fleeing = false;               // running in fear: the server steers (flee_yaw), inputs only pace it
   bool moving = false;                // Phase 21: the last input applied moved them (facing counts on the move)
+  std::uint32_t input_tick = 0;       // Phase 21: when an input was last applied (a stream that stops is not moving)
   float flee_yaw = 0.0f;
   std::uint32_t flee_aim_tick = 0;    // when to aim away from the fear's caster again
   std::uint32_t line_refused_tick = 0;  // a raid dungeon's zone line last turned this player away
@@ -500,6 +501,7 @@ using RaidEvictTable = std::unordered_map<std::int64_t, RaidEvictDue>;
 class Zone {
  public:
   static constexpr std::uint32_t kMaxInputsPerTick = 2;
+  static constexpr std::uint32_t kMovingGraceTicks = 4;  // Phase 21: ticks without input before a mover counts as standing
   static constexpr std::uint32_t kCorrectionCooldownTicks = 10;
   static constexpr float kInterestHysteresis = 1.15f;
   static constexpr std::uint32_t kHeartbeatTicks = 20;

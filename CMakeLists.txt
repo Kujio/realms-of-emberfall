@@ -13,6 +13,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+# No C++20 modules here: skip the dependency scan (Clang builds otherwise put per-file .modmap arguments, which
+# exist only after a build, into compile_commands.json, and clang-tidy in CI runs after configuring alone).
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 option(EF_WERROR "Treat compiler warnings as errors" ON)
 option(EF_SANITIZE "Build with AddressSanitizer + UndefinedBehaviorSanitizer" OFF)

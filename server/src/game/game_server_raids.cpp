@@ -287,7 +287,8 @@ void GameServer::target_main_tank(Session& s, const Command& c) {
   const Raid* r = raids_.raid_of(groups_, s.char_id);
   if (!r) return system_to(s, raid_error_text(RaidError::NotInRaid));
   Zone* z = zone_for(s);
-  if (!z || !player_of(s)) return;
+  const PlayerEntity* me = z ? z->find(s.entity) : nullptr;
+  if (!me) return;
   int slot = 0;
   if (const std::string& a = c.arg(0); !a.empty()) {
     slot = a.size() == 1 && a[0] >= '1' && a[0] <= '9' ? a[0] - '0' : 0;
@@ -297,14 +298,21 @@ void GameServer::target_main_tank(Session& s, const Command& c) {
     return system_to(s, "Your raid has no main tank. The raid leader names one with /maintank NAME.");
   if (slot != 0 && r->tanks[static_cast<std::size_t>(slot - 1)] == 0)
     return system_to(s, "Your raid has no main tank " + std::to_string(slot) + ".");
+  bool too_far = false;  // Phase 21 (PR #16 review): here, but beyond what this player can see (and so target)
   for (std::size_t i = 0; i < r->tanks.size(); ++i) {
     if (slot != 0 && static_cast<int>(i) + 1 != slot) continue;
     const Session* t = r->tanks[i] != 0 ? in_world_by_char(r->tanks[i]) : nullptr;
     const PlayerEntity* tp = t && t->zone_id == s.zone_id ? z->find(t->entity) : nullptr;
     if (!tp || (slot == 0 && tp->dead)) continue;
+    if (tp->id != me->id && !std::binary_search(me->known.begin(), me->known.end(), tp->id)) {
+      too_far = true;
+      continue;
+    }
     z->set_target(s.entity, tp->id, *this);
     return;
   }
+  if (too_far)
+    return system_to(s, slot != 0 ? "Main tank " + std::to_string(slot) + " is too far away to target." : "Your raid's main tanks here are too far away to target.");
   system_to(s, slot != 0 ? "Main tank " + std::to_string(slot) + " is not here." : "None of your raid's main tanks is here and alive.");
 }
 

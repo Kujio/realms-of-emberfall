@@ -323,8 +323,8 @@ def check_ability(c: "Checker", a: dict, w: str, spell: bool, class_skills: dict
     pos = a.get("position", "")
     if pos and (pos != "behind" or a.get("target") != "enemy"):
         c.err(f"{w}: position must be 'behind' on an enemy-target ability")
-    if "facing" in a and (not isinstance(a["facing"], bool) or (a["facing"] and a.get("target") != "enemy")):
-        c.err(f"{w}: 'facing' must be true or false, and true only on an enemy-target ability")
+    if "facing" in a and (not isinstance(a["facing"], bool) or (a["facing"] and (spell or a.get("target") != "enemy"))):
+        c.err(f"{w}: 'facing' must be true or false, and true only on an enemy-target ability that is not a spell or song")
     for k in ("cast_time", "cooldown", "range"):
         c.number(a, k, w)
     c.integer(a, "cost", w)

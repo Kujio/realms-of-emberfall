@@ -301,8 +301,10 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void reclaim(Session& s, Session& old);
   void request_char_list(Session& s);
   void on_enter_world(net::PeerId peer, const std::optional<db::CharacterRecord>& rec);
-  // Builds what a zone needs to place a character from its stored (or snapshotted) record.
-  ZonePlayerInit init_from_record(net::PeerId peer, const db::CharacterRecord& rec) const;
+  // Builds what a zone needs to place a character from its stored (or snapshotted) record. `from_storage`: the
+  // character was offline since rec.last_saved (a login), so recast timers lose that time; a zone change passes
+  // false (the player never left, and their timers are exactly as snapshotted).
+  ZonePlayerInit init_from_record(net::PeerId peer, const db::CharacterRecord& rec, bool from_storage) const;
   void send_enter_result(Session& s, Zone& zone, const PlayerEntity& p, bool zone_change);
   // Zones (Phase 6): loaded on demand, unloaded when empty for cfg.zone_idle_seconds.
   Zone* ensure_zone(const std::string& id);

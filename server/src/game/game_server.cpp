@@ -770,7 +770,7 @@ void GameServer::handle(Session& s, const proto::EnterWorld& m) {
   });
 }
 
-ZonePlayerInit GameServer::init_from_record(net::PeerId peer, const db::CharacterRecord& rec) const {
+ZonePlayerInit GameServer::init_from_record(net::PeerId peer, const db::CharacterRecord& rec, bool from_storage) const {
   ZonePlayerInit init;
   init.session = peer;
   init.char_id = rec.id;
@@ -798,8 +798,9 @@ ZonePlayerInit GameServer::init_from_record(net::PeerId peer, const db::Characte
   init.spellbook = rec.spellbook;
   init.gems = rec.gems;
   for (const auto& b : rec.buffs) init.buffs.push_back({b.ability_id, b.caster_level, b.caster_name, b.seconds_left, b.next_tick_seconds});
-  // Phase 21: recast timers run on while the character is offline (buffs wait, as in a zone change).
-  const std::int64_t offline = rec.last_saved > 0 ? std::max<std::int64_t>(0, unix_now() + wall_offset_ - rec.last_saved) : 0;
+  // Phase 21: recast timers run on while the character is offline (buffs wait, as in a zone change). Only for a
+  // login: a zone change's snapshot is current, and the clock's whole seconds would shave a little off each time.
+  const std::int64_t offline = from_storage && rec.last_saved > 0 ? std::max<std::int64_t>(0, unix_now() + wall_offset_ - rec.last_saved) : 0;
   for (const auto& [id, left] : rec.timers)
     if (const float still = timer_left_after(left, offline); still > 0.0f) init.timers.push_back({id, still});
   init.factions = rec.factions;
@@ -866,7 +867,7 @@ void GameServer::on_enter_world(net::PeerId peer, const std::optional<db::Charac
   // select), but the world itself never does.
   if (players_in_world() >= cfg_.max_players) return refuse("The world is full. Please try again shortly.");
 
-  ZonePlayerInit init = init_from_record(peer, *rec);
+  ZonePlayerInit init = init_from_record(peer, *rec, true);
   Zone* zp = ensure_zone(rec->zone);
   if (!zp) {
     // A zone that no longer exists: back to the bind point (or the first zone's safe spot).
@@ -964,7 +965,7 @@ void GameServer::transfer(Session& s, Zone& from, const ZoneTransfer& t) {
   const bool had_seq = p->has_seq;
   const std::uint32_t old_seq = p->last_queued_seq;
   from.remove_player(s.entity, *this);
-  const ZonePlayerInit init = init_from_record(s.peer, rec);
+  const ZonePlayerInit init = init_from_record(s.peer, rec, false);
   const EntityId eid = to->add_player(init);
   // Inputs still in flight from the old zone must not set the new zone's sequence (they would freeze
   // the player until the client's restarted counter caught up).

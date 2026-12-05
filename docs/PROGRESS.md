@@ -60,6 +60,15 @@ been saved since Phase 3 (schema v3); what was left is that they stood still whi
   widening multiply, a missed move, two missed reserves, two uninitialised members, an unchecked optional)
   are fixed.
 - **F7 targets the raid's main tank** (`/tmt`), rebindable like every key.
+- **PR #16 review fixes:**
+  - a zone change no longer counts as time offline: only a login takes the offline time off recast timers,
+    since the clock's whole seconds could shave up to a second per zone line;
+  - `/tmt` skips a main tank out of sight (who cannot be targeted) and says so;
+  - `facing` is refused on spells and songs, where nothing checks it;
+  - a rooted, mezzed, stunned or feared player is not "moving";
+  - the bot keeps its move history in a fixed array (GCC 13 saw a false null dereference in `vector::insert`);
+  - CMake skips the C++20 module scan, so a configure-only `compile_commands.json` works for clang-tidy;
+  - the clang-tidy step keeps `pipefail`.
 - **Version** 0.14.0, protocol v24, schema v13 (unchanged).
 
 **Verified**

@@ -32,5 +32,5 @@ Checks: >
   readability-misleading-indentation
 # Phase 21: every finding fails the run (CI's "clang-tidy" job). Fix it, or turn the check off above with a reason.
 WarningsAsErrors: '*'
-HeaderFilterRegex: '(server/src|tools/bot)/.*'
+HeaderFilterRegex: '(server/src|tools/bot|tools/balance_sim)/.*'
 FormatStyle: none

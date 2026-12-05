@@ -408,6 +408,8 @@ AbilityDef parse_ability(Parser& p, const json& j, const std::string& w, bool sp
   const bool weapon_attack = !a.spell && !a.song && a.target == TargetType::Enemy &&
                              (a.type == "nuke" || a.type == "cc" || a.type == "debuff" || a.type == "dot");
   a.facing = p.boolean(j, "facing", w, weapon_attack, false);
+  if (a.facing && (a.spell || a.song || a.target != TargetType::Enemy))  // only the class-ability path checks it
+    p.errors().push_back(w + ": 'facing' applies only to enemy-target abilities that are not spells or songs");
   if (!j.contains("effects") || !j.at("effects").is_array() || j.at("effects").empty()) {
     p.errors().push_back(w + ": effects must be a non-empty array");
     return a;

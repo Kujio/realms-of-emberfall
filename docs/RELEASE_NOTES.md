@@ -16,7 +16,8 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 
 - **Face what you hit while on the move.** Standing still, you turn to your target as before. While
   running, your melee swings, ranged shots and weapon abilities (kicks, bashes, shots) land only on a target
-  in front of you; otherwise you are told to face it. Spells and songs can still be cast on the run.
+  in front of you; otherwise you are told to face it. Spells and songs never need you to face the target
+  (moving still interrupts a spell with a cast time, as before).
 - **Recast timers keep counting while you are logged out.** A 15-minute discipline used just before a
   10-minute break is ready 5 minutes after you return. Buffs still pause while you are away.
 - **F7 targets the raid's main tank** (the same as `/tmt`); it can be rebound in the key settings.
@@ -28,8 +29,8 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 
 ## Known limitations
 
-- Everything listed under Known limitations for 0.13.0 and earlier still applies: see the full notes in
-  [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
 
 # Realms of Emberfall 0.13.0
 

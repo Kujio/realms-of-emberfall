@@ -292,6 +292,9 @@ void Zone::apply_inputs(PlayerEntity& p, ZoneSink& sink) {
   if (feared) aim_flee(p, speed, false);
   else p.fleeing = false;
   if (frozen || feared) p.moving = false;  // Phase 21: held in place (or run by fear) is not choosing a heading
+  // Phase 21 (PR #16 review): inputs that stop (a dropped connection lingering) leave a standing player. A few
+  // ticks' grace, so ordinary jitter (two inputs one tick, none the next) does not flicker it.
+  if (p.moving && p.queue_size == 0 && tick_ - p.input_tick > kMovingGraceTicks) p.moving = false;
   bool fled = false;  // this tick's fear step is taken
   auto flee_step = [&] {
     if (p.sitting) stand(p);
@@ -332,6 +335,7 @@ void Zone::apply_inputs(PlayerEntity& p, ZoneSink& sink) {
     const MoveIntent clean = sanitize_intent(in.intent);
     const bool moving = clean.move_x != 0.0f || clean.move_z != 0.0f;
     p.moving = moving;
+    p.input_tick = tick_;
     if (p.sitting && moving) stand(p);
     if (moving && p.feigned) stand_from_feign(p, sink);
     if (moving && p.hidden && !p.sneaking) {

@@ -539,11 +539,13 @@ TEST_CASE("Phase 21: on the move a player strikes only what is in front; standin
   };
   // Running west (yaw +90 degrees faces -X) with the brigand behind: no swings, one warning.
   zone.find(p)->moving = true;
+  zone.find(p)->input_tick = t + 1;
   zone.find(p)->yaw = 1.5708f;
   zone.set_target(p, m, sink);
   zone.set_auto_attack(p, true, sink);
   for (int i = 0; i < 40; ++i) {
     zone.find(p)->moving = true;  // as a stream of running inputs would keep it
+    zone.find(p)->input_tick = t + 1;
     zone.find(p)->yaw = 1.5708f;
     zone.find(p)->pos = {0, 0, 0};
     zone.tick(++t, sink);
@@ -558,6 +560,7 @@ TEST_CASE("Phase 21: on the move a player strikes only what is in front; standin
   // Backing away while facing it (yaw -90 degrees faces +X): the swings land.
   for (int i = 0; i < 40; ++i) {
     zone.find(p)->moving = true;
+    zone.find(p)->input_tick = t + 1;
     zone.find(p)->yaw = -1.5708f;
     zone.find(p)->pos = {0, 0, 0};
     zone.tick(++t, sink);
@@ -590,5 +593,23 @@ TEST_CASE("Phase 21: an input that moves a player marks them moving; one that st
   REQUIRE(zone.find(p)->moving);
   zone.find(p)->stunned_until = 100;
   zone.tick(4, sink);
+  CHECK_FALSE(zone.find(p)->moving);
+  zone.find(p)->stunned_until = 0;
+  // Inputs that stop (a dropped connection lingering) leave them standing after a short grace, not at once.
+  zone.queue_input(p, 4, {1, 0, -1.5708f}, {1.05f, 0, 0});
+  zone.tick(5, sink);
+  REQUIRE(zone.find(p)->moving);
+  std::uint32_t t = 5;
+  for (std::uint32_t k = 0; k < Zone::kMovingGraceTicks; ++k) {
+    zone.tick(++t, sink);
+    CHECK(zone.find(p)->moving);  // jitter: a few ticks without an input is still a run
+  }
+  zone.tick(++t, sink);
+  CHECK_FALSE(zone.find(p)->moving);
+  // A new input stream (reclaim, zone change) starts standing.
+  zone.queue_input(p, 5, {1, 0, -1.5708f}, {1.4f, 0, 0});
+  zone.tick(++t, sink);
+  REQUIRE(zone.find(p)->moving);
+  zone.reset_input_seq(p, false, 0);
   CHECK_FALSE(zone.find(p)->moving);
 }

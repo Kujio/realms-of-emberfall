@@ -2022,4 +2022,12 @@ is another game's race name, and it was replaced.
   Locally thor runs LLVM 23; both are clean. `WarningsAsErrors: '*'` in `.clang-tidy` makes any finding
   fail, locally and in CI; a noisy check is turned off in the file with a reason, never ignored.
 - **F7 for `/tmt`:** F1 is self and F2-F6 the group; F7 is the next free key and sits beside them.
+- **`/tmt` targets only a main tank in sight** (PR #16 review). Targeting anything needs it in the player's
+  interest set (the client must be able to draw it), and a healer cannot reach a tank that far anyway; so a
+  tank here but out of sight is skipped (the next one in sight is taken) and the player is told it is too far.
+- **Only a login takes offline time off recast timers** (PR #16 review). A zone change goes through the same
+  record path; its snapshot is current, but the wall clock's whole seconds could still shave up to a second
+  each time.
+- **`facing` is refused on spells and songs** (PR #16 review) rather than checked there: only the class-ability
+  path checks it, and casters are meant to cast on the move.
 - **Version 0.14.0, protocol v24, schema v13.** MoveInput changed, so clients and servers must both update.

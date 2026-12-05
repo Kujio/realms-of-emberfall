@@ -34,6 +34,7 @@
 // Exit code 0 = scenario passed.
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <charconv>
@@ -1707,11 +1708,14 @@ class Bot {
   // Phase 21: one movement input, predicting our own position, that repeats the inputs sent just before it
   // (newest first) as the client does, so the server can step one whose packet was lost.
   void send_move(std::uint32_t seq, float mx, float mz, float yaw) {
-    if (seq != recent_seq_ + 1) recent_.clear();  // a new walk: nothing before it to repeat
-    proto::MoveInput m{seq, mx, mz, yaw, pos_x_, 0.0f, pos_z_, recent_};
+    if (seq != recent_seq_ + 1) recent_count_ = 0;  // a new walk: nothing before it to repeat
+    const auto sent = recent_.begin() + static_cast<std::ptrdiff_t>(recent_count_);
+    proto::MoveInput m{seq, mx, mz, yaw, pos_x_, 0.0f, pos_z_, std::vector<proto::MoveStep>(recent_.begin(), sent)};
     conn_.send(m);
-    recent_.insert(recent_.begin(), proto::MoveStep{mx, mz, yaw});
-    if (recent_.size() > 3) recent_.pop_back();
+    // Shift the history one place (the oldest falls off) and put this input first. A fixed array: no growth.
+    std::copy_backward(recent_.begin(), recent_.end() - 1, recent_.end());
+    recent_[0] = proto::MoveStep{mx, mz, yaw};
+    recent_count_ = std::min(recent_count_ + 1, recent_.size());
     recent_seq_ = seq;
   }
 
@@ -1732,7 +1736,8 @@ class Bot {
   std::size_t raid_members_max_ = 0;  // Phase 14: the largest raid a RaidState showed
   bool raid_chat_heard_ = false;
   float pos_x_ = 0.0f, pos_z_ = 0.0f;
-  std::vector<proto::MoveStep> recent_;  // the inputs last sent, newest first (send_move)
+  std::array<proto::MoveStep, 3> recent_{};  // the inputs last sent, newest first (send_move)
+  std::size_t recent_count_ = 0;              // how many of them are real
   std::uint32_t recent_seq_ = 0;
   float server_x_ = 0.0f, server_z_ = 0.0f;
   float start_x_ = 0.0f, start_z_ = 0.0f;
