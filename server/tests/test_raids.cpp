@@ -1325,6 +1325,20 @@ TEST_CASE("main tanks, the puller and /tmt over the wire, kept across a restart"
     CHECK(raid_heard(h, a2, "Your raid has no main tank 2."));
     a2.cmd("tmt 9");
     CHECK(raid_heard(h, a2, "Usage: /tmt"));
+    {  // Phase 21 (PR #16 review): a main tank here but out of sight is skipped, and the healer is told why.
+      PlayerEntity* tarvo = z->find(id_of("Tarvo"));
+      REQUIRE(tarvo);
+      const Vec3 was = tarvo->pos;
+      tarvo->pos = {was.x + 400.0f, was.y, was.z};
+      h.tick(4);  // interest catches up: Tilde no longer sees Tarvo
+      a2.cmd("tmt 3");
+      CHECK(raid_heard(h, a2, "Main tank 3 is too far away to target."));
+      a2.cmd("tmt");  // the first main tank in sight
+      h.tick(2);
+      CHECK(target_of("Tilde") == id_of("Torben"));
+      z->find(id_of("Tarvo"))->pos = was;
+      h.tick(4);
+    }
     a1.cmd("raid");
     CHECK(raid_heard(h, a1, "Main tanks: 1 Torben, 3 Tarvo. Puller: Tessa."));
     // A main tank marks a target.

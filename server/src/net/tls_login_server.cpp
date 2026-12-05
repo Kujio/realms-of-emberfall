@@ -448,6 +448,7 @@ void TlsLoginServer::io_loop() {
     for (const std::uint64_t id : gone) close_conn(id);
   }
   std::vector<std::uint64_t> all;
+  all.reserve(conns_.size());
   for (auto& [id, c] : conns_) all.push_back(id);
   for (const std::uint64_t id : all) close_conn(id);
 }

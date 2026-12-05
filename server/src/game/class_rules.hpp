@@ -4,6 +4,7 @@
 // from content/rules.json.
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -20,6 +21,15 @@ Vec3 forward_of(float yaw);
 // True when `attacker` stands inside the `arc_degrees` arc directly behind a target at `target`
 // facing `target_yaw`. An attacker on top of the target counts as behind.
 bool is_behind(const Vec3& target, float target_yaw, const Vec3& attacker, float arc_degrees);
+// Phase 21: true when `target` lies inside the `arc_degrees` arc in front of someone at `self` facing `yaw`
+// (180 = anywhere in the front half). A target on top of them counts as in front.
+bool is_facing(const Vec3& self, float yaw, const Vec3& target, float arc_degrees);
+
+// ---------------------------------------------------------------- recast timers
+
+// Phase 21: what a recast timer saved with `left` seconds still holds after `offline_seconds` away (it runs on
+// while the character is logged out). 0 or less means ready; a negative span (a clock set back) counts as none.
+float timer_left_after(float left, std::int64_t offline_seconds);
 
 // ---------------------------------------------------------------- melee skills
 

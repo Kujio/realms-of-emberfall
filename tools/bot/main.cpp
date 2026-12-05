@@ -34,6 +34,7 @@
 // Exit code 0 = scenario passed.
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <charconv>
@@ -269,13 +270,11 @@ class Connection {
       if (ev.type == ENET_EVENT_TYPE_RECEIVE) {
         bytes_in_ += ev.packet->dataLength;
         const std::span<const std::uint8_t> raw(ev.packet->data, ev.packet->dataLength);
-        if (!crypto_) {
-          out.emplace_back(raw.begin(), raw.end());
-        } else if (crypto_->open(ev.channelID, raw, open_buf_) == ef::net::PacketCipher::Open::Ok) {
+        if (crypto_ && crypto_->open(ev.channelID, raw, open_buf_) == ef::net::PacketCipher::Open::Ok) {
           sealed_seen_ = true;
           out.push_back(open_buf_);
-        } else if (!sealed_seen_ && unsealed_allowed(raw)) {
-          out.emplace_back(raw.begin(), raw.end());
+        } else if (!crypto_ || (!sealed_seen_ && unsealed_allowed(raw))) {
+          out.emplace_back(raw.begin(), raw.end());  // no encryption yet, or a plain packet still allowed before it
         } else {
           ++rejected_;
           // As the server does: a bad reliable packet can only be tampering; bad unreliable ones
@@ -677,20 +676,22 @@ class Bot {
   }
 
   int run_scenario() {
-    auto ew = enter_world();
-    if (!ew) return 1;
+    const auto entered = enter_world();
+    if (!entered) return 1;
+    const auto& ew = *entered;
     if (!mine_) return 1;
-    if (o_.expect_level > 0 && mine_->level < o_.expect_level) {
-      log("FAIL: %s is level %u, expected at least %d (progress was not saved)", mine_->name.c_str(), static_cast<unsigned>(mine_->level),
+    const auto& me = *mine_;
+    if (o_.expect_level > 0 && me.level < o_.expect_level) {
+      log("FAIL: %s is level %u, expected at least %d (progress was not saved)", me.name.c_str(), static_cast<unsigned>(me.level),
           o_.expect_level);
       conn_.close();
       return 1;
     }
-    if (o_.expect_level > 0) log("level check: %s is level %u", mine_->name.c_str(), static_cast<unsigned>(mine_->level));
-    const std::uint64_t my_char_id = mine_->id;
-    const float min_x = ew->min_x, max_x = ew->max_x, min_z = ew->min_z, max_z = ew->max_z;
-    const float dt = 1.0f / static_cast<float>(ew->tick_rate);
-    const float speed = ew->run_speed;
+    if (o_.expect_level > 0) log("level check: %s is level %u", me.name.c_str(), static_cast<unsigned>(me.level));
+    const std::uint64_t my_char_id = me.id;
+    const float min_x = ew.min_x, max_x = ew.max_x, min_z = ew.min_z, max_z = ew.max_z;
+    const float dt = 1.0f / static_cast<float>(ew.tick_rate);
+    const float speed = ew.run_speed;
 
     // Walk a circle at 20 Hz using the same step rule as the server (prediction).
     std::uint32_t seq = 0;
@@ -708,7 +709,7 @@ class Bot {
       }
       absorb(got);
       if (Clock::now() < next) continue;
-      next += std::chrono::milliseconds(1000 / ew->tick_rate);
+      next += std::chrono::milliseconds(1000 / ew.tick_rate);
 
       const double t = std::chrono::duration<double>(Clock::now() - start).count();
       const double w = static_cast<double>(speed) / std::max(1.0, o_.radius);  // angular speed for the circle
@@ -718,7 +719,7 @@ class Bot {
       pos_z_ = std::clamp(pos_z_ + mz * speed * dt, min_z, max_z);
       ++seq;
       // Godot convention: yaw 0 faces -Z, so facing (mx, mz) is atan2(-mx, -mz).
-      conn_.send(proto::MoveInput{seq, mx, mz, std::atan2(-mx, -mz), pos_x_, 0.0f, pos_z_});
+      send_move(seq, mx, mz, std::atan2(-mx, -mz));
       if (!said && t > o_.duration / 2) {
         conn_.send(proto::ChatSay{"Hello from " + my_name_ + "!"});
         said = true;
@@ -892,7 +893,7 @@ class Bot {
       }
       pos_x_ = std::clamp(pos_x_ + mx * speed * dt, ew.min_x, ew.max_x);
       pos_z_ = std::clamp(pos_z_ + mz * speed * dt, ew.min_z, ew.max_z);
-      conn_.send(proto::MoveInput{++seq, mx, mz, yaw, pos_x_, 0.0f, pos_z_});
+      send_move(++seq, mx, mz, yaw);
       conn_.flush();
     }
     // Let the post-trade Inventory arrive.
@@ -1024,7 +1025,7 @@ class Bot {
       }
       pos_x_ = std::clamp(pos_x_ + mx * speed * dt, ew->min_x, ew->max_x);
       pos_z_ = std::clamp(pos_z_ + mz * speed * dt, ew->min_z, ew->max_z);
-      conn_.send(proto::MoveInput{++seq, mx, mz, len > 2.0f ? std::atan2(-mx, -mz) : 0.0f, pos_x_, 0.0f, pos_z_});
+      send_move(++seq, mx, mz, len > 2.0f ? std::atan2(-mx, -mz) : 0.0f);
       if (t >= next_chat) {
         conn_.send(proto::ChatSay{"Hail from " + my_name_ + "."});
         next_chat = t + 30.0;
@@ -1487,7 +1488,7 @@ class Bot {
       }
       pos_x_ = std::clamp(pos_x_ + mx * speed * dt, min_x, max_x);
       pos_z_ = std::clamp(pos_z_ + mz * speed * dt, min_z, max_z);
-      conn_.send(proto::MoveInput{++seq, mx, mz, yaw, pos_x_, 0.0f, pos_z_});
+      send_move(++seq, mx, mz, yaw);
       conn_.flush();
     }
     conn_.send(proto::AutoAttack{false});
@@ -1704,6 +1705,20 @@ class Bot {
   float loot_x_ = 0.0f, loot_z_ = 0.0f;
 
  private:
+  // Phase 21: one movement input, predicting our own position, that repeats the inputs sent just before it
+  // (newest first) as the client does, so the server can step one whose packet was lost.
+  void send_move(std::uint32_t seq, float mx, float mz, float yaw) {
+    if (seq != recent_seq_ + 1) recent_count_ = 0;  // a new walk: nothing before it to repeat
+    const auto sent = recent_.begin() + static_cast<std::ptrdiff_t>(recent_count_);
+    proto::MoveInput m{seq, mx, mz, yaw, pos_x_, 0.0f, pos_z_, std::vector<proto::MoveStep>(recent_.begin(), sent)};
+    conn_.send(m);
+    // Shift the history one place (the oldest falls off) and put this input first. A fixed array: no growth.
+    std::copy_backward(recent_.begin(), recent_.end() - 1, recent_.end());
+    recent_[0] = proto::MoveStep{mx, mz, yaw};
+    recent_count_ = std::min(recent_count_ + 1, recent_.size());
+    recent_seq_ = seq;
+  }
+
   Options o_;
   Connection conn_;
   std::vector<std::vector<std::uint8_t>> inbox_;
@@ -1721,6 +1736,9 @@ class Bot {
   std::size_t raid_members_max_ = 0;  // Phase 14: the largest raid a RaidState showed
   bool raid_chat_heard_ = false;
   float pos_x_ = 0.0f, pos_z_ = 0.0f;
+  std::array<proto::MoveStep, 3> recent_{};  // the inputs last sent, newest first (send_move)
+  std::size_t recent_count_ = 0;              // how many of them are real
+  std::uint32_t recent_seq_ = 0;
   float server_x_ = 0.0f, server_z_ = 0.0f;
   float start_x_ = 0.0f, start_z_ = 0.0f;
   bool have_start_ = false;

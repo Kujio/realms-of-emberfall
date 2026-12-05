@@ -1,3 +1,37 @@
+# Realms of Emberfall 0.14.0
+
+Fairer fights and smoother movement. The protocol changed (v24), so update both the client and the
+server. The database is unchanged (schema v13).
+
+## Downloads
+
+- `EmberfallSetup-0.14.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.14.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Face what you hit while on the move.** Standing still, you turn to your target as before. While
+  running, your melee swings, ranged shots and weapon abilities (kicks, bashes, shots) land only on a target
+  in front of you; otherwise you are told to face it. Spells and songs never need you to face the target
+  (moving still interrupts a spell with a cast time, as before).
+- **Recast timers keep counting while you are logged out.** A 15-minute discipline used just before a
+  10-minute break is ready 5 minutes after you return. Buffs still pause while you are away.
+- **F7 targets the raid's main tank** (the same as `/tmt`); it can be rebound in the key settings.
+
+## What is fixed
+
+- **Fewer snap-backs on a poor connection:** each movement update now carries the few before it, so the
+  server makes up a lost one instead of pulling you back.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+
 # Realms of Emberfall 0.13.0
 
 Raid roles and the last fixes from the codebase audit. The protocol changed (v23), so update both the

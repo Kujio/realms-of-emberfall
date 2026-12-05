@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 23
+const PROTOCOL_VERSION: int = 24
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -546,6 +546,18 @@ static func _dec_RaceOption(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["cities"] = arr_cities
+	return m
+
+static func _enc_MoveStep(w: Writer, m: Dictionary) -> void:
+	w.f32(float(m.get("move_x", 0.0)))
+	w.f32(float(m.get("move_z", 0.0)))
+	w.f32(float(m.get("yaw", 0.0)))
+
+static func _dec_MoveStep(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["move_x"] = r.f32()
+	m["move_z"] = r.f32()
+	m["yaw"] = r.f32()
 	return m
 
 static func _enc_EntityState(w: Writer, m: Dictionary) -> void:
@@ -1387,6 +1399,11 @@ static func encode_move_input(m: Dictionary = {}) -> PackedByteArray:
 	w.f32(float(m.get("pred_x", 0.0)))
 	w.f32(float(m.get("pred_y", 0.0)))
 	w.f32(float(m.get("pred_z", 0.0)))
+	var arr_recent: Array = m.get("recent", [])
+	var cnt_recent: int = mini(arr_recent.size(), 3)
+	w.u16(cnt_recent)
+	for i in range(cnt_recent):
+		_enc_MoveStep(w, arr_recent[i])
 	return w.data()
 
 static func _dec_msg_42(r: Reader) -> Dictionary:
@@ -1398,6 +1415,15 @@ static func _dec_msg_42(r: Reader) -> Dictionary:
 	m["pred_x"] = r.f32()
 	m["pred_y"] = r.f32()
 	m["pred_z"] = r.f32()
+	var cnt_recent: int = r.u16()
+	if cnt_recent > 3:
+		r.ok = false
+	var arr_recent: Array = []
+	for _i in range(cnt_recent if r.ok else 0):
+		arr_recent.append(_dec_MoveStep(r))
+		if not r.ok:
+			break
+	m["recent"] = arr_recent
 	return m
 
 static func encode_snapshot(m: Dictionary = {}) -> PackedByteArray:

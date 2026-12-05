@@ -35,6 +35,10 @@ std::uint8_t pct(int hp, int max_hp) {
 // Melee reach grows with the mob's body (its model's collision radius, scaled with the mob).
 float Zone::reach(const MobEntity& m) const { return rules_.combat.melee_range + m.def->collision_radius * m.def->scale; }
 
+bool Zone::facing_ok(const PlayerEntity& p, const Vec3& target) const {
+  return !p.moving || is_facing(p.pos, p.yaw, target, rules_.combat.facing_arc_degrees);
+}
+
 bool Zone::in_combat(const PlayerEntity& p) const {
   return p.ever_in_combat && tick_ - p.last_combat_tick <= ticks(rules_.combat.in_combat_seconds);
 }
@@ -355,6 +359,10 @@ void Zone::use_ability(EntityId player, std::string_view ability_id, EntityId ta
   std::string why;
   if (!resolve_target(p, *a, target, tid, why, false)) return ability_fail(p, *a, why, sink);
   if (std::string w = weapon_problem(p, *a); !w.empty()) return ability_fail(p, *a, w, sink);
+  if (a->facing) {
+    const MobEntity* m = find_mob(tid);
+    if (m && !facing_ok(p, m->pos)) return ability_fail(p, *a, "You must face your target to use " + a->name + ".", sink);
+  }
   if (a->position == "behind") {
     const MobEntity* m = find_mob(tid);
     if (m && !is_behind(m->pos, m->yaw, p.pos, rules_.combat.behind_arc_degrees))
@@ -454,6 +462,13 @@ void Zone::player_combat(PlayerEntity& p, ZoneSink& sink) {
     }
     return;
   }
+  if (!facing_ok(p, m->pos)) {  // Phase 21: no swings at what is behind you as you run
+    if (tick_ - p.range_warn_tick >= ticks(3.0f) || p.range_warn_tick == 0) {
+      combat_text(p, "You must face your target.", sink);
+      p.range_warn_tick = tick_;
+    }
+    return;
+  }
   stand(p);
   if (p.feigned) stand_from_feign(p, sink);
   break_stealth(p, true, sink);
@@ -494,6 +509,7 @@ void Zone::player_fire(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
   };
   if (horizontal_distance(p.pos, m.pos) > w.range) return warn("Your target is out of range.");
   if (!collision_.segment_clear(p.pos, m.pos)) return warn("You cannot see your target.");
+  if (!facing_ok(p, m.pos)) return warn("You must face your target.");
   stand(p);
   if (p.feigned) stand_from_feign(p, sink);
   break_stealth(p, true, sink);

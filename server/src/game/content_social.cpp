@@ -210,7 +210,12 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.raid_lockout_hours < 0.0f || s.raid_lockout_hours > 336.0f) e.emplace_back("social.raid.lockout_hours must be 0..336 (two weeks)");
   if (s.raid_evict_seconds < 5.0f || s.raid_evict_seconds > 600.0f) e.emplace_back("social.raid.evict_seconds must be 5..600");
   for (const char* name : kRateChannels) {
-    const ChannelRate& r = s.rates[chat_id(*channel_by_name(name))];
+    const auto channel = channel_by_name(name);
+    if (!channel) {  // kRateChannels lists only real channels; checked so a typo there fails loudly
+      e.push_back(std::string("social.chat.channels.") + name + ": not a chat channel");
+      continue;
+    }
+    const ChannelRate& r = s.rates[chat_id(*channel)];
     if (r.rate <= 0.0 || r.rate > 100.0 || r.burst < 1.0 || r.burst > 100.0)
       e.push_back(std::string("social.chat.channels.") + name + ": rate must be in (0, 100] and burst in [1, 100]");
   }

@@ -94,7 +94,7 @@ TEST_CASE("decoder enforces string limits and UTF-8", "[protocol]") {
 }
 
 TEST_CASE("decoder rejects non-finite floats and bad bools", "[protocol]") {
-  proto::MoveInput m{1, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+  proto::MoveInput m{1, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, {}};
   auto bytes = proto::encode_packet(m);
   // move_x lives at offset 2 (id) + 4 (seq).
   const float nan = std::numeric_limits<float>::quiet_NaN();
@@ -107,6 +107,29 @@ TEST_CASE("decoder rejects non-finite floats and bad bools", "[protocol]") {
   hr[2] = 2;  // bool must be 0 or 1
   proto::HelloResult hro;
   CHECK_FALSE(proto::decode_packet(hr, hro));
+}
+
+TEST_CASE("Phase 21: MoveInput carries up to three recent steps", "[protocol]") {
+  proto::MoveInput m{9, 1.0f, 0.0f, 0.5f, 2.0f, 0.0f, 3.0f, {{0.0f, 1.0f, 0.25f}, {1.0f, 1.0f, 0.0f}}};
+  auto bytes = proto::encode_packet(m);
+  proto::MoveInput out;
+  REQUIRE(proto::decode_packet(bytes, out));
+  REQUIRE(out.recent.size() == 2);
+  CHECK(out.recent[0].move_z == 1.0f);
+  CHECK(out.recent[0].yaw == 0.25f);
+  CHECK(out.recent[1].move_x == 1.0f);
+
+  // The encoder sends at most three; the decoder refuses a fourth.
+  m.recent.assign(5, proto::MoveStep{0.0f, 1.0f, 0.0f});
+  bytes = proto::encode_packet(m);
+  REQUIRE(proto::decode_packet(bytes, out));
+  CHECK(out.recent.size() == 3);
+  m.recent.resize(3);
+  bytes = proto::encode_packet(m);
+  const std::size_t count_at = bytes.size() - 3 * 12 - 2;
+  bytes[count_at] = 4;
+  bytes.insert(bytes.end(), 12, 0);
+  CHECK_FALSE(proto::decode_packet(bytes, out));
 }
 
 TEST_CASE("decoder enforces array caps", "[protocol]") {

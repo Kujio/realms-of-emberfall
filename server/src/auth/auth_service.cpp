@@ -67,7 +67,7 @@ AuthService::AuthService(db::DbWorker& db, TicketStore& tickets, PasswordParams 
   dummy_hash_ = std::make_shared<const std::string>(dummy.value_or(std::string()));
 }
 
-LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::milliseconds timeout, GoneFlag gone) {
+LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::milliseconds timeout, const GoneFlag& gone) {
   LoginOutcome out;
   // One deadline for the whole request: waiting for a hashing slot and for the database both count.
   const auto deadline = std::chrono::steady_clock::now() + timeout;
@@ -145,17 +145,17 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
   enum : int { kWaiting = 0, kClaimed = 1, kGivenUp = 2 };
   auto claim = std::make_shared<std::atomic<int>>(kWaiting);
   db_.post([promise, claim, deadline, gone, username, hash, is_register](db::Repository& repo, db::DbWorker&) {
-    Result r;
-    r.done = true;
+    Result r;  // not done unless it is claimed (not given up on) and still wanted
     int expected = kWaiting;
-    if (!claim->compare_exchange_strong(expected, kClaimed)) {
-      r.done = false;  // given up on: do not act on it now
-    } else if (const Effect effect(gone.get(), deadline); !effect.ok()) {
-      r.done = false;  // past its time, or the connection closed just now
-    } else if (is_register) {
-      r.status = repo.create_account(username, *hash, r.id);
-    } else {
-      r.status = repo.read_account(username, r.account);
+    if (claim->compare_exchange_strong(expected, kClaimed)) {
+      // Claimed: it runs unless it is past its time or the connection closed just now.
+      if (const Effect effect(gone.get(), deadline); effect.ok()) {
+        r.done = true;
+        if (is_register)
+          r.status = repo.create_account(username, *hash, r.id);
+        else
+          r.status = repo.read_account(username, r.account);
+      }
     }
     promise->set_value(std::move(r));
   });

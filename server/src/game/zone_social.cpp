@@ -262,6 +262,7 @@ void Zone::reset_input_seq(EntityId player, bool has_floor, std::uint32_t floor)
   p->has_seq = has_floor;
   p->last_queued_seq = floor;
   p->has_pred = false;
+  p->moving = false;  // Phase 21 (PR #16 review): a new input stream starts standing
 }
 
 bool Zone::player_in_combat(EntityId player) const {

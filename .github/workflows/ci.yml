@@ -145,6 +145,29 @@ jobs:
           build/fuzz/tools/fuzz/emberfall-fuzz-protocol fuzz/protocol -max_total_time=120 -max_len=2048
           build/fuzz/tools/fuzz/emberfall-fuzz-server fuzz/server -max_total_time=120 -max_len=4096 -rss_limit_mb=4096
 
+  # Phase 21: clang-tidy is enforced (.clang-tidy sets WarningsAsErrors), on the fuzz preset's compile commands:
+  # a Clang build of the server, the bot and the balance simulator. Configuring is enough; nothing is compiled.
+  tidy:
+    name: clang-tidy (server, bot, balance simulator)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false  # nothing here pushes
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config libsodium-dev libssl-dev clang clang-tidy-18 libclang-rt-18-dev
+
+      - name: Configure (compile commands only)
+        run: cmake --preset fuzz
+
+      - name: Run clang-tidy
+        run: |
+          set -o pipefail  # the runner's own failure (a crashed or killed clang-tidy) must survive the tee
+          run-clang-tidy-18 -clang-tidy-binary clang-tidy-18 -p build/fuzz -quiet -j "$(nproc)"             'server/src|tools/bot|tools/balance_sim' 2>&1 | tee tidy.log
+          if grep -E '(warning|error): ' tidy.log; then echo "::error::clang-tidy reported findings"; exit 1; fi
+
   e2e:
     name: End-to-end test with headless Godot clients
     runs-on: ubuntu-24.04

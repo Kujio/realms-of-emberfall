@@ -60,6 +60,11 @@ A spell entry (from `content/spells.json`):
 - `stack_group` + `rank`: the stacking rules. A higher rank in the same group replaces a lower one;
   different groups stack (15 buff slots).
 - Bard songs set `"song": true`; they pulse every `rules.songs.pulse_seconds` while sung.
+- `facing` (Phase 21): whether a player on the move must face the target (within
+  `rules.combat.facing_arc_degrees`, 180) to use it; a player standing still turns to the target. It defaults
+  to true for weapon attacks (non-spell, non-song, enemy-target nuke, cc, debuff and dot abilities: kicks,
+  bashes, shots) and false for everything else. Set it only to override that default; `true` is refused on spells,
+  songs, item effects, mob spells and anything not aimed at an enemy (only class abilities check it).
 
 **To add one**, add a line to the class's template in `tools/gen_classes.py` (or `gen_spells.py` for
 Cleric and Wizard lines): the generator sizes the numbers against an even-level mob at the learn level,

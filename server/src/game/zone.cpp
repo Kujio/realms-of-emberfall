@@ -250,11 +250,23 @@ void Zone::send_initial_state(EntityId id, ZoneSink& sink) {
   send_journal(*p, sink);
 }
 
-InputResult Zone::queue_input(EntityId id, std::uint32_t seq, const MoveIntent& intent, const Vec3& predicted) {
+InputResult Zone::queue_input(EntityId id, std::uint32_t seq, const MoveIntent& intent, const Vec3& predicted,
+                              std::span<const MoveIntent> recent) {
   auto* p = find(id);
   if (!p) return InputResult::UnknownEntity;
   if (p->has_seq && !seq_newer(seq, p->last_queued_seq)) return InputResult::Stale;
   if (p->queue_size >= PlayerEntity::kQueueCap) return InputResult::QueueFull;
+  if (p->has_seq) {
+    // Inputs lost between the last one queued and this one, oldest first, as far as `recent` reaches. Room is
+    // always kept for this input itself; they pass the same budget, sanitizing and step as any other.
+    const std::uint32_t lost = seq - p->last_queued_seq - 1;  // seq is newer, so this does not wrap
+    for (std::size_t k = std::min<std::size_t>(lost, recent.size()); k >= 1; --k) {
+      if (p->queue_size + 1 >= PlayerEntity::kQueueCap) break;
+      const std::size_t slot = (p->queue_head + p->queue_size) % PlayerEntity::kQueueCap;
+      p->queue[slot] = PendingInput{seq - static_cast<std::uint32_t>(k), recent[k - 1], {}, true};
+      ++p->queue_size;
+    }
+  }
   const std::size_t slot = (p->queue_head + p->queue_size) % PlayerEntity::kQueueCap;
   p->queue[slot] = PendingInput{seq, intent, predicted};
   ++p->queue_size;
@@ -279,6 +291,10 @@ void Zone::apply_inputs(PlayerEntity& p, ZoneSink& sink) {
   const float speed = rules_.movement.run_speed * speed_mult;
   if (feared) aim_flee(p, speed, false);
   else p.fleeing = false;
+  if (frozen || feared) p.moving = false;  // Phase 21: held in place (or run by fear) is not choosing a heading
+  // Phase 21 (PR #16 review): inputs that stop (a dropped connection lingering) leave a standing player. A few
+  // ticks' grace, so ordinary jitter (two inputs one tick, none the next) does not flicker it.
+  if (p.moving && p.queue_size == 0 && tick_ - p.input_tick > kMovingGraceTicks) p.moving = false;
   bool fled = false;  // this tick's fear step is taken
   auto flee_step = [&] {
     if (p.sitting) stand(p);
@@ -318,6 +334,8 @@ void Zone::apply_inputs(PlayerEntity& p, ZoneSink& sink) {
     }
     const MoveIntent clean = sanitize_intent(in.intent);
     const bool moving = clean.move_x != 0.0f || clean.move_z != 0.0f;
+    p.moving = moving;
+    p.input_tick = tick_;
     if (p.sitting && moving) stand(p);
     if (moving && p.feigned) stand_from_feign(p, sink);
     if (moving && p.hidden && !p.sneaking) {
@@ -327,6 +345,15 @@ void Zone::apply_inputs(PlayerEntity& p, ZoneSink& sink) {
     }
 
     const Vec3 next = step_position(p.pos, in.intent, speed, dt_, b, collision_, def_.terrain, kPlayerRadius);
+    if (in.recovered) {
+      // A lost input stepped late: no prediction to judge. The next real input's prediction is judged against
+      // the position after it (and its plausibility spans these steps too).
+      if (next.x != p.pos.x || next.z != p.pos.z || clean.yaw != p.yaw) p.changed_tick = tick_;
+      p.pos = next;
+      if (!p.dead) p.yaw = clean.yaw;
+      p.last_applied_seq = in.seq;
+      continue;
+    }
     if (p.check_cooldown == 0) {
       if (p.has_pred) {
         // Phase 20 (audit, low): the steps an input may cover come from its sequence number, but never more

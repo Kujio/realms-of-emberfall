@@ -323,6 +323,8 @@ def check_ability(c: "Checker", a: dict, w: str, spell: bool, class_skills: dict
     pos = a.get("position", "")
     if pos and (pos != "behind" or a.get("target") != "enemy"):
         c.err(f"{w}: position must be 'behind' on an enemy-target ability")
+    if "facing" in a and (not isinstance(a["facing"], bool) or (a["facing"] and (spell or a.get("target") != "enemy"))):
+        c.err(f"{w}: 'facing' must be true or false, and true only on an enemy-target class ability (not a spell or song)")
     for k in ("cast_time", "cooldown", "range"):
         c.number(a, k, w)
     c.integer(a, "cost", w)
@@ -826,6 +828,8 @@ def validate_items(c: Checker, content_dir: Path, rules: dict, classes: list[dic
             c.err(f"{w}: unknown or unsupported target '{e.get('target')}'")
         if e.get("resist", "none") not in RESISTS:
             c.err(f"{w}: unknown resist")
+        if e.get("facing", False) is not False:  # Phase 21: only class abilities check facing
+            c.err(f"{w}: 'facing' applies only to class abilities")
         if not isinstance(e.get("effects"), list) or not e["effects"]:
             c.err(f"{w}: effects must be a non-empty array")
         for k in ("cost", "cast_time"):

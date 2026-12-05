@@ -100,6 +100,30 @@ ZonePlayerInit caster(const char* cls, int level, std::vector<std::string> gems,
 
 // ---------------------------------------------------------------- pure rules
 
+TEST_CASE("Phase 21: facing checks use the attacker's yaw and the configured arc", "[classes][rules][facing]") {
+  const Vec3 me{0, 0, 0};
+  // yaw 0 faces -Z.
+  CHECK(is_facing(me, 0.0f, {0, 0, -3}, 180.0f));         // straight ahead
+  CHECK_FALSE(is_facing(me, 0.0f, {0, 0, 3}, 180.0f));    // straight behind
+  CHECK(is_facing(me, 0.0f, {3, 0, -0.01f}, 180.0f));     // just in front of the side
+  CHECK_FALSE(is_facing(me, 0.0f, {3, 0, 0.5f}, 180.0f)); // just behind the side
+  CHECK_FALSE(is_facing(me, 0.0f, {3, 0, -1}, 90.0f));    // ~72 degrees off: outside a 90 degree arc
+  CHECK(is_facing(me, 0.0f, {0.5f, 0, -3}, 90.0f));       // ~9 degrees off: inside it
+  CHECK(is_facing(me, kPi, {0, 0, 3}, 180.0f));           // turned around: +Z is now ahead
+  CHECK(is_facing(me, 0.0f, {0, 0, 3}, 360.0f));          // a full circle accepts anything
+  CHECK(is_facing(me, 1.0f, {0, 0, 0}, 180.0f));          // on top of it counts
+}
+
+TEST_CASE("Phase 21: recast timers run on while the character is offline", "[classes][rules]") {
+  CHECK(timer_left_after(600.0f, 0) == 600.0f);
+  CHECK(timer_left_after(600.0f, 100) == 500.0f);
+  CHECK(timer_left_after(600.0f, 600) == 0.0f);
+  CHECK(timer_left_after(600.0f, 86400) == 0.0f);
+  CHECK(timer_left_after(600.0f, -50) == 600.0f);  // a clock set back never lengthens a timer
+  CHECK(timer_left_after(0.0f, 10) == 0.0f);
+  CHECK(timer_left_after(-1.0f, 0) == 0.0f);
+}
+
 TEST_CASE("behind checks use the target's facing and the configured arc", "[classes][rules]") {
   const Vec3 t{0, 0, 0};
   // yaw 0 faces -Z, so +Z is behind.

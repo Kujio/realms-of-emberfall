@@ -54,7 +54,7 @@ class TicketStore {
     std::int64_t until = 0;
     std::string reason;
   };
-  void restrict_account(std::int64_t account_id, std::optional<BanState> ban, std::optional<std::int64_t> muted_until);
+  void restrict_account(std::int64_t account_id, const std::optional<BanState>& ban, std::optional<std::int64_t> muted_until);
 
   // Phase 19: session nonces of live game connections still waiting to log in. While tracking is on (the
   // game server turns it on), a TLS login is checked against them before any password work: a login

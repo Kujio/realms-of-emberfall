@@ -61,6 +61,7 @@
     "skill_up_base": 0.025,
     "skill_up_scale": 0.2,
     "behind_arc_degrees": 120.0,
+    "facing_arc_degrees": 180.0,
     "offhand_damage_mult": 0.6,
     "dual_wield_divisor": 250.0,
     "max_dual_wield_chance": 0.85,

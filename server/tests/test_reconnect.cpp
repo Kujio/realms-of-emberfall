@@ -98,7 +98,7 @@ TEST_CASE("reconnecting mid-fight reclaims the same character where it stands", 
   {
     // The old connection had sent thousands of inputs (standing still here).
     const Vec3 at = h.server->zone(ew.zone_id)->find(ew.entity_id)->pos;
-    a.send(proto::MoveInput{3000, 0.0f, 0.0f, 0.0f, at.x, at.y, at.z});
+    a.send(proto::MoveInput{3000, 0.0f, 0.0f, 0.0f, at.x, at.y, at.z, {}});
     h.tick();
   }
   h.server->on_disconnect(a.peer);
@@ -128,7 +128,7 @@ TEST_CASE("reconnecting mid-fight reclaims the same character where it stands", 
   float pz = before.z;
   for (std::uint32_t seq = 1; seq <= 5; ++seq) {
     pz -= 0.35f;
-    b.send(proto::MoveInput{seq, 0.0f, -1.0f, 0.0f, before.x, 0.0f, pz});
+    b.send(proto::MoveInput{seq, 0.0f, -1.0f, 0.0f, before.x, 0.0f, pz, {}});
     h.tick();
   }
   CHECK(horizontal_distance(h.server->zone(ew.zone_id)->find(ew.entity_id)->pos, before) > 1.0f);

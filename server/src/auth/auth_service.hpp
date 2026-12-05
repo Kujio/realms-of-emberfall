@@ -69,7 +69,7 @@ class AuthService {
 
   // Phase 19 (PR #13 review): nothing new is started once `timeout` has run out or `gone` is set: no hashing,
   // no account creation, no ticket. A database write already under way finishes, and its result is reported.
-  LoginOutcome authenticate(const LoginRequest& req, std::chrono::milliseconds timeout, GoneFlag gone = nullptr);
+  LoginOutcome authenticate(const LoginRequest& req, std::chrono::milliseconds timeout, const GoneFlag& gone = nullptr);
 
   // Phase 19 (PR #13 review): the connection closed (or ran out of time) before the answer carrying this
   // ticket was sent in full, so nobody can hold it: it is dropped rather than left to expire.

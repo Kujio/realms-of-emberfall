@@ -132,6 +132,7 @@ struct PendingInput {
   std::uint32_t seq = 0;
   MoveIntent intent;
   Vec3 predicted;
+  bool recovered = false;  // Phase 21: rebuilt from a later input's `recent` list: stepped, but carries no prediction
 };
 
 struct PlayerEntity;
@@ -259,6 +260,8 @@ struct PlayerEntity {
     Vec3 at{};
   } work;
   bool fleeing = false;               // running in fear: the server steers (flee_yaw), inputs only pace it
+  bool moving = false;                // Phase 21: the last input applied moved them (facing counts on the move)
+  std::uint32_t input_tick = 0;       // Phase 21: when an input was last applied (a stream that stops is not moving)
   float flee_yaw = 0.0f;
   std::uint32_t flee_aim_tick = 0;    // when to aim away from the fear's caster again
   std::uint32_t line_refused_tick = 0;  // a raid dungeon's zone line last turned this player away
@@ -498,6 +501,7 @@ using RaidEvictTable = std::unordered_map<std::int64_t, RaidEvictDue>;
 class Zone {
  public:
   static constexpr std::uint32_t kMaxInputsPerTick = 2;
+  static constexpr std::uint32_t kMovingGraceTicks = 4;  // Phase 21: ticks without input before a mover counts as standing
   static constexpr std::uint32_t kCorrectionCooldownTicks = 10;
   static constexpr float kInterestHysteresis = 1.15f;
   static constexpr std::uint32_t kHeartbeatTicks = 20;
@@ -527,7 +531,10 @@ class Zone {
   // Sends ability list, skills, inventory, and stats (on entering the world).
   void send_initial_state(EntityId id, ZoneSink& sink);
 
-  InputResult queue_input(EntityId id, std::uint32_t seq, const MoveIntent& intent, const Vec3& predicted);
+  // `recent` (Phase 21): the inputs sent just before this one, newest first (seq-1, seq-2, ...). Any of them
+  // never received are queued first, so a lost packet costs no step and the client is not snapped back.
+  InputResult queue_input(EntityId id, std::uint32_t seq, const MoveIntent& intent, const Vec3& predicted,
+                          std::span<const MoveIntent> recent = {});
 
   // Player intents (validated here; failures answer the client, they are not violations).
   void set_target(EntityId player, EntityId target, ZoneSink& sink);
@@ -774,6 +781,9 @@ class Zone {
   std::uint32_t cooldown_ready(const PlayerEntity& p, std::string_view ability) const;
   void set_cooldown(PlayerEntity& p, std::string_view ability, std::uint32_t ready);
   float reach(const MobEntity& m) const;
+  // Phase 21: may this player strike at `target` as they stand or move? Standing, they turn to face it (every
+  // client draws that); on the move they face the way they go, so it must lie in front.
+  bool facing_ok(const PlayerEntity& p, const Vec3& target) const;
   int mob_ac(const MobEntity& m) const;
   void refresh_stats(PlayerEntity& p);
   void relocate(PlayerEntity& p, const Vec3& pos, float yaw, ZoneSink& sink, const char* reason);
