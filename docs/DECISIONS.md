@@ -2031,3 +2031,25 @@ is another game's race name, and it was replaced.
 - **`facing` is refused on spells and songs** (PR #16 review) rather than checked there: only the class-ability
   path checks it, and casters are meant to cast on the move.
 - **Version 0.14.0, protocol v24, schema v13.** MoveInput changed, so clients and servers must both update.
+
+## Between phases: the TLS hang-up test flake (2026-12-05)
+
+- **The test was wrong, not the server.** "TLS login service leaves no ticket for clients that hang up" failed
+  once in CI (one ticket left of 16). Its clients send a login and then `shutdown(SHUT_WR)`, and it expected the
+  server to see every hang-up before writing the answer. That holds only if the client thread runs its
+  `shutdown` before the login finishes. A thread paused in between (a busy CI runner under ASan, other tests
+  beside it) lets the whole login run first: the worker issues the ticket with the connection still open, the
+  I/O thread finds no hang-up pending in the Write state (`peer_hung_up`), writes the answer and clears the
+  connection's ticket as delivered, and only then does the FIN arrive. Made certain on thor by pausing the
+  first client 300 ms before its `shutdown`: the old check failed every run (`1 == 0`). Without the pause it
+  happens on its own under load: with 60 runs at once on thor's 30 threads, a third of the runs had one to three
+  answers delivered before their hang-ups, each a failure of the old check.
+- **That ticket was delivered, so it stays.** The answer sits in the client's socket, and a half-closed client
+  can still read it; TCP gives the server no way to tell this client from one that has hung up, short of an
+  acknowledgement the protocol does not have. Revoking delivered tickets would break real logins, and a
+  ticket that is never redeemed only lives its 30 s, single-use and bound to its connection's nonce. The
+  server's rule stands as written in `drive`: a hang-up seen before the answer is written withdraws it.
+- **What the test checks now:** once every connection has closed, each client reads whatever answer it got;
+  every ticket a client received must still redeem (the server took back no delivered ticket), and after those
+  are redeemed the store must empty (no ticket for an answer that was never delivered). A new test pins the
+  late interleaving itself: a client that hangs up only after its answer was written keeps a good ticket.
