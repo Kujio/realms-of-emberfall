@@ -33,6 +33,14 @@ the gaps recorded below.
 
 ## Phase notes
 
+### Between phases: the TLS hang-up test flake (2026-12-05)
+
+**Done**
+- The rare CI failure of "TLS login service leaves no ticket for clients that hang up" traced to the test: a
+  client paused between its request and its hang-up is legitimately sent its ticket. The test now checks
+  that every ticket left is one a client received, and a new test covers that late hang-up
+  (DECISIONS.md has the interleaving). No server change.
+
 ### Phase 21: Fair play and feel (completed 2026-12-05, version 0.14.0)
 
 Old gaps from Phases 1-3, each checked against the code first. One was already closed: recast timers have

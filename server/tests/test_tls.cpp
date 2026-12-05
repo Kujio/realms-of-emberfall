@@ -1,13 +1,17 @@
 // Ticket store, TLS identity, and the TLS login service over real loopback sockets.
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cerrno>
 #include <filesystem>
 #include <future>
+#include <optional>
+#include <span>
 #include <thread>
 #include <utility>
 #include <vector>
 
+#include <openssl/err.h>
 #include <openssl/ssl.h>
 
 #include <arpa/inet.h>
@@ -87,6 +91,30 @@ SentLogin send_login(SSL_CTX* ctx, std::uint16_t port, const proto::TlsLogin& lo
   const auto req = net::frame(proto::encode_packet(login));
   REQUIRE(SSL_write(s.ssl, req.data(), static_cast<int>(req.size())) == static_cast<int>(req.size()));
   return s;
+}
+
+// Reads whatever answer the server wrote to `s` before it closed (call once the server has closed it). A
+// half-closed client can still read: the answer, if one was written, is waiting in its socket.
+std::optional<proto::TlsLoginResult> read_answer(const SentLogin& s) {
+  // A read that meets the server's close without a close_notify makes OpenSSL send an alert, and our side is
+  // shut for writing: that write must fail, not raise SIGPIPE.
+  const net::SigpipeGuard no_sigpipe;
+  timeval tv{3, 0};
+  ::setsockopt(s.fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+  std::vector<std::uint8_t> in;
+  std::array<std::uint8_t, 512> buf{};
+  for (;;) {
+    const int rc = SSL_read(s.ssl, buf.data(), static_cast<int>(buf.size()));
+    if (rc <= 0) break;  // the server's close (or our timeout)
+    in.insert(in.end(), buf.begin(), buf.begin() + rc);
+  }
+  ERR_clear_error();
+  if (in.size() < 2) return std::nullopt;
+  const std::size_t len = static_cast<std::size_t>(in[0]) | (static_cast<std::size_t>(in[1]) << 8);
+  if (in.size() < 2 + len) return std::nullopt;  // cut short: not delivered
+  proto::TlsLoginResult r;
+  if (!proto::decode_packet(std::span<const std::uint8_t>(in).subspan(2, len), r)) return std::nullopt;
+  return r;
 }
 
 void free_login(const SentLogin& s) {
@@ -260,6 +288,10 @@ TEST_CASE("TLS login service cancels the login of a client that hangs up", "[tls
 // Phase 19 (PR #13 review): a client that hangs up straight after its request never leaves a ticket behind,
 // however its answer and its hang-up fall across the I/O thread's poll cycles: the hang-up is handled before
 // the answers of the same cycle, and an answer is not written once a hang-up is pending.
+// Flake fix (after Phase 21): "straight after" is up to the scheduler. A client thread paused between its
+// request and its hang-up lets the whole login finish first, and its answer (ticket included) is written to a
+// client still open both ways: delivered, not leaked. So the rule checked is that every ticket left in the
+// store is one a client received (and can redeem); none was issued for an answer that was never delivered.
 TEST_CASE("TLS login service leaves no ticket for clients that hang up", "[tls]") {
   net::TlsLoginConfig cfg;
   cfg.max_concurrent_per_ip = 64;  // every client comes from 127.0.0.1
@@ -275,12 +307,46 @@ TEST_CASE("TLS login service leaves no ticket for clients that hang up", "[tls]"
     clients.push_back(send_login(ctx, f.server->port(), {"leaver" + n, "password123", true, "nonce-" + n}));
     ::shutdown(clients.back().fd, SHUT_WR);
   }
-  // Every connection closes, and no ticket is left. A ticket that slipped out would live for its whole 30 s
-  // TTL, far past this wait. (A login dropped from the queue counts as neither made nor failed.)
-  wait_for([&] { return f.server->open_connections() == 0 && f.tickets.size() == 0; }, std::chrono::seconds(10));
-  CHECK(f.server->open_connections() == 0);
+  // Every connection closes. Once it has, whatever answer it got is in its socket.
+  wait_for([&] { return f.server->open_connections() == 0; }, std::chrono::seconds(10));
+  REQUIRE(f.server->open_connections() == 0);
+  // A ticket a client received was delivered: it must still be good (the server took back no delivered
+  // ticket). Redeeming them leaves only tickets nobody received, and those must all go. A ticket that slipped
+  // out would live for its whole 30 s TTL, far past this wait; one issued just before its connection closed is
+  // withdrawn when its answer reaches the I/O thread, so the store is given a moment to settle.
+  int delivered = 0;
+  for (int i = 0; i < kClients; ++i) {
+    const auto answer = read_answer(clients[static_cast<std::size_t>(i)]);
+    if (!answer || !answer->ok) continue;
+    ++delivered;
+    CHECK(f.tickets.redeem(answer->ticket, "nonce-" + std::to_string(i), Clock::now()).has_value());
+  }
+  wait_for([&] { return f.tickets.size() == 0; }, std::chrono::seconds(10));
+  INFO("answers delivered before the hang-up: " << delivered);
   CHECK(f.tickets.size() == 0);
   for (const auto& c : clients) free_login(c);
+  SSL_CTX_free(ctx);
+}
+
+// The interleaving behind that test's one CI failure, made certain: the client hangs up only after its whole
+// answer was written. The server cannot tell this from a client that will still read (a half-closed client
+// can), so the ticket was delivered and stays good, as for any client that is sent its ticket.
+TEST_CASE("TLS login service keeps the ticket of a client that hangs up after its answer", "[tls]") {
+  LoginFixture f;
+  SSL_CTX* ctx = SSL_CTX_new(TLS_client_method());
+  REQUIRE(ctx);
+  const SentLogin late = send_login(ctx, f.server->port(), {"lateleaver", "password123", true, "nonce-l"});
+  // The answer is written and the server closes its side (its client was open both ways the whole time).
+  wait_for([&] { return f.server->open_connections() == 0; }, std::chrono::seconds(5));
+  REQUIRE(f.server->open_connections() == 0);
+  CHECK(f.server->logins_ok() == 1);
+  ::shutdown(late.fd, SHUT_WR);  // only now the hang-up
+  const auto answer = read_answer(late);
+  REQUIRE(answer.has_value());
+  REQUIRE(answer->ok);
+  CHECK(f.tickets.size() == 1);
+  CHECK(f.tickets.redeem(answer->ticket, "nonce-l", Clock::now()).has_value());
+  free_login(late);
   SSL_CTX_free(ctx);
 }
 
