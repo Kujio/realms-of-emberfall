@@ -209,10 +209,17 @@ TEST_CASE("spell rules are validated: polarity, reachability, bands, gems, desti
   SECTION("Phase 21 (PR #16 review): a spell cannot ask for facing; nothing checks it there") {
     auto d = shipped();
     spell_doc(d, "ember_dart")["facing"] = true;
-    CHECK(error_of(d).find("'facing' applies only to enemy-target abilities that are not spells or songs") != std::string::npos);
+    CHECK(error_of(d).find("'facing' applies only to enemy-target class abilities") != std::string::npos);
     auto d2 = shipped();
     spell_doc(d2, "ember_dart")["facing"] = false;  // turning it off is always fine
     CHECK(error_of(d2).empty());
+    // Item click effects neither default to it nor may ask for it (use_item_effect does not check it).
+    const Content shipped_content = parse_content(shipped());
+    for (const auto& fx : shipped_content.item_effects) CHECK_FALSE(fx.facing);
+    auto d3 = shipped();
+    for (auto& fx : d3.item_effects["effects"])
+      if (fx["id"] == "fx_conjured_flame") fx["facing"] = true;
+    CHECK(error_of(d3).find("'facing' applies only to enemy-target class abilities") != std::string::npos);
   }
   SECTION("a spell no trainer, drop, or starter grant teaches is unreachable") {
     auto d = shipped();

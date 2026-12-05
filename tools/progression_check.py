@@ -67,6 +67,8 @@ def check_mobs(c, mobs: dict, mob_spells: list[dict], factions: list[dict], race
         target = s.get("target")
         if target not in ("enemy", "friendly"):
             c.err(f"mob spell '{sid}': target must be enemy or friendly")
+        if s.get("facing", False) is not False:  # Phase 21: only class abilities check facing
+            c.err(f"mob spell '{sid}': 'facing' applies only to class abilities")
         if target == "friendly":
             friendly_ids.add(sid)
         allowed = SUPPORT_SPELL_EFFECTS if target == "friendly" else MOB_SPELL_EFFECTS

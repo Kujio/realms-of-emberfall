@@ -365,7 +365,8 @@ std::optional<TargetType> target_type(const std::string& s) {
   return it->second;
 }
 
-AbilityDef parse_ability(Parser& p, const json& j, const std::string& w, bool spell) {
+// `class_ability`: an entry of abilities.json, used through Zone::use_ability (the only path that checks facing).
+AbilityDef parse_ability(Parser& p, const json& j, const std::string& w, bool spell, bool class_ability = false) {
   AbilityDef a;
   a.spell = spell;
   a.id = p.str(j, "id", w);
@@ -403,13 +404,13 @@ AbilityDef parse_ability(Parser& p, const json& j, const std::string& w, bool sp
   a.max_targets = p.integer(j, "max_targets", w, 0, false);
   a.requires_body = p.str(j, "requires_body", w, false);
   a.requires_weapon = p.str(j, "requires_weapon", w, false);
-  // Phase 21: kicks, bashes, shots and poisoned strikes are weapon attacks; spells, songs and calls such as
-  // taunts are not. A user on the move needs a weapon attack's target in front.
-  const bool weapon_attack = !a.spell && !a.song && a.target == TargetType::Enemy &&
+  // Phase 21: kicks, bashes, shots and poisoned strikes are weapon attacks; spells, songs, item effects, mob
+  // spells and calls such as taunts are not. A user on the move needs a weapon attack's target in front.
+  const bool weapon_attack = class_ability && !a.spell && !a.song && a.target == TargetType::Enemy &&
                              (a.type == "nuke" || a.type == "cc" || a.type == "debuff" || a.type == "dot");
   a.facing = p.boolean(j, "facing", w, weapon_attack, false);
-  if (a.facing && (a.spell || a.song || a.target != TargetType::Enemy))  // only the class-ability path checks it
-    p.errors().push_back(w + ": 'facing' applies only to enemy-target abilities that are not spells or songs");
+  if (a.facing && (!class_ability || a.spell || a.song || a.target != TargetType::Enemy))  // only use_ability checks it
+    p.errors().push_back(w + ": 'facing' applies only to enemy-target class abilities (abilities.json), not spells, songs or item effects");
   if (!j.contains("effects") || !j.at("effects").is_array() || j.at("effects").empty()) {
     p.errors().push_back(w + ": effects must be a non-empty array");
     return a;
@@ -980,7 +981,7 @@ Content parse_content(const ContentDocs& docs) {
   content_detail::parse_social(p, docs, c);
   content_detail::parse_crafts(p, docs, c);
   if (const auto* list = p.list(docs.abilities, "abilities", "abilities.json")) {
-    for (std::size_t i = 0; i < list->size(); ++i) c.abilities.push_back(parse_ability(p, (*list)[i], "abilities[" + std::to_string(i) + "]", false));
+    for (std::size_t i = 0; i < list->size(); ++i) c.abilities.push_back(parse_ability(p, (*list)[i], "abilities[" + std::to_string(i) + "]", false, true));
   }
   if (const auto* list = p.list(docs.spells, "spells", "spells.json")) {
     for (std::size_t i = 0; i < list->size(); ++i) c.spells.push_back(parse_ability(p, (*list)[i], "spells[" + std::to_string(i) + "]", true));
