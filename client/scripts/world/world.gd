@@ -382,6 +382,7 @@ func _run_bound_action(k: InputEventKey) -> bool:
 	var actions: Dictionary = {
 		"target_next": func() -> void: cycle_target(k.shift_pressed),
 		"target_self": func() -> void: set_target(my_id),
+		"target_main_tank": func() -> void: send_command("tmt"),
 		"auto_attack": toggle_auto_attack,
 		"auto_fire": toggle_auto_fire,
 		"abilities": hud.toggle_abilities,

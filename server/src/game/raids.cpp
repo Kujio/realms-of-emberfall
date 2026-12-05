@@ -200,7 +200,7 @@ RaidChange RaidRegistry::remove_group(Raid& r, std::uint32_t group, const GroupR
   raid_of_.erase(group);
   if (r.groups.size() < 2) {
     RaidChange c = dissolve(r);
-    c.groups = before;
+    c.groups = std::move(before);
     return c;
   }
   if (!in_raid(r, groups, r.leader)) {
@@ -372,6 +372,7 @@ std::vector<RaidChange> RaidRegistry::forget_marks_on(const std::string& zone, s
 std::vector<RaidChange> RaidRegistry::reconcile(const GroupRegistry& groups) {
   std::vector<RaidChange> out;
   std::vector<std::uint32_t> ids;
+  ids.reserve(raids_.size());
   for (const auto& [id, r] : raids_) ids.push_back(id);
   for (const std::uint32_t id : ids) {
     auto it = raids_.find(id);

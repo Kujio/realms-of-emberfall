@@ -339,6 +339,11 @@ TEST_CASE("spellbook, gems, buffs, and recast timers persist (schema v3)", "[db]
   REQUIRE(back->timers.size() == 1);
   CHECK(back->timers[0].first == "gather_aether");
   CHECK(back->timers[0].second == 600.0f);
+  CHECK(back->last_saved > 0);  // Phase 21: a save stamps when the timers were taken
+  // Phase 21: the game server's own clock stamps the save when it gives one.
+  s.last_saved = 1'700'000'000;
+  REQUIRE(repo.save_characters({s}) == DbStatus::Ok);
+  CHECK(repo.load_character(acct, c.id)->last_saved == 1'700'000'000);
 }
 
 TEST_CASE("a Phase 2 (schema v2) database upgrades to v3 in place", "[db][spells]") {

@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 23,
+  "version": 24,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -30,6 +30,11 @@
       {"name": "description", "type": "string", "max": 256},
       {"name": "classes", "type": "array", "of": "string", "max": 32, "max_len": 32},
       {"name": "cities", "type": "array", "of": "string", "max": 8, "max_len": 32}
+    ],
+    "MoveStep": [
+      {"name": "move_x", "type": "f32"},
+      {"name": "move_z", "type": "f32"},
+      {"name": "yaw", "type": "f32"}
     ],
     "EntityState": [
       {"name": "entity_id", "type": "u32"},
@@ -353,7 +358,8 @@
       {"name": "yaw", "type": "f32"},
       {"name": "pred_x", "type": "f32"},
       {"name": "pred_y", "type": "f32"},
-      {"name": "pred_z", "type": "f32"}
+      {"name": "pred_z", "type": "f32"},
+      {"name": "recent", "type": "array", "of": "MoveStep", "max": 3, "_comment": "Phase 21: the inputs just before this one, newest first (seq-1, seq-2, ...); the server steps any it never received"}
     ]},
     {"id": 43, "name": "Snapshot", "dir": "s2c", "channel": 1, "fields": [
       {"name": "server_tick", "type": "u32"},

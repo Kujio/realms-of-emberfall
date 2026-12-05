@@ -29,8 +29,54 @@ the gaps recorded below.
 - [x] Phase 18: Audit fixes (the four critical and the high findings of a codebase audit, and the clearest medium and low ones; protocol v22)
 - [x] Phase 19: The rest of the audit (a non-blocking login service; logins tied to a live connection, with backoff; the medium and most low findings; version 0.12.0, protocol v22)
 - [x] Phase 20: Raid roles and loose ends (main tanks 1-3 and a puller, /tmt, schema v13; boss procs and rampage against pets; the smoke bot rests; the audit's last lows; version 0.13.0, protocol v23)
+- [x] Phase 21: Fair play and feel (recast timers run on while offline; a facing check on the move; lost movement inputs recovered; clang-tidy enforced in CI; F7 for /tmt; version 0.14.0, protocol v24)
 
 ## Phase notes
+
+### Phase 21: Fair play and feel (completed 2026-12-05, version 0.14.0)
+
+Old gaps from Phases 1-3, each checked against the code first. One was already closed: recast timers have
+been saved since Phase 3 (schema v3); what was left is that they stood still while a character was offline.
+
+**Done**
+- **Recast timers run on while logged out.** Each save stamps the character with the server's wall clock
+  (the `last_saved` column, already in the schema); on login every saved recast timer loses the time spent
+  offline (`timer_left_after`, pure). Stalwart Resolve (15 minutes) used and then 10 minutes away has 5
+  left. Buffs stay frozen while offline, as before.
+- **A facing check on the move.** A player standing still turns to their target (every client already
+  draws that), so nothing is checked. A player moving (their last applied input had a move) must have the
+  target within `rules.combat.facing_arc_degrees` (180) of where they face, for the melee auto-attack
+  (the swing waits, with a "You must face your target." at most every 3 s), the ranged auto-attack, and
+  abilities with `facing` (by default the weapon attacks: kicks, bashes, shots; spells, songs and taunts
+  are not). Running away from a mob while swinging at it no longer lands blows behind you.
+- **Lost movement inputs recovered (protocol v24).** Each `MoveInput` carries the up to 3 unacknowledged
+  inputs before it (`recent`, newest first). When the server sees a gap in the sequence, it fills it from
+  that list and steps the recovered inputs before the new one, within the same input budget, so a lost
+  unreliable packet no longer costs a step and a correction (a snap-back). The client and the bot send
+  them.
+- **clang-tidy is enforced:** `.clang-tidy` sets `WarningsAsErrors: '*'`, and a new CI job runs it
+  (clang-tidy 18) over the server, bot and balance simulator using the fuzz preset's compile commands.
+  The 12 findings clang-tidy 23 had (two branch clones, two by-value parameters, a needless string, a
+  widening multiply, a missed move, two missed reserves, two uninitialised members, an unchecked optional)
+  are fixed.
+- **F7 targets the raid's main tank** (`/tmt`), rebindable like every key.
+- **Version** 0.14.0, protocol v24, schema v13 (unchanged).
+
+**Verified**
+- **Server:** 457 Catch2 tests (release and ASan/UBSan), warning-free; clang-tidy 23 with 0 findings.
+  New tests: `is_facing` and `timer_left_after` (pure); facing on the move for auto-attack and abilities,
+  and standing still; inputs setting and clearing `moving`; a lost input recovered (and the same distance
+  as with no loss), never stepped twice, and `recent` unable to outrun the input budget; a recast timer
+  over a logout and a restart of the wall clock; `last_saved` round-tripped; `MoveInput.recent` on the wire
+  (cap 3).
+- **Client:** the F7 binding check. The full check (`tools/scripts/full_check.sh`) passes.
+
+**Stubbed / not done**
+- Mobs have no facing check of their own (they always face what they fight).
+- The facing arc is the same for every ability; nothing uses a narrower cone.
+
+**Next**
+- Candidates: the art in ART_TODO.md.
 
 ### Between phases: faster checks (2026-12-03)
 
@@ -81,7 +127,7 @@ the gaps recorded below.
 - **Client:** checks for the role tags and buttons, and the shared clutter material.
 
 **Stubbed / not done**
-- The puller has no powers beyond being shown. No keybinding for `/tmt` (it is a button and a command).
+- The puller has no powers beyond being shown. No keybinding for `/tmt` (it is a button and a command; F7 since Phase 21).
 
 **Next**
 - Candidates: the art in ART_TODO.md.
@@ -1580,7 +1626,7 @@ Also found in the Windows check and fixed: outdoor ground was washed out (vertex
 - The balance check is against an even-con generic mob with trained skills and no gear. Real tuning waits for gear (Phase 5) and dungeons (Phase 6).
 - Spell school skills (evocation and the like) and fizzles are not modeled; only channeling and meditate improve with use.
 - Game traffic after login is still unencrypted (see Phase 1).
-- No facing check for melee (from Phase 2).
+- No facing check for melee (from Phase 2). Resolved in Phase 21.
 - Name tags render at a fixed world size, so an NPC standing right next to the camera (the trainers near the start) shows a very large name.
 
 **Next**
@@ -1687,15 +1733,15 @@ Also found in the Windows check and fixed: outdoor ground was washed out (vertex
 - **Art:** placeholder capsules for mobs and corpses.
 
 **Known gaps**
-- No facing requirement for melee or abilities.
+- No facing requirement for melee or abilities. Resolved in Phase 21 (on the move).
 - No pathing; mobs move in straight lines on the flat test zone.
-- Ability cooldowns don't persist across logout. A long cooldown such as Stalwart Resolve (15 min) resets on relog.
+- Ability cooldowns don't persist across logout. A long cooldown such as Stalwart Resolve (15 min) resets on relog. Resolved in Phase 3 (saved); since Phase 21 timers also run on while offline.
 - Game traffic after login is still unencrypted (see Phase 1).
 - The balance target is untuned against gear (Phase 5) and real dungeon content (Phase 6). A fully skilled Warrior wins even-con fights with 60-75% HP left.
 
 **Next**
 - Phase 3 (the spell engine with Cleric and Wizard) builds on the effect list in `abilities.json`, the buff list on players, the mana resource, and the empty player corpses kept for resurrection.
-- Persist cooldowns, and add a facing check for melee.
+- Persist cooldowns, and add a facing check for melee. Both done (Phases 3 and 21).
 
 ### Phase 1: Foundations: connect, log in, walk around (completed 2026-11-20)
 
@@ -1762,15 +1808,15 @@ packets plus 400k in-process mutated packets did not crash the server.
 - `admin_password` config and the `is_admin` account flag exist but no GM commands use them.
 - Placeholder art: capsules with facing markers and name tags, grid ground, boundary posts.
 - Health endpoint is stats only (no admin actions).
-- `.clang-tidy` is clean (0 findings with clang-tidy 22) but not yet enforced in CI.
+- `.clang-tidy` is clean (0 findings with clang-tidy 22) but not yet enforced in CI. Enforced since Phase 21.
 
 **Known gaps**
 - Game traffic after login (movement, chat) is not encrypted. Passwords are protected, but an on-path
   attacker could hijack a live session. See DECISIONS.md.
-- Lost movement packets cause small server-side snap-backs (no input redundancy yet).
+- Lost movement packets cause small server-side snap-backs (no input redundancy yet). Resolved in Phase 21 (protocol v24).
 - No client/server clock-drift compensation beyond the input budget.
 
 **Next**
 - Phase 2 (core combat and leveling, Warrior) builds on the zone, session, and protocol layers here.
-- Movement input redundancy (resend the last few intents in each `MoveInput`) to remove snap-backs under packet loss.
-- Enforce clang-tidy in CI. The systemd unit, backup script, and DEPLOY.md belong to Phase 8.
+- Movement input redundancy (resend the last few intents in each `MoveInput`) to remove snap-backs under packet loss. Done in Phase 21.
+- Enforce clang-tidy in CI (done in Phase 21). The systemd unit, backup script, and DEPLOY.md belong to Phase 8.

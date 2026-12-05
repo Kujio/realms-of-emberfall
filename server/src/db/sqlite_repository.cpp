@@ -212,13 +212,14 @@ CharacterRecord read_character(const Stmt& s) {
   r.lockouts = s.col_text(32);
   if (r.lockouts.empty()) r.lockouts = "{}";
   r.books = parse_strings(s.col_text(33), 256);
+  r.last_saved = s.col_i64(34);
   return r;
 }
 
 constexpr const char* kCharColumns =
     "id, account_id, name, race, class_id, city, level, zone, x, y, z, yaw, "
     "xp, hp, mana, endurance, coin, bind_zone, bind_x, bind_y, bind_z, bind_yaw, skills, "
-    "spellbook, gems, buffs, timers, gender, bank_coin, factions, quests, social, lockouts, books";
+    "spellbook, gems, buffs, timers, gender, bank_coin, factions, quests, social, lockouts, books, last_saved";
 
 // BEGIN IMMEDIATE ... COMMIT, rolled back if commit() is never reached.
 class Tx {
@@ -888,7 +889,7 @@ void SqliteRepository::save_one(const CharacterRecord& c) {
   s.bind(1, c.level).bind(2, c.zone).bind(3, c.x).bind(4, c.y).bind(5, c.z).bind(6, c.yaw);
   s.bind(7, to_i64(c.xp)).bind(8, c.hp).bind(9, c.mana).bind(10, c.endurance).bind(11, to_i64(c.coin));
   s.bind(12, c.bind_zone).bind(13, c.bind_x).bind(14, c.bind_y).bind(15, c.bind_z).bind(16, c.bind_yaw);
-  s.bind(17, skills_json(c.skills)).bind(18, unix_now()).bind(19, c.id);
+  s.bind(17, skills_json(c.skills)).bind(18, c.last_saved > 0 ? c.last_saved : unix_now()).bind(19, c.id);
   s.bind(20, strings_json(c.spellbook)).bind(21, strings_json(c.gems)).bind(22, buffs_json(c.buffs)).bind(23, timers_json(c.timers));
   s.bind(24, to_i64(c.bank_coin));
   s.bind(25, skills_json(c.factions)).bind(26, c.quests.empty() ? std::string("{}") : c.quests);

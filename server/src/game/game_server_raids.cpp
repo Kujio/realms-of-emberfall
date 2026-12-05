@@ -213,7 +213,7 @@ void GameServer::raid_assist(Session& s, const std::string& name) {
 }
 
 std::int64_t GameServer::raid_member_named(const Raid& r, const std::string& name, std::string& spelled) const {
-  const std::string want = lower(std::string(role_arg_name(name)));  // "=NAME": a raider, never the keyword
+  const std::string want = lower(role_arg_name(name));  // "=NAME": a raider, never the keyword
   for (const std::int64_t cid : RaidRegistry::members(r, groups_))
     if (const Group* g = groups_.group_of(cid))
       if (const GroupMemberRef* m = g->member(cid); m && lower(m->name) == want) {

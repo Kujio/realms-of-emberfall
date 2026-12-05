@@ -1988,3 +1988,38 @@ is another game's race name, and it was replaced.
 - **Server start-up waits are a 30-second deadline by the clock**, each health request capped at the time left,
   in both `live_test.sh` and `smoke_test.sh` (PR #15 review): a fixed count of attempts could stretch to
   minutes if the health port accepted connections but never answered.
+
+## Phase 21: Fair play and feel
+
+- **Recast timers run on while offline; buffs do not.** A recast timer is a wait on the player; letting it
+  run while they are away is what players expect, and it cannot be abused (logging out never makes a
+  timer shorter than staying in). Buffs stay frozen as before: a 30-minute buff paid for in mana is not
+  lost to a short break. The offline time is the server's wall clock now minus the `last_saved` stamp (the
+  column existed since Phase 1 but was only written, never read). The stamp is taken in `snapshot()` with
+  the server's test wall-clock offset, so tests can move time; a clock that went backwards counts as no
+  time away, and a record with no stamp (0) keeps its timers as saved.
+- **The facing check applies only on the move.** Classic EverQuest required facing for melee, but here the
+  server turns a standing player toward their target and every client draws that, so a standing check
+  could only fail where the player cannot see why. What was really wrong is running away from a mob with
+  auto-attack on and still hitting it behind you. So a player is "moving" while their last applied input
+  had a move, and only then must the target lie within `facing_arc_degrees` (180, a half circle: anything
+  ahead of the shoulders) of their yaw. The melee swing waits (it is not spent) and warns at most every
+  3 s, like the range warning; ranged auto-fire warns once a shot; an ability fails with its own message.
+- **Which abilities need facing:** by default the weapon attacks, meaning non-spell, non-song,
+  enemy-target nuke, cc, debuff and dot abilities (kicks, bashes, strikes, shots, poisons). Spells, songs,
+  taunts (utility) and everything friendly or self-target do not; a caster can cast while running past.
+  An ability can override it with `"facing"` in its JSON, so no content had to change.
+- **Input redundancy in each MoveInput, not a separate resend.** Each `MoveInput` carries the up to 3
+  inputs before it that the server has not acknowledged (`recent`, newest first: seq-1, seq-2, seq-3).
+  The server fills only a real gap (seqs between the last one queued and this one) and only from that
+  list, each recovered input stepped plainly (no prediction, desync or plausibility check: there is no
+  prediction to compare with) and always within the same queue cap and input budget, with room kept for
+  the real input. So a client cannot use `recent` to move faster: a gap it fills is steps it would have
+  taken anyway, and a longer gap is handled as before. 3 covers a burst
+  of lost packets at 20 Hz (150 ms) for 3 x 12 bytes a packet.
+- **clang-tidy in CI uses clang-tidy 18** (Ubuntu 24.04's), against the fuzz preset's compile commands
+  (that preset already builds the server, bot and balance simulator with Clang; configuring is enough).
+  Locally thor runs LLVM 23; both are clean. `WarningsAsErrors: '*'` in `.clang-tidy` makes any finding
+  fail, locally and in CI; a noisy check is turned off in the file with a reason, never ignored.
+- **F7 for `/tmt`:** F1 is self and F2-F6 the group; F7 is the next free key and sits beside them.
+- **Version 0.14.0, protocol v24, schema v13.** MoveInput changed, so clients and servers must both update.

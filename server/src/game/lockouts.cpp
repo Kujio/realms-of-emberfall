@@ -58,7 +58,7 @@ Lockouts Lockouts::from_json(std::string_view text) {
 
 std::string format_span(std::int64_t seconds) {
   const std::int64_t minutes = std::max<std::int64_t>(1, (seconds + 59) / 60);
-  const std::int64_t d = minutes / (24 * 60);
+  const std::int64_t d = minutes / (std::int64_t{24} * 60);
   const std::int64_t h = (minutes / 60) % 24;
   const std::int64_t m = minutes % 60;
   if (d > 0) return std::to_string(d) + "d" + (h > 0 ? " " + std::to_string(h) + "h" : std::string());

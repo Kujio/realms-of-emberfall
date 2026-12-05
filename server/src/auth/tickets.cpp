@@ -73,7 +73,7 @@ void TicketStore::apply(const Recent& r, db::AccountRecord& a) {
   if (r.muted_until) a.muted_until = *r.muted_until;
 }
 
-void TicketStore::restrict_account(std::int64_t account_id, std::optional<BanState> ban, std::optional<std::int64_t> muted_until) {
+void TicketStore::restrict_account(std::int64_t account_id, const std::optional<BanState>& ban, std::optional<std::int64_t> muted_until) {
   std::lock_guard lock(mu_);
   const auto now = Clock::now();
   auto it = recent_.find(account_id);

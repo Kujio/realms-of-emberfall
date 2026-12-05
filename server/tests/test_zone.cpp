@@ -2,7 +2,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <map>
+#include <span>
+#include <utility>
 
 #include "zone_support.hpp"
 
@@ -105,6 +108,81 @@ TEST_CASE("teleport claims are flagged and corrected", "[zone]") {
   CHECK(sink.violations[0].second == "teleport");
   REQUIRE(sink.corrections.size() == 1);
   CHECK(zone.find(a)->pos.z == Approx(0.70f));  // server position is unaffected by the claim
+}
+
+TEST_CASE("Phase 21: an input lost in transit is stepped from the next one's recent list", "[zone][movement]") {
+  const MovementRules& rules = content().rules.movement;
+  const float step = rules.run_speed * kDt;
+  // The client runs north for 60 inputs; every fifth packet is lost. Each packet repeats the three before it.
+  auto run = [&](bool with_recent, RecordingSink& sink) {
+    Zone zone(test_zone(), content(), kDt);
+    const auto a = zone.add_player(at(0, 0, "A"));
+    const MoveIntent north{0, 1, 0};
+    const std::array<MoveIntent, 3> recent{north, north, north};
+    float pred = 0;
+    for (std::uint32_t s = 1; s <= 60; ++s) {
+      pred += step;
+      if (s % 5 != 0) {
+        const std::span<const MoveIntent> r = with_recent ? std::span<const MoveIntent>(recent) : std::span<const MoveIntent>();
+        zone.queue_input(a, s, north, {0, 0, pred}, r);
+      }
+      zone.tick(s, sink);
+    }
+    for (std::uint32_t s = 61; s <= 70; ++s) zone.tick(s, sink);  // let the queue drain
+    return std::pair{zone.find(a)->pos.z, sink.last_snapshot[a].ack_seq};
+  };
+  RecordingSink with, without;
+  const auto [z_with, ack_with] = run(true, with);
+  CHECK(z_with == Approx(59 * step));  // every step but the last packet's (nothing came after it to repeat it)
+  CHECK(ack_with == 59);               // the last input sent (the 60th was lost)
+  CHECK(with.corrections.empty());
+  CHECK(with.violations.empty());
+  const auto [z_without, ack_without] = run(false, without);
+  CHECK(z_without == Approx(48 * step));  // twelve steps short: the old snap-backs
+}
+
+TEST_CASE("Phase 21: recent inputs already received are not stepped twice", "[zone][movement]") {
+  const float step = content().rules.movement.run_speed * kDt;
+  Zone zone(test_zone(), content(), kDt);
+  RecordingSink sink;
+  const auto a = zone.add_player(at(0, 0, "A"));
+  const MoveIntent north{0, 1, 0};
+  const std::array<MoveIntent, 3> recent{north, north, north};
+  zone.queue_input(a, 1, north, {0, 0, step});
+  zone.tick(1, sink);
+  zone.queue_input(a, 2, north, {0, 0, 2 * step}, std::span<const MoveIntent>(recent.data(), 1));
+  zone.tick(2, sink);
+  zone.queue_input(a, 3, north, {0, 0, 3 * step}, recent);  // claims three before it; only none are missing
+  zone.tick(3, sink);
+  CHECK(zone.find(a)->pos.z == Approx(3 * step));
+  // The very first input has nothing before it to recover, whatever it claims.
+  Zone z2(test_zone(), content(), kDt);
+  const auto b = z2.add_player(at(0, 0, "B"));
+  z2.queue_input(b, 50, north, {0, 0, step}, recent);
+  z2.tick(1, sink);
+  for (std::uint32_t t = 2; t <= 6; ++t) z2.tick(t, sink);
+  CHECK(z2.find(b)->pos.z == Approx(step));
+}
+
+TEST_CASE("Phase 21: recent lists cannot outrun the input budget", "[zone][movement]") {
+  const MovementRules& rules = content().rules.movement;
+  Zone zone(test_zone(), content(), kDt);
+  RecordingSink sink;
+  const auto a = zone.add_player(at(0, 0, "A"));
+  const MoveIntent north{0, 1, 0};
+  const std::array<MoveIntent, 3> recent{north, north, north};
+  std::uint32_t seq = 0;
+  const int ticks = 100;
+  for (int t = 0; t < ticks; ++t) {
+    // Ten packets a tick, each skipping three numbers and "recovering" them.
+    for (int i = 0; i < 10; ++i) {
+      seq += 4;
+      zone.queue_input(a, seq, north, {0, 0, 0}, recent);
+    }
+    zone.tick(static_cast<std::uint32_t>(t), sink);
+  }
+  const float max_legal = rules.run_speed * kDt * (ticks + static_cast<float>(rules.input_budget_max));
+  CHECK(zone.find(a)->pos.z <= max_legal);
 }
 
 TEST_CASE("jumping the input sequence number buys no distance", "[zone]") {

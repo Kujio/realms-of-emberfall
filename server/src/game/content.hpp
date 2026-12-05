@@ -299,6 +299,9 @@ struct AbilityDef {
   // rules.songs.pulse_seconds until the bard stops, starts another, or is silenced.
   bool song = false;
   std::string position;  // "behind": the user must stand behind the target (backstab)
+  // Phase 21: a weapon attack: a user on the move must have the target in front (rules.combat.facing_arc_degrees).
+  // Defaults to true for enemy-target nukes, CC, debuffs and DoTs that are not spells or songs; "facing" overrides.
+  bool facing = false;
   // Phase 5: the ranged slot must hold a weapon of this type (archery shots need a bow), and
   // rules.combat.ranged_weapon_share of its damage adds to the ability's damage.
   std::string requires_weapon;
@@ -647,6 +650,7 @@ struct CombatRules {
   float ranged_weapon_share = 0.5f;  // archery: share of the bow's damage added to each shot (Phase 5)
   // Phase 4
   float behind_arc_degrees = 120.0f;   // positional attacks: the arc behind the target that counts
+  float facing_arc_degrees = 180.0f;   // Phase 21: weapon attacks on the move: the arc in front that counts
   float offhand_damage_mult = 0.6f;    // dual wield: the off-hand swing's share of a main-hand hit
   float dual_wield_divisor = 250.0f;   // chance = min(max_dual_wield_chance, skill / divisor)
   float max_dual_wield_chance = 0.85f;

@@ -30,6 +30,7 @@ Checks: >
   readability-redundant-string-cstr,
   readability-inconsistent-declaration-parameter-name,
   readability-misleading-indentation
-WarningsAsErrors: ''
+# Phase 21: every finding fails the run (CI's "clang-tidy" job). Fix it, or turn the check off above with a reason.
+WarningsAsErrors: '*'
 HeaderFilterRegex: '(server/src|tools/bot)/.*'
 FormatStyle: none

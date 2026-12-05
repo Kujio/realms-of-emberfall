@@ -1,7 +1,9 @@
 // End-to-end session tests: real GameServer + in-memory SQLite + a fake transport.
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cstdint>
 #include <map>
 #include <random>
 #include <set>
@@ -53,7 +55,7 @@ TEST_CASE("register, create, enter world, and see each other move", "[server]") 
   float pz = ea.z;
   for (std::uint32_t s = 1; s <= 20; ++s) {
     pz += ea.run_speed / static_cast<float>(ea.tick_rate);
-    a.send(proto::MoveInput{s, 0.0f, 1.0f, 0.0f, ea.x, 0.0f, pz});
+    a.send(proto::MoveInput{s, 0.0f, 1.0f, 0.0f, ea.x, 0.0f, pz, {}});
     h.tick();
   }
   auto snap_b = h.last<proto::Snapshot>(b.peer);
@@ -85,7 +87,7 @@ TEST_CASE("position persists across logout and re-login", "[server]") {
   Client a(h);
   auto ea = a.login_and_enter("persist", "Pellam");
   for (std::uint32_t s = 1; s <= 10; ++s) {
-    a.send(proto::MoveInput{s, 1.0f, 0.0f, 0.0f, ea.x + 0.35f * static_cast<float>(s), 0.0f, ea.z});
+    a.send(proto::MoveInput{s, 1.0f, 0.0f, 0.0f, ea.x + 0.35f * static_cast<float>(s), 0.0f, ea.z, {}});
     h.tick();
   }
   a.send(proto::Logout{});
@@ -242,7 +244,7 @@ TEST_CASE("malformed packet storm never crashes the server", "[server][fuzz]") {
 
   // The honest player is unaffected and still simulated.
   CHECK_FALSE(h.transport.disconnecting.contains(good.peer));
-  good.send(proto::MoveInput{1, 1.0f, 0.0f, 0.0f, e.x + 0.35f, 0.0f, e.z});
+  good.send(proto::MoveInput{1, 1.0f, 0.0f, 0.0f, e.x + 0.35f, 0.0f, e.z, {}});
   h.tick(2);
   CHECK(h.last<proto::Snapshot>(good.peer)->ack_seq == 1);
 }
@@ -504,6 +506,56 @@ TEST_CASE("a wizard over the wire: cast, buy, scribe, memorize, and keep it all 
   const auto refused = h.last<proto::AbilityResult>(a.peer);
   REQUIRE(refused);
   CHECK(refused->message == "You have no spell memorized there.");
+}
+
+TEST_CASE("Phase 21: a recast timer runs on while the character is logged out", "[server][spells][db]") {
+  Harness h;
+  Client a(h);
+  auto ew = a.login_and_enter("stalwart", "Stalwen");
+  Zone* z = h.server->zone(ew.zone_id);
+  REQUIRE(z);
+  EntityId me = 0;
+  z->for_each_player([&](const PlayerEntity& p) { me = p.id; });
+  z->grant_xp(me, total_xp_for_level(40, h.content.rules.xp), *h.server);
+  h.tick(20 * 7);  // out of combat
+  a.send(proto::UseAbility{"stalwart_resolve", 0});  // 15 minutes to recast
+  h.tick();
+  REQUIRE(h.last<proto::AbilityResult>(a.peer));
+  REQUIRE(h.last<proto::AbilityResult>(a.peer)->ok);
+  std::string zone_id = ew.zone_id;
+  auto left_now = [&]() -> float {
+    Zone* zz = h.server->zone(zone_id);
+    REQUIRE(zz);
+    int players = 0;
+    float left = 0.0f;
+    zz->for_each_player([&](const PlayerEntity& p) {
+      ++players;
+      for (const auto& t : zz->saved_timers(p))
+        if (t.ability_id == "stalwart_resolve") left = t.seconds_left;
+    });
+    REQUIRE(players == 1);  // back in the world, not a stale answer
+    return left;
+  };
+  auto away = [&](std::int64_t seconds) {
+    a.send(proto::Logout{});
+    h.tick();
+    const auto list = h.last<proto::CharList>(a.peer);
+    REQUIRE(list);
+    h.server->advance_wall_clock(seconds);
+    const std::size_t entered = h.received<proto::EnterWorldResult>(a.peer).size();
+    a.send(proto::EnterWorld{list->characters.at(0).id});
+    h.tick();
+    const auto results = h.received<proto::EnterWorldResult>(a.peer);
+    REQUIRE(results.size() == entered + 1);  // a fresh answer to this entry
+    REQUIRE(results.back().ok);
+    zone_id = results.back().zone_id;
+  };
+  away(600);  // ten minutes logged out: five left
+  CHECK(left_now() == Catch::Approx(300.0f).margin(5.0f));
+  away(200);  // counted from the last save, not the first: three more minutes gone, about 100 s left
+  CHECK(left_now() == Catch::Approx(100.0f).margin(5.0f));
+  away(200);  // ready
+  CHECK(left_now() == 0.0f);
 }
 
 TEST_CASE("gender is validated, stored, and shown to other players", "[server][models]") {
@@ -852,7 +904,7 @@ TEST_CASE("zone lines over the wire, and empty zones unload", "[server][world]")
   // Stand at the east road's zone line and take a step.
   PlayerEntity* p = hub->find(ew.entity_id);
   p->pos = {186.0f, 0.0f, 0.0f};
-  a.send(proto::MoveInput{1, 1.0f, 0.0f, 0.0f, 186.35f, 0.0f, 0.0f});
+  a.send(proto::MoveInput{1, 1.0f, 0.0f, 0.0f, 186.35f, 0.0f, 0.0f, {}});
   h.tick();
   auto glade = h.last<proto::EnterWorldResult>(a.peer);
   REQUIRE(glade);
@@ -868,7 +920,7 @@ TEST_CASE("zone lines over the wire, and empty zones unload", "[server][world]")
   PlayerEntity* gp = g->find(glade->entity_id);
   REQUIRE(gp);
   gp->pos = {-388.5f, g->ground_at(-388.5f, 0), 0.0f};
-  a.send(proto::MoveInput{2, -1.0f, 0.0f, 0.0f, -388.85f, 0.0f, 0.0f});
+  a.send(proto::MoveInput{2, -1.0f, 0.0f, 0.0f, -388.85f, 0.0f, 0.0f, {}});
   h.tick();
   auto home = h.last<proto::EnterWorldResult>(a.peer);
   REQUIRE(home);
@@ -889,7 +941,7 @@ TEST_CASE("inputs the old zone sent after a zone change are dropped, and the new
   h.tick(30);
   Zone* hub = h.server->zone("emberhold");
   hub->find(ew.entity_id)->pos = {186.0f, 0.0f, 0.0f};
-  a.send(proto::MoveInput{40, 1.0f, 0.0f, 0.0f, 186.35f, 0.0f, 0.0f});
+  a.send(proto::MoveInput{40, 1.0f, 0.0f, 0.0f, 186.35f, 0.0f, 0.0f, {}});
   h.tick();
   auto glade = h.last<proto::EnterWorldResult>(a.peer);
   REQUIRE(glade);
@@ -898,7 +950,7 @@ TEST_CASE("inputs the old zone sent after a zone change are dropped, and the new
   REQUIRE(z);
   const Vec3 arrived = z->find(glade->entity_id)->pos;
   // In flight from the old world: dropped, nothing moves.
-  for (std::uint32_t seq = 41; seq <= 43; ++seq) a.send(proto::MoveInput{seq, 0.0f, -1.0f, 0.0f, arrived.x, 0.0f, arrived.z - 0.35f});
+  for (std::uint32_t seq = 41; seq <= 43; ++seq) a.send(proto::MoveInput{seq, 0.0f, -1.0f, 0.0f, arrived.x, 0.0f, arrived.z - 0.35f, {}});
   h.tick(3);
   CHECK(horizontal_distance(z->find(glade->entity_id)->pos, arrived) < 0.01f);
   // The new world's first input (old count + gap + 1) moves at once.
@@ -906,7 +958,7 @@ TEST_CASE("inputs the old zone sent after a zone change are dropped, and the new
   float pz = arrived.z;
   for (std::uint32_t i = 0; i < 5; ++i) {
     pz -= 0.35f;
-    a.send(proto::MoveInput{first + i, 0.0f, -1.0f, 0.0f, arrived.x, 0.0f, pz});
+    a.send(proto::MoveInput{first + i, 0.0f, -1.0f, 0.0f, arrived.x, 0.0f, pz, {}});
     h.tick();
   }
   CHECK(horizontal_distance(z->find(glade->entity_id)->pos, arrived) > 1.0f);

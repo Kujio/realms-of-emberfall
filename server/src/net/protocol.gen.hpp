@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 23;
+inline constexpr std::uint16_t kProtocolVersion = 24;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -241,6 +241,23 @@ struct RaceOption {
         cities.push_back(std::move(v));
       }
     }
+    return true;
+  }
+};
+
+struct MoveStep {
+  float move_x{};
+  float move_z{};
+  float yaw{};
+  void encode(Writer& w) const {
+    w.f32(move_x);
+    w.f32(move_z);
+    w.f32(yaw);
+  }
+  bool decode(Reader& r) {
+    if (!r.f32(move_x)) return false;
+    if (!r.f32(move_z)) return false;
+    if (!r.f32(yaw)) return false;
     return true;
   }
 };
@@ -1424,6 +1441,7 @@ struct MoveInput {
   float pred_x{};
   float pred_y{};
   float pred_z{};
+  std::vector<MoveStep> recent;
   void encode(Writer& w) const {
     w.u32(seq);
     w.f32(move_x);
@@ -1432,6 +1450,12 @@ struct MoveInput {
     w.f32(pred_x);
     w.f32(pred_y);
     w.f32(pred_z);
+    { const std::size_t count = std::min<std::size_t>(recent.size(), 3);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        recent[i].encode(w);
+      }
+    }
   }
   bool decode(Reader& r) {
     if (!r.u32(seq)) return false;
@@ -1441,6 +1465,16 @@ struct MoveInput {
     if (!r.f32(pred_x)) return false;
     if (!r.f32(pred_y)) return false;
     if (!r.f32(pred_z)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 3) return r.fail();
+      recent.clear();
+      recent.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        MoveStep v;
+        if (!v.decode(r)) return false;
+        recent.push_back(v);
+      }
+    }
     return true;
   }
 };

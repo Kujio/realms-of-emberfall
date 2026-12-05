@@ -19,6 +19,7 @@ const ACTIONS: Array = [
 	["group_3", "Target group member 3", [KEY_F4]],
 	["group_4", "Target group member 4", [KEY_F5]],
 	["group_5", "Target group member 5", [KEY_F6]],
+	["target_main_tank", "Target the raid's main tank (/tmt)", [KEY_F7]],
 	["auto_attack", "Auto-attack", [KEY_R]],
 	["auto_fire", "Ranged attack (bow or thrown)", [KEY_H]],
 	["consider", "Consider target", [KEY_C]],

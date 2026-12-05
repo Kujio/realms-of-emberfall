@@ -150,6 +150,7 @@ void parse_rules(Parser& p, const json& rules, Rules& r) {
   cr.skill_up_base = p.opt(c, "skill_up_base", w, cr.skill_up_base);
   cr.skill_up_scale = p.opt(c, "skill_up_scale", w, cr.skill_up_scale);
   cr.behind_arc_degrees = p.opt(c, "behind_arc_degrees", w, cr.behind_arc_degrees);
+  cr.facing_arc_degrees = p.opt(c, "facing_arc_degrees", w, cr.facing_arc_degrees);
   cr.ranged_weapon_share = p.opt(c, "ranged_weapon_share", w, cr.ranged_weapon_share);
   cr.offhand_damage_mult = p.opt(c, "offhand_damage_mult", w, cr.offhand_damage_mult);
   cr.dual_wield_divisor = p.opt(c, "dual_wield_divisor", w, cr.dual_wield_divisor);
@@ -402,6 +403,11 @@ AbilityDef parse_ability(Parser& p, const json& j, const std::string& w, bool sp
   a.max_targets = p.integer(j, "max_targets", w, 0, false);
   a.requires_body = p.str(j, "requires_body", w, false);
   a.requires_weapon = p.str(j, "requires_weapon", w, false);
+  // Phase 21: kicks, bashes, shots and poisoned strikes are weapon attacks; spells, songs and calls such as
+  // taunts are not. A user on the move needs a weapon attack's target in front.
+  const bool weapon_attack = !a.spell && !a.song && a.target == TargetType::Enemy &&
+                             (a.type == "nuke" || a.type == "cc" || a.type == "debuff" || a.type == "dot");
+  a.facing = p.boolean(j, "facing", w, weapon_attack, false);
   if (!j.contains("effects") || !j.at("effects").is_array() || j.at("effects").empty()) {
     p.errors().push_back(w + ": effects must be a non-empty array");
     return a;
@@ -1573,6 +1579,7 @@ std::vector<std::string> validate_content(const Content& c) {
   }
   {
     if (cr.behind_arc_degrees <= 0.0f || cr.behind_arc_degrees > 360.0f) e.emplace_back("rules.combat.behind_arc_degrees must be (0, 360]");
+    if (cr.facing_arc_degrees <= 0.0f || cr.facing_arc_degrees > 360.0f) e.emplace_back("rules.combat.facing_arc_degrees must be (0, 360]");
     if (cr.offhand_damage_mult < 0.0f || cr.offhand_damage_mult > 2.0f) e.emplace_back("rules.combat.offhand_damage_mult must be 0..2");
     if (cr.dual_wield_divisor <= 0.0f) e.emplace_back("rules.combat.dual_wield_divisor must be > 0");
     if (cr.max_dual_wield_chance < 0.0f || cr.max_dual_wield_chance > 1.0f) e.emplace_back("rules.combat.max_dual_wield_chance must be 0..1");

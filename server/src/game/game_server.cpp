@@ -1,9 +1,11 @@
 #include "game/game_server.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <random>
+#include <span>
 #include <thread>
 #include <type_traits>
 
@@ -12,6 +14,7 @@
 
 #include "auth/bans.hpp"
 #include "auth/names.hpp"
+#include "game/class_rules.hpp"
 
 namespace ef::game {
 
@@ -295,6 +298,7 @@ db::CharacterRecord GameServer::snapshot(const Session& s, const PlayerEntity& p
     for (const auto& b : z->saved_buffs(p)) r.buffs.push_back({b.ability_id, b.caster_level, b.caster_name, b.seconds_left, b.next_tick_seconds});
     for (const auto& t : z->saved_timers(p)) r.timers.emplace_back(t.ability_id, t.seconds_left);
   }
+  r.last_saved = unix_now() + wall_offset_;  // the timers above are as of now
   return r;
 }
 
@@ -794,7 +798,10 @@ ZonePlayerInit GameServer::init_from_record(net::PeerId peer, const db::Characte
   init.spellbook = rec.spellbook;
   init.gems = rec.gems;
   for (const auto& b : rec.buffs) init.buffs.push_back({b.ability_id, b.caster_level, b.caster_name, b.seconds_left, b.next_tick_seconds});
-  for (const auto& [id, left] : rec.timers) init.timers.push_back({id, left});
+  // Phase 21: recast timers run on while the character is offline (buffs wait, as in a zone change).
+  const std::int64_t offline = rec.last_saved > 0 ? std::max<std::int64_t>(0, unix_now() + wall_offset_ - rec.last_saved) : 0;
+  for (const auto& [id, left] : rec.timers)
+    if (const float still = timer_left_after(left, offline); still > 0.0f) init.timers.push_back({id, still});
   init.factions = rec.factions;
   init.quests = rec.quests;
   init.lockouts = rec.lockouts;
@@ -1030,7 +1037,11 @@ void GameServer::handle(Session& s, const proto::MoveInput& m) {
   }
   Zone* zone = zone_for(s);
   if (!zone) return;
-  const auto res = zone->queue_input(s.entity, m.seq, MoveIntent{m.move_x, m.move_z, m.yaw}, Vec3{m.pred_x, m.pred_y, m.pred_z});
+  std::array<MoveIntent, 3> recent{};  // the decoder caps the list at 3
+  const std::size_t n = std::min(m.recent.size(), recent.size());
+  for (std::size_t i = 0; i < n; ++i) recent[i] = MoveIntent{m.recent[i].move_x, m.recent[i].move_z, m.recent[i].yaw};
+  const auto res = zone->queue_input(s.entity, m.seq, MoveIntent{m.move_x, m.move_z, m.yaw}, Vec3{m.pred_x, m.pred_y, m.pred_z},
+                                     std::span<const MoveIntent>(recent.data(), n));
   if (res == InputResult::QueueFull) spdlog::debug("peer {} movement queue full; input dropped", s.peer);
 }
 

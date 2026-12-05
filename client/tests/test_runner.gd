@@ -1818,6 +1818,7 @@ func _test_keybinds() -> void:
 			seen[k] = action
 	check(not clash, "no key is bound to two actions by default")
 	check(not seen.has(KEY_ESCAPE) and not seen.has(KEY_ENTER), "reserved keys are not bindable")
+	check(Array(d.get("target_main_tank", [])) == [KEY_F7], "Phase 21: F7 targets the raid's main tank (/tmt)")
 	var binds: Dictionary = KeybindsLib.defaults()
 	var changed: Array[String] = KeybindsLib.rebind(binds, "auto_attack", KEY_W)
 	check(changed.has("move_forward") and changed.has("auto_attack"), "rebinding to a taken key reports both actions")

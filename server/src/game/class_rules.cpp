@@ -27,6 +27,24 @@ bool is_behind(const Vec3& target, float target_yaw, const Vec3& attacker, float
   return cos_to_back >= std::cos(half) - 1e-5f;
 }
 
+bool is_facing(const Vec3& self, float yaw, const Vec3& target, float arc_degrees) {
+  const float dx = target.x - self.x;
+  const float dz = target.z - self.z;
+  const float d = std::sqrt(dx * dx + dz * dz);
+  if (d < 1e-3f) return true;
+  const Vec3 f = forward_of(yaw);
+  const float cos_to_target = (f.x * dx + f.z * dz) / d;
+  const float half = std::clamp(arc_degrees, 0.0f, 360.0f) * 0.5f * kPi / 180.0f;
+  return cos_to_target >= std::cos(half) - 1e-5f;
+}
+
+float timer_left_after(float left, std::int64_t offline_seconds) {
+  if (!(left > 0.0f)) return 0.0f;
+  if (offline_seconds <= 0) return left;
+  if (static_cast<double>(offline_seconds) >= static_cast<double>(left)) return 0.0f;
+  return left - static_cast<float>(offline_seconds);
+}
+
 // ---------------------------------------------------------------- melee skills
 
 float dual_wield_chance(int skill, const CombatRules& r) {

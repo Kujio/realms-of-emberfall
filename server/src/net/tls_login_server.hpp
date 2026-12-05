@@ -59,14 +59,14 @@ class TlsLoginServer {
  private:
   struct Conn;
   struct AuthJob {
-    std::uint64_t conn;
+    std::uint64_t conn = 0;
     std::string ip;
     auth::LoginRequest request;
     std::chrono::steady_clock::time_point expires;  // the request's whole time, queue wait included
     auth::AuthService::GoneFlag gone;  // cancelled when the connection closes: nothing more is started for it
   };
   struct AuthDone {
-    std::uint64_t conn;
+    std::uint64_t conn = 0;
     proto::TlsLoginResult result;
   };
   void io_loop();

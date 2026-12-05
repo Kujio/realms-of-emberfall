@@ -71,7 +71,10 @@ struct CharacterRecord {
   std::vector<std::string> spellbook;
   std::vector<std::string> gems;  // "" = empty gem
   std::vector<StoredBuff> buffs;
-  std::vector<std::pair<std::string, float>> timers;  // ability/spell id -> seconds until ready
+  std::vector<std::pair<std::string, float>> timers;  // ability/spell id -> seconds until ready, as of last_saved
+  // Phase 21: when this state was taken (unix seconds; the last_saved column). Recast timers run on from it
+  // while the character is offline. 0 = now (a save stamps the database clock).
+  std::int64_t last_saved = 0;
   // Phase 6 state (schema v7).
   std::vector<std::pair<std::string, int>> factions;  // faction id -> standing (only the ones that moved)
   std::string quests = "{}";                           // quest progress, as the game layer serializes it (JSON)

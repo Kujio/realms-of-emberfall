@@ -12,6 +12,8 @@ const TURN_SPEED: float = 2.6
 const MOUSE_SENSITIVITY: float = 0.005
 const MAX_STEPS_PER_FRAME: int = 5
 const SMOOTH_SNAP_DISTANCE: float = 3.0
+## Phase 21: how many earlier inputs each MoveInput repeats (protocol MoveInput.recent, max 3).
+const RECENT_INPUTS: int = 3
 
 var input_enabled: bool = true
 ## Dead or stunned: the server ignores movement, so prediction must too.
@@ -227,13 +229,29 @@ func _sim_step() -> void:
 	prev_sim_pos = sim_pos
 	sim_pos = _step(sim_pos, dir.x, dir.z)
 	seq += 1
-	pending.append({"seq": seq, "mx": dir.x, "mz": dir.z})
+	var recent: Array = _recent_inputs(seq)
+	pending.append({"seq": seq, "mx": dir.x, "mz": dir.z, "yaw": yaw})
 	if pending.size() > 256:
 		pending.pop_front()
 	Net.send(Proto.encode_move_input({
 		"seq": seq, "move_x": dir.x, "move_z": dir.z, "yaw": yaw,
 		"pred_x": sim_pos.x, "pred_y": sim_pos.y, "pred_z": sim_pos.z,
+		"recent": recent,
 	}))
+
+
+## Phase 21: the unacknowledged inputs sent just before `this_seq`, newest first (this_seq - 1, - 2, ...), at
+## most RECENT_INPUTS. Each MoveInput repeats them so the server can step one whose packet was lost.
+func _recent_inputs(this_seq: int) -> Array:
+	var out: Array = []
+	var k: int = pending.size() - 1
+	while k >= 0 and out.size() < RECENT_INPUTS:
+		var e: Dictionary = pending[k]
+		if int(e["seq"]) != this_seq - 1 - out.size():
+			break
+		out.append({"move_x": float(e["mx"]), "move_z": float(e["mz"]), "yaw": float(e["yaw"])})
+		k -= 1
+	return out
 
 
 func _step(p: Vector3, mx: float, mz: float) -> Vector3:
