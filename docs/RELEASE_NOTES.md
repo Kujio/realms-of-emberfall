@@ -18,9 +18,10 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
   poisons and diseases hang as billowing smoke, cold spells scatter turning ice crystals, holy spells and
   heals flash with rays of light, and other magic glints. Bolts fly as glowing orbs trailing their element.
 - **Lightning looks like lightning.** Call Lightning strikes as a drawn, branching bolt that flickers.
-- **Rune circles.** An area spell lays a circle of runes on the ground exactly as wide as its reach.
+- **Rune circles.** An area spell lays a circle of runes on the ground whose radius is exactly its reach.
 - **A sound for every school.** Each school has its own cast and impact sound: a warm chord and a bell for
-  healing and warding magic, an arcane hum and a zap, a roar of flame and a whoomp, chimes and shattering
+  spells of no school (heals and wards swell with the chord as you cast them; heals still land with their own
+  sound), an arcane hum and a zap, a roar of flame and a whoomp, chimes and shattering
   ice, bubbles and a hiss, a low drone and a squelch. Lightning thunders, smites ring, meteors crash and a
   druid's swarm buzzes. Damage over time, debuffs and crowd control now sound when they take hold, not only
   direct hits.

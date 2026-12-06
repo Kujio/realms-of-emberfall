@@ -1045,6 +1045,7 @@ SELF_TESTS = [
     ("effects.json", lambda d: d["school_sprites"].__setitem__("cold", {}), "school_sprites.cold"),
     ("audio.json", lambda d: d["effects"].__setitem__("no_such_effect", "thunder"), "'no_such_effect' is not an effect"),
     ("audio.json", lambda d: d["effects"].__setitem__("lightning", "no_such_sound"), "audio.json effects.lightning"),
+    ("audio.json", lambda d: d["events"]["thunder"].__setitem__("loop", True), "'thunder' must not loop"),
     ("effects.json", lambda d: d["trails"].__setitem__("lunge", {"color": "#ffffff"}), "unknown trail 'lunge'"),
     ("effects.json", lambda d: d["trails"]["swing"].__setitem__("length", 5), "trails.swing.length"),
     ("effects.json", lambda d: d["effects"]["meteor"].__setitem__("from", "below"), "from must be 'sky'"),

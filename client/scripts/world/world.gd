@@ -423,8 +423,8 @@ func _event_sound(kind: int, mine: bool, at_me: bool, school: int = 0, ability: 
 				UI.sound("hit_taken", 0.08)
 			elif mine:
 				UI.sound("melee_hit", 0.1)
-		Ev.SPELL_HIT, Ev.LIFETAP, Ev.DEBUFF, Ev.MEZ, Ev.ROOT, Ev.SNARE, Ev.SLOW, Ev.FEAR:
-			# Phase 23: a spell taking hold sounds too (a DoT or a swarm landing), not each tick.
+		Ev.SPELL_HIT, Ev.LIFETAP, Ev.DEBUFF, Ev.MEZ, Ev.ROOT, Ev.SNARE, Ev.SLOW, Ev.FEAR, Ev.CHARM, Ev.STUN:
+			# Phase 23: a spell taking hold sounds too (a DoT, a swarm, a charm or a stun landing), not each tick.
 			if mine or at_me:
 				Audio.play_school("impact", school, ability)
 		Ev.HEAL:

@@ -42,7 +42,8 @@ nothing) and `impact`. Area spells draw the `area` ring their radius wide, and s
 content needs no entry: a spell's type and school pick a look. An effect may name a `sprite` drawn by
 `tools/gen_fx.py` (or `school`, for its school's from `school_sprites`) and a `ramp` of colours its particles
 pass through (or `school`). `audio.json` `schools` gives each school a cast and an impact sound, and its
-`effects` gives a look (an effect id) its own impact sound.
+`effects` gives a look (an effect id) its own impact sound: a spell plays it when it travels as that effect
+(its projectile, beam or strike) or lands as it (its `impact` override, else what its projectile lands as).
 
 Regenerate in dependency order after changing a spec: `gen_classes.py` → `gen_mobs.py` →
 `gen_world.py` → `gen_quests.py` → `gen_items.py` → `gen_crafts.py` → `gen_world.py` →

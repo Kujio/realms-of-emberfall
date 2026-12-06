@@ -213,13 +213,18 @@ func play_school(which: String, school: int, ability: String = "") -> void:
 	play(ev, 0.05, float(sc.get("pitch", 1.0)))
 
 
-## Phase 23: the sound audio.json's `effects` gives `ability`'s look (how it travels, then how it lands),
-## or "".
+## Phase 23: the sound audio.json's `effects` gives `ability`'s look, or "": first how it travels (its
+## projectile, beam or strike), then how it lands (its own impact override, else what its projectile
+## lands as).
 func signature_sound(ability: String) -> String:
 	if ability == "":
 		return ""
 	var by_fx: Dictionary = _doc.get("effects", {}) as Dictionary
-	for fx_id: String in [Effects.projectile_for(ability), Effects.impact_override(ability)]:
+	var proj: String = Effects.projectile_for(ability)
+	var lands: String = Effects.impact_override(ability)
+	if lands == "" and proj != "":
+		lands = str(Effects.effect(proj).get("impact", ""))
+	for fx_id: String in [proj, lands]:
 		var ev: String = str(by_fx.get(fx_id, "")) if fx_id != "" else ""
 		if ev != "" and _events.has(ev):
 			return ev

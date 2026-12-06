@@ -71,8 +71,15 @@ database (schema v13) are unchanged.
   snare, slow or fear) now plays its impact sound too, as a direct hit always did; its ticks stay quiet.
 - **Validation:** visual_checks.py checks `sprite` and `ramp` (names against the manifest and its files,
   kinds that read them, 2 to 8 colours), `school_sprites`, `school_ramps`, audio.json `effects` (effect ids
-  and events) and a school `pitch`. The validator self-test has 8 new broken copies (78).
+  and events) and a school `pitch`. The validator self-test has 9 new broken copies (79).
 - **ASSETS.md** lists the sprites, and the generated sounds' row and the icon count are up to date.
+- **PR #19 review fixes:**
+  - a `ramp` applies to plain sparks too, when an effect has no sprite;
+  - a rune circle's outer ring, not the sprite's edge, sits at the spell's radius;
+  - a charm or a stun taking hold sounds, like the other crowd control;
+  - a look's own sound is also found by what its projectile lands as;
+  - one-shot sound references (spell sounds, footsteps) may not name a looping event;
+  - the release notes describe the circle's radius and the no-school sounds correctly.
 - **Version** 0.16.0, protocol v24, schema v13 (all unchanged but the version).
 
 **Verified**

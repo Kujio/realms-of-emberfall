@@ -918,8 +918,10 @@ def validate_audio(c, content_dir: Path, zones: list[dict]) -> None:
         for one in (v if isinstance(v, list) else [v]):
             if not isinstance(one, str) or one not in events:
                 c.err(f"{w}: '{one}' is not an event in audio.json")
-            elif looping and isinstance(events[one], dict) and events[one].get("loop") is not True:
-                c.err(f"{w}: '{one}' must loop")  # (a malformed event was reported above)
+            elif isinstance(events[one], dict) and (events[one].get("loop") is True) != looping:
+                # (a malformed event was reported above) Music and ambience loop; one-shots (footsteps, spell
+                # sounds) must not, or a pooled player would repeat them until reused.
+                c.err(f"{w}: '{one}' must loop" if looping else f"{w}: '{one}' must not loop")
 
     def obj(v, w: str) -> dict:
         if v is None:

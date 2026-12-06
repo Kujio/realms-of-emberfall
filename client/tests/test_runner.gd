@@ -727,6 +727,9 @@ func _test_fx_sprites() -> void:
 	fx.spawn("hit", b, 3)
 	var frost: CPUParticles3D = fx.get_child(fx.get_child_count() - 1) as CPUParticles3D
 	check(frost != null and frost.angle_max > 0.0, "frost crystals turn at random")
+	fx.call("_particles", b.global_position, {"ramp": ["#ff0000", "#0000ff"], "count": 4}, Color.WHITE, false, 0)
+	var plain: CPUParticles3D = fx.get_child(fx.get_child_count() - 1) as CPUParticles3D
+	check(plain != null and plain.mesh is SphereMesh and plain.color_ramp != null, "plain sparks pass through a ramp too")
 	var kids: int = fx.get_child_count()
 	fx.play_event("spell_hit", a, b, 1, "Call Lightning")
 	var bolt: MeshInstance3D = null
@@ -741,7 +744,7 @@ func _test_fx_sprites() -> void:
 		var n: Node = fx.get_child(i)
 		if n is MeshInstance3D and (n as MeshInstance3D).mesh is PlaneMesh and not (n as MeshInstance3D).mesh is QuadMesh:  # a QuadMesh is a PlaneMesh too
 			rune = n as MeshInstance3D
-	check(rune != null and is_equal_approx(((rune.mesh as PlaneMesh).size.x), 16.0) and float(rune.get_meta("area_radius", 0.0)) == 8.0, "an area spell lays a rune circle its radius wide")
+	check(rune != null and is_equal_approx(((rune.mesh as PlaneMesh).size.x) * Effects.RUNE_EDGE, 16.0) and float(rune.get_meta("area_radius", 0.0)) == 8.0, "an area spell lays a rune circle its radius wide")
 	fx.play_event("spell_hit", a, b, 2, "Ember Dart")
 	var head: MeshInstance3D = fx.get_child(fx.get_child_count() - 1) as MeshInstance3D
 	check(head != null and head.mesh is QuadMesh and (head.material_override as StandardMaterial3D).billboard_mode == BaseMaterial3D.BILLBOARD_ENABLED, "a bolt flies as a glowing sprite")

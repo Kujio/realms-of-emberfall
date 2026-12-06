@@ -277,7 +277,8 @@ def bolt(rng: np.random.Generator) -> np.ndarray:
 
 def runes(rng: np.random.Generator) -> np.ndarray:
     """An area spell's circle on the ground (one frame, 512 x 512): two rings with runes between them, a
-    six-pointed star inside, and a small ring at the heart. Its outer edge is the spell's radius."""
+    six-pointed star inside, and a small ring at the heart. Its outer ring, at 0.95 of the half-width
+    (effects.gd RUNE_EDGE), is drawn at the spell's radius."""
     n = 512
     lines = []
 

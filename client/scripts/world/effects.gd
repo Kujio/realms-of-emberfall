@@ -18,6 +18,8 @@ const WeaponTrail := preload("res://scripts/world/weapon_trail.gd")
 ## Phase 22: events of one area cast closer together than this share one ring.
 const AREA_WINDOW_MS: int = 600
 const SCHOOLS: Array[String] = ["none", "magic", "fire", "cold", "poison", "disease"]
+## Phase 23: where the rune sprite's outer ring sits, as a fraction of its half-width (tools/gen_fx.py).
+const RUNE_EDGE: float = 0.95
 
 ## Scales particle counts (the graphics quality setting): 0.25 on Low, 1 on High.
 static var density: float = 1.0
@@ -256,7 +258,7 @@ func _particles(pos: Vector3, e: Dictionary, c: Color, rising: bool, school: int
 	if sprite != "":
 		_dress(p, sprite, float(e.get("size", 0.07)), c, ramp_for(e, school))
 	elif colors.is_empty():
-		p.mesh = _spark(float(e.get("size", 0.07)), c)
+		_plain(p, float(e.get("size", 0.07)), c, ramp_for(e, school))
 	else:
 		p.mesh = _spark(float(e.get("size", 0.07)), Color.WHITE, true)
 	if not colors.is_empty():  # Phase 22: each spark takes one of the colours
@@ -302,9 +304,11 @@ func _cloud(pos: Vector3, e: Dictionary, c: Color, school: int = 0) -> void:
 	var sprite: String = "" if swarm else sprite_for(e, school)
 	if sprite != "":  # Phase 23: the sprite's own frames swell and thin it
 		_dress(p, sprite, sz, Color(c.r, c.g, c.b, 0.8), ramp_for(e, school))
+	elif not ramp_for(e, school).is_empty():
+		_plain(p, sz, Color(c.r, c.g, c.b, 0.55 if not swarm else 0.95), ramp_for(e, school))
 	else:
 		p.mesh = _spark(sz, Color(c.r, c.g, c.b, 0.55 if not swarm else 0.95), not swarm)
-	if not swarm and sprite == "":
+	if not swarm and sprite == "" and p.color_ramp == null:
 		var fade: Gradient = Gradient.new()
 		fade.set_color(0, Color(1, 1, 1, 0.8))
 		fade.set_color(1, Color(1, 1, 1, 0.0))
@@ -356,7 +360,7 @@ func _area(pos: Vector3, radius: float, e: Dictionary, c: Color, school: int = 0
 func _rune_circle(pos: Vector3, r: float, d: float, sprite: String, c: Color) -> void:
 	var decal: MeshInstance3D = MeshInstance3D.new()
 	var plane: PlaneMesh = PlaneMesh.new()
-	plane.size = Vector2(r * 2.0, r * 2.0)
+	plane.size = Vector2.ONE * r * 2.0 / RUNE_EDGE  # the outer ring, not the sprite's edge, is the radius
 	decal.mesh = plane
 	var mat: StandardMaterial3D = _sprite_flat(sprite, Color(c.r, c.g, c.b, 0.0))
 	decal.material_override = mat
@@ -591,7 +595,7 @@ func _fly(e: Dictionary, c: Color, from: Vector3, tgt: Node3D, delay: float, lan
 	if sprite != "":
 		_dress(trail, sprite, r * 0.45, c, ramp_for(e, school))
 	else:
-		trail.mesh = _spark(r * 0.45, c)
+		_plain(trail, r * 0.45, c, ramp_for(e, school))
 	orb.add_child(trail)
 	orb.position = from
 	orb.visible = delay <= 0.0
@@ -689,7 +693,7 @@ func cast(at: Node3D, school: int, ability: String, on: bool) -> void:
 	if sprite != "":
 		_dress(p, sprite, float(e.get("size", 0.07)), color_of(e, school).lightened(0.2), ramp_for(e, school))
 	else:
-		p.mesh = _spark(float(e.get("size", 0.07)), color_of(e, school).lightened(0.2))
+		_plain(p, float(e.get("size", 0.07)), color_of(e, school).lightened(0.2), ramp_for(e, school))
 	p.position = Vector3(0.0, 0.2, 0.0)
 	at.add_child(p)
 	p.emitting = true
@@ -846,12 +850,27 @@ func _dress(p: CPUParticles3D, sprite: String, size: float, c: Color, ramp: Arra
 			p.color_ramp = fade
 	else:
 		p.color = Color(1, 1, 1, c.a)
-		var g: Gradient = Gradient.new()
-		g.offsets = PackedFloat32Array()
-		g.colors = PackedColorArray()
-		for i: int in range(ramp.size()):
-			g.add_point(float(i) / float(ramp.size() - 1), ramp[i])
-		p.color_ramp = g
+		_ramp_onto(p, ramp)
+
+
+## Plain sparks (no sprite) for particles `p`: in colour `c`, or white and tinted by `ramp` when it has one.
+func _plain(p: CPUParticles3D, size: float, c: Color, ramp: Array[Color]) -> void:
+	if ramp.is_empty():
+		p.mesh = _spark(size, c)
+		return
+	p.mesh = _spark(size, Color(1, 1, 1, c.a), true)
+	p.color = Color.WHITE
+	_ramp_onto(p, ramp)
+
+
+## Particles `p` pass through the colours of `ramp` (2 or more) over their life.
+static func _ramp_onto(p: CPUParticles3D, ramp: Array[Color]) -> void:
+	var g: Gradient = Gradient.new()
+	g.offsets = PackedFloat32Array()
+	g.colors = PackedColorArray()
+	for i: int in range(ramp.size()):
+		g.add_point(float(i) / float(ramp.size() - 1), ramp[i])
+	p.color_ramp = g
 
 
 ## The shared material for particles drawn with `sprite` (tinted by each particle's colour).
