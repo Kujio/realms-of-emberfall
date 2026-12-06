@@ -12,7 +12,7 @@ const CIRCLE_INSET: float = 3.0
 var fraction: float = 0.0:
 	set(v):
 		var c: float = clampf(v, 0.0, 1.0)
-		if not is_equal_approx(c, fraction):
+		if c != fraction:  # exact: a tiny last value before 0 must still redraw (is_equal_approx would skip it)
 			fraction = c
 			queue_redraw()
 ## A circle (a spell gem) rather than a square (a hotbar slot).

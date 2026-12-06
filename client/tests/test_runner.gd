@@ -996,8 +996,9 @@ func _test_hud_art() -> void:
 	slot.call("show_state", 5.0, 10.0, false)
 	check(lit_box is StyleBoxTexture and slot.get_theme_stylebox("panel") != lit_box and bool(slot.get("lit")) == false, "a slot glows while auto-attack is on, and not after")
 	check(is_equal_approx(float(slot.call("cooldown_fraction")), 0.5), "a cooldown half run sweeps half the slot")
+	slot.call("show_state", 0.00001, 10.0, false)
 	slot.call("show_state", 0.0, 10.0, false)
-	check(is_equal_approx(float(slot.call("cooldown_fraction")), 0.0), "and none once ready")
+	check(float(slot.call("cooldown_fraction")) == 0.0, "and none once ready, however small its last moment")
 	screen.queue_free()
 	# A spell gem: a drawn socket, a school ring and a round sweep.
 	var gem: Panel = GemSlot.new()
