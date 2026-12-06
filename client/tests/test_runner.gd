@@ -730,6 +730,9 @@ func _test_fx_sprites() -> void:
 	fx.call("_particles", b.global_position, {"ramp": ["#ff0000", "#0000ff"], "count": 4}, Color.WHITE, false, 0)
 	var plain: CPUParticles3D = fx.get_child(fx.get_child_count() - 1) as CPUParticles3D
 	check(plain != null and plain.mesh is SphereMesh and plain.color_ramp != null, "plain sparks pass through a ramp too")
+	fx.call("_particles", b.global_position, {"colors": ["#ff0000", "#00ff00"], "ramp": ["#ffffff", "#000000"], "count": 4}, Color.WHITE, false, 0)
+	var both: CPUParticles3D = fx.get_child(fx.get_child_count() - 1) as CPUParticles3D
+	check(both != null and both.color_initial_ramp != null and both.color_ramp != null, "sparks of many colours pass through a ramp too")
 	var kids: int = fx.get_child_count()
 	fx.play_event("spell_hit", a, b, 1, "Call Lightning")
 	var bolt: MeshInstance3D = null
@@ -772,6 +775,11 @@ func _test_fx_sprites() -> void:
 		var before: int = int(au.get("played"))
 		au.call("play_school", "impact", 1, "Call Lightning")
 		check(int(au.get("played")) == before + 1, "a signature impact plays once")
+		before = int(au.get("played"))
+		var first: bool = bool(au.call("play_impact", 77, 3, "Frost Needle"))
+		var again: bool = bool(au.call("play_impact", 77, 3, "Frost Needle"))  # its snare, the same moment
+		var other: bool = bool(au.call("play_impact", 78, 3, "Frost Needle"))  # someone else's
+		check(first and not again and other and int(au.get("played")) == before + 2, "one application sounds once; another caster's sounds too")
 	for n: Node in [fx, a, b]:
 		n.queue_free()
 

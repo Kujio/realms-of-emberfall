@@ -23,6 +23,9 @@ var _pool: Array[AudioStreamPlayer] = []
 var _next: int = 0
 var _loops: Dictionary = {}  # event -> AudioStreamPlayer
 var played: int = 0  # for tests and the autotest driver
+## Phase 23: when each (source, spell) last played its impact, in ms (one sound per application).
+const IMPACT_WINDOW_MS: int = 300
+var _impact_at: Dictionary = {}
 
 
 func _ready() -> void:
@@ -211,6 +214,22 @@ func play_school(which: String, school: int, ability: String = "") -> void:
 		play(own, 0.05)
 		return
 	play(ev, 0.05, float(sc.get("pitch", 1.0)))
+
+
+## Phase 23: the impact of `ability` cast by `source`, once per application: a spell's events within
+## IMPACT_WINDOW_MS of each other (a nuke and the snare it carries, an area spell's targets) sound once.
+## Returns whether it played.
+func play_impact(source: int, school: int, ability: String) -> bool:
+	var key: String = "%d|%s" % [source, ability]
+	var now: int = Time.get_ticks_msec()
+	if now - int(_impact_at.get(key, -100000)) < IMPACT_WINDOW_MS:
+		return false
+	for k: Variant in _impact_at.keys():  # forget old applications so the table stays small
+		if now - int(_impact_at[k]) >= IMPACT_WINDOW_MS:
+			_impact_at.erase(k)
+	_impact_at[key] = now
+	play_school("impact", school, ability)
+	return true
 
 
 ## Phase 23: the sound audio.json's `effects` gives `ability`'s look, or "": first how it travels (its

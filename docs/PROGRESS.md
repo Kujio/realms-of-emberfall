@@ -74,7 +74,9 @@ database (schema v13) are unchanged.
   and events) and a school `pitch`. The validator self-test has 9 new broken copies (79).
 - **ASSETS.md** lists the sprites, and the generated sounds' row and the icon count are up to date.
 - **PR #19 review fixes:**
-  - a `ramp` applies to plain sparks too, when an effect has no sprite;
+  - a `ramp` applies to plain sparks too, when an effect has no sprite, and on top of `colors`;
+  - one spell application sounds once: a caster's impacts of one spell within 300 ms (a nuke and the snare
+    it carries, an area spell's targets) share one sound (`Audio.play_impact`);
   - a rune circle's outer ring, not the sprite's edge, sits at the spell's radius;
   - a charm or a stun taking hold sounds, like the other crowd control;
   - a look's own sound is also found by what its projectile lands as;

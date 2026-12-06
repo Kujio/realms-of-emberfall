@@ -270,6 +270,9 @@ func _particles(pos: Vector3, e: Dictionary, c: Color, rising: bool, school: int
 		for i: int in range(colors.size()):
 			g.add_point(float(i) / float(colors.size()), Color.html(str(colors[i])) if str(colors[i]).is_valid_html_color() else c)
 		p.color_initial_ramp = g
+		var ramp: Array[Color] = ramp_for(e, school)
+		if not ramp.is_empty():  # each spark's own colour, then the ramp over its life on top
+			_ramp_onto(p, ramp)
 	p.position = pos
 	add_child(p)
 	p.emitting = true

@@ -2111,5 +2111,8 @@ is another game's race name, and it was replaced.
 - **A look may bring its own sound.** audio.json `effects` maps an effect id to an impact sound, and a spell
   whose line or own override travels or lands as that effect plays it (lightning thunders, a smite rings).
   The map follows looks rather than names, so every rank of a line, and new ones, sound alike.
+- **One sound per spell application.** The server sends one event per target and per effect (a nuke's damage
+  and its snare, each target of an area spell). The client plays a caster's impact for one spell once within
+  300 ms; a recast is never that quick, so every cast still sounds.
 - **Version 0.16.0, protocol v24, schema v13.** No server change; a 0.14.0 or 0.15.0 server works with this
   client.

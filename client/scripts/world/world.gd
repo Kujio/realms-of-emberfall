@@ -408,7 +408,7 @@ func _run_bound_action(k: InputEventKey) -> bool:
 
 
 ## Sound for a combat event the player is part of (Phase 8 audio hooks).
-func _event_sound(kind: int, mine: bool, at_me: bool, school: int = 0, ability: String = "") -> void:
+func _event_sound(kind: int, mine: bool, at_me: bool, school: int = 0, ability: String = "", source: int = 0) -> void:
 	match kind:
 		Ev.HIT, Ev.CRIT, Ev.ABILITY_HIT, Ev.BACKSTAB:
 			if at_me:
@@ -424,9 +424,10 @@ func _event_sound(kind: int, mine: bool, at_me: bool, school: int = 0, ability: 
 			elif mine:
 				UI.sound("melee_hit", 0.1)
 		Ev.SPELL_HIT, Ev.LIFETAP, Ev.DEBUFF, Ev.MEZ, Ev.ROOT, Ev.SNARE, Ev.SLOW, Ev.FEAR, Ev.CHARM, Ev.STUN:
-			# Phase 23: a spell taking hold sounds too (a DoT, a swarm, a charm or a stun landing), not each tick.
+			# Phase 23: a spell taking hold sounds too (a DoT, a swarm, a charm or a stun landing), not each tick;
+			# one application (a nuke and its snare, an area spell's targets) sounds once.
 			if mine or at_me:
-				Audio.play_school("impact", school, ability)
+				Audio.play_impact(source, school, ability)
 		Ev.HEAL:
 			if mine or at_me:
 				UI.sound("heal")
@@ -1215,7 +1216,7 @@ func _on_combat_event(e: Dictionary) -> void:
 	var ability: String = str(e["ability"])
 	var mine: bool = src == my_id
 	var at_me: bool = tgt == my_id
-	_event_sound(kind, mine, at_me, int(e["school"]), ability)
+	_event_sound(kind, mine, at_me, int(e["school"]), ability, src)
 	var s: String = _name_of(src, true)
 	var t: String = _name_of(tgt, false)
 	var line: String = ""
