@@ -4,6 +4,7 @@
 ## a server intent, and every window redraws from what the server sends back.
 extends Control
 
+const UIArt := preload("res://scripts/ui/ui_art.gd")
 const UI := preload("res://scripts/ui/ui.gd")
 const ItemDb := preload("res://scripts/ui/item_db.gd")
 const ItemSlot := preload("res://scripts/ui/item_slot.gd")
@@ -129,6 +130,7 @@ func _panel(alpha: float = 0.88) -> PanelContainer:
 
 func _window(title: String, pos: Vector2, on_close: Callable) -> Array:
 	var w: PanelContainer = _panel()
+	w.add_theme_stylebox_override("panel", UIArt.window_style(w.get_theme_stylebox("panel")))
 	w.position = pos
 	w.visible = false
 	var box: VBoxContainer = VBoxContainer.new()
@@ -139,7 +141,7 @@ func _window(title: String, pos: Vector2, on_close: Callable) -> Array:
 	var t: Label = Label.new()
 	t.text = title
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.add_theme_color_override("font_color", UI.ACCENT)
+	UIArt.style_heading(t)
 	head.add_child(t)
 	var close: Button = Button.new()
 	close.text = "x"

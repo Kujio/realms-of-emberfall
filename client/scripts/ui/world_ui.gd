@@ -8,6 +8,7 @@ signal travel_chosen(npc_id: int, dest: String)
 signal dialog_chosen(npc_id: int, key: String)
 signal quest_abandoned(quest_id: String)
 
+const UIArt := preload("res://scripts/ui/ui_art.gd")
 const WorldMap := preload("res://scripts/ui/world_map.gd")
 const REGARDS: Array[String] = ["Ally", "Warmly", "Kindly", "Amiably", "Indifferent", "Apprehensive", "Dubious", "Threatening", "Scowls"]
 const MINIMAP_SIZE: float = 180.0
@@ -118,7 +119,7 @@ func _window(title_text: String, width: float) -> Array:
 	box.add_child(head)
 	var title: Label = Label.new()
 	title.text = title_text
-	title.add_theme_font_size_override("font_size", 18)
+	UIArt.style_heading(title, 18)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var close: Button = Button.new()

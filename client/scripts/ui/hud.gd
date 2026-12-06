@@ -18,6 +18,7 @@ signal scribe_requested(slot: int)
 signal notice(text: String)
 
 const UI := preload("res://scripts/ui/ui.gd")
+const UIArt := preload("res://scripts/ui/ui_art.gd")
 const HotbarSlot := preload("res://scripts/ui/hotbar_slot.gd")
 const AbilityRow := preload("res://scripts/ui/ability_row.gd")
 const SpellUi := preload("res://scripts/ui/spell_ui.gd")
@@ -241,6 +242,7 @@ func _build_hotbar() -> void:
 
 func _window(title: String, pos: Vector2, size_px: Vector2) -> Array:
 	var w: PanelContainer = _panel(self, 0.85)
+	w.add_theme_stylebox_override("panel", UIArt.window_style(w.get_theme_stylebox("panel")))  # Phase 26: the drawn frame
 	w.position = pos
 	w.custom_minimum_size = size_px
 	w.visible = false
@@ -252,7 +254,7 @@ func _window(title: String, pos: Vector2, size_px: Vector2) -> Array:
 	var t: Label = Label.new()
 	t.text = title
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.add_theme_color_override("font_color", UI.ACCENT)
+	UIArt.style_heading(t, 18)
 	head.add_child(t)
 	var close: Button = Button.new()
 	close.text = "x"
@@ -274,6 +276,7 @@ func _build_ability_window() -> void:
 
 func _build_death_dialog() -> void:
 	_death = _panel(self, 0.9)
+	_death.add_theme_stylebox_override("panel", UIArt.window_style(_death.get_theme_stylebox("panel")))
 	_anchor(_death, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-210, -100, 210, 100))
 	_death.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_death.grow_vertical = Control.GROW_DIRECTION_BOTH

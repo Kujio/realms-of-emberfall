@@ -4,6 +4,7 @@
 ## LICENSES/. A full-screen overlay like the settings window; Close or Esc returns.
 extends Control
 
+const UIArt := preload("res://scripts/ui/ui_art.gd")
 const DATA_PATH: String = "res://data/credits.json"
 
 var _list: VBoxContainer
@@ -34,7 +35,7 @@ func _ready() -> void:
 	panel.offset_bottom = -40
 	var opaque: StyleBoxFlat = (get_theme_stylebox("panel", "PanelContainer") as StyleBoxFlat).duplicate() if get_theme_stylebox("panel", "PanelContainer") is StyleBoxFlat else StyleBoxFlat.new()
 	opaque.bg_color = Color(opaque.bg_color, 1.0)  # long text reads badly over the screen behind
-	panel.add_theme_stylebox_override("panel", opaque)
+	panel.add_theme_stylebox_override("panel", UIArt.window_style(opaque))
 	add_child(panel)
 	var margin: MarginContainer = MarginContainer.new()
 	for side: String in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:

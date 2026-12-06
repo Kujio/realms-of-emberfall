@@ -34,8 +34,71 @@ the gaps recorded below.
 - [x] Phase 23: Spell sprites and sounds (generated flame, smoke, spark, frost and holy flipbooks; glowing projectile heads; drawn lightning; rune circles for area spells; a cast and impact sound per school and signature impact sounds; version 0.16.0, protocol v24)
 - [x] Phase 24: Day, night and weather (a world clock the server keeps; sun, moon, stars, sky and fog through the day; lamps at night; weather by zone climate with rain, snow, ash and mist falling, lightning and its own sounds; /time and GM controls; version 0.17.0, protocol v25)
 - [x] Phase 25: Roads, rivers and waystones (dirt paths from every gateway to each zone's middle and its sights, cobbled city streets and plazas, rivers that carve the terrain with flowing water and timber bridges you walk over, stone gateways with signposts where roads leave a zone, a veil of light on zone lines, a new waystone; version 0.18.0, protocol v26)
+- [x] Phase 26: Login and town look (a generated display font for titles, names and window headings; drawn bronze-and-gold window, panel, tooltip, button and field frames; a layered login and character-select backdrop with drifting mist and rising embers; a loading screen naming the zone, its kind and levels; the game theme now reaches every screen and the HUD; version 0.19.0, protocol v26)
 
 ## Phase notes
+
+### Phase 26: Login and town look (completed 2026-12-06, version 0.19.0)
+
+Chosen from the UI row of ART_TODO: Godot's default font everywhere, flat window boxes, and a login over a
+plain gradient. Client and tools only, all generated (no downloads). The protocol (v26) and the database
+(schema v13) are unchanged: a 0.19.0 client plays on a 0.18.0 server.
+
+**Done**
+- **A display font**, "Emberfall Display" (`tools/gen_font.py` -> `client/assets/fonts/emberfall_display.ttf`):
+  Roman capitals drawn with a broad nib (strokes swept as convex hulls, filled on a 1-unit grid, traced
+  and simplified into outlines) with bracketed serifs, small capitals for lowercase, digits and common
+  punctuation. The TrueType tables are written directly (no font library), deterministically; `--check`
+  compares bytes. `ui_art.gd` `display_font()` letter-spaces it and falls back to the default font for
+  anything it does not draw.
+- **Drawn frames** (`tools/gen_ui.py` -> `client/assets/ui/*.png`, margins in `client/data/ui_frames.json`):
+  a panel and a titled window in a bronze bevel and gold ring with garnet studs, a tooltip, buttons in four
+  states, a text field and a gold ornament. Drawn at twice their UI size and loaded as textures reporting
+  half that, so they stay sharp when the 1280x720 UI scales up to 1440p or 4K. `--check` compares within
+  a small tolerance.
+- **The theme uses them** (`game_theme.gd` `_apply_frames`): panels, popups, dialogs, buttons, option
+  buttons, text fields, lists, tooltips and window borders and titles. The game's own windows (inventory,
+  spell book, abilities, skills, social, map and journal, crafting, settings, credits, the death dialog)
+  take the frame and a display-font heading, keeping their own margins so every layout is unchanged.
+- **The theme reaches every screen** (`GameTheme.install`): a theme passes down only through Control and
+  Window parents, and the screens and HUD sit on CanvasLayers, so since Phase 9 they had drawn Godot's
+  default look. The theme is now merged into the default theme every control falls back on.
+- **The backdrop** (`backdrop.gd`, three `backdrop_*` shaders) behind the login, character select and
+  loading screens: a dusk sky with a glow over the volcano and twinkling stars; three drawn layers (a
+  ridged range with a smoking volcano, the hill city of Emberhold with lit windows and its forge, near
+  rocks and pines) that sway slowly and lean away from the mouse; two bands of drifting mist; embers rising
+  from the crater and the forge; a vignette. It covers any aspect by cropping, never stretching.
+- **The login** shows "Realms of Emberfall" over a gold ornament above the panel, and the version in a
+  corner; character select and create have display-font titles and ornaments.
+- **The loading screen** names the zone in the display font over an ornament, then its kind and levels
+  ("Dungeon - levels 18 to 28") once the server has said, with a turning rune circle, the dots and a tip
+  (two new tips) over the dimmed backdrop. The zone banner in the world matches it.
+- **Tools and checks:** `gen_font.py --check` and `gen_ui.py --check` in CI and `full_check.sh`; lineup
+  `--screens` photographs the login, settings, character select and loading screens.
+- **Version** 0.19.0.
+
+**Verified**
+- **Client:** 1096 checks, 29 new: the font loads and draws every letter, digit and punctuation mark the
+  titles use, under its name; each frame is drawn and reports half its pixel size; the theme's panels,
+  buttons, fields and window borders are the drawn frames with the window title band; a game window keeps
+  margins clear of the ring; the backdrop builds three layers and two ember plumes that cover the screen
+  and crop on a square one; the login's logo and ornament; the loading screen's subtitle, title and
+  hiding; a panel on a CanvasLayer draws the frame once the theme is installed.
+- **Visual:** lineup `--screens` and `--worldmap` shots on this PC (Intel, OpenGL) at 1920x1080, and the
+  client autotest against a throwaway server on thor (fighting with the inventory and abilities open,
+  dying): frames, headings, chat tabs, the map window and the death dialog. Tuned after the first shots:
+  tab panels stay plain (a studded frame inside a framed window was too much), and the social windows
+  kept their old margins (the drawn frame's padding pushed the raid window into the chat).
+
+**Stubbed / not done**
+- The display font has no accented letters or symbols (they fall back to the default font), and its
+  lowercase is small capitals: it is for titles and names, not body text.
+- The HUD bars, target frame, hotbar and chat keep their own translucent flat styles.
+- The backdrop is one scene for every screen; there is no per-race or per-city login scene.
+
+**Next**
+- A login theme (music) to go with the new screen (ART_TODO Audio).
+- Character create could show the chosen city's own backdrop.
 
 ### Phase 25: Roads, rivers and waystones (completed 2026-12-06, version 0.18.0)
 

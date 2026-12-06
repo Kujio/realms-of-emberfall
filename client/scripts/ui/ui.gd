@@ -1,19 +1,21 @@
 ## Small helpers for building placeholder UI in code.
 extends RefCounted
 
+const UIArt := preload("res://scripts/ui/ui_art.gd")
+const Backdrop := preload("res://scripts/ui/backdrop.gd")
+
 const BG_COLOR: Color = Color(0.07, 0.05, 0.06)
 const ACCENT: Color = Color(0.91, 0.39, 0.17)
 const ERROR_COLOR: Color = Color(1.0, 0.45, 0.4)
 const OK_COLOR: Color = Color(0.85, 0.85, 0.8)
 
 
-static func backdrop(parent: Control) -> void:
+## The drawn, animated backdrop (Phase 26) behind a full-screen menu; returns it.
+static func backdrop(parent: Control) -> Control:
 	parent.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var bg: ColorRect = ColorRect.new()
-	bg.color = BG_COLOR
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg: Control = Backdrop.new()
 	parent.add_child(bg)
+	return bg
 
 
 ## Centered panel with a vertical box inside; returns the box.
@@ -34,12 +36,12 @@ static func centered_panel(parent: Control, min_width: float) -> VBoxContainer:
 	return box
 
 
+## A title in the display font (Phase 26), gold with a glow.
 static func title(parent: Control, text: String, size: int) -> Label:
 	var l: Label = Label.new()
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", ACCENT)
+	UIArt.style_title(l, size)
 	parent.add_child(l)
 	return l
 
@@ -82,6 +84,27 @@ static func row(parent: Control) -> HBoxContainer:
 static func set_status(l: Label, text: String, is_error: bool) -> void:
 	l.text = text
 	l.add_theme_color_override("font_color", ERROR_COLOR if is_error else OK_COLOR)
+
+
+## A title above the panel that centered_panel() built around `box` (Phase 26: the login's logo), with
+## the gold ornament under it; returns the title.
+static func crown_panel(box: VBoxContainer, text: String, size: int) -> Label:
+	var panel: Control = box.get_parent().get_parent() as Control
+	var center: Control = panel.get_parent() as Control
+	var v: VBoxContainer = VBoxContainer.new()
+	v.name = "Crowned"
+	v.add_theme_constant_override("separation", 6)
+	center.remove_child(panel)
+	center.add_child(v)
+	var l: Label = title(v, text, size)
+	l.name = "Logo"
+	UIArt.ornament(v, size * 7.0)
+	var gap: Control = Control.new()
+	gap.custom_minimum_size = Vector2(0, 10)
+	v.add_child(gap)
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(panel)
+	return l
 
 
 ## Put `side` to the right of the panel that centered_panel() built around `box`.

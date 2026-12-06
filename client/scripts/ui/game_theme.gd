@@ -3,7 +3,12 @@
 ## controls built in code look alike without per-widget styling. Frames are StyleBoxFlat (drawn
 ## borders and corners), which stay crisp at any size: the UI scales with the window (project.godot
 ## stretches canvas items from a 1280x720 base), so 1080p, 1440p and 4K all get the same layout.
+## Phase 26: panels, windows, tooltips, buttons and fields are drawn frames (tools/gen_ui.py, nine-slice
+## textures at twice their size) over these flat ones, which stay as the fallback; window titles are set
+## in the display font (tools/gen_font.py).
 extends RefCounted
+
+const UIArt := preload("res://scripts/ui/ui_art.gd")
 
 # Palette: deep plum-charcoal panels, bronze frames, gold accents, ivory text.
 const BG: Color = Color("#17121b")
@@ -29,6 +34,17 @@ static func _box(bg: Color, border: Color, width: int, radius: int, pad: float =
 	s.set_content_margin_all(pad)
 	s.anti_aliasing = true
 	return s
+
+
+## Builds the theme and makes it the game's look everywhere. A theme only passes down through Control and
+## Window parents, and the screens and HUD sit on CanvasLayers, so it is merged into the default theme
+## every control falls back on (Phase 26; before, those controls drew Godot's default look), as well as
+## set on the root window.
+static func install(tree: SceneTree) -> Theme:
+	var t: Theme = build()
+	ThemeDB.get_default_theme().merge_with(t)
+	tree.root.theme = t
+	return t
 
 
 static func build() -> Theme:
@@ -118,4 +134,39 @@ static func build() -> Theme:
 	t.set_stylebox("slider", "HSlider", _box(Color("#0b090d"), FRAME.darkened(0.3), 1, 3, 0.0))
 	t.set_stylebox("grabber_area", "HSlider", _box(FRAME, Color(0, 0, 0, 0), 0, 3, 0.0))
 	t.set_stylebox("grabber_area_highlight", "HSlider", _box(FRAME_LIT, Color(0, 0, 0, 0), 0, 3, 0.0))
+	_apply_frames(t)
 	return t
+
+
+## The drawn frames over the flat styleboxes, each only where its art loaded.
+static func _apply_frames(t: Theme) -> void:
+	var panel: StyleBoxTexture = UIArt.frame("panel")
+	if panel != null:
+		for type: String in ["PanelContainer", "Panel", "PopupPanel", "PopupMenu", "AcceptDialog"]:
+			t.set_stylebox("panel", type, panel)
+	var win: StyleBoxTexture = UIArt.frame("window")
+	if win != null:
+		t.set_stylebox("embedded_border", "Window", win)
+		var unfocused: StyleBoxTexture = win.duplicate() as StyleBoxTexture
+		unfocused.modulate_color = Color(0.82, 0.8, 0.82)
+		t.set_stylebox("embedded_unfocused_border", "Window", unfocused)
+		t.set_constant("title_height", "Window", UIArt.title_height())
+	t.set_font("title_font", "Window", UIArt.display_font())
+	t.set_font_size("title_font_size", "Window", 17)
+	t.set_color("title_outline_modulate", "Window", Color(0.05, 0.03, 0.02, 0.9))
+	t.set_constant("title_outline_size", "Window", 3)
+	var tip: StyleBoxTexture = UIArt.frame("tooltip")
+	if tip != null:
+		t.set_stylebox("panel", "TooltipPanel", tip)
+	for state: String in ["normal", "hover", "pressed", "disabled"]:
+		var b: StyleBoxTexture = UIArt.frame("button_" + state)
+		if b != null:
+			t.set_stylebox(state, "Button", b)
+			t.set_stylebox(state, "OptionButton", b)
+	var field: StyleBoxTexture = UIArt.frame("field")
+	if field != null:
+		for state: String in ["normal", "read_only"]:
+			t.set_stylebox(state, "LineEdit", field)
+		t.set_stylebox("normal", "TextEdit", field)
+		t.set_stylebox("panel", "ItemList", field)
+		t.set_stylebox("panel", "Tree", field)

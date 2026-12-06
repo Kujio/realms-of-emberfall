@@ -58,6 +58,8 @@ jobs:
           python3 tools/gen_icons.py --check
           python3 tools/gen_textures.py --check
           python3 tools/gen_fx.py --check
+          python3 tools/gen_font.py --check
+          python3 tools/gen_ui.py --check
 
   release:
     name: Server release build, unit tests, simulators, load test

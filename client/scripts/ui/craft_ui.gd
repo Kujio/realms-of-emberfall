@@ -7,6 +7,8 @@
 ## first band are taught by recipe books: unread ones show dimmed, with the book that teaches them.
 extends Control
 
+const UIArt := preload("res://scripts/ui/ui_art.gd")
+
 signal combine(npc_id: int, recipe_id: String, request: int)
 ## Phase 16: a combine started (true) or ended (false): the world plays the local character's working motion.
 signal working(on: bool)
@@ -439,7 +441,7 @@ func _build() -> void:
 	s.set_border_width_all(1)
 	s.set_corner_radius_all(4)
 	s.set_content_margin_all(8)
-	_win.add_theme_stylebox_override("panel", s)
+	_win.add_theme_stylebox_override("panel", UIArt.window_style(s))
 	_win.position = Vector2(40, 80)
 	_win.custom_minimum_size = Vector2(620, 390)
 	_win.visible = false
@@ -451,7 +453,7 @@ func _build() -> void:
 	box.add_child(head)
 	_title = Label.new()
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_title.add_theme_color_override("font_color", UI.ACCENT)
+	UIArt.style_heading(_title)
 	head.add_child(_title)
 	var close: Button = Button.new()
 	close.text = "x"

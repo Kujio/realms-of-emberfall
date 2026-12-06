@@ -8,6 +8,7 @@ signal pet_command(order: int)
 signal hotbar_command(cmd: String)
 
 const UI := preload("res://scripts/ui/ui.gd")
+const UIArt := preload("res://scripts/ui/ui_art.gd")
 
 ## PetCommand.command values (server/src/game/class_rules.hpp: PetOrder).
 const PET_ATTACK: int = 0
@@ -132,6 +133,7 @@ func _build_pet_window() -> void:
 
 func _build_skills_window() -> void:
 	_skills_win = _panel(0.88)
+	_skills_win.add_theme_stylebox_override("panel", UIArt.window_style(_skills_win.get_theme_stylebox("panel")))  # Phase 26
 	_skills_win.position = Vector2(520, 90)
 	_skills_win.custom_minimum_size = Vector2(320, 420)
 	_skills_win.visible = false
@@ -143,7 +145,7 @@ func _build_skills_window() -> void:
 	var t: Label = Label.new()
 	t.text = "Skills (J)"
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.add_theme_color_override("font_color", UI.ACCENT)
+	UIArt.style_heading(t, 18)
 	head.add_child(t)
 	var close: Button = Button.new()
 	close.text = "x"

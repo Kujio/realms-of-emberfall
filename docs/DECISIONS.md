@@ -2201,3 +2201,30 @@ is another game's race name, and it was replaced.
   (ours, CC0), with an emissive rune material; the signpost is the Polyfork kit's. The zone-line glow box
   became a veil of added light along the line, which hides nothing behind it.
 
+## Phase 26: Login and town look
+
+- **The font file is written by hand.** fontTools is not installed here, on the build host or in CI (CI
+  installs only numpy and PIL), so `tools/gen_font.py` writes the TrueType tables itself: head, hhea, maxp,
+  hmtx, loca, glyf, cmap (format 4), OS/2, name and post (format 3, no glyph names). The file is
+  byte-for-byte reproducible (a fixed timestamp), so `--check` compares bytes.
+- **Glyphs are drawn, then traced.** Each letter is a few broad-nib strokes, serifs and spurs, swept and
+  filled on a 1-unit grid, then traced and simplified into outlines. Overlapping strokes merge for free and
+  there is no curve maths to get wrong; the cost is straight-segment outlines, invisible at title sizes.
+- **Small capitals for lowercase.** A display face for titles and names reads best in capitals, and a
+  second alphabet of lowercase letters would double the drawing for little gain.
+- **Frames are drawn at twice their size and imported as Images,** wrapped at run time in an ImageTexture
+  that reports half its pixel size. The theme's margins stay in UI pixels while the art stays sharp at
+  1440p and 4K (the UI scales from 1280x720).
+- **The theme goes into the default theme.** Godot passes a theme down only through Control and Window
+  parents; every screen and the HUD sit on CanvasLayers, so the Phase 9 theme set on the root window never
+  reached them. `GameTheme.install` merges it into the default theme every control falls back on, so it
+  applies wherever a control sits, with no change to the scene layout.
+- **Game windows keep their own margins.** The drawn frame's padding (12) made the social windows taller
+  than the room they were laid out for; a window takes the frame but keeps its old padding (at least 8,
+  clear of the ring). Tab panels stay flat: a studded frame inside a framed window was too heavy.
+- **Silhouettes are filled in numpy, not by Pillow.** Pillow's polygon filling differs by a pixel along
+  some edges between versions (CI's Ubuntu 10.2 against 12.x and 13.x elsewhere), which `--check` caught.
+  The backdrop's profiles are filled per column and its towers, houses and pines by a small scanline
+  fill at pixel centres, so every machine draws the same pixels.
+- **No protocol change.** The loading screen's subtitle uses the zone kind and levels the server already
+  sends, so the version is 0.19.0 with protocol v26, and old and new clients and servers mix.

@@ -5,7 +5,8 @@
 ## quits. Used to review character models and tune attachment points (docs/MODELS.md).
 ## With --zones (and optionally --zone ID) it instead builds every zone offline and photographs it;
 ## with --effects it photographs the spell effects (effects.json) on a row of casters and targets;
-## with --worldmap it draws the world map window (Phase 12).
+## with --worldmap it draws the world map window (Phase 12); with --screens the login, character select
+## and loading screens and the settings window, over the drawn backdrop (Phase 26).
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z, looking at TX,TZ; --fps prints
 ## each zone's frame rate over three seconds with vsync off, and how long the zone took to build;
 ## --stations draws each city's crafting stations on its yard ring, as the server places them (Phase 13).
@@ -87,6 +88,9 @@ func _run() -> void:
 		return
 	if OS.get_cmdline_user_args().has("--worldmap"):
 		await _worldmap()
+		return
+	if OS.get_cmdline_user_args().has("--screens"):
+		await _screens()
 		return
 	var races: Array = (VisualLibrary.data().get("races", {}) as Dictionary).keys()
 	races.sort()
@@ -268,6 +272,60 @@ func _worldmap() -> void:
 		return
 	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
 	get_tree().quit()
+
+
+## `--screens`: the login screen, character select (with three made-up characters), the loading screen
+## for a dungeon and the settings window over the login, each with the backdrop given a few seconds to
+## move: screen_login.png, screen_select.png, screen_loading.png, screen_settings.png.
+func _screens() -> void:
+	const LoginScreen := preload("res://scripts/ui/login_screen.gd")
+	const CharSelect := preload("res://scripts/ui/char_select_screen.gd")
+	const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
+	const SettingsWindow := preload("res://scripts/ui/settings_window.gd")
+	var session: Node = get_node_or_null("/root/Session")
+	if session != null:
+		session.set("username", "lineup")
+		var chars: Array[Dictionary] = [
+			{"id": 1, "name": "Aldric", "level": 34, "race": "highlander", "class_id": "paladin", "city": "emberhold", "gender": 1},
+			{"id": 2, "name": "Sefa", "level": 12, "race": "vaelith", "class_id": "druid", "city": "thornwood", "gender": 0},
+			{"id": 3, "name": "Brokk", "level": 51, "race": "deepkin", "class_id": "warrior", "city": "cragmouth", "gender": 1}]
+		session.set("characters", chars)
+	var layer: CanvasLayer = CanvasLayer.new()
+	add_child(layer)
+	var login: Control = LoginScreen.new()
+	login.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(login)
+	await _settle(90)
+	await _save("screen_login.png")
+	var settings: Control = SettingsWindow.new()
+	layer.add_child(settings)
+	await _settle(20)
+	await _save("screen_settings.png")
+	settings.queue_free()
+	login.queue_free()
+	var select: Control = CharSelect.new()
+	select.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(select)
+	await _settle(90)
+	await _save("screen_select.png")
+	select.queue_free()
+	var loading: CanvasLayer = LoadingScreen.new()
+	add_child(loading)
+	await get_tree().process_frame
+	loading.call("show_loading", "The Sunken Archive")
+	loading.call("set_zone", "The Sunken Archive", {"zone_kind": "dungeon", "level_min": 18, "level_max": 28})
+	await _settle(90)
+	await _save("screen_loading.png")
+	if _failed > 0:
+		get_tree().quit(1)
+		return
+	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
+	get_tree().quit()
+
+
+func _settle(frames: int) -> void:
+	for f: int in range(frames):
+		await get_tree().process_frame
 
 
 ## `--zones`: every zone built as the client builds it (no server), seen from its safe spawn looking

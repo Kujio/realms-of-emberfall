@@ -21,9 +21,10 @@ night ambience are generated (Phase 24); one night loop serves every outdoor bio
 ## UI
 
 The theme and icons are generated (game_theme.gd, tools/gen_icons.py). Each spell and item icon is
-composed from a glyph, a sigil, rank pips and a stat gem (Phase 22). Still missing: a display font with
-character (Godot's default font is used), textured window frames, and a designed login and
-character-select backdrop.
+composed from a glyph, a sigil, rank pips and a stat gem (Phase 22). The display font, the window and
+button frames and the login backdrop are generated too (Phase 26: tools/gen_font.py, tools/gen_ui.py).
+Still missing: a body font with character (Godot's default font is used for text), accented letters in
+the display font, framed HUD bars and hotbar, and a login scene per race or city.
 
 ## Spell effects
 

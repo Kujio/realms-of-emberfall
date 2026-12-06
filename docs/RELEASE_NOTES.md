@@ -1,3 +1,35 @@
+# Realms of Emberfall 0.19.0
+
+A new look for the login, the loading screen and every window. The protocol (v26) and the database
+(schema v13) are unchanged: a 0.19.0 client plays on a 0.18.0 server and the other way round.
+
+## Downloads
+
+- `EmberfallSetup-0.19.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.19.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **The login.** "Realms of Emberfall" in the game's own lettering over a dusk scene: a smoking volcano,
+  the hill city of Emberhold with its windows lit, mist drifting through the valley and embers rising from
+  the crater and the city's forge. The scene drifts gently and leans as you move the mouse.
+- **A display font.** Titles, names and window headings use carved Roman capitals.
+- **Framed windows.** Windows, panels, buttons, text fields and tooltips have bronze-and-gold frames with
+  garnet studs. The game's theme now reaches every screen and the HUD: until now most of it drew Godot's
+  default look.
+- **The loading screen** names the zone you are entering, what kind of place it is and its levels, with a
+  turning rune circle and a tip. The banner when you arrive matches it.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- The display font has no accented letters; they are drawn in the default font.
+
 # Realms of Emberfall 0.18.0
 
 Roads, rivers and waystones. The protocol is now v26: a 0.18.0 client needs a 0.18.0 server. The database

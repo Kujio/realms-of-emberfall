@@ -10,6 +10,7 @@ signal command(text: String)
 signal target_requested(entity_id: int)
 signal tell_requested(name: String)
 
+const UIArt := preload("res://scripts/ui/ui_art.gd")
 const LOOT_RULES: Array[String] = ["Need before greed", "Round robin"]
 ## RaidState.loot_rule values (server game/raids.hpp RaidLoot).
 const RAID_LOOT_RULES: Array[String] = ["Master loot", "Need before greed"]
@@ -111,7 +112,7 @@ func _window(title_text: String, width: float, node_name: String) -> Array:
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(4)
 	style.set_content_margin_all(8)
-	win.add_theme_stylebox_override("panel", style)
+	win.add_theme_stylebox_override("panel", UIArt.window_style(style))
 	add_child(win)
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
@@ -120,7 +121,7 @@ func _window(title_text: String, width: float, node_name: String) -> Array:
 	box.add_child(head)
 	var title: Label = Label.new()
 	title.text = title_text
-	title.add_theme_font_size_override("font_size", 18)
+	UIArt.style_heading(title, 18)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	var close: Button = Button.new()

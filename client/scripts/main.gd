@@ -24,7 +24,7 @@ var last_dialog: String = ""
 
 
 func _ready() -> void:
-	get_tree().root.theme = GameTheme.build()  # one look for every window and widget (Phase 9)
+	GameTheme.install(get_tree())  # one look for every window and widget (Phase 9), on every canvas layer (Phase 26)
 	if OS.get_cmdline_user_args().has("--lineup"):
 		var lineup: Node3D = Lineup.new()
 		lineup.name = "Lineup"
@@ -119,9 +119,9 @@ func _on_world_loading(zone_name: String) -> void:
 
 
 func _on_entered_world(info: Dictionary) -> void:
-	_loading.set_zone(str(info.get("zone_name", "")))
 	if not _loading.showing:
 		_loading.show_loading(str(info.get("zone_name", "")))
+	_loading.set_zone(str(info.get("zone_name", "")), info)
 	var world: Node3D = World.new()
 	world.name = "World"
 	_swap(world)

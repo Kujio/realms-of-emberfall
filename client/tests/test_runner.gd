@@ -11,6 +11,7 @@ const ClassUi := preload("res://scripts/ui/class_ui.gd")
 const RemoteEntity := preload("res://scripts/world/remote_entity.gd")
 const ItemDb := preload("res://scripts/ui/item_db.gd")
 const ItemUi := preload("res://scripts/ui/item_ui.gd")
+const UI := preload("res://scripts/ui/ui.gd")
 const ZoneGeom := preload("res://scripts/world/zone_geom.gd")
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
@@ -84,6 +85,7 @@ func _run() -> void:
 	_test_disconnect_text()
 	_test_packet_crypto()
 	_test_net_client_sealing()
+	await _test_ui_art()
 	VisualLibrary.override_data(null)
 	print("client tests: %d checks, %d failed" % [_checks, _failures.size()])
 	for f: String in _failures:
@@ -827,6 +829,88 @@ func _test_composed_icons() -> void:
 		if not items_drawn.has(k):
 			items_drawn[k] = icon.size() < 3 or Icons.composed(icon) != null
 	check(not items_drawn.values().has(false), "every item icon rasterises (%d kinds)" % items_drawn.size())
+
+
+## Phase 26: the display font draws what titles need, the theme's frames are the drawn art at half their
+## pixel size, the backdrop builds its layers and embers, and the login and loading screens use them.
+func _test_ui_art() -> void:
+	section("ui art")
+	const UIArt := preload("res://scripts/ui/ui_art.gd")
+	const GameTheme := preload("res://scripts/ui/game_theme.gd")
+	const Backdrop := preload("res://scripts/ui/backdrop.gd")
+	const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
+	var data: FontFile = load(UIArt.FONT_PATH) as FontFile
+	check(data != null, "the display font loads")
+	if data != null:
+		var missing: Array[String] = []
+		for ch: String in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;'\"!?-()/+":
+			if not data.has_char(ch.unicode_at(0)):
+				missing.append(ch)
+		check(missing.is_empty(), "it draws letters, digits and punctuation (missing: %s)" % "".join(missing))
+		check(data.get_font_name() == "Emberfall Display", "its name is Emberfall Display (%s)" % data.get_font_name())
+	check(UIArt.display_font() is FontVariation and not (UIArt.display_font() as FontVariation).fallbacks.is_empty(), "the display font falls back for what it does not draw")
+	var frames: Dictionary = UIArt.manifest().get("frames", {}) as Dictionary
+	for f: String in ["panel", "window", "tooltip", "button_normal", "button_hover", "button_pressed", "button_disabled", "field"]:
+		check(frames.has(f) and UIArt.texture(f) != null, "the %s frame is drawn" % f)
+	var img: Image = Image.load_from_file(ProjectSettings.globalize_path(UIArt.ART_DIR + "panel.png"))
+	var tex: Texture2D = UIArt.texture("panel")
+	check(img != null and tex != null and tex.get_size() == Vector2(img.get_size()) / 2.0, "a frame reports half its pixel size (sharp when the UI scales up)")
+	var t: Theme = GameTheme.build()
+	check(t.get_stylebox("panel", "PanelContainer") is StyleBoxTexture and t.get_stylebox("normal", "Button") is StyleBoxTexture, "panels and buttons use the drawn frames")
+	check(t.get_stylebox("hover", "Button") is StyleBoxTexture and t.get_stylebox("normal", "LineEdit") is StyleBoxTexture, "so do hovered buttons and text fields")
+	check(t.get_stylebox("embedded_border", "Window") is StyleBoxTexture and t.get_constant("title_height", "Window") == UIArt.title_height(), "a window gets the titled frame and its title band height")
+	var flat: StyleBoxFlat = StyleBoxFlat.new()
+	flat.set_content_margin_all(5)
+	var ws: StyleBox = UIArt.window_style(flat)
+	check(ws is StyleBoxTexture and is_equal_approx(ws.get_content_margin(SIDE_LEFT), UIArt.WINDOW_MIN_MARGIN), "a game window takes the frame, keeping its margins clear of the ring")
+	var holder: Control = Control.new()
+	holder.size = Vector2(1280, 720)
+	root.add_child(holder)
+	var bd: Control = Backdrop.new()
+	holder.add_child(bd)
+	await process_frame
+	var layers: Array = bd.get("layers") as Array
+	check(layers.size() == 3 and (bd.get("embers") as Array).size() == 2, "the backdrop builds three layers and two ember plumes")
+	var covers: bool = true
+	for l: Variant in layers:
+		var r: Rect2 = Rect2((l as Control).position, (l as Control).size)
+		covers = covers and r.encloses(Rect2(Vector2.ZERO, bd.size))
+	check(covers, "every layer covers the screen")
+	holder.size = Vector2(720, 720)
+	await process_frame
+	var square: Control = layers[2] as Control
+	check(square.size.y >= 720.0 and is_equal_approx(square.size.x / square.size.y, 2400.0 / 1350.0), "on a square screen the art is cropped, not stretched")
+	holder.queue_free()
+	var screen: Control = Control.new()
+	screen.size = Vector2(1280, 720)
+	root.add_child(screen)
+	var box: VBoxContainer = UI.centered_panel(screen, 300)
+	var logo: Label = UI.crown_panel(box, "Realms of Emberfall", 64)
+	check(logo.name == "Logo" and logo.get_parent().get_node_or_null("Ornament") != null, "the login's logo sits over a gold ornament")
+	check(logo.get_theme_font("font") is FontVariation, "titles use the display font")
+	check(box.get_parent().get_parent().get_parent() == logo.get_parent(), "the panel moves under the logo")
+	screen.queue_free()
+	# The game installs its theme so controls on a CanvasLayer (every screen and the HUD) get it too: a
+	# theme set only on the root window stops at the layer. This runs last: it changes the default theme.
+	var layer: CanvasLayer = CanvasLayer.new()
+	root.add_child(layer)
+	var on_layer: PanelContainer = PanelContainer.new()
+	layer.add_child(on_layer)
+	GameTheme.install(self)
+	await process_frame
+	check(on_layer.get_theme_stylebox("panel") is StyleBoxTexture, "a panel on a canvas layer draws the game's frame")
+	check(root.theme != null and root.theme.get_stylebox("normal", "Button") is StyleBoxTexture, "and the root window has the theme")
+	layer.queue_free()
+	check(LoadingScreen.subtitle({"zone_kind": "dungeon", "level_min": 20, "level_max": 30}) == "Dungeon  -  levels 20 to 30", "the loading screen names a zone's kind and levels")
+	check(LoadingScreen.subtitle({}) == "Entering", "and says Entering before the server has said")
+	var ls: CanvasLayer = LoadingScreen.new()
+	root.add_child(ls)
+	await process_frame
+	ls.call("show_loading", "The Emberglade")
+	check(str(ls.call("title_text")) == "The Emberglade" and ls.visible, "the loading screen shows the zone's name")
+	ls.call("hide_loading")
+	check(not ls.visible, "and hides")
+	ls.queue_free()
 
 
 ## Every spell, ability and item resolves to an icon file; the theme builds.
