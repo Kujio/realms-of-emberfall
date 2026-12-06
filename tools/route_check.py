@@ -102,8 +102,8 @@ def _box_distance(ax: float, az: float, bx: float, bz: float, hx: float, hz: flo
 
 
 def _under_deck(b: dict, r: dict) -> bool:
-    """Whether any of river r's water lies under bridge b's deck (its rectangle, in the bridge's frame as
-    Bridge::spans: local +X across, +Z along)."""
+    """Whether any of river r's water reaches bridge b's deck, its edge included as the carve does (the deck's
+    rectangle, in the bridge's frame as Bridge::spans: local +X across, +Z along)."""
     c, s = math.cos(b["yaw"]), math.sin(b["yaw"])
 
     def local(x: float, z: float) -> tuple[float, float]:
@@ -111,7 +111,7 @@ def _under_deck(b: dict, r: dict) -> bool:
         return dx * c - dz * s, dx * s + dz * c
     pts = [local(x, z) for x, z in r["points"]]
     hx, hz, reach = b["width"] * 0.5, b["length"] * 0.5, r["width"] * 0.5
-    return any(_box_distance(*p, *q, hx, hz) < reach for p, q in zip(pts, pts[1:]))
+    return any(_box_distance(*p, *q, hx, hz) <= reach for p, q in zip(pts, pts[1:]))
 
 
 def _inside(bounds: dict, x: float, z: float) -> bool:
