@@ -106,16 +106,13 @@ float River::carve(float ground, float x, float z) const {
   const float half = width * 0.5f;
   const float d = distance(x, z);
   if (d >= half + bank) return ground;
-  float y;
   if (d <= half) {
     const float u = d / half;  // the bed: level - depth in the middle, level at the water's edge
-    y = level - depth * (1.0f - u * u);
-  } else {
-    const float t = (d - half) / bank;  // the bank: from the water's edge up to the ground's own height
-    const float s = t * t * (3.0f - 2.0f * t);
-    y = level + (ground - level) * s;
+    return std::min(ground, level - depth * (1.0f - u * u));
   }
-  return std::min(ground, y);
+  const float t = (d - half) / bank;  // the bank: from the water's edge up to the ground's own height
+  const float s = t * t * (3.0f - 2.0f * t);
+  return std::min(ground, level + (ground - level) * s);
 }
 
 bool Bridge::spans(float px, float pz) const {

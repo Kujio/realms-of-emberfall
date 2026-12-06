@@ -1466,6 +1466,14 @@ func _test_routes() -> void:
 	var plain: ZoneData = ZoneData.new()
 	plain.from_doc({"id": "plain", "kind": "outdoor", "bounds": {"min_x": -50, "min_z": -50, "max_x": 50, "max_z": 50}})
 	check(Routes.mask(plain) == null and Routes.clear_at(plain, 0.0, 0.0) and Routes.mask_texture(plain).is_empty(), "no roads, no mask")
+	# A river's width, bank, level and depth are 32-bit floats, as the server holds them (its layout hash).
+	var narrow: ZoneData = ZoneData.new()
+	narrow.from_doc({"id": "narrow", "kind": "outdoor", "bounds": {"min_x": -50, "min_z": -50, "max_x": 50, "max_z": 50},
+		"terrain": {"rivers": [{"points": [[-60, 0], [60, 0]], "width": 2.14500001, "bank": 5.0050000001, "level": -0.3950000001, "depth": 1.0050000001}]}})
+	var nr: Dictionary = narrow.geom.rivers[0]
+	var f32: PackedFloat32Array = PackedFloat32Array([2.14500001, 5.0050000001, -0.3950000001, 1.0050000001])
+	check(float(nr["width"]) == f32[0] and float(nr["bank"]) == f32[1] and float(nr["level"]) == f32[2] and float(nr["depth"]) == f32[3],
+		"a river's measures are narrowed to 32 bits, as on the server")
 	# The river's segment index finds the same distances as a search of every segment, within the reach.
 	var wiggle: ZoneGeom = ZoneGeom.new()
 	var pts: PackedFloat32Array = PackedFloat32Array()

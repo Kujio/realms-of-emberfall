@@ -4,13 +4,16 @@ Rivers and bridges are terrain the server walks on (server/src/game/content_worl
 checks the same ranges at startup); roads and a zone line's gate are drawn by the client only
 (client/scripts/world/routes.gd, zone_builder.gd). Here, beyond the shapes: rivers run only through
 outdoor zones without still water, every bridge stands over a river it is long enough to cross, and no
-one arrives, spawns or stands in a river's channel.
+one arrives (an entry, a travel point, a city's spawn), spawns or stands in a river's channel.
 """
 from __future__ import annotations
 
 import math
 
 ROAD_KINDS = ("path", "street")
+# A river's level and depth when its file leaves them out (content_world.cpp, zone_data.gd).
+RIVER_LEVEL = -0.4
+RIVER_DEPTH = 1.2
 MAX_POINTS = 256
 # The server stores coordinates as floats and refuses any beyond this (content_world.cpp).
 COORD_MAX = 100000.0
@@ -23,13 +26,18 @@ def _num(v) -> bool:
     return isinstance(v, int) or (isinstance(v, float) and math.isfinite(v))
 
 
+def _coord(v) -> bool:
+    """A finite coordinate within COORD_MAX: checked before float(), which overflows on a huge int."""
+    return _num(v) and abs(v) <= COORD_MAX
+
+
 def _points(c, where: str, pts, lo: int) -> list[tuple[float, float]] | None:
     if not isinstance(pts, list) or not lo <= len(pts) <= MAX_POINTS:
         c.err(f"{where}: points must be a list of {lo}..{MAX_POINTS} [x, z] pairs")
         return None
     out = []
     for p in pts:
-        if not (isinstance(p, list) and len(p) == 2 and all(_num(v) and abs(v) <= COORD_MAX for v in p)):
+        if not (isinstance(p, list) and len(p) == 2 and all(_coord(v) for v in p)):
             c.err(f"{where}: every point must be [x, z], two finite numbers within {COORD_MAX:g}")
             return None
         out.append((float(p[0]), float(p[1])))
@@ -67,11 +75,51 @@ def _spans(b: dict, x: float, z: float) -> bool:
     return abs(dx * s + dz * c) <= b["length"] * 0.5 and abs(dx * c - dz * s) <= b["width"] * 0.5
 
 
+def _box_distance(ax: float, az: float, bx: float, bz: float, hx: float, hz: float) -> float:
+    """The distance from segment a-b to the box [-hx, hx] x [-hz, hz] (0 if they meet). Both are convex,
+    so apart, the nearest points include a vertex of one of them: a segment end, or a box corner."""
+    # Liang-Barsky: does the segment pass through the box?
+    t0, t1 = 0.0, 1.0
+    dx, dz = bx - ax, bz - az
+    for p, q in ((-dx, ax + hx), (dx, hx - ax), (-dz, az + hz), (dz, hz - az)):
+        if p == 0:
+            if q < 0:
+                break
+        else:
+            t = q / p
+            if p < 0:
+                t0 = max(t0, t)
+            else:
+                t1 = min(t1, t)
+    else:
+        if t0 <= t1:
+            return 0.0
+
+    def to_box(x: float, z: float) -> float:
+        return math.hypot(max(abs(x) - hx, 0.0), max(abs(z) - hz, 0.0))
+    corners = [line_distance(cx, cz, [(ax, az), (bx, bz)]) for cx in (-hx, hx) for cz in (-hz, hz)]
+    return min(to_box(ax, az), to_box(bx, bz), *corners)
+
+
+def _under_deck(b: dict, r: dict) -> bool:
+    """Whether any of river r's water lies under bridge b's deck (its rectangle, in the bridge's frame as
+    Bridge::spans: local +X across, +Z along)."""
+    c, s = math.cos(b["yaw"]), math.sin(b["yaw"])
+
+    def local(x: float, z: float) -> tuple[float, float]:
+        dx, dz = x - b["x"], z - b["z"]
+        return dx * c - dz * s, dx * s + dz * c
+    pts = [local(x, z) for x, z in r["points"]]
+    hx, hz, reach = b["width"] * 0.5, b["length"] * 0.5, r["width"] * 0.5
+    return any(_box_distance(*p, *q, hx, hz) < reach for p, q in zip(pts, pts[1:]))
+
+
 def _inside(bounds: dict, x: float, z: float) -> bool:
     return bounds.get("min_x", 0) <= x <= bounds.get("max_x", 0) and bounds.get("min_z", 0) <= z <= bounds.get("max_z", 0)
 
 
-def validate_routes(c, zones: list[dict], npcs: list[dict]) -> None:
+def validate_routes(c, zones: list[dict], npcs: list[dict], travel: list[dict] = (), cities: list[dict] = ()) -> None:
+    """`travel` (content/travel.json's points) and `cities` (their spawns) are places a player arrives at too."""
     for z in zones:
         zid = z.get("id", "?")
         w = f"zone '{zid}'"
@@ -100,8 +148,10 @@ def validate_routes(c, zones: list[dict], npcs: list[dict]) -> None:
         spots += [(f"zone line '{ln.get('id')}'", ln) for ln in z.get("zone_lines", []) if isinstance(ln, dict)]
         spots += [(f"spawn of '{s.get('mob')}'", s) for s in z.get("spawns", []) if isinstance(s, dict)]
         spots += [(f"npc '{n.get('id')}'", n) for n in npcs if isinstance(n, dict) and n.get("zone") == zid]
+        spots += [(f"travel point '{t.get('id')}'", t) for t in travel if isinstance(t, dict) and t.get("zone") == zid]
+        spots += [(f"city '{ct.get('id')}' spawn", ct.get("spawn")) for ct in cities if isinstance(ct, dict) and ct.get("zone") == zid]
         for name, p in spots:
-            if isinstance(p, dict) and _num(p.get("x")) and _num(p.get("z")) and wet(float(p["x"]), float(p["z"])):
+            if isinstance(p, dict) and _coord(p.get("x")) and _coord(p.get("z")) and wet(float(p["x"]), float(p["z"])):
                 c.err(f"{w}: {name} stands in a river")
 
 
@@ -122,7 +172,7 @@ def _rivers(c, w: str, raw) -> list[dict]:
         level = _range(c, where, r, "level", -50.0, 50.0)
         if pts is not None:
             out.append({"points": pts, "width": width if width is not None else 10.0, "bank": bank if bank is not None else 5.0,
-                        "depth": depth, "level": level})
+                        "depth": depth if depth is not None else RIVER_DEPTH, "level": level if level is not None else RIVER_LEVEL})
     return out
 
 
@@ -143,19 +193,20 @@ def _bridges(c, w: str, raw, rivers: list[dict]) -> list[dict]:
             continue
         br = {"x": vals["x"], "z": vals["z"], "deck": vals["deck"], "yaw": vals["yaw"] if vals["yaw"] is not None else 0.0,
               "length": vals["length"] if vals["length"] is not None else 10.0, "width": vals["width"] if vals["width"] is not None else 4.0}
-        under = [r for r in rivers if line_distance(br["x"], br["z"], r["points"]) <= r["width"] * 0.5]
-        if not under:
+        if not any(line_distance(br["x"], br["z"], r["points"]) <= r["width"] * 0.5 for r in rivers):
             c.err(f"{where}: stands over no river")
-        else:
-            # Both ends of the deck, along its yaw, must be out of the water: a bridge laid along a river,
-            # or too short for the angle it crosses at, reaches no bank.
-            fx, fz = math.sin(br["yaw"]) * br["length"] * 0.5, math.cos(br["yaw"]) * br["length"] * 0.5
-            ends = ((br["x"] + fx, br["z"] + fz), (br["x"] - fx, br["z"] - fz))
-            if any(line_distance(ex, ez, r["points"]) < r["width"] * 0.5 for ex, ez in ends for r in under):
-                c.err(f"{where}: does not reach across the river to both banks")
-            if any(r["level"] is not None and br["deck"] <= r["level"] for r in under):
-                c.err(f"{where}: its deck is under the river's water")
-                continue
+            continue
+        # Both ends of the deck, along its yaw, must be out of every river's water: a bridge laid along a
+        # river, too short for the angle it crosses at, or ending in another river, reaches no bank.
+        ux, uz = math.sin(br["yaw"]), math.cos(br["yaw"])
+        half = br["length"] * 0.5
+        ends = ((br["x"] + ux * half, br["z"] + uz * half), (br["x"] - ux * half, br["z"] - uz * half))
+        if any(line_distance(ex, ez, r["points"]) < r["width"] * 0.5 for ex, ez in ends for r in rivers):
+            c.err(f"{where}: does not reach across the river to both banks")
+        # The deck must clear the water of every river under any part of it, not only the one at its middle.
+        if any(br["deck"] <= r["level"] for r in rivers if _under_deck(br, r)):
+            c.err(f"{where}: its deck is under the river's water")
+            continue
         out.append(br)
     return out
 
@@ -180,8 +231,8 @@ def _roads(c, w: str, raw, bounds: dict) -> None:
 def _gate(c, where: str, g, kind: str, bounds: dict) -> None:
     if kind != "outdoor":
         c.err(f"{where}: only an outdoor zone's lines have a gate")
-    if not isinstance(g, dict) or not all(_num(g.get(k)) for k in ("x", "z", "yaw")):
-        c.err(f"{where}: gate must be {{x, z, yaw}}, finite numbers")
+    if not isinstance(g, dict) or not all(_coord(g.get(k)) for k in ("x", "z", "yaw")):
+        c.err(f"{where}: gate must be {{x, z, yaw}}, finite numbers within {COORD_MAX:g}")
         return
     if bounds and not _inside(bounds, float(g["x"]), float(g["z"])):
         c.err(f"{where}: gate is outside the zone's bounds")

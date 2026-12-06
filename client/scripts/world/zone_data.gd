@@ -54,7 +54,11 @@ func from_doc(d: Dictionary, server_seed: int = 0) -> void:
 		for pt: Variant in rd.get("points", []):
 			pts.append(float((pt as Array)[0]))
 			pts.append(float((pt as Array)[1]))
-		geom.add_river(pts, float(rd.get("width", 10.0)), float(rd.get("bank", 5.0)), float(rd.get("level", -0.4)), float(rd.get("depth", 1.2)))
+		# Narrowed to 32 bits like the points, as the server stores them: the layout hash rounds each to
+		# centimetres, and a double near a half-centimetre could round the other way.
+		var sc: PackedFloat32Array = PackedFloat32Array([float(rd.get("width", 10.0)), float(rd.get("bank", 5.0)),
+			float(rd.get("level", -0.4)), float(rd.get("depth", 1.2))])
+		geom.add_river(pts, sc[0], sc[1], sc[2], sc[3])
 	for bv: Variant in terrain.get("bridges", []):
 		var bd: Dictionary = bv as Dictionary
 		geom.bridges.append(PackedFloat32Array([float(bd["x"]), float(bd["z"]), float(bd.get("yaw", 0.0)), float(bd.get("length", 10.0)),

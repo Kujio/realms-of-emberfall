@@ -204,7 +204,7 @@ def validate(content_dir: Path) -> list[str]:
     max_level = ml if isinstance(ml, int) and not isinstance(ml, bool) and 1 <= ml <= 255 else 60
     world_check.validate_world(c, zones, cities, npcs, travel, max_level)
     # Phase 25: roads, rivers, bridges and gateways.
-    route_check.validate_routes(c, zones, npcs)
+    route_check.validate_routes(c, zones, npcs, travel, cities)
     # Phase 6g: bands and the 1-60 path, factions and mob specials, quests.
     mobs = {m.get("id"): m for m in c.list_of(load(content_dir / "mobs.json", c), "mobs", "mobs.json")}
     items = {i.get("id"): i for i in c.list_of(load(content_dir / "items.json", c), "items", "items.json")}
@@ -1057,6 +1057,36 @@ def class_coverage(content_dir: Path) -> list[str]:
     return [cl["id"] for cl in classes if cl.get("id") not in owned]
 
 
+def _river_at_bridge_end(d: dict) -> None:
+    """A second, higher river through the far end of emberglade's first bridge (a self-test copy)."""
+    import math
+    b = d["terrain"]["bridges"][0]
+    ex, ez = b["x"] + math.sin(b["yaw"]) * b["length"] / 2, b["z"] + math.cos(b["yaw"]) * b["length"] / 2
+    d["terrain"]["rivers"].append({"points": [[ex - 6, ez], [ex + 6, ez]], "width": 4, "bank": 1, "level": 2.0, "depth": 0.5})
+
+
+def _river_under_deck_edge(d: dict) -> None:
+    """A short, higher river under the edge of emberglade's first bridge, clear of its middle line and its
+    ends (a self-test copy)."""
+    import math
+    b = d["terrain"]["bridges"][0]
+    c, s = math.cos(b["yaw"]), math.sin(b["yaw"])
+
+    def world(across: float, along: float) -> list[float]:  # Bridge::spans's frame, inverted
+        return [b["x"] + across * c + along * s, b["z"] - across * s + along * c]
+    off = b["width"] * 0.5 - 0.3
+    d["terrain"]["rivers"].append({"points": [world(off, -3), world(off, 3)], "width": 2.0, "bank": 0.5, "level": 2.0,
+                                   "depth": 0.5})
+
+
+def _travel_in_river(d: dict) -> None:
+    """Emberglade's travel point moved to the middle of its river (a self-test copy of travel.json)."""
+    pts = json.loads((ROOT / "content" / "zones" / "emberglade.json").read_text(encoding="utf-8"))["terrain"]["rivers"][0]["points"]
+    x, z = pts[len(pts) // 2]
+    p = next(t for t in d["points"] if t["id"] == "ring_emberglade")
+    p["x"], p["z"] = x, z
+
+
 SELF_TESTS = [
     # (file, mutation on the parsed JSON, an error message the validator must report)
     ("zones/emberglade.json", lambda d: d["zone_lines"].__setitem__(0, {**d["zone_lines"][0], "to": "nowhere"}), "leads to unknown zone 'nowhere'"),
@@ -1077,6 +1107,12 @@ SELF_TESTS = [
     ("zones/emberglade.json", lambda d: d["terrain"]["rivers"][0]["points"].append([1e39, 0]), "two finite numbers within 100000"),
     ("zones/emberglade.json", lambda d: d["terrain"]["bridges"][0].__setitem__("deck", -1.0), "its deck is under the river's water"),
     ("zones/emberglade.json", lambda d: d["roads"][0].__setitem__("width", 10 ** 400), "width must be a number 1.0..60.0"),
+    ("zones/emberglade.json", _river_at_bridge_end, "does not reach across the river to both banks"),
+    ("zones/emberglade.json", _river_under_deck_edge, "its deck is under the river's water"),
+    ("zones/emberglade.json", lambda d: d["terrain"]["rivers"][0].pop("level") and d["terrain"]["bridges"][0].__setitem__("deck", -1.0),
+     "its deck is under the river's water"),
+    ("zones/emberglade.json", lambda d: d["zone_lines"][0]["gate"].__setitem__("x", 10 ** 400), "gate must be {x, z, yaw}"),
+    ("travel.json", _travel_in_river, "travel point 'ring_emberglade' stands in a river"),
     ("zones/emberglade.json", lambda d: d["terrain"]["rivers"][0].__setitem__("points", [[0, 0]]), "points must be a list of 2..256"),
     ("zones/emberglade.json", lambda d: d["terrain"]["rivers"][0].__setitem__("width", 90), "width must be a number 2.0..60.0"),
     ("zones/emberglade.json", lambda d: d["roads"][0].__setitem__("kind", "highway"), "kind must be one of path, street"),

@@ -685,14 +685,20 @@ def _glyphs(x: float, y0: float, z_face, count: int, gap: float, axis: str = "z"
     return out
 
 
+# The waystone plinth's bottom step, metres square: its half-diagonal within the 1.2 m collision.
+PLINTH = 1.68
+
+
 def waystone() -> list[Box]:
     """The cities' waystone: a tapered monolith on a stepped plinth, a bronze band, rune glyphs on all four
-    faces, a glowing crystal on its cap and a small standing stone at each corner of the plinth's top step (5.2 m tall)."""
+    faces, a glowing crystal on its cap and a small standing stone at each corner of the plinth (5.2 m tall)."""
     bottom, top, taper, w, dpt = 0.6, 4.4, 0.7, 1.2, 0.9
 
     def half_at(size: float):
         return lambda y: size * 0.5 * (1.0 - (1.0 - taper) * (y - bottom) / (top - bottom))
-    boxes = [Box("", (0, 0.15, 0), (2.6, 0.3, 2.6), "Stone"), Box("", (0, 0.45, 0), (2.0, 0.3, 2.0), "Stone", taper=0.92),
+    # The plinth stays inside the prop's collision (a 1.2 m cylinder, tools/world_props.py): its bottom
+    # step's corners reach 1.19 m from the middle, so no one walks into the stone.
+    boxes = [Box("", (0, 0.15, 0), (PLINTH, 0.3, PLINTH), "Stone"), Box("", (0, 0.45, 0), (1.42, 0.3, 1.42), "Stone", taper=0.92),
              Box("", (0, (bottom + top) / 2, 0), (w, top - bottom, dpt), "DarkStone", taper=taper),
              Box("", (0, top + 0.15, 0), (0.95, 0.3, 0.72), "DarkStone", taper=0.5),
              Box("", (0, top + 0.55, 0), (0.32, 0.5, 0.32), "Rune", taper=0.3),
@@ -701,9 +707,8 @@ def waystone() -> list[Box]:
     boxes += _glyphs(0.0, 2.1, half_at(w), 3, 0.7, axis="x")
     for sx in (-1.0, 1.0):
         for sz in (-1.0, 1.0):
-            # On the plinth's top step, inside the prop's collision (a 1.2 m cylinder, tools/world_props.py),
-            # so no one walks into them.
-            boxes.append(Box("", (sx * 0.76, 1.0, sz * 0.76), (0.2, 0.8, 0.2), "Stone", taper=0.55))
+            # On the corners of the plinth's bottom step, leaning on the top one.
+            boxes.append(Box("", (sx * 0.73, 0.65, sz * 0.73), (0.14, 0.7, 0.14), "Stone", taper=0.55))
     return boxes
 
 
@@ -730,6 +735,23 @@ def zone_gate() -> list[Box]:
 PROPS = {"waystone": waystone, "zone_gate": zone_gate}
 
 
+def footprint(boxes: list[Box]) -> float:
+    """How far from the prop's middle its widest box reaches, along the ground (a box's base is its widest)."""
+    return max(math.hypot(abs(b.center[0]) + b.size[0] / 2, abs(b.center[2]) + b.size[2] / 2) for b in boxes)
+
+
+def check_footprint(name: str, boxes: list[Box]) -> None:
+    """A prop that collides as one cylinder (tools/world_props.py) must not reach past it: what sticks out
+    is stone anyone can walk into."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import world_props  # noqa: E402  (the props' collision lives there)
+    if name not in world_props.PROPS:
+        return
+    radius = world_props.collision_radius(name)
+    if footprint(boxes) > radius + 1e-6:
+        raise ValueError(f"model {name} reaches {footprint(boxes):.2f} m from its middle, past its {radius:g} m collision")
+
+
 def generate() -> dict[str, bytes]:
     out: dict[str, bytes] = {}
     for name, shape in HUMAN_SHAPES.items():
@@ -741,6 +763,7 @@ def generate() -> dict[str, bytes]:
         out[f"{name}.glb"] = build_static(name.capitalize(), boxes, {k: v for k, v in ITEM_MATERIALS.items() if k in used})
     for name, make in PROPS.items():
         boxes = make()
+        check_footprint(name, boxes)
         used = {b.material for b in boxes}
         out[f"{name}.glb"] = build_static(name.title().replace("_", ""), boxes, {k: v for k, v in STONE_MATERIALS.items() if k in used})
     return out

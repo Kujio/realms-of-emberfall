@@ -70,8 +70,9 @@ generated (no downloads). The database (schema v13) is unchanged; the protocol i
   with a bronze band and a glowing crystal, keeping its light and collision.
 - **Validation** (`tools/route_check.py`): road kinds, widths and points inside the zone; river and bridge
   ranges; rivers only in outdoor zones without still water; every bridge over a river, its deck above the
-  water and both its ends on the banks; no arrival point, zone line, spawn or NPC in a river; gates only in
-  outdoor zones. 14 new broken copies in the validator self-test (114). The generator refuses a road crossing a river at under
+  water of every river it passes over and both its ends on dry banks; no arrival point (entry, travel point,
+  city spawn), zone line, spawn or NPC in a river; gates only in outdoor zones. 19 new broken copies in the
+  validator self-test (119). The generator refuses a road crossing a river at under
   27 degrees (its bridge would grow too long). visual_checks.py knows the new `ground` and `river` keys.
 - **Protocol v26** with no message changed: an older client would mispredict heights over the new rivers
   (a layout-hash mismatch is only recorded, not shown), so it is told to update instead.
