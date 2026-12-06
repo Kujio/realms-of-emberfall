@@ -183,6 +183,58 @@ func _effects() -> void:
 	fx.spawn("teleport", casters[4], 0)
 	await get_tree().create_timer(0.8).timeout
 	await _save("effects_5_states_columns.png")
+	for k: int in range(5):
+		fx.set_states(targets[k], {})
+	await get_tree().create_timer(1.5).timeout
+	# 6 (Phase 22): signature looks by spell line, mid-flight and landing.
+	var lines: Array[String] = ["Ember Dart", "Frost Needle", "Mind Spike", "Holy Rebuke", "Sunspark", "Call Lightning"]
+	var line_schools: Array[int] = [2, 3, 1, 1, 2, 3]
+	for k: int in range(6):
+		fx.play_event("spell_hit", casters[k], targets[k], line_schools[k], lines[k])
+	await get_tree().create_timer(0.12).timeout
+	await _save("effects_6_signature.png")
+	await get_tree().create_timer(1.5).timeout
+	# 7: area spells: a point-blank ring on its caster, hail and meteors falling on a target's ring.
+	fx.play_event("spell_hit", casters[1], targets[1], 2, "Cinder Ring")
+	fx.play_event("spell_hit", casters[3], targets[3], 3, "Hailstorm")
+	fx.play_event("spell_hit", casters[5], targets[5], 2, "Rain of Cinders")
+	await get_tree().create_timer(0.3).timeout
+	await _save("effects_7_areas.png")
+	await get_tree().create_timer(1.5).timeout
+	# 8: what lands: poison clouds, rot, a swarm, prismatic light.
+	fx.play_event("spell_hit", casters[0], targets[0], 4, "Serpent Venom")
+	fx.play_event("spell_hit", casters[2], targets[2], 5, "Creeping Blight")
+	fx.play_event("spell_hit", casters[3], targets[3], 4, "Stinging Swarm")
+	fx.play_event("mez", casters[5], targets[5], 1, "Prismatic Flash")
+	await get_tree().create_timer(0.9).timeout
+	await _save("effects_8_clouds.png")
+	# 9: weapon trails through a swing, a crit in gold.
+	var fighters: Array[CharacterVisual] = []
+	for k: int in range(3):
+		var f: CharacterVisual = CharacterVisual.new()
+		var weapon: String = ["greatsword_t3", "longsword_t3", "warhammer_t3"][k]
+		f.build(VisualLibrary.player_look("highlander", k % 2, "warrior", {"main_hand": weapon, "off_hand": "", "ranged": "", "chest": "", "head": ""}), 1.0)
+		f.position = Vector3(4.5 - 4.5 * float(k), 0.0, 2.0)
+		f.rotation.y = PI * 1.25
+		add_child(f)
+		fighters.append(f)
+	for v: CharacterVisual in casters + targets:
+		v.visible = false
+	_camera.position = Vector3(0.0, 3.5, -6.0)
+	_camera.look_at(Vector3(0.0, 1.2, 2.0))
+	for f: int in range(10):
+		for v: CharacterVisual in fighters:
+			v.step(0.05, 0.0, false, 0.0)
+		await get_tree().process_frame
+	for k: int in range(3):
+		fighters[k].anim.in_combat = true
+		fighters[k].anim.trigger_attack(0)
+		fx.weapon_trail(fighters[k], k == 1)
+	for f: int in range(9):
+		for v: CharacterVisual in fighters:
+			v.step(1.0 / 30.0, 0.0, false, 0.0)
+		await get_tree().process_frame
+	await _save("effects_9_trails.png")
 	if _failed > 0:
 		get_tree().quit(1)
 		return

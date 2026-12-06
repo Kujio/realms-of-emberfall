@@ -653,7 +653,10 @@ def validate_environments(c, content_dir: Path, zones: list[dict]) -> None:
                         c.err(f"{w}.scatter[{i}]: tint must be #rrggbb")
 
 
-FX_KINDS = ("cast", "projectile", "burst", "rise", "nova", "column", "beam", "marker", "aura")
+FX_KINDS = ("cast", "projectile", "burst", "rise", "nova", "column", "beam", "marker", "aura", "strike", "cloud", "area")
+FX_TRAILS = ("swing", "crit")
+# How a spell may travel to its target (Phase 22): an override's "projectile" names one of these, or "" for nothing.
+FX_DELIVERY = ("projectile", "beam", "strike")
 FX_EVENTS = ("spell_hit", "ability_hit", "dot_tick", "debuff", "resist", "heal", "hot_tick", "buff", "mana_restore", "lifetap",
              "drain_tick", "mez", "root", "snare", "slow", "fear", "charm", "stun", "resurrect", "teleport", "summon", "illusion",
              "song_pulse", "dispel", "level_up")
@@ -715,6 +718,25 @@ def validate_effects(c, content_dir: Path, spells: list[dict], abilities: list[d
                 c.err(f"{w}: {key} must be {lo}..{hi}")
         if "impact" in e:
             ref(e["impact"], f"{w}.impact")
+        # Phase 22 options, each only on the kinds that read it.
+        for key, kinds in (("from", ("projectile",)), ("jagged", ("strike",)), ("swarm", ("cloud",)), ("colors", ("burst", "rise"))):
+            if key in e and e.get("kind") not in kinds:
+                c.err(f"{w}: '{key}' only applies to {' or '.join(kinds)} effects")
+        if "from" in e and e["from"] != "sky":
+            c.err(f"{w}: from must be 'sky' (or omitted, for the caster)")
+        for key in ("jagged", "swarm"):
+            if key in e and not isinstance(e[key], bool):
+                c.err(f"{w}: {key} must be true or false")
+        if "colors" in e:
+            cols = e["colors"]
+            if not isinstance(cols, list) or not 2 <= len(cols) <= 8:
+                c.err(f"{w}: colors must be a list of 2..8 colours")
+            else:
+                for i, col in enumerate(cols):
+                    color_ok(col, f"{w}.colors[{i}]", False)
+        shards = e.get("count")
+        if e.get("kind") == "projectile" and isinstance(shards, (int, float)) and not isinstance(shards, bool) and shards > 8:
+            c.err(f"{w}: a projectile flies at most 8 shards")
     for ev, eid in obj("events").items():
         if ev not in FX_EVENTS:
             c.err(f"effects.json events: unknown event '{ev}' (known: {', '.join(FX_EVENTS)})")
@@ -735,16 +757,41 @@ def validate_effects(c, content_dir: Path, spells: list[dict], abilities: list[d
         elif t not in types:
             c.err(f"effects.json projectile_types: no spell or ability has type '{t}'")
     names = {a.get("name") for a in spells + abilities if isinstance(a, dict)}
+    # Only string groups (a malformed one is reported elsewhere and must not stop this check).
+    lines = {a["stack_group"] for a in spells + abilities if isinstance(a, dict) and isinstance(a.get("stack_group"), str)}
+
+    def override(o, w: str) -> None:
+        if not isinstance(o, dict) or not o:
+            c.err(f"{w}: must name at least one of cast, projectile, impact")
+            return
+        for k, v in o.items():
+            if k not in ("cast", "projectile", "impact"):
+                c.err(f"{w}: unknown key '{k}'")
+            elif k == "projectile" and v == "":
+                continue  # travels as nothing: the impact plays on the target
+            ref(v, f"{w}.{k}", {"cast": ("cast",), "projectile": FX_DELIVERY}.get(k, ()))
+
     for name, o in obj("spells").items():
         if name not in names:
             c.err(f"effects.json spells: '{name}' is not a spell or ability name")
-        if not isinstance(o, dict) or not o:
-            c.err(f"effects.json spells.{name}: must name at least one of cast, projectile, impact")
+        override(o, f"effects.json spells.{name}")
+    for line, o in obj("lines").items():
+        if line not in lines:
+            c.err(f"effects.json lines: '{line}' is not the stack_group of any spell or ability")
+        override(o, f"effects.json lines.{line}")
+    if "area" in doc:
+        ref(doc["area"], "effects.json area", ("area",))
+    for k, v in obj("trails").items():
+        w = f"effects.json trails.{k}"
+        if k not in FX_TRAILS:
+            c.err(f"effects.json trails: unknown trail '{k}' (known: {', '.join(FX_TRAILS)})")
+        if not isinstance(v, dict):
+            c.err(f"{w}: must be an object")
             continue
-        for k, v in o.items():
-            if k not in ("cast", "projectile", "impact"):
-                c.err(f"effects.json spells.{name}: unknown key '{k}'")
-            ref(v, f"effects.json spells.{name}.{k}", {"cast": ("cast",), "projectile": ("projectile",)}.get(k, ()))
+        color_ok(v.get("color"), w, False)
+        for key, lo, hi in (("duration", 0.05, 3.0), ("length", 0.02, 1.0)):
+            if key in v and (not isinstance(v[key], (int, float)) or isinstance(v[key], bool) or not lo <= v[key] <= hi):
+                c.err(f"{w}.{key}: must be {lo}..{hi}")
     for k, v in obj("screen").items():
         if k not in FX_SCREEN:
             c.err(f"effects.json screen: unknown cue '{k}'")

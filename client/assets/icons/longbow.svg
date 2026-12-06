@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<g fill="#ffffff" stroke="#1a1418" stroke-width="2.5" stroke-linejoin="round">
+<path d="M22 2 C52 10 52 54 22 62 L25 56 C42 48 42 16 25 8 Z"/>
+<rect x="22" y="4" width="3" height="56" rx="0"/>
+</g>
+</svg>

@@ -1405,9 +1405,13 @@ func _animate_event(kind: int, src: int, tgt: int, amount: int) -> void:
 		Ev.HIT, Ev.CRIT, Ev.MISS, Ev.DODGE, Ev.PARRY, Ev.RIPOSTE:
 			if s != null:
 				s.call("on_attack", t, false)
+				if fx != null:  # Phase 22: the weapon leaves a ribbon through the swing
+					fx.weapon_trail(s, kind == Ev.CRIT)
 		Ev.ABILITY_HIT, Ev.ABILITY_MISS, Ev.TAUNT, Ev.TAUNT_FAIL, Ev.SHOT, Ev.SHOT_MISS:
 			if s != null:
 				s.call("on_attack", t, true)
+				if fx != null and kind in [Ev.ABILITY_HIT, Ev.ABILITY_MISS]:
+					fx.weapon_trail(s, false)
 		Ev.SPELL_HIT, Ev.RESIST, Ev.HEAL, Ev.MEZ, Ev.ROOT, Ev.SNARE, Ev.SLOW, Ev.FEAR, Ev.DEBUFF, Ev.DISPEL, Ev.IMMUNE:
 			# Spells with a cast time ended a moment ago (CastEnd); anything else from this source is instant.
 			if s != null and Time.get_ticks_msec() - int(_last_cast_end.get(src, -100000)) > 500:

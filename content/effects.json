@@ -1,5 +1,5 @@
 {
-  "_comment": "Spell and ability effects (Phase 9), drawn by the client only. 'effects' is the library: each has a kind (cast: motes around a caster while casting; projectile: flies from the source to the target, then plays its 'impact'; burst: sparks thrown out; rise: motes rising; nova: an expanding ring on the ground; column: a pillar of light; beam: a line from source to target, then its 'impact'; marker: a sign over the head while a state lasts; aura: a ring at the feet while a state lasts), a colour (#rrggbb, or 'school' for the spell's resist school), and optional size, count and duration. 'events' maps combat events to effects; 'projectile_types' are the spell types that fly to another target before their event's effect; 'states' maps entity states to lasting effects; 'spells' overrides by spell or ability name (any of cast, projectile, impact); 'screen' sets the full-screen cues for your own character. tools/sync_client_content.py adds every spell's and ability's type and school by name.",
+  "_comment": "Spell and ability effects (Phase 9), drawn by the client only. 'effects' is the library: each has a kind (cast: motes around a caster while casting; projectile: flies from the source to the target, then plays its 'impact'; burst: sparks thrown out; rise: motes rising; nova: an expanding ring on the ground; column: a pillar of light; beam: a line from source to target, then its 'impact'; marker: a sign over the head while a state lasts; aura: a ring at the feet while a state lasts; strike (Phase 22): a bolt from the sky onto the target, jagged for lightning, then its 'impact'; cloud (Phase 22): puffs drifting around the target, or a buzzing swarm; area (Phase 22): a ring on the ground the size of an area spell's radius), a colour (#rrggbb, or 'school' for the spell's resist school), and optional size, count and duration. 'events' maps combat events to effects; 'projectile_types' are the spell types that fly to another target before their event's effect; 'states' maps entity states to lasting effects; 'lines' (Phase 22) overrides every rank of a spell line by its stack_group, and 'spells' overrides by spell or ability name (any of cast, projectile, impact; projectile names how the spell travels: a projectile, a beam or a strike, or an empty string for nothing); a projectile may fall 'from' the 'sky' and fly 'count' shards; a burst may throw several 'colors'; 'area' is the ring an area spell draws where it lands; 'trails' are the ribbons a held weapon leaves through a swing; 'screen' sets the full-screen cues for your own character. tools/sync_client_content.py adds every spell's and ability's type and school by name.",
   "school_colors": {"none": "#e6e0b8", "magic": "#c08cff", "fire": "#ff8c33", "cold": "#7fdcff", "poison": "#8ce64d", "disease": "#c09060"},
   "effects": {
     "cast": {"kind": "cast", "color": "school", "count": 20},
@@ -28,7 +28,22 @@
     "fear": {"kind": "marker", "shape": "drops", "color": "#ffd27f", "size": 0.4},
     "charm": {"kind": "marker", "shape": "swirl", "color": "#ff99d9", "size": 0.45},
     "root": {"kind": "aura", "shape": "vines", "color": "#7fbf5f", "size": 0.9},
-    "snare": {"kind": "aura", "shape": "ring", "color": "#99ccff", "size": 0.8}
+    "snare": {"kind": "aura", "shape": "ring", "color": "#99ccff", "size": 0.8},
+    "ice_shards": {"kind": "projectile", "color": "#a6ecff", "size": 0.11, "speed": 26.0, "count": 3, "impact": "frost_hit"},
+    "frost_hit": {"kind": "burst", "color": "#c4f2ff", "count": 36, "size": 0.09, "duration": 0.9},
+    "hailstone": {"kind": "projectile", "from": "sky", "color": "#c4f2ff", "size": 0.26, "speed": 26.0, "count": 3, "impact": "frost_hit"},
+    "meteor": {"kind": "projectile", "from": "sky", "color": "#ff7a26", "size": 0.5, "speed": 24.0, "impact": "fire_hit"},
+    "smite": {"kind": "strike", "color": "#fff2b0", "size": 0.14, "duration": 0.55, "impact": "holy_hit"},
+    "holy_hit": {"kind": "burst", "color": "#fff6c8", "count": 32, "size": 0.08, "duration": 0.9},
+    "sun_strike": {"kind": "strike", "color": "#ffc040", "size": 0.18, "duration": 0.5, "impact": "fire_hit"},
+    "lightning": {"kind": "strike", "jagged": true, "color": "#d6e4ff", "size": 0.07, "duration": 0.35, "impact": "spark_hit"},
+    "spark_hit": {"kind": "burst", "color": "#e6f0ff", "count": 28, "size": 0.06, "duration": 0.5},
+    "mind_spike": {"kind": "beam", "color": "#e0a6ff", "size": 0.045, "duration": 0.3, "impact": "debuff"},
+    "poison_cloud": {"kind": "cloud", "color": "#8ce64d", "count": 16, "size": 0.24, "duration": 1.6},
+    "rot": {"kind": "cloud", "color": "#8a6a44", "count": 14, "size": 0.18, "duration": 1.4},
+    "swarm": {"kind": "cloud", "swarm": true, "color": "#2e2618", "count": 40, "size": 0.04, "duration": 1.8},
+    "prismatic": {"kind": "burst", "colors": ["#ff7a7a", "#ffd27a", "#7aff9c", "#7ab8ff", "#d27aff"], "color": "#ffffff", "count": 40, "size": 0.08, "duration": 1.0},
+    "area_ring": {"kind": "area", "color": "school", "duration": 1.3}
   },
   "events": {
     "spell_hit": "hit", "ability_hit": "melee_ability", "dot_tick": "dot_tick", "debuff": "debuff", "resist": "dispel",
@@ -40,10 +55,24 @@
   "projectile_types": ["nuke", "dot", "debuff", "cc"],
   "projectile": "bolt",
   "states": {"stunned": "stun", "mezzed": "mez", "fleeing": "fear", "rooted": "root", "charmed": "charm"},
+  "lines": {
+    "wizard_fire": {"projectile": "fire_bolt"}, "mage_fire": {"projectile": "fire_bolt"},
+    "wizard_cold": {"projectile": "ice_shards"}, "shaman_cold": {"projectile": "ice_shards"}, "wizard_root": {"projectile": "ice_shards"},
+    "cleric_smite": {"projectile": "smite"}, "cleric_undead": {"projectile": "smite"}, "paladin_undead": {"projectile": "smite"},
+    "druid_fire": {"projectile": "sun_strike"},
+    "ench_nuke": {"projectile": "mind_spike"},
+    "druid_swarm": {"projectile": "", "impact": "swarm"},
+    "shaman_poison": {"impact": "poison_cloud"}, "necro_poison": {"impact": "poison_cloud"},
+    "necro_disease": {"impact": "rot"}, "shaman_disease": {"impact": "rot"}, "sk_dot": {"impact": "rot"}
+  },
   "spells": {
-    "Ember Dart": {"projectile": "fire_bolt"}, "Searing Bolt": {"projectile": "fire_bolt"}, "Pyre Lance": {"projectile": "fire_bolt"},
-    "Inferno Spike": {"projectile": "fire_bolt"}, "Flame Bolt": {"projectile": "fire_bolt"}, "Molten Lance": {"projectile": "fire_bolt"},
-    "Wrath of the Forge": {"projectile": "fire_bolt"}
+    "Call Lightning": {"projectile": "lightning"}, "Rain of Cinders": {"projectile": "meteor"}, "Hailstorm": {"projectile": "hailstone"},
+    "Prismatic Flash": {"impact": "prismatic"}, "Bewildering Lights": {"impact": "prismatic"}
+  },
+  "area": "area_ring",
+  "trails": {
+    "swing": {"color": "#eef4ff", "duration": 0.6, "length": 0.14},
+    "crit": {"color": "#ffd860", "duration": 0.6, "length": 0.2}
   },
   "screen": {
     "low_health": {"color": "#ff2a1f", "threshold": 0.25, "strength": 0.55},
