@@ -2116,3 +2116,41 @@ is another game's race name, and it was replaced.
   300 ms; a recast is never that quick, so every cast still sounds.
 - **Version 0.16.0, protocol v24, schema v13.** No server change; a 0.14.0 or 0.15.0 server works with this
   client.
+
+## Phase 24: Day, night and weather
+
+- **The clock is the wall clock, not a counter.** Game time = unix seconds x 1000 / `real_ms_per_game_minute`
+  + `epoch_minute` + a GM offset. Restarts keep the time with nothing saved, and every zone agrees. A GM
+  offset lives in memory only: a restart returns to the true time.
+- **A GM's `/gm time` only moves forward** (to that time today or tomorrow), so the day count never runs
+  back and no weather spell repeats. The one exception is `/gm time reset`, which returns to the true time
+  and so may move back past days and spells already seen. It is the way out of a GM's changes, so it puts
+  the world back as if they never happened rather than keep the forward-only rule.
+- **Weather is a pure function** of the zone id and the spell number (FNV-1a and splitmix64), weighted by
+  its climate's odds. Nothing to save, the same after a restart, testable, and neighbouring zones differ.
+  A GM hold is in memory only.
+- **Climates come from biomes,** with a zone's own `climate` to override; content checks a dungeon never has
+  one. Every zone under a sky must end up with a climate, or the server refuses the content: a new biome is
+  mapped in rules.json `world.biomes` (an unmapped one would silently mean clear skies forever).
+- **The server tells, the client draws.** WorldTime carries the minute and the clock rate; the client runs
+  the clock between messages and the server re-sends every game hour to keep it in step. Changes fade over
+  20 s, except on entering a zone and after a GM clock jump.
+- **A newcomer sees what the zone was last told,** not a fresh calculation, so everyone in a zone sees the
+  same sky even in the second before the tick announces a change.
+- **Lighting moves in steps.** The sky's radiance map re-renders whenever its parameters or the sun change,
+  so the cycle updates every 2 s (every 0.5 s during a fade). At 3 s per game minute a step is invisible.
+- **Darkness through the sky's contribution.** Outdoor zones take their ambient light from the sky, and the
+  Compatibility renderer then ignores `ambient_light_energy` (it mixes a colour ambient with the sky's by
+  `ambient_light_sky_contribution`). The cycle sets the ambient colour to black and the contribution to the
+  hour's and weather's level, so 1 is the zone as built and night and storms are darker. Both are per-frame
+  uniforms: no radiance re-render.
+- **Lamps are found by name.** Every lamp post and brazier prop already has an OmniLight3D called "Light";
+  the cycle scales each by the hour's `lamps` level from the energy it was built with.
+- **Precipitation is world-space CPU particles around the camera,** re-centred ahead of it every frame;
+  each particle is born anywhere in the column and fades in and out, so moving or turning shows no edge and
+  nothing pops. CPU particles because the Compatibility renderer's GPU particles are limited on the Intel
+  driver this is tested on. A new layer is placed at the camera and restarted so its head start (preprocess)
+  falls around us, not at the zone's origin.
+- **Weather sounds use a channel,** like music and ambience: one loop at a time, crossfaded, louder with
+  strength. Thunder is a one-shot after each flash.
+- **Version 0.17.0, protocol v25, schema v13.** The new message needs a 0.17.0 server and client together.

@@ -18,6 +18,9 @@ const ZoneBuilder := preload("res://scripts/world/zone_builder.gd")
 const KeybindsLib := preload("res://scripts/keybinds.gd")
 const Probe := preload("res://scripts/net/server_probe.gd")
 const AudioLib := preload("res://scripts/audio.gd")
+const WeatherFxLib := preload("res://scripts/world/weather_fx.gd")
+const SkyCycleLib := preload("res://scripts/world/sky_cycle.gd")
+const EnvironmentArtLib := preload("res://scripts/world/environment_art.gd")
 const UiLib := preload("res://scripts/ui/ui.gd")
 const PacketCrypto := preload("res://scripts/net/packet_crypto.gd")
 const NetClient := preload("res://scripts/net/net_client.gd")
@@ -65,6 +68,7 @@ func _run() -> void:
 	_test_world_geometry()
 	_test_zone_data()
 	_test_surfaces()
+	await _test_sky_and_weather()
 	await _test_world_ui()
 	await _test_world_map()
 	await _test_craft_ui()
@@ -1240,6 +1244,177 @@ func _test_zone_data() -> void:
 	check(n >= 4, "zones are bundled")
 	var world: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json"))
 	check(world is Dictionary and (world as Dictionary).has("zones"), "the world map index is bundled")
+
+
+## Phase 24: the sky through the day (sun, moon, stars, lamps) and the weather (cloud, fog, light, what
+## falls, its sound, lightning), as the server's WorldTime sets them.
+func _test_sky_and_weather() -> void:
+	section("day, night and weather")
+	# Daylight keys blend, wrapping past midnight.
+	var keys: Array = (SkyCycleLib.daylight().get("keys", []) as Array)
+	check(keys.size() >= 4, "the daylight keys are bundled")
+	var noon: Dictionary = SkyCycleLib.daylight_at(keys, 13.0)
+	var midnight: Dictionary = SkyCycleLib.daylight_at(keys, 0.0)
+	check(is_equal_approx(float(noon["sun_energy"]), 1.0) and float(noon["stars"]) == 0.0 and noon["sky"] == Color.WHITE, "midday is the zone as it is")
+	check(float(midnight["stars"]) > 0.9 and (midnight["sky"] as Color).v < 0.4 and float(midnight["lamps"]) > float(noon["lamps"]), "midnight is dark, starry and lamplit")
+	var wrap: Array = [{"hour": 22.0, "stars": 1.0}, {"hour": 2.0, "stars": 0.0}]
+	check(is_equal_approx(float(SkyCycleLib.daylight_at(wrap, 0.0)["stars"]), 0.5) and is_equal_approx(float(SkyCycleLib.daylight_at(wrap, 23.0)["stars"]), 0.75),
+		"keys blend across midnight")
+	check(is_equal_approx(float(SkyCycleLib.daylight_at([], 3.0)["sun_energy"]), 1.0), "no keys: the zone as it is")
+	# The sun by day, the moon by night, never along the ground.
+	var p_noon: Vector3 = SkyCycleLib.sun_pose(13.0, 6.0, 20.0, 52.0, 48.0)
+	var p_rise: Vector3 = SkyCycleLib.sun_pose(6.0, 6.0, 20.0, 52.0, 48.0)
+	var p_night: Vector3 = SkyCycleLib.sun_pose(1.0, 6.0, 20.0, 52.0, 48.0)
+	check(is_equal_approx(p_noon.x, 52.0) and is_equal_approx(p_noon.y, 0.0) and is_equal_approx(p_noon.z, 1.0), "the sun stands highest halfway through the day")
+	check(is_equal_approx(p_rise.x, SkyCycleLib.MIN_PITCH) and p_rise.z == 0.0 and p_rise.y < -70.0, "at sunrise it sits low in the east, faded out")
+	check(p_night.x > 40.0 and p_night.z == 1.0, "the moon rides high at night")
+	# Weather looks scale with strength; cloud cover never thins below the biome's own.
+	var clear: Dictionary = SkyCycleLib.weather_params("clear", 0, 0.35)
+	var storm: Dictionary = SkyCycleLib.weather_params("storm", 100, 0.35)
+	var half: Dictionary = SkyCycleLib.weather_params("storm", 50, 0.35)
+	check(is_equal_approx(float(clear["cover"]), 0.35) and float(clear["fog"]) == 1.0 and float(clear["light"]) == 1.0, "clear weather keeps the biome's look")
+	check(float(storm["cover"]) == 1.0 and float(storm["fog"]) > 2.0 and float(storm["light"]) < 0.5, "a storm is overcast, foggy and dark")
+	check(is_equal_approx(float(half["fog"]), (1.0 + float(storm["fog"])) / 2.0), "half a storm is halfway there")
+	check(is_equal_approx(float(SkyCycleLib.weather_params("mist", 100, 0.95)["cover"]), 0.95), "weather never thins a biome's clouds")
+	var mid: Dictionary = SkyCycleLib.blend(clear, storm, 0.5)
+	check(is_equal_approx(float(mid["fog"]), float(half["fog"])) and (mid["clouds"] as Color).is_equal_approx((clear["clouds"] as Color).lerp(storm["clouds"] as Color, 0.5)), "looks blend number by number and colour by colour")
+
+	# A hub with lamps, built as the game builds it, with a camera.
+	var root3: Node3D = Node3D.new()
+	get_root().add_child(root3)
+	var cam: Camera3D = Camera3D.new()
+	root3.add_child(cam)
+	cam.current = true
+	var z: ZoneData = ZoneData.new()
+	z.load_file("emberhold")
+	ZoneBuilder.build(root3, z)
+	var cycle: SkyCycleLib = root3.get_node_or_null("SkyCycle") as SkyCycleLib
+	check(cycle != null, "a zone with a sky gets a SkyCycle")
+	if cycle == null:
+		root3.queue_free()
+		return
+	check(cycle.lamp_count() > 0, "the hub's lamps and braziers are found")
+	check(float(cycle.base["fog_density"]) > 0.0, "the hub has fog for the weather to thicken")
+	var nights: Array[bool] = []
+	cycle.night_changed.connect(func(n: bool) -> void: nights.append(n))
+	cycle.set_clock(13.0 * 60.0, 0.0)
+	cycle.set_weather("clear", 0, false)
+	cycle.apply()
+	var sun_noon: float = cycle.sun.light_energy
+	var lamp: OmniLight3D = root3.find_children("Light", "OmniLight3D", true, false)[0] as OmniLight3D
+	var lamp_noon: float = lamp.light_energy
+	var fog_clear: float = cycle.env.fog_density
+	check(cycle.env.ambient_light_source == Environment.AMBIENT_SOURCE_SKY and is_equal_approx(cycle.env.ambient_light_sky_contribution, 1.0),
+		"at midday the sky lights the zone as built")
+	check(is_equal_approx(sun_noon, float(cycle.base["sun_energy"])), "at midday the sun shines as the biome sets it")
+	cycle.set_clock(0.0, 0.0)
+	cycle.apply()
+	check(cycle.is_night and nights == [true], "midnight is night, and the world hears so")
+	check(cycle.sun.light_energy < sun_noon * 0.5 and lamp.light_energy > lamp_noon * 2.0, "by night the moon is dim and the lamps bright")
+	check(float(cycle.sky_mat.get_shader_parameter("stars")) > 0.5, "the stars are out")
+	check(cycle.env.ambient_light_sky_contribution < 0.7 and cycle.env.ambient_light_color == Color.BLACK, "and the ambient light is dimmer")
+	cycle.set_clock(13.0 * 60.0, 0.0)
+	cycle.apply()
+	check(not cycle.is_night and nights == [true, false], "and back to day")
+	# The clock runs on from the server's time.
+	cycle.set_clock(100.0, 3000.0)
+	cycle.advance_clock(3.0)
+	check(absf(cycle.minute - 101.0) < 0.01, "the clock runs a game minute every 3 s")
+	cycle._process(0.016)
+	check(cycle.minute >= 101.0 and cycle.minute < 101.1, "and on by real time between frames")
+	cycle.set("_clock_us", int(cycle.get("_clock_us")) - 3000000)  # a 3 s stall: the frame's delta says 0.016
+	var before_stall: float = cycle.minute
+	cycle._process(0.016)
+	check(cycle.minute - before_stall > 0.99 and cycle.minute - before_stall < 1.1, "a stalled frame still moves the clock its real time")
+	cycle.set_clock(1439.5, 3000.0)
+	cycle.advance_clock(3.0)
+	check(absf(cycle.minute - 0.5) < 0.01, "and past midnight to 0")
+	cycle.set_clock(13.0 * 60.0, 0.0)
+	# Rain: thicker cloud and fog, rain falling around the camera, its sound on the weather channel.
+	var au: Node = get_root().get_node_or_null("/root/Audio")
+	cycle.set_weather("rain", 80, false)
+	cycle.apply()
+	var fx: Node = cycle.fx
+	check(cycle.env.fog_density > fog_clear * 1.5 and float(cycle.sky_mat.get_shader_parameter("cover")) > float(cycle.base["cover"]), "rain brings cloud and fog at once")
+	check(cycle.env.ambient_light_sky_contribution < 0.8, "and dims the light")
+	check((fx.get("layers") as Array).size() == 1 and int(fx.call("falling")) > 100, "rain falls around us")
+	check(au == null or str((au.get("channel_event") as Dictionary).get("weather", "")) == "rain_loop", "rain plays on the weather channel")
+	# A change while we watch fades: halfway through, halfway there; the old rain thins out and goes.
+	cycle.set_weather("clear", 0, true)
+	cycle.apply()
+	var fog_rain: float = cycle.env.fog_density
+	check(fog_rain > fog_clear * 1.5, "a fading change starts from what is drawn")
+	cycle._process(SkyCycleLib.FADE_S / 2.0)
+	cycle.apply()
+	check(cycle.env.fog_density < fog_rain and cycle.env.fog_density > fog_clear, "halfway through the fade, halfway there")
+	cycle._process(SkyCycleLib.FADE_S)
+	cycle.apply()
+	check(is_equal_approx(cycle.env.fog_density, fog_clear), "the fade ends at the new weather")
+	fx._process(WeatherFxLib.FADE_S + 1.0)
+	check((fx.get("layers") as Array).is_empty(), "the old rain is gone once faded")
+	check(au == null or str((au.get("channel_event") as Dictionary).get("weather", "x")) == "", "and its sound with it")
+	# Snow drifts and turns; a storm flashes lightning.
+	cycle.set_weather("snow", 90, false)
+	var flakes: CPUParticles3D = ((fx.get("layers") as Array)[0] as Dictionary)["node"] as CPUParticles3D
+	check(flakes.angle_max > 0.0 and flakes.lifetime > 2.0 and flakes.color_ramp != null, "snowflakes drift, turn and fade in and out")
+	cycle.set_weather("storm", 100, false)
+	fx.set("_flash_in", 0.001)
+	fx._process(0.01)
+	check(float(cycle.get("_flash")) > 0.5, "a storm's lightning lights the world")
+	cycle._process(1.0)
+	check(float(cycle.get("_flash")) == 0.0, "for a moment")
+	# A storm at strength 0 looks clear: no lightning, no sound.
+	cycle.set_weather("storm", 0, false)
+	check(int(fx.get("_flash_in")) < 0 and (au == null or str((au.get("channel_event") as Dictionary).get("weather", "x")) == ""), "a storm at strength 0 neither flashes nor sounds")
+	# A new effects quality rebuilds what falls.
+	cycle.set_weather("snow", 90, false)
+	var before: Node = ((fx.get("layers") as Array)[0] as Dictionary)["node"] as Node
+	fx.call("_on_quality_changed")
+	var after: Array = fx.get("layers") as Array
+	check(after.size() == 1 and (after[0] as Dictionary)["node"] != before and str(fx.get("kind")) == "snow", "a quality change rebuilds the snow")
+	cycle.set_weather("rain", 80, true)
+	fx._process(WeatherFxLib.FADE_S / 2.0)
+	fx.call("_on_quality_changed")
+	var mid_fade: Array = fx.get("layers") as Array
+	check(mid_fade.size() == 2 and is_equal_approx(float((mid_fade[0] as Dictionary)["level"]), 0.5) and is_equal_approx(float((mid_fade[1] as Dictionary)["level"]), 0.5)
+		and float((mid_fade[0] as Dictionary)["target"]) == 0.0, "and keeps a fade where it stood")
+	# Through the real settings: a light snow too thin to draw at Low comes back at High.
+	var settings: Node = get_root().get_node_or_null("/root/Settings")
+	if settings != null:
+		var was_quality: String = str(settings.get("quality"))
+		var snow_precip: Dictionary = ((EnvironmentArtLib.data()["weather"] as Dictionary)["snow"] as Dictionary)["precip"] as Dictionary
+		var was_count: Variant = snow_precip["count"]
+		snow_precip["count"] = 20
+		settings.set("quality", "high")
+		settings.call("apply_quality")
+		cycle.set_weather("snow", 100, false)
+		check((fx.get("layers") as Array).size() == 1 and int(fx.call("falling")) == 20, "a light snow at High")
+		settings.set("quality", "low")
+		settings.call("apply_quality")
+		check((fx.get("layers") as Array).is_empty(), "too thin to draw at Low")
+		settings.set("quality", "high")
+		settings.call("apply_quality")
+		check((fx.get("layers") as Array).size() == 1 and int(fx.call("falling")) == 20 and float(((fx.get("layers") as Array)[0] as Dictionary)["level"]) == 1.0,
+			"and back at High")
+		snow_precip["count"] = was_count
+		settings.set("quality", was_quality)
+		settings.call("apply_quality")
+	# Weather it does not know looks clear; no precipitation without a look.
+	cycle.set_weather("hail", 70, false)
+	check((fx.get("layers") as Array).is_empty() and is_equal_approx(float(SkyCycleLib.weather_params("hail", 70, 0.3)["cover"]), 0.3), "an unknown weather looks clear")
+	cycle.set_weather("rain", 80, false)
+	check(au == null or str((au.get("channel_event") as Dictionary).get("weather", "")) == "rain_loop", "rain sounds again")
+	root3.queue_free()
+	await process_frame
+	check(au == null or str((au.get("channel_event") as Dictionary).get("weather", "x")) == "", "leaving the zone silences the weather")
+	# A dungeon has no sky.
+	var root4: Node3D = Node3D.new()
+	get_root().add_child(root4)
+	var dz: ZoneData = ZoneData.new()
+	dz.load_file("hollowmere_crypts")
+	ZoneBuilder.build(root4, dz)
+	check(root4.get_node_or_null("SkyCycle") == null, "a dungeon has no sky cycle")
+	root4.queue_free()
 
 
 ## The world's surfaces (Phase 11): textures, the ground past a zone's edge, water, sky and dungeon blocks.

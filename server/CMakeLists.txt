@@ -27,6 +27,7 @@ add_library(ef_server_core STATIC
   src/game/commands.cpp
   src/game/quests.cpp
   src/game/world_geom.cpp
+  src/game/world_time.cpp
   src/game/dungeon_gen.cpp
   src/game/nav_grid.cpp
   src/game/zone_travel.cpp
@@ -58,6 +59,7 @@ add_library(ef_server_core STATIC
   src/game/game_server_social.cpp
   src/game/game_server_raids.cpp
   src/game/game_server_admin.cpp
+  src/game/game_server_world.cpp
   src/net/enet_transport.cpp
   src/net/packet_crypto.cpp
   src/net/secure_transport.cpp

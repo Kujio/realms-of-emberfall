@@ -23,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from visual_checks import validate_assets_listed, validate_audio, validate_effects, validate_environments, validate_visuals  # noqa: E402  (models.json / appearance.json / environments.json)
+from visual_checks import validate_assets_listed, validate_audio, validate_effects, validate_environments, validate_sky, validate_visuals  # noqa: E402  (models.json / appearance.json / environments.json)
 ID_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 
 
@@ -188,9 +188,11 @@ def validate(content_dir: Path) -> list[str]:
             if ci not in city_ids:
                 c.err(f"race '{rid}': unknown city '{ci}'")
     validate_combat(c, content_dir, rules, races, classes, zones)
+    validate_world(c, rules, zones)
     validate_visuals(c, content_dir, races, classes)
     validate_environments(c, content_dir, zones)
     validate_audio(c, content_dir, zones)
+    validate_sky(c, content_dir, rules)
     if content_dir.resolve() == (ROOT / "content").resolve():
         validate_assets_listed(c)
     validate_effects(c, content_dir, c.list_of(load(content_dir / "spells.json", c), "spells", "spells.json"),
@@ -270,6 +272,7 @@ RULE_SECTIONS = {
                 "npc_range", "bank_slots", "trade_range", "trade_invite_seconds", "auction_fee_pct", "auction_min_fee", "auction_hours",
                 "auction_max_listings", "auction_page_size", "loot_roll_seconds", "round_robin_free_seconds", "loot_party_max"),
     "content": ("min_class_abilities", "max_level_gap", "min_items"),
+    "world": ("real_ms_per_game_minute", "epoch_minute", "dawn_hour", "dusk_hour"),
 }
 ITEM_KINDS = {"weapon", "armor", "shield", "jewelry", "ammo", "consumable", "scroll", "bag", "loot", "quest", "tradeskill", "book"}
 WORN_KINDS = {"weapon", "armor", "shield", "jewelry", "ammo"}
@@ -438,11 +441,80 @@ def check_ability(c: "Checker", a: dict, w: str, spell: bool, class_skills: dict
         c.err(f"{w}: corpse targets go with a resurrect effect, and only them")
 
 
+def validate_world(c: Checker, rules: dict, zones: list[dict]) -> None:
+    """Phase 24: the clock and the weather (rules.json "world"), and every zone's climate."""
+    w = rules.get("world") if isinstance(rules.get("world"), dict) else {}
+    if not w:
+        return  # validate_combat already reported the missing section
+    if not 100 <= _int_or(w.get("real_ms_per_game_minute"), 0) <= 60000:
+        c.err("rules.world.real_ms_per_game_minute must be 100..60000")
+    if not 0 <= _int_or(w.get("epoch_minute"), -1) <= 1439:
+        c.err("rules.world.epoch_minute must be 0..1439")
+    if not 0 <= _int_or(w.get("dawn_hour"), -1) < _int_or(w.get("dusk_hour"), -1) <= 23:
+        c.err("rules.world: dawn_hour and dusk_hour must satisfy 0 <= dawn < dusk <= 23")
+    kinds = w.get("weather_kinds")
+    if not isinstance(kinds, list) or not kinds or not all(isinstance(k, str) for k in kinds):
+        c.err("rules.world.weather_kinds must be a list of weather names")
+        kinds = []
+    elif kinds[0] != "clear":
+        c.err('rules.world.weather_kinds must start with "clear"')
+    for k in kinds:
+        if not re.fullmatch(r"[a-z_]{1,16}", k):
+            c.err(f"rules.world.weather_kinds: '{k}' must be 1-16 lowercase letters or _ (WorldTime.weather)")
+    if len(set(kinds)) != len(kinds):
+        c.err("rules.world.weather_kinds: a kind is listed twice")
+    climates = w.get("climates") if isinstance(w.get("climates"), dict) else {}
+    if not climates:
+        c.err("rules.world.climates must be an object of climate id -> {spell_hours, odds}")
+    for cid, cl in climates.items():
+        wc = f"rules.world.climates.{cid}"
+        if cid == "":
+            c.err("rules.world.climates: a climate id must not be empty (an empty climate means no weather)")
+        if not isinstance(cl, dict):
+            c.err(f"{wc} must be an object")
+            continue
+        if not 1 <= _int_or(cl.get("spell_hours", 3), 0) <= 48:
+            c.err(f"{wc}.spell_hours must be 1..48")
+        odds = cl.get("odds") if isinstance(cl.get("odds"), dict) else None
+        if odds is None:
+            c.err(f"{wc}: 'odds' must be an object of weather kind -> weight")
+            continue
+        for kind, weight in odds.items():
+            if kind not in kinds:
+                c.err(f"{wc}.odds: unknown weather '{kind}' (not in weather_kinds)")
+            if not isinstance(weight, int) or isinstance(weight, bool) or not 0 <= weight <= 1000:
+                c.err(f"{wc}.odds.{kind} must be a whole number 0..1000")
+        if sum(v for v in odds.values() if isinstance(v, int) and not isinstance(v, bool) and v > 0) <= 0:
+            c.err(f"{wc}.odds must give some weather a weight above 0")
+    biomes = w.get("biomes") if isinstance(w.get("biomes"), dict) else {}
+    for biome, cid in biomes.items():
+        if not isinstance(cid, str):
+            c.err(f"rules.world.biomes.{biome} must be a climate id (a string)")
+        elif cid not in climates:
+            c.err(f"rules.world.biomes.{biome}: unknown climate '{cid}'")
+    for z in zones:
+        zid = z.get("id")
+        underground = z.get("kind") == "dungeon" or "dungeon" in z
+        if "climate" in z:
+            if underground:
+                c.err(f"zone '{zid}': a dungeon has no weather (drop 'climate')")
+            elif not isinstance(z["climate"], str) or z["climate"] not in climates:
+                c.err(f"zone '{zid}': unknown climate '{z['climate']}' (rules.json world.climates)")
+        elif not underground:
+            biome = (z.get("theme") or {}).get("biome") if isinstance(z.get("theme"), dict) else None
+            if not isinstance(biome, str) or not isinstance(biomes.get(biome), str):
+                c.err(f"zone '{zid}': no climate (give it 'climate', or its biome '{biome}' one in rules.json world.biomes)")
+
+
+def _int_or(v, fallback: int) -> int:
+    return v if isinstance(v, int) and not isinstance(v, bool) else fallback
+
+
 def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict], classes: list[dict], zones: list[dict]) -> None:
     """Phase 2 data: stats, skills, abilities, items, loot tables, mobs, and spawns."""
     max_level = rules.get("max_level", 60) if isinstance(rules.get("max_level"), int) else 60
     integer_fields = {("economy", k) for k in ("buyback_slots", "bank_slots", "auction_min_fee", "auction_max_listings", "auction_page_size",
-                                               "loot_party_max")} | {("content", k) for k in RULE_SECTIONS["content"]}
+                                               "loot_party_max")} | {("content", k) for k in RULE_SECTIONS["content"]} |         {("world", k) for k in RULE_SECTIONS["world"]}
     for sec, keys in RULE_SECTIONS.items():
         d = c.obj(rules.get(sec), f"rules.{sec}")
         for k in keys:
@@ -1085,6 +1157,29 @@ SELF_TESTS = [
      "craft step names unknown recipe 'no_recipe'"),
     ("loot.json", lambda d: [p.__setitem__("entries", [e for e in p["entries"] if e["item"] != "smithing_book_6"]) for t in d["loot_tables"]
                              for p in t.get("pools", [])], "item 'smithing_book_6': a recipe book no vendor sells"),
+    # Phase 24: the clock and the weather.
+    ("rules.json", lambda d: d["world"]["climates"]["temperate"]["odds"].__setitem__("hail", 5), "unknown weather 'hail'"),
+    ("rules.json", lambda d: d["world"]["biomes"].__setitem__("meadow", "volcanic"), "unknown climate 'volcanic'"),
+    ("rules.json", lambda d: d["world"]["biomes"].pop("tundra"), "zone 'frostveil_tundra': no climate"),
+    ("rules.json", lambda d: d["world"].__setitem__("dawn_hour", 21), "dawn_hour and dusk_hour"),
+    ("rules.json", lambda d: d["world"]["weather_kinds"].reverse(), 'must start with "clear"'),
+    ("zones/hollowmere_crypts.json", lambda d: d.__setitem__("climate", "temperate"), "a dungeon has no weather"),
+    ("zones/emberglade.json", lambda d: d.__setitem__("climate", "monsoon"), "unknown climate 'monsoon'"),
+    ("environments.json", lambda d: d["weather"].pop("blizzard"), "no look for 'blizzard'"),
+    ("environments.json", lambda d: d["weather"]["rain"]["precip"].__setitem__("sprite", "hail"), "'hail' is not a sprite"),
+    ("environments.json", lambda d: d["weather"]["storm"].__setitem__("sound", "thunder_far"), "'thunder_far' must loop"),
+    ("environments.json", lambda d: d["daylight"].__setitem__("sunrise", 7), "must match rules.json world.dawn_hour"),
+    ("environments.json", lambda d: d["daylight"]["keys"].reverse(), "hours must rise"),
+    ("audio.json", lambda d: d["ambience_night"]["biomes"].__setitem__("meadow", "thunder"), "'thunder' must loop"),
+    # Wrong types are reported, not crashed on.
+    ("rules.json", lambda d: d["world"]["weather_kinds"].append({}), "must be a list of weather names"),
+    ("rules.json", lambda d: d["world"]["biomes"].__setitem__("meadow", []), "biomes.meadow must be a climate id"),
+    ("zones/emberglade.json", lambda d: d.__setitem__("climate", []), "unknown climate '[]'"),
+    ("environments.json", lambda d: d["weather"]["rain"]["precip"].__setitem__("sprite", []), "'[]' is not a sprite"),
+    ("audio.json", lambda d: d["ambience_night"].__setitem__("biomes", ["meadow"]), "ambience_night.biomes must be an object"),
+    ("audio.json", lambda d: d["ambience_night"].__setitem__("zones", {"emberglade": "no_such_event"}), "'no_such_event' is not an event"),
+    ("rules.json", lambda d: d["world"]["climates"].__setitem__("", {"odds": {"clear": 1}}), "a climate id must not be empty"),
+    ("zones/emberglade.json", lambda d: d.__setitem__("climate", ""), "unknown climate ''"),
 ]
 
 

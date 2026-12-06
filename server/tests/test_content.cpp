@@ -24,10 +24,10 @@ TEST_CASE("repository content loads and validates", "[content]") {
 }
 
 namespace {
-json rules() { return json::parse(R"({"max_level":60,"max_characters_per_account":4,"movement":{"run_speed":7,"input_budget_max":4,"desync_tolerance":2,"teleport_tolerance":1.5}})"); }
+json rules() { return json::parse(R"({"max_level":60,"max_characters_per_account":4,"movement":{"run_speed":7,"input_budget_max":4,"desync_tolerance":2,"teleport_tolerance":1.5},"world":{"weather_kinds":["clear"],"climates":{"mild":{"odds":{"clear":1}}}}})"); }
 json classes() { return json::parse(R"({"classes":[{"id":"warrior","name":"Warrior","archetype":"tank"}]})"); }
 json cities() { return json::parse(R"({"cities":[{"id":"town","name":"Town","zone":"z","spawn":{"x":0,"y":0,"z":0,"yaw":0}}]})"); }
-json zones() { return json::parse(R"({"zones":[{"id":"z","name":"Z","bounds":{"min_x":-10,"min_z":-10,"max_x":10,"max_z":10},"ground_y":0,"safe_spawn":{"x":0,"y":0,"z":0,"yaw":0},"interest_radius":50,"say_radius":30}]})"); }
+json zones() { return json::parse(R"({"zones":[{"id":"z","name":"Z","bounds":{"min_x":-10,"min_z":-10,"max_x":10,"max_z":10},"ground_y":0,"safe_spawn":{"x":0,"y":0,"z":0,"yaw":0},"interest_radius":50,"say_radius":30,"climate":"mild"}]})"); }
 json skills() { return json::parse(R"({"skills":[{"id":"offense","name":"Offense","kind":"weapon"},{"id":"defense","name":"Defense","kind":"defense"},{"id":"kick","name":"Kick","kind":"ability"}],"defaults":{"offense":{"level":1,"per_level":4,"max":200},"defense":{"level":1,"per_level":4,"max":200}}})"); }
 
 ContentDocs docs(json races) {

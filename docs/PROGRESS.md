@@ -32,8 +32,90 @@ the gaps recorded below.
 - [x] Phase 21: Fair play and feel (recast timers run on while offline; a facing check on the move; lost movement inputs recovered; clang-tidy enforced in CI; F7 for /tmt; version 0.14.0, protocol v24)
 - [x] Phase 22: Spell visuals (signature looks per spell line; area rings sized to each spell; weapon trails; composed icons per spell and item; effects that fade under the Compatibility renderer; version 0.15.0, protocol v24)
 - [x] Phase 23: Spell sprites and sounds (generated flame, smoke, spark, frost and holy flipbooks; glowing projectile heads; drawn lightning; rune circles for area spells; a cast and impact sound per school and signature impact sounds; version 0.16.0, protocol v24)
+- [x] Phase 24: Day, night and weather (a world clock the server keeps; sun, moon, stars, sky and fog through the day; lamps at night; weather by zone climate with rain, snow, ash and mist falling, lightning and its own sounds; /time and GM controls; version 0.17.0, protocol v25)
 
 ## Phase notes
+
+### Phase 24: Day, night and weather (completed 2026-12-06, version 0.17.0)
+
+The first "Next" candidate of Phase 23: one clock and one weather per zone for everyone, all generated (no
+downloads). Server, protocol (v25), content, client and tools; the database (schema v13) is unchanged.
+
+**Done**
+- **A world clock the server keeps** (`world_time.hpp`, pure and unit-tested): game minutes follow the
+  wall clock (rules.json `world.real_ms_per_game_minute`, 3000 ms, so a game day is 72 real minutes) from
+  an `epoch_minute`, so a restart keeps the time. Dawn and dusk come from `dawn_hour` and `dusk_hour`.
+- **Weather by climate.** rules.json `world` lists the weather kinds (clear, overcast, rain, storm, snow,
+  blizzard, mist, ashfall), eight climates with each kind's odds and a spell length (hours), and which
+  biome has which climate. A zone takes its biome's climate unless it names its own `climate`; dungeons
+  have none. Each zone's weather for a spell is a hash of the zone and the spell number, so it needs no
+  state, no randomness to save and is the same after a restart; its strength is 35 to 100.
+- **The WorldTime message** (protocol v25): the day, the minute, the clock rate, the zone's weather and
+  strength, and whether to fade. The server sends it right after entering a zone, at every game hour (to
+  keep clocks in step), and when a zone's weather changes, which fades in over 20 s. A newcomer sees what
+  the zone was last told.
+- **Commands:** `/time` ("It is 7:05 PM, day 12 of the world. It is raining hard."); `/gm time H[:MM]`
+  moves the clock forward to that time (the day count never runs back) and `/gm time reset`; `/gm weather
+  KIND [0-100]` holds this zone's weather and `/gm weather auto` lets it go. Both are audited.
+- **The sky through the day** (`sky_cycle.gd`): environments.json `daylight` keys tint the sky, horizon,
+  fog, clouds and sunlight and scale the sun, ambient light, stars and lamps by the hour, wrapping past
+  midnight. The sun rises in the east and sets in the west; at night the moon (a dim blue light) crosses
+  the sky. Stars come out in the sky shader and hide behind thick cloud. Every lamp post and brazier light
+  brightens after dark. The sky only redraws every 2 s (0.5 s while fading), as its radiance map re-renders
+  on each change.
+- **Weather looks** (environments.json `weather`): cloud cover (never below the biome's own), fog density
+  and colour, light, ambient, sky and cloud tints, scaled by strength.
+- **Falling weather** (`weather_fx.gd`): rain streaks, snowflakes and ash drift around the camera as
+  world-space particles (we run through them), fading in and out over their lives; a storm flashes
+  lightning with thunder 0.4-2.5 s later. Counts follow the effects quality.
+- **Sounds** (`tools/gen_sounds.py`, 6 new, seamless 8 s loops): rain, storm, wind, blizzard, a night
+  ambience of crickets and far thunder. The weather's loop plays on its own channel, louder as the weather
+  is stronger. audio.json `ambience_night` swaps a biome's ambience at night.
+- **Sprites** (`tools/gen_fx.py`): a raindrop streak and a snowflake.
+- **The lineup** takes `--sky H,...` and `--weather KIND,...` to photograph every zone at those hours and
+  in those weathers.
+- **Validation:** content.cpp and validate_content.py check the world rules (kinds, climates, odds,
+  biomes, a zone's climate, none in dungeons); visual_checks.py checks `daylight` (sunrise and sunset
+  matching the rules, rising hours, tints, levels), a look per weather kind, precipitation sprites and
+  numbers, sounds that loop and thunder that does not, and `ambience_night`, reporting wrong types rather
+  than failing on them. The validator self-test has 21 new broken copies (100).
+- **Light at night and in bad weather:** a zone lit by its sky ignores the Environment's ambient energy under
+  the Compatibility renderer, so the hour's and weather's ambient level scales the sky's contribution
+  against a black ambient colour (1 at a clear midday: the zone as built). Found by the local CodeRabbit scan.
+- **PR #20 review fixes:**
+  - the server refuses content with no weather kinds or climates, an outdoor zone without a climate, or an
+    empty climate id (the Python validator already did most of this);
+  - hours are range-checked before they become minutes, so a huge value cannot wrap into a valid one;
+  - the sky's clock follows real elapsed time, not the frame's delta (capped after a stall), tested with a stall;
+  - a storm at strength 0 neither flashes nor sounds;
+  - a new effects quality rebuilds the falling weather at its new count, keeping any fade where it stood, and
+    brings back weather too thin to draw at the old quality;
+  - `ambience_night.zones` is checked, and an empty night ambience (keep the day's) is allowed;
+  - `/gm time reset` is documented as the one way the clock may move back.
+- **Version** 0.17.0, protocol v25, schema v13.
+
+**Verified**
+- **Server:** 465 test cases, 7 new: the clock's rate and text, night, the weather's spread over 20000
+  spells against its odds (within 2%), zone climates, broken world rules, the message on entering, at the
+  hour and on a change, `/time`, and the GM commands (a held weather, a newcomer, a clock jump that does not
+  fade, on a frozen clock so no real minute passes mid-check); a weight too big for an int is refused.
+- **Client:** 1039 checks, 49 new: daylight keys and the midnight wrap, the sun and moon, weather looks and
+  blends, a hub at midday and midnight (stars, lamps, dimmer ambient light, the night signal), the running clock, rain falling
+  with its sound, a fade from rain to clear, snow, lightning, unknown weather, a dungeon without a sky.
+- **Visual:** lineup shots on this PC (Intel, OpenGL) of four zones at night, dawn, midday and dusk in
+  every weather; tuned once (darker storms, larger snowflakes, dark ash, a lower camera for the sky).
+- **Audio:** the loops' seams, lengths and peaks checked by script; nobody has listened to them in game.
+
+**Stubbed / not done**
+- Rain makes no splashes or ripples, and the ground does not get wet or snowy.
+- Lightning is a flash of the whole world; no bolt is drawn in the sky.
+- Clouds still do not move (the radiance cost above).
+- Weather does not affect play (no slower movement in a blizzard, no shorter sight in mist).
+- The night ambience is one generated loop for every outdoor biome.
+
+**Next**
+- Candidates: roads, rivers and waystones; the login and town look (a display font, textured window frames,
+  a login backdrop); weather that matters to play.
 
 ### Phase 23: Spell sprites and sounds (completed 2026-12-05, version 0.16.0)
 

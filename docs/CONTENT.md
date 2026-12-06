@@ -24,7 +24,7 @@ build/release/tools/balance_sim/emberfall-balance-sim --progression --step 3   #
 
 | file | what | written by |
 |---|---|---|
-| `rules.json` | every formula's constants: XP curve, combat, regen, mob scaling, economy, spells | hand |
+| `rules.json` | every formula's constants: XP curve, combat, regen, mob scaling, economy, spells; `world`: the clock, dawn and dusk, weather kinds, climates and which biome has which (Phase 24) | hand |
 | `races.json`, `classes.json`, `cities.json` | races, the 14 classes (combat curves, skills, kits), starting cities | hand |
 | `spells.json`, `abilities.json`, `pets.json` | spells and songs; abilities, disciplines and passives; pet templates | `gen_spells.py` (Cleric, Wizard), `gen_classes.py` (the rest) |
 | `items.json`, `item_effects.json`, `loot.json` | items, their procs and clicks, loot tables | `gen_items.py` (scrolls and summoned items: `gen_classes.py`) |
@@ -34,6 +34,13 @@ build/release/tools/balance_sim/emberfall-balance-sim --progression --step 3   #
 | `quests.json` | quests and the class epic chains | `gen_quests.py` |
 | `crafts.json` | tradeskills, their rules and every recipe (Phase 13) | `gen_crafts.py` (its materials, drops and supplier stock go into items.json, loot.json and npcs.json through `gen_items.py`; its stations through `gen_world.py`) |
 | `factions.json`, `social.json`, `skills.json`, `models.json`, `appearance.json` | factions; chat, groups, raids and guilds; skills; models (see [MODELS.md](MODELS.md)) | hand |
+
+The sky through the day and each weather's look are client-only and live in `environments.json`:
+`daylight` (sunrise and sunset, which must match rules.json `world`, and keys by hour tinting the sky, fog,
+clouds and sunlight and scaling the sun, ambient light, stars and lamps) and `weather` (one look per kind:
+cloud cover, fog, light, tints, what falls, its sound, lightning). A zone's weather follows its biome's
+climate, or its own `"climate"` (see [ZONES.md](ZONES.md)). audio.json `ambience_night` swaps a biome's
+ambience after dark. The `_comment` keys describe each field.
 
 Spell and ability looks are client-only and live in `effects.json` (its `_comment` describes every key).
 `lines` gives every rank of a spell line (its `stack_group`) a look, and `spells` gives one spell or ability

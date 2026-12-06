@@ -59,6 +59,7 @@ func _ready() -> void:
 func _stop_world_audio() -> void:
 	Audio.set_channel("music", "")
 	Audio.set_channel("ambience", "")
+	Audio.set_channel("weather", "")
 
 
 func _set_title(detail: String) -> void:

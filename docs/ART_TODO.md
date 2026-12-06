@@ -15,7 +15,8 @@ Music, ambience, footsteps and most effects are CC0 packs (ASSETS.md). Each spel
 generated cast and impact sound, and lightning, smites, meteors and swarms their own impact (Phase 23).
 Still missing: recorded spell sounds (the generated ones are synthesised), mob voices (the RPG Sound
 Pack has some that are not wired up), ambience for towns, shores and plains (they keep a generated
-pad), snow footsteps, and a login theme.
+pad), snow footsteps, and a login theme. The weather loops (rain, storm, wind, blizzard), thunder and the
+night ambience are generated (Phase 24); one night loop serves every outdoor biome.
 
 ## UI
 
@@ -43,7 +44,8 @@ maps, DECISIONS.md). Still placeholder or plain:
 |---|---|
 | Dungeon wall and floor meshes (arches, pillars, doorways) | Textured blocks; a Dungeon & Crypt kit is in production at Polyfork |
 | Rivers, waterfalls, shoreline foam, reflections of the world | Still water sheets that reflect only the sky |
-| Moving clouds | Still clouds (a moving sky costs a radiance update every frame) |
+| Moving clouds | Still clouds (a moving sky costs a radiance update every frame); since Phase 24 they thicken and darken with the weather |
+| Rain splashes, wet and snowy ground, a drawn lightning bolt in the sky | Rain, snow and ash fall as generated sprites; lightning is a flash of light (Phase 24) |
 | Roads and paths in the hub cities | The hub's ground texture throughout |
 | Waystones and zone-line gateways | Primitive shapes with a glow |
 | Distinct landmark buildings (the bank hall, the temple) | Stretched village houses and the stone chapel |

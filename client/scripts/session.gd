@@ -25,7 +25,7 @@ const SecureLogin := preload("res://scripts/net/secure_login.gd")
 const SETTINGS_PATH: String = "user://settings.cfg"
 const KNOWN_SERVERS_PATH: String = "user://known_servers.cfg"
 const DEFAULT_PORT: int = 7777
-const CLIENT_BUILD: String = "emberfall-client 0.16.0"
+const CLIENT_BUILD: String = "emberfall-client 0.17.0"
 
 var server_address: String = "127.0.0.1:7777"
 var last_username: String = ""
@@ -34,6 +34,10 @@ var characters: Array[Dictionary] = []
 var max_characters: int = 4
 var create_options: Dictionary = {}
 var world_info: Dictionary = {}
+## Phase 24: the last WorldTime (the clock and the zone's weather) and when it came (ticks msec), kept so a
+## world scene that starts after it still knows the time.
+var world_time: Dictionary = {}
+var world_time_at: int = 0
 var in_world: bool = false
 var entering_char_id: int = -1
 var authenticated: bool = false
@@ -261,6 +265,7 @@ func _on_message(msg: Dictionary) -> void:
 				if bool(msg.get("zone_change", false)):
 					world_loading.emit(str(msg.get("zone_name", "")))
 				world_info = msg
+				world_time = {}  # the new zone's WorldTime comes right after
 				in_world = true
 				entered_world.emit(msg)
 			else:
@@ -271,6 +276,11 @@ func _on_message(msg: Dictionary) -> void:
 				returned_to_select.emit()
 		Proto.KICK:
 			status_changed.emit(str(msg["reason"]), true)
+		Proto.WORLD_TIME:
+			world_time = msg
+			world_time_at = Time.get_ticks_msec()
+			if in_world:
+				world_message.emit(msg)
 		_:
 			if in_world:
 				world_message.emit(msg)

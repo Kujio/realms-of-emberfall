@@ -2,6 +2,9 @@
 // sun light, and a layer of clouds from a tileable density map projected on a dome. No TIME: a sky
 // that changes every frame re-renders its radiance every frame, which integrated graphics cannot
 // spare, so the clouds hold still.
+// Phase 24: the day and the weather change these uniforms in steps (world/sky_cycle.gd), never every
+// frame. At night the sun light is the moon (its disc is drawn the same way, dim and blue), and the
+// stars come out: a fixed field hashed from the view direction, hidden by the clouds.
 shader_type sky;
 
 uniform vec3 top_color : source_color = vec3(0.29, 0.39, 0.6);
@@ -13,6 +16,14 @@ uniform float cover : hint_range(0.0, 1.0) = 0.35;
 uniform vec3 cloud_color : source_color = vec3(1.0, 0.98, 0.95);
 uniform vec3 cloud_shade : source_color = vec3(0.6, 0.62, 0.68);
 uniform float sun_size = 1.0;
+// 0 = no stars (day), 1 = a clear night's full field.
+uniform float stars : hint_range(0.0, 1.0) = 0.0;
+
+float hash13(vec3 p) {
+	p = fract(p * 0.1031);
+	p += dot(p, p.zyx + 31.32);
+	return fract((p.x + p.y) * p.z);
+}
 
 void sky() {
 	vec3 d = EYEDIR;
@@ -28,6 +39,16 @@ void sky() {
 		float disc = sun_size > 0.0 ? 1.0 - smoothstep(0.0003, 0.0006, (1.0 - c) / sun_size) : 0.0;
 		glow = pow(c, 400.0) * 0.6 + pow(c, 24.0) * 0.18;
 		col += LIGHT0_COLOR * (disc * 6.0 + glow) * LIGHT0_ENERGY;
+	}
+	if (stars > 0.0 && d.y > 0.0) {
+		// One star in a few of the cells of a grid on the view direction, at a jittered point in its cell.
+		vec3 p = d * 260.0;
+		vec3 cell = floor(p);
+		float h = hash13(cell);
+		vec3 at = vec3(hash13(cell + 17.0), hash13(cell + 41.0), hash13(cell + 73.0)) * 0.6 + 0.2;
+		float pt = 1.0 - smoothstep(0.0, 0.22, length(fract(p) - at));
+		float lit = step(0.972, h) * pt * (0.35 + 0.65 * fract(h * 57.0));
+		col += vec3(0.85, 0.9, 1.0) * lit * stars * smoothstep(0.02, 0.3, d.y) * 1.6;
 	}
 	if (d.y > 0.0 && cover > 0.0) {
 		vec2 uv = d.xz / (d.y + 0.14) * 0.16;

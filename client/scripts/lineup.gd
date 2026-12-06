@@ -9,6 +9,8 @@
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z, looking at TX,TZ; --fps prints
 ## each zone's frame rate over three seconds with vsync off, and how long the zone took to build;
 ## --stations draws each city's crafting stations on its yard ring, as the server places them (Phase 13).
+## --sky H1,H2,... (with --zones) photographs each zone at those hours of the day instead, and --weather
+## K1,K2,... in each of those weathers at strength 85 (Phase 24): zone_<id>_<hour>_<weather>.png.
 extends Node3D
 
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
@@ -17,6 +19,7 @@ const Surfaces := preload("res://scripts/world/surfaces.gd")
 const WorldUi := preload("res://scripts/ui/world_ui.gd")
 const ZoneBuilder := preload("res://scripts/world/zone_builder.gd")
 const VisualLibrary := preload("res://scripts/world/visual_library.gd")
+const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
 const TIMEOUT_S: float = 120.0
 const ZONES_TIMEOUT_S: float = 900.0
 const OUTFITS: Array = [["cloth", "wizard"], ["leather", "druid"], ["chain", "ranger"], ["plate", "warrior"]]
@@ -292,6 +295,27 @@ func _zones() -> void:
 			printerr("lineup: --view needs four numbers X,Z,TX,TZ")
 			get_tree().quit(1)
 			return
+	var hours: Array[float] = []
+	var weathers: Array[String] = ["clear"]
+	var si: int = args.find("--sky")
+	if si >= 0:
+		for part: String in (args[si + 1] if si + 1 < args.size() else "").split(","):
+			if part.strip_edges().is_valid_float():
+				hours.append(part.strip_edges().to_float())
+		if hours.is_empty():
+			printerr("lineup: --sky needs hours, like 6,12,20.5,23")
+			get_tree().quit(1)
+			return
+	var wi: int = args.find("--weather")
+	if wi >= 0 and wi + 1 < args.size():
+		weathers.clear()
+		for part: String in args[wi + 1].split(","):
+			if part.strip_edges() != "":
+				weathers.append(part.strip_edges())
+		if weathers.is_empty():
+			printerr("lineup: --weather needs kinds, like clear,rain,snow")
+			get_tree().quit(1)
+			return
 	var i: int = args.find("--zone")
 	if i >= 0 and i + 1 < args.size():
 		only = args[i + 1]
@@ -362,7 +386,24 @@ func _zones() -> void:
 				await get_tree().process_frame
 			var frames: int = Engine.get_frames_drawn() - drawn
 			print("lineup: %s fps %.1f build_ms %d" % [zid, float(frames) * 1000000.0 / float(Time.get_ticks_usec() - start), build_ms])
-		await _save(("zone_%s_view.png" if view.size() == 4 else "zone_%s.png") % zid)
+		var cycle: SkyCycle = root.get_node_or_null("SkyCycle") as SkyCycle
+		if not hours.is_empty() and cycle != null:
+			# From a player's height, so what falls is seen as in the game.
+			if z.kind != "dungeon" and view.size() != 4:
+				var look_at_pt: Vector3 = _camera.global_position + (-_camera.global_transform.basis.z) * 60.0
+				_camera.position.y = z.geom.height(_camera.position.x, _camera.position.z) + 5.0
+				look_at_pt.y = _camera.position.y - 3.0
+				_camera.look_at(look_at_pt)
+			for h: float in hours:
+				for w: String in weathers:
+					cycle.set_clock(h * 60.0, 0.0)
+					cycle.set_weather(w, 85, false)
+					cycle.apply()
+					for f: int in range(12):
+						await get_tree().process_frame
+					await _save("zone_%s_%s_%s.png" % [zid, String.num(h).replace(".", "_"), w])
+		else:
+			await _save(("zone_%s_view.png" if view.size() == 4 else "zone_%s.png") % zid)
 		root.queue_free()
 		await get_tree().process_frame
 	if _failed > 0:

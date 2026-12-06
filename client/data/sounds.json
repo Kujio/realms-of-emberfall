@@ -28,6 +28,20 @@
   },
   "default": "ambience"
  },
+ "ambience_night": {
+  "biomes": {
+   "forest": "amb_night",
+   "grove": "amb_night",
+   "hills": "amb_night",
+   "marsh": "amb_night",
+   "meadow": "amb_night",
+   "pinewood": "amb_night",
+   "shore": "amb_night",
+   "steppe": "amb_night",
+   "town": "amb_night"
+  },
+  "default": ""
+ },
  "boss_music": "music_boss",
  "bosses": {
   "Admiral Grell, the Drowned": false,
@@ -77,11 +91,23 @@
    "loop": true,
    "volume_db": -10.0
   },
+  "amb_night": {
+   "bus": "Ambient",
+   "file": "res://assets/audio/amb_night.wav",
+   "loop": true,
+   "volume_db": -12.0
+  },
   "ambience": {
    "bus": "Ambient",
    "file": "res://assets/audio/zone_ambience.wav",
    "loop": true,
    "volume_db": -10.0
+  },
+  "blizzard_loop": {
+   "bus": "Ambient",
+   "file": "res://assets/audio/blizzard_loop.wav",
+   "loop": true,
+   "volume_db": -7.0
   },
   "cast_cold": {
    "bus": "SFX",
@@ -316,6 +342,12 @@
    "file": "res://assets/audio/quest_done.wav",
    "volume_db": -3.0
   },
+  "rain_loop": {
+   "bus": "Ambient",
+   "file": "res://assets/audio/rain_loop.wav",
+   "loop": true,
+   "volume_db": -8.0
+  },
   "spell_cast": {
    "bus": "SFX",
    "file": "res://assets/audio/sfx/magic1.wav",
@@ -363,6 +395,12 @@
    ],
    "volume_db": -14.0
   },
+  "storm_loop": {
+   "bus": "Ambient",
+   "file": "res://assets/audio/storm_loop.wav",
+   "loop": true,
+   "volume_db": -6.0
+  },
   "swarm_buzz": {
    "bus": "SFX",
    "file": "res://assets/audio/swarm_buzz.wav",
@@ -377,6 +415,11 @@
    "bus": "SFX",
    "file": "res://assets/audio/thunder.wav",
    "volume_db": -4.0
+  },
+  "thunder_far": {
+   "bus": "Ambient",
+   "file": "res://assets/audio/thunder_far.wav",
+   "volume_db": -5.0
   },
   "ui_click": {
    "bus": "UI",
@@ -397,6 +440,12 @@
    "bus": "UI",
    "file": "res://assets/audio/sfx/interface3.wav",
    "volume_db": -9.0
+  },
+  "wind_loop": {
+   "bus": "Ambient",
+   "file": "res://assets/audio/wind_loop.wav",
+   "loop": true,
+   "volume_db": -10.0
   }
  },
  "footsteps": {

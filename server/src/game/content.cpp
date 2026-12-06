@@ -80,6 +80,71 @@ const json& section(const json& j, const char* key) {
   return j.is_object() && j.contains(key) && j.at(key).is_object() ? j.at(key) : kEmpty;
 }
 
+// Phase 24: rules.json "world", the clock and the climates. Malformed entries are errors; validate_content
+// checks the values.
+void parse_world(Parser& p, const json& wo, WorldRules& W) {
+  const std::string ww = "rules.world";
+  W.real_ms_per_game_minute = p.integer(wo, "real_ms_per_game_minute", ww, W.real_ms_per_game_minute, false);
+  W.epoch_minute = p.integer(wo, "epoch_minute", ww, W.epoch_minute, false);
+  // Hours are range-checked before they become minutes (no overflow); out of range gives -1, which the
+  // validation reports.
+  const auto hour = [&](const char* key, int fallback_minute) {
+    const int h = p.integer(wo, key, ww, fallback_minute / 60, false);
+    return h < 0 || h > 23 ? -1 : h * 60;
+  };
+  W.dawn_minute = hour("dawn_hour", W.dawn_minute);
+  W.dusk_minute = hour("dusk_hour", W.dusk_minute);
+  if (wo.contains("weather_kinds")) {
+    const json& k = wo.at("weather_kinds");
+    if (!k.is_array()) p.errors().push_back(ww + ".weather_kinds must be a list");
+    else
+      for (const json& v : k) {
+        if (v.is_string()) W.weather_kinds.push_back(v.get<std::string>());
+        else p.errors().push_back(ww + ".weather_kinds: every entry must be a string");
+      }
+  }
+  if (wo.contains("climates")) {
+    const json& cl = wo.at("climates");
+    if (!cl.is_object()) p.errors().push_back(ww + ".climates must be an object");
+    else
+      for (const auto& [id, cj] : cl.items()) {
+        const std::string wc = ww + ".climates." + id;
+        if (!cj.is_object()) {
+          p.errors().push_back(wc + " must be an object");
+          continue;
+        }
+        if (id.empty()) {
+          p.errors().push_back(ww + ".climates: a climate id must not be empty (an empty climate means no weather)");
+          continue;
+        }
+        Climate c;
+        c.id = id;
+        const int spell_hours = p.integer(cj, "spell_hours", wc, 3, false);
+        c.spell_minutes = spell_hours < 1 || spell_hours > 48 ? 0 : spell_hours * 60;  // 0: reported by validation
+        const json& odds = section(cj, "odds");
+        if (!cj.contains("odds") || !cj.at("odds").is_object()) p.errors().push_back(wc + ": 'odds' must be an object of weather kind -> weight");
+        for (const auto& [kind, wt] : odds.items()) {
+          // Range-checked as JSON before narrowing: a huge unsigned value must not wrap into 0..1000.
+          if (!wt.is_number_integer() || (wt.is_number_unsigned() ? wt.get<std::uint64_t>() > 1000 : (wt.get<std::int64_t>() < 0 || wt.get<std::int64_t>() > 1000))) {
+            p.errors().push_back(wc + ".odds." + kind + " must be a whole number 0..1000");
+            continue;
+          }
+          c.odds.push_back({kind, wt.get<int>()});
+        }
+        W.climates.push_back(std::move(c));
+      }
+  }
+  if (wo.contains("biomes")) {
+    const json& b = wo.at("biomes");
+    if (!b.is_object()) p.errors().push_back(ww + ".biomes must be an object of biome -> climate");
+    else
+      for (const auto& [biome, cv] : b.items()) {
+        if (cv.is_string()) W.biomes.emplace_back(biome, cv.get<std::string>());
+        else p.errors().push_back(ww + ".biomes." + biome + " must name a climate");
+      }
+  }
+}
+
 void parse_rules(Parser& p, const json& rules, Rules& r) {
   r.max_level = p.integer(rules, "max_level", "rules", 60);
   r.max_characters_per_account = p.integer(rules, "max_characters_per_account", "rules", 4);
@@ -96,7 +161,7 @@ void parse_rules(Parser& p, const json& rules, Rules& r) {
 
   // The remaining sections are optional in the parser (defaults match content/rules.json);
   // tools/validate_content.py requires them in the shipped files. Present but malformed is an error.
-  for (const char* key : {"xp", "con", "combat", "death", "mob_scaling", "spells", "pets", "songs", "stealth", "economy", "content"})
+  for (const char* key : {"xp", "con", "combat", "death", "mob_scaling", "spells", "pets", "songs", "stealth", "economy", "content", "world"})
     if (rules.is_object() && rules.contains(key) && !rules.at(key).is_object())
       p.errors().push_back(std::string("rules: '") + key + "' must be an object");
   for (const auto& [outer, inner] : {std::pair{"xp", "con_multipliers"}, std::pair{"combat", "regen"}})
@@ -303,6 +368,7 @@ void parse_rules(Parser& p, const json& rules, Rules& r) {
   r.content.min_class_abilities = p.integer(cn, "min_class_abilities", "rules.content", r.content.min_class_abilities, false);
   r.content.max_level_gap = p.integer(cn, "max_level_gap", "rules.content", r.content.max_level_gap, false);
   r.content.min_items = p.integer(cn, "min_items", "rules.content", r.content.min_items, false);
+  parse_world(p, section(rules, "world"), r.world);
 }
 
 std::optional<EffectType> effect_type(const std::string& s) {
@@ -1517,6 +1583,51 @@ void validate_npcs(const Content& c, std::vector<std::string>& e) {
 
 }  // namespace
 
+namespace {
+
+// Phase 24: rules.json "world", and every zone under a sky having a climate (as tools/validate_content.py does):
+// content without weather fails here, rather than running with every sky clear.
+void validate_world_rules(const WorldRules& W, const std::vector<ZoneDef>& zones, std::vector<std::string>& e) {
+  if (W.real_ms_per_game_minute < 100 || W.real_ms_per_game_minute > 60000) e.emplace_back("rules.world.real_ms_per_game_minute must be 100..60000");
+  if (W.epoch_minute < 0 || W.epoch_minute >= kMinutesPerDay) e.emplace_back("rules.world.epoch_minute must be 0..1439");
+  if (!(W.dawn_minute >= 0 && W.dawn_minute < W.dusk_minute && W.dusk_minute < kMinutesPerDay))
+    e.emplace_back("rules.world: dawn_hour and dusk_hour must satisfy 0 <= dawn < dusk <= 23");
+  if (W.weather_kinds.empty()) e.emplace_back("rules.world.weather_kinds must list the weather kinds, \"clear\" first");
+  else if (W.weather_kinds.front() != "clear") e.emplace_back("rules.world.weather_kinds must start with \"clear\"");
+  if (W.climates.empty()) e.emplace_back("rules.world.climates must define at least one climate");
+  for (std::size_t i = 0; i < W.weather_kinds.size(); ++i) {
+    const std::string& k = W.weather_kinds[i];
+    const bool ok = !k.empty() && k.size() <= 16 &&
+                    std::all_of(k.begin(), k.end(), [](char ch) { return (ch >= 'a' && ch <= 'z') || ch == '_'; });
+    if (!ok) e.push_back("rules.world.weather_kinds: '" + k + "' must be 1-16 lowercase letters or _ (WorldTime.weather)");
+    if (std::find(W.weather_kinds.begin(), W.weather_kinds.begin() + static_cast<std::ptrdiff_t>(i), k) != W.weather_kinds.begin() + static_cast<std::ptrdiff_t>(i))
+      e.push_back("rules.world.weather_kinds: '" + k + "' is listed twice");
+  }
+  for (const Climate& c : W.climates) {
+    const std::string wc = "rules.world.climates." + c.id;
+    if (c.id.empty()) e.emplace_back("rules.world.climates: a climate id must not be empty");
+    if (c.spell_minutes < 60 || c.spell_minutes > 48 * 60) e.push_back(wc + ".spell_hours must be 1..48");
+    int sum = 0;
+    for (const WeatherOdds& o : c.odds) {
+      if (!W.known_kind(o.kind)) e.push_back(wc + ".odds: unknown weather '" + o.kind + "' (not in weather_kinds)");
+      if (o.weight < 0 || o.weight > 1000) e.push_back(wc + ".odds." + o.kind + " must be 0..1000");
+      else sum += o.weight;
+    }
+    if (sum <= 0) e.push_back(wc + ".odds must give some weather a weight above 0");
+  }
+  for (const auto& [biome, climate] : W.biomes)
+    if (!W.find_climate(climate)) e.push_back("rules.world.biomes." + biome + ": unknown climate '" + climate + "'");
+  for (const ZoneDef& z : zones) {
+    if (z.kind == "dungeon" || z.has_dungeon) continue;
+    if (z.climate.empty())
+      e.push_back("zone '" + z.id + "': no climate (give it 'climate', or its biome '" + z.biome + "' one in rules.world.biomes)");
+    else if (!W.find_climate(z.climate))
+      e.push_back("zone '" + z.id + "': unknown climate '" + z.climate + "'");
+  }
+}
+
+}  // namespace
+
 std::vector<std::string> validate_content(const Content& c) {
   std::vector<std::string> e;
   const auto& R = c.rules;
@@ -1595,6 +1706,7 @@ std::vector<std::string> validate_content(const Content& c) {
     if (!(P.min_charm_break >= 0.0f && P.min_charm_break <= P.max_charm_break && P.max_charm_break <= 1.0f))
       e.emplace_back("rules.pets charm break bounds must satisfy 0 <= min <= max <= 1");
     if (R.songs.pulse_seconds < 1.0f || R.songs.pulse_seconds > 30.0f) e.emplace_back("rules.songs.pulse_seconds must be 1..30");
+    validate_world_rules(R.world, c.zones, e);
     const auto& T = R.stealth;
     if (T.sneak_speed_mult <= 0.0f || T.sneak_speed_mult > 1.0f || T.sneak_aggro_mult < 0.0f || T.sneak_aggro_mult > 1.0f)
       e.emplace_back("rules.stealth sneak multipliers must be in (0, 1]");

@@ -318,6 +318,29 @@ def runes(rng: np.random.Generator) -> np.ndarray:
     return np.clip(a + wash, 0, 1) * (1.0 - smoothstep(0.97, 1.0, r))
 
 
+def raindrop(rng: np.random.Generator) -> np.ndarray:
+    """A falling streak of rain (one frame, 16 x 128): thin, brightest toward its lower, leading end, and
+    fading out at both ends (Phase 24 weather)."""
+    w, h = 16, 128
+    rows, cols = np.mgrid[0:h, 0:w]
+    x = (cols + 0.5) / w * 2.0 - 1.0
+    y = 1.0 - (rows + 0.5) / h * 2.0  # +1 at the top
+    across = np.exp(-(x * x) / 0.1)
+    along = smoothstep(-1.0, -0.78, y) * (1.0 - smoothstep(0.3, 0.98, y)) * (0.45 + 0.55 * (1.0 - y) / 2.0)
+    return np.clip(across * along, 0.0, 1.0)
+
+
+def snowflake(rng: np.random.Generator) -> np.ndarray:
+    """A soft flake (one frame): a round fuzzy core with a faint six-armed glint (snow and ash)."""
+    n = 64
+    x, y = grid(n)
+    r = np.sqrt(x * x + y * y)
+    a = np.arctan2(y, x)
+    core = np.exp(-(r * r) / 0.18)
+    arms = np.clip(np.cos(a * 6.0), 0.0, 1.0) ** 8 * np.clip(1.0 - r / 0.85, 0.0, 1.0) * 0.45
+    return np.clip(core + arms, 0.0, 1.0) * edge_fade(n)
+
+
 # name -> (draw, columns, rows, scale, upright). `scale`: how much bigger the quad is than a plain spark
 # of the same size (the shape fills less of its frame and fades at the edge). `upright`: never spun.
 SPRITES = {
@@ -329,6 +352,8 @@ SPRITES = {
     "glow": (glow, 1, 1, 3.0, False),
     "bolt": (bolt, 4, 1, 1.0, True),
     "runes": (runes, 1, 1, 1.0, True),
+    "raindrop": (raindrop, 1, 1, 1.0, True),
+    "snowflake": (snowflake, 1, 1, 1.0, False),
 }
 
 

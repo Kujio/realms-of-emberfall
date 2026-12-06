@@ -272,6 +272,17 @@ void parse_zones(Parser& p, const ContentDocs& docs, Content& c) {
     z.kind = p.str(j, "kind", w, false, "outdoor");
     z.persistent = p.boolean(j, "persistent", w, z.kind == "hub" || z.kind == "test", false);
     z.raid = p.boolean(j, "raid", w, false, false);
+    // Phase 24: the zone's climate, from its own "climate" or its theme's biome; dungeons have no sky.
+    if (has(j, "theme") && j.at("theme").is_object()) z.biome = p.str(j.at("theme"), "biome", w + ".theme", false);
+    const bool underground = z.kind == "dungeon" || has(j, "dungeon");
+    if (has(j, "climate")) {
+      z.climate = p.str(j, "climate", w, false);
+      if (underground) p.error(w + ": a dungeon has no weather (drop 'climate')");
+      else if (!c.rules.world.find_climate(z.climate)) p.error(w + ": unknown climate '" + z.climate + "' (rules.json world.climates)");
+    } else if (!underground) {
+      z.climate = c.rules.world.climate_for_biome(z.biome);
+    }
+    if (underground) z.climate.clear();
     z.level_max = c.rules.max_level;
     if (has(j, "levels")) {
       z.level_min = p.integer(j.at("levels"), "min", w + ".levels", 1);

@@ -50,6 +50,9 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void set_time(double now_seconds) { now_ = now_seconds; }
   // Test hook (Phase 15): shifts the real-time clock the zones see (raid lockouts) by `seconds`.
   void advance_wall_clock(std::int64_t seconds) { wall_offset_ += seconds; }
+  // Test hook (Phase 24): the world's clock reads this unix time (plus any advance) instead of the real one, so
+  // tests can check an exact minute without racing a real minute boundary.
+  void freeze_world_clock(std::int64_t unix_seconds) { frozen_unix_ = unix_seconds; }
   // One fixed simulation step.
   void tick();
   // Saves everyone, sends a Kick with `reason` to every session, and schedules disconnects.
@@ -306,6 +309,17 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   // false (the player never left, and their timers are exactly as snapshotted).
   ZonePlayerInit init_from_record(net::PeerId peer, const db::CharacterRecord& rec, bool from_storage) const;
   void send_enter_result(Session& s, Zone& zone, const PlayerEntity& p, bool zone_change);
+  // Phase 24: the world's clock and weather (game_server_world.cpp). game_now: game minutes since the world
+  // began; zone_weather: what the zone has now (a GM's override, else its climate's, else none), as last
+  // told to its players once known; world_time_tick (once a second) tells a zone's players when its weather
+  // changes and everyone at each game hour.
+  std::int64_t game_now() const;
+  Weather zone_weather(const ZoneDef& zd, std::int64_t total) const;
+  void send_world_time(const Session& s, const ZoneDef& zd, std::int64_t total, bool fade);
+  void world_time_tick();
+  void time_command(Session& s);
+  void gm_time(Session& s, const Command& c);
+  void gm_weather(Session& s, const Command& c);
   // Zones (Phase 6): loaded on demand, unloaded when empty for cfg.zone_idle_seconds.
   Zone* ensure_zone(const std::string& id);
   void unload_idle_zones();
@@ -380,6 +394,14 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
 
   double now_ = 0.0;
   std::int64_t wall_offset_ = 0;  // advance_wall_clock
+  std::optional<std::int64_t> frozen_unix_;  // freeze_world_clock
+  // Phase 24: a GM's shift of the clock (game minutes), forced weather by zone id, the weather each loaded
+  // zone's players were last told, the game hour last announced, and a GM change waiting to be told.
+  std::int64_t clock_offset_minutes_ = 0;
+  std::unordered_map<std::string, Weather> weather_override_;
+  std::unordered_map<std::string, Weather> zone_weather_;
+  std::int64_t clock_hour_ = -1;
+  bool clock_dirty_ = false;
   std::uint32_t tick_ = 0;
   std::uint32_t autosave_every_ticks_;
   float dt_;

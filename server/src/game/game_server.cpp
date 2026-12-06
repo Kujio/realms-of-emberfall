@@ -846,6 +846,7 @@ void GameServer::send_enter_result(Session& s, Zone& zone, const PlayerEntity& p
   r.level_min = static_cast<std::uint8_t>(std::clamp(zd.level_min, 1, 255));
   r.level_max = static_cast<std::uint8_t>(std::clamp(zd.level_max, 1, 255));
   send(s.peer, r);
+  send_world_time(s, zd, game_now(), false);  // Phase 24: the clock and this zone's weather
   zone.send_initial_state(p.id, *this);
   send(s.peer, proto::ChatMessage{kChatSystem, "", "You have entered " + zd.name + "."});
 }
@@ -1523,6 +1524,7 @@ void GameServer::tick() {
   if (tick_ % std::max<std::uint32_t>(1, cfg_.tick_rate) == 0) {
     expire_lingers();
     expire_logins();
+    world_time_tick();  // Phase 24
     // Phase 19: character lists whose read failed are asked for again (never sent partial).
     for (const net::PeerId peer : std::exchange(char_list_retry_, {}))
       if (Session* sp = find_session(peer); sp && !sp->closing && sp->state == State::CharSelect) request_char_list(*sp);

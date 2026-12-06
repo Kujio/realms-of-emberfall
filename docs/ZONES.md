@@ -29,9 +29,14 @@ hand-authored one, a Godot scene). No code changes.
   "entries": [{"id": "emberhold_road", "x": .., "z": .., "yaw": ..}],  // arrival points
   "zone_lines": [{"id": "to_emberhold", "x": .., "z": .., "hx": .., "hz": .., "to": "emberhold", "entry": "east_gate"}],
   "spawns": [{"mob": "ember_rat", "x": .., "z": .., "count": 5, "radius": 14}],
-  "theme": {"biome": "meadow", "ground": "#5d7a3e", "sky": "#5a7fb5", "fog": "#c4c9b0"}
+  "theme": {"biome": "meadow", "ground": "#5d7a3e", "sky": "#5a7fb5", "fog": "#c4c9b0"},
+  "climate": "temperate"   // optional: else the biome's climate (rules.json world.biomes); never in a dungeon
 }
 ```
+
+- **Weather** (Phase 24) follows the zone's climate: its own `climate`, or else the one rules.json
+  `world.biomes` gives its `theme.biome`. Every zone under a sky must have one: a zone with neither fails
+  content validation (server and `validate_content.py`). Dungeons have no sky and must not name one.
 
 - **Terrain** is the base height plus round hills: `height * (1 - (d/radius)^2)^2` inside each
   hill's radius. Every entity's height comes from it (server `Terrain::height`, client
