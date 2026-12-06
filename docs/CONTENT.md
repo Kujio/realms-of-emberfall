@@ -39,7 +39,10 @@ Spell and ability looks are client-only and live in `effects.json` (its `_commen
 `lines` gives every rank of a spell line (its `stack_group`) a look, and `spells` gives one spell or ability
 its own by name. Each may set `cast`, `projectile` (a projectile, beam or strike effect, or `""` for
 nothing) and `impact`. Area spells draw the `area` ring their radius wide, and swings draw `trails`. New
-content needs no entry: a spell's type and school pick a look.
+content needs no entry: a spell's type and school pick a look. An effect may name a `sprite` drawn by
+`tools/gen_fx.py` (or `school`, for its school's from `school_sprites`) and a `ramp` of colours its particles
+pass through (or `school`). `audio.json` `schools` gives each school a cast and an impact sound, and its
+`effects` gives a look (an effect id) its own impact sound.
 
 Regenerate in dependency order after changing a spec: `gen_classes.py` → `gen_mobs.py` →
 `gen_world.py` → `gen_quests.py` → `gen_items.py` → `gen_crafts.py` → `gen_world.py` →

@@ -50,6 +50,7 @@ func _run() -> void:
 	await _test_animal_models()
 	await _test_effects()
 	await _test_spell_visuals()
+	await _test_fx_sprites()
 	_test_icons_and_theme()
 	_test_composed_icons()
 	await _test_credits()
@@ -683,15 +684,93 @@ func _test_spell_visuals() -> void:
 		n.queue_free()
 
 
-## Whether `fx` holds an area ring `radius` wide centred near `at`.
+## Whether `fx` holds an area ring `radius` wide centred near `at` (a rune circle or a plain ring).
 func _ring_of(fx: Node3D, radius: float, at: Vector3) -> bool:
 	for n: Node in fx.get_children():
-		if n is MeshInstance3D and (n as MeshInstance3D).mesh is TorusMesh:
-			var t: TorusMesh = (n as MeshInstance3D).mesh as TorusMesh
+		if n is MeshInstance3D and n.has_meta("area_radius"):
 			var p: Vector3 = (n as MeshInstance3D).global_position
-			if is_equal_approx(t.outer_radius, radius) and Vector2(p.x, p.z).distance_to(Vector2(at.x, at.z)) < 0.1:
+			if is_equal_approx(float(n.get_meta("area_radius")), radius) and Vector2(p.x, p.z).distance_to(Vector2(at.x, at.z)) < 0.1:
 				return true
 	return false
+
+
+## Phase 23: sprites for effects (flipbooks, bolts, rune circles) and a sound per school and signature.
+func _test_fx_sprites() -> void:
+	section("effect sprites and sounds")
+	const Effects := preload("res://scripts/world/effects.gd")
+	var sheets: Dictionary = Effects.sprites()
+	var bad: Array[String] = []
+	for name: Variant in sheets.keys():
+		if str(name).begins_with("_"):
+			continue
+		var tex: Texture2D = load(str((sheets[name] as Dictionary).get("file", ""))) as Texture2D
+		if tex == null:
+			bad.append(str(name))
+	check(sheets.size() >= 8 and bad.is_empty(), "every effect sprite loads (%s)" % ", ".join(bad))
+	check(Effects.sprite_for(Effects.effect("fire_hit"), 0) == "flame", "a fire impact draws flames")
+	check(Effects.sprite_for(Effects.effect("hit"), 3) == "frost" and Effects.sprite_for(Effects.effect("hit"), 1) == "spark", "a school's impact draws the school's sprite")
+	check(Effects.sprite_for({"sprite": "no_such_sprite"}, 0) == "" and Effects.sprite_for({}, 0) == "", "an unknown or missing sprite draws plain sparks")
+	check(Effects.ramp_for(Effects.effect("hit"), 2).size() == 3 and Effects.ramp_for(Effects.effect("hit"), 1).is_empty(), "fire burns through its colours; magic keeps one")
+	var fx: Effects = Effects.new()
+	root.add_child(fx)
+	var a: Node3D = Node3D.new()
+	var b: Node3D = Node3D.new()
+	for n: Node3D in [a, b]:
+		root.add_child(n)
+	b.position = Vector3(0.0, 0.0, 12.0)
+	fx.spawn("fire_hit", b, 2)
+	var flames: CPUParticles3D = fx.get_child(fx.get_child_count() - 1) as CPUParticles3D
+	var qm: QuadMesh = flames.mesh as QuadMesh if flames != null else null
+	var mat: StandardMaterial3D = qm.material as StandardMaterial3D if qm != null else null
+	check(mat != null and mat.billboard_mode == BaseMaterial3D.BILLBOARD_PARTICLES and mat.particles_anim_h_frames == 4 and mat.albedo_texture != null, "an impact's particles are camera-facing sprite quads")
+	check(flames != null and is_equal_approx(flames.anim_speed_min, 1.0) and is_equal_approx(flames.angle_max, 0.0) and flames.color_ramp != null, "flames play their frames once, stand upright and burn through a ramp")
+	fx.spawn("hit", b, 3)
+	var frost: CPUParticles3D = fx.get_child(fx.get_child_count() - 1) as CPUParticles3D
+	check(frost != null and frost.angle_max > 0.0, "frost crystals turn at random")
+	var kids: int = fx.get_child_count()
+	fx.play_event("spell_hit", a, b, 1, "Call Lightning")
+	var bolt: MeshInstance3D = null
+	for i: int in range(kids, fx.get_child_count()):
+		var n: Node = fx.get_child(i)
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh is QuadMesh:
+			bolt = n as MeshInstance3D
+	var bm: StandardMaterial3D = bolt.material_override as StandardMaterial3D if bolt != null else null
+	check(bm != null and bm.billboard_mode == BaseMaterial3D.BILLBOARD_FIXED_Y and is_equal_approx(bm.uv1_scale.x, 0.25), "lightning is a drawn bolt standing over the target, one of four")
+	var rune: MeshInstance3D = null
+	for i: int in range(kids, fx.get_child_count()):
+		var n: Node = fx.get_child(i)
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh is PlaneMesh and not (n as MeshInstance3D).mesh is QuadMesh:  # a QuadMesh is a PlaneMesh too
+			rune = n as MeshInstance3D
+	check(rune != null and is_equal_approx(((rune.mesh as PlaneMesh).size.x), 16.0) and float(rune.get_meta("area_radius", 0.0)) == 8.0, "an area spell lays a rune circle its radius wide")
+	fx.play_event("spell_hit", a, b, 2, "Ember Dart")
+	var head: MeshInstance3D = fx.get_child(fx.get_child_count() - 1) as MeshInstance3D
+	check(head != null and head.mesh is QuadMesh and (head.material_override as StandardMaterial3D).billboard_mode == BaseMaterial3D.BILLBOARD_ENABLED, "a bolt flies as a glowing sprite")
+	await create_timer(1.6).timeout
+	check(not is_instance_valid(rune) and not is_instance_valid(bolt), "the rune circle and the bolt fade away")
+	# Sounds: each school its own; signature looks their own impact.
+	var au: Node = root.get_node_or_null("/root/Audio")
+	check(au != null, "the Audio autoload is running")
+	if au != null:
+		var doc: Dictionary = (load("res://scripts/audio.gd") as GDScript).call("load_doc", "res://data/sounds.json") as Dictionary
+		var schools: Dictionary = doc.get("schools", {}) as Dictionary
+		var seen: Dictionary = {}
+		for k: Variant in schools.keys():
+			for which: String in ["cast", "impact"]:
+				seen[str((schools[k] as Dictionary).get(which, ""))] = true
+		check(seen.size() == 12 and not seen.has("spell_cast") and not seen.has("spell_land"), "every school casts and lands with sounds of its own")
+		check(str(au.call("signature_sound", "Call Lightning")) == "thunder", "lightning thunders")
+		check(str(au.call("signature_sound", "Hailstorm")) == "" and str(au.call("signature_sound", "")) == "", "other spells sound their school")
+		var smite: String = ""
+		var by_name: Dictionary = Effects.data().get("by_name", {}) as Dictionary
+		for spell_name: Variant in by_name.keys():
+			if str((by_name[spell_name] as Dictionary).get("line", "")) == "cleric_smite":
+				smite = str(spell_name)
+		check(smite != "" and str(au.call("signature_sound", smite)) == "holy_strike", "a smite (%s) rings like a holy strike" % smite)
+		var before: int = int(au.get("played"))
+		au.call("play_school", "impact", 1, "Call Lightning")
+		check(int(au.get("played")) == before + 1, "a signature impact plays once")
+	for n: Node in [fx, a, b]:
+		n.queue_free()
 
 
 ## Phase 22: icons are composed per spell and item: a sigil, rank pips and a stat gem over the glyph.

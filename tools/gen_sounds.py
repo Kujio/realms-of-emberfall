@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Synthesizes the client's placeholder sound effects and the login ambience (Phase 8).
+"""Synthesizes the client's placeholder sound effects and the login ambience (Phase 8), and since Phase 23
+the cast and impact sound of each resist school and a few signature spell impacts.
 
 Every sound is generated here from sine/noise envelopes, so the files are original to the project and
 released CC0 (see ASSETS.md). The Phase 9 art pass replaces them; the event names in
@@ -95,6 +96,264 @@ SOUNDS = {
     "invite": lambda: concat(tone([784], 0.1, vol=0.25), tone([1046.5], 0.1, vol=0.25), tone([784], 0.1, vol=0.25)),
     "zone_ambience": pad_loop,
 }
+
+
+# --- Phase 23: a cast and an impact sound per resist school, and a few signature impacts ------------------
+# Built from the same kind of parts: filtered noise, pitch sweeps, struck partials and crackle, placed on
+# a timeline and scaled to a common peak. Each takes a seed of its own, so changing one never changes
+# another.
+
+def noise(dur, seed):
+    rng = random.Random(seed)
+    return [rng.random() * 2 - 1 for _ in range(int(dur * RATE))]
+
+
+def lowpass(xs, cutoff):
+    a = 1.0 - math.exp(-2 * math.pi * cutoff / RATE)
+    y = 0.0
+    out = []
+    for x in xs:
+        y += a * (x - y)
+        out.append(y)
+    return out
+
+
+def highpass(xs, cutoff):
+    return [x - y for x, y in zip(xs, lowpass(xs, cutoff))]
+
+
+def shaped(xs, attack, release, hold=None):
+    """`xs` faded in over `attack` s and out over the last `release` s (after `hold` s, if given)."""
+    n = len(xs)
+    out = []
+    for i, x in enumerate(xs):
+        t = i / RATE
+        left = (n - i) / RATE if hold is None else max(0.0, hold + release - t)
+        g = min(1.0, t / attack if attack > 0 else 1.0, left / release if release > 0 else 1.0)
+        out.append(x * max(0.0, g))
+    return out
+
+
+def decaying(xs, tau):
+    return [x * math.exp(-(i / RATE) / tau) for i, x in enumerate(xs)]
+
+
+def sweep(f0, f1, dur, vol=1.0, curve=1.0):
+    """A sine gliding from f0 to f1 Hz (exponentially when curve is 1)."""
+    out = []
+    phase = 0.0
+    n = int(dur * RATE)
+    for i in range(n):
+        u = (i / max(1, n - 1)) ** curve
+        f = f0 * (f1 / f0) ** u
+        phase += 2 * math.pi * f / RATE
+        out.append(math.sin(phase) * vol)
+    return out
+
+
+def struck(freqs, dur, tau, vol=1.0):
+    """Struck partials (a bell, a chime): each a sine dying away, the higher ones sooner."""
+    out = []
+    for i in range(int(dur * RATE)):
+        t = i / RATE
+        out.append(vol * sum(math.sin(2 * math.pi * f * t) * math.exp(-t / (tau / (1 + k * 0.6))) / (k + 1)
+                             for k, f in enumerate(freqs)) / len(freqs))
+    return out
+
+
+def place(dst, src, at, gain=1.0):
+    """Mixes `src` into `dst` starting `at` seconds in, growing `dst` as needed."""
+    i0 = int(at * RATE)
+    if len(dst) < i0 + len(src):
+        dst.extend([0.0] * (i0 + len(src) - len(dst)))
+    for i, s in enumerate(src):
+        dst[i0 + i] += s * gain
+    return dst
+
+
+def crackle(dur, rate, seed, tone=2500.0):
+    """Sparse pops at about `rate` a second: burning wood, sizzling."""
+    rng = random.Random(seed)
+    out = [0.0] * int(dur * RATE)
+    t = 0.0
+    while True:
+        t += rng.expovariate(rate)
+        if t >= dur:
+            break
+        pop = decaying(highpass(noise(0.012, rng.randrange(1 << 30)), tone), 0.003)
+        place(out, pop, t, rng.uniform(0.3, 1.0))
+    return out
+
+
+def pings(dur, count, lo, hi, tau, seed, start=0.0):
+    """`count` chimes at random times and pitches between lo and hi Hz (ice, glass)."""
+    rng = random.Random(seed)
+    out = []
+    for _ in range(count):
+        f = rng.uniform(lo, hi)
+        place(out, struck([f, f * 2.4], min(dur, tau * 5), tau), rng.uniform(start, dur * 0.8), rng.uniform(0.4, 1.0))
+    return out
+
+
+def bloops(dur, count, lo, hi, seed):
+    """Bubbles: short sines sliding up, at random times."""
+    rng = random.Random(seed)
+    out = []
+    for _ in range(count):
+        f = rng.uniform(lo, hi)
+        b = shaped(sweep(f, f * rng.uniform(1.6, 2.4), rng.uniform(0.04, 0.09)), 0.005, 0.03)
+        place(out, b, rng.uniform(0.0, dur * 0.85), rng.uniform(0.4, 1.0))
+    return out
+
+
+def peak(xs, level):
+    top = max(1e-9, max(abs(x) for x in xs))
+    return [x * level / top for x in xs]
+
+
+def tremolo(xs, rate, depth):
+    return [x * (1 - depth + depth * (0.5 + 0.5 * math.sin(2 * math.pi * rate * i / RATE))) for i, x in enumerate(xs)]
+
+
+def cast_none():
+    """A warm chord swelling, with a shimmer on top (healing, warding, the unschooled)."""
+    out = []
+    for k, f in enumerate((392.0, 493.9, 587.3, 784.0)):
+        place(out, shaped(tremolo(sweep(f * 0.995, f * 1.005, 1.1), 5.0 + k, 0.25), 0.35, 0.45), 0.0, 1.0 / (k + 1.2))
+    place(out, shaped(highpass(noise(1.0, 101), 5000), 0.4, 0.5), 0.1, 0.12)
+    return peak(out, 0.32)
+
+
+def cast_magic():
+    """A rising arcane hum with sparkles (the magic school)."""
+    out = shaped(tremolo(sweep(260.0, 620.0, 1.0), 9.0, 0.4), 0.2, 0.35)
+    place(out, shaped(sweep(520.0, 1240.0, 1.0, 0.4), 0.3, 0.35), 0.0)
+    place(out, pings(1.0, 9, 2200, 4200, 0.04, 102), 0.1, 0.5)
+    return peak(out, 0.3)
+
+
+def cast_fire():
+    """A roar of flame catching and growing, crackling (the fire school)."""
+    roar = shaped(lowpass(noise(1.0, 103), 700), 0.45, 0.3)
+    out = [r * 3.0 for r in roar]
+    place(out, shaped(sweep(70.0, 110.0, 1.0, 0.5), 0.4, 0.3), 0.0)
+    place(out, crackle(1.0, 28, 104), 0.0, 0.6)
+    return peak(out, 0.34)
+
+
+def cast_cold():
+    """A thin wind with glassy chimes gathering (the cold school)."""
+    out = shaped(lowpass(highpass(noise(1.1, 105), 2500), 7000), 0.4, 0.4)
+    out = [x * 0.5 for x in out]
+    place(out, pings(1.1, 14, 1800, 4400, 0.12, 106), 0.0, 0.9)
+    return peak(out, 0.28)
+
+
+def cast_poison():
+    """Bubbling and a wet hiss (the poison school)."""
+    out = [x * 0.35 for x in shaped(lowpass(noise(1.0, 107), 1200), 0.3, 0.3)]
+    place(out, bloops(1.0, 16, 180, 420, 108), 0.0, 0.9)
+    return peak(out, 0.3)
+
+
+def cast_disease():
+    """A low beating drone and a buzz (the disease school)."""
+    out = []
+    for f in (98.0, 103.5):
+        place(out, shaped(sweep(f, f * 0.97, 1.1), 0.35, 0.4), 0.0, 0.8)
+    buzz = shaped(tremolo([sum(math.sin(2 * math.pi * 55.0 * h * i / RATE) / h for h in range(1, 9)) for i in range(int(1.1 * RATE))], 13.0, 0.6), 0.4, 0.4)
+    place(out, lowpass(buzz, 1400), 0.0, 0.35)
+    return peak(out, 0.3)
+
+
+def impact_none():
+    """A bright struck bell."""
+    out = struck([880.0, 880.0 * 2.76, 880.0 * 5.4], 0.7, 0.25)
+    place(out, decaying(highpass(noise(0.03, 111), 3000), 0.006), 0.0, 0.3)
+    return peak(out, 0.32)
+
+
+def impact_magic():
+    """A zap: a sweep down, a fizz and a ring."""
+    out = shaped(sweep(1600.0, 260.0, 0.18), 0.002, 0.06)
+    place(out, decaying(highpass(noise(0.2, 112), 1500), 0.05), 0.0, 0.4)
+    place(out, struck([660.0, 990.0], 0.45, 0.15), 0.05, 0.6)
+    return peak(out, 0.32)
+
+
+def impact_fire():
+    """A whoomp of flame: a thump falling in pitch, a burst of roar and a crackling tail."""
+    out = decaying(sweep(150.0, 45.0, 0.35), 0.12)
+    place(out, decaying(lowpass(noise(0.6, 113), 900), 0.16), 0.0, 2.2)
+    place(out, crackle(0.6, 22, 114), 0.08, 0.5)
+    return peak(out, 0.4)
+
+
+def impact_cold():
+    """Ice shattering: a sharp crack and falling shards."""
+    out = decaying(highpass(noise(0.25, 115), 3500), 0.03)
+    place(out, pings(0.6, 22, 2500, 6000, 0.05, 116), 0.0, 1.2)
+    return peak(out, 0.34)
+
+
+def impact_poison():
+    """A splash and hiss with a gurgle."""
+    out = decaying(lowpass(highpass(noise(0.5, 117), 500), 3000), 0.12)
+    place(out, bloops(0.45, 6, 150, 320, 118), 0.03, 0.8)
+    return peak(out, 0.32)
+
+
+def impact_disease():
+    """A wet, heavy squelch."""
+    out = decaying(sweep(110.0, 38.0, 0.4), 0.14)
+    place(out, decaying(lowpass(noise(0.4, 119), 500), 0.1), 0.0, 2.0)
+    place(out, bloops(0.3, 3, 90, 160, 120), 0.02, 0.5)
+    return peak(out, 0.36)
+
+
+def thunder():
+    """A crack of lightning and its rumble rolling away (Call Lightning and its kin)."""
+    out = decaying(highpass(noise(0.08, 121), 1200), 0.02)
+    rumble = lowpass(lowpass(noise(1.8, 122), 160), 220)
+    rumble = tremolo(shaped(rumble, 0.05, 1.2), 3.5, 0.5)
+    place(out, [r * 9.0 for r in rumble], 0.03)
+    return peak(out, 0.45)
+
+
+def holy_strike():
+    """A bell and a bright chord together (smites, sun strikes)."""
+    out = struck([1046.5, 1318.5, 1568.0, 1046.5 * 2.76], 0.9, 0.35)
+    place(out, shaped(highpass(noise(0.5, 123), 6000), 0.005, 0.4), 0.0, 0.15)
+    place(out, decaying(sweep(300.0, 120.0, 0.2), 0.06), 0.0, 0.5)
+    return peak(out, 0.34)
+
+
+def impact_meteor():
+    """A heavy fiery crash (meteors falling)."""
+    out = decaying(sweep(120.0, 32.0, 0.6), 0.22)
+    place(out, decaying(lowpass(noise(1.0, 124), 600), 0.3), 0.0, 3.0)
+    place(out, crackle(1.0, 30, 125), 0.1, 0.6)
+    return peak(out, 0.46)
+
+
+def swarm_buzz():
+    """A cloud of insects whining in and out."""
+    out = []
+    rng = random.Random(126)
+    for _ in range(5):
+        f = rng.uniform(190.0, 280.0)
+        wing = [math.sin(2 * math.pi * f * i / RATE + 3 * math.sin(2 * math.pi * rng.uniform(6, 11) * i / RATE)) for i in range(int(1.4 * RATE))]
+        place(out, shaped(tremolo(wing, rng.uniform(2.0, 4.0), 0.7), 0.2, 0.5), rng.uniform(0.0, 0.2), 0.5)
+    return peak(lowpass(out, 2500), 0.26)
+
+
+SOUNDS.update({
+    "cast_none": cast_none, "cast_magic": cast_magic, "cast_fire": cast_fire,
+    "cast_cold": cast_cold, "cast_poison": cast_poison, "cast_disease": cast_disease,
+    "impact_none": impact_none, "impact_magic": impact_magic, "impact_fire": impact_fire,
+    "impact_cold": impact_cold, "impact_poison": impact_poison, "impact_disease": impact_disease,
+    "thunder": thunder, "holy_strike": holy_strike, "impact_meteor": impact_meteor, "swarm_buzz": swarm_buzz,
+})
 
 
 def encode(samples):

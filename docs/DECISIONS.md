@@ -2084,3 +2084,32 @@ is another game's race name, and it was replaced.
 - **A ban's or mute's time left rounds up to the minute.** Whole seconds made a week-long ban read "6 days 23
   hours" a second later; the notice is for people, and a minute is the finest unit they care about.
 - **Version 0.15.0, protocol v24, schema v13.** A 0.14.0 server works with this client.
+
+## Phase 23: Spell sprites and sounds
+
+- **Sprites are white shapes in the alpha channel, tinted at run time.** One flame sheet serves every fire
+  effect and one spark sheet every school's sparks, in the colour effects.json gives. A per-colour sheet
+  would multiply the files for no gain. A fire's hot heart comes from a colour `ramp` its particles pass
+  through as they live (pale yellow, orange, deep red), not from the sprite.
+- **Flipbooks play once over a particle's life** (`anim_speed` 1, no loop), so each sheet is drawn as a life:
+  a flame flares and sinks, a puff swells and thins, a frost crystal turns and shatters, a glint shrinks.
+  Frames also carry the fade, so sprite particles need no fading colour ramp.
+- **The generator owns the sprite manifest** (`client/data/fx_sprites.json`: file, grid, size relative to a
+  plain spark, upright or turned), like `icon_glyphs.json`. Content names sprites; the validator checks the
+  names against the manifest and the files on disk.
+- **Plain sparks stay the fallback.** An effect without a sprite, or naming one that is missing, draws the
+  Phase 9 spheres, so a new effect needs no sprite and a bad name never breaks a fight.
+- **Lightning is one tall camera-facing quad** (billboard turning about the vertical) showing one of four
+  drawn bolts, flickering between them; a jagged chain of cylinders could not show glow or branches. Its
+  lower end passes through the target's body, as a real strike would.
+- **An area spell lays a rune circle** whose outer ring is exactly the spell's radius, turning a little as it
+  fades. It is flat: on steep ground part of a large circle sinks into a slope. A projected decal would hug
+  the ground but costs a decal pass the Compatibility renderer does not have.
+- **Sounds are synthesised, like the Phase 8 set** (sine, noise, filters, crackle and chimes in
+  `tools/gen_sounds.py`), so they are original and CC0 and `--check` keeps them in step. Each school gets its
+  own cast and impact instead of one pair pitched six ways.
+- **A look may bring its own sound.** audio.json `effects` maps an effect id to an impact sound, and a spell
+  whose line or own override travels or lands as that effect plays it (lightning thunders, a smite rings).
+  The map follows looks rather than names, so every rank of a line, and new ones, sound alike.
+- **Version 0.16.0, protocol v24, schema v13.** No server change; a 0.14.0 or 0.15.0 server works with this
+  client.

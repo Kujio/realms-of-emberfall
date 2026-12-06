@@ -663,6 +663,32 @@ FX_EVENTS = ("spell_hit", "ability_hit", "dot_tick", "debuff", "resist", "heal",
 FX_STATES = ("stunned", "mezzed", "fleeing", "rooted", "charmed")
 FX_SCREEN = ("low_health", "stunned", "mezzed", "rooted", "fleeing", "level_up")
 SCHOOLS = ("none", "magic", "fire", "cold", "poison", "disease")
+# Phase 23: the kinds that draw a sprite and the ones whose particles pass through a colour ramp.
+FX_SPRITE_KINDS = ("cast", "projectile", "burst", "rise", "column", "strike", "cloud", "area")
+FX_RAMP_KINDS = ("cast", "projectile", "burst", "rise", "cloud")
+FX_SPRITES = ROOT / "client" / "data" / "fx_sprites.json"
+
+
+def fx_sprite_names(c) -> set[str]:
+    """The sprites tools/gen_fx.py drew (client/data/fx_sprites.json), each with its file on disk."""
+    if not FX_SPRITES.is_file():
+        c.err("client/data/fx_sprites.json is missing (run tools/gen_fx.py)")
+        return set()
+    try:
+        doc = json.loads(FX_SPRITES.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        c.err(f"client/data/fx_sprites.json: {e}")
+        return set()
+    names = set()
+    for name, sp in doc.items() if isinstance(doc, dict) else ():
+        if name.startswith("_"):
+            continue
+        f = sp.get("file", "") if isinstance(sp, dict) else ""
+        if not (isinstance(f, str) and f.startswith("res://") and (CLIENT / f[len("res://"):]).is_file()):
+            c.err(f"client/data/fx_sprites.json {name}: file '{f}' is missing")
+            continue
+        names.add(name)
+    return names
 
 
 def validate_effects(c, content_dir: Path, spells: list[dict], abilities: list[dict]) -> None:
@@ -702,6 +728,26 @@ def validate_effects(c, content_dir: Path, spells: list[dict], abilities: list[d
             c.err(f"effects.json school_colors: missing '{k}'")
         else:
             color_ok(sc[k], f"effects.json school_colors.{k}", False)
+    sprite_names = fx_sprite_names(c)
+
+    def ramp_ok(v, w: str, school_ok: bool) -> None:
+        if school_ok and v == "school":
+            return
+        if not isinstance(v, list) or not 2 <= len(v) <= 8:
+            c.err(f"{w}: a ramp must be a list of 2..8 colours" + (" or 'school'" if school_ok else ""))
+            return
+        for i, col in enumerate(v):
+            color_ok(col, f"{w}[{i}]", False)
+
+    for k, v in obj("school_sprites").items():
+        if k not in SCHOOLS:
+            c.err(f"effects.json school_sprites: unknown school '{k}'")
+        if not isinstance(v, str) or v not in sprite_names:
+            c.err(f"effects.json school_sprites.{k}: '{v}' is not a sprite in client/data/fx_sprites.json")
+    for k, v in obj("school_ramps").items():
+        if k not in SCHOOLS:
+            c.err(f"effects.json school_ramps: unknown school '{k}'")
+        ramp_ok(v, f"effects.json school_ramps.{k}", False)
     for eid, e in effects.items():
         w = f"effects.json effect '{eid}'"
         if not isinstance(e, dict):
@@ -734,6 +780,14 @@ def validate_effects(c, content_dir: Path, spells: list[dict], abilities: list[d
             else:
                 for i, col in enumerate(cols):
                     color_ok(col, f"{w}.colors[{i}]", False)
+        # Phase 23: a sprite to draw with, and a ramp of colours to pass through.
+        for key, kinds in (("sprite", FX_SPRITE_KINDS), ("ramp", FX_RAMP_KINDS)):
+            if key in e and e.get("kind") not in kinds:
+                c.err(f"{w}: '{key}' only applies to {', '.join(kinds)} effects")
+        if "sprite" in e and not (isinstance(e["sprite"], str) and (e["sprite"] == "school" or e["sprite"] in sprite_names)):
+            c.err(f"{w}: sprite '{e['sprite']}' is not 'school' or a sprite in client/data/fx_sprites.json")
+        if "ramp" in e:
+            ramp_ok(e["ramp"], f"{w}.ramp", True)
         shards = e.get("count")
         if e.get("kind") == "projectile" and isinstance(shards, (int, float)) and not isinstance(shards, bool) and shards > 8:
             c.err(f"{w}: a projectile flies at most 8 shards")
@@ -911,6 +965,15 @@ def validate_audio(c, content_dir: Path, zones: list[dict]) -> None:
             continue
         ref(sc.get("cast"), f"audio.json schools.{school}.cast", False)
         ref(sc.get("impact"), f"audio.json schools.{school}.impact", False)
+        if "pitch" in sc and (not isinstance(sc["pitch"], (int, float)) or isinstance(sc["pitch"], bool) or not 0.25 <= sc["pitch"] <= 4.0):
+            c.err(f"audio.json schools.{school}.pitch: must be 0.25..4")
+    # Phase 23: signature impact sounds by effect (content/effects.json).
+    fx_doc = load(content_dir / "effects.json", c) if (content_dir / "effects.json").is_file() else {}
+    fx_ids = set(fx_doc.get("effects", {})) if isinstance(fx_doc, dict) and isinstance(fx_doc.get("effects"), dict) else set()
+    for fx_id, v in obj(doc.get("effects"), "effects").items():
+        if fx_id not in fx_ids:
+            c.err(f"audio.json effects: '{fx_id}' is not an effect in effects.json")
+        ref(v, f"audio.json effects.{fx_id}", False)
 
 
 def build_table_rows(text: str) -> list[list[str]]:

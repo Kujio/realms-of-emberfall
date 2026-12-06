@@ -45,6 +45,13 @@
   "event": "music_battle",
   "min_level_gap": 3
  },
+ "effects": {
+  "lightning": "thunder",
+  "meteor": "impact_meteor",
+  "smite": "holy_strike",
+  "sun_strike": "holy_strike",
+  "swarm": "swarm_buzz"
+ },
  "events": {
   "amb_cavern": {
    "bus": "Ambient",
@@ -75,6 +82,36 @@
    "file": "res://assets/audio/zone_ambience.wav",
    "loop": true,
    "volume_db": -10.0
+  },
+  "cast_cold": {
+   "bus": "SFX",
+   "file": "res://assets/audio/cast_cold.wav",
+   "volume_db": -8.0
+  },
+  "cast_disease": {
+   "bus": "SFX",
+   "file": "res://assets/audio/cast_disease.wav",
+   "volume_db": -8.0
+  },
+  "cast_fire": {
+   "bus": "SFX",
+   "file": "res://assets/audio/cast_fire.wav",
+   "volume_db": -8.0
+  },
+  "cast_magic": {
+   "bus": "SFX",
+   "file": "res://assets/audio/cast_magic.wav",
+   "volume_db": -8.0
+  },
+  "cast_none": {
+   "bus": "SFX",
+   "file": "res://assets/audio/cast_none.wav",
+   "volume_db": -8.0
+  },
+  "cast_poison": {
+   "bus": "SFX",
+   "file": "res://assets/audio/cast_poison.wav",
+   "volume_db": -8.0
   },
   "death": {
    "bus": "SFX",
@@ -111,6 +148,46 @@
    "bus": "SFX",
    "file": "res://assets/audio/hit_taken.wav",
    "volume_db": -4.0
+  },
+  "holy_strike": {
+   "bus": "SFX",
+   "file": "res://assets/audio/holy_strike.wav",
+   "volume_db": -6.0
+  },
+  "impact_cold": {
+   "bus": "SFX",
+   "file": "res://assets/audio/impact_cold.wav",
+   "volume_db": -6.0
+  },
+  "impact_disease": {
+   "bus": "SFX",
+   "file": "res://assets/audio/impact_disease.wav",
+   "volume_db": -6.0
+  },
+  "impact_fire": {
+   "bus": "SFX",
+   "file": "res://assets/audio/impact_fire.wav",
+   "volume_db": -6.0
+  },
+  "impact_magic": {
+   "bus": "SFX",
+   "file": "res://assets/audio/impact_magic.wav",
+   "volume_db": -6.0
+  },
+  "impact_meteor": {
+   "bus": "SFX",
+   "file": "res://assets/audio/impact_meteor.wav",
+   "volume_db": -4.0
+  },
+  "impact_none": {
+   "bus": "SFX",
+   "file": "res://assets/audio/impact_none.wav",
+   "volume_db": -6.0
+  },
+  "impact_poison": {
+   "bus": "SFX",
+   "file": "res://assets/audio/impact_poison.wav",
+   "volume_db": -6.0
   },
   "invite": {
    "bus": "UI",
@@ -286,10 +363,20 @@
    ],
    "volume_db": -14.0
   },
+  "swarm_buzz": {
+   "bus": "SFX",
+   "file": "res://assets/audio/swarm_buzz.wav",
+   "volume_db": -8.0
+  },
   "tell": {
    "bus": "UI",
    "file": "res://assets/audio/tell.wav",
    "volume_db": -6.0
+  },
+  "thunder": {
+   "bus": "SFX",
+   "file": "res://assets/audio/thunder.wav",
+   "volume_db": -4.0
   },
   "ui_click": {
    "bus": "UI",
@@ -413,34 +500,28 @@
  "raid_boss_music": "music_raid_boss",
  "schools": {
   "cold": {
-   "cast": "spell_cast",
-   "impact": "spell_land",
-   "pitch": 1.35
+   "cast": "cast_cold",
+   "impact": "impact_cold"
   },
   "disease": {
-   "cast": "spell_cast",
-   "impact": "spell_land",
-   "pitch": 0.7
+   "cast": "cast_disease",
+   "impact": "impact_disease"
   },
   "fire": {
-   "cast": "spell_cast",
-   "impact": "spell_land",
-   "pitch": 0.8
+   "cast": "cast_fire",
+   "impact": "impact_fire"
   },
   "magic": {
-   "cast": "spell_cast",
-   "impact": "spell_land",
-   "pitch": 1.15
+   "cast": "cast_magic",
+   "impact": "impact_magic"
   },
   "none": {
-   "cast": "spell_cast",
-   "impact": "spell_land",
-   "pitch": 1.0
+   "cast": "cast_none",
+   "impact": "impact_none"
   },
   "poison": {
-   "cast": "spell_cast",
-   "impact": "spell_land",
-   "pitch": 0.95
+   "cast": "cast_poison",
+   "impact": "impact_poison"
   }
  }
 }

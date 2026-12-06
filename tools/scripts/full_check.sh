@@ -61,7 +61,7 @@ content_checks() {
   local g rc=0
   # The generators CI checks (gen_spells has no --check: it only writes).
   for g in gen_models gen_classes gen_items gen_crafts gen_mobs world_props gen_world gen_quests \
-           gen_sounds gen_icons gen_textures; do
+           gen_sounds gen_icons gen_textures gen_fx; do
     "$PY" "tools/$g.py" --check > /dev/null || { echo "STALE: $g"; rc=1; }
   done
   return $rc

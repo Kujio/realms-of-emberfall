@@ -57,6 +57,7 @@ jobs:
           python3 tools/gen_sounds.py --check
           python3 tools/gen_icons.py --check
           python3 tools/gen_textures.py --check
+          python3 tools/gen_fx.py --check
 
   release:
     name: Server release build, unit tests, simulators, load test
