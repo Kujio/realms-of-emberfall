@@ -35,6 +35,13 @@
   "upright": false,
   "vframes": 4
  },
+ "raindrop": {
+  "file": "res://assets/fx/raindrop.png",
+  "hframes": 1,
+  "scale": 1.0,
+  "upright": true,
+  "vframes": 1
+ },
  "runes": {
   "file": "res://assets/fx/runes.png",
   "hframes": 1,
@@ -48,6 +55,13 @@
   "scale": 2.6,
   "upright": false,
   "vframes": 4
+ },
+ "snowflake": {
+  "file": "res://assets/fx/snowflake.png",
+  "hframes": 1,
+  "scale": 1.0,
+  "upright": false,
+  "vframes": 1
  },
  "spark": {
   "file": "res://assets/fx/spark.png",

@@ -978,6 +978,127 @@ def validate_audio(c, content_dir: Path, zones: list[dict]) -> None:
         ref(v, f"audio.json effects.{fx_id}", False)
 
 
+DAYLIGHT_TINTS = ("sky", "horizon", "fog", "clouds", "sun")
+DAYLIGHT_LEVELS = {"sun_energy": (0.0, 4.0), "ambient": (0.0, 4.0), "stars": (0.0, 1.0), "lamps": (0.0, 8.0)}
+WEATHER_LEVELS = {"cover": (0.0, 1.0), "fog": (0.1, 20.0), "light": (0.0, 2.0), "ambient": (0.0, 2.0), "sky": (0.0, 2.0)}
+PRECIP_NUMBERS = {"count": (1, 6000), "speed": (0.1, 60.0), "alpha": (0.0, 1.0), "spread": (0.0, 180.0), "area": (1.0, 100.0),
+                  "height": (1.0, 60.0)}
+
+
+def validate_sky(c, content_dir: Path, rules: dict) -> None:
+    """Phase 24: environments.json "daylight" (the sky through the day) and "weather" (how each kind the
+    server rolls looks and sounds), against rules.json world and audio.json."""
+    env = load(content_dir / "environments.json", c) if (content_dir / "environments.json").is_file() else {}
+    audio = load(content_dir / "audio.json", c) if (content_dir / "audio.json").is_file() else {}
+    events = audio.get("events", {}) if isinstance(audio, dict) and isinstance(audio.get("events"), dict) else {}
+    world = rules.get("world") if isinstance(rules, dict) and isinstance(rules.get("world"), dict) else {}
+
+    def num(v, w: str, lo: float, hi: float) -> None:
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not lo <= v <= hi:
+            c.err(f"{w} must be a number {lo}..{hi}")
+
+    def event(v, w: str, looping: bool) -> None:
+        if not isinstance(v, str) or v not in events:
+            c.err(f"{w}: '{v}' is not an event in audio.json")
+        elif isinstance(events[v], dict) and (events[v].get("loop") is True) != looping:
+            c.err(f"{w}: '{v}' must loop" if looping else f"{w}: '{v}' must not loop")
+
+    dl = env.get("daylight") if isinstance(env, dict) else None
+    if not isinstance(dl, dict):
+        c.err("environments.json: 'daylight' must be an object")
+        dl = {}
+    for key, rule in (("sunrise", "dawn_hour"), ("sunset", "dusk_hour")):
+        num(dl.get(key), f"environments.json daylight.{key}", 0, 24)
+        if world and dl.get(key) != world.get(rule):
+            c.err(f"environments.json daylight.{key} ({dl.get(key)}) must match rules.json world.{rule} ({world.get(rule)})")
+    num(dl.get("moon_pitch"), "environments.json daylight.moon_pitch", 5.0, 90.0)
+    keys = dl.get("keys")
+    if not isinstance(keys, list) or len(keys) < 2:
+        c.err("environments.json daylight.keys must list at least two hours")
+        keys = []
+    hours = []
+    for i, k in enumerate(keys):
+        w = f"environments.json daylight.keys[{i}]"
+        if not isinstance(k, dict):
+            c.err(f"{w} must be an object")
+            continue
+        num(k.get("hour"), f"{w}.hour", 0.0, 23.999)
+        if isinstance(k.get("hour"), (int, float)):
+            hours.append(k["hour"])
+        for t in DAYLIGHT_TINTS:
+            if not isinstance(k.get(t), str) or not COLOR_RE.match(k[t]):
+                c.err(f"{w}.{t} must be #rrggbb")
+        for lv, (lo, hi) in DAYLIGHT_LEVELS.items():
+            num(k.get(lv), f"{w}.{lv}", lo, hi)
+    if hours != sorted(set(hours)):
+        c.err("environments.json daylight.keys: hours must rise, each once")
+
+    looks = env.get("weather") if isinstance(env, dict) else None
+    if not isinstance(looks, dict):
+        c.err("environments.json: 'weather' must be an object")
+        looks = {}
+    kinds = [k for k in world.get("weather_kinds", []) if isinstance(k, str)] if isinstance(world.get("weather_kinds"), list) else []
+    for k in kinds:
+        if k not in looks:
+            c.err(f"environments.json weather: no look for '{k}' (rules.json world.weather_kinds)")
+    sprites = fx_sprite_names(c)
+    for kind, look in looks.items():
+        if kind.startswith("_") and kind not in kinds:  # a _comment, unless the rules name it a weather kind
+            continue
+        w = f"environments.json weather.{kind}"
+        if kinds and kind not in kinds:
+            c.err(f"{w}: not a weather kind in rules.json world.weather_kinds")
+        if not isinstance(look, dict):
+            c.err(f"{w} must be an object")
+            continue
+        for lv, (lo, hi) in WEATHER_LEVELS.items():
+            if lv in look:
+                num(look[lv], f"{w}.{lv}", lo, hi)
+        for t in ("fog_color", "clouds"):
+            if t in look and (not isinstance(look[t], str) or not COLOR_RE.match(look[t])):
+                c.err(f"{w}.{t} must be #rrggbb")
+        if "sound" in look:
+            event(look["sound"], f"{w}.sound", True)
+        if "flashes" in look:
+            f = look["flashes"]
+            if not (isinstance(f, list) and len(f) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in f)
+                    and 1.0 <= f[0] <= f[1] <= 300.0):
+                c.err(f"{w}.flashes must be [min, max] seconds, 1 <= min <= max <= 300")
+            event(look.get("thunder"), f"{w}.thunder", False)
+        pr = look.get("precip")
+        if pr is None:
+            continue
+        if not isinstance(pr, dict):
+            c.err(f"{w}.precip must be an object")
+            continue
+        if not isinstance(pr.get("sprite"), str) or pr["sprite"] not in sprites:
+            c.err(f"{w}.precip.sprite: '{pr.get('sprite')}' is not a sprite in client/data/fx_sprites.json")
+        for key, (lo, hi) in PRECIP_NUMBERS.items():
+            num(pr.get(key), f"{w}.precip.{key}", lo, hi)
+        for key, n, lo, hi in (("size", 2, 0.005, 5.0), ("wind", 2, -40.0, 40.0)):
+            v = pr.get(key)
+            if not (isinstance(v, list) and len(v) == n and all(isinstance(x, (int, float)) and not isinstance(x, bool) and lo <= x <= hi for x in v)):
+                c.err(f"{w}.precip.{key} must be [x, y] numbers {lo}..{hi}")
+        if not isinstance(pr.get("color"), str) or not COLOR_RE.match(pr["color"]):
+            c.err(f"{w}.precip.color must be #rrggbb")
+        if "spin" in pr and not isinstance(pr["spin"], bool):
+            c.err(f"{w}.precip.spin must be true or false")
+
+    night = audio.get("ambience_night") if isinstance(audio, dict) else None
+    if night is not None:
+        if not isinstance(night, dict):
+            c.err("audio.json ambience_night must be an object")
+        else:
+            nb = night.get("biomes", {})
+            if not isinstance(nb, dict):
+                c.err("audio.json ambience_night.biomes must be an object of biome -> event")
+                nb = {}
+            for b, v in nb.items():
+                event(v, f"audio.json ambience_night.biomes.{b}", True)
+            if night.get("default", "") != "":
+                event(night.get("default"), "audio.json ambience_night.default", True)
+
+
 def build_table_rows(text: str) -> list[list[str]]:
     """The rows of ASSETS.md's "In the build" table as lists of cells (asset, path, author, source,
     licence), whatever the padding around the pipes; the header and separator rows are skipped.

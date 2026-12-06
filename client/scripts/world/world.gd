@@ -17,6 +17,7 @@ const GemSlot := preload("res://scripts/ui/gem_slot.gd")
 const ItemDb := preload("res://scripts/ui/item_db.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const ZoneBuilder := preload("res://scripts/world/zone_builder.gd")
+const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
 const SettingsWindow := preload("res://scripts/ui/settings_window.gd")
 const TargetReticle := preload("res://scripts/world/target_reticle.gd")
 
@@ -134,6 +135,10 @@ var _zone_music: String = ""
 var _step_left: float = 0.0
 var _last_step_pos: Vector3 = Vector3.INF
 var _music_check: float = 0.0
+## Phase 24: the zone's sky through the day and the weather (none in a dungeon), and whether it has been
+## told the weather yet.
+var sky: SkyCycle = null
+var _weather_known: bool = false
 
 
 func _ready() -> void:
@@ -153,6 +158,12 @@ func _ready() -> void:
 			"bounds": {"min_x": info["min_x"], "min_z": info["min_z"], "max_x": info["max_x"], "max_z": info["max_z"]}})
 		ZoneBuilder.build(self, zone)
 		layout_mismatch = true
+
+	sky = get_node_or_null("SkyCycle") as SkyCycle
+	if sky != null:
+		sky.night_changed.connect(_on_night_changed)
+		if not Session.world_time.is_empty():
+			_apply_world_time(Session.world_time)
 
 	var me: Dictionary = _my_character()
 	my_level = int(me.get("level", 1))
@@ -191,6 +202,33 @@ func _start_zone_audio() -> void:
 	_zone_music = Audio.zone_event("music", zone.id, biome)
 	Audio.set_channel("music", _zone_music)
 	Audio.set_channel("ambience", Audio.zone_event("ambience", zone.id, biome))
+
+
+## Phase 24: the server's clock and our zone's weather (WorldTime), run on from when it arrived.
+func _apply_world_time(msg: Dictionary) -> void:
+	if sky == null:
+		return
+	var per: float = float(msg.get("ms_per_minute", 0))
+	var waited: float = float(Time.get_ticks_msec() - Session.world_time_at)
+	sky.set_clock(float(msg.get("minute", 720)) + (waited / per if per > 0.0 else 0.0), per)
+	var kind: String = str(msg.get("weather", ""))
+	if kind == "":
+		kind = "clear"  # a zone with no climate
+	var amount: int = int(msg.get("strength", 0))
+	if not _weather_known or kind != sky.weather or amount != sky.strength:
+		sky.set_weather(kind, amount, bool(msg.get("fade", false)) and _weather_known)
+		_weather_known = true
+	sky.apply()
+
+
+## Phase 24: some places sound different at night (content/audio.json "ambience_night"); others keep
+## their daytime ambience.
+func _on_night_changed(night: bool) -> void:
+	var biome: String = str(zone.theme.get("biome", ""))
+	var ev: String = Audio.zone_event("ambience_night", zone.id, biome) if night else ""
+	if ev == "":
+		ev = Audio.zone_event("ambience", zone.id, biome)
+	Audio.set_channel("ambience", ev)
 
 
 ## Boss fights and fights well above our level get their own music; otherwise the zone's plays.
@@ -1141,6 +1179,8 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.AUCTION_RESULTS:
 			last_auction_results = msg
 			hud.items.call("show_auction_results", msg)
+		Proto.WORLD_TIME:
+			_apply_world_time(msg)
 		Proto.RAID_STATE:
 			raid_state = msg
 			hud.social.call("set_raid", msg)

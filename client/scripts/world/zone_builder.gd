@@ -10,12 +10,15 @@
 ## one, in the wilds and in the hub cities alike.
 ## Phase 11: the ground, water, sky and dungeon blocks are textured (Surfaces), and outdoor terrain
 ## reaches past the zone's edge (a skirt of hills, or a shelf sinking under the sea).
+## Phase 24: a zone with a sky gets a SkyCycle ("SkyCycle"), which moves the sun and moon, the sky, fog
+## and lamps through the day and the weather; it starts at midday in clear weather.
 extends RefCounted
 
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 const EnvironmentArt := preload("res://scripts/world/environment_art.gd")
 const Surfaces := preload("res://scripts/world/surfaces.gd")
+const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
 
 const PROP_DIR: String = "res://zones/props"
 const WALL_HEIGHT: float = 6.0
@@ -41,6 +44,10 @@ static func build(parent: Node3D, z: ZoneData) -> void:
 			_props(parent, z)
 			EnvironmentArt.scatter(parent, z)
 	_zone_lines(parent, z)
+	var cycle: SkyCycle = parent.get_node_or_null("SkyCycle") as SkyCycle
+	if cycle != null:
+		cycle.collect_lamps(parent)
+		cycle.apply()
 
 
 static func _environment(parent: Node3D, z: ZoneData) -> void:
@@ -83,6 +90,11 @@ static func _environment(parent: Node3D, z: ZoneData) -> void:
 	if settings != null:
 		settings.call("apply_sun", sun)
 	parent.add_child(sun)
+	if not dungeon:
+		var cycle: SkyCycle = SkyCycle.new()
+		cycle.name = "SkyCycle"
+		cycle.setup(env, sun, env.sky.sky_material as ShaderMaterial, look)
+		parent.add_child(cycle)
 
 
 ## A plain colour (the Proving Flats' posts and rings).

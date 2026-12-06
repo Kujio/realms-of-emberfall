@@ -1,3 +1,37 @@
+# Realms of Emberfall 0.17.0
+
+Day turns to night, and the weather turns with it. The protocol is now v25: a 0.17.0 client needs a 0.17.0
+server. The database (schema v13) is unchanged.
+
+## Downloads
+
+- `EmberfallSetup-0.17.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.17.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Day and night.** The world keeps one clock for everyone: a game day lasts 72 minutes. The sun rises in
+  the east and sets in the west through golden mornings and red evenings; at night the moon lights the land
+  in blue, the stars come out, and the lamps and braziers of the towns glow brighter. Night has its own
+  ambience of crickets.
+- **Weather.** Each zone has a climate: meadows see rain and passing storms, the tundra snow and blizzards,
+  marshes mist, the ashlands falling ash. Rain streaks past, snow and ash drift down, storms flash with
+  lightning and thunder, and each has its own sound. Weather changes every few hours and fades in.
+- **/time** tells the time, the day and the weather where you stand.
+- **For GMs:** `/gm time H[:MM]` moves the clock forward, `/gm weather KIND [0-100]` sets this zone's
+  weather, and `/gm weather auto` lets it change again.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Rain does not splash or wet the ground, and lightning lights the world without a visible bolt.
+- Weather is only for looks: it does not slow you or shorten your sight.
+
 # Realms of Emberfall 0.16.0
 
 Spells that burn, freeze and crackle, and sound like it. The protocol (v24) and the database (schema v13)

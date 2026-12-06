@@ -15,8 +15,9 @@ const SCHOOLS: Array[String] = ["none", "magic", "fire", "cold", "poison", "dise
 
 var _doc: Dictionary = {}
 var _events: Dictionary = {}
-## The looping event each channel ("music", "ambience") plays now ("" = silent), and its player.
-var channel_event: Dictionary = {"music": "", "ambience": ""}
+## The looping event each channel ("music", "ambience", and since Phase 24 "weather") plays now
+## ("" = silent), and its player.
+var channel_event: Dictionary = {"music": "", "ambience": "", "weather": ""}
 var _channel_player: Dictionary = {}
 var _streams: Dictionary = {}
 var _pool: Array[AudioStreamPlayer] = []
@@ -124,10 +125,20 @@ func stop_loop(event: String) -> void:
 
 # ------------------------------------------------------------------------------ music and ambience
 
-## Plays `event` on a channel ("music" or "ambience"), fading the old one out and the new one in;
-## the same event again is a no-op, "" fades the channel out.
-func set_channel(channel: String, event: String) -> void:
+## Plays `event` on a channel ("music", "ambience" or "weather"), fading the old one out and the new one
+## in; "" fades the channel out. `gain_db` is added to the event's volume (Phase 24: the weather plays
+## louder as it is stronger); the same event again only moves to its new gain.
+func set_channel(channel: String, event: String, gain_db: float = 0.0) -> void:
 	if str(channel_event.get(channel, "")) == event:
+		var cur: AudioStreamPlayer = _channel_player.get(channel) as AudioStreamPlayer
+		if event != "" and cur != null and is_instance_valid(cur) and not is_equal_approx(float(cur.get_meta("gain", 0.0)), gain_db):
+			var was: Tween = cur.get_meta("fade", null) as Tween
+			if was != null and was.is_valid():
+				was.kill()
+			cur.set_meta("gain", gain_db)
+			var to: Tween = cur.create_tween()
+			to.tween_property(cur, "volume_db", float((_events[event] as Dictionary).get("volume_db", 0.0)) + gain_db, FADE_S)
+			cur.set_meta("fade", to)
 		return
 	channel_event[channel] = event
 	var old: AudioStreamPlayer = _channel_player.get(channel) as AudioStreamPlayer
@@ -152,7 +163,8 @@ func set_channel(channel: String, event: String) -> void:
 	p.volume_db = -60.0
 	add_child(p)
 	p.play()
-	var target: float = float(def.get("volume_db", 0.0))
+	var target: float = float(def.get("volume_db", 0.0)) + gain_db
+	p.set_meta("gain", gain_db)
 	var fade_in: Tween = p.create_tween()
 	fade_in.tween_property(p, "volume_db", target, FADE_S)
 	p.set_meta("fade", fade_in)

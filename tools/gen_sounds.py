@@ -356,6 +356,107 @@ SOUNDS.update({
 })
 
 
+# --- Phase 24: weather and night ------------------------------------------------------------------------
+# Loops are made a little longer than they play and their tails crossfaded into their heads, and every
+# slow swell repeats a whole number of times in the loop's length, so they repeat without a seam.
+
+LOOP_S = 8.0
+XFADE_S = 0.6
+
+
+def seamless(xs, xfade=XFADE_S, length=LOOP_S):
+    """`xs` made into a `length`-second loop: cut to length + xfade, then its last `xfade` seconds
+    crossfaded into its start."""
+    n = int(xfade * RATE)
+    xs = xs[:int(length * RATE) + n]
+    body = xs[:len(xs) - n]
+    tail = xs[len(xs) - n:]
+    for i in range(n):
+        w = i / n
+        body[i] = body[i] * w + tail[i] * (1 - w)
+    return body
+
+
+def swell(xs, rates, depth):
+    """Slow rises and falls in loudness: the sum of sines at `rates` Hz (each a whole number of cycles per loop)."""
+    out = []
+    for i, x in enumerate(xs):
+        t = i / RATE
+        m = sum(math.sin(2 * math.pi * r * t + k * 1.7) for k, r in enumerate(rates)) / len(rates)
+        out.append(x * (1 - depth + depth * (0.5 + 0.5 * m)))
+    return out
+
+
+def rain_loop():
+    """Steady rain: a soft hiss and the patter of drops."""
+    dur = LOOP_S + XFADE_S
+    hiss = lowpass(highpass(noise(dur, 131), 500), 4500)
+    out = [h * 0.5 for h in hiss]
+    place(out, crackle(dur, 160, 132, tone=2800), 0.0, 0.55)
+    place(out, crackle(dur, 40, 133, tone=1200), 0.0, 0.35)
+    return peak(seamless(swell(out, [0.25, 0.5], 0.25)), 0.34)
+
+
+def storm_loop():
+    """A downpour with wind and a low rumble under it."""
+    dur = LOOP_S + XFADE_S
+    out = [h * 0.7 for h in lowpass(highpass(noise(dur, 134), 300), 5000)]
+    place(out, crackle(dur, 320, 135, tone=2400), 0.0, 0.6)
+    wind = swell(lowpass(highpass(noise(dur, 136), 120), 600), [0.125, 0.375], 0.7)
+    place(out, [w * 2.5 for w in wind], 0.0)
+    rumble = swell(lowpass(lowpass(noise(dur, 137), 70), 90), [0.25], 0.6)
+    place(out, [r * 14.0 for r in rumble], 0.0)
+    return peak(seamless(out), 0.4)
+
+
+def wind_loop():
+    """Wind over open ground, rising and falling, with a faint whistle."""
+    dur = LOOP_S + XFADE_S
+    out = swell(lowpass(highpass(noise(dur, 138), 150), 700), [0.125, 0.25], 0.75)
+    whistle = swell([math.sin(2 * math.pi * (520 + 40 * math.sin(2 * math.pi * 0.25 * i / RATE)) * i / RATE) for i in range(int(dur * RATE))],
+                    [0.375], 0.9)
+    place(out, whistle, 0.0, 0.025)
+    return peak(seamless(out), 0.3)
+
+
+def blizzard_loop():
+    """A howling gale full of driven snow."""
+    dur = LOOP_S + XFADE_S
+    out = swell(lowpass(highpass(noise(dur, 139), 250), 1600), [0.25, 0.5, 0.75], 0.6)
+    place(out, [h * 0.35 for h in highpass(noise(dur, 140), 3000)], 0.0)
+    howl = swell([math.sin(2 * math.pi * (380 + 90 * math.sin(2 * math.pi * 0.125 * i / RATE)) * i / RATE) for i in range(int(dur * RATE))],
+                 [0.25, 0.625], 0.95)
+    place(out, howl, 0.0, 0.05)
+    return peak(seamless(out), 0.38)
+
+
+def thunder_far():
+    """Distant thunder: no crack, a long rumble rolling away."""
+    rumble = lowpass(lowpass(noise(3.2, 141), 110), 140)
+    rumble = tremolo(shaped(rumble, 0.25, 2.4), 2.2, 0.45)
+    return peak(rumble, 0.5)
+
+
+def amb_night():
+    """A warm night: crickets chirping in a soft breeze."""
+    out = [b * 0.25 for b in seamless(swell(lowpass(highpass(noise(LOOP_S + XFADE_S, 142), 200), 900), [0.125], 0.5))]
+    rng = random.Random(143)
+    for f, every in ((4300.0, 0.9), (4700.0, 1.3), (3900.0, 1.7)):
+        pulse = shaped([math.sin(2 * math.pi * f * i / RATE) for i in range(int(0.014 * RATE))], 0.003, 0.006)
+        t = rng.uniform(0.0, every)
+        while t < LOOP_S - 0.2:  # no chirp across the seam
+            for k in range(3):
+                place(out, pulse, t + k * 0.03, rng.uniform(0.5, 1.0))
+            t += every * rng.uniform(0.85, 1.15)
+    return peak(out[:int(LOOP_S * RATE)], 0.22)
+
+
+SOUNDS.update({
+    "rain_loop": rain_loop, "storm_loop": storm_loop, "wind_loop": wind_loop, "blizzard_loop": blizzard_loop,
+    "thunder_far": thunder_far, "amb_night": amb_night,
+})
+
+
 def encode(samples):
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:

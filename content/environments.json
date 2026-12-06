@@ -1,5 +1,41 @@
 {
   "_comment": "How each biome looks beyond its props (Phase 9). Zones name a biome in their theme (content/zones/<id>.json, with the sky and fog colours); props take their per-biome art from tools/world_skins.py. Per biome: sun colour, energy and pitch (degrees below the horizon), ambient energy, fog density, an optional horizon colour; 'scatter' places walk-through ground clutter (a model in client/assets/env, per 100 square metres, a scale range, an optional #rrggbb tint); dungeon biomes give the ambient light colour and 'decor', models set along each room's walls (per room). Phase 11 surfaces: 'ground' names the outdoor ground's texture layers (client/assets/textures, from tools/gen_textures.py): base (the theme's ground colour, or base_tint), high (hilltops: the theme's high colour, or high_tint), slope and shore (near water), each a detail map on its tint; scale is metres per tile, skirt the height of the hills drawn past a zone's edge, shore_band how far above the water the shore layer reaches. 'sky': cloud cover 0..1, fog (how much fog veils the sky, 0..1), cloud and shade colours, sun_size. 'dungeon': floor, wall and wall_top textures with their scales and a roughness. Water itself is per zone (theme.water: level, color, opacity, sea sides). Client only: the server never reads this file.",
+  "daylight": {
+    "_comment": "Phase 24: the sky through the day (client/scripts/world/sky_cycle.gd). sunrise and sunset (hours) must match rules.json world dawn_hour and dusk_hour: the sun crosses the sky between them, up to the biome's sun_pitch at midday, and the moon (moon_pitch at midnight) the rest of the night. Each key is an hour of the day; between keys everything blends. sky, horizon, fog, clouds and sun are tints multiplied onto the zone's own colours (white = as the zone is at midday); sun_energy and ambient scale the biome's; stars 0..1; lamps scales the lamp posts' and braziers' lights.",
+    "sunrise": 6, "sunset": 20, "moon_pitch": 48,
+    "keys": [
+      {"hour": 0.0, "sky": "#1c2644", "horizon": "#2c3654", "fog": "#28304a", "clouds": "#2a3046", "sun": "#a8bcff", "sun_energy": 0.32, "ambient": 0.5, "stars": 1.0, "lamps": 1.7},
+      {"hour": 4.6, "sky": "#1c2644", "horizon": "#2c3654", "fog": "#28304a", "clouds": "#2a3046", "sun": "#a8bcff", "sun_energy": 0.32, "ambient": 0.5, "stars": 1.0, "lamps": 1.7},
+      {"hour": 5.6, "sky": "#4a5888", "horizon": "#c88a7a", "fog": "#8a7480", "clouds": "#8a7a8a", "sun": "#ffb890", "sun_energy": 0.3, "ambient": 0.62, "stars": 0.35, "lamps": 1.5},
+      {"hour": 6.6, "sky": "#b8c0e0", "horizon": "#ffb88a", "fog": "#e8b8a0", "clouds": "#ffd0b0", "sun": "#ffb070", "sun_energy": 0.75, "ambient": 0.82, "stars": 0.0, "lamps": 0.7},
+      {"hour": 8.6, "sky": "#ffffff", "horizon": "#ffffff", "fog": "#ffffff", "clouds": "#ffffff", "sun": "#ffffff", "sun_energy": 1.0, "ambient": 1.0, "stars": 0.0, "lamps": 0.35},
+      {"hour": 17.4, "sky": "#ffffff", "horizon": "#ffffff", "fog": "#ffffff", "clouds": "#ffffff", "sun": "#ffffff", "sun_energy": 1.0, "ambient": 1.0, "stars": 0.0, "lamps": 0.35},
+      {"hour": 19.2, "sky": "#c0b0d0", "horizon": "#ff9a6a", "fog": "#e8a890", "clouds": "#ffb890", "sun": "#ff9a58", "sun_energy": 0.8, "ambient": 0.8, "stars": 0.0, "lamps": 0.8},
+      {"hour": 20.4, "sky": "#4a4c80", "horizon": "#a86a78", "fog": "#6a5a70", "clouds": "#6a5a70", "sun": "#ffb890", "sun_energy": 0.3, "ambient": 0.6, "stars": 0.4, "lamps": 1.5},
+      {"hour": 21.6, "sky": "#1c2644", "horizon": "#2c3654", "fog": "#28304a", "clouds": "#2a3046", "sun": "#a8bcff", "sun_energy": 0.32, "ambient": 0.5, "stars": 1.0, "lamps": 1.7}
+    ]
+  },
+  "weather": {
+    "_comment": "Phase 24: how each weather kind (rules.json world.weather_kinds) looks and sounds; the server picks the kind and a strength 35..100, which scales everything here from the clear look toward this one. cover: cloud cover (never below the biome's own); fog: multiplies the fog's density; fog_color: what the fog turns toward; light: multiplies the sun; ambient: multiplies the ambient light (default: light's square root); sky: multiplies the sky's colours; clouds: tints them. precip: what falls (a sprite from client/assets/fx, how many around you at full strength, metres per second, quad size [w, h], colour and alpha, wind [x, z], spread degrees, area half-width and height in metres; spin turns each one). sound: a looping event (content/audio.json) on the weather channel; flashes: lightning every [min, max] seconds, each with the thunder event after a short delay.",
+    "clear": {},
+    "overcast": {"cover": 0.88, "fog": 1.5, "light": 0.62, "sky": 0.8, "clouds": "#c4c8cc"},
+    "rain": {"cover": 0.97, "fog": 2.2, "fog_color": "#7a8088", "light": 0.4, "ambient": 0.6, "sky": 0.6, "clouds": "#8a9098",
+      "precip": {"sprite": "raindrop", "count": 1600, "speed": 17.0, "size": [0.04, 0.8], "color": "#d0dae6", "alpha": 0.55, "wind": [1.2, 0.6], "spread": 2.0, "area": 26.0, "height": 16.0},
+      "sound": "rain_loop"},
+    "storm": {"cover": 1.0, "fog": 2.8, "fog_color": "#4e545c", "light": 0.2, "ambient": 0.42, "sky": 0.4, "clouds": "#5e646c",
+      "precip": {"sprite": "raindrop", "count": 2400, "speed": 21.0, "size": [0.045, 1.0], "color": "#d0dae6", "alpha": 0.6, "wind": [5.0, 2.0], "spread": 3.0, "area": 28.0, "height": 18.0},
+      "sound": "storm_loop", "flashes": [7.0, 20.0], "thunder": "thunder_far"},
+    "snow": {"cover": 0.92, "fog": 2.4, "fog_color": "#d8dee6", "light": 0.6, "sky": 0.85, "clouds": "#d4d8de",
+      "precip": {"sprite": "snowflake", "count": 1500, "speed": 1.6, "size": [0.2, 0.2], "color": "#ffffff", "alpha": 0.95, "wind": [0.6, 0.2], "spread": 25.0, "area": 24.0, "height": 12.0, "spin": true},
+      "sound": "wind_loop"},
+    "blizzard": {"cover": 1.0, "fog": 7.0, "fog_color": "#e0e6ee", "light": 0.45, "sky": 0.8, "clouds": "#c8ccd2",
+      "precip": {"sprite": "snowflake", "count": 2600, "speed": 4.0, "size": [0.17, 0.17], "color": "#ffffff", "alpha": 0.95, "wind": [8.0, 3.0], "spread": 20.0, "area": 22.0, "height": 10.0, "spin": true},
+      "sound": "blizzard_loop"},
+    "mist": {"cover": 0.6, "fog": 6.0, "fog_color": "#c8ccd0", "light": 0.72, "sky": 0.9, "clouds": "#e0e2e4"},
+    "ashfall": {"cover": 0.92, "fog": 3.0, "fog_color": "#6a6058", "light": 0.5, "sky": 0.7, "clouds": "#7a7068",
+      "precip": {"sprite": "snowflake", "count": 1300, "speed": 1.1, "size": [0.15, 0.15], "color": "#2e2a28", "alpha": 0.9, "wind": [0.8, 0.3], "spread": 30.0, "area": 24.0, "height": 12.0, "spin": true},
+      "sound": "wind_loop"}
+  },
   "default": {"ground": {"base": "grass", "high": "rock", "slope": "rock", "shore": "mud", "scale": 5.0, "skirt": 25, "slope_tint": "#77726a", "shore_tint": "#5a4e3c"}, "sky": {"cover": 0.35, "fog": 0.45}, "dungeon": {"floor": "flagstone", "wall": "brick", "wall_top": "cave_rock"}, "sun": "#fff0d8", "sun_energy": 0.9, "sun_pitch": 52, "ambient": 0.45, "fog_density": 0.002},
   "biomes": {
     "meadow": {"ground": {"base": "grass", "skirt": 22}, "sky": {"cover": 0.35}, "sun": "#fff1d8", "sun_energy": 1.0, "ambient": 0.5, "fog_density": 0.0015, "horizon": "#d8d4c0",

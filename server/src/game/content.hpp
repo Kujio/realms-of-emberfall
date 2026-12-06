@@ -20,6 +20,7 @@
 #include "game/craft_types.hpp"
 #include "game/social_types.hpp"
 #include "game/world_geom.hpp"
+#include "game/world_time.hpp"
 
 namespace ef::game {
 
@@ -183,6 +184,8 @@ struct ZoneDef {
   std::vector<ZoneEntryDef> entries;
   std::vector<NpcPlacement> npc_placements;  // from the scene export
   std::string scene;                         // client scene (hand-authored zones), e.g. res://zones/x.tscn
+  std::string biome;    // Phase 24: theme.biome (the client draws by it; the server picks a climate by it)
+  std::string climate;  // Phase 24: rules.json world.climates id (zone "climate", else by biome); "" = no weather
   bool has_dungeon = false;
   DungeonParams dungeon;
   std::shared_ptr<const DungeonLayout> layout;  // generated from `dungeon` at load
@@ -805,6 +808,7 @@ struct Rules {
   StealthRules stealth;
   EconomyRules economy;
   ContentRules content;
+  WorldRules world;  // Phase 24: the clock and the weather
 };
 
 struct Content {

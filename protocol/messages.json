@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 24,
+  "version": 25,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -861,6 +861,14 @@
       {"name": "recipe_id", "type": "string", "max": 48},
       {"name": "request", "type": "u16", "_comment": "the CraftCombine's request number"},
       {"name": "work_ms", "type": "u32", "_comment": "how long the work takes"}
+    ]},
+    {"id": 155, "name": "WorldTime", "dir": "s2c", "channel": 0, "_comment": "Phase 24: the world's clock and your zone's weather. Sent after EnterWorldResult, at every game hour, and when the zone's weather changes. The client runs the clock on between them.", "fields": [
+      {"name": "day", "type": "u32", "_comment": "game days since the world began"},
+      {"name": "minute", "type": "u16", "_comment": "game minute of the day, 0..1439"},
+      {"name": "ms_per_minute", "type": "u16", "_comment": "real milliseconds per game minute (rules.json world.real_ms_per_game_minute)"},
+      {"name": "weather", "type": "string", "max": 16, "_comment": "the zone's weather kind (rules.json world.weather_kinds); empty = none (indoors)"},
+      {"name": "strength", "type": "u8", "_comment": "how strong the weather is, 0..100"},
+      {"name": "fade", "type": "bool", "_comment": "true when the weather changed while you were here (fade to it); false on entry or a resync"}
     ]}
   ]
 }

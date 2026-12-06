@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 24
+const PROTOCOL_VERSION: int = 25
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -124,6 +124,7 @@ const CRAFT_SKILLS: int = 151
 const LOOT_GIVE: int = 152
 const RAID_STATE: int = 153
 const CRAFT_STARTED: int = 154
+const WORLD_TIME: int = 155
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -242,6 +243,7 @@ const NAMES: Dictionary = {
 	152: "LootGive",
 	153: "RaidState",
 	154: "CraftStarted",
+	155: "WorldTime",
 }
 
 const CHANNELS: Dictionary = {
@@ -361,6 +363,7 @@ const CHANNELS: Dictionary = {
 	152: 0,
 	153: 0,
 	154: 0,
+	155: 0,
 }
 
 
@@ -3242,6 +3245,27 @@ static func _dec_msg_154(r: Reader) -> Dictionary:
 	m["work_ms"] = r.u32()
 	return m
 
+static func encode_world_time(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(155)
+	w.u32(int(m.get("day", 0)))
+	w.u16(int(m.get("minute", 0)))
+	w.u16(int(m.get("ms_per_minute", 0)))
+	w.text(str(m.get("weather", "")), 16)
+	w.u8(int(m.get("strength", 0)))
+	w.boolean(bool(m.get("fade", false)))
+	return w.data()
+
+static func _dec_msg_155(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["day"] = r.u32()
+	m["minute"] = r.u16()
+	m["ms_per_minute"] = r.u16()
+	m["weather"] = r.text(16)
+	m["strength"] = r.u8()
+	m["fade"] = r.boolean()
+	return m
+
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
 ## fields plus "_id" (int) and "_name" (String).
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -3483,6 +3507,8 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_153(r)
 		154:
 			m = _dec_msg_154(r)
+		155:
+			m = _dec_msg_155(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

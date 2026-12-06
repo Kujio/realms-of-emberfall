@@ -810,6 +810,121 @@
    "sun_energy": 0.7
   }
  },
+ "daylight": {
+  "keys": [
+   {
+    "ambient": 0.5,
+    "clouds": "#2a3046",
+    "fog": "#28304a",
+    "horizon": "#2c3654",
+    "hour": 0.0,
+    "lamps": 1.7,
+    "sky": "#1c2644",
+    "stars": 1.0,
+    "sun": "#a8bcff",
+    "sun_energy": 0.32
+   },
+   {
+    "ambient": 0.5,
+    "clouds": "#2a3046",
+    "fog": "#28304a",
+    "horizon": "#2c3654",
+    "hour": 4.6,
+    "lamps": 1.7,
+    "sky": "#1c2644",
+    "stars": 1.0,
+    "sun": "#a8bcff",
+    "sun_energy": 0.32
+   },
+   {
+    "ambient": 0.62,
+    "clouds": "#8a7a8a",
+    "fog": "#8a7480",
+    "horizon": "#c88a7a",
+    "hour": 5.6,
+    "lamps": 1.5,
+    "sky": "#4a5888",
+    "stars": 0.35,
+    "sun": "#ffb890",
+    "sun_energy": 0.3
+   },
+   {
+    "ambient": 0.82,
+    "clouds": "#ffd0b0",
+    "fog": "#e8b8a0",
+    "horizon": "#ffb88a",
+    "hour": 6.6,
+    "lamps": 0.7,
+    "sky": "#b8c0e0",
+    "stars": 0.0,
+    "sun": "#ffb070",
+    "sun_energy": 0.75
+   },
+   {
+    "ambient": 1.0,
+    "clouds": "#ffffff",
+    "fog": "#ffffff",
+    "horizon": "#ffffff",
+    "hour": 8.6,
+    "lamps": 0.35,
+    "sky": "#ffffff",
+    "stars": 0.0,
+    "sun": "#ffffff",
+    "sun_energy": 1.0
+   },
+   {
+    "ambient": 1.0,
+    "clouds": "#ffffff",
+    "fog": "#ffffff",
+    "horizon": "#ffffff",
+    "hour": 17.4,
+    "lamps": 0.35,
+    "sky": "#ffffff",
+    "stars": 0.0,
+    "sun": "#ffffff",
+    "sun_energy": 1.0
+   },
+   {
+    "ambient": 0.8,
+    "clouds": "#ffb890",
+    "fog": "#e8a890",
+    "horizon": "#ff9a6a",
+    "hour": 19.2,
+    "lamps": 0.8,
+    "sky": "#c0b0d0",
+    "stars": 0.0,
+    "sun": "#ff9a58",
+    "sun_energy": 0.8
+   },
+   {
+    "ambient": 0.6,
+    "clouds": "#6a5a70",
+    "fog": "#6a5a70",
+    "horizon": "#a86a78",
+    "hour": 20.4,
+    "lamps": 1.5,
+    "sky": "#4a4c80",
+    "stars": 0.4,
+    "sun": "#ffb890",
+    "sun_energy": 0.3
+   },
+   {
+    "ambient": 0.5,
+    "clouds": "#2a3046",
+    "fog": "#28304a",
+    "horizon": "#2c3654",
+    "hour": 21.6,
+    "lamps": 1.7,
+    "sky": "#1c2644",
+    "stars": 1.0,
+    "sun": "#a8bcff",
+    "sun_energy": 0.32
+   }
+  ],
+  "moon_pitch": 48,
+  "sunrise": 6,
+  "sunset": 20
+ },
  "default": {
   "ambient": 0.45,
   "dungeon": {
@@ -835,5 +950,168 @@
   "sun": "#fff0d8",
   "sun_energy": 0.9,
   "sun_pitch": 52
+ },
+ "weather": {
+  "ashfall": {
+   "clouds": "#7a7068",
+   "cover": 0.92,
+   "fog": 3.0,
+   "fog_color": "#6a6058",
+   "light": 0.5,
+   "precip": {
+    "alpha": 0.9,
+    "area": 24.0,
+    "color": "#2e2a28",
+    "count": 1300,
+    "height": 12.0,
+    "size": [
+     0.15,
+     0.15
+    ],
+    "speed": 1.1,
+    "spin": true,
+    "spread": 30.0,
+    "sprite": "snowflake",
+    "wind": [
+     0.8,
+     0.3
+    ]
+   },
+   "sky": 0.7,
+   "sound": "wind_loop"
+  },
+  "blizzard": {
+   "clouds": "#c8ccd2",
+   "cover": 1.0,
+   "fog": 7.0,
+   "fog_color": "#e0e6ee",
+   "light": 0.45,
+   "precip": {
+    "alpha": 0.95,
+    "area": 22.0,
+    "color": "#ffffff",
+    "count": 2600,
+    "height": 10.0,
+    "size": [
+     0.17,
+     0.17
+    ],
+    "speed": 4.0,
+    "spin": true,
+    "spread": 20.0,
+    "sprite": "snowflake",
+    "wind": [
+     8.0,
+     3.0
+    ]
+   },
+   "sky": 0.8,
+   "sound": "blizzard_loop"
+  },
+  "clear": {},
+  "mist": {
+   "clouds": "#e0e2e4",
+   "cover": 0.6,
+   "fog": 6.0,
+   "fog_color": "#c8ccd0",
+   "light": 0.72,
+   "sky": 0.9
+  },
+  "overcast": {
+   "clouds": "#c4c8cc",
+   "cover": 0.88,
+   "fog": 1.5,
+   "light": 0.62,
+   "sky": 0.8
+  },
+  "rain": {
+   "ambient": 0.6,
+   "clouds": "#8a9098",
+   "cover": 0.97,
+   "fog": 2.2,
+   "fog_color": "#7a8088",
+   "light": 0.4,
+   "precip": {
+    "alpha": 0.55,
+    "area": 26.0,
+    "color": "#d0dae6",
+    "count": 1600,
+    "height": 16.0,
+    "size": [
+     0.04,
+     0.8
+    ],
+    "speed": 17.0,
+    "spread": 2.0,
+    "sprite": "raindrop",
+    "wind": [
+     1.2,
+     0.6
+    ]
+   },
+   "sky": 0.6,
+   "sound": "rain_loop"
+  },
+  "snow": {
+   "clouds": "#d4d8de",
+   "cover": 0.92,
+   "fog": 2.4,
+   "fog_color": "#d8dee6",
+   "light": 0.6,
+   "precip": {
+    "alpha": 0.95,
+    "area": 24.0,
+    "color": "#ffffff",
+    "count": 1500,
+    "height": 12.0,
+    "size": [
+     0.2,
+     0.2
+    ],
+    "speed": 1.6,
+    "spin": true,
+    "spread": 25.0,
+    "sprite": "snowflake",
+    "wind": [
+     0.6,
+     0.2
+    ]
+   },
+   "sky": 0.85,
+   "sound": "wind_loop"
+  },
+  "storm": {
+   "ambient": 0.42,
+   "clouds": "#5e646c",
+   "cover": 1.0,
+   "flashes": [
+    7.0,
+    20.0
+   ],
+   "fog": 2.8,
+   "fog_color": "#4e545c",
+   "light": 0.2,
+   "precip": {
+    "alpha": 0.6,
+    "area": 28.0,
+    "color": "#d0dae6",
+    "count": 2400,
+    "height": 18.0,
+    "size": [
+     0.045,
+     1.0
+    ],
+    "speed": 21.0,
+    "spread": 3.0,
+    "sprite": "raindrop",
+    "wind": [
+     5.0,
+     2.0
+    ]
+   },
+   "sky": 0.4,
+   "sound": "storm_loop",
+   "thunder": "thunder_far"
+  }
  }
 }

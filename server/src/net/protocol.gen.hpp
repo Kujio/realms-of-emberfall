@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 24;
+inline constexpr std::uint16_t kProtocolVersion = 25;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -143,6 +143,7 @@ enum class MsgId : std::uint16_t {
   LootGive = 152,
   RaidState = 153,
   CraftStarted = 154,
+  WorldTime = 155,
 };
 
 struct CharSummary {
@@ -3941,6 +3942,36 @@ struct CraftStarted {
   }
 };
 
+struct WorldTime {
+  static constexpr MsgId kId = MsgId::WorldTime;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "WorldTime";
+  std::uint32_t day{};
+  std::uint16_t minute{};
+  std::uint16_t ms_per_minute{};
+  std::string weather;
+  std::uint8_t strength{};
+  bool fade{};
+  void encode(Writer& w) const {
+    w.u32(day);
+    w.u16(minute);
+    w.u16(ms_per_minute);
+    w.str(weather, 16);
+    w.u8(strength);
+    w.boolean(fade);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(day)) return false;
+    if (!r.u16(minute)) return false;
+    if (!r.u16(ms_per_minute)) return false;
+    if (!r.str(weather, 16)) return false;
+    if (!r.u8(strength)) return false;
+    if (!r.boolean(fade)) return false;
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -4059,6 +4090,7 @@ inline const char* msg_name(std::uint16_t id) {
     case 152: return "LootGive";
     case 153: return "RaidState";
     case 154: return "CraftStarted";
+    case 155: return "WorldTime";
     default: return "Unknown";
   }
 }
@@ -4182,6 +4214,7 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 152: dir = Direction::ClientToServer; channel = 0; return true;
     case 153: dir = Direction::ServerToClient; channel = 0; return true;
     case 154: dir = Direction::ServerToClient; channel = 0; return true;
+    case 155: dir = Direction::ServerToClient; channel = 0; return true;
     default: return false;
   }
 }
@@ -4344,6 +4377,7 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 152: { LootGive m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 153: { RaidState m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 154: { CraftStarted m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 155: { WorldTime m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

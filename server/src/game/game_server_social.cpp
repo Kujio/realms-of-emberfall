@@ -51,7 +51,7 @@ const char* const kHelp[] = {
     ("Guilds: /guildcreate NAME /guildinvite [NAME] /guildjoin /guilddecline /guildleave /guildremove NAME /guildpromote NAME "
      "/guilddemote NAME /guildleader NAME /guildmotd [TEXT] /guilddisband /guild."),
     "Social: /friend [NAME] /ignore [NAME] /channel NAME on|off /who [all] [NAME] [CLASS] [RACE] [N-M] [ZONE] [guild NAME].",
-    "Other: /assist [NAME] (no name: your target, or the raid's main assist) /loc /sit /stand /con /target NAME.",
+    "Other: /assist [NAME] (no name: your target, or the raid's main assist) /loc /time /sit /stand /con /target NAME.",
 };
 
 }  // namespace
@@ -357,6 +357,7 @@ void GameServer::command(Session& s, const Command& c) {
   if (is({"channel", "chan"})) return channel_toggle(s, c);
   if (is({"who"})) return who(s, c);
   if (is({"assist"})) return assist(s, c);
+  if (is({"time"})) return time_command(s);  // Phase 24
   if (is({"gm"})) return gm_command(s, c);
   if (raid_command(s, c)) return;
   if (is({"help", "commands", "?"})) {
