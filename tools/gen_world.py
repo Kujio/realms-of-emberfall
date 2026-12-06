@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from npc_order import render as render_npcs  # noqa: E402
 from gen_crafts import SUPPLIER_NAMES, SUPPLIER_TEMPLATE, stations, supplier_spot  # noqa: E402
 from world_props import PROPS  # noqa: E402
+from world_routes import PATH_WIDTH, STREET_WIDTH, bridges, catmull_rom, clear_of_rivers, line_distance, make_river, out_of_river, reach, road  # noqa: E402
 from zone_format import format_zone  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -188,6 +189,18 @@ FEATURES = [
     ("ashen_reach", "ring", 260.0, -100.0, "ring_ashen"),
     ("stormcrown_peaks", "spire", -250.0, -250.0, "spire_stormcrown"),
 ]
+# Phase 25: rivers, placed by hand (their bends, smoothed by world_routes.make_river) to keep clear of the
+# zone lines and features; they run on past the zone's edges into the hills beyond. Hills that would reach
+# a river's channel are left out, so rivers run through low ground. Optional per river: width, bank,
+# level, depth (world_routes.RIVER_DEFAULTS).
+RIVERS = {
+    "emberglade": [{"points": [(170, -480), (130, -300), (180, -120), (120, 60), (150, 240), (90, 480)]}],
+    "briarwatch_wood": [{"points": [(60, -480), (40, -300), (110, -140), (200, 20), (300, 140), (480, 200)]}],
+    "hollowpine_forest": [{"points": [(-580, 60), (-380, 120), (-220, 60), (-100, 180), (-60, 360), (-20, 580)], "width": 10.0}],
+    "shattered_steppe": [{"points": [(-630, -140), (-420, -90), (-230, -170), (-40, -140), (150, -110), (340, -170), (630, -230)],
+                          "width": 14.0, "bank": 7.0}],
+}
+
 TRAVEL_NAMES = {
     "ring_emberglade": "The Emberglade Ring", "ring_briarwatch": "The Briarwatch Ring", "ring_hollowpine": "The Hollowpine Ring",
     "ring_frostveil": "The Frostveil Ring", "ring_ashen": "The Ashen Ring",
@@ -356,9 +369,27 @@ class ZoneBuild:
         self.obstacles: list[dict] = []
         self.walls: list[dict] = []
         self.clear: list[tuple[float, float, float]] = []
+        # Each placed prop with the collision it added (to drop scattered props later, Phase 25).
+        self.parts: list[tuple[dict, list[dict], list[dict]]] = []
 
     def place(self, prop: str, x: float, z: float, yaw: float, keep_clear: float = 0.0) -> None:
         self.props.append({"prop": prop, "x": r1(x), "z": r1(z), "yaw": round(yaw, 3)})
+        n_obs, n_walls = len(self.obstacles), len(self.walls)
+        self._shapes(prop, x, z, yaw)
+        self.parts.append((self.props[-1], self.obstacles[n_obs:], self.walls[n_walls:]))
+        if keep_clear:
+            self.clear.append((x, z, keep_clear))
+
+    def drop(self, first: int, keep) -> None:
+        """Drops the props placed from part `first` on that `keep(prop)` refuses, with their collision."""
+        gone = [p for p in self.parts[first:] if not keep(p[0])]
+        ids = {id(d) for p in gone for d in [p[0], *p[1], *p[2]]}
+        self.props = [d for d in self.props if id(d) not in ids]
+        self.obstacles = [d for d in self.obstacles if id(d) not in ids]
+        self.walls = [d for d in self.walls if id(d) not in ids]
+        self.parts = [p for p in self.parts if id(p[0]) not in ids]
+
+    def _shapes(self, prop: str, x: float, z: float, yaw: float) -> None:
         c, s = math.cos(yaw), math.sin(yaw)
         for shape in PROPS[prop]["collision"]:
             if shape[0] == "cyl":
@@ -368,8 +399,6 @@ class ZoneBuild:
                 _, bsx, bsz, lx, lz, byaw = shape
                 self.walls.append({"x": r1(x + lx * c + lz * s), "z": r1(z - lx * s + lz * c), "hx": bsx / 2, "hz": bsz / 2,
                                    "yaw": round(yaw + math.radians(byaw), 4)})
-        if keep_clear:
-            self.clear.append((x, z, keep_clear))
 
     def is_clear(self, x: float, z: float, roads: list) -> bool:
         if any(math.hypot(x - cx, z - cz) < cr for cx, cz, cr in self.clear):
@@ -383,6 +412,13 @@ class ZoneBuild:
         return True
 
 
+def off_routes(x: float, z: float, roads: list, rivers: list) -> bool:
+    """Phase 25: 9 m from every road's line and 3 m past every river's banks."""
+    if any(line_distance(x, z, rd["points"]) < 9.0 for rd in roads):
+        return False
+    return all(line_distance(x, z, r["points"]) >= reach(r) + 3.0 for r in rivers)
+
+
 def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) -> dict:
     rng = random.Random(spec["seed"])
     half = spec["half"]
@@ -393,8 +429,12 @@ def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) 
     n_hills, lo, hi = biome["hills"]
     hills = [[r1(rng.uniform(-half, half)), r1(rng.uniform(-half, half)), r1(rng.uniform(40, 150)), r1(rng.uniform(lo, hi))]
              for _ in range(n_hills)]
+    rivers = [make_river(r) for r in RIVERS.get(zid, [])]
+    hills = clear_of_rivers(hills, rivers)
     z["terrain"] = {"base": 0.0, "hills": hills}
     b = ZoneBuild(half)
+    # Phase 25: each link's gate (just inside its zone line, where the road comes in) and arrival entry.
+    gates: list[tuple[tuple[float, float], tuple[float, float], tuple[float, float]]] = []
     entries: list[dict] = []
     lines: list[dict] = []
     wardens: list[dict] = []
@@ -411,8 +451,18 @@ def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) 
         lx, lz = side_spot(half, side, off, 6.0)
         ex, ez = side_spot(half, side, off, 40.0)
         along_x = side in ("north", "south")
+        # The gate stands where the road crosses into the zone: its two pillars beside the road block like posts.
+        gx, gz = side_spot(half, side, off, 16.0)
+        dx, dz = ex - gx, ez - gz
+        gyaw = math.atan2(dx, dz)
+        for s in (-1.0, 1.0):
+            px = gx + math.cos(gyaw) * s * (PATH_WIDTH * 0.5 + 1.4)
+            pz = gz - math.sin(gyaw) * s * (PATH_WIDTH * 0.5 + 1.4)
+            b.obstacles.append({"x": r1(px), "z": r1(pz), "radius": 0.8})
         lines.append({"id": f"to_{other}", "x": lx, "z": lz, "hx": 30.0 if along_x else 6.0, "hz": 6.0 if along_x else 30.0,
-                      "to": other, "entry": other_side[4:] if other_side.startswith("hub:") else f"from_{zid}"})
+                      "to": other, "entry": other_side[4:] if other_side.startswith("hub:") else f"from_{zid}",
+                      "gate": {"x": r1(gx), "z": r1(gz), "yaw": round(gyaw, 4)}})
+        gates.append((side_spot(half, side, off, 0.0), (gx, gz), (ex, ez)))
         entries.append({"id": f"from_{other}", "x": ex, "z": ez, "yaw": round(FACING[side], 4)})
         b.clear.append((lx, lz, 40.0))
         b.clear.append((ex, ez, 14.0))
@@ -446,8 +496,33 @@ def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) 
             b.place("dock", fx, fz, 0.0)
             b.place("boat", fx + 10.0, fz - 4.0, 0.0)
             b.clear.append((fx, fz, 30.0))
-    # Roads from every entry to the zone's middle keep the way clear of props.
-    roads = [((e["x"], e["z"]), (0.0, 0.0)) for e in entries]
+    # Phase 25: roads. From each zone line's edge through its gate and arrival point to the zone's middle,
+    # and from the middle out to each feature; they wander a little (their own random numbers, so the rest
+    # of the zone is drawn as before). Props keep off them; a bridge carries each over a river it crosses.
+    route_rng = random.Random(spec["seed"] * 7919 + 25)
+    roads: list[dict] = []
+    for edge, gate, entry in gates:
+        straight = [[r1(edge[0]), r1(edge[1])], [r1(entry[0]), r1(entry[1])]]
+        roads.append({"kind": "path", "width": PATH_WIDTH, "points": straight[:1] + road(entry, (0.0, 0.0), route_rng)})
+    for _, kind, fx, fz, _arg in features:
+        if kind == "dungeon":
+            end = (fx, fz + 20.0)  # the mouth's arrival point, in front of it
+        elif kind in ("ring", "spire"):
+            d = math.hypot(fx, fz)
+            end = (fx - fx / d * 14.0, fz - fz / d * 14.0) if d > 14.0 else (fx, fz)
+        else:
+            end = (fx, fz)
+        if math.hypot(*end) > 20.0:
+            roads.append({"kind": "path", "width": PATH_WIDTH, "points": road((0.0, 0.0), end, route_rng)})
+    for r in rivers:
+        for cx, cz, cr in b.clear:
+            if cr > 5.0 and line_distance(cx, cz, r["points"]) < cr + reach(r):
+                raise SystemExit(f"{zid}: a river runs through a feature or zone line at ({cx:.0f}, {cz:.0f}); move its bends")
+    # The scatter draws its random numbers exactly as before Phase 25 (against the old straight lines from
+    # each entry to the middle), so every zone keeps its props and camps; those that land on a road or a
+    # river are dropped afterwards.
+    straight = [((e["x"], e["z"]), (0.0, 0.0)) for e in entries]
+    scattered = len(b.parts)
     margin = 15.0
     area = (2 * half / 100.0) ** 2
     for prop, density in biome["scatter"]:
@@ -457,11 +532,12 @@ def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) 
             tries += 1
             x = rng.uniform(-half + margin, half - margin)
             zz = rng.uniform(-half + margin, half - margin)
-            if not b.is_clear(x, zz, roads):
+            if not b.is_clear(x, zz, straight):
                 continue
             b.place(prop, x, zz, rng.uniform(-math.pi, math.pi))
             b.clear.append((x, zz, 4.0))
             placed += 1
+    b.drop(scattered, lambda p: off_routes(p["x"], p["z"], roads, rivers))
     # Camps: level rises with distance from the first (lowest) entry.
     start = (entries[0]["x"], entries[0]["z"]) if entries else (0.0, 0.0)
     far = max(math.hypot(start[0] - cx, start[1] - cz) for cx, cz in [(-half, -half), (half, -half), (-half, half), (half, half)])
@@ -488,10 +564,20 @@ def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) 
         t = min(1.0, math.hypot(x - start[0], zz - start[1]) / far)
         lvl = starter[len(spawns)] if near_gate else round(lvl_lo + (lvl_hi - lvl_lo) * t)
         spawns.append({"mob": pick_mob(mobs, lvl, spec["biome"], rng), "x": r1(x), "z": r1(zz), "count": 3 if lvl < 30 else 2, "radius": 14.0})
+    # A camp that landed in a river moves out onto the nearer bank (no new random numbers).
+    for s in spawns:
+        for r in rivers:
+            s["x"], s["z"] = out_of_river(s["x"], s["z"], r, reach(r) + 16.0)
     z["safe_spawn"] = {"x": entries[0]["x"], "y": 0.0, "z": entries[0]["z"], "yaw": entries[0]["yaw"]} if entries else \
         {"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0}
     z["theme"] = {"biome": spec["biome"], **spec["theme"]}
     z["map"] = map_cell(spec["id"])
+    if rivers:
+        z["terrain"]["rivers"] = rivers
+        spans = bridges(roads, rivers, 0.0, hills)
+        if spans:
+            z["terrain"]["bridges"] = spans
+    z["roads"] = roads
     z["props"] = b.props
     z["obstacles"] = b.obstacles
     if b.walls:
@@ -517,6 +603,24 @@ HUB_GUARDS = {
     "thornwood": ("thornwood_warden", [(9.0, -140.0), (-9.0, -140.0), (0.0, 35.0), (60.0, 20.0), (-60.0, 20.0), (140.0, 50.0)]),
     "cragmouth": ("cragmouth_guardsman", [(9.0, 108.0), (-9.0, 108.0), (0.0, 15.0), (-40.0, -60.0), (40.0, -60.0), (0.0, 60.0)]),
 }
+# Phase 25: each city's cobbled streets, laid by hand around its hand-built scene (walls, houses, the
+# fountain): from the zone line through the gate to the plaza, and on to the waystone and the docks. A
+# street of one point is a round plaza that wide.
+HUB_STREETS = {
+    "emberhold": [[(0.0, -4.0)],
+                  [(188.0, 0.0), (120.0, 0.0), (60.0, 2.0), (18.0, 0.0)],
+                  [(0.0, 14.0), (0.0, 58.0)],
+                  [(0.0, -24.0), (0.0, -82.0)],
+                  [(-18.0, 0.0), (-80.0, 0.0)],
+                  [(138.0, 2.0), (146.0, 60.0), (150.0, 142.0)]],
+    "thornwood": [[(0.0, 0.0)],
+                  [(0.0, -192.0), (0.0, -160.0), (0.0, -100.0), (0.0, -18.0)],
+                  [(0.0, 18.0), (0.0, 60.0)],
+                  [(18.0, 8.0), (60.0, 35.0), (110.0, 50.0), (148.0, 57.0)]],
+    "cragmouth": [[(0.0, -24.0)],
+                  [(0.0, 188.0), (0.0, 118.0), (0.0, 80.0), (0.0, -4.0)]],
+}
+PLAZA_WIDTH = 40.0
 HUB_FACTION = {"emberhold": "emberhold_watch", "thornwood": "thornwood_wardens", "cragmouth": "cragmouth_guard"}
 
 
@@ -528,7 +632,9 @@ def hub(spec: dict) -> dict:
             "description": spec["description"], "bounds": {"min_x": -half, "min_z": -half, "max_x": half, "max_z": half},
             "ground_y": 0.0, "safe_spawn": {"x": sx, "y": 0.0, "z": sz, "yaw": round(syaw, 4)},
             "scene": f"res://zones/{spec['id']}.tscn", "theme": spec["theme"], "map": map_cell(spec["id"]),
-            "spawns": [{"mob": gid, "x": x, "z": z, "count": 1, "radius": 0.0} for x, z in posts]}
+            "spawns": [{"mob": gid, "x": x, "z": z, "count": 1, "radius": 0.0} for x, z in posts],
+            "roads": [{"kind": "street", "width": PLAZA_WIDTH if len(pts) == 1 else STREET_WIDTH,
+                       "points": [list(p) for p in catmull_rom(pts, 10.0)]} for pts in HUB_STREETS[spec["id"]]]}
 
 
 def hub_npcs(spec: dict) -> list[dict]:

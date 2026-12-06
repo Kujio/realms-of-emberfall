@@ -19,7 +19,10 @@ hand-authored one, a Godot scene). No code changes.
   "id": "emberglade", "name": "The Emberglade", "kind": "outdoor",
   "levels": {"min": 1, "max": 8},
   "bounds": {"min_x": -400, "min_z": -400, "max_x": 400, "max_z": 400},
-  "terrain": {"base": 0, "hills": [[x, z, radius, height], ...]},
+  "terrain": {"base": 0, "hills": [[x, z, radius, height], ...],
+              "rivers": [{"points": [[x, z], ...], "width": 12, "bank": 6, "level": -0.4, "depth": 1.3}],
+              "bridges": [{"x": .., "z": .., "yaw": .., "length": .., "width": 5, "deck": 0.25}]},
+  "roads": [{"kind": "path", "width": 5, "points": [[x, z], ...]}],  // drawn only; "street" in the cities
   "safe_spawn": {"x": -370, "y": 0, "z": 0, "yaw": -1.5708},
   "scene": "res://zones/emberhold.tscn",          // hubs: the client scene (its export is merged in)
   "dungeon": {"seed": 4242, "rooms": 9, "cell": 4}, // dungeons instead of bounds
@@ -27,7 +30,8 @@ hand-authored one, a Godot scene). No code changes.
   "obstacles": [{"x": .., "z": .., "radius": ..}],   // round blockers (server collision + line of sight)
   "walls": [{"x": .., "z": .., "hx": .., "hz": .., "yaw": ..}],  // box blockers
   "entries": [{"id": "emberhold_road", "x": .., "z": .., "yaw": ..}],  // arrival points
-  "zone_lines": [{"id": "to_emberhold", "x": .., "z": .., "hx": .., "hz": .., "to": "emberhold", "entry": "east_gate"}],
+  "zone_lines": [{"id": "to_emberhold", "x": .., "z": .., "hx": .., "hz": .., "to": "emberhold", "entry": "east_gate",
+                  "gate": {"x": .., "z": .., "yaw": ..}}],  // outdoor: where the gateway stands (drawn only)
   "spawns": [{"mob": "ember_rat", "x": .., "z": .., "count": 5, "radius": 14}],
   "theme": {"biome": "meadow", "ground": "#5d7a3e", "sky": "#5a7fb5", "fog": "#c4c9b0"},
   "climate": "temperate"   // optional: else the biome's climate (rules.json world.biomes); never in a dungeon
@@ -41,6 +45,20 @@ hand-authored one, a Godot scene). No code changes.
 - **Terrain** is the base height plus round hills: `height * (1 - (d/radius)^2)^2` inside each
   hill's radius. Every entity's height comes from it (server `Terrain::height`, client
   `zone_geom.gd height()`).
+- **Rivers** (Phase 25) carve a channel into that terrain along their points (which run downstream and
+  may reach past the zone's edge): within `width / 2` of the line the bed falls to `level - depth` in the
+  middle, and over the next `bank` metres the ground rises smoothly back from `level` to the hills. The
+  client draws flowing water at `level`. Only outdoor zones without still water (`theme.water`) have them.
+- **Bridges** carry walkers over a river: where a bridge's deck covers a point (`length` along its yaw,
+  `width` across), an entity stands at `deck` if that is above the ground. Rivers and bridges are in the
+  layout hash; zones without them hash as before.
+- **Roads** are drawn only: dirt `path`s in the wilds and cobbled `street`s in the cities (a street of one
+  point is a round plaza that wide), painted on the ground with the biome's path or street look
+  (environments.json `ground`); grass does not grow on them. A zone line's `gate` places the stone
+  gateway and its signpost where an outdoor road leaves the zone; its two pillars are obstacles.
+  `tools/gen_world.py` lays out rivers (from hand-placed bends), roads (wandering a little from each
+  gate to the zone's middle, and on to its features), a bridge wherever a road crosses a river, and the
+  cities' streets (hand-placed); `tools/route_check.py` checks them all.
 - **Collision** is 2D: circles, boxes rotated about their centre, and (dungeons) wall tiles. A body
   (players 0.4 m, mobs 0.5 m) is pushed out of circles, then boxes, then tiles, twice per step. The
   server (`game/world_geom.cpp`) and the client's prediction (`client/scripts/world/zone_geom.gd`)

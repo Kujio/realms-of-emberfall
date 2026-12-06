@@ -15,6 +15,7 @@ import world_check  # noqa: E402
 import progression_check  # noqa: E402
 import social_check  # noqa: E402
 import craft_check  # noqa: E402
+import route_check  # noqa: E402
 import json
 import math
 import re
@@ -202,6 +203,8 @@ def validate(content_dir: Path) -> list[str]:
     ml = rules.get("max_level") if rules else None
     max_level = ml if isinstance(ml, int) and not isinstance(ml, bool) and 1 <= ml <= 255 else 60
     world_check.validate_world(c, zones, cities, npcs, travel, max_level)
+    # Phase 25: roads, rivers, bridges and gateways.
+    route_check.validate_routes(c, zones, npcs, travel, cities)
     # Phase 6g: bands and the 1-60 path, factions and mob specials, quests.
     mobs = {m.get("id"): m for m in c.list_of(load(content_dir / "mobs.json", c), "mobs", "mobs.json")}
     items = {i.get("id"): i for i in c.list_of(load(content_dir / "items.json", c), "items", "items.json")}
@@ -1054,6 +1057,36 @@ def class_coverage(content_dir: Path) -> list[str]:
     return [cl["id"] for cl in classes if cl.get("id") not in owned]
 
 
+def _river_at_bridge_end(d: dict) -> None:
+    """A second, higher river through the far end of emberglade's first bridge (a self-test copy)."""
+    import math
+    b = d["terrain"]["bridges"][0]
+    ex, ez = b["x"] + math.sin(b["yaw"]) * b["length"] / 2, b["z"] + math.cos(b["yaw"]) * b["length"] / 2
+    d["terrain"]["rivers"].append({"points": [[ex - 6, ez], [ex + 6, ez]], "width": 4, "bank": 1, "level": 2.0, "depth": 0.5})
+
+
+def _river_under_deck_edge(d: dict) -> None:
+    """A short, higher river under the edge of emberglade's first bridge, clear of its middle line and its
+    ends (a self-test copy)."""
+    import math
+    b = d["terrain"]["bridges"][0]
+    c, s = math.cos(b["yaw"]), math.sin(b["yaw"])
+
+    def world(across: float, along: float) -> list[float]:  # Bridge::spans's frame, inverted
+        return [b["x"] + across * c + along * s, b["z"] - across * s + along * c]
+    off = b["width"] * 0.5 - 0.3
+    d["terrain"]["rivers"].append({"points": [world(off, -3), world(off, 3)], "width": 2.0, "bank": 0.5, "level": 2.0,
+                                   "depth": 0.5})
+
+
+def _travel_in_river(d: dict) -> None:
+    """Emberglade's travel point moved to the middle of its river (a self-test copy of travel.json)."""
+    pts = json.loads((ROOT / "content" / "zones" / "emberglade.json").read_text(encoding="utf-8"))["terrain"]["rivers"][0]["points"]
+    x, z = pts[len(pts) // 2]
+    p = next(t for t in d["points"] if t["id"] == "ring_emberglade")
+    p["x"], p["z"] = x, z
+
+
 SELF_TESTS = [
     # (file, mutation on the parsed JSON, an error message the validator must report)
     ("zones/emberglade.json", lambda d: d["zone_lines"].__setitem__(0, {**d["zone_lines"][0], "to": "nowhere"}), "leads to unknown zone 'nowhere'"),
@@ -1063,6 +1096,31 @@ SELF_TESTS = [
      None, "a dead end in the 1-60 path"),
     ("zones/saltmarsh_fens.json", lambda d: d.__setitem__("zone_lines", [l for l in d["zone_lines"] if l["to"] != "duskmere_shore"]),
      "cannot be reached from any starting city"),
+    # Phase 25: roads, rivers, bridges and gateways.
+    ("zones/saltmarsh_fens.json", lambda d: d.setdefault("terrain", {}).__setitem__("rivers", [{"points": [[-500, 0], [500, 0]], "width": 10, "bank": 5,
+                                                                                              "level": -0.4, "depth": 1.2}]),
+     "may not also have rivers"),
+    ("zones/emberglade.json", lambda d: d["terrain"]["bridges"][0].__setitem__("x", d["terrain"]["bridges"][0]["x"] + 200), "stands over no river"),
+    ("zones/emberglade.json", lambda d: d["terrain"]["bridges"][0].__setitem__("length", 5), "does not reach across the river to both banks"),
+    ("zones/emberglade.json", lambda d: d["terrain"]["bridges"][0].__setitem__("yaw", d["terrain"]["bridges"][0]["yaw"] + 1.5708 * 0.95),
+     "does not reach across the river to both banks"),
+    ("zones/emberglade.json", lambda d: d["terrain"]["rivers"][0]["points"].append([1e39, 0]), "two finite numbers within 100000"),
+    ("zones/emberglade.json", lambda d: d["terrain"]["bridges"][0].__setitem__("deck", -1.0), "its deck is under the river's water"),
+    ("zones/emberglade.json", lambda d: d["roads"][0].__setitem__("width", 10 ** 400), "width must be a number 1.0..60.0"),
+    ("zones/emberglade.json", _river_at_bridge_end, "does not reach across the river to both banks"),
+    ("zones/emberglade.json", _river_under_deck_edge, "its deck is under the river's water"),
+    ("zones/emberglade.json", lambda d: d["terrain"]["rivers"][0].pop("level") and d["terrain"]["bridges"][0].__setitem__("deck", -1.0),
+     "its deck is under the river's water"),
+    ("zones/emberglade.json", lambda d: d["zone_lines"][0]["gate"].__setitem__("x", 10 ** 400), "gate must be {x, z, yaw}"),
+    ("travel.json", _travel_in_river, "travel point 'ring_emberglade' stands in a river"),
+    ("zones/emberglade.json", lambda d: d["terrain"]["rivers"][0].__setitem__("points", [[0, 0]]), "points must be a list of 2..256"),
+    ("zones/emberglade.json", lambda d: d["terrain"]["rivers"][0].__setitem__("width", 90), "width must be a number 2.0..60.0"),
+    ("zones/emberglade.json", lambda d: d["roads"][0].__setitem__("kind", "highway"), "kind must be one of path, street"),
+    ("zones/emberglade.json", lambda d: d["roads"][0]["points"].append([9999, 0]), "runs outside the zone's bounds"),
+    ("zones/emberglade.json", lambda d: d["entries"][0].update({"x": d["terrain"]["rivers"][0]["points"][40][0],
+                                                               "z": d["terrain"]["rivers"][0]["points"][40][1]}), "stands in a river"),
+    ("zones/emberglade.json", lambda d: d["zone_lines"][0].__setitem__("gate", {"x": 0, "z": 0}), "gate must be {x, z, yaw}"),
+    ("zones/rattlebone_warren.json", lambda d: d["zone_lines"][0].__setitem__("gate", {"x": 0, "z": 0, "yaw": 0}), "only an outdoor zone's lines have a gate"),
     ("quests.json", lambda d: d["quests"][0]["steps"][0].__setitem__("mobs", ["no_such_mob"]), "kill step names unknown mob 'no_such_mob'"),
     ("quests.json", lambda d: d["quests"][0].__setitem__("prereqs", [d["quests"][1]["id"]]) or d["quests"][1].__setitem__("prereqs", [d["quests"][0]["id"]]),
      "prerequisites loop"),

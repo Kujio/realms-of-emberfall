@@ -68,6 +68,7 @@ func _run() -> void:
 	_test_world_geometry()
 	_test_zone_data()
 	_test_surfaces()
+	_test_routes()
 	await _test_sky_and_weather()
 	await _test_world_ui()
 	await _test_world_map()
@@ -1213,6 +1214,25 @@ func _test_world_geometry() -> void:
 	for i: int in range(20):
 		r = edge.step(r, 1.0, 0.0, 7.0, 0.05, Rect2(0, 0, 10, 10), 0.4)
 	check(r.x > 1.4 and not edge.overlaps(r.x, r.z, 0.4), "walks out of a wall at the edge")
+	# Phase 25: the same river and bridge numbers as the server's terrain test.
+	var rv: ZoneGeom = ZoneGeom.new()
+	rv.add_river(PackedFloat32Array([-50.0, 0.0, 50.0, 0.0]), 10.0, 5.0, -0.4, 1.2)
+	check(near(rv.ground(0.0, 0.0), -1.6, 0.0001) and near(rv.ground(0.0, 2.5), -1.3, 0.0001) and near(rv.ground(0.0, 5.0), -0.4, 0.0001),
+		"a river's bed: deepest in the middle, at its level at the water's edge")
+	check(near(rv.ground(0.0, 7.5), -0.2, 0.0001) and rv.ground(0.0, 10.0) == 0.0 and near(rv.ground(55.0, 0.0), -0.4, 0.0001)
+		and near(rv.ground(57.5, 0.0), -0.2, 0.0001) and rv.ground(61.0, 0.0) == 0.0, "its banks rise to the ground, round its ends too")
+	rv.hills.append(PackedFloat32Array([0.0, 30.0, 8.0, -3.0]))
+	check(near(rv.ground(0.0, 30.0), -3.0, 0.0001), "lower ground stays as it is")
+	rv.bridges.append(PackedFloat32Array([0.0, 0.0, 0.0, 20.0, 4.0, 0.3]))
+	check(near(rv.height(0.0, 0.0), 0.3, 0.0001) and near(rv.ground(0.0, 0.0), -1.6, 0.0001) and near(rv.height(0.0, 9.9), 0.3, 0.0001)
+		and rv.height(0.0, 10.5) == rv.ground(0.0, 10.5) and rv.height(3.0, 0.0) == rv.ground(3.0, 0.0), "a bridge's deck carries walkers over the bed")
+	var turned: ZoneGeom = ZoneGeom.new()
+	turned.bridges.append(PackedFloat32Array([0.0, 0.0, 1.5707964, 20.0, 4.0, 2.0]))
+	check(near(turned.height(9.0, 0.0), 2.0, 0.0001) and turned.height(0.0, 9.0) == 0.0, "turned a quarter, it runs along +X")
+	var walker: Vector3 = Vector3(0.0, 0.0, -8.0)
+	for i: int in range(20):
+		walker = rv.step(walker, 0.0, 1.0, 7.0, 0.05, Rect2(-100, -100, 200, 200), 0.4)
+	check(near(walker.y, 0.3, 0.0001), "walking across, a body stays on the deck")
 
 
 ## Every bundled zone loads, its geometry is sane, and dungeons build their rooms.
@@ -1415,6 +1435,112 @@ func _test_sky_and_weather() -> void:
 	ZoneBuilder.build(root4, dz)
 	check(root4.get_node_or_null("SkyCycle") == null, "a dungeon has no sky cycle")
 	root4.queue_free()
+
+
+## Phase 25: roads and rivers painted into the ground's mask, river water, bridges, gateways and veils.
+func _test_routes() -> void:
+	section("roads and rivers")
+	var Routes := preload("res://scripts/world/routes.gd")
+	var Surfaces := preload("res://scripts/world/surfaces.gd")
+	var z: ZoneData = ZoneData.new()
+	z.from_doc({"id": "routes_test", "kind": "outdoor", "bounds": {"min_x": -100, "min_z": -100, "max_x": 100, "max_z": 100},
+		"theme": {"biome": "meadow"},
+		"terrain": {"base": 0.0, "rivers": [{"points": [[-150, 40], [150, 40]], "width": 10, "bank": 5, "level": -0.4, "depth": 1.2}],
+			"bridges": [{"x": 0, "z": 40, "yaw": 0.0, "length": 24, "width": 5, "deck": 0.25}]},
+		"zone_lines": [{"id": "to_town", "x": -94, "z": 0, "hx": 6, "hz": 30, "to": "emberhold", "entry": "east_gate",
+			"gate": {"x": -84, "z": 0, "yaw": 1.5708}}],
+		"roads": [{"kind": "path", "width": 5, "points": [[0, -90], [0, 90]]}, {"kind": "street", "width": 20, "points": [[-60, -60]]},
+			{"kind": "path", "width": 5, "points": "bad"}, "bad", {"kind": "path", "points": []}]})
+	check(Routes.roads(z).size() == 2, "malformed roads are skipped")
+	var on_path: Color = Routes.sample(z, 0.0, -50.0)
+	check(on_path.r > 0.9 and on_path.g == 0.0 and Routes.sample(z, 6.0, -50.0).r == 0.0, "a path is painted its width wide")
+	check(Routes.sample(z, -52.0, -60.0).g > 0.9 and Routes.sample(z, -48.5, -60.0).g == 0.0, "a one-point street is a round plaza")
+	var water: Color = Routes.sample(z, 50.0, 40.0)
+	var bank: Color = Routes.sample(z, 50.0, 48.0)
+	check(water.a > 0.9 and water.b > 0.9 and bank.a == 0.0 and bank.b > 0.0 and Routes.sample(z, 50.0, 51.0).b == 0.0,
+		"a river: its water, and its banks fading out to its reach")
+	check(not Routes.clear_at(z, 0.0, -50.0) and not Routes.clear_at(z, 50.0, 40.0) and Routes.clear_at(z, 50.0, -50.0),
+		"clutter keeps off roads and water")
+	check(Routes.sample(z, 500.0, 0.0) == Color(0, 0, 0, 0), "off the mask nothing is painted")
+	check(Routes.mask(z) == Routes.mask(z), "the mask is built once")
+	var plain: ZoneData = ZoneData.new()
+	plain.from_doc({"id": "plain", "kind": "outdoor", "bounds": {"min_x": -50, "min_z": -50, "max_x": 50, "max_z": 50}})
+	check(Routes.mask(plain) == null and Routes.clear_at(plain, 0.0, 0.0) and Routes.mask_texture(plain).is_empty(), "no roads, no mask")
+	# A river's width, bank, level and depth are 32-bit floats, as the server holds them (its layout hash).
+	var narrow: ZoneData = ZoneData.new()
+	narrow.from_doc({"id": "narrow", "kind": "outdoor", "bounds": {"min_x": -50, "min_z": -50, "max_x": 50, "max_z": 50},
+		"terrain": {"rivers": [{"points": [[-60, 0], [60, 0]], "width": 2.14500001, "bank": 5.0050000001, "level": -0.3950000001, "depth": 1.0050000001}]}})
+	var nr: Dictionary = narrow.geom.rivers[0]
+	var f32: PackedFloat32Array = PackedFloat32Array([2.14500001, 5.0050000001, -0.3950000001, 1.0050000001])
+	check(float(nr["width"]) == f32[0] and float(nr["bank"]) == f32[1] and float(nr["level"]) == f32[2] and float(nr["depth"]) == f32[3],
+		"a river's measures are narrowed to 32 bits, as on the server")
+	# The river's segment index finds the same distances as a search of every segment, within the reach.
+	var wiggle: ZoneGeom = ZoneGeom.new()
+	var pts: PackedFloat32Array = PackedFloat32Array()
+	for i: int in range(40):
+		pts.append(-200.0 + float(i) * 10.0)
+		pts.append(25.0 * sin(float(i) * 0.4))
+	wiggle.add_river(pts, 12.0, 6.0, -0.4, 1.3)
+	var r: Dictionary = wiggle.rivers[0]
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 25
+	var agree: bool = true
+	for k: int in range(400):
+		var x: float = rng.randf_range(-210.0, 200.0)
+		var zz: float = rng.randf_range(-45.0, 45.0)
+		var best: float = 1e30
+		for i: int in range(0, pts.size() - 3, 2):
+			var a: Vector2 = Vector2(pts[i], pts[i + 1])
+			var bb: Vector2 = Vector2(pts[i + 2], pts[i + 3])
+			best = minf(best, Geometry2D.get_closest_point_to_segment(Vector2(x, zz), a, bb).distance_to(Vector2(x, zz)))
+		var got: float = ZoneGeom.river_distance(r, x, zz)
+		agree = agree and (absf(got - best) < 0.001 if best < 12.0 else got >= 12.0 - 0.001)
+	check(agree, "the river's segment index gives exact distances within its reach (12 m)")
+	# Inside the bounds the drawn ground (the skirt function) is carved like the walked ground.
+	var no_sea: Array[String] = []
+	check(near(Surfaces.skirt_height(z, 50.0, 40.0, 25.0, no_sea, 0.0), z.geom.ground(50.0, 40.0), 0.0001)
+		and near(z.geom.ground(50.0, 40.0), -1.6, 0.0001), "the terrain mesh carves the river's channel")
+	check(Surfaces.skirt_height(z, 50.0, 140.0, 25.0, no_sea, 0.0) > 0.0 and Surfaces.skirt_height(z, 140.0, 40.0, 25.0, no_sea, 0.0) < -1.0,
+		"past the edge the hills rise, and the river runs on through them")
+	check(is_equal_approx(ZoneBuilder.terrain_step(z), 3.5) and is_equal_approx(ZoneBuilder.terrain_step(plain), 4.0),
+		"a river zone's terrain grid is finer")
+	var ribbon: ArrayMesh = Routes.river_mesh(r)
+	var verts: PackedVector3Array = ribbon.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var flat: bool = verts.size() == pts.size()
+	for v: Vector3 in verts:
+		flat = flat and is_equal_approx(v.y, -0.4)
+	check(flat, "a river's water is a ribbon at its level, two vertices a point")
+	# A built zone: water, the bridge, the gateway with its signpost, the veil, roads on the ground.
+	var root: Node3D = Node3D.new()
+	get_root().add_child(root)
+	# Grass at full density whatever quality this machine saved (Low turns clutter off).
+	var density: float = EnvironmentArtLib.density_scale
+	EnvironmentArtLib.density_scale = 1.0
+	ZoneBuilder.build(root, z)
+	EnvironmentArtLib.density_scale = density
+	var river: MeshInstance3D = root.get_node_or_null("Rivers/River0") as MeshInstance3D
+	check(river != null and (river.material_override as ShaderMaterial).shader == Routes.RIVER_SHADER, "the river flows")
+	var bridge: MeshInstance3D = root.get_node_or_null("Bridges/Bridge0") as MeshInstance3D
+	check(bridge != null and near(bridge.mesh.get_aabb().end.y, 0.25 + Routes.RAIL_HEIGHT, 0.01)
+		and bridge.mesh.get_aabb().position.y < -1.0, "the bridge: its rail above the deck, its posts down in the bed")
+	var label: Label3D = root.get_node_or_null("Gate_emberhold/Signpost/Destination") as Label3D
+	check(label != null and label.text == "To Emberhold", "the gateway's signpost names where the road goes")
+	var gate: Node3D = root.get_node_or_null("Gate_emberhold") as Node3D
+	check(gate != null and gate.get_child_count() >= 2 and near(gate.rotation.y, 1.5708, 0.001), "the gateway stands on its gate, turned to the road")
+	var veil: MeshInstance3D = root.get_node_or_null("ZoneLine_to_town") as MeshInstance3D
+	check(veil != null and veil.mesh is QuadMesh and (veil.mesh as QuadMesh).size == Vector2(60.0, ZoneBuilder.VEIL_HEIGHT)
+		and near(veil.rotation.y, PI * 0.5, 0.001) and str(veil.get_meta("to", "")) == "emberhold", "the zone line is a veil along it")
+	var ground_mat: ShaderMaterial = (root.get_node("Terrain") as MeshInstance3D).material_override as ShaderMaterial
+	check((ground_mat.get_shader_parameter("route_rect") as Vector4).z >= 200.0 and near(float(ground_mat.get_shader_parameter("river_level")), -0.4, 0.0001),
+		"the ground draws the roads and the river's banks")
+	# (Clutter placement asks Routes.clear_at, checked above: a headless run keeps no MultiMesh transforms to look at.)
+	check(root.get_node_or_null("Clutter") != null, "the zone still grows its grass")
+	root.queue_free()
+	# The cities' waystone is the generated model, still lit and solid.
+	var ws: Node3D = (load("res://zones/props/waystone.tscn") as PackedScene).instantiate() as Node3D
+	check(ws.get_node_or_null("Light") is OmniLight3D and ws.get_node_or_null("Collision") is StaticBody3D and ws.get_node_or_null("V0/P0") != null,
+		"the waystone keeps its lamp and collision, drawn by its model")
+	ws.free()
 
 
 ## The world's surfaces (Phase 11): textures, the ground past a zone's edge, water, sky and dungeon blocks.

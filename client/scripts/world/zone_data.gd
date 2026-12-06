@@ -17,6 +17,9 @@ var geom: ZoneGeom = ZoneGeom.new()
 var dungeon: DungeonGen = null
 var bounds: Rect2 = Rect2()
 var loaded: bool = false
+## Phase 25: the roads-and-rivers mask, built on first use by Routes.mask (null when there is none).
+var route_mask: Image = null
+var route_mask_built: bool = false
 
 
 ## Loads client/data/zones/<zone_id>.json; false (and `loaded` stays false) if it is missing or broken.
@@ -45,6 +48,21 @@ func from_doc(d: Dictionary, server_seed: int = 0) -> void:
 	for h: Variant in terrain.get("hills", []):
 		var a: Array = h as Array
 		geom.hills.append(PackedFloat32Array([float(a[0]), float(a[1]), float(a[2]), float(a[3])]))
+	for rv: Variant in terrain.get("rivers", []):
+		var rd: Dictionary = rv as Dictionary
+		var pts: PackedFloat32Array = PackedFloat32Array()
+		for pt: Variant in rd.get("points", []):
+			pts.append(float((pt as Array)[0]))
+			pts.append(float((pt as Array)[1]))
+		# Narrowed to 32 bits like the points, as the server stores them: the layout hash rounds each to
+		# centimetres, and a double near a half-centimetre could round the other way.
+		var sc: PackedFloat32Array = PackedFloat32Array([float(rd.get("width", 10.0)), float(rd.get("bank", 5.0)),
+			float(rd.get("level", -0.4)), float(rd.get("depth", 1.2))])
+		geom.add_river(pts, sc[0], sc[1], sc[2], sc[3])
+	for bv: Variant in terrain.get("bridges", []):
+		var bd: Dictionary = bv as Dictionary
+		geom.bridges.append(PackedFloat32Array([float(bd["x"]), float(bd["z"]), float(bd.get("yaw", 0.0)), float(bd.get("length", 10.0)),
+			float(bd.get("width", 4.0)), float(bd["deck"])]))
 	for o: Variant in d.get("obstacles", []):
 		var od: Dictionary = o as Dictionary
 		geom.circles.append(PackedFloat32Array([float(od["x"]), float(od["z"]), float(od["radius"])]))
@@ -90,6 +108,26 @@ func layout_hash() -> int:
 		h.add_cm(hl[1])
 		h.add_cm(hl[2])
 		h.add_cm(hl[3])
+	# Phase 25: only zones with rivers or bridges hash them (as hash_zone).
+	if not geom.rivers.is_empty() or not geom.bridges.is_empty():
+		h.add(geom.rivers.size())
+		for r: Dictionary in geom.rivers:
+			var pts: PackedFloat32Array = r["points"]
+			h.add(pts.size())
+			for v: float in pts:
+				h.add_cm(v)
+			h.add_cm(float(r["width"]))
+			h.add_cm(float(r["bank"]))
+			h.add_cm(float(r["level"]))
+			h.add_cm(float(r["depth"]))
+		h.add(geom.bridges.size())
+		for b: PackedFloat32Array in geom.bridges:
+			h.add_cm(b[0])
+			h.add_cm(b[1])
+			h.add_q(b[2], 10000.0)
+			h.add_cm(b[3])
+			h.add_cm(b[4])
+			h.add_cm(b[5])
 	h.add(geom.circles.size())
 	for c: PackedFloat32Array in geom.circles:
 		h.add_cm(c[0])

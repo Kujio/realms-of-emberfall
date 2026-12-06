@@ -1,3 +1,4 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -380,4 +381,42 @@ TEST_CASE("models.json and appearance.json are required on disk", "[content][mod
     CHECK(std::string(e.what()).find("at least one model") != std::string::npos);
   }
   fs::remove_all(dir);
+}
+
+TEST_CASE("rivers and bridges in a zone's terrain are parsed and range-checked", "[content][rivers]") {
+  auto d = docs(good_races());
+  const auto plain = parse_content(d);
+  const std::uint32_t plain_hash = plain.find_zone("z")->layout_hash;
+  d.zones["zones"][0]["terrain"] = json::parse(R"({"base":0,
+    "rivers":[{"points":[[-20,0],[20,0]],"width":4,"bank":2,"level":-0.3,"depth":0.8}],
+    "bridges":[{"x":0,"z":0,"yaw":0,"length":8,"width":3,"deck":0.2}]})");
+  const auto c = parse_content(d);
+  const ZoneDef* z = c.find_zone("z");
+  REQUIRE(z != nullptr);
+  REQUIRE(z->terrain.rivers.size() == 1);
+  CHECK(z->terrain.rivers[0].points.size() == 4);
+  REQUIRE(z->terrain.bridges.size() == 1);
+  CHECK(z->terrain.ground(0.0f, 0.0f) == Catch::Approx(-1.1f));
+  CHECK(z->ground_at(0.0f, 0.0f) == Catch::Approx(0.2f));  // walkers stand on the deck
+  CHECK(z->ground_at(0.0f, 1.0f) == Catch::Approx(0.2f));
+  CHECK(z->ground_at(6.0f, 0.0f) == Catch::Approx(z->terrain.ground(6.0f, 0.0f)));  // past the deck's end: the bed
+  CHECK(z->layout_hash != plain_hash);  // the client must carve the same channel
+
+  // Only a zone with rivers or bridges hashes them: an empty list leaves every other zone's hash alone.
+  d.zones["zones"][0]["terrain"] = json::parse(R"({"base":0,"rivers":[],"bridges":[]})");
+  CHECK(parse_content(d).find_zone("z")->layout_hash == plain_hash);
+
+  const auto bad = [&](const char* terrain) {
+    auto b = docs(good_races());
+    b.zones["zones"][0]["terrain"] = json::parse(terrain);
+    return error_of(b);
+  };
+  CHECK(bad(R"({"rivers":[{"points":[[0,0]]}]})").find("points must be 2..256") != std::string::npos);
+  CHECK(bad(R"({"rivers":[{"points":[[0,0],[1,"x"]]}]})").find("each must be a finite [x, z]") != std::string::npos);
+  CHECK(bad(R"({"rivers":[{"points":[[0,0],[1e39,0]]}]})").find("each must be a finite [x, z]") != std::string::npos);
+  CHECK(bad(R"({"rivers":[{"points":[[0,0],[5,0]],"width":0}]})").find("width 2..60") != std::string::npos);
+  CHECK(bad(R"({"rivers":{"points":[]}})").find("rivers must be an array") != std::string::npos);
+  CHECK(bad(R"({"bridges":[{"x":0,"z":0,"deck":0,"length":500}]})").find("length 2..120") != std::string::npos);
+  CHECK(bad(R"({"bridges":[{"x":0,"z":0}]})").find("deck") != std::string::npos);
+  CHECK(bad(R"({"bridges":[7]})").find("must be an object") != std::string::npos);
 }

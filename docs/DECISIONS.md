@@ -2154,3 +2154,50 @@ is another game's race name, and it was replaced.
 - **Weather sounds use a channel,** like music and ambience: one loop at a time, crossfaded, louder with
   strength. Thunder is a one-shot after each flash.
 - **Version 0.17.0, protocol v25, schema v13.** The new message needs a 0.17.0 server and client together.
+
+## Phase 25: Roads, rivers and waystones
+
+- **Rivers are terrain, roads are paint.** A river changes where you stand, so it is server geometry
+  (`Terrain::ground` carves it, the client mirrors it exactly, and it is in the layout hash). A road
+  changes nothing you can feel, so it is client drawing only, like props' looks: no server code and no
+  hash change for it.
+- **Protocol v26, though no message changed.** A client with other geometry only records a layout-hash
+  mismatch; it does not tell the player. A 0.17.0 client would predict flat ground over the new rivers
+  and bridges and be corrected all the way across, so the version is bumped and an old client gets the
+  handshake's clear "please update your client" instead. Zones without rivers or bridges hash exactly as
+  before.
+- **The river's profile** is a parabola from `level - depth` in the middle up to `level` at the water's
+  edge, then a smoothstep from `level` up to the ground over the bank. It is continuous with the ground at
+  both ends, never raises the ground (`min`), and needs only the distance to the river's line.
+- **A segment index for river distances.** A river crosses its whole zone, so its bounding box rules out
+  nothing; the client keeps, per river, a 16 m grid listing the segments within the carve's reach of each
+  cell, so the terrain mesh and every height lookup check a few segments, not ~100. Distances within the
+  reach are exact (tested against a full search); past it only "at least the reach" matters.
+- **Bridges are rectangles with a deck height** rather than meshes the server knows: walking uses
+  `max(ground, deck)` on the deck. The generator sets the deck just above the higher bank where the road
+  meets the river, so stepping on is smooth and the river runs below.
+- **A finer terrain grid only where there is a river.** A channel 10-14 m wide is lost between 5-7 m
+  samples, so river zones sample about every 3.5 m inside the zone and twice that in the skirt (the skirt
+  needs no channel detail). Building such a zone takes about 0.7 s longer on the Linux test host.
+- **The river's water is a ribbon at its level that runs on under the banks** (60% of the bank's width):
+  the terrain mesh is coarser than the carve, so a ribbon cut at the exact waterline would leave gaps;
+  the ground hides the rest. Foam is drawn near the ribbon's waterline, streaming with the current, which
+  runs faster mid-channel.
+- **One mask for roads and rivers.** At most 1024 pixels a side (about a metre each), painted once when a
+  zone loads (40-65 ms on the test host): R dirt path, G street, B near a river (its banks' shore band),
+  A its water. The terrain shader reads it for the road layers and to keep the shore band to the river's
+  banks (a zone-wide shore level would turn every low meadow to mud); clutter placement reads it to keep
+  grass off roads and out of water.
+- **The generator keeps the old random draws.** New roads and rivers use their own random stream, and
+  props are dropped from roads and rivers after the old scatter rather than scattered anew, so every
+  mob camp, quest spawn and prop away from the routes stays exactly where it was. Camps that a river
+  would cross are moved straight out of it.
+- **Rivers only where there is no still water.** The swamps and the shore keep their water sheet; a
+  river's water level would fight it. Four zones got a river: the Emberglade, Briarwatch Wood, Hollowpine
+  Forest and the Shattered Steppe.
+- **City streets are hand-placed,** around each hand-built scene (gate to plaza, the waystone, the docks):
+  a generator would have to know the houses.
+- **Generated stone, bought wood.** The waystone and the gateway are box models from tools/gen_models.py
+  (ours, CC0), with an emissive rune material; the signpost is the Polyfork kit's. The zone-line glow box
+  became a veil of added light along the line, which hides nothing behind it.
+

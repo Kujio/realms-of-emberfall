@@ -193,6 +193,72 @@ void build_dungeon(ZoneDef& z, std::vector<std::string>& errors) {
   z.layout = std::move(layout);
 }
 
+// Phase 25: terrain.rivers and terrain.bridges. Every number finite and of a sane size, as the hills.
+void parse_rivers(Parser& p, const json& t, const std::string& w, Terrain& terrain) {
+  const auto sane = [](float v) { return std::isfinite(v) && std::fabs(v) <= 100000.0f; };
+  const auto in = [](float v, float lo, float hi) { return std::isfinite(v) && v >= lo && v <= hi; };
+  if (has(t, "rivers")) {
+    const auto& rl = t.at("rivers");
+    if (!rl.is_array()) p.error(w + ": rivers must be an array of {points, width, bank, level, depth}");
+    for (std::size_t k = 0; rl.is_array() && k < rl.size(); ++k) {
+      const std::string rw = w + ".rivers[" + std::to_string(k) + "]";
+      const json& rj = rl[k];
+      if (!rj.is_object()) {
+        p.error(rw + " must be an object");
+        continue;
+      }
+      River r;
+      r.width = p.opt(rj, "width", rw, r.width);
+      r.bank = p.opt(rj, "bank", rw, r.bank);
+      r.level = p.opt(rj, "level", rw, r.level);
+      r.depth = p.opt(rj, "depth", rw, r.depth);
+      bool ok = in(r.width, 2.0f, 60.0f) && in(r.bank, 0.5f, 40.0f) && sane(r.level) && in(r.depth, 0.2f, 10.0f);
+      if (!ok) p.error(rw + ": width 2..60, bank 0.5..40, depth 0.2..10 and a finite level");
+      const json& pts = has(rj, "points") ? rj.at("points") : json();
+      if (!pts.is_array() || pts.size() < 2 || pts.size() > 256) {
+        p.error(rw + ".points must be 2..256 [x, z] pairs");
+        continue;
+      }
+      for (const json& pt : pts) {
+        if (!pt.is_array() || pt.size() != 2 || !pt[0].is_number() || !pt[1].is_number() || !sane(pt[0].get<float>()) || !sane(pt[1].get<float>())) {
+          p.error(rw + ".points: each must be a finite [x, z]");
+          ok = false;
+          break;
+        }
+        r.points.push_back(pt[0].get<float>());
+        r.points.push_back(pt[1].get<float>());
+      }
+      if (!ok) continue;
+      r.finish();
+      terrain.rivers.push_back(std::move(r));
+    }
+  }
+  if (has(t, "bridges")) {
+    const auto& bl = t.at("bridges");
+    if (!bl.is_array()) p.error(w + ": bridges must be an array of {x, z, yaw, length, width, deck}");
+    for (std::size_t k = 0; bl.is_array() && k < bl.size(); ++k) {
+      const std::string bw = w + ".bridges[" + std::to_string(k) + "]";
+      const json& bj = bl[k];
+      if (!bj.is_object()) {
+        p.error(bw + " must be an object");
+        continue;
+      }
+      Bridge b;
+      b.x = p.num(bj, "x", bw, 0.0f);
+      b.z = p.num(bj, "z", bw, 0.0f);
+      b.yaw = p.opt(bj, "yaw", bw, 0.0f);
+      b.length = p.opt(bj, "length", bw, b.length);
+      b.width = p.opt(bj, "width", bw, b.width);
+      b.deck = p.num(bj, "deck", bw, 0.0f);
+      if (!sane(b.x) || !sane(b.z) || !in(b.yaw, -7.0f, 7.0f) || !in(b.length, 2.0f, 120.0f) || !in(b.width, 1.0f, 20.0f) || !sane(b.deck)) {
+        p.error(bw + ": finite x, z and deck, yaw -7..7, length 2..120, width 1..20");
+        continue;
+      }
+      terrain.bridges.push_back(b);
+    }
+  }
+}
+
 void hash_zone(ZoneDef& z) {
   LayoutHash h;
   h.add_cm(z.min_x);
@@ -206,6 +272,27 @@ void hash_zone(ZoneDef& z) {
     h.add_cm(hl.z);
     h.add_cm(hl.radius);
     h.add_cm(hl.height);
+  }
+  // Phase 25: only zones with rivers or bridges hash them, so every other zone's hash is as it was.
+  if (!z.terrain.rivers.empty() || !z.terrain.bridges.empty()) {
+    h.add(static_cast<std::int64_t>(z.terrain.rivers.size()));
+    for (const auto& r : z.terrain.rivers) {
+      h.add(static_cast<std::int64_t>(r.points.size()));
+      for (const float v : r.points) h.add_cm(v);
+      h.add_cm(r.width);
+      h.add_cm(r.bank);
+      h.add_cm(r.level);
+      h.add_cm(r.depth);
+    }
+    h.add(static_cast<std::int64_t>(z.terrain.bridges.size()));
+    for (const auto& b : z.terrain.bridges) {
+      h.add_cm(b.x);
+      h.add_cm(b.z);
+      h.add_q(b.yaw, 10000.0);
+      h.add_cm(b.length);
+      h.add_cm(b.width);
+      h.add_cm(b.deck);
+    }
   }
   h.add(static_cast<std::int64_t>(z.obstacles.size()));
   for (const auto& o : z.obstacles) {
@@ -335,6 +422,7 @@ void parse_zones(Parser& p, const ContentDocs& docs, Content& c) {
           z.terrain.hills.push_back(hill);
         }
       }
+      parse_rivers(p, t, w + ".terrain", z.terrain);
     }
     if (has(j, "safe_spawn") || !z.has_dungeon) z.safe_spawn = p.spawn(j, "safe_spawn", w);
     z.interest_radius = p.opt(j, "interest_radius", w, 80.0f);
