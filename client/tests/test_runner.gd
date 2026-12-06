@@ -20,6 +20,7 @@ const Probe := preload("res://scripts/net/server_probe.gd")
 const AudioLib := preload("res://scripts/audio.gd")
 const WeatherFxLib := preload("res://scripts/world/weather_fx.gd")
 const SkyCycleLib := preload("res://scripts/world/sky_cycle.gd")
+const EnvironmentArtLib := preload("res://scripts/world/environment_art.gd")
 const UiLib := preload("res://scripts/ui/ui.gd")
 const PacketCrypto := preload("res://scripts/net/packet_crypto.gd")
 const NetClient := preload("res://scripts/net/net_client.gd")
@@ -1321,6 +1322,10 @@ func _test_sky_and_weather() -> void:
 	check(absf(cycle.minute - 101.0) < 0.01, "the clock runs a game minute every 3 s")
 	cycle._process(0.016)
 	check(cycle.minute >= 101.0 and cycle.minute < 101.1, "and on by real time between frames")
+	cycle.set("_clock_us", int(cycle.get("_clock_us")) - 3000000)  # a 3 s stall: the frame's delta says 0.016
+	var before_stall: float = cycle.minute
+	cycle._process(0.016)
+	check(cycle.minute - before_stall > 0.99 and cycle.minute - before_stall < 1.1, "a stalled frame still moves the clock its real time")
 	cycle.set_clock(1439.5, 3000.0)
 	cycle.advance_clock(3.0)
 	check(absf(cycle.minute - 0.5) < 0.01, "and past midnight to 0")
@@ -1373,6 +1378,27 @@ func _test_sky_and_weather() -> void:
 	var mid_fade: Array = fx.get("layers") as Array
 	check(mid_fade.size() == 2 and is_equal_approx(float((mid_fade[0] as Dictionary)["level"]), 0.5) and is_equal_approx(float((mid_fade[1] as Dictionary)["level"]), 0.5)
 		and float((mid_fade[0] as Dictionary)["target"]) == 0.0, "and keeps a fade where it stood")
+	# Through the real settings: a light snow too thin to draw at Low comes back at High.
+	var settings: Node = get_root().get_node_or_null("/root/Settings")
+	if settings != null:
+		var was_quality: String = str(settings.get("quality"))
+		var snow_precip: Dictionary = ((EnvironmentArtLib.data()["weather"] as Dictionary)["snow"] as Dictionary)["precip"] as Dictionary
+		var was_count: Variant = snow_precip["count"]
+		snow_precip["count"] = 20
+		settings.set("quality", "high")
+		settings.call("apply_quality")
+		cycle.set_weather("snow", 100, false)
+		check((fx.get("layers") as Array).size() == 1 and int(fx.call("falling")) == 20, "a light snow at High")
+		settings.set("quality", "low")
+		settings.call("apply_quality")
+		check((fx.get("layers") as Array).is_empty(), "too thin to draw at Low")
+		settings.set("quality", "high")
+		settings.call("apply_quality")
+		check((fx.get("layers") as Array).size() == 1 and int(fx.call("falling")) == 20 and float(((fx.get("layers") as Array)[0] as Dictionary)["level"]) == 1.0,
+			"and back at High")
+		snow_precip["count"] = was_count
+		settings.set("quality", was_quality)
+		settings.call("apply_quality")
 	# Weather it does not know looks clear; no precipitation without a look.
 	cycle.set_weather("hail", 70, false)
 	check((fx.get("layers") as Array).is_empty() and is_equal_approx(float(SkyCycleLib.weather_params("hail", 70, 0.3)["cover"]), 0.3), "an unknown weather looks clear")

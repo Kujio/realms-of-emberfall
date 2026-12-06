@@ -55,6 +55,17 @@ func _on_quality_changed() -> void:
 		fresh["level"] = l["level"]
 		fresh["target"] = l["target"]
 		layers.append(fresh)
+	# The weather now falling may have had no layer at the old quality (too few to draw): build it now.
+	var current: bool = false
+	for l: Dictionary in layers:
+		current = current or float(l["target"]) > 0.0
+	var precip: Dictionary = _look.get("precip", {}) as Dictionary
+	var strength: float = clampf(float(amount) / 100.0, 0.0, 1.0)
+	if not current and not precip.is_empty() and strength > 0.0:
+		var layer: Dictionary = _layer(precip, strength)
+		if not layer.is_empty():
+			layer["level"] = 1.0
+			layers.append(layer)
 	_apply_levels()
 
 

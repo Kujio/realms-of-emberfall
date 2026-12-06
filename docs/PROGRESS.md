@@ -86,9 +86,10 @@ downloads). Server, protocol (v25), content, client and tools; the database (sch
   - the server refuses content with no weather kinds or climates, an outdoor zone without a climate, or an
     empty climate id (the Python validator already did most of this);
   - hours are range-checked before they become minutes, so a huge value cannot wrap into a valid one;
-  - the sky's clock follows real elapsed time, not the frame's delta (capped after a stall);
+  - the sky's clock follows real elapsed time, not the frame's delta (capped after a stall), tested with a stall;
   - a storm at strength 0 neither flashes nor sounds;
-  - a new effects quality rebuilds the falling weather at its new count, keeping any fade where it stood;
+  - a new effects quality rebuilds the falling weather at its new count, keeping any fade where it stood, and
+    brings back weather too thin to draw at the old quality;
   - `ambience_night.zones` is checked, and an empty night ambience (keep the day's) is allowed;
   - `/gm time reset` is documented as the one way the clock may move back.
 - **Version** 0.17.0, protocol v25, schema v13.
@@ -98,7 +99,7 @@ downloads). Server, protocol (v25), content, client and tools; the database (sch
   spells against its odds (within 2%), zone climates, broken world rules, the message on entering, at the
   hour and on a change, `/time`, and the GM commands (a held weather, a newcomer, a clock jump that does not
   fade, on a frozen clock so no real minute passes mid-check); a weight too big for an int is refused.
-- **Client:** 1035 checks, 45 new: daylight keys and the midnight wrap, the sun and moon, weather looks and
+- **Client:** 1039 checks, 49 new: daylight keys and the midnight wrap, the sun and moon, weather looks and
   blends, a hub at midday and midnight (stars, lamps, dimmer ambient light, the night signal), the running clock, rain falling
   with its sound, a fade from rain to clear, snow, lightning, unknown weather, a dungeon without a sky.
 - **Visual:** lineup shots on this PC (Intel, OpenGL) of four zones at night, dawn, midday and dusk in
