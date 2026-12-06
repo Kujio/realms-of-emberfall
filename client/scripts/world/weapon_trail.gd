@@ -68,7 +68,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_age += delta
-	if _age <= duration and is_instance_valid(holder) and holder.is_inside_tree():
+	var shown: bool = is_instance_valid(holder) and holder.is_inside_tree() and holder.is_visible_in_tree()
+	visible = shown or not is_instance_valid(holder)  # a hidden wielder (past the draw distance) hides its ribbon
+	if _age <= duration and shown:
 		var xf: Transform3D = holder.global_transform
 		_samples.append([_age, xf * (tip * 0.35), xf * tip])
 	while not _samples.is_empty() and _age - float(_samples[0][0]) > length:

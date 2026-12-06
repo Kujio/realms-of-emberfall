@@ -193,7 +193,10 @@ static func for_item(item: Dictionary) -> Array:
 	match kind:
 		"weapon":
 			var word: String = str(item.get("name", "")).get_slice(" ", str(item.get("name", "")).get_slice_count(" ") - 1).to_lower()
-			icon = str(WEAPON_WORD.get(word, "staff" if id.contains("staff") else WEAPON_ICON.get(str(item.get("weapon", "")), "sword")))
+			var base: String = "staff" if id.contains("staff") else str(WEAPON_ICON.get(str(item.get("weapon", "")), "sword"))
+			icon = str(WEAPON_WORD.get(word, base))
+			# A named variant (longbow, maul) keeps its category's colour (wood for bows, metal for blades).
+			return [icon, Color(str(ITEM_TINT.get(icon, ITEM_TINT.get(base, "#d8d2c4")))), item_marks(item)]
 		"shield":
 			icon = "shield"
 		"armor":

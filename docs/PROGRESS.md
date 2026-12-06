@@ -73,11 +73,18 @@ server fix to ban messages; the protocol (v24) and the database (schema v13) are
 - **A ban's or mute's time left rounds up to the minute** (the one server change). A login a second after a
   7-day ban read "6 days 23 hours", which also failed the game-master test under ASan whenever the clock
   ticked over between the ban and the login.
+- **PR #18 review fixes:**
+  - a point-blank cast that lands rings its caster from its `CastEnd`, so one that hits nobody, or only
+    adds threat (Night Terror Wave, which sends no combat event), still shows its reach;
+  - an evading or resisting centre target still centres the ring (world.gd passes evades on for that alone);
+  - a resist plays the resist cue, not the spell's impact override;
+  - a hidden wielder (past the draw distance) hides its ribbon;
+  - named weapon glyphs keep their category's colour (wood for longbows).
 - **Version** 0.15.0, protocol v24, schema v13 (both unchanged).
 
 **Verified**
 - **Server:** the ban and mute notices round up (`bans and mutes`); the full Catch2 suite, release and ASan.
-- **Client:** 941 checks. New ones cover line overrides; a point-blank spell flying nothing; one ring per
+- **Client:** 947 checks. New ones cover line overrides; a point-blank spell flying nothing; one ring per
   cast, its radius and its centre; hail landing once; poison clouds; prismatic bursts; a weapon's tip; a
   ribbon drawn and freed; composed icons (sigils, rank pips, weapon glyphs, scroll and proc marks); and
   every spell and item icon rasterising.
@@ -85,7 +92,7 @@ server fix to ban messages; the protocol (v24) and the database (schema v13) are
 
 **Stubbed / not done**
 - Effects are still untextured shapes: no fire, smoke or lightning sprites.
-- Ring and trail colours are fixed per kind, not per weapon or element.
+- Trail colours are fixed (white, gold on a crit), not per weapon; rings take the spell's school colour.
 
 **Next**
 - Candidates: the rest of ART_TODO.md (per-school cast and impact sounds, a display font, textured

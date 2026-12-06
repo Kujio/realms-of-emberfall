@@ -1063,6 +1063,7 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.CAST_END:
 			var caster: int = int(msg["caster_id"])
 			fx.cast(_anchor_of(caster), 0, "", false)
+			fx.cast_ended(_anchor_of(caster), int(msg["result"]) == 0)
 			_note_cast_end(caster)
 			var who: Node3D = _anchor_of(caster)
 			if who != null:
@@ -1437,6 +1438,8 @@ const FX_EVENTS: Dictionary = {
 
 func _event_effect(kind: int, src: int, tgt: int, school: int, ability: String) -> void:
 	var ev: String = str(FX_EVENTS.get(kind, ""))
+	if kind == Ev.EVADE and fx != null and src != 0 and tgt != 0:  # an evading centre target still centres the ring
+		fx.area_ring(_anchor_of(src), _anchor_of(tgt), school, ability)
 	if ev == "" or fx == null:
 		return
 	var s: Node3D = _anchor_of(src) if src != 0 else null

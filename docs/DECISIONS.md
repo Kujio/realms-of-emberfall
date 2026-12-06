@@ -2064,9 +2064,12 @@ is another game's race name, and it was replaced.
 - **A point-blank area spell flies nothing.** A bolt from the caster to the first target of a spell that
   explodes out of the caster looked wrong. Range 0 with a radius is the server's own test for "centred on the
   caster".
-- **One ring per cast, from the events alone.** No new message: the first area event from a (source, spell)
-  pair draws the ring, and more within 600 ms are the same cast. The server sorts an area's hits by distance
-  from the centre, so the first event is the centre target.
+- **One ring per cast, from messages the client already gets.** No new message: the first area event from a
+  (source, spell) pair draws the ring, and more within 600 ms are the same cast. The server sorts an area's
+  hits by distance from the centre, so the first event is the centre target, whether it takes the spell,
+  resists or evades. A point-blank cast also rings its caster when its `CastEnd` reports it went off, so a
+  spell that hits nobody, or sends no combat event, still shows its reach. An instant point-blank spell that
+  hits nobody draws nothing: it has no cast to end.
 - **Icons are composed at run time, not drawn as files.** Hundreds of spell and item icons as SVG files would
   be hard to keep in step with content. Instead gen_icons.py writes the glyph shapes once (icon_glyphs.json),
   and the client composes glyph, sigil, pips and gem into an SVG and rasterises it at twice its shown size,

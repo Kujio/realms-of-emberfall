@@ -23,6 +23,8 @@ static var _mats: Dictionary = {}
 var played: Dictionary = {}
 ## Phase 22: when each (source, area spell) last drew its ring, in ms.
 var _area_at: Dictionary = {}
+## Phase 22: what each caster is casting (instance id -> [spell, school]), for its ring when the cast lands.
+var _casting: Dictionary = {}
 
 
 static func data() -> Dictionary:
@@ -49,8 +51,9 @@ static func color_of(e: Dictionary, school: int) -> Color:
 
 
 ## The effect id for a combat event of `ability` (a spell override's "impact", else the event's own).
+## A resist always plays the resist cue: an override shows the spell taking hold.
 static func impact_for(event: String, ability: String) -> String:
-	var own: String = impact_override(ability)
+	var own: String = impact_override(ability) if event != "resist" else ""
 	return own if own != "" else str((data().get("events", {}) as Dictionary).get(event, ""))
 
 
@@ -119,7 +122,7 @@ func play_event(event: String, src: Node3D, tgt: Node3D, school: int, ability: S
 		return
 	var travels: bool = event in ["spell_hit", "debuff", "mez", "root", "snare", "slow", "fear", "charm", "stun"]
 	if (travels or event == "resist") and src != null:  # a resisted centre target still centres the ring
-		_area_ring(src, tgt, school, ability)
+		area_ring(src, tgt, school, ability)
 	if src != null and src != tgt and travels and event != "stun":
 		var proj: String = projectile_for(ability)
 		var own: String = impact_override(ability)
@@ -140,10 +143,11 @@ func play_event(event: String, src: Node3D, tgt: Node3D, school: int, ability: S
 
 
 ## Phase 22: the first landing of an area spell draws a ring its radius wide, on the caster for a
-## point-blank spell and on the target otherwise (the server reports the centre target first).
-func _area_ring(src: Node3D, tgt: Node3D, school: int, ability: String) -> void:
+## point-blank spell and on the target otherwise (the server reports the centre target first, whether it
+## takes the spell, resists or evades). world.gd also calls it for evades, which play no effect.
+func area_ring(src: Node3D, tgt: Node3D, school: int, ability: String) -> void:
 	var r: float = area_radius(ability)
-	if r <= 0.0:
+	if r <= 0.0 or src == null or not is_instance_valid(src):
 		return
 	var key: String = str(src.get_instance_id()) + "|" + ability
 	var now: int = Time.get_ticks_msec()
@@ -538,6 +542,7 @@ func cast(at: Node3D, school: int, ability: String, on: bool) -> void:
 		old.queue_free()
 	if not on:
 		return
+	_casting[at.get_instance_id()] = [ability, school]
 	var id: String = str(override_for(ability).get("cast", "cast"))
 	var e: Dictionary = effect(id)
 	if e.is_empty():
@@ -561,6 +566,17 @@ func cast(at: Node3D, school: int, ability: String, on: bool) -> void:
 	p.position = Vector3(0.0, 0.2, 0.0)
 	at.add_child(p)
 	p.emitting = true
+
+
+## Phase 22: a cast by `at` ended (`landed` when it went off). A point-blank area spell rings its caster
+## now, so one that hits nobody, or only adds threat (no combat event), still shows its reach.
+func cast_ended(at: Node3D, landed: bool) -> void:
+	if at == null:
+		return
+	var c: Variant = _casting.get(at.get_instance_id())
+	_casting.erase(at.get_instance_id())
+	if landed and c is Array and int(spell_info(str(c[0])).get("range", 0)) == 0:
+		area_ring(at, at, int(c[1]), str(c[0]))
 
 
 ## Shows the lasting effect of every state in `on` ({state: bool}) on an entity, removing the rest.

@@ -584,6 +584,7 @@ func _test_spell_visuals() -> void:
 	check(Effects.projectile_for("Cinder Ring") == "", "a point-blank area spell flies nothing")
 	check(Effects.projectile_for("Stinging Swarm") == "" and Effects.impact_override("Stinging Swarm") == "swarm", "a line may travel as nothing and land as a swarm")
 	check(Effects.impact_override("Serpent Venom") == "poison_cloud", "poisons land as a cloud")
+	check(Effects.impact_for("resist", "Stinging Swarm") == Effects.impact_for("resist", ""), "a resisted swarm shows the resist cue, not the swarm")
 	var fx: Effects = Effects.new()
 	root.add_child(fx)
 	var a: Node3D = Node3D.new()
@@ -616,7 +617,27 @@ func _test_spell_visuals() -> void:
 	fx.play_event("resist", b2, far, 3, "Call Lightning")
 	fx.play_event("spell_hit", b2, b, 3, "Call Lightning")
 	check(int(fx.played.get("area_ring", 0)) == rings + 1 and _ring_of(fx, 8.0, far.global_position), "a resisted centre target still centres the ring")
+	# An evading centre target still centres the ring (world.gd passes evades on for that alone).
+	far.position = Vector3(0.0, 0.0, 60.0)
+	rings = int(fx.played.get("area_ring", 0))
+	fx.area_ring(far, b, 3, "Hailstorm")
+	fx.play_event("spell_hit", far, b2, 3, "Hailstorm")
+	check(int(fx.played.get("area_ring", 0)) == rings + 1 and _ring_of(fx, 10.0, b.global_position), "an evading centre target still centres the ring")
+	# A point-blank spell rings its caster when the cast lands, even if it hits nobody; not when it fails.
+	var caster: Node3D = Node3D.new()
+	root.add_child(caster)
+	caster.position = Vector3(-30.0, 0.0, 0.0)
+	rings = int(fx.played.get("area_ring", 0))
+	fx.cast(caster, 5, "Night Terror Wave", true)
+	fx.cast(caster, 0, "", false)
+	fx.cast_ended(caster, false)
+	check(int(fx.played.get("area_ring", 0)) == rings, "a failed point-blank cast draws no ring")
+	fx.cast(caster, 5, "Night Terror Wave", true)
+	fx.cast(caster, 0, "", false)
+	fx.cast_ended(caster, true)
+	check(int(fx.played.get("area_ring", 0)) == rings + 1 and _ring_of(fx, 15.0, caster.global_position), "a point-blank cast that lands rings its caster")
 	far.queue_free()
+	caster.queue_free()
 	fx.play_event("mez", a, b, 1, "Prismatic Flash")
 	check(int(fx.played.get("prismatic", 0)) == 1, "prismatic light bursts in many colours")
 	# A swung weapon leaves a ribbon from its tip.
@@ -650,6 +671,10 @@ func _test_spell_visuals() -> void:
 		holder.rotation.x = float(k) * 0.4
 		await process_frame
 	check(ribbon != null and is_instance_valid(ribbon) and (ribbon.mesh as ImmediateMesh).get_surface_count() == 1, "the ribbon is drawn while the weapon moves")
+	vis.visible = false  # the wielder drawn no more (past the draw distance)
+	await process_frame
+	check(not ribbon.visible, "a hidden wielder hides its ribbon")
+	vis.visible = true
 	await create_timer(1.0).timeout
 	check(not is_instance_valid(ribbon), "and fades away after the swing")
 	fx.weapon_trail(a, false)
@@ -694,6 +719,7 @@ func _test_composed_icons() -> void:
 			drawn[key] = Icons.composed(icon) != null
 	check(unknown.is_empty(), "every spell's sigil is drawn (missing: %s)" % ", ".join(unknown.slice(0, 5)))
 	check(not drawn.values().has(false), "every spell icon rasterises (%d kinds)" % drawn.size())
+	check((Icons.for_item(ItemDb.item("longbow_t4"))[1] as Color).is_equal_approx(Color(str(Icons.ITEM_TINT["bow"]))), "a longbow keeps the bows' wood colour")
 	check(str(Icons.for_item(ItemDb.item("greataxe_t3"))[0]) == "greataxe" and str(Icons.for_item(ItemDb.item("rapier_t2"))[0]) == "rapier", "weapons get the icon their name says")
 	var scroll: Array = Icons.for_item(ItemDb.item("scroll_lay_light"))
 	check(str(scroll[0]) == "scroll" and scroll.size() == 3 and str((scroll[2] as Dictionary).get("sigil", "")) != "", "a scroll wears its spell's sigil")
