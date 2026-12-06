@@ -31,8 +31,77 @@ the gaps recorded below.
 - [x] Phase 20: Raid roles and loose ends (main tanks 1-3 and a puller, /tmt, schema v13; boss procs and rampage against pets; the smoke bot rests; the audit's last lows; version 0.13.0, protocol v23)
 - [x] Phase 21: Fair play and feel (recast timers run on while offline; a facing check on the move; lost movement inputs recovered; clang-tidy enforced in CI; F7 for /tmt; version 0.14.0, protocol v24)
 - [x] Phase 22: Spell visuals (signature looks per spell line; area rings sized to each spell; weapon trails; composed icons per spell and item; effects that fade under the Compatibility renderer; version 0.15.0, protocol v24)
+- [x] Phase 23: Spell sprites and sounds (generated flame, smoke, spark, frost and holy flipbooks; glowing projectile heads; drawn lightning; rune circles for area spells; a cast and impact sound per school and signature impact sounds; version 0.16.0, protocol v24)
 
 ## Phase notes
+
+### Phase 23: Spell sprites and sounds (completed 2026-12-05, version 0.16.0)
+
+Phase 22's open items in ART_TODO.md: textured effect sprites and a distinct cast and impact sound per
+school. All generated (no downloads). Client, content and tools only; the server, protocol (v24) and
+database (schema v13) are unchanged.
+
+**Done**
+- **`tools/gen_fx.py`** draws eight sprites from noise and lines into `client/assets/fx/` and lists them in
+  `client/data/fx_sprites.json` (file, flipbook grid, size relative to a plain spark, upright or turned):
+  - flipbooks of 16 frames played once over a particle's life: `flame` (licks up, then dies down), `smoke`
+    (swells and thins), `spark` (a turning four-pointed glint), `frost` (a six-armed crystal that turns
+    and shatters) and `holy` (rays opening out);
+  - `glow`, a soft round light for projectile heads;
+  - `bolt`, four lightning bolts with branches side by side;
+  - `runes`, a circle of runes around a six-pointed star, for area spells.
+
+  `--check` compares pixels with a small tolerance; CI and full_check.sh run it.
+- **Effects draw with sprites** (effects.gd). An effect names a `sprite`, or `school` for its school's
+  (effects.json `school_sprites`: sparks for none and magic, flames for fire, frost for cold, smoke for
+  poison and disease). Its particles are camera-facing quads that play the sheet once, turned at random
+  unless upright (flames). A `ramp` of colours, or `school` (`school_ramps`), carries them through their life:
+  fire from yellow through orange to red. Projectiles fly as a glowing sprite with a bright heart, trailing
+  their sprite. A `strike` with a sprite stands one drawn bolt over its target, flickering between the four.
+  An `area` with a sprite lays a turning rune circle whose outer ring is the spell's radius. Casts, impacts,
+  heals, buffs, columns, clouds and area motes all take sprites; markers, auras, novas and beams keep their
+  shapes. Without a sprite (or with an unknown one) an effect draws the old plain sparks.
+- **Sounds per school** (`tools/gen_sounds.py`, 16 new files): a cast and an impact sound for each school
+  (a warm chord and a bell for none; an arcane hum and a zap for magic; a crackling roar and a whoomp for
+  fire; chimes on a thin wind and shattering ice for cold; bubbles and a splash for poison; a low drone and a
+  squelch for disease), plus `thunder`, `holy_strike`, `impact_meteor` and `swarm_buzz`. audio.json `effects`
+  maps an effect to its own impact sound, and `Audio.play_school` plays it for a spell whose look travels or
+  lands as that effect (Call Lightning thunders; smites and sun strikes ring; meteors crash; the swarm
+  buzzes). The combat log passes the spell name for that. A spell taking hold (a DoT, a debuff, a mez, root,
+  snare, slow or fear) now plays its impact sound too, as a direct hit always did; its ticks stay quiet.
+- **Validation:** visual_checks.py checks `sprite` and `ramp` (names against the manifest and its files,
+  kinds that read them, 2 to 8 colours), `school_sprites`, `school_ramps`, audio.json `effects` (effect ids
+  and events) and a school `pitch`. The validator self-test has 9 new broken copies (79).
+- **ASSETS.md** lists the sprites, and the generated sounds' row and the icon count are up to date.
+- **PR #19 review fixes:**
+  - a `ramp` applies to plain sparks too, when an effect has no sprite, and on top of `colors`;
+  - one spell application sounds once: a caster's impacts of one spell within 300 ms (a nuke and the snare
+    it carries, an area spell's targets) share one sound (`Audio.play_impact`);
+  - a rune circle's outer ring, not the sprite's edge, sits at the spell's radius;
+  - a charm or a stun taking hold sounds, like the other crowd control;
+  - a look's own sound is also found by what its projectile lands as;
+  - one-shot sound references (spell sounds, footsteps) may not name a looping event;
+  - the release notes describe the circle's radius and the no-school sounds correctly.
+- **Version** 0.16.0, protocol v24, schema v13 (all unchanged but the version).
+
+**Verified**
+- **Client:** 981 checks. New ones cover every sprite loading; a school's sprite and ramp; unknown sprites
+  falling back; impact particles as flipbook quads (upright flames, turning frost); the lightning bolt as a
+  one-of-four billboard; the rune circle's size; a glowing projectile head; the bolt and circle fading
+  away; twelve school sounds of their own; thunder for lightning and a holy strike for a smite.
+- **Visual:** the lineup's `--effects` shots on this PC (Intel, OpenGL), tuned once: frost crystals made
+  smaller, fire's first colour warmer, rune circles fainter.
+- **Audio:** the new sounds' lengths, peaks and spectrograms checked by script; nobody has listened to them
+  in game yet.
+
+**Stubbed / not done**
+- Beams (life taps, mind spikes) and the shafts of light of smites are still plain glowing rods.
+- A rune circle is flat: on steep ground part of it sinks into the slope.
+- Other players' spells still make no sound (only your own casts and spells that hit you or that you cast).
+
+**Next**
+- Candidates: day and night with weather; roads, rivers and waystones; the login and town look (a display
+  font, textured window frames, a login backdrop).
 
 ### Phase 22: Spell visuals (completed 2026-12-05, version 0.15.0)
 

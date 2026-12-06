@@ -1,3 +1,37 @@
+# Realms of Emberfall 0.16.0
+
+Spells that burn, freeze and crackle, and sound like it. The protocol (v24) and the database (schema v13)
+are the same as 0.14.0, so a 0.14.0 or 0.15.0 server works with this client.
+
+## Downloads
+
+- `EmberfallSetup-0.16.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.16.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Spell effects drawn with sprites.** Fire bursts into flickering flames that burn from yellow to red,
+  poisons and diseases hang as billowing smoke, cold spells scatter turning ice crystals, holy spells and
+  heals flash with rays of light, and other magic glints. Bolts fly as glowing orbs trailing their element.
+- **Lightning looks like lightning.** Call Lightning strikes as a drawn, branching bolt that flickers.
+- **Rune circles.** An area spell lays a circle of runes on the ground whose radius is exactly its reach.
+- **A sound for every school.** Each school has its own cast and impact sound: a warm chord and a bell for
+  spells of no school (heals and wards swell with the chord as you cast them; heals still land with their own
+  sound), an arcane hum and a zap, a roar of flame and a whoomp, chimes and shattering
+  ice, bubbles and a hiss, a low drone and a squelch. Lightning thunders, smites ring, meteors crash and a
+  druid's swarm buzzes. Damage over time, debuffs and crowd control now sound when they take hold, not only
+  direct hits.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- On steep ground part of a large rune circle sinks into the slope.
+
 # Realms of Emberfall 0.15.0
 
 Spells and swings that look the part. The protocol (v24) and the database (schema v13) are the same as 0.14.0, so a 0.14.0 server works with

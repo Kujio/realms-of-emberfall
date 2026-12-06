@@ -6,18 +6,26 @@
 ## spell needs no art: its event and school pick a look, and effects.json can override by name.
 ## Phase 22: signature looks per spell line (lightning strikes, falling meteors, ice shards, poison clouds),
 ## a ring the size of an area spell's radius where it lands, and ribbons behind a swung weapon.
+## Phase 23: sprites (tools/gen_fx.py) instead of plain spheres: flames, smoke, sparks, frost and holy light
+## that play through their frames once over a particle's life, glowing projectile heads, lightning bolts
+## and a rune circle for area spells. An effect names its `sprite` (or "school": the school's own), and
+## may give a `ramp` of colours it passes through as it lives (or "school": the school's own).
 extends Node3D
 
 const DATA_PATH: String = "res://data/effects.json"
+const SPRITES_PATH: String = "res://data/fx_sprites.json"
 const WeaponTrail := preload("res://scripts/world/weapon_trail.gd")
 ## Phase 22: events of one area cast closer together than this share one ring.
 const AREA_WINDOW_MS: int = 600
 const SCHOOLS: Array[String] = ["none", "magic", "fire", "cold", "poison", "disease"]
+## Phase 23: where the rune sprite's outer ring sits, as a fraction of its half-width (tools/gen_fx.py).
+const RUNE_EDGE: float = 0.95
 
 ## Scales particle counts (the graphics quality setting): 0.25 on Low, 1 on High.
 static var density: float = 1.0
 
 static var _data: Dictionary = {}
+static var _sprites: Dictionary = {}
 static var _mats: Dictionary = {}
 ## Effects started, by effect id (tests read it).
 var played: Dictionary = {}
@@ -48,6 +56,39 @@ static func school_color(school: int) -> Color:
 static func color_of(e: Dictionary, school: int) -> Color:
 	var c: String = str(e.get("color", "school"))
 	return school_color(school) if c == "school" or not c.is_valid_html_color() else Color.html(c)
+
+
+## Phase 23: the sprite sheets tools/gen_fx.py drew ({name: {file, hframes, vframes, scale, upright}}).
+static func sprites() -> Dictionary:
+	if _sprites.is_empty():
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SPRITES_PATH))
+		_sprites = parsed if parsed is Dictionary else {"_none": {}}
+	return _sprites
+
+
+## The sprite effect `e` draws with for `school` ("" for plain sparks): its own, or "school" for the
+## school's (effects.json school_sprites). An unknown name draws plain sparks.
+static func sprite_for(e: Dictionary, school: int) -> String:
+	var s: String = str(e.get("sprite", ""))
+	if s == "school":
+		s = str((data().get("school_sprites", {}) as Dictionary).get(SCHOOLS[clampi(school, 0, SCHOOLS.size() - 1)], ""))
+	return s if s != "" and sprites().get(s) is Dictionary and not str(s).begins_with("_") else ""
+
+
+## The colours effect `e` passes through over a particle's life, or [] (its `ramp`, or "school" for the
+## school's own from effects.json school_ramps).
+static func ramp_for(e: Dictionary, school: int) -> Array[Color]:
+	var r: Variant = e.get("ramp")
+	if str(r) == "school":
+		r = (data().get("school_ramps", {}) as Dictionary).get(SCHOOLS[clampi(school, 0, SCHOOLS.size() - 1)])
+	var out: Array[Color] = []
+	if r is Array:
+		for c: Variant in r as Array:
+			if str(c).is_valid_html_color():
+				out.append(Color.html(str(c)))
+	if out.size() < 2:
+		out.clear()
+	return out
 
 
 ## The effect id for a combat event of `ability` (a spell override's "impact", else the event's own).
@@ -163,7 +204,7 @@ func area_ring(src: Node3D, tgt: Node3D, school: int, ability: String) -> void:
 	if e.is_empty() or at == null:
 		return
 	played[id] = int(played.get(id, 0)) + 1
-	_area(at.global_position + Vector3(0.0, 0.06, 0.0), r, e, color_of(e, school))
+	_area(at.global_position + Vector3(0.0, 0.06, 0.0), r, e, color_of(e, school), school)
 
 
 ## Plays effect `id` on `at` (one-shot kinds).
@@ -176,25 +217,25 @@ func spawn(id: String, at: Node3D, school: int) -> void:
 	var hts: Vector2 = _heights(at)
 	match str(e.get("kind")):
 		"burst":
-			_particles(at.global_position + Vector3(0.0, hts.x, 0.0), e, c, false)
+			_particles(at.global_position + Vector3(0.0, hts.x, 0.0), e, c, false, school)
 		"rise":
-			_particles(at.global_position + Vector3(0.0, 0.2, 0.0), e, c, true)
+			_particles(at.global_position + Vector3(0.0, 0.2, 0.0), e, c, true, school)
 		"nova":
 			_nova(at.global_position + Vector3(0.0, 0.08, 0.0), e, c)
 		"column":
-			_column(at.global_position, e, c, hts.y)
+			_column(at.global_position, e, c, hts.y, school)
 		"projectile", "beam":
-			_particles(at.global_position + Vector3(0.0, hts.x, 0.0), e, c, false)
+			_particles(at.global_position + Vector3(0.0, hts.x, 0.0), e, c, false, school)
 		"strike":
 			played[id] = int(played[id]) - 1  # counted once, by _strike
 			_strike(id, at, school)
 		"cloud":
-			_cloud(at.global_position + Vector3(0.0, hts.x, 0.0), e, c)
+			_cloud(at.global_position + Vector3(0.0, hts.x, 0.0), e, c, school)
 		"area":
-			_area(at.global_position + Vector3(0.0, 0.06, 0.0), float(e.get("size", 3.0)), e, c)
+			_area(at.global_position + Vector3(0.0, 0.06, 0.0), float(e.get("size", 3.0)), e, c, school)
 
 
-func _particles(pos: Vector3, e: Dictionary, c: Color, rising: bool) -> void:
+func _particles(pos: Vector3, e: Dictionary, c: Color, rising: bool, school: int = 0) -> void:
 	var p: CPUParticles3D = CPUParticles3D.new()
 	p.one_shot = true
 	p.amount = maxi(2, int(float(e.get("count", 24)) * density))
@@ -213,10 +254,15 @@ func _particles(pos: Vector3, e: Dictionary, c: Color, rising: bool) -> void:
 		p.emission_ring_inner_radius = 0.3
 		p.emission_ring_height = 0.1
 	var colors: Array = e.get("colors", []) as Array if e.get("colors") is Array else []
-	if colors.is_empty():
-		p.mesh = _spark(float(e.get("size", 0.07)), c)
-	else:  # Phase 22: each spark takes one of the colours
+	var sprite: String = sprite_for(e, school)
+	if sprite != "":
+		_dress(p, sprite, float(e.get("size", 0.07)), c, ramp_for(e, school))
+	elif colors.is_empty():
+		_plain(p, float(e.get("size", 0.07)), c, ramp_for(e, school))
+	else:
 		p.mesh = _spark(float(e.get("size", 0.07)), Color.WHITE, true)
+	if not colors.is_empty():  # Phase 22: each spark takes one of the colours
+		p.color = Color.WHITE
 		var g: Gradient = Gradient.new()
 		g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
 		g.offsets = PackedFloat32Array()
@@ -224,6 +270,9 @@ func _particles(pos: Vector3, e: Dictionary, c: Color, rising: bool) -> void:
 		for i: int in range(colors.size()):
 			g.add_point(float(i) / float(colors.size()), Color.html(str(colors[i])) if str(colors[i]).is_valid_html_color() else c)
 		p.color_initial_ramp = g
+		var ramp: Array[Color] = ramp_for(e, school)
+		if not ramp.is_empty():  # each spark's own colour, then the ramp over its life on top
+			_ramp_onto(p, ramp)
 	p.position = pos
 	add_child(p)
 	p.emitting = true
@@ -231,7 +280,7 @@ func _particles(pos: Vector3, e: Dictionary, c: Color, rising: bool) -> void:
 
 
 ## Phase 22: puffs hanging around a target (poison, rot), or a buzzing swarm of tiny motes.
-func _cloud(pos: Vector3, e: Dictionary, c: Color) -> void:
+func _cloud(pos: Vector3, e: Dictionary, c: Color, school: int = 0) -> void:
 	var swarm: bool = bool(e.get("swarm", false))
 	var p: CPUParticles3D = CPUParticles3D.new()
 	p.one_shot = true
@@ -255,8 +304,14 @@ func _cloud(pos: Vector3, e: Dictionary, c: Color) -> void:
 		curve.add_point(Vector2(0.5, 1.0))
 		curve.add_point(Vector2(1.0, 0.7))
 		p.scale_amount_curve = curve
-	p.mesh = _spark(sz, Color(c.r, c.g, c.b, 0.55 if not swarm else 0.95), not swarm)
-	if not swarm:
+	var sprite: String = "" if swarm else sprite_for(e, school)
+	if sprite != "":  # Phase 23: the sprite's own frames swell and thin it
+		_dress(p, sprite, sz, Color(c.r, c.g, c.b, 0.8), ramp_for(e, school))
+	elif not ramp_for(e, school).is_empty():
+		_plain(p, sz, Color(c.r, c.g, c.b, 0.55 if not swarm else 0.95), ramp_for(e, school))
+	else:
+		p.mesh = _spark(sz, Color(c.r, c.g, c.b, 0.55 if not swarm else 0.95), not swarm)
+	if not swarm and sprite == "" and p.color_ramp == null:
 		var fade: Gradient = Gradient.new()
 		fade.set_color(0, Color(1, 1, 1, 0.8))
 		fade.set_color(1, Color(1, 1, 1, 0.0))
@@ -268,40 +323,15 @@ func _cloud(pos: Vector3, e: Dictionary, c: Color) -> void:
 
 
 ## Phase 22: an area spell's ring on the ground, `radius` metres out, with motes rising off its edge.
-func _area(pos: Vector3, radius: float, e: Dictionary, c: Color) -> void:
+## Phase 23: with a sprite, a turning rune circle whose outer ring is the radius.
+func _area(pos: Vector3, radius: float, e: Dictionary, c: Color, school: int = 0) -> void:
 	var r: float = clampf(radius, 0.5, 60.0)
-	var ring: MeshInstance3D = MeshInstance3D.new()
-	var t: TorusMesh = TorusMesh.new()
-	t.inner_radius = maxf(0.1, r - 0.22)
-	t.outer_radius = r
-	t.rings = clampi(int(r * 8.0), 24, 160)
-	t.ring_segments = 5
-	ring.mesh = t
-	var ring_mat: StandardMaterial3D = _own_glow(c, 0.85)
-	ring.material_override = ring_mat
-	ring.position = pos
-	ring.scale = Vector3(0.92, 0.12, 0.92)
-	add_child(ring)
-	var disc: MeshInstance3D = MeshInstance3D.new()
-	var cyl: CylinderMesh = CylinderMesh.new()
-	cyl.top_radius = r
-	cyl.bottom_radius = r
-	cyl.height = 0.02
-	cyl.radial_segments = clampi(int(r * 6.0), 24, 96)
-	cyl.rings = 1
-	disc.mesh = cyl
-	var disc_mat: StandardMaterial3D = _own_glow(c, 0.16)
-	disc.material_override = disc_mat
-	disc.position = pos
-	add_child(disc)
 	var d: float = float(e.get("duration", 1.3))
-	var tw: Tween = ring.create_tween().set_parallel(true)
-	tw.tween_property(ring, "scale", Vector3(1.0, 0.12, 1.0), d * 0.3).set_ease(Tween.EASE_OUT)
-	tw.tween_property(ring_mat, "albedo_color:a", 0.0, d).set_ease(Tween.EASE_IN)
-	tw.tween_property(disc_mat, "albedo_color:a", 0.0, d * 0.7)
-	tw.chain().tween_callback(func() -> void:
-		ring.queue_free()
-		disc.queue_free())
+	var sprite: String = sprite_for(e, school)
+	if sprite != "":
+		_rune_circle(pos, r, d, sprite, c)
+	else:
+		_torus_ring(pos, r, d, c)
 	var motes: CPUParticles3D = CPUParticles3D.new()
 	motes.one_shot = true
 	motes.amount = maxi(6, int(clampf(r * 6.0, 12.0, 96.0) * density))
@@ -317,11 +347,73 @@ func _area(pos: Vector3, radius: float, e: Dictionary, c: Color) -> void:
 	motes.initial_velocity_min = 0.8
 	motes.initial_velocity_max = 1.8
 	motes.gravity = Vector3.ZERO
-	motes.mesh = _spark(0.06, c.lightened(0.2))
+	var mote_sprite: String = sprite_for({"sprite": "school"}, school)
+	if mote_sprite != "":
+		var no_ramp: Array[Color] = []
+		_dress(motes, mote_sprite, 0.06, c.lightened(0.2), no_ramp)
+	else:
+		motes.mesh = _spark(0.06, c.lightened(0.2))
 	motes.position = pos
 	add_child(motes)
 	motes.emitting = true
 	motes.finished.connect(motes.queue_free)
+
+
+## Phase 23: a rune circle `r` metres in radius lying on the ground, turning slowly as it fades.
+func _rune_circle(pos: Vector3, r: float, d: float, sprite: String, c: Color) -> void:
+	var decal: MeshInstance3D = MeshInstance3D.new()
+	var plane: PlaneMesh = PlaneMesh.new()
+	plane.size = Vector2.ONE * r * 2.0 / RUNE_EDGE  # the outer ring, not the sprite's edge, is the radius
+	decal.mesh = plane
+	var mat: StandardMaterial3D = _sprite_flat(sprite, Color(c.r, c.g, c.b, 0.0))
+	decal.material_override = mat
+	decal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	decal.position = pos
+	decal.scale = Vector3(0.9, 1.0, 0.9)
+	decal.set_meta("area_radius", r)
+	add_child(decal)
+	var tw: Tween = decal.create_tween().set_parallel(true)
+	tw.tween_property(decal, "scale", Vector3.ONE, d * 0.3).set_ease(Tween.EASE_OUT)
+	tw.tween_property(decal, "rotation:y", 0.6, d)
+	tw.tween_property(mat, "albedo_color:a", 0.7, d * 0.15)
+	tw.tween_property(mat, "albedo_color:a", 0.0, d * 0.85).set_delay(d * 0.15).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(decal.queue_free)
+
+
+## Phase 22: the plain ring and disc (when no rune sprite is drawn).
+func _torus_ring(pos: Vector3, r: float, d: float, c: Color) -> void:
+	var ring: MeshInstance3D = MeshInstance3D.new()
+	var t: TorusMesh = TorusMesh.new()
+	t.inner_radius = maxf(0.1, r - 0.22)
+	t.outer_radius = r
+	t.rings = clampi(int(r * 8.0), 24, 160)
+	t.ring_segments = 5
+	ring.mesh = t
+	var ring_mat: StandardMaterial3D = _own_glow(c, 0.85)
+	ring.material_override = ring_mat
+	ring.position = pos
+	ring.scale = Vector3(0.92, 0.12, 0.92)
+	ring.set_meta("area_radius", r)
+	add_child(ring)
+	var disc: MeshInstance3D = MeshInstance3D.new()
+	var cyl: CylinderMesh = CylinderMesh.new()
+	cyl.top_radius = r
+	cyl.bottom_radius = r
+	cyl.height = 0.02
+	cyl.radial_segments = clampi(int(r * 6.0), 24, 96)
+	cyl.rings = 1
+	disc.mesh = cyl
+	var disc_mat: StandardMaterial3D = _own_glow(c, 0.16)
+	disc.material_override = disc_mat
+	disc.position = pos
+	add_child(disc)
+	var tw: Tween = ring.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(1.0, 0.12, 1.0), d * 0.3).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring_mat, "albedo_color:a", 0.0, d).set_ease(Tween.EASE_IN)
+	tw.tween_property(disc_mat, "albedo_color:a", 0.0, d * 0.7)
+	tw.chain().tween_callback(func() -> void:
+		ring.queue_free()
+		disc.queue_free())
 
 
 ## Phase 22: a bolt from the sky onto `tgt` (a jagged one for lightning), then its impact.
@@ -336,7 +428,27 @@ func _strike(id: String, tgt: Node3D, school: int, impact: String = "") -> void:
 	var top: Vector3 = foot + Vector3(0.0, 14.0, 0.0)
 	var parts: Array[MeshInstance3D] = []
 	var mat: StandardMaterial3D = _own_glow(c, 0.9)
-	if bool(e.get("jagged", false)):
+	var sprite: String = sprite_for(e, school)
+	if sprite != "":  # Phase 23: a drawn bolt standing over the target, flickering between its frames
+		var sp: Dictionary = sprites()[sprite] as Dictionary
+		var frames: int = maxi(1, int(sp.get("hframes", 1)))
+		mat = _sprite_flat(sprite, Color(c.r, c.g, c.b, 1.0), BaseMaterial3D.BILLBOARD_FIXED_Y)
+		mat.uv1_scale = Vector3(1.0 / float(frames), 1.0, 1.0)
+		mat.uv1_offset = Vector3(float(randi() % frames) / float(frames), 0.0, 0.0)
+		var quad: MeshInstance3D = MeshInstance3D.new()
+		var qm: QuadMesh = QuadMesh.new()
+		qm.size = Vector2(maxf(1.0, w * 24.0), top.y - foot.y)
+		quad.mesh = qm
+		quad.material_override = mat
+		quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(quad)
+		quad.global_position = (top + foot) * 0.5
+		parts.append(quad)
+		var flick: Tween = quad.create_tween()
+		for k: int in range(1, 3):
+			flick.tween_interval(float(e.get("duration", 0.5)) * 0.25)
+			flick.tween_property(mat, "uv1_offset:x", float((randi() + k) % frames) / float(frames), 0.0)
+	elif bool(e.get("jagged", false)):
 		var pts: Array[Vector3] = [top]
 		var n: int = 7
 		for k: int in range(1, n):
@@ -403,7 +515,7 @@ func _nova(pos: Vector3, e: Dictionary, c: Color) -> void:
 	tw.chain().tween_callback(ring.queue_free)
 
 
-func _column(pos: Vector3, e: Dictionary, c: Color, height: float) -> void:
+func _column(pos: Vector3, e: Dictionary, c: Color, height: float, school: int = 0) -> void:
 	var col: MeshInstance3D = MeshInstance3D.new()
 	var cyl: CylinderMesh = CylinderMesh.new()
 	var r: float = float(e.get("size", 1.0))
@@ -422,7 +534,7 @@ func _column(pos: Vector3, e: Dictionary, c: Color, height: float) -> void:
 	tw.tween_property(mat, "albedo_color:a", 0.4, d * 0.25)
 	tw.tween_property(mat, "albedo_color:a", 0.0, d * 0.75)
 	tw.tween_callback(col.queue_free)
-	_particles(pos, {"count": e.get("count", 36), "size": 0.08, "duration": d}, c, true)
+	_particles(pos, {"count": e.get("count", 36), "size": 0.08, "duration": d, "sprite": e.get("sprite", "")}, c, true, school)
 	_nova(pos + Vector3(0.0, 0.08, 0.0), {"size": r * 2.2, "duration": d * 0.5}, c)
 
 
@@ -446,20 +558,34 @@ func _projectile(id: String, src: Node3D, tgt: Node3D, school: int, impact: Stri
 		if sky:
 			from = tgt.global_position + Vector3(randf_range(-2.5, 2.5), 13.0 + randf_range(0.0, 2.0), randf_range(-2.5, 2.5))
 		var spread: Vector3 = Vector3.ZERO if n == 1 else Vector3(randf_range(-0.35, 0.35), randf_range(-0.2, 0.2), randf_range(-0.35, 0.35))
-		_fly(e, c, from + spread, tgt, float(k) * 0.08, land)
+		_fly(e, c, from + spread, tgt, float(k) * 0.08, land, school)
 
 
 ## One projectile from `from` homing on `tgt` after `delay` seconds; `land` runs when it arrives.
-func _fly(e: Dictionary, c: Color, from: Vector3, tgt: Node3D, delay: float, land: Callable) -> void:
+func _fly(e: Dictionary, c: Color, from: Vector3, tgt: Node3D, delay: float, land: Callable, school: int = 0) -> void:
 	var orb: MeshInstance3D = MeshInstance3D.new()
-	var sp: SphereMesh = SphereMesh.new()
 	var r: float = float(e.get("size", 0.22))
-	sp.radius = r
-	sp.height = r * 2.0
-	sp.radial_segments = 10
-	sp.rings = 6
-	orb.mesh = sp
-	orb.material_override = _glow(c)
+	var head: String = "glow" if sprites().get("glow") is Dictionary else ""
+	if head != "":  # Phase 23: a glowing billboard with a bright heart
+		var qm: QuadMesh = QuadMesh.new()
+		qm.size = Vector2.ONE * r * 2.0 * float((sprites()[head] as Dictionary).get("scale", 3.0))
+		orb.mesh = qm
+		orb.material_override = _sprite_flat(head, c, BaseMaterial3D.BILLBOARD_ENABLED, true)
+		var heart: MeshInstance3D = MeshInstance3D.new()
+		var hm: QuadMesh = QuadMesh.new()
+		hm.size = qm.size * 0.45
+		heart.mesh = hm
+		heart.material_override = _sprite_flat(head, c.lightened(0.65), BaseMaterial3D.BILLBOARD_ENABLED, true)
+		orb.add_child(heart)
+	else:
+		var sp: SphereMesh = SphereMesh.new()
+		sp.radius = r
+		sp.height = r * 2.0
+		sp.radial_segments = 10
+		sp.rings = 6
+		orb.mesh = sp
+		orb.material_override = _glow(c)
+	orb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var trail: CPUParticles3D = CPUParticles3D.new()
 	trail.amount = maxi(4, int(24.0 * density))
 	trail.lifetime = 0.35
@@ -468,7 +594,11 @@ func _fly(e: Dictionary, c: Color, from: Vector3, tgt: Node3D, delay: float, lan
 	trail.initial_velocity_min = 0.1
 	trail.initial_velocity_max = 0.5
 	trail.gravity = Vector3.ZERO
-	trail.mesh = _spark(r * 0.45, c)
+	var sprite: String = sprite_for(e, school)
+	if sprite != "":
+		_dress(trail, sprite, r * 0.45, c, ramp_for(e, school))
+	else:
+		_plain(trail, r * 0.45, c, ramp_for(e, school))
 	orb.add_child(trail)
 	orb.position = from
 	orb.visible = delay <= 0.0
@@ -562,7 +692,11 @@ func cast(at: Node3D, school: int, ability: String, on: bool) -> void:
 	p.initial_velocity_min = 0.8
 	p.initial_velocity_max = 1.4
 	p.gravity = Vector3.ZERO
-	p.mesh = _spark(float(e.get("size", 0.07)), color_of(e, school).lightened(0.2))
+	var sprite: String = sprite_for(e, school)
+	if sprite != "":
+		_dress(p, sprite, float(e.get("size", 0.07)), color_of(e, school).lightened(0.2), ramp_for(e, school))
+	else:
+		_plain(p, float(e.get("size", 0.07)), color_of(e, school).lightened(0.2), ramp_for(e, school))
 	p.position = Vector3(0.0, 0.2, 0.0)
 	at.add_child(p)
 	p.emitting = true
@@ -691,6 +825,93 @@ static func _glow_tinted(c: Color) -> StandardMaterial3D:
 		m.vertex_color_use_as_albedo = true
 		_mats[key] = m
 	return _mats[key] as StandardMaterial3D
+
+
+## Phase 23: draws particles `p` with `sprite`: a camera-facing quad that plays the sprite's frames once over
+## each particle's life, tinted `c` (or passing through `ramp`), turned at random unless it stands upright.
+func _dress(p: CPUParticles3D, sprite: String, size: float, c: Color, ramp: Array[Color]) -> void:
+	var sp: Dictionary = sprites()[sprite] as Dictionary
+	var qm: QuadMesh = QuadMesh.new()
+	qm.size = Vector2.ONE * size * 2.0 * float(sp.get("scale", 3.0))
+	qm.material = _sprite_particles(sprite)
+	p.mesh = qm
+	var frames: int = int(sp.get("hframes", 1)) * int(sp.get("vframes", 1))
+	if frames > 1:
+		p.anim_speed_min = 1.0  # once through the sheet over the particle's life
+		p.anim_speed_max = 1.0
+	if not bool(sp.get("upright", false)):
+		p.angle_min = -180.0
+		p.angle_max = 180.0
+	p.scale_amount_min = 0.8
+	p.scale_amount_max = 1.2
+	if ramp.is_empty():
+		p.color = c
+		if frames <= 1:  # a still sprite fades out by colour
+			var fade: Gradient = Gradient.new()
+			fade.set_color(0, Color.WHITE)
+			fade.set_color(1, Color(1, 1, 1, 0.0))
+			p.color_ramp = fade
+	else:
+		p.color = Color(1, 1, 1, c.a)
+		_ramp_onto(p, ramp)
+
+
+## Plain sparks (no sprite) for particles `p`: in colour `c`, or white and tinted by `ramp` when it has one.
+func _plain(p: CPUParticles3D, size: float, c: Color, ramp: Array[Color]) -> void:
+	if ramp.is_empty():
+		p.mesh = _spark(size, c)
+		return
+	p.mesh = _spark(size, Color(1, 1, 1, c.a), true)
+	p.color = Color.WHITE
+	_ramp_onto(p, ramp)
+
+
+## Particles `p` pass through the colours of `ramp` (2 or more) over their life.
+static func _ramp_onto(p: CPUParticles3D, ramp: Array[Color]) -> void:
+	var g: Gradient = Gradient.new()
+	g.offsets = PackedFloat32Array()
+	g.colors = PackedColorArray()
+	for i: int in range(ramp.size()):
+		g.add_point(float(i) / float(ramp.size() - 1), ramp[i])
+	p.color_ramp = g
+
+
+## The shared material for particles drawn with `sprite` (tinted by each particle's colour).
+static func _sprite_particles(sprite: String) -> StandardMaterial3D:
+	var key: String = "sp:" + sprite
+	if not _mats.has(key):
+		var sp: Dictionary = sprites()[sprite] as Dictionary
+		var m: StandardMaterial3D = StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.vertex_color_use_as_albedo = true
+		m.albedo_texture = load(str(sp.get("file", ""))) as Texture2D
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.particles_anim_h_frames = maxi(1, int(sp.get("hframes", 1)))
+		m.particles_anim_v_frames = maxi(1, int(sp.get("vframes", 1)))
+		m.particles_anim_loop = false
+		_mats[key] = m
+	return _mats[key] as StandardMaterial3D
+
+
+## A material drawing `sprite` whole on a mesh in colour `c` (decals, bolts, projectile heads), facing
+## the camera as `billboard` says. Its own unless `shared` (then cached per sprite and colour), so a fade
+## on it touches nothing else.
+static func _sprite_flat(sprite: String, c: Color, billboard: BaseMaterial3D.BillboardMode = BaseMaterial3D.BILLBOARD_DISABLED, shared: bool = false) -> StandardMaterial3D:
+	var key: String = "sf:%s:%s:%d" % [sprite, c.to_html(), billboard]
+	if shared and _mats.has(key):
+		return _mats[key] as StandardMaterial3D
+	var m: StandardMaterial3D = StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_texture = load(str((sprites()[sprite] as Dictionary).get("file", ""))) as Texture2D
+	m.albedo_color = c
+	m.billboard_mode = billboard
+	if shared:
+		_mats[key] = m
+	return m
 
 
 static func _spark(size: float, c: Color, tinted: bool = false) -> Mesh:

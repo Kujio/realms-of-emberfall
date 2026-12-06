@@ -11,8 +11,9 @@ discrete GPU was not available to measure.
 
 ## Audio
 
-Music, ambience, footsteps and most effects are CC0 packs (ASSETS.md). Still missing: distinct cast
-and impact sounds per school (one pair of sounds is pitched per school), mob voices (the RPG Sound
+Music, ambience, footsteps and most effects are CC0 packs (ASSETS.md). Each spell school has its own
+generated cast and impact sound, and lightning, smites, meteors and swarms their own impact (Phase 23).
+Still missing: recorded spell sounds (the generated ones are synthesised), mob voices (the RPG Sound
 Pack has some that are not wired up), ambience for towns, shores and plains (they keep a generated
 pad), snow footsteps, and a login theme.
 
@@ -26,8 +27,11 @@ character-select backdrop.
 ## Spell effects
 
 Effects are procedural shapes in the spell's colour (content/effects.json). Signature looks per spell
-line, area rings sized to each spell and weapon trails came in Phase 22. Still missing: textured
-sprites (fire, smoke, lightning).
+line, area rings sized to each spell and weapon trails came in Phase 22; generated sprites (flame,
+smoke, spark, frost and holy-light flipbooks, glowing projectile heads, lightning bolts and a rune
+circle for area spells) in Phase 23. Still missing: hand-painted sprites, beams that are more than a
+glowing rod (life taps, mind spikes), and the shafts of light of smites drawn as light rather than solid
+cylinders.
 
 ## Environments
 

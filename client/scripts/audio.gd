@@ -7,6 +7,7 @@
 extends Node
 
 const SOUNDS_PATH: String = "res://data/sounds.json"
+const Effects := preload("res://scripts/world/effects.gd")
 const POOL_SIZE: int = 12
 
 const FADE_S: float = 2.0
@@ -22,6 +23,9 @@ var _pool: Array[AudioStreamPlayer] = []
 var _next: int = 0
 var _loops: Dictionary = {}  # event -> AudioStreamPlayer
 var played: int = 0  # for tests and the autotest driver
+## Phase 23: when each (source, spell) last played its impact, in ms (one sound per application).
+const IMPACT_WINDOW_MS: int = 300
+var _impact_at: Dictionary = {}
 
 
 func _ready() -> void:
@@ -199,9 +203,49 @@ func step_metres() -> float:
 	return float((_doc.get("footsteps", {}) as Dictionary).get("step_metres", 1.7))
 
 
-## A spell's cast or impact sound for its resist school (index 0..5), pitched per school.
-func play_school(which: String, school: int) -> void:
+## A spell's cast or impact sound for its resist school (index 0..5), pitched per school. Phase 23: the
+## impact of `ability` whose look is one of audio.json's `effects` (lightning, a smite, a meteor) plays
+## that effect's own sound instead.
+func play_school(which: String, school: int, ability: String = "") -> void:
 	var sc: Dictionary = (_doc.get("schools", {}) as Dictionary).get(SCHOOLS[clampi(school, 0, SCHOOLS.size() - 1)], {}) as Dictionary
 	var ev: String = str(sc.get(which, "spell_cast" if which == "cast" else "spell_land"))
+	var own: String = signature_sound(ability) if which == "impact" else ""
+	if own != "":
+		play(own, 0.05)
+		return
 	play(ev, 0.05, float(sc.get("pitch", 1.0)))
+
+
+## Phase 23: the impact of `ability` cast by `source`, once per application: a spell's events within
+## IMPACT_WINDOW_MS of each other (a nuke and the snare it carries, an area spell's targets) sound once.
+## Returns whether it played.
+func play_impact(source: int, school: int, ability: String) -> bool:
+	var key: String = "%d|%s" % [source, ability]
+	var now: int = Time.get_ticks_msec()
+	if now - int(_impact_at.get(key, -100000)) < IMPACT_WINDOW_MS:
+		return false
+	for k: Variant in _impact_at.keys():  # forget old applications so the table stays small
+		if now - int(_impact_at[k]) >= IMPACT_WINDOW_MS:
+			_impact_at.erase(k)
+	_impact_at[key] = now
+	play_school("impact", school, ability)
+	return true
+
+
+## Phase 23: the sound audio.json's `effects` gives `ability`'s look, or "": first how it travels (its
+## projectile, beam or strike), then how it lands (its own impact override, else what its projectile
+## lands as).
+func signature_sound(ability: String) -> String:
+	if ability == "":
+		return ""
+	var by_fx: Dictionary = _doc.get("effects", {}) as Dictionary
+	var proj: String = Effects.projectile_for(ability)
+	var lands: String = Effects.impact_override(ability)
+	if lands == "" and proj != "":
+		lands = str(Effects.effect(proj).get("impact", ""))
+	for fx_id: String in [proj, lands]:
+		var ev: String = str(by_fx.get(fx_id, "")) if fx_id != "" else ""
+		if ev != "" and _events.has(ev):
+			return ev
+	return ""
 
