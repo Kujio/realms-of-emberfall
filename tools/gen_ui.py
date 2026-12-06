@@ -96,9 +96,11 @@ def to_rgba(rgb: np.ndarray, a: np.ndarray) -> np.ndarray:
 # --- frames ---------------------------------------------------------------------------------------
 
 def frame(w: int, h: int, *, shadow: float, radius: float, ring: list[tuple[str, float]], fill, fill_alpha: float,
-          studs: bool, title: float = 0.0, seed: int = 1, bevel: float = 0.55) -> np.ndarray:
+          studs: bool, title: float = 0.0, seed: int = 1, bevel: float = 0.55, stud_r: float = 6.2,
+          glow=None) -> np.ndarray:
     """A framed panel w x h UI pixels: the frame starts `shadow` in from the texture's edge.
-    ring lists the frame's layers outside in: (kind, width) with kind outline / bronze / gap / gold / thin."""
+    ring lists the frame's layers outside in: (kind, width) with kind outline / bronze / gap / gold / thin.
+    glow, a colour, lights the field just inside the ring (a lit hotbar slot)."""
     W, H, S = w * SCALE, h * SCALE, SCALE
     o = shadow * S
     d, nx, ny = rrect_sdf(W, H, o, o, W - o, H - o, radius * S)
@@ -144,6 +146,9 @@ def frame(w: int, h: int, *, shadow: float, radius: float, ring: list[tuple[str,
             col = np.clip(col * (1 + grain(H, W, seed + 7, 0.06)[..., None]), 0, 1)
         rgb, a = over(rgb, a, col, cov)
         pos += wd
+    if glow is not None:
+        lit = smooth(depth - 0.5, depth + 0.5, t) * (1 - smooth(depth, depth + 6 * S, t)) * 0.85
+        rgb, a = over(rgb, a, np.broadcast_to(glow, (H, W, 3)), lit)
     if title > 0:
         # A darker band under the frame's top, a bronze rule beneath it.
         ys = np.arange(H)[:, None] + 0.5
@@ -161,7 +166,7 @@ def frame(w: int, h: int, *, shadow: float, radius: float, ring: list[tuple[str,
         c0 = o + (mid + radius * 0.3) * S
         for cx in (c0, W - c0):
             for cy in (c0, H - c0):
-                rgb, a = stud(rgb, a, cx, cy, 6.2 * S)
+                rgb, a = stud(rgb, a, cx, cy, stud_r * S)
     return to_rgba(rgb, a)
 
 
@@ -221,6 +226,141 @@ def frames() -> dict[str, tuple[np.ndarray, dict]]:
     out["field"] = (frame(32, 32, shadow=0, radius=3, ring=[("outline", 1.0), ("thin", 1.0)],
                           fill=gradient_fill(hexc("#07050a"), hexc("#120e15"), 18), fill_alpha=1.0, studs=False, seed=18, bevel=-0.8),
                     {"texture": 6, "content_x": 8, "content_y": 6})
+    out.update(hud_frames())
+    return out
+
+
+# --- the HUD (Phase 27) ---------------------------------------------------------------------------
+
+HUD_RING = [("outline", 1.0), ("bronze", 2.5), ("gap", 0.75), ("gold", 0.5)]
+SLOT_RING = [("outline", 1.0), ("bronze", 3.0), ("gap", 0.5), ("gold", 0.5)]
+EMBER = hexc("#ff8a2a")
+
+
+def bar_fill() -> np.ndarray:
+    """A bar's fill in near-white, tinted by the client to each bar's colour: rounded ends, a sheen along
+    its top and a shade along its bottom. It sits 2 UI pixels in from its edges, inside the trough's rim."""
+    w, h, inset = 24, 16, 2.0
+    W, H, S = w * SCALE, h * SCALE, SCALE
+    d, _, _ = rrect_sdf(W, H, inset * S, inset * S, W - inset * S, H - inset * S, 2.0 * S)
+    cov = np.clip(0.5 - d, 0, 1)
+    ys = (np.arange(H)[:, None] + 0.5 - inset * S) / (H - 2 * inset * S)  # 0 at the fill's top, 1 at its bottom
+    shade = 0.92 - 0.38 * smooth(0.35, 1.0, ys) + 0.08 * (1 - smooth(0.0, 0.3, ys))
+    sheen = np.exp(-(((ys - 0.2) / 0.09) ** 2)) * 0.35
+    v = np.clip(shade + sheen + grain(H, W, 31, 0.02), 0, 1)
+    rgb = np.repeat(np.broadcast_to(v, (H, W))[..., None], 3, axis=2)
+    return to_rgba(rgb, cov)
+
+
+def jewel() -> np.ndarray:
+    """A domed jewel in light grey, tinted by the client (the target's con colour)."""
+    w = 16
+    W, S = w * SCALE, SCALE
+    ys, xs = np.mgrid[0:W, 0:W].astype(np.float64) + 0.5
+    r = (w / 2 - 1.5) * S
+    dx, dy = xs - W / 2, ys - W / 2
+    gr = np.hypot(dx, dy) / r
+    cov = np.clip((1 - gr) * r / 1.2 + 0.5, 0, 1)
+    dome = np.clip(1 - gr, 0, 1)
+    v = 0.45 + 0.5 * np.sqrt(dome)
+    spec = np.exp(-(((dx + r * 0.32) ** 2 + (dy + r * 0.32) ** 2) / (r * 0.22) ** 2))
+    v = np.clip(v + spec * 0.6, 0, 1)
+    rgb = np.repeat(v[..., None], 3, axis=2)
+    return to_rgba(rgb, cov)
+
+
+def bezel() -> np.ndarray:
+    """The bronze setting the jewel sits in: a ring with an open centre."""
+    w = 16
+    W, S = w * SCALE, SCALE
+    ys, xs = np.mgrid[0:W, 0:W].astype(np.float64) + 0.5
+    dx, dy = xs - W / 2, ys - W / 2
+    rr = np.hypot(dx, dy) / S
+    outer, inner = w / 2 - 0.25, w / 2 - 2.25
+    rgb = np.zeros((W, W, 3))
+    a = np.zeros((W, W))
+    rgb, a = over(rgb, a, np.broadcast_to(OUTLINE, (W, W, 3)), band(rr * S, (inner - 0.6) * S, outer * S, S))
+    light = np.clip(-(dx * -0.6 + dy * -0.8) / np.maximum(rr * S, 1e-6), -1, 1)
+    shade = np.clip(0.5 + 0.45 * light, 0, 1)[..., None]
+    col = BRONZE_DARK * (1 - shade) + BRONZE_LIT * shade
+    rgb, a = over(rgb, a, col, band(rr * S, inner * S, (outer - 0.75) * S, S))
+    return to_rgba(rgb, a)
+
+
+def tab(fill, ring, seed: int, bevel: float) -> np.ndarray:
+    """A tab: a frame whose bottom edge is cut away, so it opens onto the panel below it."""
+    full = frame(40, 40, shadow=0, radius=4, ring=ring, fill=fill, fill_alpha=1.0, studs=False, seed=seed, bevel=bevel)
+    return full[: 26 * SCALE]
+
+
+def minimap_frame() -> np.ndarray:
+    """A bronze bezel around the 180-pixel minimap (MINIMAP in world_ui.gd), 10 pixels wide, with a
+    garnet stud at each corner and a gold pointer marking north at the top."""
+    size, rim = 200, 10
+    W, S = size * SCALE, SCALE
+    o = 0.0
+    d, nx, ny = rrect_sdf(W, W, o, o, W - o, W - o, 8 * S)
+    t = -d
+    hole, _, _ = rrect_sdf(W, W, rim * S, rim * S, W - rim * S, W - rim * S, 3 * S)
+    rgb = np.zeros((W, W, 3))
+    a = np.zeros((W, W))
+    rim_cov = np.clip(0.5 - d, 0, 1) * np.clip(hole + 0.5, 0, 1)
+    light = np.clip(-(nx * -0.6 + ny * -0.8), -1, 1)
+    u = np.clip(t / (rim * S), 0, 1)
+    prof = np.cos((u - 0.4) * math.pi) * 0.7
+    shade = np.clip(0.5 + 0.5 * light * prof + 0.12 * (0.5 - u), 0, 1)
+    lo = np.clip(shade * 2, 0, 1)[..., None]
+    hi = np.clip(shade * 2 - 1, 0, 1)[..., None]
+    col = np.where(shade[..., None] < 0.5, BRONZE_DARK * (1 - lo) + BRONZE * lo, BRONZE * (1 - hi) + BRONZE_LIT * hi)
+    col = np.clip(col * (1 + grain(W, W, 41, 0.06)[..., None]), 0, 1)
+    rgb, a = over(rgb, a, col, rim_cov)
+    # Outlines at the outer edge and around the hole, and a gold hairline just outside the hole.
+    rgb, a = over(rgb, a, np.broadcast_to(OUTLINE, (W, W, 3)), band(t, 0, S) * np.clip(0.5 - d, 0, 1))
+    rgb, a = over(rgb, a, np.broadcast_to(OUTLINE, (W, W, 3)), band(hole, 0, 1.2 * S))
+    rgb, a = over(rgb, a, np.broadcast_to(GOLD, (W, W, 3)), band(hole, 1.2 * S, 2.0 * S) * 0.85)
+    for cx in (rim * S / 2 + 1.5 * S, W - rim * S / 2 - 1.5 * S):
+        for cy in (rim * S / 2 + 1.5 * S, W - rim * S / 2 - 1.5 * S):
+            rgb, a = stud(rgb, a, cx, cy, 5.5 * S)
+    # North: a gold arrowhead over the top of the rim, pointing up.
+    ys, xs = np.mgrid[0:W, 0:W].astype(np.float64) + 0.5
+    cx, tip, base, half = W / 2, 0.5 * S, (rim + 3) * S, 6.5 * S
+    inside = (ys >= tip) & (ys <= base)
+    edge = half * (ys - tip) / (base - tip) - np.abs(xs - cx)
+    arrow = np.clip(edge + 0.5, 0, 1) * np.clip(np.minimum(ys - tip, base - ys) + 0.5, 0, 1) * inside
+    outline = np.clip(edge + 1.6 * S + 0.5, 0, 1) * np.clip(np.minimum(ys - tip + 1.2 * S, base + 1.2 * S - ys) + 0.5, 0, 1)
+    rgb, a = over(rgb, a, np.broadcast_to(OUTLINE, (W, W, 3)), outline * (ys <= base + 1.2 * S))
+    lit = np.where(xs < cx, 1.0, 0.7)[..., None]
+    rgb, a = over(rgb, a, np.clip(GOLD * lit + 0.12, 0, 1), arrow)
+    return to_rgba(rgb, a)
+
+
+def hud_frames() -> dict[str, tuple[np.ndarray, dict]]:
+    """The HUD's pieces: a lighter frame for the unit frames, chat and trays; bars; hotbar slots and spell
+    gem sockets; tabs; the con jewel; the minimap's bezel."""
+    out = {}
+    out["hud"] = (frame(48, 48, shadow=4, radius=5, ring=HUD_RING, fill=BG, fill_alpha=0.8, studs=True, stud_r=3.6, seed=21),
+                  {"texture": 12, "expand": 4, "content": 8})
+    out["bar_trough"] = (frame(24, 16, shadow=0, radius=3, ring=[("outline", 1.0), ("thin", 1.0)],
+                               fill=gradient_fill(hexc("#060408"), hexc("#16111a"), 22), fill_alpha=0.92, studs=False, seed=22,
+                               bevel=-0.8), {"texture": 4, "content": 0})
+    out["bar_fill"] = (bar_fill(), {"texture": 4, "content": 0})
+    slot_fill = gradient_fill(hexc("#0c090e"), hexc("#1d1622"), 23)
+    out["slot"] = (frame(32, 32, shadow=0, radius=4, ring=SLOT_RING, fill=slot_fill, fill_alpha=0.92, studs=False, seed=23, bevel=0.7),
+                   {"texture": 9, "content": 0})
+    out["slot_lit"] = (frame(32, 32, shadow=0, radius=4, ring=SLOT_RING, fill=slot_fill, fill_alpha=0.92, studs=False, seed=24,
+                             bevel=1.0, glow=EMBER), {"texture": 9, "content": 0})
+    out["gem_socket"] = (frame(48, 48, shadow=0, radius=24, ring=[("outline", 1.0), ("bronze", 3.0)],
+                               fill=gradient_fill(hexc("#0b0910"), hexc("#1c1724"), 25), fill_alpha=0.92, studs=False, seed=25,
+                               bevel=0.7), {"texture": 0, "content": 0})
+    out["tab_selected"] = (tab(gradient_fill(hexc("#30243a"), hexc("#17121b"), 26), BUTTON_RING, 26, 0.9),
+                           {"texture": 7, "texture_bottom": 1, "content_x": 7, "content_y": 4})
+    out["tab_unselected"] = (tab(gradient_fill(hexc("#18131c"), hexc("#0e0b10"), 27), [("outline", 1.0), ("thin", 1.5)], 27, 0.4),
+                             {"texture": 7, "texture_bottom": 1, "content_x": 7, "content_y": 4})
+    out["tab_hovered"] = (tab(gradient_fill(hexc("#2a2030"), hexc("#141016"), 28), [("outline", 1.0), ("thin", 1.5)], 28, 0.9),
+                          {"texture": 7, "texture_bottom": 1, "content_x": 7, "content_y": 4})
+    out["jewel"] = (jewel(), {})
+    out["bezel"] = (bezel(), {})
+    out["minimap_frame"] = (minimap_frame(), {"rim": 10})
     return out
 
 

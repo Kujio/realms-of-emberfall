@@ -1,5 +1,6 @@
 ## The UI's drawn art (Phase 26): the display font and the framed textures from tools/gen_font.py and
-## tools/gen_ui.py, loaded once and shared. Frames are drawn at twice their size in the UI, so each becomes
+## tools/gen_ui.py, loaded once and shared. Phase 27 adds the HUD's: a lighter frame, bars tinted to their
+## colour, hotbar slots and spell gem sockets, the con jewel and the minimap's bezel. Frames are drawn at twice their size in the UI, so each becomes
 ## a texture reporting half its pixel size: sharp when the 1280x720 UI is scaled up to 1440p or 4K.
 extends RefCounted
 
@@ -8,6 +9,8 @@ const ART_DIR: String = "res://assets/ui/"
 const MANIFEST: String = "res://data/ui_frames.json"
 ## A window's smallest content margin: clear of the inner edge of its frame's gold ring.
 const WINDOW_MIN_MARGIN: float = 8.0
+## A HUD panel's smallest content margin, clear of the hud frame's ring.
+const HUD_MIN_MARGIN: float = 6.0
 
 static var _font: Font = null
 static var _manifest: Dictionary = {}
@@ -70,7 +73,7 @@ static func frame(name: String) -> StyleBoxTexture:
 	var tm: float = float(m.get("texture", 8))
 	s.texture_margin_left = tm
 	s.texture_margin_right = tm
-	s.texture_margin_bottom = tm
+	s.texture_margin_bottom = float(m.get("texture_bottom", tm))
 	s.texture_margin_top = float(m.get("texture_top", tm))
 	var ex: float = float(m.get("expand", 0))
 	s.expand_margin_left = ex
@@ -135,12 +138,123 @@ static func style_heading(l: Label, size: int = 17, color: Color = Color("#e9c87
 ## The window keeps the fallback's content margins (at least WINDOW_MIN_MARGIN, clear of the frame's gold
 ## ring), so its layout - sized to fit a 1280x720 screen - is the same with the art as without it.
 static func window_style(fallback: StyleBox) -> StyleBox:
-	var f: StyleBoxTexture = frame("panel")
+	return _framed("panel", fallback, WINDOW_MIN_MARGIN)
+
+
+## A HUD panel's frame (Phase 27: the player, target and pet frames, the chat, the hotbar's tray): the
+## lighter "hud" frame, keeping the fallback's margins (at least HUD_MIN_MARGIN) like window_style.
+static func hud_style(fallback: StyleBox) -> StyleBox:
+	return _framed("hud", fallback, HUD_MIN_MARGIN)
+
+
+static func _framed(name: String, fallback: StyleBox, min_margin: float) -> StyleBox:
+	var f: StyleBoxTexture = frame(name)
 	if f == null:
 		return fallback
 	if fallback != null:
 		for side: int in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 			var m: float = fallback.get_content_margin(side as Side)
 			if m >= 0.0:
-				f.set_content_margin(side as Side, maxf(m, WINDOW_MIN_MARGIN))
+				f.set_content_margin(side as Side, maxf(m, min_margin))
 	return f
+
+
+## Styles a bar (health, mana, endurance, experience, a cast): a sunken trough and a glossy fill tinted
+## `fill`, or flat boxes in those colours when the art is missing. Returns the fill's stylebox, so a bar
+## that changes colour (the cast bar) can retint it with set_bar_color().
+static func style_bar(b: ProgressBar, fill: Color, trough: Color = Color(0.12, 0.1, 0.1)) -> StyleBox:
+	var bg: StyleBox = frame("bar_trough")
+	var fg: StyleBoxTexture = frame("bar_fill")
+	if bg == null or fg == null:
+		var flat_bg: StyleBoxFlat = StyleBoxFlat.new()
+		flat_bg.bg_color = trough
+		flat_bg.set_corner_radius_all(3)
+		var flat_fg: StyleBoxFlat = StyleBoxFlat.new()
+		flat_fg.bg_color = fill
+		flat_fg.set_corner_radius_all(3)
+		b.add_theme_stylebox_override("background", flat_bg)
+		b.add_theme_stylebox_override("fill", flat_fg)
+		return flat_fg
+	fg.modulate_color = fill
+	# A thin bar (a group member's, 7 pixels) keeps its ends' slices within its height.
+	var h: float = b.custom_minimum_size.y
+	if h > 0.0 and h < 8.0:
+		for box: StyleBox in [bg, fg]:
+			var t: StyleBoxTexture = box as StyleBoxTexture
+			t.texture_margin_top = floorf(h / 2.0)
+			t.texture_margin_bottom = floorf(h / 2.0)
+	b.add_theme_stylebox_override("background", bg)
+	b.add_theme_stylebox_override("fill", fg)
+	return fg
+
+
+## Retints a fill stylebox made by style_bar().
+static func set_bar_color(fill_box: StyleBox, c: Color) -> void:
+	if fill_box is StyleBoxTexture:
+		(fill_box as StyleBoxTexture).modulate_color = c
+	elif fill_box is StyleBoxFlat:
+		(fill_box as StyleBoxFlat).bg_color = c
+
+
+## Faint dividers across a bar at each 1/`parts` of its length (the experience bar's tenths).
+static func add_ticks(b: ProgressBar, parts: int) -> Control:
+	var ticks: Control = Control.new()
+	ticks.name = "Ticks"
+	ticks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ticks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ticks.draw.connect(func() -> void:
+		var h: float = ticks.size.y
+		for i: int in range(1, parts):
+			var x: float = roundf(ticks.size.x * float(i) / float(parts))
+			ticks.draw_line(Vector2(x, 2.0), Vector2(x, h - 2.0), Color(0.03, 0.02, 0.02, 0.7), 1.0)
+			ticks.draw_line(Vector2(x + 1.0, 2.0), Vector2(x + 1.0, h - 2.0), Color(1.0, 0.9, 0.7, 0.12), 1.0))
+	b.add_child(ticks)
+	b.move_child(ticks, 0)  # under the bar's text
+	return ticks
+
+
+## A hotbar slot's socket, lit (a toggle that is on: auto-attack) or not; null when the art is missing.
+static func slot_style(lit: bool) -> StyleBoxTexture:
+	return frame("slot_lit" if lit else "slot")
+
+
+## A round spell gem socket (null when the art is missing): the texture stretched over the gem.
+static func gem_socket() -> StyleBoxTexture:
+	var tex: Texture2D = texture("gem_socket")
+	if tex == null:
+		return null
+	var s: StyleBoxTexture = StyleBoxTexture.new()
+	s.texture = tex
+	return s
+
+
+## A jewel in a bronze setting, `size` UI pixels across, tinted by its self_modulate (the target's con).
+static func jewel(parent: Control, size: float = 16.0) -> TextureRect:
+	var gem: TextureRect = TextureRect.new()
+	gem.name = "Jewel"
+	gem.texture = texture("jewel")
+	gem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	gem.custom_minimum_size = Vector2(size, size)
+	gem.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gem.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var setting: TextureRect = TextureRect.new()
+	setting.name = "Bezel"
+	setting.texture = texture("bezel")
+	setting.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	setting.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	setting.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	setting.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	setting.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	gem.add_child(setting)
+	parent.add_child(gem)
+	return gem
+
+
+## How wide the minimap's bezel is, in UI pixels (0 when its art is missing).
+static func minimap_rim() -> float:
+	if texture("minimap_frame") == null:
+		return 0.0
+	var frames: Dictionary = manifest().get("frames", {}) as Dictionary
+	return float((frames.get("minimap_frame", {}) as Dictionary).get("rim", 10))

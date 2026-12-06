@@ -4,6 +4,8 @@
 ## The spell half (gems, cast bar, buffs, spellbook, trainer, resurrection) lives in `spells`; the
 ## class half (pet window, song indicator, skills window and hotbar commands) in `class_ui`.
 ## Pure presentation: it emits intents as signals and the world sends them to the server.
+## Phase 27: the HUD's frames, bars, hotbar sockets and tray are drawn (ui_art.gd); names are in the
+## display font and the target's con colour is a jewel beside its name.
 extends Control
 
 signal slot_used(index: int)
@@ -45,6 +47,8 @@ const DEFAULT_BAR: Array[String] = [
 const CASTER_BAR: Array[String] = ["auto_attack", "gem:0", "gem:1", "gem:2", "gem:3", "gem:4", "gem:5", "gem:6", "gem:7", ""]
 const GEM_PREFIX: String = "gem:"
 const KIND_NPC: int = 3
+## The hotbar tray's padding around the experience bar and slots.
+const TRAY_MARGIN: float = 6.0
 
 var my_name: String = ""
 var level: int = 1
@@ -75,13 +79,15 @@ var _hp: ProgressBar
 var _end: ProgressBar
 var _mana: ProgressBar
 var _name_label: Label
+var _level_label: Label
 var _status: Label
 var _target_panel: PanelContainer
 var _target_name: Label
+var _target_jewel: TextureRect
 var _target_hp: ProgressBar
 var _target_loot: Button
 var _target_train: Button
-var _target_style: StyleBoxFlat
+var _hotbar_tray: PanelContainer
 var _xp: ProgressBar
 var _xp_label: Label
 var _abilities_win: PanelContainer
@@ -127,7 +133,7 @@ func _panel(parent: Control, alpha: float = 0.55) -> PanelContainer:
 	s.set_border_width_all(1)
 	s.set_corner_radius_all(4)
 	s.set_content_margin_all(8)
-	p.add_theme_stylebox_override("panel", s)
+	p.add_theme_stylebox_override("panel", UIArt.hud_style(s))  # Phase 27: the drawn HUD frame
 	parent.add_child(p)
 	return p
 
@@ -148,14 +154,7 @@ func _bar(parent: Control, fill: Color, height: float) -> ProgressBar:
 	var b: ProgressBar = ProgressBar.new()
 	b.custom_minimum_size = Vector2(0, height)
 	b.show_percentage = false
-	var bg: StyleBoxFlat = StyleBoxFlat.new()
-	bg.bg_color = Color(0.12, 0.1, 0.1)
-	bg.set_corner_radius_all(3)
-	var fg: StyleBoxFlat = StyleBoxFlat.new()
-	fg.bg_color = fill
-	fg.set_corner_radius_all(3)
-	b.add_theme_stylebox_override("background", bg)
-	b.add_theme_stylebox_override("fill", fg)
+	UIArt.style_bar(b, fill)
 	var label: Label = Label.new()
 	label.name = "Text"
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -182,8 +181,17 @@ func _build_player_frame() -> void:
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	p.add_child(box)
+	var head: HBoxContainer = HBoxContainer.new()
+	box.add_child(head)
 	_name_label = Label.new()
-	box.add_child(_name_label)
+	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_name_label.clip_text = true
+	UIArt.style_heading(_name_label, 16)
+	head.add_child(_name_label)
+	_level_label = Label.new()
+	_level_label.add_theme_font_size_override("font_size", 12)
+	_level_label.add_theme_color_override("font_color", Color("#d9c9a8"))
+	head.add_child(_level_label)
 	_hp = _bar(box, Color(0.75, 0.12, 0.1), 18)
 	_end = _bar(box, Color(0.85, 0.65, 0.15), 12)
 	_mana = _bar(box, Color(0.2, 0.35, 0.85), 12)
@@ -198,13 +206,17 @@ func _build_target_frame() -> void:
 	_target_panel = _panel(self)
 	_anchor(_target_panel, Vector4(0.5, 0.0, 0.5, 0.0), Vector4(-150, 34, 150, 34))
 	_target_panel.grow_vertical = Control.GROW_DIRECTION_END
-	_target_style = _target_panel.get_theme_stylebox("panel") as StyleBoxFlat
 	var box: VBoxContainer = VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	_target_panel.add_child(box)
+	var head: HBoxContainer = HBoxContainer.new()
+	head.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_theme_constant_override("separation", 6)
+	box.add_child(head)
+	_target_jewel = UIArt.jewel(head, 16.0)  # the con colour
 	_target_name = Label.new()
-	_target_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_target_name)
+	UIArt.style_heading(_target_name, 16)
+	head.add_child(_target_name)
 	_target_hp = _bar(box, Color(0.75, 0.12, 0.1), 16)
 	_target_loot = Button.new()
 	_target_loot.text = "Loot (L)"
@@ -218,12 +230,24 @@ func _build_target_frame() -> void:
 
 
 func _build_hotbar() -> void:
+	# A tray under the experience bar and the slots (Phase 27), right of the chat window. Its margins are
+	# outside the old holder's rectangle, which the slots keep.
+	var flat: StyleBoxFlat = StyleBoxFlat.new()
+	flat.bg_color = Color(0, 0, 0, 0)
+	flat.set_content_margin_all(TRAY_MARGIN)
+	_hotbar_tray = PanelContainer.new()
+	_hotbar_tray.name = "HotbarTray"
+	_hotbar_tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hotbar_tray.add_theme_stylebox_override("panel", UIArt.hud_style(flat))
+	add_child(_hotbar_tray)
+	_anchor(_hotbar_tray, Vector4(0.5, 1.0, 0.5, 1.0), Vector4(-235 - TRAY_MARGIN, -103 - TRAY_MARGIN, 385 + TRAY_MARGIN, -29 + TRAY_MARGIN))
+	_hotbar_tray.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var holder: VBoxContainer = VBoxContainer.new()
-	add_child(holder)
-	_anchor(holder, Vector4(0.5, 1.0, 0.5, 1.0), Vector4(-235, -100, 385, -26))  # right of the chat window
-	holder.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hotbar_tray.add_child(holder)
 	_xp = _bar(holder, Color(0.55, 0.35, 0.85), 14)
 	_xp_label = _xp.get_node("Text") as Label
+	UIArt.add_ticks(_xp, 10)
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -296,7 +320,8 @@ func set_stats(s: Dictionary) -> void:
 	level = int(s["level"])
 	if level != old_level and _abilities_win.visible:
 		_rebuild_ability_window()  # newly learned abilities light up
-	_name_label.text = "%s   level %d   AC %d" % [my_name, level, int(s["ac"])]
+	_name_label.text = my_name
+	_level_label.text = "Level %d   AC %d" % [level, int(s["ac"])]
 	_set_bar(_hp, int(s["hp"]), int(s["max_hp"]))
 	_set_bar(_end, int(s["endurance"]), int(s["max_endurance"]))
 	_mana.visible = int(s["max_mana"]) > 0
@@ -341,9 +366,8 @@ func set_target(name_text: String, target_level: int, con: int, hp: int, kind: i
 	_target_panel.visible = true
 	var c: Color = CON_COLORS[clampi(con, 0, CON_COLORS.size() - 1)]
 	_target_name.text = "%s   (level %d)" % [name_text, target_level]
-	_target_name.add_theme_color_override("font_color", c)
-	_target_style.border_color = c
-	_target_style.set_border_width_all(2)
+	_target_name.add_theme_color_override("font_color", c.lerp(Color.WHITE, 0.15))
+	_target_jewel.self_modulate = c
 	_target_hp.visible = kind != 2
 	_target_loot.visible = kind == 2
 	_target_train.visible = kind == KIND_NPC
@@ -354,6 +378,11 @@ func set_target_hp(hp: int) -> void:
 	_target_hp.max_value = 100.0
 	_target_hp.value = float(hp)
 	(_target_hp.get_node("Text") as Label).text = "%d%%" % hp
+
+
+## The con colour the target frame shows (its jewel).
+func target_con_color() -> Color:
+	return _target_jewel.self_modulate
 
 
 func clear_target() -> void:

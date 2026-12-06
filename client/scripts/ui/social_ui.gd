@@ -153,12 +153,7 @@ func _bar(parent: Control, fill: Color, value: int) -> ProgressBar:
 	b.show_percentage = false
 	b.max_value = 100
 	b.value = value
-	var bg: StyleBoxFlat = StyleBoxFlat.new()
-	bg.bg_color = Color(0.1, 0.1, 0.1, 0.8)
-	var fg: StyleBoxFlat = StyleBoxFlat.new()
-	fg.bg_color = fill
-	b.add_theme_stylebox_override("background", bg)
-	b.add_theme_stylebox_override("fill", fg)
+	UIArt.style_bar(b, fill, Color(0.1, 0.1, 0.1, 0.8))  # Phase 27: the drawn trough and fill
 	parent.add_child(b)
 	return b
 

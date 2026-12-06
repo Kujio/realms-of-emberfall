@@ -85,6 +85,7 @@ func _run() -> void:
 	_test_disconnect_text()
 	_test_packet_crypto()
 	_test_net_client_sealing()
+	await _test_hud_art()
 	await _test_ui_art()
 	VisualLibrary.override_data(null)
 	print("client tests: %d checks, %d failed" % [_checks, _failures.size()])
@@ -911,6 +912,124 @@ func _test_ui_art() -> void:
 	ls.call("hide_loading")
 	check(not ls.visible, "and hides")
 	ls.queue_free()
+
+
+## Phase 27: the HUD's drawn frames, bars, hotbar sockets, cooldown sweeps, con jewel, tabs and minimap bezel.
+func _test_hud_art() -> void:
+	section("hud art")
+	const UIArt := preload("res://scripts/ui/ui_art.gd")
+	const GameTheme := preload("res://scripts/ui/game_theme.gd")
+	const CooldownSweep := preload("res://scripts/ui/cooldown_sweep.gd")
+	const Hud := preload("res://scripts/ui/hud.gd")
+	const GemSlot := preload("res://scripts/ui/gem_slot.gd")
+	const WorldUi := preload("res://scripts/ui/world_ui.gd")
+	var ChatWindow: GDScript = load("res://scripts/ui/chat_window.gd")  # it names autoloads: loaded, not preloaded
+	for f: String in ["hud", "bar_trough", "bar_fill", "slot", "slot_lit", "gem_socket", "tab_selected", "tab_unselected", "tab_hovered", "jewel", "bezel", "minimap_frame"]:
+		check(UIArt.texture(f) != null, "the HUD's %s is drawn" % f)
+	check(UIArt.frame("hud") != null and UIArt.frame("slot") != null and UIArt.frame("slot_lit") != null, "the HUD frame and hotbar sockets are nine-slices")
+	check(is_equal_approx(UIArt.frame("tab_selected").texture_margin_bottom, 1.0), "a tab's frame is open at its foot")
+	var t: Theme = GameTheme.build()
+	check(t.get_stylebox("tab_selected", "TabBar") is StyleBoxTexture and t.get_stylebox("tab_unselected", "TabContainer") is StyleBoxTexture, "tabs are drawn")
+	# The cooldown sweep: a wedge unwinding clockwise from twelve o'clock, clipped to the slot.
+	var sq: Vector2 = Vector2(58, 58)
+	check(is_equal_approx(CooldownSweep.start_angle(1.0), 0.0) and is_equal_approx(CooldownSweep.start_angle(0.25), TAU * 0.75), "the shade starts where the time left begins, clockwise from the top")
+	check(absf(CooldownSweep.shade_area(sq, 1.0, false) - sq.x * sq.y) < 1.0, "a cooldown just begun shades the whole slot")
+	check(absf(CooldownSweep.shade_area(sq, 0.5, false) - sq.x * sq.y * 0.5) < 1.0, "half run, half the slot")
+	check(absf(CooldownSweep.shade_area(sq, 0.25, false) - sq.x * sq.y * 0.25) < 1.0, "a quarter left, a quarter")
+	check(CooldownSweep.shade_polygons(sq, 0.0, false).is_empty() and CooldownSweep.shade_polygons(Vector2.ZERO, 0.5, false).is_empty(), "nothing when ready, or with no size")
+	var r: float = 23.0 - CooldownSweep.CIRCLE_INSET
+	var round_area: float = CooldownSweep.shade_area(Vector2(46, 46), 1.0, true)
+	check(round_area < PI * r * r and round_area > PI * r * r * 0.98, "a gem's shade is round, inside its ring")
+	var west: PackedVector2Array = CooldownSweep.shade_polygons(sq, 0.25, false)[0]
+	var all_left: bool = true
+	for pt: Vector2 in west:
+		all_left = all_left and pt.x <= sq.x * 0.5 + 0.01 and pt.y <= sq.y * 0.5 + 0.01
+	check(all_left, "the last quarter is the top left")
+	# Bars: a sunken trough and a fill tinted to the bar's colour, retinted on demand; thin bars fit.
+	var bar: ProgressBar = ProgressBar.new()
+	bar.custom_minimum_size = Vector2(100, 14)
+	var fill: StyleBox = UIArt.style_bar(bar, Color(0.75, 0.12, 0.1))
+	check(bar.get_theme_stylebox("background") is StyleBoxTexture and fill is StyleBoxTexture and (fill as StyleBoxTexture).modulate_color == Color(0.75, 0.12, 0.1), "a bar is a drawn trough with a fill tinted its colour")
+	UIArt.set_bar_color(fill, Color(0.85, 0.2, 0.2))
+	check((fill as StyleBoxTexture).modulate_color == Color(0.85, 0.2, 0.2), "a bar can be retinted (an interrupted cast)")
+	var thin: ProgressBar = ProgressBar.new()
+	thin.custom_minimum_size = Vector2(100, 7)
+	var thin_fill: StyleBoxTexture = UIArt.style_bar(thin, Color.RED) as StyleBoxTexture
+	var thin_bg: StyleBoxTexture = thin.get_theme_stylebox("background") as StyleBoxTexture
+	check(thin_bg.texture_margin_top + thin_bg.texture_margin_bottom <= 7.0 and thin_fill.texture_margin_top + thin_fill.texture_margin_bottom <= 7.0, "a thin bar's slices fit its height")
+	var ticked: Control = UIArt.add_ticks(bar, 10)
+	check(ticked.get_parent() == bar and ticked.get_index() == 0, "the experience bar's tenths sit under its text")
+	bar.free()
+	thin.free()
+	var hud_flat: StyleBoxFlat = StyleBoxFlat.new()
+	hud_flat.set_content_margin_all(3)
+	var hs: StyleBox = UIArt.hud_style(hud_flat)
+	check(hs is StyleBoxTexture and is_equal_approx(hs.get_content_margin(SIDE_TOP), UIArt.HUD_MIN_MARGIN), "a HUD panel takes the HUD frame, its margins clear of the ring")
+	# The HUD: framed player and target frames, a tray, lit and sweeping slots, a con jewel.
+	var screen: Control = Control.new()
+	screen.size = Vector2(1280, 720)
+	root.add_child(screen)
+	var hud: Control = Hud.new()
+	screen.add_child(hud)
+	await process_frame
+	hud.set("my_name", "Ashwyn")
+	hud.call("set_stats", {"level": 7, "ac": 31, "hp": 80, "max_hp": 120, "endurance": 40, "max_endurance": 60, "mana": 0, "max_mana": 0,
+		"xp": 300, "xp_next": 1000, "flags": 2, "auto_attack": true})
+	await process_frame
+	var name_label: Label = hud.get("_name_label") as Label
+	check(name_label.text == "Ashwyn" and name_label.get_theme_font("font") is FontVariation, "the player's name is in the display font")
+	check(str((hud.get("_level_label") as Label).text) == "Level 7   AC 31", "beside the level and armour")
+	var player_panel: PanelContainer = name_label.get_parent().get_parent().get_parent() as PanelContainer
+	check(player_panel != null and player_panel.get_theme_stylebox("panel") is StyleBoxTexture, "the player frame is drawn")
+	check((hud.get("_hp") as ProgressBar).get_theme_stylebox("fill") is StyleBoxTexture, "with drawn bars")
+	hud.call("set_target", "an ember rat", 3, 5, 40, 1)
+	var jewel: TextureRect = hud.get("_target_jewel") as TextureRect
+	check(jewel != null and jewel.texture != null and Color(hud.call("target_con_color")) == Hud.CON_COLORS[5], "the target's jewel shows its con (red)")
+	check((hud.get("_target_panel") as PanelContainer).get_theme_stylebox("panel") is StyleBoxTexture, "the target frame is drawn")
+	var tray: PanelContainer = hud.get("_hotbar_tray") as PanelContainer
+	check(tray.get_theme_stylebox("panel") is StyleBoxTexture, "the hotbar sits in a drawn tray")
+	await process_frame
+	check(Rect2(Vector2.ZERO, screen.size).encloses(tray.get_global_rect()), "inside the screen (%s)" % tray.get_global_rect())
+	var slot: Panel = (hud.get("slots") as Array)[0] as Panel
+	slot.call("show_state", 0.0, 0.0, true)
+	var lit_box: StyleBox = slot.get_theme_stylebox("panel")
+	slot.call("show_state", 5.0, 10.0, false)
+	check(lit_box is StyleBoxTexture and slot.get_theme_stylebox("panel") != lit_box and bool(slot.get("lit")) == false, "a slot glows while auto-attack is on, and not after")
+	check(is_equal_approx(float(slot.call("cooldown_fraction")), 0.5), "a cooldown half run sweeps half the slot")
+	slot.call("show_state", 0.0, 10.0, false)
+	check(is_equal_approx(float(slot.call("cooldown_fraction")), 0.0), "and none once ready")
+	screen.queue_free()
+	# A spell gem: a drawn socket, a school ring and a round sweep.
+	var gem: Panel = GemSlot.new()
+	root.add_child(gem)
+	await process_frame
+	check(gem.get_theme_stylebox("panel") is StyleBoxTexture and gem.get_node_or_null("Ring") != null, "a spell gem is a drawn socket with a school ring")
+	var sweep: Control = gem.get_node("Sweep") as Control
+	gem.call("show_state", 3.0, 4.0, false)
+	check(bool(sweep.get("circle")) and is_equal_approx(float(sweep.get("fraction")), 0.75), "its recast sweep is round")
+	gem.queue_free()
+	# The minimap's bezel lies outside the map, which keeps its size.
+	var wui: Control = WorldUi.new()
+	var wscreen: Control = Control.new()
+	wscreen.size = Vector2(1280, 720)
+	root.add_child(wscreen)
+	wscreen.add_child(wui)
+	await process_frame
+	var mm: Control = wui.get("_minimap") as Control
+	var view: Control = wui.get("_minimap_view") as Control
+	var rim: float = UIArt.minimap_rim()
+	check(mm.get_node_or_null("Bezel") != null and view.get_parent() == mm and rim > 0.0, "the minimap sits in a bezel")
+	check(view.size == Vector2(WorldUi.MINIMAP_SIZE, WorldUi.MINIMAP_SIZE) and is_equal_approx(mm.size.x, WorldUi.MINIMAP_SIZE + rim * 2.0), "the map keeps its size inside it")
+	check(Rect2(Vector2.ZERO, wscreen.size).encloses(mm.get_global_rect()), "on the screen")
+	wscreen.queue_free()
+	# The chat window takes the HUD frame.
+	var chat: PanelContainer = ChatWindow.new()
+	chat.set("offline", true)
+	root.add_child(chat)
+	await process_frame
+	check(chat.get_theme_stylebox("panel") is StyleBoxTexture, "the chat window is drawn")
+	chat.queue_free()
+	await process_frame
 
 
 ## Every spell, ability and item resolves to an icon file; the theme builds.

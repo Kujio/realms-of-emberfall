@@ -38,7 +38,8 @@ var _journal_list: VBoxContainer
 var _faction_list: VBoxContainer
 var _journal_tabs: TabContainer
 var _tracker: VBoxContainer
-var _minimap: Control
+var _minimap: Control  # the minimap in its bezel (or the bare view, its art missing)
+var _minimap_view: MapView
 var _map_win: PanelContainer
 var _map_view: Control
 var _world_list: VBoxContainer
@@ -431,16 +432,41 @@ class MapView extends Control:
 			draw_string(ThemeDB.fallback_font, Vector2(6, 14), str(m["zone"]), HORIZONTAL_ALIGNMENT_LEFT, s.x - 12, 12, Color(0.95, 0.9, 0.75))
 
 
+## The minimap: the map view in a bronze bezel with north marked (Phase 27), the bezel outside the view so
+## the map keeps its size. Without the art, the bare view.
 func _build_minimap() -> void:
 	var view: MapView = MapView.new()
 	view.name = "Minimap"
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view.custom_minimum_size = Vector2(MINIMAP_SIZE, MINIMAP_SIZE)
-	place(view, Control.PRESET_TOP_RIGHT, -MINIMAP_SIZE - 12.0, 40.0)
 	view.range_m = MINIMAP_RANGE
 	view.clip_contents = true
-	_minimap = view
-	add_child(view)
+	_minimap_view = view
+	var rim: float = UIArt.minimap_rim()
+	if rim <= 0.0:
+		place(view, Control.PRESET_TOP_RIGHT, -MINIMAP_SIZE - 12.0, 40.0)
+		_minimap = view
+		add_child(view)
+		return
+	var holder: Control = Control.new()
+	holder.name = "MinimapFrame"
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.custom_minimum_size = Vector2.ONE * (MINIMAP_SIZE + rim * 2.0)
+	place(holder, Control.PRESET_TOP_RIGHT, -MINIMAP_SIZE - 12.0 - rim, 40.0 - rim)
+	holder.size = holder.custom_minimum_size
+	view.position = Vector2(rim, rim)
+	view.size = Vector2(MINIMAP_SIZE, MINIMAP_SIZE)
+	holder.add_child(view)
+	var bezel: TextureRect = TextureRect.new()
+	bezel.name = "Bezel"
+	bezel.texture = UIArt.texture("minimap_frame")
+	bezel.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bezel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bezel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bezel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	holder.add_child(bezel)
+	_minimap = holder
+	add_child(holder)
 
 
 func _build_map_window() -> void:
@@ -484,7 +510,7 @@ func _build_map_window() -> void:
 
 func set_map_source(src: Callable, zone_id: String) -> void:
 	map_source = src
-	(_minimap as MapView).source = src
+	_minimap_view.source = src
 	(_map_view as MapView).source = src
 	_fill_world_list(zone_id)
 	refresh_world_map(zone_id)

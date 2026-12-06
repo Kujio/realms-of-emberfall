@@ -43,6 +43,54 @@
       "texture": 6,
       "content_x": 8,
       "content_y": 6
+    },
+    "hud": {
+      "texture": 12,
+      "expand": 4,
+      "content": 8
+    },
+    "bar_trough": {
+      "texture": 4,
+      "content": 0
+    },
+    "bar_fill": {
+      "texture": 4,
+      "content": 0
+    },
+    "slot": {
+      "texture": 9,
+      "content": 0
+    },
+    "slot_lit": {
+      "texture": 9,
+      "content": 0
+    },
+    "gem_socket": {
+      "texture": 0,
+      "content": 0
+    },
+    "tab_selected": {
+      "texture": 7,
+      "texture_bottom": 1,
+      "content_x": 7,
+      "content_y": 4
+    },
+    "tab_unselected": {
+      "texture": 7,
+      "texture_bottom": 1,
+      "content_x": 7,
+      "content_y": 4
+    },
+    "tab_hovered": {
+      "texture": 7,
+      "texture_bottom": 1,
+      "content_x": 7,
+      "content_y": 4
+    },
+    "jewel": {},
+    "bezel": {},
+    "minimap_frame": {
+      "rim": 10
     }
   },
   "backdrop": {

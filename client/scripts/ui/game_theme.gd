@@ -5,7 +5,7 @@
 ## stretches canvas items from a 1280x720 base), so 1080p, 1440p and 4K all get the same layout.
 ## Phase 26: panels, windows, tooltips, buttons and fields are drawn frames (tools/gen_ui.py, nine-slice
 ## textures at twice their size) over these flat ones, which stay as the fallback; window titles are set
-## in the display font (tools/gen_font.py).
+## in the display font (tools/gen_font.py). Phase 27: tabs are drawn too.
 extends RefCounted
 
 const UIArt := preload("res://scripts/ui/ui_art.gd")
@@ -163,6 +163,12 @@ static func _apply_frames(t: Theme) -> void:
 		if b != null:
 			t.set_stylebox(state, "Button", b)
 			t.set_stylebox(state, "OptionButton", b)
+	# Tabs (Phase 27): drawn tabs, open at the bottom onto their panel.
+	for k: String in ["tab_selected", "tab_unselected", "tab_hovered"]:
+		var tab: StyleBoxTexture = UIArt.frame(k)
+		if tab != null:
+			t.set_stylebox(k, "TabBar", tab)
+			t.set_stylebox(k, "TabContainer", tab)
 	var field: StyleBoxTexture = UIArt.frame("field")
 	if field != null:
 		for state: String in ["normal", "read_only"]:

@@ -163,14 +163,7 @@ func _build_cast_bar() -> void:
 	_cast_bar = ProgressBar.new()
 	_cast_bar.custom_minimum_size = Vector2(0, 18)
 	_cast_bar.show_percentage = false
-	var bg: StyleBoxFlat = StyleBoxFlat.new()
-	bg.bg_color = Color(0.1, 0.08, 0.14, 0.9)
-	bg.set_corner_radius_all(3)
-	var fg: StyleBoxFlat = StyleBoxFlat.new()
-	fg.bg_color = Color(0.55, 0.45, 1.0)
-	fg.set_corner_radius_all(3)
-	_cast_bar.add_theme_stylebox_override("background", bg)
-	_cast_bar.add_theme_stylebox_override("fill", fg)
+	UIArt.style_bar(_cast_bar, Color(0.55, 0.45, 1.0), Color(0.1, 0.08, 0.14, 0.9))  # Phase 27: drawn
 	holder.add_child(_cast_bar)
 	_cast_label = Label.new()
 	_cast_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -235,6 +228,7 @@ func _build_trainer() -> void:
 
 func _build_rez() -> void:
 	_rez = _panel(0.92)
+	_rez.add_theme_stylebox_override("panel", UIArt.window_style(_rez.get_theme_stylebox("panel")))
 	_anchor(_rez, Vector4(0.5, 0.5, 0.5, 0.5), Vector4(-200, -180, 200, -60))
 	_rez.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_rez.visible = false
@@ -393,7 +387,7 @@ func cast_started(msg: Dictionary) -> void:
 	_cast_hide_at = 0
 	_cast_bar.max_value = 1.0
 	_cast_bar.value = 0.0
-	(_cast_bar.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color(0.55, 0.45, 1.0)
+	UIArt.set_bar_color(_cast_bar.get_theme_stylebox("fill"), Color(0.55, 0.45, 1.0))
 	_cast_label.text = str(msg["spell_name"])
 	_cast_holder().visible = true
 
@@ -401,7 +395,6 @@ func cast_started(msg: Dictionary) -> void:
 func cast_ended(msg: Dictionary) -> void:
 	casting = false
 	var result: int = int(msg["result"])
-	var fill: StyleBoxFlat = _cast_bar.get_theme_stylebox("fill") as StyleBoxFlat
 	if result == RESULT_DONE:
 		casts_completed += 1
 		_cast_bar.value = 1.0
@@ -409,7 +402,7 @@ func cast_ended(msg: Dictionary) -> void:
 		return
 	if result == RESULT_INTERRUPTED:
 		casts_interrupted += 1
-	fill.bg_color = Color(0.85, 0.2, 0.2) if result == RESULT_INTERRUPTED else Color(0.45, 0.45, 0.45)
+	UIArt.set_bar_color(_cast_bar.get_theme_stylebox("fill"), Color(0.85, 0.2, 0.2) if result == RESULT_INTERRUPTED else Color(0.45, 0.45, 0.45))
 	_cast_bar.value = 1.0
 	var why: String = str(msg["message"])
 	_cast_label.text = why if why != "" else ("Interrupted" if result == RESULT_INTERRUPTED else "Stopped")
