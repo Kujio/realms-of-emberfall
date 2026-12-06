@@ -30,8 +30,73 @@ the gaps recorded below.
 - [x] Phase 19: The rest of the audit (a non-blocking login service; logins tied to a live connection, with backoff; the medium and most low findings; version 0.12.0, protocol v22)
 - [x] Phase 20: Raid roles and loose ends (main tanks 1-3 and a puller, /tmt, schema v13; boss procs and rampage against pets; the smoke bot rests; the audit's last lows; version 0.13.0, protocol v23)
 - [x] Phase 21: Fair play and feel (recast timers run on while offline; a facing check on the move; lost movement inputs recovered; clang-tidy enforced in CI; F7 for /tmt; version 0.14.0, protocol v24)
+- [x] Phase 22: Spell visuals (signature looks per spell line; area rings sized to each spell; weapon trails; composed icons per spell and item; effects that fade under the Compatibility renderer; version 0.15.0, protocol v24)
 
 ## Phase notes
+
+### Phase 22: Spell visuals (completed 2026-12-05, version 0.15.0)
+
+The spell-effect and icon gaps in ART_TODO.md, all procedural (no downloads). Client and content, plus one
+server fix to ban messages; the protocol (v24) and the database (schema v13) are unchanged.
+
+**Done**
+- **Signature looks by spell line.** effects.json `lines` overrides every rank of a spell line by its
+  `stack_group`, and `spells` still overrides one spell by name on top. A `projectile` override may name a
+  beam or a strike instead, or nothing. Fire nukes fly fireballs, cold nukes three ice shards, smites and
+  druid fire fall as shafts of light, enchanter nukes are a mind spike (a beam), Call Lightning a forked bolt,
+  Hailstorm hail and Rain of Cinders a meteor falling from the sky. Poison DoTs land as a cloud, diseases
+  as rot, the druid swarm as an insect swarm, and the prismatic spells burst in five colours. New effect
+  kinds: `strike`, `cloud`, `area`; new options: `from: sky`, shard `count`, `jagged`, `swarm`, `colors`.
+- **Area rings.** `sync_client_content.py` gives each area spell its `radius` and `range`. The first
+  landing of an area cast draws `area_ring` that wide, around the caster for a point-blank spell (range 0)
+  or around the first target otherwise. The server reports the centre target first, and one cast draws one
+  ring (events within 600 ms). A point-blank spell flies no bolt.
+- **Weapon trails.** A melee swing or weapon ability leaves a ribbon from the main-hand weapon's tip (the
+  farthest corner of its meshes from the hand) and a third of the way up, through the swing. It keeps the
+  last 0.14 s (0.2 s and gold on a crit) and fades with age (`weapon_trail.gd`, effects.json `trails`).
+- **An icon for each spell and item.** gen_icons.py writes its glyphs and 32 sigils to
+  `client/data/icon_glyphs.json`, and icons.gd composes an SVG per icon and rasterises it once:
+  - the glyph in its colour;
+  - a sigil in the corner: a spell's element, buffed stat, kind of control or skill; an item's proc element
+    or what its click does;
+  - rank pips for a spell line;
+  - a gem in an item's main stat colour.
+
+  Ten new weapon glyphs (shortsword, scimitar, rapier, maul, greatsword, greataxe, longbow, recurve,
+  handwraps, throwing axes) are picked by the weapon's name. A scroll takes its spell's colour and sigil.
+- **Effects fade under the Compatibility renderer.** It ignores `GeometryInstance3D.transparency`, so the
+  Phase 9 novas, columns and beams never faded; each now fades its own material's alpha.
+- **The lineup's `--effects`** photographs the new looks: signature spells, area rings, clouds and weapon
+  trails (effects_6 to effects_9).
+- **Validation:** tools/visual_checks.py checks `lines` (real stack_groups), deliveries, `area`, `trails` and
+  the new options. The validator self-test has 9 new broken copies.
+- **A ban's or mute's time left rounds up to the minute** (the one server change). A login a second after a
+  7-day ban read "6 days 23 hours", which also failed the game-master test under ASan whenever the clock
+  ticked over between the ban and the login.
+- **PR #18 review fixes:**
+  - a point-blank cast that lands rings its caster from its `CastEnd`, so one that hits nobody, or only
+    adds threat (Night Terror Wave, which sends no combat event), still shows its reach;
+  - an evading or resisting centre target still centres the ring (world.gd passes evades on for that alone);
+  - a resist plays the resist cue, not the spell's impact override;
+  - a hidden wielder (past the draw distance) hides its ribbon;
+  - named weapon glyphs keep their category's colour (wood for longbows).
+- **Version** 0.15.0, protocol v24, schema v13 (both unchanged).
+
+**Verified**
+- **Server:** the ban and mute notices round up (`bans and mutes`); the full Catch2 suite, release and ASan.
+- **Client:** 947 checks. New ones cover line overrides; a point-blank spell flying nothing; one ring per
+  cast, its radius and its centre; hail landing once; poison clouds; prismatic bursts; a weapon's tip; a
+  ribbon drawn and freed; composed icons (sigils, rank pips, weapon glyphs, scroll and proc marks); and
+  every spell and item icon rasterising.
+- **Visual:** the lineup's effects_6 to effects_9 on this PC (Intel, OpenGL), and an icon contact sheet.
+
+**Stubbed / not done**
+- Effects are still untextured shapes: no fire, smoke or lightning sprites.
+- Trail colours are fixed (white, gold on a crit), not per weapon; rings take the spell's school colour.
+
+**Next**
+- Candidates: the rest of ART_TODO.md (per-school cast and impact sounds, a display font, textured
+  window frames).
 
 ### Between phases: the TLS hang-up test flake (2026-12-05)
 

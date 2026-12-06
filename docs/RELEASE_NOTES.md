@@ -1,3 +1,43 @@
+# Realms of Emberfall 0.15.0
+
+Spells and swings that look the part. The protocol (v24) and the database (schema v13) are the same as 0.14.0, so a 0.14.0 server works with
+this client.
+
+## Downloads
+
+- `EmberfallSetup-0.15.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.15.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Signature spell looks.** Every rank of a spell line shares one look. Fire nukes fly as fireballs and
+  cold nukes as a volley of ice shards. Smites and sun strikes come down from the sky as shafts of light.
+  Call Lightning strikes as a forked bolt, Hailstorm drops hail and Rain of Cinders drops meteors. Poisons
+  land as a green cloud, diseases as rot and a druid's swarm as a buzzing cloud of insects. Prismatic
+  spells burst in many colours.
+- **Area rings.** An area spell draws a ring on the ground exactly as wide as its reach: around its caster
+  for a point-blank spell, and around its first target otherwise.
+- **Weapon trails.** A swung weapon leaves a ribbon from its tip through the swing, gold on a critical hit.
+- **An icon for every spell and item.** A spell's icon carries a mark for its element, stat or kind of
+  control in the corner, and dots for its rank. Weapons are drawn by type (rapier, maul, greataxe, longbow
+  and more). An item shows a gem in the colour of its main stat and a mark for its proc. A spell scroll
+  shows the spell it teaches.
+
+## What is fixed
+
+- Light columns, novas and beams now fade out smoothly instead of vanishing at the end.
+- A ban or mute notice rounds the time left up to the minute ("1 week" rather than "6 days 23 hours" a second
+  after a week-long ban). This is the only server change.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+
 # Realms of Emberfall 0.14.0
 
 Fairer fights and smoother movement. The protocol changed (v24), so update both the client and the

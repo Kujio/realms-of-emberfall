@@ -49,7 +49,9 @@ func _run() -> void:
 	await _test_third_party_models()
 	await _test_animal_models()
 	await _test_effects()
+	await _test_spell_visuals()
 	_test_icons_and_theme()
+	_test_composed_icons()
 	await _test_credits()
 	await _test_facing()
 	await _test_preview()
@@ -570,6 +572,166 @@ func _test_effects() -> void:
 	check(cues.showing == "mezzed", "being mezzed tints the screen")
 	for n: Node in [fx, a, b, cues]:
 		n.queue_free()
+
+
+## Phase 22: signature looks by spell line, area rings sized to the spell, weapon trails.
+func _test_spell_visuals() -> void:
+	section("spell visuals")
+	const Effects := preload("res://scripts/world/effects.gd")
+	const WeaponTrail := preload("res://scripts/world/weapon_trail.gd")
+	check(Effects.projectile_for("Frost Needle") == "ice_shards", "every rank of a spell line shares its look (cold nukes fly ice)")
+	check(Effects.projectile_for("Call Lightning") == "lightning", "a spell's own override wins over its line's")
+	check(Effects.projectile_for("Cinder Ring") == "", "a point-blank area spell flies nothing")
+	check(Effects.projectile_for("Stinging Swarm") == "" and Effects.impact_override("Stinging Swarm") == "swarm", "a line may travel as nothing and land as a swarm")
+	check(Effects.impact_override("Serpent Venom") == "poison_cloud", "poisons land as a cloud")
+	check(Effects.impact_for("resist", "Stinging Swarm") == Effects.impact_for("resist", ""), "a resisted swarm shows the resist cue, not the swarm")
+	var fx: Effects = Effects.new()
+	root.add_child(fx)
+	var a: Node3D = Node3D.new()
+	var b: Node3D = Node3D.new()
+	var b2: Node3D = Node3D.new()
+	for n: Node3D in [a, b, b2]:
+		root.add_child(n)
+	b.position = Vector3(0.0, 0.0, 20.0)
+	b2.position = Vector3(3.0, 0.0, 20.0)
+	fx.play_event("spell_hit", a, b, 3, "Call Lightning")
+	fx.play_event("spell_hit", a, b2, 3, "Call Lightning")  # the same cast's next target
+	check(int(fx.played.get("lightning", 0)) == 2 and int(fx.played.get("spark_hit", 0)) == 2, "lightning strikes each target from the sky")
+	check(int(fx.played.get("area_ring", 0)) == 1, "one area cast draws one ring")
+	check(_ring_of(fx, 8.0, b.global_position), "the ring is the spell's radius wide, on the first target")
+	fx.play_event("spell_hit", a, b, 2, "Cinder Ring")
+	check(int(fx.played.get("area_ring", 0)) == 2 and _ring_of(fx, 12.0, a.global_position), "a point-blank spell rings its caster")
+	check(int(fx.played.get("fire_bolt", 0)) == 0, "and flies no bolt")
+	fx.play_event("spell_hit", a, b, 3, "Hailstorm")
+	check(int(fx.played.get("hailstone", 0)) == 1, "hail falls")
+	await create_timer(1.0).timeout
+	check(int(fx.played.get("frost_hit", 0)) == 1, "three hailstones land as one impact")
+	fx.play_event("spell_hit", a, b, 4, "Serpent Venom")
+	await create_timer(0.9).timeout
+	check(int(fx.played.get("poison_cloud", 0)) == 1, "a poison's bolt lands as a cloud")
+	# A resisted centre target still centres the ring (the server reports it first).
+	var far: Node3D = Node3D.new()
+	root.add_child(far)
+	far.position = Vector3(0.0, 0.0, 40.0)
+	var rings: int = int(fx.played.get("area_ring", 0))
+	fx.play_event("resist", b2, far, 3, "Call Lightning")
+	fx.play_event("spell_hit", b2, b, 3, "Call Lightning")
+	check(int(fx.played.get("area_ring", 0)) == rings + 1 and _ring_of(fx, 8.0, far.global_position), "a resisted centre target still centres the ring")
+	# An evading centre target still centres the ring (world.gd passes evades on for that alone).
+	far.position = Vector3(0.0, 0.0, 60.0)
+	rings = int(fx.played.get("area_ring", 0))
+	fx.area_ring(far, b, 3, "Hailstorm")
+	fx.play_event("spell_hit", far, b2, 3, "Hailstorm")
+	check(int(fx.played.get("area_ring", 0)) == rings + 1 and _ring_of(fx, 10.0, b.global_position), "an evading centre target still centres the ring")
+	# A point-blank spell rings its caster when the cast lands, even if it hits nobody; not when it fails.
+	var caster: Node3D = Node3D.new()
+	root.add_child(caster)
+	caster.position = Vector3(-30.0, 0.0, 0.0)
+	rings = int(fx.played.get("area_ring", 0))
+	fx.cast(caster, 5, "Night Terror Wave", true)
+	fx.cast(caster, 0, "", false)
+	fx.cast_ended(caster, false)
+	check(int(fx.played.get("area_ring", 0)) == rings, "a failed point-blank cast draws no ring")
+	fx.cast(caster, 5, "Night Terror Wave", true)
+	fx.cast(caster, 0, "", false)
+	fx.cast_ended(caster, true)
+	check(int(fx.played.get("area_ring", 0)) == rings + 1 and _ring_of(fx, 15.0, caster.global_position), "a point-blank cast that lands rings its caster")
+	far.queue_free()
+	caster.queue_free()
+	fx.play_event("mez", a, b, 1, "Prismatic Flash")
+	check(int(fx.played.get("prismatic", 0)) == 1, "prismatic light bursts in many colours")
+	# A swung weapon leaves a ribbon from its tip.
+	var holder: Node3D = Node3D.new()
+	var blade: MeshInstance3D = MeshInstance3D.new()
+	var box: BoxMesh = BoxMesh.new()
+	box.size = Vector3(0.1, 1.0, 0.1)
+	blade.mesh = box
+	blade.position = Vector3(0.0, 0.5, 0.0)
+	holder.add_child(blade)
+	var vis_src: GDScript = GDScript.new()
+	vis_src.source_code = "extends Node3D\nvar attached: Dictionary = {}\n"
+	vis_src.reload()
+	var ent_src: GDScript = GDScript.new()
+	ent_src.source_code = "extends Node3D\nvar visual: Node3D\n"
+	ent_src.reload()
+	var vis: Node3D = vis_src.new() as Node3D
+	var swinger: Node3D = ent_src.new() as Node3D
+	swinger.add_child(vis)
+	vis.add_child(holder)
+	vis.set("attached", {"main_hand": holder})
+	swinger.set("visual", vis)
+	root.add_child(swinger)
+	var tip: Vector3 = WeaponTrail.tip_of(holder)
+	check(absf(tip.y - 1.0) < 0.01, "the trail follows the blade's tip (%s)" % str(tip))
+	var kids: int = fx.get_child_count()
+	fx.weapon_trail(swinger, true)
+	check(int(fx.played.get("trail_crit", 0)) == 1 and fx.get_child_count() == kids + 1, "a crit leaves a gold ribbon")
+	var ribbon: MeshInstance3D = fx.get_child(fx.get_child_count() - 1) as MeshInstance3D
+	for k: int in range(6):
+		holder.rotation.x = float(k) * 0.4
+		await process_frame
+	check(ribbon != null and is_instance_valid(ribbon) and (ribbon.mesh as ImmediateMesh).get_surface_count() == 1, "the ribbon is drawn while the weapon moves")
+	vis.visible = false  # the wielder drawn no more (past the draw distance)
+	await process_frame
+	check(not ribbon.visible, "a hidden wielder hides its ribbon")
+	vis.visible = true
+	await create_timer(1.0).timeout
+	check(not is_instance_valid(ribbon), "and fades away after the swing")
+	fx.weapon_trail(a, false)
+	check(int(fx.played.get("trail_swing", 0)) == 0, "something holding no weapon leaves no ribbon")
+	for n: Node in [fx, a, b, b2, swinger]:
+		n.queue_free()
+
+
+## Whether `fx` holds an area ring `radius` wide centred near `at`.
+func _ring_of(fx: Node3D, radius: float, at: Vector3) -> bool:
+	for n: Node in fx.get_children():
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh is TorusMesh:
+			var t: TorusMesh = (n as MeshInstance3D).mesh as TorusMesh
+			var p: Vector3 = (n as MeshInstance3D).global_position
+			if is_equal_approx(t.outer_radius, radius) and Vector2(p.x, p.z).distance_to(Vector2(at.x, at.z)) < 0.1:
+				return true
+	return false
+
+
+## Phase 22: icons are composed per spell and item: a sigil, rank pips and a stat gem over the glyph.
+func _test_composed_icons() -> void:
+	section("composed icons")
+	const Icons := preload("res://scripts/ui/icons.gd")
+	var Effects := preload("res://scripts/world/effects.gd")
+	var dart: Array = Icons.for_spell("Ember Dart")
+	check(dart.size() == 3 and str((dart[2] as Dictionary).get("sigil")) == "flame" and int((dart[2] as Dictionary).get("rank", 0)) == 1, "a fire nuke wears a flame and its rank")
+	var tex: Texture2D = Icons.composed(dart)
+	check(tex != null and tex.get_width() == 128, "a composed icon rasterises at twice its size")
+	check(Icons.composed(dart) == tex, "and is drawn once")
+	check(Icons.compose_svg(dart).contains("<circle cx=\"6\""), "a ranked spell shows its pips")
+	# Every sigil a spell names is drawn; each (glyph, sigil) pair rasterises.
+	var sigils: Dictionary = Icons.glyphs().get("sigils", {}) as Dictionary
+	var unknown: Array[String] = []
+	var drawn: Dictionary = {}
+	for spell_name: Variant in (Effects.data().get("by_name", {}) as Dictionary).keys():
+		var icon: Array = Icons.for_spell(str(spell_name))
+		var sig: String = str((icon[2] as Dictionary).get("sigil", "")) if icon.size() > 2 else ""
+		if sig != "" and not sigils.has(sig):
+			unknown.append(str(spell_name))
+		var key: String = str(icon[0]) + "/" + sig
+		if not drawn.has(key):
+			drawn[key] = Icons.composed(icon) != null
+	check(unknown.is_empty(), "every spell's sigil is drawn (missing: %s)" % ", ".join(unknown.slice(0, 5)))
+	check(not drawn.values().has(false), "every spell icon rasterises (%d kinds)" % drawn.size())
+	check((Icons.for_item(ItemDb.item("longbow_t4"))[1] as Color).is_equal_approx(Color(str(Icons.ITEM_TINT["bow"]))), "a longbow keeps the bows' wood colour")
+	check(str(Icons.for_item(ItemDb.item("greataxe_t3"))[0]) == "greataxe" and str(Icons.for_item(ItemDb.item("rapier_t2"))[0]) == "rapier", "weapons get the icon their name says")
+	var scroll: Array = Icons.for_item(ItemDb.item("scroll_lay_light"))
+	check(str(scroll[0]) == "scroll" and scroll.size() == 3 and str((scroll[2] as Dictionary).get("sigil", "")) != "", "a scroll wears its spell's sigil")
+	var venom: Array = Icons.for_item(ItemDb.item("shortsword_t6"))
+	check(str((venom[2] as Dictionary).get("sigil", "")) == "drop", "a poison proc shows on its weapon")
+	var items_drawn: Dictionary = {}
+	for id: Variant in (ItemDb.data().get("items", {}) as Dictionary).keys():
+		var icon: Array = Icons.for_item(ItemDb.item(str(id)))
+		var k: String = str(icon[0]) + "/" + JSON.stringify(icon[2] if icon.size() > 2 else {}, "", true)
+		if not items_drawn.has(k):
+			items_drawn[k] = icon.size() < 3 or Icons.composed(icon) != null
+	check(not items_drawn.values().has(false), "every item icon rasterises (%d kinds)" % items_drawn.size())
 
 
 ## Every spell, ability and item resolves to an icon file; the theme builds.

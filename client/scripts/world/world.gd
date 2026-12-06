@@ -1063,6 +1063,7 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.CAST_END:
 			var caster: int = int(msg["caster_id"])
 			fx.cast(_anchor_of(caster), 0, "", false)
+			fx.cast_ended(_anchor_of(caster), int(msg["result"]) == 0)
 			_note_cast_end(caster)
 			var who: Node3D = _anchor_of(caster)
 			if who != null:
@@ -1405,9 +1406,13 @@ func _animate_event(kind: int, src: int, tgt: int, amount: int) -> void:
 		Ev.HIT, Ev.CRIT, Ev.MISS, Ev.DODGE, Ev.PARRY, Ev.RIPOSTE:
 			if s != null:
 				s.call("on_attack", t, false)
+				if fx != null:  # Phase 22: the weapon leaves a ribbon through the swing
+					fx.weapon_trail(s, kind == Ev.CRIT)
 		Ev.ABILITY_HIT, Ev.ABILITY_MISS, Ev.TAUNT, Ev.TAUNT_FAIL, Ev.SHOT, Ev.SHOT_MISS:
 			if s != null:
 				s.call("on_attack", t, true)
+				if fx != null and kind in [Ev.ABILITY_HIT, Ev.ABILITY_MISS]:
+					fx.weapon_trail(s, false)
 		Ev.SPELL_HIT, Ev.RESIST, Ev.HEAL, Ev.MEZ, Ev.ROOT, Ev.SNARE, Ev.SLOW, Ev.FEAR, Ev.DEBUFF, Ev.DISPEL, Ev.IMMUNE:
 			# Spells with a cast time ended a moment ago (CastEnd); anything else from this source is instant.
 			if s != null and Time.get_ticks_msec() - int(_last_cast_end.get(src, -100000)) > 500:
@@ -1433,6 +1438,8 @@ const FX_EVENTS: Dictionary = {
 
 func _event_effect(kind: int, src: int, tgt: int, school: int, ability: String) -> void:
 	var ev: String = str(FX_EVENTS.get(kind, ""))
+	if kind == Ev.EVADE and fx != null and src != 0 and tgt != 0:  # an evading centre target still centres the ring
+		fx.area_ring(_anchor_of(src), _anchor_of(tgt), school, ability)
 	if ev == "" or fx == null:
 		return
 	var s: Node3D = _anchor_of(src) if src != 0 else null

@@ -35,6 +35,12 @@ build/release/tools/balance_sim/emberfall-balance-sim --progression --step 3   #
 | `crafts.json` | tradeskills, their rules and every recipe (Phase 13) | `gen_crafts.py` (its materials, drops and supplier stock go into items.json, loot.json and npcs.json through `gen_items.py`; its stations through `gen_world.py`) |
 | `factions.json`, `social.json`, `skills.json`, `models.json`, `appearance.json` | factions; chat, groups, raids and guilds; skills; models (see [MODELS.md](MODELS.md)) | hand |
 
+Spell and ability looks are client-only and live in `effects.json` (its `_comment` describes every key).
+`lines` gives every rank of a spell line (its `stack_group`) a look, and `spells` gives one spell or ability
+its own by name. Each may set `cast`, `projectile` (a projectile, beam or strike effect, or `""` for
+nothing) and `impact`. Area spells draw the `area` ring their radius wide, and swings draw `trails`. New
+content needs no entry: a spell's type and school pick a look.
+
 Regenerate in dependency order after changing a spec: `gen_classes.py` → `gen_mobs.py` →
 `gen_world.py` → `gen_quests.py` → `gen_items.py` → `gen_crafts.py` → `gen_world.py` →
 `sync_client_content.py`.

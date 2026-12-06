@@ -18,15 +18,16 @@ pad), snow footsteps, and a login theme.
 
 ## UI
 
-The theme and icons are generated (game_theme.gd, tools/gen_icons.py). Still missing: unique icons per
-spell and item (each category shares one glyph), a display font with character (Godot's default font
-is used), textured window frames, and a designed login and character-select backdrop.
+The theme and icons are generated (game_theme.gd, tools/gen_icons.py). Each spell and item icon is
+composed from a glyph, a sigil, rank pips and a stat gem (Phase 22). Still missing: a display font with
+character (Godot's default font is used), textured window frames, and a designed login and
+character-select backdrop.
 
 ## Spell effects
 
-Effects are procedural shapes in the spell's colour (content/effects.json). Still missing: unique
-effects for signature spells (only the fire bolts are distinct), area-effect rings sized to the
-spell's radius, weapon trails, and textured sprites (fire, smoke, lightning).
+Effects are procedural shapes in the spell's colour (content/effects.json). Signature looks per spell
+line, area rings sized to each spell and weapon trails came in Phase 22. Still missing: textured
+sprites (fire, smoke, lightning).
 
 ## Environments
 

@@ -462,6 +462,11 @@ TEST_CASE("bans and mutes", "[social][admin]") {
   CHECK(msg->find("1 hour") != std::string::npos);
   CHECK(msg->find("spam") != std::string::npos);
   CHECK(ban_refusal(kBanForever, "", 1000)->find("banned") != std::string::npos);
+  // What is left rounds up to the minute: a week-long ban seconds old still says a week.
+  CHECK(ban_refusal(1000 + 7 * 86400, "", 1001)->find("1 week.") != std::string::npos);
+  CHECK(ban_refusal(1000 + 7 * 86400, "", 1059)->find("1 week.") != std::string::npos);
+  CHECK(ban_refusal(1000 + 7 * 86400, "", 1060)->find("6 days 23 hours") != std::string::npos);
+  CHECK(mute_notice(1030, 1000)->find("1 minute.") != std::string::npos);
   CHECK(restriction_until(kBanForever, 5) == kBanForever);
   CHECK(restriction_until(60, 5) == 65);
   CHECK(mute_notice(2000, 1000));

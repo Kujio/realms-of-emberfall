@@ -4,9 +4,14 @@
 ## the full-screen cues for our own character (ScreenCues). Effects are drawn only: the server never
 ## knows about them. Shapes are built from simple meshes and particles in the spell's colour, so a new
 ## spell needs no art: its event and school pick a look, and effects.json can override by name.
+## Phase 22: signature looks per spell line (lightning strikes, falling meteors, ice shards, poison clouds),
+## a ring the size of an area spell's radius where it lands, and ribbons behind a swung weapon.
 extends Node3D
 
 const DATA_PATH: String = "res://data/effects.json"
+const WeaponTrail := preload("res://scripts/world/weapon_trail.gd")
+## Phase 22: events of one area cast closer together than this share one ring.
+const AREA_WINDOW_MS: int = 600
 const SCHOOLS: Array[String] = ["none", "magic", "fire", "cold", "poison", "disease"]
 
 ## Scales particle counts (the graphics quality setting): 0.25 on Low, 1 on High.
@@ -16,6 +21,10 @@ static var _data: Dictionary = {}
 static var _mats: Dictionary = {}
 ## Effects started, by effect id (tests read it).
 var played: Dictionary = {}
+## Phase 22: when each (source, area spell) last drew its ring, in ms.
+var _area_at: Dictionary = {}
+## Phase 22: what each caster is casting (instance id -> [spell, school]), for its ring when the cast lands.
+var _casting: Dictionary = {}
 
 
 static func data() -> Dictionary:
@@ -42,28 +51,53 @@ static func color_of(e: Dictionary, school: int) -> Color:
 
 
 ## The effect id for a combat event of `ability` (a spell override's "impact", else the event's own).
+## A resist always plays the resist cue: an override shows the spell taking hold.
 static func impact_for(event: String, ability: String) -> String:
-	var own: String = impact_override(ability)
+	var own: String = impact_override(ability) if event != "resist" else ""
 	return own if own != "" else str((data().get("events", {}) as Dictionary).get(event, ""))
 
 
-## The impact `ability` names for itself in effects.json's spells, or "".
-static func impact_override(ability: String) -> String:
-	var o: Variant = (data().get("spells", {}) as Dictionary).get(ability)
-	if o is Dictionary and (o as Dictionary).has("impact"):
-		return str((o as Dictionary)["impact"])
-	return ""
+## What effects.json says about `ability`'s looks: its line's override (Phase 22), then its own on top.
+static func override_for(ability: String) -> Dictionary:
+	var out: Dictionary = {}
+	var info: Dictionary = spell_info(ability)
+	var line: Variant = (data().get("lines", {}) as Dictionary).get(str(info.get("line", "")))
+	if line is Dictionary:
+		out.merge(line as Dictionary, true)
+	var own: Variant = (data().get("spells", {}) as Dictionary).get(ability)
+	if own is Dictionary:
+		out.merge(own as Dictionary, true)
+	return out
 
 
-## The projectile to fly for `ability`, or "" (self-cast, or a spell type that does not travel).
-static func projectile_for(ability: String) -> String:
-	var o: Variant = (data().get("spells", {}) as Dictionary).get(ability)
-	if o is Dictionary and (o as Dictionary).has("projectile"):
-		return str((o as Dictionary)["projectile"])
+## A spell's or ability's type, school, line and area (tools/sync_client_content.py), or {}.
+static func spell_info(ability: String) -> Dictionary:
 	var info: Variant = (data().get("by_name", {}) as Dictionary).get(ability)
-	if info is Dictionary and (data().get("projectile_types", []) as Array).has(str((info as Dictionary).get("type", ""))):
+	return info if info is Dictionary else {}
+
+
+## The impact `ability` names for itself (by name or by line), or "".
+static func impact_override(ability: String) -> String:
+	return str(override_for(ability).get("impact", ""))
+
+
+## The projectile to fly for `ability`, or "" (self-cast, a spell type that does not travel, or an area
+## centred on the caster). An override may name a beam or a strike instead, or "" for nothing.
+static func projectile_for(ability: String) -> String:
+	var o: Dictionary = override_for(ability)
+	if o.has("projectile"):
+		return str(o["projectile"])
+	var info: Dictionary = spell_info(ability)
+	if int(info.get("radius", 0)) > 0 and int(info.get("range", 0)) == 0:
+		return ""  # Phase 22: a point-blank area spell bursts out of its caster
+	if (data().get("projectile_types", []) as Array).has(str(info.get("type", ""))):
 		return str(data().get("projectile", ""))
 	return ""
+
+
+## Phase 22: an area spell's radius in metres (0 for a single target).
+static func area_radius(ability: String) -> float:
+	return float(spell_info(ability).get("radius", 0))
 
 
 ## Height of an entity's chest and of its head, from its visual's nameplate.
@@ -86,16 +120,50 @@ func play_event(event: String, src: Node3D, tgt: Node3D, school: int, ability: S
 	var e: Dictionary = effect(impact)
 	if e.is_empty():
 		return
-	var travels: bool = event in ["spell_hit", "debuff", "mez", "root", "snare", "slow", "fear", "charm"]
-	if src != null and src != tgt and travels:
+	var travels: bool = event in ["spell_hit", "debuff", "mez", "root", "snare", "slow", "fear", "charm", "stun"]
+	if (travels or event == "resist") and src != null:  # a resisted centre target still centres the ring
+		area_ring(src, tgt, school, ability)
+	if src != null and src != tgt and travels and event != "stun":
 		var proj: String = projectile_for(ability)
-		if proj != "":
-			_projectile(proj, src, tgt, school, impact_override(ability))
-			return
+		var own: String = impact_override(ability)
+		match str(effect(proj).get("kind", "")):
+			"projectile":
+				_projectile(proj, src, tgt, school, own)
+				return
+			"beam":
+				_beam(proj, src, tgt, school, own)
+				return
+			"strike":
+				_strike(proj, tgt, school, own)
+				return
 	if str(e.get("kind")) == "beam" and src != null and src != tgt:
 		_beam(impact, src, tgt, school)
 		return
 	spawn(impact, tgt, school)
+
+
+## Phase 22: the first landing of an area spell draws a ring its radius wide, on the caster for a
+## point-blank spell and on the target otherwise (the server reports the centre target first, whether it
+## takes the spell, resists or evades). world.gd also calls it for evades, which play no effect.
+func area_ring(src: Node3D, tgt: Node3D, school: int, ability: String) -> void:
+	var r: float = area_radius(ability)
+	if r <= 0.0 or src == null or not is_instance_valid(src):
+		return
+	var key: String = str(src.get_instance_id()) + "|" + ability
+	var now: int = Time.get_ticks_msec()
+	if now - int(_area_at.get(key, -100000)) < AREA_WINDOW_MS:
+		return
+	for k: Variant in _area_at.keys():  # forget old casts so the table stays small
+		if now - int(_area_at[k]) > AREA_WINDOW_MS:
+			_area_at.erase(k)
+	_area_at[key] = now
+	var at: Node3D = src if int(spell_info(ability).get("range", 0)) == 0 else tgt
+	var id: String = str(data().get("area", ""))
+	var e: Dictionary = effect(id)
+	if e.is_empty() or at == null:
+		return
+	played[id] = int(played.get(id, 0)) + 1
+	_area(at.global_position + Vector3(0.0, 0.06, 0.0), r, e, color_of(e, school))
 
 
 ## Plays effect `id` on `at` (one-shot kinds).
@@ -117,6 +185,13 @@ func spawn(id: String, at: Node3D, school: int) -> void:
 			_column(at.global_position, e, c, hts.y)
 		"projectile", "beam":
 			_particles(at.global_position + Vector3(0.0, hts.x, 0.0), e, c, false)
+		"strike":
+			played[id] = int(played[id]) - 1  # counted once, by _strike
+			_strike(id, at, school)
+		"cloud":
+			_cloud(at.global_position + Vector3(0.0, hts.x, 0.0), e, c)
+		"area":
+			_area(at.global_position + Vector3(0.0, 0.06, 0.0), float(e.get("size", 3.0)), e, c)
 
 
 func _particles(pos: Vector3, e: Dictionary, c: Color, rising: bool) -> void:
@@ -137,11 +212,174 @@ func _particles(pos: Vector3, e: Dictionary, c: Color, rising: bool) -> void:
 		p.emission_ring_radius = 0.6
 		p.emission_ring_inner_radius = 0.3
 		p.emission_ring_height = 0.1
-	p.mesh = _spark(float(e.get("size", 0.07)), c)
+	var colors: Array = e.get("colors", []) as Array if e.get("colors") is Array else []
+	if colors.is_empty():
+		p.mesh = _spark(float(e.get("size", 0.07)), c)
+	else:  # Phase 22: each spark takes one of the colours
+		p.mesh = _spark(float(e.get("size", 0.07)), Color.WHITE, true)
+		var g: Gradient = Gradient.new()
+		g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CONSTANT
+		g.offsets = PackedFloat32Array()
+		g.colors = PackedColorArray()
+		for i: int in range(colors.size()):
+			g.add_point(float(i) / float(colors.size()), Color.html(str(colors[i])) if str(colors[i]).is_valid_html_color() else c)
+		p.color_initial_ramp = g
 	p.position = pos
 	add_child(p)
 	p.emitting = true
-	get_tree().create_timer(life + 0.8).timeout.connect(p.queue_free)
+	p.finished.connect(p.queue_free)  # once the last particle has lived out (a fixed timer cut late ones short)
+
+
+## Phase 22: puffs hanging around a target (poison, rot), or a buzzing swarm of tiny motes.
+func _cloud(pos: Vector3, e: Dictionary, c: Color) -> void:
+	var swarm: bool = bool(e.get("swarm", false))
+	var p: CPUParticles3D = CPUParticles3D.new()
+	p.one_shot = true
+	p.amount = maxi(3, int(float(e.get("count", 16)) * density))
+	var life: float = float(e.get("duration", 1.6))
+	p.lifetime = life
+	p.explosiveness = 0.2 if swarm else 0.6
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.7
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.initial_velocity_min = 1.5 if swarm else 0.1
+	p.initial_velocity_max = 3.0 if swarm else 0.4
+	p.damping_min = 2.0 if swarm else 0.0
+	p.damping_max = 4.0 if swarm else 0.2
+	p.gravity = Vector3(0.0, 0.0 if swarm else 0.25, 0.0)
+	var sz: float = float(e.get("size", 0.2))
+	if not swarm:  # puffs swell and thin out
+		var curve: Curve = Curve.new()
+		curve.add_point(Vector2(0.0, 0.4))
+		curve.add_point(Vector2(0.5, 1.0))
+		curve.add_point(Vector2(1.0, 0.7))
+		p.scale_amount_curve = curve
+	p.mesh = _spark(sz, Color(c.r, c.g, c.b, 0.55 if not swarm else 0.95), not swarm)
+	if not swarm:
+		var fade: Gradient = Gradient.new()
+		fade.set_color(0, Color(1, 1, 1, 0.8))
+		fade.set_color(1, Color(1, 1, 1, 0.0))
+		p.color_ramp = fade
+	p.position = pos
+	add_child(p)
+	p.emitting = true
+	p.finished.connect(p.queue_free)  # once the last particle has lived out (a fixed timer cut late ones short)
+
+
+## Phase 22: an area spell's ring on the ground, `radius` metres out, with motes rising off its edge.
+func _area(pos: Vector3, radius: float, e: Dictionary, c: Color) -> void:
+	var r: float = clampf(radius, 0.5, 60.0)
+	var ring: MeshInstance3D = MeshInstance3D.new()
+	var t: TorusMesh = TorusMesh.new()
+	t.inner_radius = maxf(0.1, r - 0.22)
+	t.outer_radius = r
+	t.rings = clampi(int(r * 8.0), 24, 160)
+	t.ring_segments = 5
+	ring.mesh = t
+	var ring_mat: StandardMaterial3D = _own_glow(c, 0.85)
+	ring.material_override = ring_mat
+	ring.position = pos
+	ring.scale = Vector3(0.92, 0.12, 0.92)
+	add_child(ring)
+	var disc: MeshInstance3D = MeshInstance3D.new()
+	var cyl: CylinderMesh = CylinderMesh.new()
+	cyl.top_radius = r
+	cyl.bottom_radius = r
+	cyl.height = 0.02
+	cyl.radial_segments = clampi(int(r * 6.0), 24, 96)
+	cyl.rings = 1
+	disc.mesh = cyl
+	var disc_mat: StandardMaterial3D = _own_glow(c, 0.16)
+	disc.material_override = disc_mat
+	disc.position = pos
+	add_child(disc)
+	var d: float = float(e.get("duration", 1.3))
+	var tw: Tween = ring.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(1.0, 0.12, 1.0), d * 0.3).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring_mat, "albedo_color:a", 0.0, d).set_ease(Tween.EASE_IN)
+	tw.tween_property(disc_mat, "albedo_color:a", 0.0, d * 0.7)
+	tw.chain().tween_callback(func() -> void:
+		ring.queue_free()
+		disc.queue_free())
+	var motes: CPUParticles3D = CPUParticles3D.new()
+	motes.one_shot = true
+	motes.amount = maxi(6, int(clampf(r * 6.0, 12.0, 96.0) * density))
+	motes.lifetime = d
+	motes.explosiveness = 0.7
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	motes.emission_ring_axis = Vector3.UP
+	motes.emission_ring_radius = r
+	motes.emission_ring_inner_radius = maxf(0.0, r - 0.3)
+	motes.emission_ring_height = 0.05
+	motes.direction = Vector3.UP
+	motes.spread = 15.0
+	motes.initial_velocity_min = 0.8
+	motes.initial_velocity_max = 1.8
+	motes.gravity = Vector3.ZERO
+	motes.mesh = _spark(0.06, c.lightened(0.2))
+	motes.position = pos
+	add_child(motes)
+	motes.emitting = true
+	motes.finished.connect(motes.queue_free)
+
+
+## Phase 22: a bolt from the sky onto `tgt` (a jagged one for lightning), then its impact.
+func _strike(id: String, tgt: Node3D, school: int, impact: String = "") -> void:
+	var e: Dictionary = effect(id)
+	if e.is_empty() or tgt == null or not is_instance_valid(tgt):
+		return
+	played[id] = int(played.get(id, 0)) + 1
+	var c: Color = color_of(e, school)
+	var w: float = float(e.get("size", 0.3))
+	var foot: Vector3 = tgt.global_position
+	var top: Vector3 = foot + Vector3(0.0, 14.0, 0.0)
+	var parts: Array[MeshInstance3D] = []
+	var mat: StandardMaterial3D = _own_glow(c, 0.9)
+	if bool(e.get("jagged", false)):
+		var pts: Array[Vector3] = [top]
+		var n: int = 7
+		for k: int in range(1, n):
+			var f: float = float(k) / float(n)
+			pts.append(top.lerp(foot, f) + Vector3(randf_range(-0.7, 0.7), 0.0, randf_range(-0.7, 0.7)))
+		pts.append(foot)
+		for k: int in range(pts.size() - 1):
+			parts.append(_segment(pts[k], pts[k + 1], w, mat))
+		# A fork off the middle.
+		var mid: Vector3 = pts[3]
+		parts.append(_segment(mid, mid + Vector3(randf_range(-2.0, 2.0), -2.5, randf_range(-2.0, 2.0)), w * 0.6, mat))
+	else:
+		parts.append(_segment(top, foot, w, mat))
+	var d: float = float(e.get("duration", 0.5))
+	var tw: Tween = parts[0].create_tween()
+	tw.tween_property(mat, "albedo_color:a", 0.0, d).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		for m: MeshInstance3D in parts:
+			m.queue_free())
+	_nova(foot + Vector3(0.0, 0.08, 0.0), {"size": 1.6, "duration": d}, c)
+	if impact == "":
+		impact = str(e.get("impact", ""))
+	if impact != "":
+		spawn(impact, tgt, school)
+
+
+## A glowing rod from `a` to `b`, `w` thick, in `mat` (beams, strikes).
+func _segment(a: Vector3, b: Vector3, w: float, mat: Material) -> MeshInstance3D:
+	var m: MeshInstance3D = MeshInstance3D.new()
+	var cyl: CylinderMesh = CylinderMesh.new()
+	cyl.top_radius = w
+	cyl.bottom_radius = w
+	cyl.height = maxf(0.05, a.distance_to(b))
+	cyl.radial_segments = 6
+	cyl.rings = 1
+	m.mesh = cyl
+	m.material_override = mat
+	add_child(m)
+	m.global_position = (a + b) * 0.5
+	var dir: Vector3 = (b - a).normalized()
+	if dir != Vector3.ZERO and absf(dir.dot(Vector3.UP)) < 0.999:
+		m.global_basis = Basis(Quaternion(Vector3.UP, dir))
+	return m
 
 
 func _nova(pos: Vector3, e: Dictionary, c: Color) -> void:
@@ -152,7 +390,8 @@ func _nova(pos: Vector3, e: Dictionary, c: Color) -> void:
 	t.rings = 24
 	t.ring_segments = 6
 	ring.mesh = t
-	ring.material_override = _glow(c)
+	var mat: StandardMaterial3D = _own_glow(c, 0.85)
+	ring.material_override = mat
 	ring.position = pos
 	ring.scale = Vector3(0.2, 0.15, 0.2)
 	add_child(ring)
@@ -160,7 +399,7 @@ func _nova(pos: Vector3, e: Dictionary, c: Color) -> void:
 	var d: float = float(e.get("duration", 0.8))
 	var tw: Tween = ring.create_tween().set_parallel(true)
 	tw.tween_property(ring, "scale", Vector3(s, 0.15, s), d).set_ease(Tween.EASE_OUT)
-	tw.tween_property(ring, "transparency", 1.0, d)
+	tw.tween_property(mat, "albedo_color:a", 0.0, d)
 	tw.chain().tween_callback(ring.queue_free)
 
 
@@ -174,24 +413,44 @@ func _column(pos: Vector3, e: Dictionary, c: Color, height: float) -> void:
 	cyl.cap_top = false
 	cyl.cap_bottom = false
 	col.mesh = cyl
-	col.material_override = _glow(c)
+	var mat: StandardMaterial3D = _own_glow(c, 0.0)
+	col.material_override = mat
 	col.position = pos + Vector3(0.0, cyl.height * 0.5, 0.0)
-	col.transparency = 1.0
 	add_child(col)
 	var d: float = float(e.get("duration", 2.0))
 	var tw: Tween = col.create_tween()
-	tw.tween_property(col, "transparency", 0.55, d * 0.25)
-	tw.tween_property(col, "transparency", 1.0, d * 0.75)
+	tw.tween_property(mat, "albedo_color:a", 0.4, d * 0.25)
+	tw.tween_property(mat, "albedo_color:a", 0.0, d * 0.75)
 	tw.tween_callback(col.queue_free)
 	_particles(pos, {"count": e.get("count", 36), "size": 0.08, "duration": d}, c, true)
 	_nova(pos + Vector3(0.0, 0.08, 0.0), {"size": r * 2.2, "duration": d * 0.5}, c)
 
 
 ## Flies projectile `id` from `src` to `tgt`, then plays `impact` there (default: the projectile's own).
+## Phase 22: it may fall from the sky over the target, and fly as `count` shards (the impact plays once).
 func _projectile(id: String, src: Node3D, tgt: Node3D, school: int, impact: String = "") -> void:
 	var e: Dictionary = effect(id)
 	played[id] = int(played.get(id, 0)) + 1
 	var c: Color = color_of(e, school)
+	if impact == "":
+		impact = str(e.get("impact", ""))
+	var landed: Array[bool] = [false]  # an array: lambdas capture by value
+	var land: Callable = func() -> void:
+		if not landed[0] and impact != "" and is_instance_valid(tgt):
+			spawn(impact, tgt, school)
+		landed[0] = true
+	var sky: bool = str(e.get("from", "")) == "sky"
+	var n: int = clampi(int(e.get("count", 1)), 1, 8)
+	for k: int in range(n):
+		var from: Vector3 = src.global_position + Vector3(0.0, _heights(src).x * 1.1, 0.0)
+		if sky:
+			from = tgt.global_position + Vector3(randf_range(-2.5, 2.5), 13.0 + randf_range(0.0, 2.0), randf_range(-2.5, 2.5))
+		var spread: Vector3 = Vector3.ZERO if n == 1 else Vector3(randf_range(-0.35, 0.35), randf_range(-0.2, 0.2), randf_range(-0.35, 0.35))
+		_fly(e, c, from + spread, tgt, float(k) * 0.08, land)
+
+
+## One projectile from `from` homing on `tgt` after `delay` seconds; `land` runs when it arrives.
+func _fly(e: Dictionary, c: Color, from: Vector3, tgt: Node3D, delay: float, land: Callable) -> void:
 	var orb: MeshInstance3D = MeshInstance3D.new()
 	var sp: SphereMesh = SphereMesh.new()
 	var r: float = float(e.get("size", 0.22))
@@ -211,53 +470,64 @@ func _projectile(id: String, src: Node3D, tgt: Node3D, school: int, impact: Stri
 	trail.gravity = Vector3.ZERO
 	trail.mesh = _spark(r * 0.45, c)
 	orb.add_child(trail)
-	var from: Vector3 = src.global_position + Vector3(0.0, _heights(src).x * 1.1, 0.0)
 	orb.position = from
+	orb.visible = delay <= 0.0
 	add_child(orb)
 	var aim: float = _heights(tgt).x
 	var to: Vector3 = tgt.global_position + Vector3(0.0, aim, 0.0)
 	var time: float = clampf(from.distance_to(to) / float(e.get("speed", 20.0)), 0.08, 0.6)
 	var tw: Tween = orb.create_tween()
+	if delay > 0.0:
+		tw.tween_interval(delay)
+		tw.tween_callback(orb.show)
 	# It homes on the target, so it lands where the impact plays even if the target moves meanwhile.
 	var last: Array[Vector3] = [to]  # the target's latest point (an array: lambdas capture by value)
 	tw.tween_method(func(t: float) -> void:
 		if is_instance_valid(tgt):
 			last[0] = tgt.global_position + Vector3(0.0, aim, 0.0)
 		orb.position = from.lerp(last[0], t), 0.0, 1.0, time)
-	if impact == "":
-		impact = str(e.get("impact", ""))
 	tw.tween_callback(func() -> void:
-		if impact != "" and is_instance_valid(tgt):
-			spawn(impact, tgt, school)
+		land.call()
 		orb.queue_free())
 
 
-func _beam(id: String, src: Node3D, tgt: Node3D, school: int) -> void:
+## A line from `src` to `tgt`, then `impact` there (default: the beam's own).
+func _beam(id: String, src: Node3D, tgt: Node3D, school: int, impact: String = "") -> void:
 	var e: Dictionary = effect(id)
 	played[id] = int(played.get(id, 0)) + 1
 	var c: Color = color_of(e, school)
 	var a: Vector3 = src.global_position + Vector3(0.0, _heights(src).x, 0.0)
 	var b: Vector3 = tgt.global_position + Vector3(0.0, _heights(tgt).x, 0.0)
-	var beam: MeshInstance3D = MeshInstance3D.new()
-	var cyl: CylinderMesh = CylinderMesh.new()
-	var w: float = float(e.get("size", 0.08))
-	cyl.top_radius = w
-	cyl.bottom_radius = w
-	cyl.height = maxf(0.1, a.distance_to(b))
-	cyl.radial_segments = 6
-	beam.mesh = cyl
-	beam.material_override = _glow(c)
-	add_child(beam)
-	beam.global_position = (a + b) * 0.5
-	var dir: Vector3 = (b - a).normalized()
-	if absf(dir.dot(Vector3.UP)) < 0.999:
-		beam.global_basis = Basis(Quaternion(Vector3.UP, dir))
+	var mat: StandardMaterial3D = _own_glow(c, 0.85)
+	var beam: MeshInstance3D = _segment(a, b, float(e.get("size", 0.08)), mat)
 	var tw: Tween = beam.create_tween()
-	tw.tween_property(beam, "transparency", 1.0, float(e.get("duration", 0.45)))
+	tw.tween_property(mat, "albedo_color:a", 0.0, float(e.get("duration", 0.45)))
 	tw.tween_callback(beam.queue_free)
-	var impact: String = str(e.get("impact", ""))
+	if impact == "":
+		impact = str(e.get("impact", ""))
 	if impact != "":
 		spawn(impact, tgt, school)
+
+
+## Phase 22: a ribbon behind the weapon `at` holds in its main hand, through one swing (gold for a crit).
+func weapon_trail(at: Node3D, crit: bool) -> void:
+	if at == null or not is_instance_valid(at):
+		return
+	var v: Variant = at if at.get("attached") is Dictionary else at.get("visual")  # an entity, or its visual itself
+	if not v is Node or not (v as Node).get("attached") is Dictionary:
+		return
+	var holder: Variant = ((v as Node).get("attached") as Dictionary).get("main_hand")
+	if not holder is Node3D or not is_instance_valid(holder):
+		return
+	var kind: String = "crit" if crit else "swing"
+	var spec: Variant = (data().get("trails", {}) as Dictionary).get(kind)
+	if not spec is Dictionary:
+		return
+	var tr: Node3D = WeaponTrail.make(holder as Node3D, spec as Dictionary)
+	if tr == null:
+		return
+	played["trail_" + kind] = int(played.get("trail_" + kind, 0)) + 1
+	add_child(tr)
 
 
 # ------------------------------------------------------------------------------ casting and states
@@ -272,10 +542,8 @@ func cast(at: Node3D, school: int, ability: String, on: bool) -> void:
 		old.queue_free()
 	if not on:
 		return
-	var id: String = "cast"
-	var o: Variant = (data().get("spells", {}) as Dictionary).get(ability)
-	if o is Dictionary and (o as Dictionary).has("cast"):
-		id = str((o as Dictionary)["cast"])
+	_casting[at.get_instance_id()] = [ability, school]
+	var id: String = str(override_for(ability).get("cast", "cast"))
 	var e: Dictionary = effect(id)
 	if e.is_empty():
 		return
@@ -298,6 +566,17 @@ func cast(at: Node3D, school: int, ability: String, on: bool) -> void:
 	p.position = Vector3(0.0, 0.2, 0.0)
 	at.add_child(p)
 	p.emitting = true
+
+
+## Phase 22: a cast by `at` ended (`landed` when it went off). A point-blank area spell rings its caster
+## now, so one that hits nobody, or only adds threat (no combat event), still shows its reach.
+func cast_ended(at: Node3D, landed: bool) -> void:
+	if at == null:
+		return
+	var c: Variant = _casting.get(at.get_instance_id())
+	_casting.erase(at.get_instance_id())
+	if landed and c is Array and int(spell_info(str(c[0])).get("range", 0)) == 0:
+		area_ring(at, at, int(c[1]), str(c[0]))
 
 
 ## Shows the lasting effect of every state in `on` ({state: bool}) on an entity, removing the rest.
@@ -395,11 +674,30 @@ static func _glow(c: Color) -> StandardMaterial3D:
 	return _mats[key] as StandardMaterial3D
 
 
-static func _spark(size: float, c: Color) -> Mesh:
+## A glow material of one effect's own at opacity `a`, so that effect can fade alone. Fades go through
+## the material: the Compatibility renderer ignores GeometryInstance3D.transparency (Phase 22).
+static func _own_glow(c: Color, a: float) -> StandardMaterial3D:
+	var m: StandardMaterial3D = _glow(c).duplicate() as StandardMaterial3D
+	m.albedo_color = Color(c.r, c.g, c.b, a)
+	return m
+
+
+## Like _glow, but the particle's own colour tints it (colour ramps, fading puffs).
+static func _glow_tinted(c: Color) -> StandardMaterial3D:
+	var key: String = "t:" + c.to_html()
+	if not _mats.has(key):
+		var m: StandardMaterial3D = _glow(c).duplicate() as StandardMaterial3D
+		m.albedo_color = c
+		m.vertex_color_use_as_albedo = true
+		_mats[key] = m
+	return _mats[key] as StandardMaterial3D
+
+
+static func _spark(size: float, c: Color, tinted: bool = false) -> Mesh:
 	var m: SphereMesh = SphereMesh.new()
 	m.radius = size
 	m.height = size * 2.0
 	m.radial_segments = 6
 	m.rings = 3
-	m.material = _glow(c)
+	m.material = _glow_tinted(c) if tinted else _glow(c)
 	return m

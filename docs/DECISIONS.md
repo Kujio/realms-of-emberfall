@@ -2053,3 +2053,34 @@ is another game's race name, and it was replaced.
   every ticket a client received must still redeem (the server took back no delivered ticket), and after those
   are redeemed the store must empty (no ticket for an answer that was never delivered). A new test pins the
   late interleaving itself: a client that hangs up only after its answer was written keeps a good ticket.
+
+## Phase 22: Spell visuals
+
+- **Looks go by spell line, not by name.** effects.json `lines` keys on `stack_group`, so every rank of a line
+  (and a new rank added later) shares its look without a new entry. A by-name `spells` entry still wins, for
+  the few spells that are their own thing (Call Lightning, Hailstorm, Rain of Cinders).
+- **"projectile" names how a spell travels**: a projectile, a beam, a strike from the sky, or an empty string
+  for nothing. One key instead of three keeps an override to one line.
+- **A point-blank area spell flies nothing.** A bolt from the caster to the first target of a spell that
+  explodes out of the caster looked wrong. Range 0 with a radius is the server's own test for "centred on the
+  caster".
+- **One ring per cast, from messages the client already gets.** No new message: the first area event from a
+  (source, spell) pair draws the ring, and more within 600 ms are the same cast. The server sorts an area's
+  hits by distance from the centre, so the first event is the centre target, whether it takes the spell,
+  resists or evades. A point-blank cast also rings its caster when its `CastEnd` reports it went off, so a
+  spell that hits nobody, or sends no combat event, still shows its reach. An instant point-blank spell that
+  hits nobody draws nothing: it has no cast to end.
+- **Icons are composed at run time, not drawn as files.** Hundreds of spell and item icons as SVG files would
+  be hard to keep in step with content. Instead gen_icons.py writes the glyph shapes once (icon_glyphs.json),
+  and the client composes glyph, sigil, pips and gem into an SVG and rasterises it at twice its shown size,
+  cached by what it shows. A new spell or item gets a fitting icon with no art.
+- **Weapons are drawn by their name's last word** (Iron Greataxe, Bronze Rapier), falling back to the weapon
+  skill for named weapons. The skill alone cannot tell a rapier from a dagger.
+- **Fades go through the material's alpha.** The client runs the Compatibility renderer, which ignores
+  `GeometryInstance3D.transparency`. Each fading effect takes its own copy of the glow material: a little
+  more memory per effect, against shared materials whose fade would show on every effect at once.
+- **Weapon trails find the tip from the meshes** (the bounding-box corner farthest from the hand). No
+  per-weapon data is needed, so every weapon model, and any added later, trails from its tip.
+- **A ban's or mute's time left rounds up to the minute.** Whole seconds made a week-long ban read "6 days 23
+  hours" a second later; the notice is for people, and a minute is the finest unit they care about.
+- **Version 0.15.0, protocol v24, schema v13.** A 0.14.0 server works with this client.
