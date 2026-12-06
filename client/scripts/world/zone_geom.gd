@@ -4,10 +4,17 @@
 extends RefCounted
 
 const EPS: float = 0.0001
+## Side of a square in a river's segment index (add_river).
+const RIVER_CELL: float = 16.0
 
 ## Terrain: base height plus round hills [x, z, radius, height].
 var base: float = 0.0
 var hills: Array[PackedFloat32Array] = []
+## Rivers (Phase 25): {points: PackedFloat32Array x0, z0, x1, z1..., width, bank, level, depth, and the box
+## the carve reaches: min_x, min_z, max_x, max_z, and cells: its segment index}. Bridges [x, z, yaw,
+## length, width, deck].
+var rivers: Array[Dictionary] = []
+var bridges: Array[PackedFloat32Array] = []
 ## Circles [x, z, radius] and boxes [x, z, hx, hz, yaw], in content order.
 var circles: Array[PackedFloat32Array] = []
 var boxes: Array[PackedFloat32Array] = []
@@ -19,7 +26,16 @@ var tile_cell: float = 4.0
 var tile_origin: Vector2 = Vector2.ZERO
 
 
-func height(x: float, z: float) -> float:
+## The ground: base, hills, then rivers carving their channels (Terrain::ground). The terrain mesh draws it.
+func ground(x: float, z: float) -> float:
+	var y: float = hill_ground(x, z)
+	for r: Dictionary in rivers:
+		y = river_carve(r, y, x, z)
+	return y
+
+
+## The ground before any river carves it: base and hills.
+func hill_ground(x: float, z: float) -> float:
 	var y: float = base
 	for h: PackedFloat32Array in hills:
 		var dx: float = x - h[0]
@@ -31,6 +47,100 @@ func height(x: float, z: float) -> float:
 		var t: float = 1.0 - d2 / r2
 		y += h[3] * t * t
 	return y
+
+
+## Where a body stands: the ground, or a bridge's deck where one spans higher (Terrain::height).
+func height(x: float, z: float) -> float:
+	var y: float = ground(x, z)
+	for b: PackedFloat32Array in bridges:
+		if bridge_spans(b, x, z):
+			y = maxf(y, b[5])
+	return y
+
+
+## Adds a river: its points (x, z pairs) and sizes, with the box its carve reaches (River::finish).
+func add_river(points: PackedFloat32Array, width: float, bank: float, level: float, depth: float) -> void:
+	var reach: float = width * 0.5 + bank
+	var r: Dictionary = {"points": points, "width": width, "bank": bank, "level": level, "depth": depth,
+		"min_x": 1e30, "min_z": 1e30, "max_x": -1e30, "max_z": -1e30}
+	for i: int in range(0, points.size() - 1, 2):
+		r["min_x"] = minf(float(r["min_x"]), points[i] - reach)
+		r["max_x"] = maxf(float(r["max_x"]), points[i] + reach)
+		r["min_z"] = minf(float(r["min_z"]), points[i + 1] - reach)
+		r["max_z"] = maxf(float(r["max_z"]), points[i + 1] + reach)
+	# A river crosses the whole zone, so its box rarely rules a point out: an index of RIVER_CELL squares,
+	# each listing the segments that come within the carve's reach of it, keeps a lookup to a few segments.
+	var cells: Dictionary = {}
+	for i: int in range(0, points.size() - 3, 2):
+		var lo_x: int = floori((minf(points[i], points[i + 2]) - reach) / RIVER_CELL)
+		var hi_x: int = floori((maxf(points[i], points[i + 2]) + reach) / RIVER_CELL)
+		var lo_z: int = floori((minf(points[i + 1], points[i + 3]) - reach) / RIVER_CELL)
+		var hi_z: int = floori((maxf(points[i + 1], points[i + 3]) + reach) / RIVER_CELL)
+		for cz: int in range(lo_z, hi_z + 1):
+			for cx: int in range(lo_x, hi_x + 1):
+				var key: Vector2i = Vector2i(cx, cz)
+				if not cells.has(key):
+					cells[key] = PackedInt32Array()
+				var list: PackedInt32Array = cells[key]
+				list.append(i)
+				cells[key] = list
+	r["cells"] = cells
+	rivers.append(r)
+
+
+## Distance from (x, z) to a river's line within the carve's reach (River::distance); past the reach
+## the answer is only "at least the reach" (a huge number), which is all the carve needs.
+static func river_distance(r: Dictionary, x: float, z: float) -> float:
+	if x < float(r["min_x"]) or x > float(r["max_x"]) or z < float(r["min_z"]) or z > float(r["max_z"]):
+		return 1e30
+	var cells: Dictionary = r["cells"]
+	var key: Vector2i = Vector2i(floori(x / RIVER_CELL), floori(z / RIVER_CELL))
+	if not cells.has(key):
+		return 1e30
+	var p: PackedFloat32Array = r["points"]
+	var best: float = 1e30
+	for i: int in cells[key] as PackedInt32Array:
+		var ax: float = p[i]
+		var az: float = p[i + 1]
+		var dx: float = p[i + 2] - ax
+		var dz: float = p[i + 3] - az
+		var ll: float = dx * dx + dz * dz
+		var t: float = ((x - ax) * dx + (z - az) * dz) / ll if ll > 0.0 else 0.0
+		t = clampf(t, 0.0, 1.0)
+		var ex: float = ax + dx * t - x
+		var ez: float = az + dz * t - z
+		best = minf(best, ex * ex + ez * ez)
+	return sqrt(best)
+
+
+## The ground with a river's channel cut into it (River::carve).
+static func river_carve(r: Dictionary, g: float, x: float, z: float) -> float:
+	var half: float = float(r["width"]) * 0.5
+	var bank: float = float(r["bank"])
+	var level: float = float(r["level"])
+	var d: float = river_distance(r, x, z)
+	if d >= half + bank:
+		return g
+	var y: float
+	if d <= half:
+		var u: float = d / half
+		y = level - float(r["depth"]) * (1.0 - u * u)
+	else:
+		var t: float = (d - half) / bank
+		var s: float = t * t * (3.0 - 2.0 * t)
+		y = level + (g - level) * s
+	return minf(g, y)
+
+
+## Whether a bridge's deck covers (x, z) (Bridge::spans).
+static func bridge_spans(b: PackedFloat32Array, px: float, pz: float) -> bool:
+	var c: float = cos(b[2])
+	var s: float = sin(b[2])
+	var dx: float = px - b[0]
+	var dz: float = pz - b[1]
+	var across: float = dx * c - dz * s
+	var along: float = dx * s + dz * c
+	return absf(along) <= b[3] * 0.5 and absf(across) <= b[4] * 0.5
 
 
 func has_collision() -> bool:

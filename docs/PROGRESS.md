@@ -33,8 +33,72 @@ the gaps recorded below.
 - [x] Phase 22: Spell visuals (signature looks per spell line; area rings sized to each spell; weapon trails; composed icons per spell and item; effects that fade under the Compatibility renderer; version 0.15.0, protocol v24)
 - [x] Phase 23: Spell sprites and sounds (generated flame, smoke, spark, frost and holy flipbooks; glowing projectile heads; drawn lightning; rune circles for area spells; a cast and impact sound per school and signature impact sounds; version 0.16.0, protocol v24)
 - [x] Phase 24: Day, night and weather (a world clock the server keeps; sun, moon, stars, sky and fog through the day; lamps at night; weather by zone climate with rain, snow, ash and mist falling, lightning and its own sounds; /time and GM controls; version 0.17.0, protocol v25)
+- [x] Phase 25: Roads, rivers and waystones (dirt paths from every gateway to each zone's middle and its sights, cobbled city streets and plazas, rivers that carve the terrain with flowing water and timber bridges you walk over, stone gateways with signposts where roads leave a zone, a veil of light on zone lines, a new waystone; version 0.18.0, protocol v26)
 
 ## Phase notes
+
+### Phase 25: Roads, rivers and waystones (completed 2026-12-06, version 0.18.0)
+
+Chosen from the Environments rows of ART_TODO: the world had no roads, no running water, and gateways and
+waystones were glowing boxes. Content, the zone generator, server terrain, the client and tools; all
+generated (no downloads). The database (schema v13) is unchanged; the protocol is v26 (see below).
+
+**Done**
+- **Rivers carve the terrain** (`world_geom.cpp` `River`, mirrored in `zone_geom.gd`): along a river's
+  points the bed falls to `level - depth` within half its width, and its banks rise back to the ground over
+  `bank` metres. Server and client walk on the same ground; the content parser range-checks every river.
+- **Bridges you walk over** (`Bridge`): where a deck covers a point, entities stand at its height if that is
+  higher than the ground. Rivers and bridges are in the layout hash only when a zone has them.
+- **The zone generator** (`tools/gen_world.py`, `tools/world_routes.py`): four zones get a river from
+  hand-placed bends (the Emberglade, Briarwatch Wood, Hollowpine Forest, the Shattered Steppe); a gate just
+  inside every link's zone line; dirt roads that wander from each gate to the zone's middle and out to its
+  dungeon mouths, rings and camps; a bridge wherever a road crosses a river (6); hand-placed streets and
+  plazas in the three cities. Props on a road or in a river are dropped and camps moved out of rivers, with
+  every other draw unchanged, so no mob, quest spawn or prop elsewhere moves.
+- **Roads on the ground** (`routes.gd`, `terrain.gdshader`): roads and rivers are painted once per zone into
+  a mask (R path, G street, B a river's banks, A its water) that the terrain shader reads for dirt paths and
+  cobbled streets with ragged edges and wet, muddy river banks. Six biomes have their own path look
+  (environments.json `ground.path`, `path_tint`). Grass and flowers keep off roads and out of rivers.
+- **Flowing rivers** (`river.gdshader`): a ribbon of water at the river's level, rippling downstream faster
+  mid-channel, with broken foam along its banks; environments.json `river` can set its colour, foam,
+  opacity and speed. River zones use a finer terrain grid (3.5 m inside, 7 m in the skirt).
+- **Timber bridges**: planked decks on beams, posts down into the river bed, a rail on each side.
+- **Gateways** where every outdoor road leaves its zone: two rune-carved stone pillars under a lintel with
+  a glowing keystone (`tools/gen_models.py` `zone_gate`), and a signpost naming the next zone ("To
+  Emberhold"). Zone lines are a shimmering veil of light instead of a glowing box.
+- **A new waystone** in the cities (`gen_models.py` `waystone`): a rune-carved monolith on a stepped plinth
+  with a bronze band and a glowing crystal, keeping its light and collision.
+- **Validation** (`tools/route_check.py`): road kinds, widths and points inside the zone; river and bridge
+  ranges; rivers only in outdoor zones without still water; every bridge over a river, its deck above the
+  water and both its ends on the banks; no arrival point, zone line, spawn or NPC in a river; gates only in
+  outdoor zones. 14 new broken copies in the validator self-test (114). The generator refuses a road crossing a river at under
+  27 degrees (its bridge would grow too long). visual_checks.py knows the new `ground` and `river` keys.
+- **Protocol v26** with no message changed: an older client would mispredict heights over the new rivers
+  (a layout-hash mismatch is only recorded, not shown), so it is told to update instead.
+- **Version** 0.18.0.
+
+**Verified**
+- **Server:** 467 test cases, 2 new: a river's bed and banks, a bridge's deck and a turned bridge (the
+  client checks the same numbers); rivers and bridges parsed from content, their hash, and 8 kinds of
+  broken river or bridge refused.
+- **Client:** 1066 checks, 27 new: the river and bridge numbers and a walker crossing; roads, a plaza,
+  river water and banks painted into the mask, clutter kept off them; the river segment index against a
+  full search; the terrain mesh carving the channel in and past the zone; the finer grid; the river ribbon;
+  a built zone's river, bridge, gateway, signpost, veil and road-drawing ground; the waystone scene.
+- **Visual:** lineup shots on this PC (Intel, OpenGL) of the bridges in the Emberglade and the Steppe, the
+  gateways of nine zones, a waystone and streets in all three cities; tuned twice (softer foam, darker
+  stone, the veil without fog, the signpost clear of its pillar).
+
+**Stubbed / not done**
+- Rivers are level: no waterfalls or rapids, and none in zones with still water.
+- Roads are paint: no kerbs, ruts or bridges of stone, and walking on a road is no faster.
+- Bridges are generated timber in every biome.
+- City streets are placed by hand in the generator; the hub scenes themselves were not changed.
+
+**Next**
+- A road-speed bonus or mounts would make the roads matter for travel.
+- Waterfalls and rivers that fall downhill (the terrain would need sloped water levels).
+- Moving clouds, rain splashes and wet ground (from Phase 24's list).
 
 ### Phase 24: Day, night and weather (completed 2026-12-06, version 0.17.0)
 

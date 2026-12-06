@@ -19,9 +19,44 @@ struct Hill {
   float height = 0.0f;  // negative = a hollow
 };
 
+// A river (Phase 25) carves its channel into the ground along a line of points. Within width/2 of the
+// line the bed curves down from the water's edge (at `level`) to `level - depth` in the middle; over the
+// next `bank` metres the ground rises back from the water's edge to its own height. Ground already lower
+// stays as it is. The water itself is drawn by the client at `level`.
+struct River {
+  std::vector<float> points;  // x0, z0, x1, z1, ...: at least two points
+  float width = 10.0f;
+  float bank = 5.0f;
+  float level = -0.4f;
+  float depth = 1.2f;
+  // The box the carve reaches (points plus width/2 + bank), so far ground skips the river at once.
+  float min_x = 0.0f, min_z = 0.0f, max_x = 0.0f, max_z = 0.0f;
+  void finish();  // computes the box; call after setting the points and sizes
+  // Distance from (x, z) to the line (or a huge number past the box).
+  float distance(float x, float z) const;
+  float carve(float ground, float x, float z) const;
+};
+
+// A bridge (Phase 25): a deck `length` long (along its yaw's forward, (sin yaw, cos yaw)) and `width`
+// wide at height `deck`. Walking over it stands on the deck, not on the river bed below.
+struct Bridge {
+  float x = 0.0f;
+  float z = 0.0f;
+  float yaw = 0.0f;
+  float length = 10.0f;
+  float width = 4.0f;
+  float deck = 0.0f;
+  bool spans(float px, float pz) const;
+};
+
 struct Terrain {
   float base = 0.0f;
   std::vector<Hill> hills;
+  std::vector<River> rivers;
+  std::vector<Bridge> bridges;
+  // The ground: base, hills, then rivers carving their channels (the client draws this).
+  float ground(float x, float z) const;
+  // Where a body stands: the ground, or a bridge's deck where one spans higher.
   float height(float x, float z) const;
 };
 

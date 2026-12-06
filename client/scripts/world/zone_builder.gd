@@ -3,8 +3,8 @@
 ##   outdoor - a terrain mesh from the hills, plus the scattered props (res://zones/props/<prop>.tscn)
 ##   dungeon - floor and wall tiles from the seeded layout (MultiMesh), a brazier in every room
 ##   test    - the Proving Flats' grid with boundary posts and rings
-## and a shimmering gateway at every zone line. Collision is not built here: prediction uses
-## ZoneGeom, the same data the server collides with.
+## and a shimmering veil at every zone line (Phase 25: with a gateway and signpost where a road leaves).
+## Collision is not built here: prediction uses ZoneGeom, the same data the server collides with.
 ## Phase 9: lighting, ground clutter and dungeon decorations follow the zone's biome
 ## (EnvironmentArt), and a prop uses its biome's variant scene (<prop>__<biome>.tscn) when there is
 ## one, in the wilds and in the hub cities alike.
@@ -12,6 +12,8 @@
 ## reaches past the zone's edge (a skirt of hills, or a shelf sinking under the sea).
 ## Phase 24: a zone with a sky gets a SkyCycle ("SkyCycle"), which moves the sun and moon, the sky, fog
 ## and lamps through the day and the weather; it starts at midday in clear weather.
+## Phase 25: roads and rivers are painted on the ground (Routes), with flowing water in each river and a
+## timber bridge wherever a road crosses one.
 extends RefCounted
 
 const ZoneData := preload("res://scripts/world/zone_data.gd")
@@ -19,8 +21,16 @@ const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 const EnvironmentArt := preload("res://scripts/world/environment_art.gd")
 const Surfaces := preload("res://scripts/world/surfaces.gd")
 const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
+const Routes := preload("res://scripts/world/routes.gd")
+const PropVariants := preload("res://scripts/world/prop_variants.gd")
 
 const PROP_DIR: String = "res://zones/props"
+const VEIL_SHADER: Shader = preload("res://shaders/zone_veil.gdshader")
+const VEIL_HEIGHT: float = 5.0
+const GATE_MODEL: String = "res://assets/models/emberfall_basic/zone_gate.glb"
+const SIGN_MODEL: String = "res://assets/env/signpost.glb"
+## The signpost stands this far right of a gate's middle (clear of its pillar, tools/gen_world.py: 3.9 m).
+const SIGN_OFFSET: float = 7.5
 const WALL_HEIGHT: float = 6.0
 
 static var _prop_cache: Dictionary = {}
@@ -41,6 +51,8 @@ static func build(parent: Node3D, z: ZoneData) -> void:
 		_:
 			_terrain(parent, z)
 			Surfaces.add_water(parent, z)
+			Routes.add_rivers(parent, z, Surfaces.block(z, "river"), Surfaces.texture("water_normal"))
+			Routes.add_bridges(parent, z)
 			_props(parent, z)
 			EnvironmentArt.scatter(parent, z)
 	_zone_lines(parent, z)
@@ -116,15 +128,25 @@ static func _flat_ground(parent: Node3D, z: ZoneData) -> void:
 	parent.add_child(g)
 
 
+## The terrain grid's spacing: about 160 samples across the zone, but at least 4 m; a zone with rivers
+## gets about 240 (at least 3.5 m), so its channels and banks are not lost between samples.
+static func terrain_step(z: ZoneData) -> float:
+	var size: float = maxf(z.bounds.size.x, z.bounds.size.y)
+	if z.geom.rivers.is_empty():
+		return maxf(4.0, size / 160.0)
+	return maxf(3.5, size / 240.0)
+
+
 ## A height-field mesh over the zone and its skirt (Surfaces.skirt_height), textured by the biome's
 ## ground layers: the theme's ground low down, its high colour on the hilltops, rock on the slopes.
 static func _terrain(parent: Node3D, z: ZoneData) -> void:
-	var size: Vector2 = z.bounds.size
-	var step: float = maxf(4.0, maxf(size.x, size.y) / 160.0)
+	var step: float = terrain_step(z)
 	# Inside the bounds the samples are where they were before the skirt (Surfaces.grid_coords), so
-	# the playable ground's mesh is unchanged; the skirt adds whole steps outside them.
-	var xs: PackedFloat32Array = Surfaces.grid_coords(z.bounds.position.x, z.bounds.end.x, step)
-	var zs: PackedFloat32Array = Surfaces.grid_coords(z.bounds.position.y, z.bounds.end.y, step)
+	# the playable ground's mesh is unchanged; the skirt adds whole steps outside them (coarser ones
+	# in a river zone, whose finer grid is for its channels).
+	var outer: float = step if z.geom.rivers.is_empty() else step * 2.0
+	var xs: PackedFloat32Array = Surfaces.grid_coords(z.bounds.position.x, z.bounds.end.x, step, outer)
+	var zs: PackedFloat32Array = Surfaces.grid_coords(z.bounds.position.y, z.bounds.end.y, step, outer)
 	var nx: int = xs.size()
 	var nz: int = zs.size()
 	var top: float = 0.01
@@ -306,28 +328,81 @@ static func _multimesh(parent: Node3D, label: String, mesh: Mesh, mat: Material,
 
 
 static func _zone_lines(parent: Node3D, z: ZoneData) -> void:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = Color(0.55, 0.75, 1.0, 0.22)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.emission_enabled = true
-	mat.emission = Color(0.4, 0.6, 1.0)
-	mat.emission_energy_multiplier = 0.8
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for l: Variant in z.zone_lines():
 		var ld: Dictionary = l as Dictionary
-		var box: BoxMesh = BoxMesh.new()
-		box.size = Vector3(float(ld.get("hx", 4.0)) * 2.0, 4.0, float(ld.get("hz", 4.0)) * 2.0)
-		var mi: MeshInstance3D = MeshInstance3D.new()
-		mi.name = "ZoneLine_" + str(ld.get("id", ""))
-		mi.mesh = box
-		mi.material_override = mat
+		var hx: float = float(ld.get("hx", 4.0))
+		var hz: float = float(ld.get("hz", 4.0))
 		var x: float = float(ld["x"])
 		var zz: float = float(ld["z"])
-		mi.position = Vector3(x, z.geom.height(x, zz) + 2.0, zz)
-		mi.rotation.y = float(ld.get("yaw", 0.0))
+		# Phase 25: a veil of light across the line's long side, in place of a glowing box.
+		var quad: QuadMesh = QuadMesh.new()
+		var across: float = maxf(hx, hz) * 2.0
+		quad.size = Vector2(across, VEIL_HEIGHT)
+		var mat: ShaderMaterial = ShaderMaterial.new()
+		mat.shader = VEIL_SHADER
+		mat.set_shader_parameter("width", across)
+		mat.set_shader_parameter("height", VEIL_HEIGHT)
+		var mi: MeshInstance3D = MeshInstance3D.new()
+		mi.name = "ZoneLine_" + str(ld.get("id", ""))
+		mi.mesh = quad
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = Vector3(x, z.geom.height(x, zz) + VEIL_HEIGHT * 0.5, zz)
+		# A quad spans its local X: turn it a quarter when the line is longer along Z.
+		mi.rotation.y = float(ld.get("yaw", 0.0)) + (0.0 if hx >= hz else PI * 0.5)
 		mi.set_meta("to", str(ld.get("to", "")))
 		parent.add_child(mi)
+		if ld.get("gate") is Dictionary:
+			_gate(parent, z, ld["gate"] as Dictionary, str(ld.get("to", "")))
+
+
+## Phase 25: the gateway where a road leaves an outdoor zone (its zone line's "gate": the two pillars
+## tools/gen_world.py makes obstacles of), with a signpost naming where the road goes.
+static func _gate(parent: Node3D, z: ZoneData, g: Dictionary, to: String) -> void:
+	var x: float = float(g.get("x", 0.0))
+	var zz: float = float(g.get("z", 0.0))
+	var yaw: float = float(g.get("yaw", 0.0))
+	var root: Node3D = Node3D.new()
+	root.name = "Gate_" + to
+	root.position = Vector3(x, z.geom.height(x, zz), zz)
+	root.rotation.y = yaw
+	parent.add_child(root)
+	var arch: PackedScene = load(GATE_MODEL) as PackedScene if ResourceLoader.exists(GATE_MODEL) else null
+	if arch != null:
+		root.add_child(arch.instantiate())
+	# The signpost stands beside the right-hand pillar, a little inside the gate (the gate's yaw points
+	# into the zone), where a traveller heading out sees it before the arch.
+	var post: Node3D = Node3D.new()
+	post.name = "Signpost"
+	post.position = Vector3(SIGN_OFFSET, 0.0, 2.0)
+	root.add_child(post)
+	var sign_scene: PackedScene = load(SIGN_MODEL) as PackedScene if ResourceLoader.exists(SIGN_MODEL) else null
+	if sign_scene != null:
+		var s: Node3D = sign_scene.instantiate() as Node3D
+		s.scale = Vector3.ONE * 1.1
+		post.add_child(s)
+		PropVariants.dress(s, Color.WHITE, 0.0)
+	var label: Label3D = Label3D.new()
+	label.name = "Destination"
+	label.text = "To " + zone_title(to)
+	label.font_size = 64
+	label.pixel_size = 0.012
+	label.outline_size = 16
+	label.modulate = Color(1.0, 0.95, 0.85)
+	label.position = Vector3(0.0, 3.4, 0.0)
+	label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	label.double_sided = true
+	post.add_child(label)
+
+
+## A zone's name from its bundled data ("Emberhold"), or its id made readable when it has none.
+static func zone_title(zone_id: String) -> String:
+	var path: String = ZoneData.DATA_DIR.path_join(zone_id + ".json")
+	if FileAccess.file_exists(path):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if parsed is Dictionary and (parsed as Dictionary).get("name") is String:
+			return str((parsed as Dictionary)["name"])
+	return zone_id.replace("_", " ").capitalize()
 
 
 ## The Proving Flats: grid, boundary posts every 40 m, danger rings every 100 m, a central brazier.

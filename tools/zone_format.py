@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 
-_LISTS = ("spawns", "obstacles", "walls", "zone_lines", "entries", "npcs", "hills", "props")
+_LISTS = ("spawns", "obstacles", "walls", "zone_lines", "entries", "npcs", "hills", "props", "roads")
+_TERRAIN_LISTS = ("hills", "rivers", "bridges")
 
 
 def _line(v: object) -> str:
@@ -27,8 +28,8 @@ def format_zone(z: dict) -> str:
             tk = list(v.keys())
             for ti, t in enumerate(tk):
                 tcomma = "" if ti == len(tk) - 1 else ","
-                if t == "hills":
-                    out.append('    "hills": [')
+                if t in _TERRAIN_LISTS and isinstance(v[t], list) and v[t]:
+                    out.append(f'    "{t}": [')
                     for i, h in enumerate(v[t]):
                         out.append("      " + _line(h) + ("," if i < len(v[t]) - 1 else ""))
                     out.append("    ]" + tcomma)

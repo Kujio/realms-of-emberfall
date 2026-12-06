@@ -4,6 +4,7 @@
 ## sees it. Placement is seeded from the zone, so every client draws the same world.
 extends RefCounted
 
+const Routes := preload("res://scripts/world/routes.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const PropVariants := preload("res://scripts/world/prop_variants.gd")
 
@@ -110,7 +111,7 @@ static func scatter(parent: Node3D, z: ZoneData) -> void:
 				for i: int in range(per_chunk):
 					var x: float = b.position.x + (float(cx) + rng.randf()) * CHUNK
 					var zz: float = b.position.y + (float(cz) + rng.randf()) * CHUNK
-					if x > b.end.x or zz > b.end.y or z.geom.overlaps(x, zz, 0.6):
+					if x > b.end.x or zz > b.end.y or z.geom.overlaps(x, zz, 0.6) or not Routes.clear_at(z, x, zz):
 						continue
 					var s: float = rng.randf_range(float(sc[0]), float(sc[1]))
 					var basis: Basis = Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s)

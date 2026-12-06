@@ -1,3 +1,37 @@
+# Realms of Emberfall 0.18.0
+
+Roads, rivers and waystones. The protocol is now v26: a 0.18.0 client needs a 0.18.0 server. The database
+(schema v13) is unchanged.
+
+## Downloads
+
+- `EmberfallSetup-0.18.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.18.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Roads.** Dirt tracks run from every gateway to the heart of each zone and on to its dungeons, rings and
+  camps, in each land's own colours: pale earth in the pinewoods, sand in the badlands and the peaks,
+  cinder in the wastes, trodden slush in the tundra. The three cities have cobbled streets and plazas from
+  the gate to the market, the waystone and the docks.
+- **Rivers.** The Emberglade, Briarwatch Wood, Hollowpine Forest and the Shattered Steppe have rivers
+  that run through real channels, with flowing water, foam along the banks and muddy shores. You can wade
+  in them, or cross on the timber bridges wherever a road meets one.
+- **Gateways.** Where a road leaves a zone it passes under a stone gateway carved with glowing runes,
+  with a signpost naming where it leads. The edge of a zone shimmers with a veil of light.
+- **Waystones.** The cities' waystones are now carved monoliths with a glowing crystal.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Roads are for looks and finding your way: walking on one is no faster.
+- Rivers are level water: there are no waterfalls yet.
+
 # Realms of Emberfall 0.17.0
 
 Day turns to night, and the weather turns with it. The protocol is now v25: a 0.17.0 client needs a 0.17.0

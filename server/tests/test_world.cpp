@@ -61,6 +61,46 @@ TEST_CASE("terrain: base plus round hills, nothing past a hill's edge", "[world]
   CHECK(t.height(3, 4) == 2.0f);
 }
 
+TEST_CASE("terrain: rivers carve a channel, bridges carry walkers over it", "[world][geom][rivers]") {
+  Terrain t;
+  River r;
+  r.points = {-50, 0, 50, 0};
+  r.width = 10;
+  r.bank = 5;
+  r.level = -0.4f;
+  r.depth = 1.2f;
+  r.finish();
+  t.rivers.push_back(r);
+  const auto near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
+  // The bed: deepest in the middle, at the water's level at its edge (width / 2), the ground past the bank.
+  CHECK(near(t.ground(0, 0), -1.6f));
+  CHECK(near(t.ground(0, 2.5f), -1.3f));
+  CHECK(near(t.ground(0, 5), -0.4f));
+  CHECK(near(t.ground(0, 7.5f), -0.2f));  // halfway up the bank
+  CHECK(t.ground(0, 10) == 0.0f);
+  CHECK(t.ground(0, -40) == 0.0f);
+  CHECK(near(t.ground(55, 0), -0.4f));  // past its last point the channel rounds off the same way
+  CHECK(near(t.ground(57.5f, 0), -0.2f));
+  CHECK(t.ground(61, 0) == 0.0f);
+  // Ground already lower than the channel stays as it is.
+  t.hills.push_back({0, 30, 8, -3});
+  CHECK(near(t.ground(0, 30), -3.0f));
+  // A bridge along +Z (yaw 0): walkers stand on its deck, the ground below is still the river bed.
+  t.bridges.push_back({0, 0, 0, 20, 4, 0.3f});
+  CHECK(near(t.height(0, 0), 0.3f));
+  CHECK(near(t.ground(0, 0), -1.6f));
+  CHECK(near(t.height(0, 9.9f), 0.3f));
+  CHECK(t.height(0, 10.5f) == t.ground(0, 10.5f));
+  CHECK(t.height(3, 0) == t.ground(3, 0));  // beside the deck
+  // Turned a quarter, it runs along +X instead.
+  Terrain q;
+  q.bridges.push_back({0, 0, 1.5707964f, 20, 4, 2.0f});
+  CHECK(near(q.height(9, 0), 2.0f));
+  CHECK(q.height(0, 9) == 0.0f);
+  // Far ground skips the river's box at once.
+  CHECK(r.distance(500, 500) > 1e20f);
+}
+
 TEST_CASE("collision: bodies are pushed out of circles, rotated boxes and wall tiles", "[world][geom]") {
   SECTION("circle") {
     const CollisionMap map({{0, 0, 2}}, {}, {});

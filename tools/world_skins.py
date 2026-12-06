@@ -7,7 +7,8 @@ variant, picked from its position (client/scripts/world/prop_variants.gd).
 SKINS maps "prop" (every zone) or "prop__biome" (zones of that biome or hub city: the theme's
 "biome") to a list of variants. A variant is a list of parts, each
     (model, scale, (x, y, z), yaw degrees)
-where model names a file in client/assets/env (the Polyfork kits, CC BY 4.0, see its LICENSE.txt) and
+where model names a file in client/assets/env (the Polyfork kits, CC BY 4.0, see its LICENSE.txt), or
+"basic:<name>" one of ours in client/assets/models/emberfall_basic (tools/gen_models.py, Phase 25), and
 scale is a number or (sx, sy, sz); or a dict {"parts": [...], "tint": "#rrggbb"}. Scales fit each
 model over the collision footprint of the prop it draws.
 
@@ -103,6 +104,7 @@ SKINS: dict[str, list] = {
     # ------------------------------------------------------------------ towns (Emberhold is "town",
     # Thornwood "grove", Cragmouth "mountain")
     "well": [one("village_well", 1.4)],
+    "waystone": [one("basic:waystone", 1.0)],
     "lamp_post": [one("lamp_post", 1.8)],
     "lamp_post__grove": [one("lantern_post", 1.7)],
     "crates": [[("wooden_crate", 1.6, (0, 0, 0), 0), ("cargo_crate", 1.0, (0.2, 0.98, 0.1), 20)], one("wooden_barrel", 1.6)],

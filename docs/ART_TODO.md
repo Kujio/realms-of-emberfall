@@ -43,11 +43,11 @@ maps, DECISIONS.md). Still placeholder or plain:
 | Missing | Stand-in today |
 |---|---|
 | Dungeon wall and floor meshes (arches, pillars, doorways) | Textured blocks; a Dungeon & Crypt kit is in production at Polyfork |
-| Rivers, waterfalls, shoreline foam, reflections of the world | Still water sheets that reflect only the sky |
+| Waterfalls, rivers that fall downhill, shoreline foam on still water, reflections of the world | Still water sheets that reflect only the sky; rivers (Phase 25) flow level, with foam along their banks |
 | Moving clouds | Still clouds (a moving sky costs a radiance update every frame); since Phase 24 they thicken and darken with the weather |
 | Rain splashes, wet and snowy ground, a drawn lightning bolt in the sky | Rain, snow and ash fall as generated sprites; lightning is a flash of light (Phase 24) |
-| Roads and paths in the hub cities | The hub's ground texture throughout |
-| Waystones and zone-line gateways | Primitive shapes with a glow |
+| Road edges (kerbs, ruts, puddles), stone bridges | Roads and streets are painted on the ground; bridges are generated timber (Phase 25) |
+| A carved waystone and gateway | Generated box models with glowing runes (Phase 25) |
 | Distinct landmark buildings (the bank hall, the temple) | Stretched village houses and the stone chapel |
 
 ## Creatures

@@ -91,10 +91,14 @@ class Gltf:
         self.doc["accessors"].append(acc)
         return len(self.doc["accessors"]) - 1
 
-    def material(self, name: str, rgb: tuple[float, float, float], metallic: float = 0.0, rough: float = 0.85) -> int:
+    def material(self, name: str, rgb: tuple[float, float, float], metallic: float = 0.0, rough: float = 0.85,
+                 glow: tuple[float, float, float] | None = None) -> int:
         if name not in self.material_index:
-            self.doc["materials"].append({"name": name, "pbrMetallicRoughness": {
-                "baseColorFactor": [rgb[0], rgb[1], rgb[2], 1.0], "metallicFactor": metallic, "roughnessFactor": rough}})
+            mat = {"name": name, "pbrMetallicRoughness": {
+                "baseColorFactor": [rgb[0], rgb[1], rgb[2], 1.0], "metallicFactor": metallic, "roughnessFactor": rough}}
+            if glow is not None:
+                mat["emissiveFactor"] = list(glow)
+            self.doc["materials"].append(mat)
             self.material_index[name] = len(self.doc["materials"]) - 1
         return self.material_index[name]
 
@@ -650,6 +654,82 @@ ITEMS: dict[str, list[Box]] = {
 }
 
 
+# ----------------------------------------------------------------------------- world props (Phase 25)
+
+# (rgb, metallic, roughness[, glow]), linear colours (glTF): the rune stone glows (the scene's light
+# does the lighting).
+STONE_MATERIALS = {
+    "Stone": ((0.2, 0.19, 0.17), 0.0, 0.9),
+    "DarkStone": ((0.075, 0.07, 0.08), 0.0, 0.85),
+    "Bronze": ((0.38, 0.22, 0.08), 0.6, 0.45),
+    "Rune": ((0.12, 0.4, 1.0), 0.0, 0.4, (0.12, 0.4, 1.0)),
+}
+
+
+def _glyphs(x: float, y0: float, z_face, count: int, gap: float, axis: str = "z") -> list[Box]:
+    """Rune glyphs up a face, alternating a bar and a cross: `z_face(y)` is the face's offset at height y
+    (a tapered stone leans in), on the +/- `axis` sides."""
+    out = []
+    for k in range(count):
+        y = y0 + k * gap
+        d = z_face(y) + 0.012
+        for sgn in (-1.0, 1.0):
+            if axis == "z":
+                out.append(Box("", (x, y, sgn * d), (0.34, 0.06, 0.03), "Rune"))
+                if k % 2 == 0:
+                    out.append(Box("", (x, y, sgn * d), (0.06, 0.3, 0.03), "Rune"))
+            else:
+                out.append(Box("", (x + sgn * d, y, 0.0), (0.03, 0.06, 0.34), "Rune"))
+                if k % 2 == 0:
+                    out.append(Box("", (x + sgn * d, y, 0.0), (0.03, 0.3, 0.06), "Rune"))
+    return out
+
+
+def waystone() -> list[Box]:
+    """The cities' waystone: a tapered monolith on a stepped plinth, a bronze band, rune glyphs on all four
+    faces, a glowing crystal on its cap and a small standing stone at each corner of the plinth's top step (5.2 m tall)."""
+    bottom, top, taper, w, dpt = 0.6, 4.4, 0.7, 1.2, 0.9
+
+    def half_at(size: float):
+        return lambda y: size * 0.5 * (1.0 - (1.0 - taper) * (y - bottom) / (top - bottom))
+    boxes = [Box("", (0, 0.15, 0), (2.6, 0.3, 2.6), "Stone"), Box("", (0, 0.45, 0), (2.0, 0.3, 2.0), "Stone", taper=0.92),
+             Box("", (0, (bottom + top) / 2, 0), (w, top - bottom, dpt), "DarkStone", taper=taper),
+             Box("", (0, top + 0.15, 0), (0.95, 0.3, 0.72), "DarkStone", taper=0.5),
+             Box("", (0, top + 0.55, 0), (0.32, 0.5, 0.32), "Rune", taper=0.3),
+             Box("", (0, 1.2, 0), (w * 0.97 + 0.04, 0.18, dpt * 0.97 + 0.04), "Bronze")]
+    boxes += _glyphs(0.0, 1.8, half_at(dpt), 4, 0.6)
+    boxes += _glyphs(0.0, 2.1, half_at(w), 3, 0.7, axis="x")
+    for sx in (-1.0, 1.0):
+        for sz in (-1.0, 1.0):
+            # On the plinth's top step, inside the prop's collision (a 1.2 m cylinder, tools/world_props.py),
+            # so no one walks into them.
+            boxes.append(Box("", (sx * 0.76, 1.0, sz * 0.76), (0.2, 0.8, 0.2), "Stone", taper=0.55))
+    return boxes
+
+
+def zone_gate() -> list[Box]:
+    """The gateway where a road leaves a zone: two stone pillars 7.8 m apart (the zone's two gate posts,
+    tools/gen_world.py) under a lintel with a glowing keystone, runes up the pillars' faces. +Z is the road."""
+    gap, ph = 3.9, 3.6
+
+    def half_at(y: float) -> float:
+        return 0.55 * (1.0 - 0.15 * (y - 0.6) / ph)
+    boxes = []
+    for sx in (-1.0, 1.0):
+        x = sx * gap
+        boxes += [Box("", (x, 0.3, 0), (1.5, 0.6, 1.5), "Stone"), Box("", (x, 0.6 + ph / 2, 0), (1.1, ph, 1.1), "Stone", taper=0.85),
+                  Box("", (x, 0.6 + ph + 0.15, 0), (1.4, 0.3, 1.4), "DarkStone"),
+                  Box("", (x, 1.0, 0), (1.18, 0.16, 1.18), "Bronze")]
+        boxes += _glyphs(x, 1.6, half_at, 3, 0.8)
+    boxes += [Box("", (0, 4.75, 0), (9.6, 0.5, 0.9), "DarkStone"), Box("", (0, 5.1, 0), (8.6, 0.2, 0.7), "Stone", taper=0.9),
+              Box("", (0, 4.7, 0), (0.8, 0.8, 1.0), "Stone"), Box("", (0, 4.7, 0.51), (0.32, 0.32, 0.03), "Rune"),
+              Box("", (0, 4.7, -0.51), (0.32, 0.32, 0.03), "Rune")]
+    return boxes
+
+
+PROPS = {"waystone": waystone, "zone_gate": zone_gate}
+
+
 def generate() -> dict[str, bytes]:
     out: dict[str, bytes] = {}
     for name, shape in HUMAN_SHAPES.items():
@@ -659,6 +739,10 @@ def generate() -> dict[str, bytes]:
     for name, boxes in ITEMS.items():
         used = {b.material for b in boxes}
         out[f"{name}.glb"] = build_static(name.capitalize(), boxes, {k: v for k, v in ITEM_MATERIALS.items() if k in used})
+    for name, make in PROPS.items():
+        boxes = make()
+        used = {b.material for b in boxes}
+        out[f"{name}.glb"] = build_static(name.title().replace("_", ""), boxes, {k: v for k, v in STONE_MATERIALS.items() if k in used})
     return out
 
 

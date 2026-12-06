@@ -6,6 +6,7 @@
    "fog_density": 0.006,
    "ground": {
     "base": "ash",
+    "path_tint": "#4e4238",
     "skirt": 35,
     "slope_tint": "#6a6660"
    },
@@ -43,6 +44,8 @@
    "fog_density": 0.0015,
    "ground": {
     "base": "dirt",
+    "path": "sand",
+    "path_tint": "#b08a68",
     "scale": 6.0,
     "skirt": 55,
     "slope_tint": "#8a5a44"
@@ -516,6 +519,8 @@
    "ground": {
     "base": "dirt",
     "high": "snow",
+    "path": "sand",
+    "path_tint": "#8c8478",
     "skirt": 90,
     "slope_tint": "#7a7c80"
    },
@@ -544,6 +549,7 @@
    "fog_density": 0.004,
    "ground": {
     "base": "dirt",
+    "path_tint": "#9a8466",
     "skirt": 45,
     "slope_tint": "#6a6860"
    },
@@ -737,6 +743,8 @@
     "base_tint": "#8a94a0",
     "high": "snow",
     "high_tint": "#98a2ae",
+    "path": "mud",
+    "path_tint": "#5e5448",
     "scale": 7.0,
     "skirt": 45,
     "slope_tint": "#7a828c"
@@ -776,6 +784,8 @@
    "ground": {
     "base": "ash",
     "high": "scorched",
+    "path": "scorched",
+    "path_tint": "#3e302a",
     "skirt": 50,
     "slope": "scorched",
     "slope_tint": "#4a3430"

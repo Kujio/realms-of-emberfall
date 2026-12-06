@@ -53,7 +53,7 @@ bool segment_hits_aabb(float ax, float az, float bx, float bz, float hx, float h
 
 }  // namespace
 
-float Terrain::height(float x, float z) const {
+float Terrain::ground(float x, float z) const {
   float y = base;
   for (const auto& h : hills) {
     const float dx = x - h.x;
@@ -64,7 +64,66 @@ float Terrain::height(float x, float z) const {
     const float t = 1.0f - d2 / r2;
     y += h.height * t * t;
   }
+  for (const auto& r : rivers) y = r.carve(y, x, z);
   return y;
+}
+
+float Terrain::height(float x, float z) const {
+  float y = ground(x, z);
+  for (const auto& b : bridges)
+    if (b.spans(x, z)) y = std::max(y, b.deck);
+  return y;
+}
+
+void River::finish() {
+  const float reach = width * 0.5f + bank;
+  min_x = min_z = 1e30f;
+  max_x = max_z = -1e30f;
+  for (std::size_t i = 0; i + 1 < points.size(); i += 2) {
+    min_x = std::min(min_x, points[i] - reach);
+    max_x = std::max(max_x, points[i] + reach);
+    min_z = std::min(min_z, points[i + 1] - reach);
+    max_z = std::max(max_z, points[i + 1] + reach);
+  }
+}
+
+float River::distance(float x, float z) const {
+  if (x < min_x || x > max_x || z < min_z || z > max_z) return 1e30f;
+  float best = 1e30f;
+  for (std::size_t i = 0; i + 3 < points.size(); i += 2) {
+    const float ax = points[i], az = points[i + 1];
+    const float dx = points[i + 2] - ax, dz = points[i + 3] - az;
+    const float ll = dx * dx + dz * dz;
+    float t = ll > 0.0f ? ((x - ax) * dx + (z - az) * dz) / ll : 0.0f;
+    t = std::clamp(t, 0.0f, 1.0f);
+    const float ex = ax + dx * t - x, ez = az + dz * t - z;
+    best = std::min(best, ex * ex + ez * ez);
+  }
+  return std::sqrt(best);
+}
+
+float River::carve(float ground, float x, float z) const {
+  const float half = width * 0.5f;
+  const float d = distance(x, z);
+  if (d >= half + bank) return ground;
+  float y;
+  if (d <= half) {
+    const float u = d / half;  // the bed: level - depth in the middle, level at the water's edge
+    y = level - depth * (1.0f - u * u);
+  } else {
+    const float t = (d - half) / bank;  // the bank: from the water's edge up to the ground's own height
+    const float s = t * t * (3.0f - 2.0f * t);
+    y = level + (ground - level) * s;
+  }
+  return std::min(ground, y);
+}
+
+bool Bridge::spans(float px, float pz) const {
+  const float c = std::cos(yaw), s = std::sin(yaw);
+  const float dx = px - x, dz = pz - z;
+  const float across = dx * c - dz * s;  // along local +X
+  const float along = dx * s + dz * c;   // along local +Z
+  return std::fabs(along) <= length * 0.5f && std::fabs(across) <= width * 0.5f;
 }
 
 bool TileGrid::solid_cell(int ix, int iz) const {

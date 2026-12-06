@@ -7,9 +7,11 @@
 extends RefCounted
 
 const ZoneData := preload("res://scripts/world/zone_data.gd")
+const ZoneGeom := preload("res://scripts/world/zone_geom.gd")
 const EnvironmentArt := preload("res://scripts/world/environment_art.gd")
 
 const TEXTURE_DIR: String = "res://assets/textures"
+const Routes := preload("res://scripts/world/routes.gd")
 const TERRAIN_SHADER: Shader = preload("res://shaders/terrain.gdshader")
 const WATER_SHADER: Shader = preload("res://shaders/water.gdshader")
 const SKY_SHADER: Shader = preload("res://shaders/sky.gdshader")
@@ -75,12 +77,12 @@ static func skirt_height(z: ZoneData, x: float, zz: float, rise: float, sea: Arr
 	var b: Rect2 = z.bounds
 	var cx: float = clampf(x, b.position.x, b.end.x)
 	var cz: float = clampf(zz, b.position.y, b.end.y)
-	var edge: float = z.geom.height(cx, cz)
+	var edge: float = z.geom.hill_ground(cx, cz)
 	var out_x: float = maxf(maxf(b.position.x - x, x - b.end.x), 0.0)
 	var out_z: float = maxf(maxf(b.position.y - zz, zz - b.end.y), 0.0)
 	var d: float = maxf(out_x, out_z)
 	if d <= 0.0:
-		return edge
+		return z.geom.ground(x, zz)
 	var x_sea: bool = sea.has("-x" if x < b.position.x else "+x")
 	var z_sea: bool = sea.has("-z" if zz < b.position.y else "+z")
 	var out_sea: float = maxf(out_x if x_sea else 0.0, out_z if z_sea else 0.0)
@@ -90,7 +92,11 @@ static func skirt_height(z: ZoneData, x: float, zz: float, rise: float, sea: Arr
 	# Two slow waves vary the far hills, so the horizon is not one even wall.
 	var n: float = 0.5 + 0.25 * (sin(x * 0.013 + zz * 0.007) + sin(zz * 0.011 - x * 0.005 + 1.3))
 	var land_h: float = edge + rise * pow(clampf(d / SKIRT, 0.0, 1.0), 1.3) * (0.45 + 0.75 * n)
-	return lerpf(land_h, sea_h, w_sea)
+	var y: float = lerpf(land_h, sea_h, w_sea)
+	# Phase 25: a river runs on out through the skirt's hills (its points reach past the zone's edge).
+	for r: Dictionary in z.geom.rivers:
+		y = ZoneGeom.river_carve(r, y, x, zz)
+	return y
 
 
 ## The drawn ground's height at a single point (the lineup camera): the skirt for an outdoor zone,
@@ -98,7 +104,7 @@ static func skirt_height(z: ZoneData, x: float, zz: float, rise: float, sea: Arr
 ## skirt settings once and calls skirt_height itself.
 static func ground_height(z: ZoneData, x: float, zz: float) -> float:
 	if z.kind != "outdoor":
-		return z.geom.height(x, zz)
+		return z.geom.ground(x, zz)
 	var w: Dictionary = water(z)
 	var sea: Array[String] = []
 	sea.assign(w.get("sea", []))
@@ -107,18 +113,19 @@ static func ground_height(z: ZoneData, x: float, zz: float) -> float:
 
 ## The terrain grid's sample positions along one axis: inside [lo, hi] exactly the grid the zone had
 ## before the skirt (lo, then every step, the last clamped to hi), then whole steps of skirt on both
-## sides out to at least SKIRT. So the playable ground's mesh is unchanged by the skirt, whatever the
-## zone's size.
-static func grid_coords(lo: float, hi: float, step: float) -> PackedFloat32Array:
+## sides out to at least SKIRT, each `outer` long (the step itself unless given). So the playable
+## ground's mesh is unchanged by the skirt, whatever the zone's size.
+static func grid_coords(lo: float, hi: float, step: float, outer: float = 0.0) -> PackedFloat32Array:
 	var out: PackedFloat32Array = PackedFloat32Array()
-	var outside: int = int(ceilf(SKIRT / step))
+	var o: float = outer if outer > 0.0 else step
+	var outside: int = int(ceilf(SKIRT / o))
 	for k: int in range(outside, 0, -1):
-		out.append(lo - float(k) * step)
+		out.append(lo - float(k) * o)
 	var inside: int = int(ceilf((hi - lo) / step))
 	for i: int in range(inside + 1):
 		out.append(minf(lo + float(i) * step, hi))
 	for k: int in range(1, outside + 1):
-		out.append(hi + float(k) * step)
+		out.append(hi + float(k) * o)
 	return out
 
 
@@ -146,6 +153,18 @@ static func ground_material(z: ZoneData, base_y: float, top: float) -> ShaderMat
 	var w: Dictionary = water(z)
 	m.set_shader_parameter("water_level", float(w.get("level", -10000.0)))
 	m.set_shader_parameter("shore_band", maxf(0.1, float(g.get("shore_band", 0.8))))
+	# Phase 25: roads and rivers (Routes.mask); the biome may retint or retexture its paths and streets.
+	var routes: Dictionary = Routes.mask_texture(z)
+	if not routes.is_empty():
+		m.set_shader_parameter("route_mask", routes["texture"])
+		m.set_shader_parameter("route_rect", routes["rect"])
+		m.set_shader_parameter("path_tex", texture(str(g.get("path", "dirt"))))
+		m.set_shader_parameter("street_tex", texture(str(g.get("street", "cobble"))))
+		m.set_shader_parameter("path_tint", _tint(g.get("path_tint"), Color(0.45, 0.36, 0.26)))
+		m.set_shader_parameter("street_tint", _tint(g.get("street_tint"), Color(0.47, 0.45, 0.42)))
+		m.set_shader_parameter("street_scale", clampf(float(g.get("street_scale", 3.0)), 0.5, 20.0))
+	if not z.geom.rivers.is_empty():
+		m.set_shader_parameter("river_level", float(z.geom.rivers[0]["level"]))
 	return m
 
 
