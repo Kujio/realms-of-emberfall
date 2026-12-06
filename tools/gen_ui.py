@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "client" / "assets" / "ui"
@@ -268,17 +268,46 @@ def noise1d(n: int, period: float, octaves: int, seed: int) -> np.ndarray:
     return out / norm
 
 
+class _Fill:
+    """Fills polygons into a mask by scanlines at pixel centres (even-odd) in numpy. Pillow's polygon
+    filling differs between versions by a pixel along some edges, and --check runs on several."""
+
+    def __init__(self, mask: np.ndarray) -> None:
+        self.mask = mask
+
+    def polygon(self, pts, fill: int) -> None:
+        p = np.asarray(pts, dtype=np.float64)
+        x0, y0 = p[:, 0], p[:, 1]
+        x1, y1 = np.roll(x0, -1), np.roll(y0, -1)
+        H, W = self.mask.shape
+        top = max(int(np.floor(p[:, 1].min())), 0)
+        bottom = min(int(np.ceil(p[:, 1].max())) + 1, H)
+        if bottom <= top:
+            return
+        yc = np.arange(top, bottom, dtype=np.float64)[:, None] + 0.5
+        crosses = (y0[None, :] <= yc) != (y1[None, :] <= yc)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            xs = x0[None, :] + (yc - y0[None, :]) * (x1 - x0)[None, :] / (y1 - y0)[None, :]
+        xs = np.sort(np.where(crosses, xs, np.inf), axis=1)
+        cols = np.arange(W, dtype=np.float64) + 0.5
+        for r in range(xs.shape[0]):
+            row = xs[r][np.isfinite(xs[r])]
+            for k in range(0, len(row) - 1, 2):
+                self.mask[top + r, (cols >= row[k]) & (cols < row[k + 1])] = fill
+
+
 def _layer(profile: np.ndarray, top_col: str, bottom_col: str, extra=None) -> np.ndarray:
     """A silhouette filled below `profile` (y per column at 2x), its colour shading from top_col at the
     canvas's horizon to bottom_col at its foot. extra(draw) adds shapes in the fill colour."""
     W, H = BW * 2, BH * 2
-    mask = Image.new("L", (W, H), 0)
-    d = ImageDraw.Draw(mask)
-    pts = [(0, H)] + [(x * 2, float(profile[x]) * 2) for x in range(0, BW)] + [(W, float(profile[-1]) * 2), (W, H)]
-    d.polygon(pts, fill=255)
+    # The silhouette is filled per column in numpy (a pixel is in if its centre is below the profile, the
+    # profile joined straight between columns), and extra shapes by _Fill: Pillow's polygons differ
+    # between its versions by a pixel along some edges.
+    edge = np.interp(np.arange(W) + 0.5, np.arange(BW) * 2.0, np.asarray(profile, dtype=np.float64) * 2.0)
+    fill = (np.arange(H)[:, None] + 0.5 >= edge[None, :]).astype(np.uint8) * 255
     if extra is not None:
-        extra(d)
-    m = np.asarray(mask.resize((BW, BH), Image.BOX), dtype=np.float64) / 255.0
+        extra(_Fill(fill))
+    m = np.asarray(Image.fromarray(fill, "L").resize((BW, BH), Image.BOX), dtype=np.float64) / 255.0
     v = np.clip((np.arange(BH)[:, None] - HORIZON * BH * 0.6) / (BH * 0.7), 0, 1)
     col = hexc(top_col)[None, None, :] * (1 - v[..., None]) + hexc(bottom_col)[None, None, :] * v[..., None]
     return np.dstack([np.broadcast_to(col, (BH, BW, 3)), m[..., None]])
@@ -355,7 +384,7 @@ def city_layer() -> np.ndarray:
     def ground(x: float) -> float:
         return float(prof[int(np.clip(x, 0, BW - 1))])
 
-    def extra(d: ImageDraw.ImageDraw) -> None:
+    def extra(d: _Fill) -> None:
         def rect(x0, y0, x1, y1):
             d.polygon([(x0 * 2, y0 * 2), (x1 * 2, y0 * 2), (x1 * 2, y1 * 2), (x0 * 2, y1 * 2)], fill=255)
 
@@ -433,7 +462,7 @@ def near_layer() -> np.ndarray:
         - np.exp(-((xs - 0.97 * BW) / 220) ** 2) * BH * 0.12
     rng = np.random.default_rng(406)
 
-    def extra(d: ImageDraw.ImageDraw) -> None:
+    def extra(d: _Fill) -> None:
         for base_x, n, lo, hi in ((0.035 * BW, 4, 330, 520), (0.955 * BW, 3, 300, 470), (0.15 * BW, 2, 200, 280)):
             for i in range(n):
                 x = base_x + rng.uniform(-110, 110)
@@ -442,7 +471,7 @@ def near_layer() -> np.ndarray:
     return _layer(rocks, "#0d080f", "#07040a", extra)
 
 
-def pine(d: ImageDraw.ImageDraw, x: float, ground: float, height: float, rng) -> None:
+def pine(d: _Fill, x: float, ground: float, height: float, rng) -> None:
     """A pine: a trunk and tiers of drooping, ragged boughs narrowing to the top (drawn at 2x)."""
     top = ground - height
     d.polygon([((x - 5) * 2, ground * 2), ((x - 3) * 2, top * 2), ((x + 3) * 2, top * 2), ((x + 5) * 2, ground * 2)], fill=255)

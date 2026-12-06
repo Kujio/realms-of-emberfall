@@ -2222,5 +2222,9 @@ is another game's race name, and it was replaced.
 - **Game windows keep their own margins.** The drawn frame's padding (12) made the social windows taller
   than the room they were laid out for; a window takes the frame but keeps its old padding (at least 8,
   clear of the ring). Tab panels stay flat: a studded frame inside a framed window was too heavy.
+- **Silhouettes are filled in numpy, not by Pillow.** Pillow's polygon filling differs by a pixel along
+  some edges between versions (CI's Ubuntu 10.2 against 12.x and 13.x elsewhere), which `--check` caught.
+  The backdrop's profiles are filled per column and its towers, houses and pines by a small scanline
+  fill at pixel centres, so every machine draws the same pixels.
 - **No protocol change.** The loading screen's subtitle uses the zone kind and levels the server already
   sends, so the version is 0.19.0 with protocol v26, and old and new clients and servers mix.
