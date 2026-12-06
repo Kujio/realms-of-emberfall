@@ -1317,10 +1317,12 @@ func _test_sky_and_weather() -> void:
 	check(not cycle.is_night and nights == [true, false], "and back to day")
 	# The clock runs on from the server's time.
 	cycle.set_clock(100.0, 3000.0)
-	cycle._process(3.0)
+	cycle.advance_clock(3.0)
 	check(absf(cycle.minute - 101.0) < 0.01, "the clock runs a game minute every 3 s")
+	cycle._process(0.016)
+	check(cycle.minute >= 101.0 and cycle.minute < 101.1, "and on by real time between frames")
 	cycle.set_clock(1439.5, 3000.0)
-	cycle._process(3.0)
+	cycle.advance_clock(3.0)
 	check(absf(cycle.minute - 0.5) < 0.01, "and past midnight to 0")
 	cycle.set_clock(13.0 * 60.0, 0.0)
 	# Rain: thicker cloud and fog, rain falling around the camera, its sound on the weather channel.
@@ -1356,6 +1358,21 @@ func _test_sky_and_weather() -> void:
 	check(float(cycle.get("_flash")) > 0.5, "a storm's lightning lights the world")
 	cycle._process(1.0)
 	check(float(cycle.get("_flash")) == 0.0, "for a moment")
+	# A storm at strength 0 looks clear: no lightning, no sound.
+	cycle.set_weather("storm", 0, false)
+	check(int(fx.get("_flash_in")) < 0 and (au == null or str((au.get("channel_event") as Dictionary).get("weather", "x")) == ""), "a storm at strength 0 neither flashes nor sounds")
+	# A new effects quality rebuilds what falls.
+	cycle.set_weather("snow", 90, false)
+	var before: Node = ((fx.get("layers") as Array)[0] as Dictionary)["node"] as Node
+	fx.call("_on_quality_changed")
+	var after: Array = fx.get("layers") as Array
+	check(after.size() == 1 and (after[0] as Dictionary)["node"] != before and str(fx.get("kind")) == "snow", "a quality change rebuilds the snow")
+	cycle.set_weather("rain", 80, true)
+	fx._process(WeatherFxLib.FADE_S / 2.0)
+	fx.call("_on_quality_changed")
+	var mid_fade: Array = fx.get("layers") as Array
+	check(mid_fade.size() == 2 and is_equal_approx(float((mid_fade[0] as Dictionary)["level"]), 0.5) and is_equal_approx(float((mid_fade[1] as Dictionary)["level"]), 0.5)
+		and float((mid_fade[0] as Dictionary)["target"]) == 0.0, "and keeps a fade where it stood")
 	# Weather it does not know looks clear; no precipitation without a look.
 	cycle.set_weather("hail", 70, false)
 	check((fx.get("layers") as Array).is_empty() and is_equal_approx(float(SkyCycleLib.weather_params("hail", 70, 0.3)["cover"]), 0.3), "an unknown weather looks clear")

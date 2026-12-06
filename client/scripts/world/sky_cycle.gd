@@ -47,6 +47,8 @@ var _flash: float = 0.0
 var _ambient_now: float = 0.0
 ## The hour's and weather's ambient level (0..1) for a sky-lit zone; see _apply_ambient().
 var _ambient_level: float = 1.0
+## When the clock last moved (Time.get_ticks_usec()).
+var _clock_us: int = 0
 var _applied: bool = false
 
 
@@ -98,6 +100,7 @@ func lamp_count() -> int:
 func set_clock(at: float, per_minute: float) -> void:
 	minute = fposmod(at, 1440.0)
 	ms_per_minute = maxf(per_minute, 0.0)
+	_clock_us = Time.get_ticks_usec()
 	_step_left = 0.0
 
 
@@ -131,9 +134,18 @@ func _fade_t() -> float:
 	return smoothstep(0.0, 1.0, _fade)
 
 
+## Moves the clock on by `seconds` of real time.
+func advance_clock(seconds: float) -> void:
+	if ms_per_minute > 0.0 and seconds > 0.0:
+		minute = fposmod(minute + seconds * 1000.0 / ms_per_minute, 1440.0)
+
+
 func _process(delta: float) -> void:
-	if ms_per_minute > 0.0:
-		minute = fposmod(minute + delta * 1000.0 / ms_per_minute, 1440.0)
+	# The clock follows real (monotonic) time, not the frame's delta, which the engine caps after a stall;
+	# fades and flashes keep the frame's delta.
+	var now: int = Time.get_ticks_usec()
+	advance_clock(float(now - _clock_us) / 1000000.0)
+	_clock_us = now
 	if _fade < 1.0:
 		_fade = minf(1.0, _fade + delta / FADE_S)
 	_step_left -= delta

@@ -468,6 +468,8 @@ def validate_world(c: Checker, rules: dict, zones: list[dict]) -> None:
         c.err("rules.world.climates must be an object of climate id -> {spell_hours, odds}")
     for cid, cl in climates.items():
         wc = f"rules.world.climates.{cid}"
+        if cid == "":
+            c.err("rules.world.climates: a climate id must not be empty (an empty climate means no weather)")
         if not isinstance(cl, dict):
             c.err(f"{wc} must be an object")
             continue
@@ -1175,6 +1177,9 @@ SELF_TESTS = [
     ("zones/emberglade.json", lambda d: d.__setitem__("climate", []), "unknown climate '[]'"),
     ("environments.json", lambda d: d["weather"]["rain"]["precip"].__setitem__("sprite", []), "'[]' is not a sprite"),
     ("audio.json", lambda d: d["ambience_night"].__setitem__("biomes", ["meadow"]), "ambience_night.biomes must be an object"),
+    ("audio.json", lambda d: d["ambience_night"].__setitem__("zones", {"emberglade": "no_such_event"}), "'no_such_event' is not an event"),
+    ("rules.json", lambda d: d["world"]["climates"].__setitem__("", {"odds": {"clear": 1}}), "a climate id must not be empty"),
+    ("zones/emberglade.json", lambda d: d.__setitem__("climate", ""), "unknown climate ''"),
 ]
 
 

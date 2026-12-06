@@ -2123,12 +2123,15 @@ is another game's race name, and it was replaced.
   + `epoch_minute` + a GM offset. Restarts keep the time with nothing saved, and every zone agrees. A GM
   offset lives in memory only: a restart returns to the true time.
 - **A GM's `/gm time` only moves forward** (to that time today or tomorrow), so the day count never runs
-  back and no weather spell repeats.
+  back and no weather spell repeats. The one exception is `/gm time reset`, which returns to the true time
+  and so may move back past days and spells already seen. It is the way out of a GM's changes, so it puts
+  the world back as if they never happened rather than keep the forward-only rule.
 - **Weather is a pure function** of the zone id and the spell number (FNV-1a and splitmix64), weighted by
   its climate's odds. Nothing to save, the same after a restart, testable, and neighbouring zones differ.
   A GM hold is in memory only.
 - **Climates come from biomes,** with a zone's own `climate` to override; content checks a dungeon never has
-  one. Adding a biome means mapping it in rules.json `world.biomes`, or its zones get no weather.
+  one. Every zone under a sky must end up with a climate, or the server refuses the content: a new biome is
+  mapped in rules.json `world.biomes` (an unmapped one would silently mean clear skies forever).
 - **The server tells, the client draws.** WorldTime carries the minute and the clock rate; the client runs
   the clock between messages and the server re-sends every game hour to keep it in step. Changes fade over
   20 s, except on entering a zone and after a GM clock jump.

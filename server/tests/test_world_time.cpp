@@ -135,6 +135,15 @@ TEST_CASE("broken world rules are caught at startup", "[world_time][content]") {
   check([](WorldRules& w) { w.weather_kinds.emplace_back("rain"); }, "listed twice");
   check([](WorldRules& w) { w.weather_kinds.emplace_back("Sleet storm"); }, "lowercase");
   check([](WorldRules& w) { w.climates.front().spell_minutes = 0; }, "spell_hours");
+  check([](WorldRules& w) { w.weather_kinds.clear(); }, "must list the weather kinds");
+  check([](WorldRules& w) { w.climates.clear(); }, "at least one climate");
+  check([](WorldRules& w) { w.climates.front().id.clear(); }, "a climate id must not be empty");
+  {
+    Content c = shipped();
+    for (ZoneDef& z : c.zones)
+      if (z.id == "frostveil_tundra") z.climate.clear();
+    CHECK(has_error(validate_content(c), "zone 'frostveil_tundra': no climate"));
+  }
   check([](WorldRules& w) {
     for (auto& o : w.climates.front().odds) o.weight = 0;
   }, "some weather a weight");
@@ -150,6 +159,25 @@ TEST_CASE("broken world rules are caught at startup", "[world_time][content]") {
     caught = std::string(e.what()).find("temperate.odds.rain must be a whole number 0..1000") != std::string::npos;
   }
   CHECK(caught);
+
+  // Hours too big for minutes are refused, not wrapped into a small number.
+  auto refused = [](auto&& breakit, const std::string& needle) {
+    ContentDocs d = read_content_docs(EF_CONTENT_DIR);
+    breakit(d);
+    try {
+      parse_content(d);
+    } catch (const ContentError& e) {
+      return std::string(e.what()).find(needle) != std::string::npos;
+    }
+    return false;
+  };
+  CHECK(refused([](ContentDocs& d) { d.rules["world"]["climates"]["temperate"]["spell_hours"] = 357913942; }, "temperate.spell_hours must be 1..48"));
+  CHECK(refused([](ContentDocs& d) { d.rules["world"]["dusk_hour"] = 35791395; }, "dawn_hour and dusk_hour"));
+  CHECK(refused([](ContentDocs& d) { d.rules["world"]["climates"][""] = d.rules["world"]["climates"]["temperate"]; }, "a climate id must not be empty"));
+  CHECK(refused([](ContentDocs& d) {
+    for (auto& z : d.zones["zones"])
+      if (z.value("id", "") == "emberglade") z["climate"] = "";
+  }, "unknown climate ''"));
 }
 
 TEST_CASE("players are told the time and weather on entry, at changes, and by /time", "[world_time][server]") {

@@ -36,6 +36,28 @@ static func effects_scale() -> float:
 	return float((settings.call("quality_settings") as Dictionary).get("effects", 1.0))
 
 
+func _ready() -> void:
+	var settings: Node = get_node_or_null("/root/Settings")
+	if settings != null and settings.has_signal("quality_changed"):
+		settings.connect("quality_changed", _on_quality_changed)
+
+
+## A new effects quality: each falling layer is rebuilt at the new count, keeping where its fade stands (a
+## change of weather half done stays half done).
+func _on_quality_changed() -> void:
+	var old: Array[Dictionary] = layers
+	layers = []
+	for l: Dictionary in old:
+		(l["node"] as Node).queue_free()
+		var fresh: Dictionary = _layer(l["look"] as Dictionary, float(l["strength"]))
+		if fresh.is_empty():
+			continue
+		fresh["level"] = l["level"]
+		fresh["target"] = l["target"]
+		layers.append(fresh)
+	_apply_levels()
+
+
 func set_weather(k: String, a: int, fade: bool) -> void:
 	kind = k
 	amount = a
@@ -55,9 +77,10 @@ func set_weather(k: String, a: int, fade: bool) -> void:
 				l["level"] = 0.0
 	_prune()
 	_apply_levels()
+	# Weather at strength 0 (a GM's "storm 0") looks clear, so it neither flashes nor sounds.
 	var flashes: Array = _look.get("flashes", []) as Array
-	_flash_in = randf_range(float(flashes[0]), float(flashes[1])) if flashes.size() == 2 else -1.0
-	var sound: String = str(_look.get("sound", ""))
+	_flash_in = randf_range(float(flashes[0]), float(flashes[1])) if flashes.size() == 2 and strength > 0.0 else -1.0
+	var sound: String = str(_look.get("sound", "")) if strength > 0.0 else ""
 	var audio: Node = _audio()
 	if audio != null:
 		# Louder as the weather is stronger: about -8 dB at the weakest (35), full at 100.
@@ -130,7 +153,7 @@ func _layer(precip: Dictionary, strength: float) -> Dictionary:
 	p.mesh = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var layer: Dictionary = {"node": p, "mat": m, "alpha": alpha, "level": 0.0, "target": 1.0, "look": precip, "height": height,
-		"area": area, "placed": false}
+		"area": area, "placed": false, "strength": strength}
 	# Placed before it first runs (its head start is simulated on its first frame), so what it falls through
 	# before we see it is around the camera, not the zone's origin (it stays where it fell: world space).
 	add_child(p)

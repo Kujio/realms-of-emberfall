@@ -1089,12 +1089,15 @@ def validate_sky(c, content_dir: Path, rules: dict) -> None:
         if not isinstance(night, dict):
             c.err("audio.json ambience_night must be an object")
         else:
-            nb = night.get("biomes", {})
-            if not isinstance(nb, dict):
-                c.err("audio.json ambience_night.biomes must be an object of biome -> event")
-                nb = {}
-            for b, v in nb.items():
-                event(v, f"audio.json ambience_night.biomes.{b}", True)
+            # By zone first, then by biome; "" keeps the daytime ambience.
+            for part in ("zones", "biomes"):
+                m = night.get(part, {})
+                if not isinstance(m, dict):
+                    c.err(f"audio.json ambience_night.{part} must be an object of {part[:-1]} -> event")
+                    continue
+                for key, v in m.items():
+                    if v != "":
+                        event(v, f"audio.json ambience_night.{part}.{key}", True)
             if night.get("default", "") != "":
                 event(night.get("default"), "audio.json ambience_night.default", True)
 
