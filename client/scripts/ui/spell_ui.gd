@@ -4,6 +4,8 @@
 ## Like the rest of the HUD it only presents state and emits intents.
 extends Control
 
+const UIArt := preload("res://scripts/ui/ui_art.gd")
+
 signal cast_gem(gem: int)
 signal memorize(gem: int, spell_id: String)
 signal forget(gem: int)
@@ -110,6 +112,7 @@ func _panel(alpha: float) -> PanelContainer:
 
 func _window(title: String, pos: Vector2, size_px: Vector2) -> Array:
 	var w: PanelContainer = _panel(0.88)
+	w.add_theme_stylebox_override("panel", UIArt.window_style(w.get_theme_stylebox("panel")))
 	w.position = pos
 	w.custom_minimum_size = size_px
 	w.visible = false
@@ -121,7 +124,7 @@ func _window(title: String, pos: Vector2, size_px: Vector2) -> Array:
 	var t: Label = Label.new()
 	t.text = title
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.add_theme_color_override("font_color", Color(0.75, 0.65, 1.0))
+	UIArt.style_heading(t)
 	head.add_child(t)
 	var close: Button = Button.new()
 	close.text = "x"

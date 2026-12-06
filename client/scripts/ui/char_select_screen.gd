@@ -4,6 +4,7 @@ extends Control
 signal create_requested
 
 const UI := preload("res://scripts/ui/ui.gd")
+const UIArt := preload("res://scripts/ui/ui_art.gd")
 const ModelPreview := preload("res://scripts/ui/model_preview.gd")
 
 var _list: ItemList
@@ -19,7 +20,8 @@ var preview: ModelPreview
 func _ready() -> void:
 	UI.backdrop(self)
 	var box: VBoxContainer = UI.centered_panel(self, 520)
-	UI.title(box, "Choose Your Character", 28)
+	UI.title(box, "Choose Your Character", 32)
+	UIArt.ornament(box, 300.0)
 	UI.label(box, "Account: %s" % Session.username)
 	_list = ItemList.new()
 	_list.custom_minimum_size = Vector2(0, 220)

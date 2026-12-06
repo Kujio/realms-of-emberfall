@@ -5,6 +5,7 @@ extends Control
 signal finished
 
 const UI := preload("res://scripts/ui/ui.gd")
+const UIArt := preload("res://scripts/ui/ui_art.gd")
 const ModelPreview := preload("res://scripts/ui/model_preview.gd")
 
 var _name: LineEdit
@@ -21,7 +22,8 @@ var _create_btn: Button
 func _ready() -> void:
 	UI.backdrop(self)
 	var box: VBoxContainer = UI.centered_panel(self, 460)
-	UI.title(box, "Create a Character", 28)
+	UI.title(box, "Create a Character", 32)
+	UIArt.ornament(box, 300.0)
 	_name = UI.field(box, "Name (4-15 letters)", "")
 	_name.max_length = 15
 	UI.label(box, "Race")

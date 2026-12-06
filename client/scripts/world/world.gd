@@ -13,6 +13,8 @@ const CameraRig := preload("res://scripts/world/camera_rig.gd")
 const ChatWindow := preload("res://scripts/ui/chat_window.gd")
 const Hud := preload("res://scripts/ui/hud.gd")
 const UI := preload("res://scripts/ui/ui.gd")
+const UIArt := preload("res://scripts/ui/ui_art.gd")
+const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
 const GemSlot := preload("res://scripts/ui/gem_slot.gd")
 const ItemDb := preload("res://scripts/ui/item_db.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
@@ -273,7 +275,8 @@ func _exit_tree() -> void:
 		Session.world_message.disconnect(_on_world_message)
 
 
-## "Entering The Emberglade" with the zone's level band, fading after a few seconds.
+## "Entering The Emberglade" with the zone's level band, fading after a few seconds. Phase 26: the zone's
+## name in the display font over a gold ornament, as on the loading screen.
 func _show_zone_banner() -> void:
 	var layer: CanvasLayer = CanvasLayer.new()
 	layer.name = "ZoneBanner"
@@ -288,20 +291,13 @@ func _show_zone_banner() -> void:
 	var title: Label = Label.new()
 	title.text = str(info["zone_name"])
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 34)
-	title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.55))
-	title.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.03))
-	title.add_theme_constant_override("outline_size", 6)
+	UIArt.style_title(title, 40)
 	box.add_child(title)
+	UIArt.ornament(box, 340.0)
 	var sub: Label = Label.new()
-	var kinds: Dictionary = {"hub": "City", "dungeon": "Dungeon", "outdoor": "Wilds", "test": "Proving ground"}
-	var lo: int = int(info.get("level_min", 1))
-	var hi: int = int(info.get("level_max", 60))
-	sub.text = "%s  -  levels %d to %d" % [str(kinds.get(str(info.get("zone_kind", "")), "")), lo, hi]
+	sub.text = LoadingScreen.subtitle(info)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 16)
-	sub.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.03))
-	sub.add_theme_constant_override("outline_size", 4)
+	UIArt.style_heading(sub, 17, Color("#e6d8b8"))
 	box.add_child(sub)
 	var tw: Tween = create_tween()
 	tw.tween_interval(3.5)

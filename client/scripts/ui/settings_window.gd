@@ -4,6 +4,7 @@ extends Control
 
 signal closed
 
+const UIArt := preload("res://scripts/ui/ui_art.gd")
 const UI := preload("res://scripts/ui/ui.gd")
 
 var _mode: OptionButton
@@ -33,7 +34,7 @@ func _ready() -> void:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = Color(0.11, 0.09, 0.1, 0.98)
 	style.set_corner_radius_all(4)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.add_theme_stylebox_override("panel", UIArt.window_style(style))
 	center.add_child(panel)
 	var margin: MarginContainer = MarginContainer.new()
 	for side: String in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:

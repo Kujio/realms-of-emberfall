@@ -19,7 +19,7 @@ world of hubs, wilds and dungeons connected by zone lines, ferries and portals.
 - **Content:** all data-driven JSON under `content/`: 14 classes with 25-30+ abilities each, 160+ mob
   types, 1,000+ items, 28 zones, 93 quests with an epic chain per class, and tradeskills.
 
-Version 0.18.0. Art comes from free asset packs plus generated stand-ins (see [ASSETS.md](ASSETS.md)).
+Version 0.19.0. Art comes from free asset packs plus generated stand-ins (see [ASSETS.md](ASSETS.md)).
 
 ## Playing
 

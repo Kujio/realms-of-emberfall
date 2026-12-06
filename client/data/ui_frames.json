@@ -1,0 +1,62 @@
+{
+  "_comment": "Written by tools/gen_ui.py: each frame's margins in UI pixels (its texture is twice that size), and where the backdrop's embers rise from, as fractions of its canvas.",
+  "scale": 2,
+  "frames": {
+    "panel": {
+      "texture": 20,
+      "expand": 6,
+      "content": 12
+    },
+    "window": {
+      "texture": 20,
+      "texture_top": 52,
+      "expand": 12.75,
+      "expand_top": 45.75,
+      "title_height": 36
+    },
+    "tooltip": {
+      "texture": 9,
+      "expand": 3,
+      "content": 7
+    },
+    "button_normal": {
+      "texture": 8,
+      "content_x": 10,
+      "content_y": 6
+    },
+    "button_hover": {
+      "texture": 8,
+      "content_x": 10,
+      "content_y": 6
+    },
+    "button_pressed": {
+      "texture": 8,
+      "content_x": 10,
+      "content_y": 6
+    },
+    "button_disabled": {
+      "texture": 8,
+      "content_x": 10,
+      "content_y": 6
+    },
+    "field": {
+      "texture": 6,
+      "content_x": 8,
+      "content_y": 6
+    }
+  },
+  "backdrop": {
+    "size": [
+      2400,
+      1350
+    ],
+    "crater": [
+      0.73,
+      0.3089
+    ],
+    "forge": [
+      0.3346,
+      0.3782
+    ]
+  }
+}

@@ -26,9 +26,22 @@ var _settings: Control = null
 func _ready() -> void:
 	UI.backdrop(self)
 	var box: VBoxContainer = UI.centered_panel(self, 400)
-	UI.title(box, "Realms of Emberfall", 34)
-	var sub: Label = UI.label(box, "Version %s" % str(ProjectSettings.get_setting("application/config/version", "")))
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Phase 26: the game's name above the panel, over the backdrop.
+	UI.crown_panel(box, "Realms of Emberfall", 64)
+	var version: Label = Label.new()
+	version.name = "Version"
+	version.text = "Version %s" % str(ProjectSettings.get_setting("application/config/version", ""))
+	version.add_theme_color_override("font_color", Color(0.75, 0.7, 0.62, 0.8))
+	version.add_theme_font_size_override("font_size", 12)
+	version.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	version.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	version.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	version.offset_left = -200
+	version.offset_top = -26
+	version.offset_right = -12
+	version.offset_bottom = -8
+	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(version)
 	_address = UI.field(box, "Server address", Session.server_address)
 	_address.text_changed.connect(_on_address_changed)
 	_server_line = UI.label(box, "Checking the server...")
