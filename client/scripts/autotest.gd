@@ -5,6 +5,7 @@
 ##        [--reset-pins] [--expect-error TEXT]
 ##        [--fight N] [--camp X,Z] [--die-at X,Z] [--death-screenshot PATH] [--show-windows]
 ##        [--caster N] [--pet N] [--bard N] [--gender 0|1] [--expect-anims a,b,c] [--expect-models] [--preview-screenshot PATH]
+##        [--expect-voices]
 ## --fight N: target, chase, and kill N level-appropriate mobs near --camp (auto-attack plus
 ## hotbar slot 2), looting every corpse. --die-at: then walk there, pick a fight far above our
 ## level, die, press Respawn, walk back to the corpse, and loot it.
@@ -15,6 +16,8 @@
 ## and casting gem 2. --bard N: kill N mobs in melee while singing the gem-2 song at them.
 ## Certificate pins go to user://autotest_known_servers.cfg (--reset-pins clears it first).
 ## With --expect-error the run passes only if login fails with a message containing TEXT.
+## --expect-voices (Phase 28): a --fight run fails unless some mob we fought spoke (use it at a camp of
+## voiced mobs: people such as bandits are silent).
 ## --expect-anims: the run fails unless every listed animation state (idle, run, attack1, cast,
 ## death, ...) was played by some character. --expect-models: the run fails if our own character
 ## or every mob fell back to a placeholder. --preview-screenshot: capture the create screen's model preview.
@@ -57,6 +60,7 @@ var _frame_last_us: int = 0  # the previous frame, by the monotonic clock
 var _create_submitted: bool = false
 var _phase: String = ""
 var _target: int = 0
+var _fought: Dictionary = {}  # Phase 28: every mob we targeted (id -> true), for --expect-voices
 var _loot_corpse: int = 0
 var _loot_step: int = 0
 var _loot_t: float = 0.0
@@ -106,6 +110,10 @@ func _ready() -> void:
 	Session.auth_succeeded.connect(func() -> void: _goto("char_select"))
 	# Phase 10: the AuthResult that just arrived came sealed with the TLS session key.
 	Session.auth_succeeded.connect(func() -> void: _result["encrypted"] = Net.is_encrypted())
+	# Phase 28: what the menus play (the login theme) as the world starts loading, before its own music.
+	Session.world_loading.connect(func(_z: String) -> void:
+		if not _result.has("menu_music"):
+			_result["menu_music"] = str(Audio.channel_event["music"]))
 	Session.entered_world.connect(func(_i: Dictionary) -> void: _goto("in_world"))
 	Session.returned_to_select.connect(func() -> void: _goto("camped"))
 	Session.char_create_finished.connect(_on_created)
@@ -121,7 +129,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false",
+		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -435,6 +443,7 @@ func _combat_step() -> void:
 			var fresh: bool = bool(r.call("is_alive")) and int(r.get("hp_pct")) >= 100
 			return fresh and (lvl >= my_level + 5 if want_strong else lvl <= my_level), 70.0))
 		if _target != 0:
+			_fought[_target] = true
 			world.call("set_target", _target)
 			_log("autotest: engaging %s (level %d)" % [str((remotes[_target] as Node3D).get("display_name")), int((remotes[_target] as Node3D).get("level"))])
 		else:
@@ -615,6 +624,7 @@ func _caster_fight(world: Node, lp: Node3D, stats: Dictionary, remotes: Dictiona
 		_target = int(world.call("nearest", 1, func(r: Node3D) -> bool:
 			return bool(r.call("is_alive")) and int(r.get("hp_pct")) >= 100 and int(r.get("level")) <= my_level, 70.0))
 		if _target != 0:
+			_fought[_target] = true
 			world.call("set_target", _target)
 			_log("autotest: casting at %s (level %d)" % [str((remotes[_target] as Node3D).get("display_name")), int((remotes[_target] as Node3D).get("level"))])
 		else:
@@ -992,7 +1002,8 @@ func _capture_and_report() -> void:
 	var chat_lines: Array = world.get("chat").get("lines")
 	_result["seen_players"] = seen.keys()
 	_result["fps"] = _fps_report()
-	_result["audio"] = {"channels": (Audio.channel_event as Dictionary).duplicate(), "played": Audio.played}
+	_result["audio"] = {"channels": (Audio.channel_event as Dictionary).duplicate(), "played": Audio.played,
+		"voices": world.get("voices_heard")}
 	_result["visible_now"] = (world.get("remotes") as Dictionary).size()
 	_result["snapshots"] = world.get("snapshots_received")
 	_result["corrections"] = world.get("corrections_received")
@@ -1022,6 +1033,15 @@ func _capture_and_report() -> void:
 	var ok: bool = seen.size() >= expected and int(_result["snapshots"]) > 0 and int(_result["last_ack"]) > 0
 	if _kills_needed > 0:
 		ok = ok and int(_result["kills"]) >= _kills_needed and _looted_kills >= _kills_needed and int(_result["abilities_used"]) > 0
+		# Phase 28: the menus played the login theme, and with --expect-voices the mobs we fought spoke.
+		ok = ok and str(_result.get("menu_music", "")) == Audio.login_music()
+		if str(opts["expect-voices"]) == "true":
+			# A mob we fought spoke as it struck us (or our pet) or as we killed it (world.voiced records only those, so a
+			# voice from someone else's fight, even with a mob we had selected, does not count).
+			var heard: Dictionary = world.get("voiced")
+			var ours: int = _fought.keys().filter(func(id: Variant) -> bool: return heard.has(id)).size()
+			_result["voiced_foes"] = ours
+			ok = ok and ours > 0
 	if int(opts["caster"]) > 0:
 		ok = ok and _result.has("scribed") and _result.has("memorized") and _result.has("self_buff") \
 			and int(_result.get("casts_completed", 0)) >= _kills_needed

@@ -1,3 +1,39 @@
+# Realms of Emberfall 0.21.0
+
+A sound pass. The protocol (v26) and the database (schema v13) are unchanged: a 0.21.0 client plays on a
+0.20.0, 0.19.0 or 0.18.0 server and the other way round.
+
+## Downloads
+
+- `EmberfallSetup-0.21.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.21.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **A login theme.** Strings, a harp and a flute play over the login, character select and create screens
+  and the loading screen, until the zone's own music takes over.
+- **Creatures have voices.** A mob growls, hisses, caws, rattles or roars as it first attacks, and cries
+  out as it dies, from where it stands: the sound fades with distance and pans as you turn. Wolves,
+  rats, birds, snakes, insects, giants, ogres, the undead, slimes, skeletons, golems, drakes, fire
+  creatures and treants each have their own; bigger creatures sound deeper. People stay silent.
+- **New ambience.** Towns (Emberhold and Cragmouth) bustle with voices, a smith's anvil, the temple bell,
+  hooves and sparrows. Shores have waves and gulls, and keep their waves at night. The steppe has wind in
+  the grass, a lark and grasshoppers. The badlands, the tundra and the peaks have gusting wind and a
+  distant hawk, where some had a cave's echo before.
+- **Snow underfoot.** Footsteps crunch in the tundra and on the peaks.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- The theme, ambiences and most new voices are synthesized; the beasts', giants', ogres', shades', slimes'
+  and beetles' voices are recorded (the RPG Sound Pack).
+- Player characters and humanoid mobs make no sound of their own.
+
 # Realms of Emberfall 0.20.0
 
 A drawn HUD to match the windows. The protocol (v26) and the database (schema v13) are unchanged: a 0.20.0

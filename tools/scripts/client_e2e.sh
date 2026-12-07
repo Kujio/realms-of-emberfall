@@ -33,7 +33,7 @@ run_client e2ebob Torvik deepkin shaman cragmouth "hello from B" "$W/b.json" 1 &
 B=$!
 # Phase 2 through the real UI code: kill and loot three rats, then die to a thornback boar,
 # press Respawn, walk back, and recover the corpse with its pack.
-timeout 400 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2efighter   --pass password123 --char Brawna --fight 3 --camp 50,0 --die-at -51.4,191.2 --timeout 380 --reset-pins --expect-models --expect-anims idle,run,attack1,attack2,hit,death   --result "$W/c.json" > "$W/c.json.log" 2>&1 &
+timeout 400 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2efighter   --pass password123 --char Brawna --fight 3 --camp 50,0 --die-at -51.4,191.2 --timeout 380 --reset-pins --expect-models --expect-voices --expect-anims idle,run,attack1,attack2,hit,death   --result "$W/c.json" > "$W/c.json.log" 2>&1 &
 C=$!
 fail=0
 wait $A || fail=1

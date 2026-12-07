@@ -13,28 +13,13 @@ discrete GPU was not available to measure.
 
 Music, ambience, footsteps and most effects are CC0 packs (ASSETS.md). Each spell school has its own
 generated cast and impact sound, and lightning, smites, meteors and swarms their own impact (Phase 23).
-Still missing: recorded spell sounds (the generated ones are synthesised), mob voices (the RPG Sound
-Pack has some that are not wired up), ambience for towns, shores and plains (they keep a generated
-pad), snow footsteps, and a login theme. The weather loops (rain, storm, wind, blizzard), thunder and the
-night ambience are generated (Phase 24); one night loop serves every outdoor biome.
-
-## UI
-
-The theme and icons are generated (game_theme.gd, tools/gen_icons.py). Each spell and item icon is
-composed from a glyph, a sigil, rank pips and a stat gem (Phase 22). The display font, the window and
-button frames and the login backdrop are generated too (Phase 26: tools/gen_font.py, tools/gen_ui.py),
-and so are the HUD's frames, bars, hotbar and gem sockets, tabs and minimap bezel (Phase 27).
-Still missing: a body font with character (Godot's default font is used for text), accented letters in
-the display font, drawn buff icon rims, and a login scene per race or city.
-
-## Spell effects
-
-Effects are procedural shapes in the spell's colour (content/effects.json). Signature looks per spell
-line, area rings sized to each spell and weapon trails came in Phase 22; generated sprites (flame,
-smoke, spark, frost and holy-light flipbooks, glowing projectile heads, lightning bolts and a rune
-circle for area spells) in Phase 23. Still missing: hand-painted sprites, beams that are more than a
-glowing rod (life taps, mind spikes), and the shafts of light of smites drawn as light rather than solid
-cylinders.
+The weather loops (rain, storm, wind, blizzard), thunder and the night ambience are generated (Phase 24).
+Phase 28 added a generated login theme, generated ambience for towns, shores (day and night), plains and
+highlands, generated snow footsteps, and creature voices (the RPG Sound Pack's beasts, giants, ogres,
+shades, slimes and beetles, and generated wolves, rats, birds, snakes, bones, stone, drakes, fire, wood and
+insects). Still missing: recorded spell sounds (the generated ones are synthesised), voices for people
+(humanoid mobs and players), recorded versions of the generated ambiences and voices, ambience of their own
+for the ash lands and the wastes (they keep the cavern loop), and a theme per starting city.
 
 ## Environments
 

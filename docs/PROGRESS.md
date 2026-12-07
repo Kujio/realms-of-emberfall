@@ -36,8 +36,75 @@ the gaps recorded below.
 - [x] Phase 25: Roads, rivers and waystones (dirt paths from every gateway to each zone's middle and its sights, cobbled city streets and plazas, rivers that carve the terrain with flowing water and timber bridges you walk over, stone gateways with signposts where roads leave a zone, a veil of light on zone lines, a new waystone; version 0.18.0, protocol v26)
 - [x] Phase 26: Login and town look (a generated display font for titles, names and window headings; drawn bronze-and-gold window, panel, tooltip, button and field frames; a layered login and character-select backdrop with drifting mist and rising embers; a loading screen naming the zone, its kind and levels; the game theme now reaches every screen and the HUD; version 0.19.0, protocol v26)
 - [x] Phase 27: HUD look (drawn unit frames with the display font and a con jewel; glossy bars tinted per bar, the experience bar in tenths; a hotbar tray with bronze sockets that glow for auto-attack and a clockwise cooldown sweep; round spell gem sockets ringed by school; a framed chat window and drawn tabs everywhere; a minimap bezel with north marked; version 0.20.0, protocol v26)
+- [x] Phase 28: Sound pass (a generated login theme over the menus; creature voices that sound from the mob as it first strikes and as it dies, by model or body, recorded from the RPG Sound Pack or generated; ambience for towns, shores by day and night, plains and highlands; snow footsteps; version 0.21.0, protocol v26)
 
 ## Phase notes
+
+### Phase 28: Sound pass (completed 2026-12-06, version 0.21.0)
+
+Chosen from the Audio row of ART_TODO and Phase 27's Next: no login theme, no mob voices, ambience missing
+for towns, shores and plains, no snow footsteps. Client and tools only. The new sounds are generated, or
+taken from the RPG Sound Pack already downloaded in Phase 9, so nothing new was downloaded. The protocol
+(v26) and the database (schema v13) are unchanged: a 0.21.0 client plays on a 0.18.0 to 0.20.0 server.
+
+**Done**
+- **Sound kit** (`tools/gen_sounds.py`): numpy builders over whole-loop buffers. Noise beds are shaped in
+  the frequency domain (no seam), events that run past the end wrap to the start, and reverb is a circular
+  convolution. Python's seeded `random` stays the noise source. The older sounds come out byte-identical.
+- **The login theme** (`music_login.wav`, 53 s): sixteen bars in D minor at 72 bpm. Detuned strings hold
+  the chords, a plucked harp arpeggiates them, a low drum marks each change, a bell rings in bars 1 and 9,
+  and a breathy flute with delayed vibrato sings the tune from bar 5, all in a convolved hall. `main.gd`
+  plays it (`login_music` in audio.json) over the login, character select and create screens and the
+  loading screen; the world's music crossfades over it. It replaces the old pad under the login form.
+- **Ambiences** (24 s loops): `amb_town` (a murmuring crowd, a smith's anvil, the temple bell, a horse on
+  cobbles, sparrows) for Emberhold and Cragmouth; `amb_shore` (waves that build, break and wash back,
+  gulls, a breeze) and `amb_shore_night` (waves with crickets); `amb_plains` (wind in the grass, a lark,
+  grasshoppers) for the steppe; `amb_highland` (gusting wind with a whistle, a distant hawk) for the
+  badlands, tundra and peaks, which had the pad or a cavern's echo.
+- **Snow steps**: three generated crunches, the new "snow" surface, for the tundra and the peaks.
+- **Creature voices**:
+  - **Recorded**: 38 sounds from the RPG Sound Pack (beasts, giants, ogres, shades, slimes, beetle bites, a
+    wolfman), mixed to mono 16-bit for 3D.
+  - **Generated** (24): wolf growls and yelps, rat squeaks, crow caws and a dying cry, snake hisses,
+    rattling bones, grinding stone, drake roars, flaring fire, creaking wood and insect chitter, all
+    levelled to the pack's loudness.
+  - **Families**: audio.json's `voices` groups the events into 15 families, each with an aggro sound and
+    an optional death cry. `tools/sync_client_content.py` gives each mob model its family, by `models` or
+    else by its mobs' (or summoned pets') `body`, so 59 of the 65 models have a voice (the six human ones have none).
+- **Mobs speak** (`world.gd` `_mob_voice`, `Audio.mob_voice`): a mob sounds as it first strikes in a fight
+  (melee, even one dodged, parried or riposted; an ability, a shot or a spell landing), again after 20 s without a strike, and as it dies. The
+  sound comes from where it stands, through a pool of eight AudioStreamPlayer3D that fade out to 45 m, and
+  is pitched by its scale (0.7 to 1.4) with a little variation.
+- **Validation**: audio.json `login_music` must loop, and every voice family must name events that do not
+  loop. Bodies must cover every mob and pet body, the voice models must be models some mob or pet uses, and
+  the voice numbers must be in range. There are 10 new self-test cases (129 broken copies, all caught).
+- **Version** 0.21.0.
+
+**Verified**
+- **Client:** 1188 checks, 48 new:
+  - the theme loops and runs its sixteen bars;
+  - each new ambience is chosen for its zones, and the shore at night keeps its waves;
+  - snow steps play in the tundra and on the peaks, with three to vary between;
+  - voice families by model and by body, and people and unknown models silent;
+  - a wolf yelps as it dies, and a family without a death cry uses its own sound, lower;
+  - every voiced model has aggro and death sounds;
+  - a voice plays from the mob's position out to 45 m, at its pitch, deeper for a huge mob.
+- **Autotest:** a warrior killed three mobs on a throwaway server on thor and heard six voices (three
+  growls as each mob first struck, three death cries). Fight runs now also fail if the menus did not play the
+  theme, and with `--expect-voices` (the E2E fighter, at a camp of voiced mobs) if none of the mobs it fought spoke.
+- **Sound checks:** loops measured for clipping and for a step at the seam no larger than the sound's
+  own; the generated voices levelled to the pack's loudness.
+
+**Stubbed / not done**
+- Player characters and humanoid mobs (bandits, cultists, knights) make no sound of their own: the game
+  has no recorded speech.
+- A mob is not heard when it is hurt, only as it first strikes and as it dies.
+- The theme, the ambiences and most voices are synthesized; recorded ones would sound richer.
+- The ash lands and the wastes keep the cavern loop; the town at night keeps the plain night loop.
+
+**Next**
+- Voices for humanoid mobs (grunts and battle cries) if a CC0 pack has them.
+- A theme per starting city at character create (Phase 26's Next, with the backdrops).
 
 ### Phase 27: HUD look (completed 2026-12-06, version 0.20.0)
 

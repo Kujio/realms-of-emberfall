@@ -3,7 +3,7 @@
  "ambience": {
   "biomes": {
    "ashland": "amb_cavern",
-   "badlands": "ambience",
+   "badlands": "amb_highland",
    "bog": "amb_dark",
    "cave": "amb_cavern",
    "citadel": "amb_dark",
@@ -15,15 +15,15 @@
    "marsh": "amb_forest",
    "meadow": "amb_forest",
    "mine": "amb_cavern",
-   "mountain": "ambience",
-   "peaks": "amb_cavern",
+   "mountain": "amb_town",
+   "peaks": "amb_highland",
    "pinewood": "amb_forest",
    "ruin": "amb_dungeon",
-   "shore": "ambience",
-   "steppe": "ambience",
+   "shore": "amb_shore",
+   "steppe": "amb_plains",
    "temple": "amb_dark",
-   "town": "ambience",
-   "tundra": "amb_cavern",
+   "town": "amb_town",
+   "tundra": "amb_highland",
    "wastes": "amb_cavern"
   },
   "default": "ambience"
@@ -36,7 +36,7 @@
    "marsh": "amb_night",
    "meadow": "amb_night",
    "pinewood": "amb_night",
-   "shore": "amb_night",
+   "shore": "amb_shore_night",
    "steppe": "amb_night",
    "town": "amb_night"
   },
@@ -91,11 +91,41 @@
    "loop": true,
    "volume_db": -10.0
   },
+  "amb_highland": {
+   "bus": "Ambient",
+   "file": "res://assets/audio/amb_highland.wav",
+   "loop": true,
+   "volume_db": -9.0
+  },
   "amb_night": {
    "bus": "Ambient",
    "file": "res://assets/audio/amb_night.wav",
    "loop": true,
    "volume_db": -12.0
+  },
+  "amb_plains": {
+   "bus": "Ambient",
+   "file": "res://assets/audio/amb_plains.wav",
+   "loop": true,
+   "volume_db": -10.0
+  },
+  "amb_shore": {
+   "bus": "Ambient",
+   "file": "res://assets/audio/amb_shore.wav",
+   "loop": true,
+   "volume_db": -8.0
+  },
+  "amb_shore_night": {
+   "bus": "Ambient",
+   "file": "res://assets/audio/amb_shore_night.wav",
+   "loop": true,
+   "volume_db": -9.0
+  },
+  "amb_town": {
+   "bus": "Ambient",
+   "file": "res://assets/audio/amb_town.wav",
+   "loop": true,
+   "volume_db": -9.0
   },
   "ambience": {
    "bus": "Ambient",
@@ -295,6 +325,12 @@
    "loop": true,
    "volume_db": -9.0
   },
+  "music_login": {
+   "bus": "Music",
+   "file": "res://assets/audio/music_login.wav",
+   "loop": true,
+   "volume_db": -8.0
+  },
   "music_meadow": {
    "bus": "Music",
    "file": "res://assets/audio/music/meadow.mp3",
@@ -381,6 +417,15 @@
    "file": "res://assets/audio/steps/mud02.ogg",
    "volume_db": -14.0
   },
+  "step_snow": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/step_snow1.wav",
+    "res://assets/audio/step_snow2.wav",
+    "res://assets/audio/step_snow3.wav"
+   ],
+   "volume_db": -12.0
+  },
   "step_stone": {
    "bus": "SFX",
    "file": "res://assets/audio/steps/stone01.ogg",
@@ -441,6 +486,168 @@
    "file": "res://assets/audio/sfx/interface3.wav",
    "volume_db": -9.0
   },
+  "voice_beast": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/beast01.wav",
+    "res://assets/audio/voices/beast02.wav",
+    "res://assets/audio/voices/beast03.wav",
+    "res://assets/audio/voices/beast04.wav",
+    "res://assets/audio/voices/beast05.wav",
+    "res://assets/audio/voices/beast06.wav",
+    "res://assets/audio/voices/beast07.wav",
+    "res://assets/audio/voices/beast08.wav",
+    "res://assets/audio/voices/beast09.wav",
+    "res://assets/audio/voices/beast10.wav"
+   ],
+   "volume_db": -3.0
+  },
+  "voice_bird": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/caw1.wav",
+    "res://assets/audio/voices/caw2.wav"
+   ],
+   "volume_db": -4.0
+  },
+  "voice_bird_death": {
+   "bus": "SFX",
+   "file": "res://assets/audio/voices/bird_cry.wav",
+   "volume_db": -4.0
+  },
+  "voice_bone": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/bones1.wav",
+    "res://assets/audio/voices/bones2.wav"
+   ],
+   "volume_db": -4.0
+  },
+  "voice_dragon": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/dragon1.wav",
+    "res://assets/audio/voices/dragon2.wav"
+   ],
+   "volume_db": -2.0
+  },
+  "voice_fire": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/fire1.wav",
+    "res://assets/audio/voices/fire2.wav"
+   ],
+   "volume_db": -5.0
+  },
+  "voice_giant": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/giant1.wav",
+    "res://assets/audio/voices/giant2.wav",
+    "res://assets/audio/voices/giant3.wav",
+    "res://assets/audio/voices/giant4.wav",
+    "res://assets/audio/voices/giant5.wav"
+   ],
+   "volume_db": -3.0
+  },
+  "voice_insect": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/chitter1.wav",
+    "res://assets/audio/voices/chitter2.wav",
+    "res://assets/audio/voices/bite1.wav",
+    "res://assets/audio/voices/bite2.wav",
+    "res://assets/audio/voices/bite3.wav"
+   ],
+   "volume_db": 0.0
+  },
+  "voice_ogre": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/ogre1.wav",
+    "res://assets/audio/voices/ogre2.wav",
+    "res://assets/audio/voices/ogre3.wav",
+    "res://assets/audio/voices/ogre4.wav",
+    "res://assets/audio/voices/ogre5.wav"
+   ],
+   "volume_db": -3.0
+  },
+  "voice_rat": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/rat1.wav",
+    "res://assets/audio/voices/rat2.wav",
+    "res://assets/audio/voices/rat3.wav"
+   ],
+   "volume_db": -6.0
+  },
+  "voice_shade": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/shade01.wav",
+    "res://assets/audio/voices/shade02.wav",
+    "res://assets/audio/voices/shade03.wav",
+    "res://assets/audio/voices/shade04.wav",
+    "res://assets/audio/voices/shade05.wav",
+    "res://assets/audio/voices/shade06.wav",
+    "res://assets/audio/voices/shade07.wav",
+    "res://assets/audio/voices/shade08.wav"
+   ],
+   "volume_db": -4.0
+  },
+  "voice_slime": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/slime1.wav",
+    "res://assets/audio/voices/slime2.wav",
+    "res://assets/audio/voices/slime3.wav",
+    "res://assets/audio/voices/slime4.wav",
+    "res://assets/audio/voices/slime5.wav",
+    "res://assets/audio/voices/slime6.wav"
+   ],
+   "volume_db": 1.0
+  },
+  "voice_snake": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/hiss1.wav",
+    "res://assets/audio/voices/hiss2.wav"
+   ],
+   "volume_db": -6.0
+  },
+  "voice_stone": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/stone1.wav",
+    "res://assets/audio/voices/stone2.wav"
+   ],
+   "volume_db": -4.0
+  },
+  "voice_wolf": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/wolf_growl1.wav",
+    "res://assets/audio/voices/wolf_growl2.wav",
+    "res://assets/audio/voices/wolfman.wav"
+   ],
+   "volume_db": -3.0
+  },
+  "voice_wolf_death": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/wolf_yelp1.wav",
+    "res://assets/audio/voices/wolf_yelp2.wav"
+   ],
+   "volume_db": -4.0
+  },
+  "voice_wood": {
+   "bus": "SFX",
+   "files": [
+    "res://assets/audio/voices/wood1.wav",
+    "res://assets/audio/voices/wood2.wav"
+   ],
+   "volume_db": -4.0
+  },
   "wind_loop": {
    "bus": "Ambient",
    "file": "res://assets/audio/wind_loop.wav",
@@ -464,14 +671,14 @@
    "meadow": "leaves",
    "mine": "gravel",
    "mountain": "stone",
-   "peaks": "gravel",
+   "peaks": "snow",
    "pinewood": "leaves",
    "ruin": "stone",
    "shore": "gravel",
    "steppe": "leaves",
    "temple": "stone",
    "town": "stone",
-   "tundra": "gravel",
+   "tundra": "snow",
    "wastes": "gravel"
   },
   "default": "stone",
@@ -480,10 +687,12 @@
    "gravel": "step_gravel",
    "leaves": "step_leaves",
    "mud": "step_mud",
+   "snow": "step_snow",
    "stone": "step_stone",
    "wood": "step_wood"
   }
  },
+ "login_music": "music_login",
  "music": {
   "biomes": {
    "ashland": [
@@ -571,6 +780,159 @@
   "poison": {
    "cast": "cast_poison",
    "impact": "impact_poison"
+  }
+ },
+ "voice_models": {
+  "beetle": "insect",
+  "bird": "bird",
+  "boar": "beast",
+  "pf_angler": "slime",
+  "pf_ant_queen": "insect",
+  "pf_ashen_troll": "ogre",
+  "pf_bat": "bird",
+  "pf_beak_priest": "shade",
+  "pf_bog_fiend": "slime",
+  "pf_bone_warrior": "bone",
+  "pf_cathedral_statue": "stone",
+  "pf_cave_rat": "rat",
+  "pf_centipede": "insect",
+  "pf_crocodile": "beast",
+  "pf_crow": "bird",
+  "pf_crystal_dragon": "dragon",
+  "pf_dark_knight": "shade",
+  "pf_dragonling": "dragon",
+  "pf_drowned_behemoth": "beast",
+  "pf_ember_hound": "wolf",
+  "pf_fire_beetle": "insect",
+  "pf_frost_giant": "giant",
+  "pf_frost_spider": "insect",
+  "pf_frost_wolf": "wolf",
+  "pf_frost_wraith": "shade",
+  "pf_fungus_host": "slime",
+  "pf_furnace_golem": "stone",
+  "pf_ghoul": "beast",
+  "pf_gull": "bird",
+  "pf_magma_goblin": "fire",
+  "pf_moss_golem": "stone",
+  "pf_mourning_widow": "shade",
+  "pf_mud_colossus": "stone",
+  "pf_orb_weaver": "insect",
+  "pf_orc_brute": "ogre",
+  "pf_purple_dragon": "dragon",
+  "pf_rat": "rat",
+  "pf_rat_kobold": "rat",
+  "pf_red_dragon": "dragon",
+  "pf_root_colossus": "wood",
+  "pf_sea_ghost": "shade",
+  "pf_shore_crab": "insect",
+  "pf_skeleton_warrior": "bone",
+  "pf_slim_knight": "shade",
+  "pf_spirit_wolf": "wolf",
+  "pf_stag_beetle": "insect",
+  "pf_storm_giant": "giant",
+  "pf_storm_golem": "stone",
+  "pf_storm_hawk": "bird",
+  "pf_swamp_butcher": "beast",
+  "pf_tarantula": "insect",
+  "pf_thorn_boar": "beast",
+  "pf_tree_golem": "wood",
+  "pf_undead_pirate": "shade",
+  "pf_undead_seaman": "shade",
+  "pf_wolf": "wolf",
+  "rat": "rat",
+  "snake": "snake",
+  "spider": "insect"
+ },
+ "voices": {
+  "bodies": {
+   "abomination": "slime",
+   "animal": "beast",
+   "construct": "stone",
+   "dragon": "dragon",
+   "dragonkin": "dragon",
+   "elemental": "fire",
+   "giant": "giant",
+   "humanoid": "",
+   "insect": "insect",
+   "plant": "wood",
+   "undead": "shade"
+  },
+  "death_pitch": 0.85,
+  "engage_seconds": 20.0,
+  "families": {
+   "beast": {
+    "aggro": "voice_beast"
+   },
+   "bird": {
+    "aggro": "voice_bird",
+    "death": "voice_bird_death"
+   },
+   "bone": {
+    "aggro": "voice_bone"
+   },
+   "dragon": {
+    "aggro": "voice_dragon"
+   },
+   "fire": {
+    "aggro": "voice_fire"
+   },
+   "giant": {
+    "aggro": "voice_giant"
+   },
+   "insect": {
+    "aggro": "voice_insect"
+   },
+   "ogre": {
+    "aggro": "voice_ogre"
+   },
+   "rat": {
+    "aggro": "voice_rat"
+   },
+   "shade": {
+    "aggro": "voice_shade"
+   },
+   "slime": {
+    "aggro": "voice_slime"
+   },
+   "snake": {
+    "aggro": "voice_snake"
+   },
+   "stone": {
+    "aggro": "voice_stone"
+   },
+   "wolf": {
+    "aggro": "voice_wolf",
+    "death": "voice_wolf_death"
+   },
+   "wood": {
+    "aggro": "voice_wood"
+   }
+  },
+  "max_distance": 45.0,
+  "models": {
+   "bird": "bird",
+   "pf_ashen_troll": "ogre",
+   "pf_bat": "bird",
+   "pf_bog_fiend": "slime",
+   "pf_bone_warrior": "bone",
+   "pf_cave_rat": "rat",
+   "pf_centipede": "insect",
+   "pf_crow": "bird",
+   "pf_drowned_behemoth": "beast",
+   "pf_ember_hound": "wolf",
+   "pf_frost_wolf": "wolf",
+   "pf_ghoul": "beast",
+   "pf_gull": "bird",
+   "pf_orc_brute": "ogre",
+   "pf_rat": "rat",
+   "pf_rat_kobold": "rat",
+   "pf_skeleton_warrior": "bone",
+   "pf_spirit_wolf": "wolf",
+   "pf_storm_hawk": "bird",
+   "pf_swamp_butcher": "beast",
+   "pf_wolf": "wolf",
+   "rat": "rat",
+   "snake": "snake"
   }
  }
 }

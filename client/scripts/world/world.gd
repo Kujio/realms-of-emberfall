@@ -470,6 +470,49 @@ func _event_sound(kind: int, mine: bool, at_me: bool, school: int = 0, ability: 
 				UI.sound("spell_fizzle")
 
 
+## Phase 28: the events in which a mob strikes (or tries to), in melee, with an ability or shot, or with a
+## spell (landing or resisted): its first in a fight is when it speaks.
+const VOICE_STRIKES: Array[int] = [Ev.HIT, Ev.CRIT, Ev.MISS, Ev.DODGE, Ev.PARRY, Ev.RIPOSTE, Ev.ABILITY_HIT, Ev.ABILITY_MISS,
+	Ev.SHOT, Ev.SHOT_MISS, Ev.SPELL_HIT, Ev.BACKSTAB, Ev.RESIST, Ev.STUN, Ev.STUN_FAIL, Ev.ROOT, Ev.SNARE, Ev.SLOW,
+	Ev.FEAR, Ev.DEBUFF, Ev.MEZ, Ev.CHARM, Ev.LIFETAP]
+var _voice_engaged: Dictionary = {}  # mob id -> when it last struck (s)
+var voices_heard: int = 0  # for the autotest driver
+var voiced: Dictionary = {}  # the mobs (by id) heard in a fight with us (striking us or our pet, or killed by either), for the autotest driver
+
+
+## Phase 28: a mob's voice, from where it stands, as it first strikes in a fight and as it dies. Its
+## fight ends after the voices' engage_seconds without a strike.
+func _mob_voice(kind: int, src: int, tgt: int) -> void:
+	var now: float = Time.get_ticks_msec() / 1000.0
+	if kind == Ev.DEATH or kind == Ev.PET_DEATH:  # a summoned pet's death is its own event
+		_voice_engaged.erase(tgt)
+		var dead: RemoteEntity = remotes.get(tgt) as RemoteEntity
+		if dead != null and dead.kind == RemoteEntity.KIND_MOB and Audio.mob_voice(dead.model, "death", dead.global_position, dead.scale_factor):
+			voices_heard += 1
+			if _ours(src):
+				voiced[tgt] = true
+		return
+	if not VOICE_STRIKES.has(kind):
+		return
+	var r: RemoteEntity = remotes.get(src) as RemoteEntity
+	if r == null or r.kind != RemoteEntity.KIND_MOB:
+		return
+	var last: float = float(_voice_engaged.get(src, -1.0e9))
+	_voice_engaged[src] = now
+	if now - last >= Audio.voice_engage_seconds() and Audio.mob_voice(r.model, "aggro", r.global_position, r.scale_factor):
+		voices_heard += 1
+		if _ours(tgt):
+			voiced[src] = true
+
+
+## Phase 28: us or our pet (a fight the autotest driver counts as ours).
+func _ours(eid: int) -> bool:
+	if eid == my_id:
+		return true
+	var r: RemoteEntity = remotes.get(eid) as RemoteEntity
+	return r != null and r.owner_id == my_id and my_id != 0
+
+
 func _pick_at(screen_pos: Vector2) -> int:
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null:
@@ -967,6 +1010,7 @@ func _on_world_message(msg: Dictionary) -> void:
 				var r: RemoteEntity = remotes[eid]
 				r.queue_free()
 				remotes.erase(eid)
+			_voice_engaged.erase(eid)
 			if eid == target_id:
 				target_id = 0
 				hud.clear_target()
@@ -1253,6 +1297,7 @@ func _on_combat_event(e: Dictionary) -> void:
 	var mine: bool = src == my_id
 	var at_me: bool = tgt == my_id
 	_event_sound(kind, mine, at_me, int(e["school"]), ability, src)
+	_mob_voice(kind, src, tgt)
 	var s: String = _name_of(src, true)
 	var t: String = _name_of(tgt, false)
 	var line: String = ""

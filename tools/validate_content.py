@@ -1236,6 +1236,17 @@ SELF_TESTS = [
     ("environments.json", lambda d: d["weather"]["rain"]["precip"].__setitem__("sprite", []), "'[]' is not a sprite"),
     ("audio.json", lambda d: d["ambience_night"].__setitem__("biomes", ["meadow"]), "ambience_night.biomes must be an object"),
     ("audio.json", lambda d: d["ambience_night"].__setitem__("zones", {"emberglade": "no_such_event"}), "'no_such_event' is not an event"),
+    # Phase 28: the login theme and creature voices.
+    ("audio.json", lambda d: d.__setitem__("login_music", "thunder"), "audio.json login_music: 'thunder' must loop"),
+    ("audio.json", lambda d: d["voices"]["families"]["wolf"].__setitem__("death", "music_login"), "voices.families.wolf.death: 'music_login' must not loop"),
+    ("audio.json", lambda d: d["voices"]["families"]["wolf"].pop("aggro"), "voices.families.wolf: needs an 'aggro' event"),
+    ("audio.json", lambda d: d["voices"]["families"]["wolf"].__setitem__("hurt", "voice_wolf"), "unknown key 'hurt'"),
+    ("audio.json", lambda d: d["voices"]["bodies"].pop("animal"), "voices.bodies: no entry for animal"),
+    ("audio.json", lambda d: d["voices"]["bodies"].__setitem__("animal", "kraken"), "'kraken' is not a voice family"),
+    ("audio.json", lambda d: d["voices"]["models"].__setitem__("pf_no_such_model", "wolf"), "no mob or pet is drawn by 'pf_no_such_model'"),
+    ("audio.json", lambda d: d["voices"].__setitem__("max_distance", 0), "voices.max_distance: must be 5..500"),
+    ("mobs.json", lambda d: d["mobs"][0].__setitem__("body", []), "'body' must be a string (audio.json voices)"),
+    ("pets.json", lambda d: d["pets"][0].__setitem__("model", 7), "pets.json"),
     ("rules.json", lambda d: d["world"]["climates"].__setitem__("", {"odds": {"clear": 1}}), "a climate id must not be empty"),
     ("zones/emberglade.json", lambda d: d.__setitem__("climate", ""), "unknown climate ''"),
 ]

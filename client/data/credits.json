@@ -177,7 +177,13 @@
    "license": "CC0 1.0"
   },
   {
-   "asset": "Generated sound effects and the login ambience (43 files, some now replaced by the packs above: UI clicks, hits, misses, spells, heals, level up, death, loot, quest, tell, invite, an 8 s pad loop; since Phase 23 a cast and an impact sound per spell school, thunder, a holy strike, a meteor crash and an insect swarm; since Phase 24 rain, storm, wind and blizzard loops, distant thunder and a night ambience). Event names and buses are in client/data/sounds.json.",
+   "asset": "RPG Sound Pack creature voices (38 of its NPC sounds since Phase 28: beasts, giants, ogres, shades, slimes, beetle bites and a wolfman, mixed down to mono 16-bit for 3D playback)",
+   "author": "artisticdude",
+   "source": "https://opengameart.org/content/rpg-sound-pack",
+   "license": "CC0 1.0"
+  },
+  {
+   "asset": "Generated sound effects and the login ambience (76 files, some now replaced by the packs above: UI clicks, hits, misses, spells, heals, level up, death, loot, quest, tell, invite, an 8 s pad loop; since Phase 23 a cast and an impact sound per spell school, thunder, a holy strike, a meteor crash and an insect swarm; since Phase 24 rain, storm, wind and blizzard loops, distant thunder and a night ambience; since Phase 28 a 53 s login theme for strings, harp, flute, drum and bell, ambience loops for towns, shores by day and night, plains and highlands, three snow footsteps, and 24 creature voices: wolf growls and yelps, rat squeaks, crow caws, snake hisses, rattling bones, grinding stone, drake roars, flaring fire, creaking wood and insect chitter). Event names and buses are in client/data/sounds.json.",
    "author": "Realms of Emberfall project",
    "source": "Synthesized by tools/gen_sounds.py (sine and noise envelopes; no samples or third-party input)",
    "license": "CC0 1.0"
