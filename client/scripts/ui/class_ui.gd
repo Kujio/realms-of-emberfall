@@ -72,7 +72,7 @@ func _panel(alpha: float = 0.6) -> PanelContainer:
 	s.set_border_width_all(1)
 	s.set_corner_radius_all(4)
 	s.set_content_margin_all(8)
-	p.add_theme_stylebox_override("panel", s)
+	p.add_theme_stylebox_override("panel", UIArt.hud_style(s))  # Phase 27: the HUD frame (the pet window, the song)
 	add_child(p)
 	return p
 
@@ -81,12 +81,7 @@ func _bar(parent: Control, fill: Color, height: float) -> ProgressBar:
 	var b: ProgressBar = ProgressBar.new()
 	b.custom_minimum_size = Vector2(0, height)
 	b.show_percentage = false
-	var bg: StyleBoxFlat = StyleBoxFlat.new()
-	bg.bg_color = Color(0.12, 0.1, 0.1)
-	var fg: StyleBoxFlat = StyleBoxFlat.new()
-	fg.bg_color = fill
-	b.add_theme_stylebox_override("background", bg)
-	b.add_theme_stylebox_override("fill", fg)
+	UIArt.style_bar(b, fill)
 	parent.add_child(b)
 	return b
 

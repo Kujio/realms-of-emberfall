@@ -35,8 +35,66 @@ the gaps recorded below.
 - [x] Phase 24: Day, night and weather (a world clock the server keeps; sun, moon, stars, sky and fog through the day; lamps at night; weather by zone climate with rain, snow, ash and mist falling, lightning and its own sounds; /time and GM controls; version 0.17.0, protocol v25)
 - [x] Phase 25: Roads, rivers and waystones (dirt paths from every gateway to each zone's middle and its sights, cobbled city streets and plazas, rivers that carve the terrain with flowing water and timber bridges you walk over, stone gateways with signposts where roads leave a zone, a veil of light on zone lines, a new waystone; version 0.18.0, protocol v26)
 - [x] Phase 26: Login and town look (a generated display font for titles, names and window headings; drawn bronze-and-gold window, panel, tooltip, button and field frames; a layered login and character-select backdrop with drifting mist and rising embers; a loading screen naming the zone, its kind and levels; the game theme now reaches every screen and the HUD; version 0.19.0, protocol v26)
+- [x] Phase 27: HUD look (drawn unit frames with the display font and a con jewel; glossy bars tinted per bar, the experience bar in tenths; a hotbar tray with bronze sockets that glow for auto-attack and a clockwise cooldown sweep; round spell gem sockets ringed by school; a framed chat window and drawn tabs everywhere; a minimap bezel with north marked; version 0.20.0, protocol v26)
 
 ## Phase notes
+
+### Phase 27: HUD look (completed 2026-12-06, version 0.20.0)
+
+Chosen from the UI row of ART_TODO, after Phase 26 framed the windows: the HUD's bars, target frame,
+hotbar and chat kept their flat translucent boxes. Client and tools only, all generated (no downloads).
+The protocol (v26) and the database (schema v13) are unchanged: a 0.20.0 client plays on a 0.18.0 or
+0.19.0 server.
+
+**Done**
+- **HUD art** (`tools/gen_ui.py`, 12 new images, margins in `client/data/ui_frames.json`): a lighter
+  "hud" frame (a thinner bronze band and gold hairline, small garnet studs, a more see-through field), a
+  sunken bar trough, a near-white glossy bar fill, a hotbar socket and a lit one with an ember glow, a
+  round spell gem socket, three tab states open at their foot, a domed jewel and its bronze setting, and
+  a 200-pixel bezel for the minimap with corner studs and a gold north pointer.
+- **Unit frames** (`hud.gd`, `class_ui.gd`): the player, target and pet frames and the song indicator take
+  the hud frame. The player's name is in the display font beside "Level n  AC n"; the target's name too,
+  in its con colour, beside a jewel tinted to the con.
+- **Bars** (`UIArt.style_bar`): health, endurance, mana, experience, cast, pet, song, group and raid bars
+  are the trough and the fill tinted to each bar's colour (`modulate_color`), so one texture serves them
+  all; an interrupted cast retints it red. Bars under 8 pixels shrink their slices to fit. The experience
+  bar is marked in tenths.
+- **The hotbar** sits in a hud-framed tray whose padding lies outside the old rectangle, so the slots,
+  the experience bar and everything placed around them stay put. Slots are the drawn socket, swapped for
+  the lit one while auto-attack or auto-fire is on.
+- **Cooldown sweeps** (`cooldown_sweep.gd`): the dark shade unwinds clockwise from twelve o'clock with a
+  bright edge, clipped to the slot's square (Geometry2D) or, on a spell gem, a circle inside its ring.
+- **Spell gems** are the round socket with the school's colour as a ring inside it; a locked gem is
+  shaded.
+- **Chat and tabs:** the chat window takes the hud frame; the theme's tabs (TabBar and TabContainer) are
+  the drawn tabs, so the chat, settings, journal and map tabs match.
+- **The minimap** sits in its bezel, outside the 180-pixel map, which keeps its size and range.
+- **Version** 0.20.0.
+
+**Verified**
+- **Client:** 1140 checks, 44 new: every HUD image is drawn and the frames are nine-slices; tabs are drawn
+  in the theme and open at their foot; the sweep's start angle and its shaded area at a full, half and
+  quarter cooldown (the last quarter is the top left), none when ready, a round one inside the gem's
+  ring; bars are a trough and a tinted fill, retinted on demand, thin ones fitting; the tenths sit under
+  the bar's text; the HUD frame keeps margins clear of its ring; a built HUD shows the name in the display
+  font beside level and AC, drawn player and target frames and bars, the target's con on its jewel, the
+  tray on the screen, a slot lit for auto-attack and not after, and a half-run cooldown; a spell gem's
+  socket, ring and round sweep; the minimap in its bezel at its own size, on the screen; the chat frame.
+- **Visual:** the client autotest against a throwaway server on thor as a wizard (gems, mana, an
+  interrupted cast, windows open) and a warrior (cooldowns, auto-attack lit, the minimap), and lineup
+  `--screens` for the settings tabs, at 1920x1080 on this PC (Intel, OpenGL). Tuned after the first shots:
+  tab padding narrowed (the chat's seventh tab had scrolled off), and the gem's school ring given a radius
+  it can draw (a larger one left a seam down a locked gem).
+
+**Stubbed / not done**
+- Buff and debuff icons keep their flat rims: blue for help and red for harm carry meaning the bronze
+  would hide.
+- The minimap is still square, drawn by the same view as the zone map.
+- The raid window's member rows keep their flat highlight; only their bars are drawn.
+
+**Next**
+- A login theme (music) to go with the new screen (ART_TODO Audio).
+- Character create could show the chosen city's own backdrop.
 
 ### Phase 26: Login and town look (completed 2026-12-06, version 0.19.0)
 

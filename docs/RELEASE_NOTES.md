@@ -1,3 +1,35 @@
+# Realms of Emberfall 0.20.0
+
+A drawn HUD to match the windows. The protocol (v26) and the database (schema v13) are unchanged: a 0.20.0
+client plays on a 0.19.0 or 0.18.0 server and the other way round.
+
+## Downloads
+
+- `EmberfallSetup-0.20.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.20.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Unit frames.** Your frame, your target's and your pet's sit in bronze frames. Names are in the game's
+  lettering, and a jewel beside your target's name glows in its con colour.
+- **Bars.** Health, mana, endurance, experience, casting and your group's bars are sunken troughs with a
+  glossy fill. The experience bar is marked in tenths.
+- **The hotbar** sits in a framed tray. Each slot is a bronze socket that glows while auto-attack is on,
+  and a cooldown now unwinds clockwise from the top instead of draining downwards.
+- **Spell gems** are round bronze sockets ringed in their school's colour, with a round recast sweep.
+- **The chat window** is framed, and tabs everywhere (chat, settings, journal, map) are drawn.
+- **The minimap** has a bronze bezel with north marked at the top.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Buff and debuff icons keep their flat coloured rims (blue for help, red for harm).
+
 # Realms of Emberfall 0.19.0
 
 A new look for the login, the loading screen and every window. The protocol (v26) and the database

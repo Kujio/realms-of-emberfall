@@ -1,6 +1,7 @@
 ## One hotbar slot. Accepts abilities dragged from the ability window (or another slot),
 ## shows a cooldown sweep and countdown, and activates on click or its number key.
-## Right-click clears the slot.
+## Right-click clears the slot. Phase 27: a drawn bronze socket that glows while its toggle is on
+## (auto-attack), and a clockwise cooldown sweep.
 extends Panel
 
 signal activated(index: int)
@@ -14,12 +15,18 @@ var key_text: String = ""
 var _armed: bool = false
 var _name: Label
 var _key: Label
-var _cooldown: ColorRect
+var _cooldown: CooldownSweep
 var _seconds: Label
 var _style: StyleBoxFlat
+var _socket: StyleBox
+var _socket_lit: StyleBox
+## The toggle (auto-attack, auto-fire) this slot shows is on.
+var lit: bool = false
 
 
 const Icons := preload("res://scripts/ui/icons.gd")
+const UIArt := preload("res://scripts/ui/ui_art.gd")
+const CooldownSweep := preload("res://scripts/ui/cooldown_sweep.gd")
 
 var _icon: TextureRect
 
@@ -32,7 +39,12 @@ func _ready() -> void:
 	_style.border_color = Color(0.45, 0.35, 0.25)
 	_style.set_border_width_all(2)
 	_style.set_corner_radius_all(4)
-	add_theme_stylebox_override("panel", _style)
+	_socket = UIArt.slot_style(false)
+	_socket_lit = UIArt.slot_style(true)
+	if _socket == null or _socket_lit == null:
+		_socket = null  # both sockets or neither: the flat box shows the toggle by its border
+		_socket_lit = null
+	add_theme_stylebox_override("panel", _socket if _socket != null else _style)
 	_name = Label.new()
 	_name.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -42,10 +54,8 @@ func _ready() -> void:
 	_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_name)
 	_icon = Icons.make(self, 10.0)
-	_cooldown = ColorRect.new()
-	_cooldown.color = Color(0, 0, 0, 0.6)
-	_cooldown.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_cooldown.visible = false
+	_cooldown = CooldownSweep.new()
+	_cooldown.name = "Cooldown"
 	add_child(_cooldown)
 	_seconds = Label.new()
 	_seconds.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -82,16 +92,22 @@ func show_ability(id: String, title: String, usable: bool) -> void:
 
 ## remaining/total in seconds; 0 hides the overlay. `active` highlights a toggle (auto-attack).
 func show_state(remaining: float, total: float, active: bool) -> void:
+	if active != lit:
+		lit = active
+		if _socket != null:
+			add_theme_stylebox_override("panel", _socket_lit if active else _socket)
 	_style.border_color = Color(1.0, 0.55, 0.2) if active else Color(0.45, 0.35, 0.25)
 	if remaining <= 0.0 or total <= 0.0:
-		_cooldown.visible = false
+		_cooldown.fraction = 0.0
 		_seconds.text = ""
 		return
-	_cooldown.visible = true
-	var frac: float = clampf(remaining / total, 0.0, 1.0)
-	_cooldown.position = Vector2(0, size.y * (1.0 - frac))
-	_cooldown.size = Vector2(size.x, size.y * frac)
+	_cooldown.fraction = remaining / total
 	_seconds.text = ("%d" % ceili(remaining)) if remaining >= 1.0 else ""
+
+
+## The part of a cooldown still to run, as the sweep shows it (0 when ready).
+func cooldown_fraction() -> float:
+	return _cooldown.fraction
 
 
 func _gui_input(event: InputEvent) -> void:

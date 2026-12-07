@@ -8,6 +8,7 @@ extends PanelContainer
 signal command(name: String, args: String)
 
 const Proto := preload("res://scripts/net/protocol.gd")
+const UIArt := preload("res://scripts/ui/ui_art.gd")
 ## ChatMessage.channel values (server game/social_types.hpp ChatChannel).
 const CHANNEL_SAY: int = 0
 const CHANNEL_SYSTEM: int = 1
@@ -64,7 +65,7 @@ func _ready() -> void:
 	style.bg_color = Color(0.0, 0.0, 0.0, 0.45)
 	style.set_corner_radius_all(4)
 	style.set_content_margin_all(6)
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UIArt.hud_style(style))  # Phase 27: the HUD frame
 	_load_filters()
 	var box: VBoxContainer = VBoxContainer.new()
 	add_child(box)

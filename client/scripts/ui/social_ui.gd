@@ -147,18 +147,13 @@ func _small(text: String, color: Color = Color(0.8, 0.8, 0.8)) -> Label:
 	return l
 
 
-func _bar(parent: Control, fill: Color, value: int) -> ProgressBar:
+func _bar(parent: Control, fill: Color, value: int, height: float = 7.0) -> ProgressBar:
 	var b: ProgressBar = ProgressBar.new()
-	b.custom_minimum_size = Vector2(0, 7)
+	b.custom_minimum_size = Vector2(0, height)  # set before style_bar, which fits a thin bar's slices to it
 	b.show_percentage = false
 	b.max_value = 100
 	b.value = value
-	var bg: StyleBoxFlat = StyleBoxFlat.new()
-	bg.bg_color = Color(0.1, 0.1, 0.1, 0.8)
-	var fg: StyleBoxFlat = StyleBoxFlat.new()
-	fg.bg_color = fill
-	b.add_theme_stylebox_override("background", bg)
-	b.add_theme_stylebox_override("fill", fg)
+	UIArt.style_bar(b, fill, Color(0.1, 0.1, 0.1, 0.8))  # Phase 27: the drawn trough and fill
 	parent.add_child(b)
 	return b
 
@@ -505,8 +500,7 @@ func _raider_row(m: Dictionary, leader: String) -> Control:
 	head.clip_text = true
 	box.add_child(head)
 	if online:
-		var bar: ProgressBar = _bar(box, Color(0.8, 0.15, 0.15), int(m["hp_pct"]))
-		bar.custom_minimum_size = Vector2(0, 5)
+		var bar: ProgressBar = _bar(box, Color(0.8, 0.15, 0.15), int(m["hp_pct"]), 5.0)
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var eid: int = int(m["entity_id"]) if online else 0
 	row.gui_input.connect(func(e: InputEvent) -> void:

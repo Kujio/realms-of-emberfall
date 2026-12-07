@@ -2228,3 +2228,27 @@ is another game's race name, and it was replaced.
   fill at pixel centres, so every machine draws the same pixels.
 - **No protocol change.** The loading screen's subtitle uses the zone kind and levels the server already
   sends, so the version is 0.19.0 with protocol v26, and old and new clients and servers mix.
+
+## Phase 27: HUD look
+
+- **One fill texture for every bar.** The fill is drawn near-white with its sheen and shade, and each bar
+  tints it with StyleBoxTexture's `modulate_color`: health red, mana blue, a cast purple that turns red
+  when interrupted. A texture per colour would have meant a dozen images and a new one for every new bar.
+- **The fill's inset is in the image.** A ProgressBar draws its fill over its whole height, on top of the
+  trough's rim, so the fill image is transparent for 2 pixels round its edge and its slices cover that.
+  Bars thinner than the slices (the group window's 7-pixel bars) shrink their top and bottom slices to
+  half their height rather than growing every group row by a pixel.
+- **The con colour is a jewel, not the frame.** Phase 2 coloured the target frame's border by con. The
+  frame is now a texture: tinting it would tint the bronze. A jewel tinted to the con beside the name
+  (and the name in the con colour) keeps the frame alike for every target.
+- **The tray and the bezel lie outside what they frame.** The hotbar tray's padding and the minimap's
+  bezel sit outside the rectangles the slots and map used before, so nothing around them moved and the
+  map keeps its 180 pixels and range. The window-fit check now measures the minimap with its bezel.
+- **A clockwise sweep.** A cooldown's shade unwinds clockwise from twelve o'clock, as in most games of the
+  kind, instead of draining down: the polygon is a wedge clipped to the slot with Geometry2D (a circle on a
+  spell gem), and its pure helpers are unit-tested.
+- **Tabs change everywhere.** The drawn tabs are the theme's, so the settings, journal, map and chat tabs
+  all take them; their padding was narrowed to 7 pixels so the chat's seven tabs still fit its width.
+- **Buff icons stay flat.** Their blue and red rims say help or harm at a glance; a bronze socket would
+  hide that, so they are left for later art.
+- **No protocol change.** Version 0.20.0 with protocol v26; old and new clients and servers mix.
