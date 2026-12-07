@@ -1036,7 +1036,8 @@ func _capture_and_report() -> void:
 		# Phase 28: the menus played the login theme, and with --expect-voices the mobs we fought spoke.
 		ok = ok and str(_result.get("menu_music", "")) == Audio.login_music()
 		if str(opts["expect-voices"]) == "true":
-			# A mob we fought spoke (a voice from someone else's fight nearby does not count).
+			# A mob we fought spoke as it struck us or as we killed it (world.voiced records only those, so a
+			# voice from someone else's fight, even with a mob we had selected, does not count).
 			var heard: Dictionary = world.get("voiced")
 			var ours: int = _fought.keys().filter(func(id: Variant) -> bool: return heard.has(id)).size()
 			_result["voiced_foes"] = ours

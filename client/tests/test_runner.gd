@@ -2666,6 +2666,14 @@ func _test_sound_pass(au: Node, events: Dictionary) -> void:
 	var spider_death: Dictionary = au.call("voice_for", "pf_tarantula", "death")
 	check(str(spider_death.get("event", "")) == "voice_insect" and float(spider_death["pitch"]) < 1.0, "a family without a death cry uses its own, lower")
 	check((au.call("voice_for", "pf_forest_bandit", "aggro") as Dictionary).is_empty(), "a bandit has no voice")
+	# Humanoid by body but drawn as beasts: the model table wins on purpose (docs/DECISIONS.md, Phase 28).
+	check(str(au.call("voice_family", "pf_rat_kobold")) == "rat" and str(au.call("voice_family", "pf_bog_fiend")) == "slime", "skulks squeak and mirefolk gurgle, by their look")
+	# A mob speaks as its spell lands on us or we resist it, not as it heals or buffs.
+	var wconsts: Dictionary = (load("res://scripts/world/world.gd") as GDScript).get_script_constant_map()
+	var ev: Dictionary = wconsts["Ev"]
+	var strikes: Array = wconsts["VOICE_STRIKES"]
+	check(strikes.has(ev["ROOT"]) and strikes.has(ev["RESIST"]) and strikes.has(ev["STUN"]) and strikes.has(ev["HIT"]), "a mob speaks as it strikes or casts at us, landed or resisted")
+	check(not strikes.has(ev["HEAL"]) and not strikes.has(ev["BUFF"]) and not strikes.has(ev["DEATH"]), "but not as it heals or buffs")
 	var silent: Array[String] = []
 	var doc: Dictionary = AudioLib.load_doc("res://data/sounds.json")
 	for model: String in (doc.get("voice_models", {}) as Dictionary).keys():

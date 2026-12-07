@@ -2275,9 +2275,11 @@ is another game's race name, and it was replaced.
   (wolves, rats, birds, skeletons, ogres...) or else its mobs' `body` (animal, insect, undead...), and
   writes it into the client's copy. A new mob drawn by an existing model needs nothing; a new model gets
   its body's voice. Humanoids have none, because a growl from a bandit would sound wrong and the game has
-  no recorded speech.
-- **When a mob speaks.** As it first strikes in a fight (melee, an ability, a shot or a spell landing) and
-  as it dies; a fight ends after 20 seconds without a strike. Speaking on every hit would bury the combat
+  no recorded speech. The `models` table wins over the body on purpose: a few mobs are humanoid by body
+  (they carry weapons and act as humanoids) but are drawn as beasts: the skulks on the rat-kobold model and
+  the mirefolk on the bog fiend. Those get the voice their look suggests.
+- **When a mob speaks.** As it first strikes in a fight (melee, an ability, a shot, or a spell, whether it
+  lands or is resisted) and as it dies, a summoned pet included; a fight ends after 20 seconds without a strike. Speaking on every hit would bury the combat
   sounds. A family without its own death cry uses its aggro sound pitched down.
 - **From where the mob stands.** Voices play from a pool of eight 3D players, which fade with distance (out
   to 45 metres) and pan with the camera. The older combat sounds stay flat, since they are about you. The

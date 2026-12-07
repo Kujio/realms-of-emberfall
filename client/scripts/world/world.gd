@@ -470,24 +470,27 @@ func _event_sound(kind: int, mine: bool, at_me: bool, school: int = 0, ability: 
 				UI.sound("spell_fizzle")
 
 
-## Phase 28: the events in which a mob strikes (or tries to): its first in a fight is when it speaks.
+## Phase 28: the events in which a mob strikes (or tries to), in melee, with an ability or shot, or with a
+## spell (landing or resisted): its first in a fight is when it speaks.
 const VOICE_STRIKES: Array[int] = [Ev.HIT, Ev.CRIT, Ev.MISS, Ev.DODGE, Ev.PARRY, Ev.RIPOSTE, Ev.ABILITY_HIT, Ev.ABILITY_MISS,
-	Ev.SHOT, Ev.SHOT_MISS, Ev.SPELL_HIT, Ev.BACKSTAB]
+	Ev.SHOT, Ev.SHOT_MISS, Ev.SPELL_HIT, Ev.BACKSTAB, Ev.RESIST, Ev.STUN, Ev.STUN_FAIL, Ev.ROOT, Ev.SNARE, Ev.SLOW,
+	Ev.FEAR, Ev.DEBUFF, Ev.MEZ, Ev.CHARM, Ev.LIFETAP]
 var _voice_engaged: Dictionary = {}  # mob id -> when it last struck (s)
 var voices_heard: int = 0  # for the autotest driver
-var voiced: Dictionary = {}  # the mobs (by id) heard so far, for the autotest driver
+var voiced: Dictionary = {}  # the mobs (by id) heard in a fight with us (striking us, or killed by us), for the autotest driver
 
 
 ## Phase 28: a mob's voice, from where it stands, as it first strikes in a fight and as it dies. Its
 ## fight ends after the voices' engage_seconds without a strike.
 func _mob_voice(kind: int, src: int, tgt: int) -> void:
 	var now: float = Time.get_ticks_msec() / 1000.0
-	if kind == Ev.DEATH:
+	if kind == Ev.DEATH or kind == Ev.PET_DEATH:  # a summoned pet's death is its own event
 		_voice_engaged.erase(tgt)
 		var dead: RemoteEntity = remotes.get(tgt) as RemoteEntity
 		if dead != null and dead.kind == RemoteEntity.KIND_MOB and Audio.mob_voice(dead.model, "death", dead.global_position, dead.scale_factor):
 			voices_heard += 1
-			voiced[tgt] = true
+			if src == my_id:
+				voiced[tgt] = true
 		return
 	if not VOICE_STRIKES.has(kind):
 		return
@@ -498,7 +501,8 @@ func _mob_voice(kind: int, src: int, tgt: int) -> void:
 	_voice_engaged[src] = now
 	if now - last >= Audio.voice_engage_seconds() and Audio.mob_voice(r.model, "aggro", r.global_position, r.scale_factor):
 		voices_heard += 1
-		voiced[src] = true
+		if tgt == my_id:
+			voiced[src] = true
 
 
 func _pick_at(screen_pos: Vector2) -> int:
