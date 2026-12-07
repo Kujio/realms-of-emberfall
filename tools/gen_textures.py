@@ -274,6 +274,24 @@ def scorched(rng):
     return tinted(normalize(v, 0.5, 0.17), crack, 0.6, 0.0, -0.4)
 
 
+def timber(rng):
+    """Phase 29: sawn timber for a mine's posts and beams: grain running down the tile (the dungeon shader
+    maps a side face's height to the tile's rows), two planks' seams, and a few knots."""
+    warp = fbm(SIZE, 4, 3, rng)
+    x = np.arange(SIZE)[None, :] / SIZE
+    rings = 0.5 + 0.5 * np.sin(2 * np.pi * (28 * x + 0.8 * warp))
+    # Streaks: fine noise smeared down the tile (wrapping), so the grain reads as long fibres.
+    fine = value_noise(SIZE, 128, rng)
+    streaks = sum(np.roll(fine, k, axis=0) for k in range(0, 48, 3)) / 16.0
+    f1, _, ident = cells(SIZE, 5, rng)
+    knots = np.clip(1.0 - f1 / 0.12, 0.0, 1.0) ** 1.5 * (per_id(ident, 25, rng) > 0.55)
+    seam = np.minimum(np.abs(x - 0.5), np.minimum(x, 1.0 - x))
+    seams = np.clip(seam / 0.008, 0.0, 1.0)
+    v = (0.3 * rings + 0.55 * streaks + 0.15 * fbm(SIZE, 16, 3, rng)) * (1.0 - 0.55 * knots)
+    v = normalize(v, 0.5, 0.12) * (0.35 + 0.65 * seams)
+    return tinted(np.clip(v, 0.0, 1.0), warp * 2 - 1, 0.05, 0.02, -0.04)
+
+
 def macro(rng):
     """Very low-frequency variation; the terrain shader samples it at a large scale to hide tiling."""
     a = fbm(SIZE, 2, 6, rng)
@@ -305,7 +323,7 @@ def water_normal(rng):
 TEXTURES = {
     "grass": grass, "dirt": dirt, "rock": rock, "sand": sand, "snow": snow, "mud": mud,
     "ash": ash, "cobble": cobble, "flagstone": flagstone, "brick": brick, "blocks": blocks,
-    "tiles": tiles, "cave_rock": cave_rock, "scorched": scorched,
+    "tiles": tiles, "cave_rock": cave_rock, "scorched": scorched, "timber": timber,
     "macro": macro, "clouds": clouds, "water_normal": water_normal,
 }
 

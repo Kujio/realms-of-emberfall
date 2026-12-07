@@ -2291,3 +2291,33 @@ is another game's race name, and it was replaced.
   plains. The badlands, the tundra and the peaks get the highland wind, replacing the cavern echo that the
   tundra and the peaks had. The ash lands and the wastes keep their rumbling cavern loop.
 - **No protocol change.** Version 0.21.0 with protocol v26; old and new clients and servers mix.
+
+## Phase 29: Dungeon architecture
+
+- **Built from the layout in the client, not modelled.** The arches, pilasters, mouldings, timber sets,
+  buttresses and lights are meshes made by `client/scripts/world/dungeon_architecture.gd` from the same
+  seeded grid the server collides against. Every dungeon, including one added later, gets them with no art
+  and no download. Modelled kit pieces (Polyfork's dungeon kit was still in production) would need a mesh
+  per gap width and corner case; the grid gives those for free.
+- **A pure plan, then meshes.** `plan()` reads the grid alone: the wall faces, each doorway (a gap of at most
+  three cells in a room's wall with wall on both hands; a longer gap is a corridor hugging the wall and gets
+  nothing), and the corridor crossings (a straight stretch at least a cell from any room). The client tests
+  check every doorway and crossing against the grid and that the same layout always gives the same pieces.
+- **Walk-through, so the server is unchanged.** Below head height (2.6 m) no piece stands more than 0.35 m
+  out from a wall; the player keeps 0.4 m from walls, so nothing blocks a path or needs collision, and the
+  collision data still comes from one source. Corner columns were dropped for this reason: in a corner a
+  column of any useful size reaches into the player. The tests measure every mesh against the limit.
+- **Styles per biome, in content.** environments.json `architecture` picks masonry (crypt, ruin, temple,
+  citadel), timber (mine) or rock (cave, lair), the arch shape, trim, lights, spacing, rubble and ruin, and
+  the boss room's seal. The validator checks the keys, values and textures, and the self-test breaks each.
+- **Light without lights.** A wall light is a flame (or crystal, mushroom or ember) plus additive glow
+  pools on the wall and floor. The compatibility renderer lights each object by only a few lights, and the
+  walls are one object for the whole dungeon, so real lights at every sconce would mostly not show. The
+  braziers keep their lights.
+- **One MultiMesh per kind of piece.** A dungeon adds about 20 draw calls and builds in under 0.1 s; the
+  crypt, citadel and mine run at 175 to 230 FPS on Intel Iris Xe graphics. Pieces cast no shadows (the
+  dungeon sun casts none either).
+- **Timber texture.** A new generated texture (`timber`, `tools/gen_textures.py`) for the mine's posts and
+  beams; masonry trim uses the existing `blocks`, in a tint a little lighter than the walls.
+- **No protocol change.** Version 0.22.0 with protocol v26; old and new clients and servers mix.
+

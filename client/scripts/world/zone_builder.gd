@@ -14,10 +14,13 @@
 ## and lamps through the day and the weather; it starts at midday in clear weather.
 ## Phase 25: roads and rivers are painted on the ground (Routes), with flowing water in each river and a
 ## timber bridge wherever a road crosses one.
+## Phase 29: dungeons get their architecture (DungeonArch: arches, pilasters, mouldings, timber sets or rock
+## buttresses, wall lights and a seal in the boss room), and corridor floors a shade darker than the rooms.
 extends RefCounted
 
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
+const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const EnvironmentArt := preload("res://scripts/world/environment_art.gd")
 const Surfaces := preload("res://scripts/world/surfaces.gd")
 const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
@@ -268,12 +271,18 @@ static func _dungeon(parent: Node3D, z: ZoneData) -> void:
 		_flat_ground(parent, z)
 		return
 	var floors: Array[Vector3] = []
+	var halls: Array[Vector3] = []  # corridor floor (Phase 29: a shade darker than the rooms')
 	var walls: Array[Vector3] = []
+	var plan: Dictionary = DungeonArch.plan(d)
+	var room_of: PackedInt32Array = plan["room_of"]
 	for iz: int in range(d.h):
 		for ix: int in range(d.w):
 			var c: Vector3 = Vector3(d.origin.x + (float(ix) + 0.5) * d.cell, 0.0, d.origin.y + (float(iz) + 0.5) * d.cell)
 			if d.solid[iz * d.w + ix] == 0:
-				floors.append(c)
+				if room_of[iz * d.w + ix] >= 0:
+					floors.append(c)
+				else:
+					halls.append(c)
 				continue
 			# Only walls that face a floor tile are drawn.
 			var edge: bool = false
@@ -289,9 +298,12 @@ static func _dungeon(parent: Node3D, z: ZoneData) -> void:
 	var floor_mesh: BoxMesh = BoxMesh.new()
 	floor_mesh.size = Vector3(d.cell, 0.2, d.cell)
 	_multimesh(parent, "Floor", floor_mesh, mats[0], floors, -0.1)
+	_multimesh(parent, "Halls", floor_mesh, mats[0], halls, -0.1, 0.82)
 	var wall_mesh: BoxMesh = BoxMesh.new()
 	wall_mesh.size = Vector3(d.cell, WALL_HEIGHT, d.cell)
 	_multimesh(parent, "Walls", wall_mesh, mats[1], walls, WALL_HEIGHT * 0.5)
+	# Phase 29: arches, pilasters, mouldings, frames, buttresses and wall lights on the same layout.
+	DungeonArch.build(parent, z, d, mats[1])
 	# A brazier in every room (bigger fire in the boss room) lights the way.
 	var brazier: PackedScene = _biome_prop_scene("brazier", EnvironmentArt.biome_of(z))
 	for i: int in range(d.rooms.size()):
@@ -309,7 +321,7 @@ static func _dungeon(parent: Node3D, z: ZoneData) -> void:
 	EnvironmentArt.dungeon_decor(parent, z)
 
 
-static func _multimesh(parent: Node3D, label: String, mesh: Mesh, mat: Material, at: Array[Vector3], y: float) -> void:
+static func _multimesh(parent: Node3D, label: String, mesh: Mesh, mat: Material, at: Array[Vector3], y: float, shade: float = 1.0) -> void:
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -318,7 +330,7 @@ static func _multimesh(parent: Node3D, label: String, mesh: Mesh, mat: Material,
 	for i: int in range(at.size()):
 		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(at[i].x, y, at[i].z)))
 		# Each block a shade lighter or darker than its neighbours; the texture does the rest.
-		var k: float = 0.92 + 0.14 * fposmod(sin(at[i].x * 12.9898 + at[i].z * 78.233) * 43758.5453, 1.0)
+		var k: float = (0.92 + 0.14 * fposmod(sin(at[i].x * 12.9898 + at[i].z * 78.233) * 43758.5453, 1.0)) * shade
 		mm.set_instance_color(i, Color(k, k, k))
 	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	mmi.name = label

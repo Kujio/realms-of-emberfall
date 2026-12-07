@@ -1,3 +1,42 @@
+# Realms of Emberfall 0.22.0
+
+Dungeon architecture. The protocol (v26) and the database (schema v13) are unchanged: a 0.22.0 client plays
+on a 0.18.0 to 0.21.0 server and the other way round.
+
+## Downloads
+
+- `EmberfallSetup-0.22.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.22.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Dungeons are built, not boxed.** Every doorway out of a room has an arch, and corridors have arched
+  ribs. Walls get pilasters, a moulding at their foot and a cornice along the top. The crypts, the sanctum
+  and the citadel have pointed arches; the sunken bastion and the stormspire have round ones, half fallen,
+  with rubble along the walls.
+- **The Cinderdeep Mines are timbered.** Posts and cap beams with braces across every doorway and along
+  the tunnels, props and wall plates in the galleries, hanging lanterns and spilled rock.
+- **Caves look like caves.** Rough rock buttresses, stalactites over each cave mouth and fallen stone, lit
+  by glowing mushrooms in the Gloomroot Caverns and the Mirefang Hollow and by smouldering embers in the
+  Emberwyrm's lair.
+- **Wall lights.** Torches in the crypts, ruins and sanctum, violet crystals in the citadel, each throwing
+  a flickering glow on the stone around it and the floor below.
+- **A seal in the boss room.** The final chamber of most dungeons has a ring of inlaid lines in its floor,
+  glowing faintly in the sanctum and the citadel.
+- Corridor floors are a shade darker than the rooms', so the way between rooms reads at a glance.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Dungeons still have no ceiling (the camera looks down into them), and every floor is level: no stairs,
+  ramps or raised daises.
+- The glow around a wall light is painted on the stone, not a real light: it does not light characters.
+
 # Realms of Emberfall 0.21.0
 
 A sound pass. The protocol (v26) and the database (schema v13) are unchanged: a 0.21.0 client plays on a

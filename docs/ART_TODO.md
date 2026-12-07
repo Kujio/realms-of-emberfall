@@ -29,7 +29,7 @@ maps, DECISIONS.md). Still placeholder or plain:
 
 | Missing | Stand-in today |
 |---|---|
-| Dungeon wall and floor meshes (arches, pillars, doorways) | Textured blocks; a Dungeon & Crypt kit is in production at Polyfork |
+| Modelled dungeon pieces (carved doors, statues in niches, stairs, ceilings, free-standing columns) | Textured blocks dressed with generated arches, pilasters, mouldings, timber sets, rock buttresses and wall lights (Phase 29); a Dungeon & Crypt kit is in production at Polyfork |
 | Waterfalls, rivers that fall downhill, shoreline foam on still water, reflections of the world | Still water sheets that reflect only the sky; rivers (Phase 25) flow level, with foam along their banks |
 | Moving clouds | Still clouds (a moving sky costs a radiance update every frame); since Phase 24 they thicken and darken with the weather |
 | Rain splashes, wet and snowy ground, a drawn lightning bolt in the sky | Rain, snow and ash fall as generated sprites; lightning is a flash of light (Phase 24) |

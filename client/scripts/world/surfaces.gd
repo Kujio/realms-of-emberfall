@@ -226,6 +226,14 @@ static func dungeon_materials(z: ZoneData) -> Array[ShaderMaterial]:
 	return [floor_m, wall_m]
 
 
+## Phase 29: a dungeon architecture piece's material (dungeon_architecture.gd): the dungeon shader over one
+## texture on every face, `scale` metres a tile, tinted as the walls are (the tint darkened like theirs).
+static func architecture_material(z: ZoneData, tex: String, tint: Color, scale: float) -> ShaderMaterial:
+	var t: Texture2D = texture(tex)
+	var c: Color = _tint(null, tint)
+	return _dungeon_material(t, t, c.darkened(0.15), c, maxf(0.5, scale), maxf(0.5, scale), block(z, "dungeon"))
+
+
 static func _dungeon_material(top: Texture2D, side: Texture2D, top_tint: Color, side_tint: Color, top_scale: float,
 		side_scale: float, d: Dictionary) -> ShaderMaterial:
 	var m: ShaderMaterial = ShaderMaterial.new()
