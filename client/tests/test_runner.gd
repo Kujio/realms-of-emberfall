@@ -2667,6 +2667,7 @@ func _test_sound_pass(au: Node, events: Dictionary) -> void:
 	check(str(spider_death.get("event", "")) == "voice_insect" and float(spider_death["pitch"]) < 1.0, "a family without a death cry uses its own, lower")
 	check((au.call("voice_for", "pf_forest_bandit", "aggro") as Dictionary).is_empty(), "a bandit has no voice")
 	# Humanoid by body but drawn as beasts: the model table wins on purpose (docs/DECISIONS.md, Phase 28).
+	check(str(au.call("voice_family", "pf_spirit_wolf")) == "wolf" and str(au.call("voice_family", "pf_skeleton_warrior")) == "bone", "summoned pets speak too")
 	check(str(au.call("voice_family", "pf_rat_kobold")) == "rat" and str(au.call("voice_family", "pf_bog_fiend")) == "slime", "skulks squeak and mirefolk gurgle, by their look")
 	# A mob speaks as its spell lands on us or we resist it, not as it heals or buffs.
 	var wconsts: Dictionary = (load("res://scripts/world/world.gd") as GDScript).get_script_constant_map()

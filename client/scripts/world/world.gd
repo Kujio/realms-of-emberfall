@@ -477,7 +477,7 @@ const VOICE_STRIKES: Array[int] = [Ev.HIT, Ev.CRIT, Ev.MISS, Ev.DODGE, Ev.PARRY,
 	Ev.FEAR, Ev.DEBUFF, Ev.MEZ, Ev.CHARM, Ev.LIFETAP]
 var _voice_engaged: Dictionary = {}  # mob id -> when it last struck (s)
 var voices_heard: int = 0  # for the autotest driver
-var voiced: Dictionary = {}  # the mobs (by id) heard in a fight with us (striking us, or killed by us), for the autotest driver
+var voiced: Dictionary = {}  # the mobs (by id) heard in a fight with us (striking us or our pet, or killed by either), for the autotest driver
 
 
 ## Phase 28: a mob's voice, from where it stands, as it first strikes in a fight and as it dies. Its
@@ -489,7 +489,7 @@ func _mob_voice(kind: int, src: int, tgt: int) -> void:
 		var dead: RemoteEntity = remotes.get(tgt) as RemoteEntity
 		if dead != null and dead.kind == RemoteEntity.KIND_MOB and Audio.mob_voice(dead.model, "death", dead.global_position, dead.scale_factor):
 			voices_heard += 1
-			if src == my_id:
+			if _ours(src):
 				voiced[tgt] = true
 		return
 	if not VOICE_STRIKES.has(kind):
@@ -501,8 +501,16 @@ func _mob_voice(kind: int, src: int, tgt: int) -> void:
 	_voice_engaged[src] = now
 	if now - last >= Audio.voice_engage_seconds() and Audio.mob_voice(r.model, "aggro", r.global_position, r.scale_factor):
 		voices_heard += 1
-		if tgt == my_id:
+		if _ours(tgt):
 			voiced[src] = true
+
+
+## Phase 28: us or our pet (a fight the autotest driver counts as ours).
+func _ours(eid: int) -> bool:
+	if eid == my_id:
+		return true
+	var r: RemoteEntity = remotes.get(eid) as RemoteEntity
+	return r != null and r.owner_id == my_id and my_id != 0
 
 
 func _pick_at(screen_pos: Vector2) -> int:

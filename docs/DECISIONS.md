@@ -2277,7 +2277,8 @@ is another game's race name, and it was replaced.
   its body's voice. Humanoids have none, because a growl from a bandit would sound wrong and the game has
   no recorded speech. The `models` table wins over the body on purpose: a few mobs are humanoid by body
   (they carry weapons and act as humanoids) but are drawn as beasts: the skulks on the rat-kobold model and
-  the mirefolk on the bog fiend. Those get the voice their look suggests.
+  the mirefolk on the bog fiend. Those get the voice their look suggests. Summoned pets (pets.json) are
+  worked out the same way, so the spirit wolf howls like the other wolves and a bone thrall rattles.
 - **When a mob speaks.** As it first strikes in a fight (melee, an ability, a shot, or a spell, whether it
   lands or is resisted) and as it dies, a summoned pet included; a fight ends after 20 seconds without a strike. Speaking on every hit would bury the combat
   sounds. A family without its own death cry uses its aggro sound pitched down.

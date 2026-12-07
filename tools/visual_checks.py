@@ -999,18 +999,19 @@ def validate_audio(c, content_dir: Path, zones: list[dict]) -> None:
             if not isinstance(v, str) or (v != "" and v not in families):
                 c.err(f"audio.json {w}: '{v}' is not a voice family (or \"\" for none)")
 
-        mobs_doc = load(content_dir / "mobs.json", c) if (content_dir / "mobs.json").is_file() else {}
-        mobs = mobs_doc.get("mobs", []) if isinstance(mobs_doc, dict) and isinstance(mobs_doc.get("mobs"), list) else []
+        # Mobs and summoned pets (content/pets.json) both speak, by their model or body.
         bodies, models = set(), set()
-        for m in mobs:
-            if not isinstance(m, dict):
-                continue
-            for key, into in (("body", bodies), ("model", models)):
-                v = m.get(key)
-                if isinstance(v, str):
-                    into.add(v)
-                elif v is not None:
-                    c.err(f"mobs.json {m.get('id', '?')}: '{key}' must be a string (audio.json voices)")
+        for f, key in (("mobs.json", "mobs"), ("pets.json", "pets")):
+            d = load(content_dir / f, c) if (content_dir / f).is_file() else {}
+            for m in d.get(key, []) if isinstance(d, dict) and isinstance(d.get(key), list) else []:
+                if not isinstance(m, dict):
+                    continue
+                for k, into in (("body", bodies), ("model", models)):
+                    v = m.get(k)
+                    if isinstance(v, str):
+                        into.add(v)
+                    elif v is not None:
+                        c.err(f"{f} {m.get('id', '?')}: '{k}' must be a string (audio.json voices)")
         vb = obj(voices.get("bodies"), "voices.bodies")
         for b, v in vb.items():
             family(v, f"voices.bodies.{b}")
@@ -1019,7 +1020,7 @@ def validate_audio(c, content_dir: Path, zones: list[dict]) -> None:
             c.err(f"audio.json voices.bodies: no entry for {', '.join(sorted(missing))}")
         for model, v in obj(voices.get("models"), "voices.models").items():
             if model not in models:
-                c.err(f"audio.json voices.models: no mob is drawn by '{model}'")
+                c.err(f"audio.json voices.models: no mob or pet is drawn by '{model}'")
             family(v, f"voices.models.{model}")
         for key, lo, hi in (("death_pitch", 0.25, 4.0), ("engage_seconds", 1.0, 600.0), ("max_distance", 5.0, 500.0)):
             v = voices.get(key)

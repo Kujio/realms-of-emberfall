@@ -70,14 +70,14 @@ taken from the RPG Sound Pack already downloaded in Phase 9, so nothing new was 
     levelled to the pack's loudness.
   - **Families**: audio.json's `voices` groups the events into 15 families, each with an aggro sound and
     an optional death cry. `tools/sync_client_content.py` gives each mob model its family, by `models` or
-    else by its mobs' `body`, so 58 of the 64 models have a voice (the six human ones have none).
+    else by its mobs' (or summoned pets') `body`, so 59 of the 65 models have a voice (the six human ones have none).
 - **Mobs speak** (`world.gd` `_mob_voice`, `Audio.mob_voice`): a mob sounds as it first strikes in a fight
   (melee, even one dodged, parried or riposted; an ability, a shot or a spell landing), again after 20 s without a strike, and as it dies. The
   sound comes from where it stands, through a pool of eight AudioStreamPlayer3D that fade out to 45 m, and
   is pitched by its scale (0.7 to 1.4) with a little variation.
 - **Validation**: audio.json `login_music` must loop, and every voice family must name events that do not
-  loop. Bodies must cover every mob body, the voice models must be models some mob uses, and the voice
-  numbers must be in range. There are 9 new self-test cases (128 broken copies, all caught).
+  loop. Bodies must cover every mob and pet body, the voice models must be models some mob or pet uses, and
+  the voice numbers must be in range. There are 10 new self-test cases (129 broken copies, all caught).
 - **Version** 0.21.0.
 
 **Verified**

@@ -1243,9 +1243,10 @@ SELF_TESTS = [
     ("audio.json", lambda d: d["voices"]["families"]["wolf"].__setitem__("hurt", "voice_wolf"), "unknown key 'hurt'"),
     ("audio.json", lambda d: d["voices"]["bodies"].pop("animal"), "voices.bodies: no entry for animal"),
     ("audio.json", lambda d: d["voices"]["bodies"].__setitem__("animal", "kraken"), "'kraken' is not a voice family"),
-    ("audio.json", lambda d: d["voices"]["models"].__setitem__("pf_no_such_model", "wolf"), "no mob is drawn by 'pf_no_such_model'"),
+    ("audio.json", lambda d: d["voices"]["models"].__setitem__("pf_no_such_model", "wolf"), "no mob or pet is drawn by 'pf_no_such_model'"),
     ("audio.json", lambda d: d["voices"].__setitem__("max_distance", 0), "voices.max_distance: must be 5..500"),
     ("mobs.json", lambda d: d["mobs"][0].__setitem__("body", []), "'body' must be a string (audio.json voices)"),
+    ("pets.json", lambda d: d["pets"][0].__setitem__("model", 7), "pets.json"),
     ("rules.json", lambda d: d["world"]["climates"].__setitem__("", {"odds": {"clear": 1}}), "a climate id must not be empty"),
     ("zones/emberglade.json", lambda d: d.__setitem__("climate", ""), "unknown climate ''"),
 ]
