@@ -979,6 +979,52 @@ def validate_audio(c, content_dir: Path, zones: list[dict]) -> None:
         if fx_id not in fx_ids:
             c.err(f"audio.json effects: '{fx_id}' is not an effect in effects.json")
         ref(v, f"audio.json effects.{fx_id}", False)
+    # Phase 28: the login theme, and creature voices by mob model or body.
+    if "login_music" in doc:
+        ref(doc.get("login_music"), "audio.json login_music", True)
+    voices = obj(doc.get("voices"), "voices")
+    if voices:
+        families = obj(voices.get("families"), "voices.families")
+        for fam, fdef in families.items():
+            fdef = obj(fdef, f"voices.families.{fam}")
+            if "aggro" not in fdef:
+                c.err(f"audio.json voices.families.{fam}: needs an 'aggro' event")
+            for what, v in fdef.items():
+                if what not in ("aggro", "death"):
+                    c.err(f"audio.json voices.families.{fam}: unknown key '{what}' (aggro, death)")
+                    continue
+                ref(v, f"audio.json voices.families.{fam}.{what}", False)
+
+        def family(v, w: str) -> None:
+            if not isinstance(v, str) or (v != "" and v not in families):
+                c.err(f"audio.json {w}: '{v}' is not a voice family (or \"\" for none)")
+
+        mobs_doc = load(content_dir / "mobs.json", c) if (content_dir / "mobs.json").is_file() else {}
+        mobs = mobs_doc.get("mobs", []) if isinstance(mobs_doc, dict) and isinstance(mobs_doc.get("mobs"), list) else []
+        bodies, models = set(), set()
+        for m in mobs:
+            if not isinstance(m, dict):
+                continue
+            for key, into in (("body", bodies), ("model", models)):
+                v = m.get(key)
+                if isinstance(v, str):
+                    into.add(v)
+                elif v is not None:
+                    c.err(f"mobs.json {m.get('id', '?')}: '{key}' must be a string (audio.json voices)")
+        vb = obj(voices.get("bodies"), "voices.bodies")
+        for b, v in vb.items():
+            family(v, f"voices.bodies.{b}")
+        missing = bodies - set(vb)
+        if missing:
+            c.err(f"audio.json voices.bodies: no entry for {', '.join(sorted(missing))}")
+        for model, v in obj(voices.get("models"), "voices.models").items():
+            if model not in models:
+                c.err(f"audio.json voices.models: no mob is drawn by '{model}'")
+            family(v, f"voices.models.{model}")
+        for key, lo, hi in (("death_pitch", 0.25, 4.0), ("engage_seconds", 1.0, 600.0), ("max_distance", 5.0, 500.0)):
+            v = voices.get(key)
+            if not isinstance(v, (int, float)) or isinstance(v, bool) or not lo <= v <= hi:
+                c.err(f"audio.json voices.{key}: must be {lo:g}..{hi:g}")
 
 
 DAYLIGHT_TINTS = ("sky", "horizon", "fog", "clouds", "sun")

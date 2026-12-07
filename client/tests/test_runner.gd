@@ -2642,6 +2642,52 @@ func _test_sound_events() -> void:
 		au.call("set_channel", "music", "music_town")
 		check(str((au.get("channel_event") as Dictionary)["music"]) == "music_town", "music plays on its channel")
 		au.call("set_channel", "music", "")
+		_test_sound_pass(au, events)
+
+
+## Phase 28: the login theme, the new ambiences, snow underfoot and creature voices.
+func _test_sound_pass(au: Node, events: Dictionary) -> void:
+	section("sound pass")
+	check(str(au.call("login_music")) == "music_login" and bool((events["music_login"] as Dictionary).get("loop", false)), "the login theme loops")
+	var theme: AudioStream = load("res://assets/audio/music_login.wav") as AudioStream
+	check(theme != null and theme.get_length() > 50.0, "the theme runs the sixteen bars (%.1f s)" % (theme.get_length() if theme != null else 0.0))
+	var amb: Array = [["emberhold", "town", "amb_town"], ["cragmouth", "mountain", "amb_town"], ["duskmere_shore", "shore", "amb_shore"],
+		["shattered_steppe", "steppe", "amb_plains"], ["stormcrown_peaks", "peaks", "amb_highland"], ["redrock_badlands", "badlands", "amb_highland"]]
+	for a: Array in amb:
+		check(str(au.call("zone_event", "ambience", a[0], a[1])) == a[2], "%s sounds like %s" % [a[0], a[2]])
+	check(str(au.call("zone_event", "ambience_night", "duskmere_shore", "shore")) == "amb_shore_night", "the shore keeps its waves at night")
+	check(str(au.call("step_event", "tundra")) == "step_snow" and str(au.call("step_event", "peaks")) == "step_snow", "snow crunches underfoot")
+	check(((events["step_snow"] as Dictionary)["files"] as Array).size() == 3, "three snow steps to vary between")
+	# Voices by model: an override (wolves growl), else the body (a tarantula is an insect), people none.
+	check(str(au.call("voice_family", "pf_wolf")) == "wolf" and str(au.call("voice_family", "pf_tarantula")) == "insect", "voice families by model and body")
+	check(str(au.call("voice_family", "pf_forest_bandit")) == "" and str(au.call("voice_family", "no_such_model")) == "", "people and unknowns are silent")
+	var wolf_death: Dictionary = au.call("voice_for", "pf_wolf", "death")
+	check(str(wolf_death.get("event", "")) == "voice_wolf_death" and is_equal_approx(float(wolf_death["pitch"]), 1.0), "a wolf yelps as it dies")
+	var spider_death: Dictionary = au.call("voice_for", "pf_tarantula", "death")
+	check(str(spider_death.get("event", "")) == "voice_insect" and float(spider_death["pitch"]) < 1.0, "a family without a death cry uses its own, lower")
+	check((au.call("voice_for", "pf_forest_bandit", "aggro") as Dictionary).is_empty(), "a bandit has no voice")
+	var silent: Array[String] = []
+	var doc: Dictionary = AudioLib.load_doc("res://data/sounds.json")
+	for model: String in (doc.get("voice_models", {}) as Dictionary).keys():
+		for what: String in ["aggro", "death"]:
+			if (au.call("voice_for", model, what) as Dictionary).is_empty():
+				silent.append("%s %s" % [model, what])
+	check(silent.is_empty(), "every voiced model has an aggro and a death sound (%s)" % ", ".join(silent))
+	check((doc.get("voice_models", {}) as Dictionary).size() >= 50, "most mob models have a voice (%d)" % (doc.get("voice_models", {}) as Dictionary).size())
+	var before: int = int(au.get("voices_played"))
+	check(bool(au.call("mob_voice", "pf_wolf", "aggro", Vector3(3, 0, 4), 1.0)), "a wolf growls")
+	check(not bool(au.call("mob_voice", "pf_forest_bandit", "aggro", Vector3.ZERO, 1.0)), "a bandit does not")
+	check(int(au.get("voices_played")) == before + 1, "one voice played")
+	var p3: AudioStreamPlayer3D = au.get_node_or_null("Voice0") as AudioStreamPlayer3D
+	check(p3 != null and p3.global_position.is_equal_approx(Vector3(3, 0, 4)) and is_equal_approx(p3.max_distance, 45.0), "it sounds from where the mob stands, out to 45 m")
+	check(p3 != null and p3.pitch_scale > 0.9 and p3.pitch_scale < 1.1, "a wolf at its own size keeps its pitch")
+	au.call("mob_voice", "pf_wolf", "aggro", Vector3.ZERO, 4.0)
+	var p4: AudioStreamPlayer3D = au.get_node_or_null("Voice1") as AudioStreamPlayer3D
+	check(p4 != null and p4.pitch_scale < 0.8, "a huge one sounds deeper (%.2f)" % (p4.pitch_scale if p4 != null else 0.0))
+	for i: int in 8:
+		var v: AudioStreamPlayer3D = au.get_node_or_null("Voice%d" % i) as AudioStreamPlayer3D
+		if v != null:
+			v.stop()
 
 
 func _test_disconnect_text() -> void:

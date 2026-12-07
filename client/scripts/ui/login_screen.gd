@@ -79,11 +79,9 @@ func _ready() -> void:
 		_user.grab_focus()
 	else:
 		_pass.grab_focus()
-	UI.sound_loop("ambience", true)
 
 
 func _exit_tree() -> void:
-	UI.sound_loop("ambience", false)
 	if _probe != null:  # Phase 19 (audit, low): a probe still asking closes with the screen
 		_probe.cancel()
 		_probe = null

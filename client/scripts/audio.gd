@@ -4,6 +4,8 @@
 ## a music and an ambience channel that crossfade, chosen per zone (zone id, then biome) from the same
 ## file (content/audio.json); footsteps per surface; cast and impact sounds per resist school; and the
 ## boss names, so boss fights get their own music.
+## Phase 28: the login theme, and creature voices that sound from where the mob stands (a pool of 3D
+## players), chosen by the mob's model.
 extends Node
 
 const SOUNDS_PATH: String = "res://data/sounds.json"
@@ -24,6 +26,12 @@ var _pool: Array[AudioStreamPlayer] = []
 var _next: int = 0
 var _loops: Dictionary = {}  # event -> AudioStreamPlayer
 var played: int = 0  # for tests and the autotest driver
+## Phase 28: creature voices, from a small pool of 3D players.
+const VOICE_POOL_SIZE: int = 8
+const VOICE_UNIT_SIZE: float = 8.0
+var _voice_pool: Array[AudioStreamPlayer3D] = []
+var _voice_next: int = 0
+var voices_played: int = 0  # for tests and the autotest driver
 ## Phase 23: when each (source, spell) last played its impact, in ms (one sound per application).
 const IMPACT_WINDOW_MS: int = 300
 var _impact_at: Dictionary = {}
@@ -36,6 +44,13 @@ func _ready() -> void:
 		var p: AudioStreamPlayer = AudioStreamPlayer.new()
 		add_child(p)
 		_pool.append(p)
+	for i: int in VOICE_POOL_SIZE:
+		var v: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+		v.name = "Voice%d" % i
+		v.unit_size = VOICE_UNIT_SIZE
+		v.max_distance = voice_max_distance()
+		add_child(v)
+		_voice_pool.append(v)
 
 
 static func load_doc(path: String) -> Dictionary:
@@ -261,3 +276,72 @@ func signature_sound(ability: String) -> String:
 			return ev
 	return ""
 
+
+# ------------------------------------------------------------------------------ Phase 28
+
+## The music of the login, character select and create screens ("" = none).
+func login_music() -> String:
+	return str(_doc.get("login_music", ""))
+
+
+func _voices() -> Dictionary:
+	return _doc.get("voices", {}) as Dictionary
+
+
+## The voice family of a mob drawn by `model` ("" = it makes no sound of its own).
+func voice_family(model: String) -> String:
+	return str((_doc.get("voice_models", {}) as Dictionary).get(model, ""))
+
+
+## The event a mob drawn by `model` sounds for `what` ("aggro" or "death") and its pitch, or {} when it
+## has none. A family without a death cry uses its aggro event, pitched down.
+func voice_for(model: String, what: String) -> Dictionary:
+	var family: String = voice_family(model)
+	if family == "":
+		return {}
+	var fdef: Dictionary = (_voices().get("families", {}) as Dictionary).get(family, {}) as Dictionary
+	var ev: String = str(fdef.get(what, ""))
+	var pitch: float = 1.0
+	if ev == "" and what == "death":
+		ev = str(fdef.get("aggro", ""))
+		pitch = float(_voices().get("death_pitch", 0.85))
+	if ev == "" or not _events.has(ev):
+		return {}
+	return {"event": ev, "pitch": pitch}
+
+
+func voice_max_distance() -> float:
+	return float(_voices().get("max_distance", 45.0))
+
+
+## How long a mob goes without striking before its next strike starts a new fight (and speaks again).
+func voice_engage_seconds() -> float:
+	return float(_voices().get("engage_seconds", 20.0))
+
+
+## A one-shot sound from `pos` in the world, fading with distance. Returns whether it played.
+func play_at(event: String, pos: Vector3, pitch: float = 1.0, pitch_jitter: float = 0.0) -> bool:
+	var s: AudioStream = _stream(event)
+	if s == null or _voice_pool.is_empty():
+		return false
+	var def: Dictionary = _events[event]
+	var p: AudioStreamPlayer3D = _voice_pool[_voice_next]
+	_voice_next = (_voice_next + 1) % _voice_pool.size()
+	p.stream = s
+	p.bus = str(def.get("bus", "SFX"))
+	p.volume_db = float(def.get("volume_db", 0.0))
+	p.pitch_scale = float(def.get("pitch", 1.0)) * pitch * (1.0 + randf_range(-pitch_jitter, pitch_jitter))
+	p.global_position = pos
+	p.play()
+	voices_played += 1
+	return true
+
+
+## A mob's voice ("aggro" as it first strikes, "death" as it dies) from where it stands; a bigger
+## creature (its `scale`) sounds deeper. Returns whether it played.
+func mob_voice(model: String, what: String, pos: Vector3, scale: float = 1.0) -> bool:
+	var v: Dictionary = voice_for(model, what)
+	if v.is_empty():
+		return false
+	var size_pitch: float = clampf(1.0 / sqrt(maxf(scale, 0.05)), 0.7, 1.4)
+	return play_at(str(v["event"]), pos, float(v["pitch"]) * size_pitch, 0.06)

@@ -55,9 +55,11 @@ func _ready() -> void:
 		add_child(tester)
 
 
-## The world's music and ambience end when we leave it (menus have their own ambience loop).
-func _stop_world_audio() -> void:
-	Audio.set_channel("music", "")
+## The world's music, ambience and weather end when we leave it; since Phase 28 the menus play the login
+## theme, which carries on through character select and create and the loading screen until the world's
+## own music takes over (changing it again from one menu to the next would restart it).
+func _menu_audio() -> void:
+	Audio.set_channel("music", Audio.login_music())
 	Audio.set_channel("ambience", "")
 	Audio.set_channel("weather", "")
 
@@ -85,7 +87,7 @@ func _swap(node: Node) -> void:
 
 func _show_login(message: String) -> void:
 	_set_title("")
-	_stop_world_audio()
+	_menu_audio()
 	var screen: Control = LoginScreen.new()
 	screen.name = "LoginScreen"
 	_swap(screen)
@@ -95,7 +97,7 @@ func _show_login(message: String) -> void:
 
 func _show_char_select() -> void:
 	_set_title(Session.username)
-	_stop_world_audio()
+	_menu_audio()
 	var screen: Control = CharSelectScreen.new()
 	screen.name = "CharSelectScreen"
 	screen.connect("create_requested", _show_char_create)

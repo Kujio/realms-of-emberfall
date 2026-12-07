@@ -2252,3 +2252,39 @@ is another game's race name, and it was replaced.
 - **Buff icons stay flat.** Their blue and red rims say help or harm at a glance; a bronze socket would
   hide that, so they are left for later art.
 - **No protocol change.** Version 0.20.0 with protocol v26; old and new clients and servers mix.
+
+## Phase 28: Sound pass
+
+- **Generated, like the rest of the generated audio.** The login theme, the four new ambiences, the snow
+  steps and 24 creature voices come from `tools/gen_sounds.py`, so they are original, CC0 and checked in
+  CI (`--check`) like the other sounds. Only the creature sounds the RPG Sound Pack already had, which was
+  downloaded in Phase 9, are recorded; nothing new was downloaded.
+- **numpy for the new sounds.** A 53-second theme and 24-second loops are too long for the per-sample
+  Python of the older sounds, so the new ones use numpy (CI already installs it for the textures). Noise
+  beds are shaped in the frequency domain, which makes them repeat with no seam; anything that runs past a
+  loop's end wraps to its start; and the theme's reverb is a circular convolution, so its tail lands at the
+  start too. Randomness still comes from Python's seeded `random`, which is the same on every platform, and
+  `--check` still allows two steps of difference per sample.
+- **The theme on the music channel.** It plays from the login screen through character select and create
+  and the loading screen, and the zone's music crossfades over it. Moving between menus does not restart
+  it, because the menus set the same event and the channel ignores a repeat. It replaces the old 8-second
+  pad that played under the login form; that pad stays as the default ambience for a zone the table does
+  not name.
+- **Voices by model, falling back on the body.** The client knows a mob by its model, not its template, so
+  `tools/sync_client_content.py` works out each model's voice family from audio.json's `models` table
+  (wolves, rats, birds, skeletons, ogres...) or else its mobs' `body` (animal, insect, undead...), and
+  writes it into the client's copy. A new mob drawn by an existing model needs nothing; a new model gets
+  its body's voice. Humanoids have none, because a growl from a bandit would sound wrong and the game has
+  no recorded speech.
+- **When a mob speaks.** As it first strikes in a fight (melee, an ability, a shot or a spell landing) and
+  as it dies; a fight ends after 20 seconds without a strike. Speaking on every hit would bury the combat
+  sounds. A family without its own death cry uses its aggro sound pitched down.
+- **From where the mob stands.** Voices play from a pool of eight 3D players, which fade with distance (out
+  to 45 metres) and pan with the camera. The older combat sounds stay flat, since they are about you. The
+  pitch follows the mob's scale, so a hatchling is shriller than a drake, held between 0.7 and 1.4 so
+  nothing becomes a chipmunk or a drone.
+- **Ambience by biome.** Emberhold and Cragmouth (town and mountain) get the town loop. The shore gets
+  waves and gulls, and at night waves with crickets rather than the plain night loop. The steppe gets the
+  plains. The badlands, the tundra and the peaks get the highland wind, replacing the cavern echo that the
+  tundra and the peaks had. The ash lands and the wastes keep their rumbling cavern loop.
+- **No protocol change.** Version 0.21.0 with protocol v26; old and new clients and servers mix.

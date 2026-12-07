@@ -1,5 +1,5 @@
 {
-  "_comment": "Sounds and music (Phase 9; client only, synced to client/data/sounds.json by tools/sync_client_content.py, which adds the boss names from mobs.json). 'events': name -> file (res:// path), bus (Music, Ambient, SFX or UI), volume in dB, optional pitch, loop. A list of files ('files') picks one at random each time. 'music' and 'ambience' pick a looping event per zone: by zone id first, then by its biome; a list picks one by the zone's id, so neighbouring zones vary. 'boss_music' plays while we fight a boss (raid_boss in raid dungeons); 'combat_music' while we fight anything at least min_level_gap levels above us. 'footsteps': the surface each biome walks on, the step events per surface, and the distance per step. 'schools': the cast and impact sounds per resist school (each school its own since Phase 23; an optional 'pitch' shifts them). 'effects' (Phase 23): the impact sound of a spell whose look (content/effects.json, its line's or its own) travels as one of these effects (its projectile, beam or strike) or lands as one (its impact override, else what its projectile lands as), instead of its school's. Files: generated (tools/gen_sounds.py, CC0) or downloaded (CC0, see ASSETS.md). 'ambience_night' (Phase 24): the ambience a zone plays at night instead, by zone id then biome (\"\" = keep the daytime one). The weather's loops (rain, storm, wind, blizzard) play on a third channel, 'weather', chosen by content/environments.json 'weather'; storms add distant thunder.",
+  "_comment": "Sounds and music (Phase 9; client only, synced to client/data/sounds.json by tools/sync_client_content.py, which adds the boss names from mobs.json). 'events': name -> file (res:// path), bus (Music, Ambient, SFX or UI), volume in dB, optional pitch, loop. A list of files ('files') picks one at random each time. 'music' and 'ambience' pick a looping event per zone: by zone id first, then by its biome; a list picks one by the zone's id, so neighbouring zones vary. 'boss_music' plays while we fight a boss (raid_boss in raid dungeons); 'combat_music' while we fight anything at least min_level_gap levels above us. 'footsteps': the surface each biome walks on, the step events per surface, and the distance per step. 'schools': the cast and impact sounds per resist school (each school its own since Phase 23; an optional 'pitch' shifts them). 'effects' (Phase 23): the impact sound of a spell whose look (content/effects.json, its line's or its own) travels as one of these effects (its projectile, beam or strike) or lands as one (its impact override, else what its projectile lands as), instead of its school's. Files: generated (tools/gen_sounds.py, CC0) or downloaded (CC0, see ASSETS.md). 'ambience_night' (Phase 24): the ambience a zone plays at night instead, by zone id then biome (\"\" = keep the daytime one). The weather's loops (rain, storm, wind, blizzard) play on a third channel, 'weather', chosen by content/environments.json 'weather'; storms add distant thunder. Phase 28: 'login_music' plays over the login, character select and create screens and the first loading screen. 'voices': a mob's voice family is 'models' (by its model) or else 'bodies' (by its mobs.json body; tools/sync_client_content.py writes the result per model into the client copy as 'voice_models'); a family's 'aggro' event sounds from the mob as it first strikes, its 'death' (else 'aggro' pitched by death_pitch) as it dies, and a fight ends for this after engage_seconds without one; max_distance is how far a voice carries, in metres.",
   "events": {
     "ui_click": {"file": "res://assets/audio/sfx/interface1.wav", "bus": "UI", "volume_db": -8.0},
     "ui_open": {"file": "res://assets/audio/sfx/interface3.wav", "bus": "UI", "volume_db": -9.0},
@@ -67,7 +67,31 @@
     "step_leaves": {"files": ["res://assets/audio/steps/leaves01.ogg", "res://assets/audio/steps/leaves02.ogg"], "bus": "SFX", "volume_db": -15.0},
     "step_wood": {"files": ["res://assets/audio/steps/wood01.ogg", "res://assets/audio/steps/wood02.ogg", "res://assets/audio/steps/wood03.ogg"], "bus": "SFX", "volume_db": -14.0},
     "step_gravel": {"file": "res://assets/audio/steps/gravel.ogg", "bus": "SFX", "volume_db": -15.0},
-    "step_mud": {"file": "res://assets/audio/steps/mud02.ogg", "bus": "SFX", "volume_db": -14.0}
+    "step_mud": {"file": "res://assets/audio/steps/mud02.ogg", "bus": "SFX", "volume_db": -14.0},
+    "step_snow": {"files": ["res://assets/audio/step_snow1.wav", "res://assets/audio/step_snow2.wav", "res://assets/audio/step_snow3.wav"], "bus": "SFX", "volume_db": -12.0},
+    "music_login": {"file": "res://assets/audio/music_login.wav", "bus": "Music", "volume_db": -8.0, "loop": true},
+    "amb_town": {"file": "res://assets/audio/amb_town.wav", "bus": "Ambient", "volume_db": -9.0, "loop": true},
+    "amb_shore": {"file": "res://assets/audio/amb_shore.wav", "bus": "Ambient", "volume_db": -8.0, "loop": true},
+    "amb_shore_night": {"file": "res://assets/audio/amb_shore_night.wav", "bus": "Ambient", "volume_db": -9.0, "loop": true},
+    "amb_plains": {"file": "res://assets/audio/amb_plains.wav", "bus": "Ambient", "volume_db": -10.0, "loop": true},
+    "amb_highland": {"file": "res://assets/audio/amb_highland.wav", "bus": "Ambient", "volume_db": -9.0, "loop": true},
+    "voice_beast": {"files": ["res://assets/audio/voices/beast01.wav", "res://assets/audio/voices/beast02.wav", "res://assets/audio/voices/beast03.wav", "res://assets/audio/voices/beast04.wav", "res://assets/audio/voices/beast05.wav", "res://assets/audio/voices/beast06.wav", "res://assets/audio/voices/beast07.wav", "res://assets/audio/voices/beast08.wav", "res://assets/audio/voices/beast09.wav", "res://assets/audio/voices/beast10.wav"], "bus": "SFX", "volume_db": -3.0},
+    "voice_wolf": {"files": ["res://assets/audio/voices/wolf_growl1.wav", "res://assets/audio/voices/wolf_growl2.wav", "res://assets/audio/voices/wolfman.wav"], "bus": "SFX", "volume_db": -3.0},
+    "voice_wolf_death": {"files": ["res://assets/audio/voices/wolf_yelp1.wav", "res://assets/audio/voices/wolf_yelp2.wav"], "bus": "SFX", "volume_db": -4.0},
+    "voice_rat": {"files": ["res://assets/audio/voices/rat1.wav", "res://assets/audio/voices/rat2.wav", "res://assets/audio/voices/rat3.wav"], "bus": "SFX", "volume_db": -6.0},
+    "voice_bird": {"files": ["res://assets/audio/voices/caw1.wav", "res://assets/audio/voices/caw2.wav"], "bus": "SFX", "volume_db": -4.0},
+    "voice_bird_death": {"file": "res://assets/audio/voices/bird_cry.wav", "bus": "SFX", "volume_db": -4.0},
+    "voice_snake": {"files": ["res://assets/audio/voices/hiss1.wav", "res://assets/audio/voices/hiss2.wav"], "bus": "SFX", "volume_db": -6.0},
+    "voice_insect": {"files": ["res://assets/audio/voices/chitter1.wav", "res://assets/audio/voices/chitter2.wav", "res://assets/audio/voices/bite1.wav", "res://assets/audio/voices/bite2.wav", "res://assets/audio/voices/bite3.wav"], "bus": "SFX", "volume_db": 0.0},
+    "voice_giant": {"files": ["res://assets/audio/voices/giant1.wav", "res://assets/audio/voices/giant2.wav", "res://assets/audio/voices/giant3.wav", "res://assets/audio/voices/giant4.wav", "res://assets/audio/voices/giant5.wav"], "bus": "SFX", "volume_db": -3.0},
+    "voice_ogre": {"files": ["res://assets/audio/voices/ogre1.wav", "res://assets/audio/voices/ogre2.wav", "res://assets/audio/voices/ogre3.wav", "res://assets/audio/voices/ogre4.wav", "res://assets/audio/voices/ogre5.wav"], "bus": "SFX", "volume_db": -3.0},
+    "voice_shade": {"files": ["res://assets/audio/voices/shade01.wav", "res://assets/audio/voices/shade02.wav", "res://assets/audio/voices/shade03.wav", "res://assets/audio/voices/shade04.wav", "res://assets/audio/voices/shade05.wav", "res://assets/audio/voices/shade06.wav", "res://assets/audio/voices/shade07.wav", "res://assets/audio/voices/shade08.wav"], "bus": "SFX", "volume_db": -4.0},
+    "voice_slime": {"files": ["res://assets/audio/voices/slime1.wav", "res://assets/audio/voices/slime2.wav", "res://assets/audio/voices/slime3.wav", "res://assets/audio/voices/slime4.wav", "res://assets/audio/voices/slime5.wav", "res://assets/audio/voices/slime6.wav"], "bus": "SFX", "volume_db": 1.0},
+    "voice_bone": {"files": ["res://assets/audio/voices/bones1.wav", "res://assets/audio/voices/bones2.wav"], "bus": "SFX", "volume_db": -4.0},
+    "voice_stone": {"files": ["res://assets/audio/voices/stone1.wav", "res://assets/audio/voices/stone2.wav"], "bus": "SFX", "volume_db": -4.0},
+    "voice_dragon": {"files": ["res://assets/audio/voices/dragon1.wav", "res://assets/audio/voices/dragon2.wav"], "bus": "SFX", "volume_db": -2.0},
+    "voice_fire": {"files": ["res://assets/audio/voices/fire1.wav", "res://assets/audio/voices/fire2.wav"], "bus": "SFX", "volume_db": -5.0},
+    "voice_wood": {"files": ["res://assets/audio/voices/wood1.wav", "res://assets/audio/voices/wood2.wav"], "bus": "SFX", "volume_db": -4.0}
   },
   "music": {
     "zones": {"emberwyrm_lair": "music_choir", "obsidian_citadel": "music_choir"},
@@ -84,9 +108,9 @@
   },
   "ambience": {
     "biomes": {
-      "town": "ambience", "mountain": "ambience", "grove": "amb_forest", "meadow": "amb_forest", "forest": "amb_forest", "pinewood": "amb_forest",
-      "hills": "amb_forest", "steppe": "ambience", "shore": "ambience", "marsh": "amb_forest", "bog": "amb_dark", "badlands": "ambience",
-      "wastes": "amb_cavern", "ashland": "amb_cavern", "tundra": "amb_cavern", "peaks": "amb_cavern",
+      "town": "amb_town", "mountain": "amb_town", "grove": "amb_forest", "meadow": "amb_forest", "forest": "amb_forest", "pinewood": "amb_forest",
+      "hills": "amb_forest", "steppe": "amb_plains", "shore": "amb_shore", "marsh": "amb_forest", "bog": "amb_dark", "badlands": "amb_highland",
+      "wastes": "amb_cavern", "ashland": "amb_cavern", "tundra": "amb_highland", "peaks": "amb_highland",
       "crypt": "amb_dungeon", "mine": "amb_cavern", "cave": "amb_cavern", "ruin": "amb_dungeon", "temple": "amb_dark", "citadel": "amb_dark",
       "lair": "amb_cavern"
     },
@@ -95,20 +119,21 @@
   "ambience_night": {
     "biomes": {
       "town": "amb_night", "grove": "amb_night", "meadow": "amb_night", "forest": "amb_night", "pinewood": "amb_night", "hills": "amb_night",
-      "steppe": "amb_night", "shore": "amb_night", "marsh": "amb_night"
+      "steppe": "amb_night", "shore": "amb_shore_night", "marsh": "amb_night"
     },
     "default": ""
   },
+  "login_music": "music_login",
   "boss_music": "music_boss",
   "raid_boss_music": "music_raid_boss",
   "combat_music": {"event": "music_battle", "min_level_gap": 3},
   "footsteps": {
     "step_metres": 1.7,
-    "surfaces": {"stone": "step_stone", "leaves": "step_leaves", "wood": "step_wood", "gravel": "step_gravel", "mud": "step_mud"},
+    "surfaces": {"stone": "step_stone", "leaves": "step_leaves", "wood": "step_wood", "gravel": "step_gravel", "mud": "step_mud", "snow": "step_snow"},
     "biomes": {
       "town": "stone", "mountain": "stone", "grove": "leaves", "meadow": "leaves", "forest": "leaves", "pinewood": "leaves", "hills": "leaves",
       "steppe": "leaves", "shore": "gravel", "marsh": "mud", "bog": "mud", "badlands": "gravel", "wastes": "gravel", "ashland": "gravel",
-      "tundra": "gravel", "peaks": "gravel", "crypt": "stone", "mine": "gravel", "cave": "gravel", "ruin": "stone", "temple": "stone",
+      "tundra": "snow", "peaks": "snow", "crypt": "stone", "mine": "gravel", "cave": "gravel", "ruin": "stone", "temple": "stone",
       "citadel": "stone", "lair": "gravel"
     },
     "default": "stone"
@@ -121,5 +146,27 @@
     "poison": {"cast": "cast_poison", "impact": "impact_poison"},
     "disease": {"cast": "cast_disease", "impact": "impact_disease"}
   },
-  "effects": {"lightning": "thunder", "smite": "holy_strike", "sun_strike": "holy_strike", "meteor": "impact_meteor", "swarm": "swarm_buzz"}
+  "effects": {"lightning": "thunder", "smite": "holy_strike", "sun_strike": "holy_strike", "meteor": "impact_meteor", "swarm": "swarm_buzz"},
+  "voices": {
+    "families": {
+      "beast": {"aggro": "voice_beast"}, "wolf": {"aggro": "voice_wolf", "death": "voice_wolf_death"}, "rat": {"aggro": "voice_rat"},
+      "bird": {"aggro": "voice_bird", "death": "voice_bird_death"}, "snake": {"aggro": "voice_snake"}, "insect": {"aggro": "voice_insect"},
+      "giant": {"aggro": "voice_giant"}, "ogre": {"aggro": "voice_ogre"}, "shade": {"aggro": "voice_shade"}, "slime": {"aggro": "voice_slime"},
+      "bone": {"aggro": "voice_bone"}, "stone": {"aggro": "voice_stone"}, "dragon": {"aggro": "voice_dragon"}, "fire": {"aggro": "voice_fire"},
+      "wood": {"aggro": "voice_wood"}
+    },
+    "bodies": {
+      "animal": "beast", "insect": "insect", "undead": "shade", "giant": "giant", "construct": "stone", "dragonkin": "dragon", "dragon": "dragon",
+      "plant": "wood", "abomination": "slime", "elemental": "fire", "humanoid": ""
+    },
+    "models": {
+      "pf_wolf": "wolf", "pf_frost_wolf": "wolf", "pf_ember_hound": "wolf", "pf_rat": "rat", "rat": "rat", "pf_cave_rat": "rat", "pf_rat_kobold": "rat",
+      "bird": "bird", "pf_crow": "bird", "pf_gull": "bird", "pf_storm_hawk": "bird", "pf_bat": "bird", "snake": "snake", "pf_centipede": "insect",
+      "pf_bone_warrior": "bone", "pf_skeleton_warrior": "bone", "pf_ghoul": "beast", "pf_orc_brute": "ogre", "pf_ashen_troll": "ogre",
+      "pf_bog_fiend": "slime", "pf_drowned_behemoth": "beast", "pf_swamp_butcher": "beast"
+    },
+    "death_pitch": 0.85,
+    "engage_seconds": 20.0,
+    "max_distance": 45.0
+  }
 }
