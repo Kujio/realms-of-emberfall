@@ -1907,7 +1907,7 @@ func _test_dungeon_architecture() -> void:
 		var d: DungeonGen = z.dungeon
 		var p: Dictionary = DungeonArch.plan(d)
 		var again: Dictionary = DungeonArch.plan(d)
-		check((p["faces"] as Array).size() == (again["faces"] as Array).size() and str(p["doors"]) == str(again["doors"])
+		check(str(p["faces"]) == str(again["faces"]) and str(p["doors"]) == str(again["doors"])
 			and str(p["crossings"]) == str(again["crossings"]), "%s: the same layout, the same pieces" % zid)
 		check((p["doors"] as Array).size() >= d.rooms.size() - 1, "%s: a doorway for most rooms (%d doors, %d rooms)" % [zid, (p["doors"] as Array).size(), d.rooms.size()])
 		for door: Dictionary in p["doors"] as Array[Dictionary]:
