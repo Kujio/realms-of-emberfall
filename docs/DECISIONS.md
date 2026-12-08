@@ -2302,11 +2302,16 @@ is another game's race name, and it was replaced.
 - **A pure plan, then meshes.** `plan()` reads the grid alone: the wall faces, each doorway (a gap of at most
   three cells in a room's wall with wall on both hands; a longer gap is a corridor hugging the wall and gets
   nothing), and the corridor crossings (a straight stretch at least a cell from any room). The client tests
-  check every doorway and crossing against the grid and that the same layout always gives the same pieces.
+  check every doorway and crossing against the grid and that the same layout always gives the same plan.
 - **Walk-through, so the server is unchanged.** Below head height (2.6 m) no piece stands more than 0.35 m
   out from a wall; the player keeps 0.4 m from walls, so nothing blocks a path or needs collision, and the
   collision data still comes from one source. Corner columns were dropped for this reason: in a corner a
-  column of any useful size reaches into the player. The tests measure every mesh against the limit.
+  column of any useful size reaches into the player. The tests measure each solid piece against the limit:
+  trim, pilasters, posts, wall plates, buttresses, rubble and embers, sconces, lanterns and fungus, and every
+  door and corridor piece at each width. The flames and crystals hang above head height and are not
+  measured. The glow pools and the boss room's seal are not measured either: they are flat light, a quad on
+  the wall or a few millimetres above the floor (a floor glow reaches 2.8 m into the room), with nothing to
+  walk into.
 - **Styles per biome, in content.** environments.json `architecture` picks masonry (crypt, ruin, temple,
   citadel), timber (mine) or rock (cave, lair), the arch shape, trim, lights, spacing, rubble and ruin, and
   the boss room's seal. The validator checks the keys, values and textures, and the self-test breaks each.

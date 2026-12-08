@@ -16,8 +16,8 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 
 - **Dungeons are built, not boxed.** Every doorway out of a room has an arch, and corridors have arched
   ribs. Walls get pilasters, a moulding at their foot and a cornice along the top. The crypts, the sanctum
-  and the citadel have pointed arches; the sunken bastion and the stormspire have round ones, half fallen,
-  with rubble along the walls.
+  and the citadel have pointed arches; the sunken bastion and the stormspire have round ones, with gaps in the
+  trim and pilasters where the masonry has fallen, and rubble along the walls.
 - **The Cinderdeep Mines are timbered.** Posts and cap beams with braces across every doorway and along
   the tunnels, props and wall plates in the galleries, hanging lanterns and spilled rock.
 - **Caves look like caves.** Rough rock buttresses, stalactites over each cave mouth and fallen stone, lit

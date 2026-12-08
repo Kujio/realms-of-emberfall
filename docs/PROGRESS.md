@@ -76,9 +76,11 @@ server.
 - Client tests (1300 checks, 108 new) cover the following:
   - every doorway is open across its width and walled on both hands, and every crossing is walled at both
     ends, in all ten dungeons;
-  - the same layout always gives the same pieces;
+  - the same layout always gives the same plan (wall faces, doorways and crossings);
   - each dungeon builds its biome's pieces, walk-through (no collision), in at most 40 draw calls;
-  - no mesh below head height reaches more than 0.35 m from its wall.
+  - no solid piece (trim, pilasters, posts, plates, buttresses, rubble, sconces, lanterns, fungus, and the
+    door and corridor pieces) reaches more than 0.35 m from its wall below head height; the flat glow pools
+    and the seal on the floor are not measured.
 - Screenshots of seven dungeons at eye level on this PC (Intel Iris Xe): the crypt, sanctum, citadel, ruins,
   mine, caverns and lair. The crypt, citadel and mine run at 175 to 230 FPS with vsync off, and each builds
   in about 80 ms.
