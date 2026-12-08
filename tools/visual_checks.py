@@ -515,6 +515,47 @@ SURFACE_BLOCKS = {
 }
 
 
+# Phase 29: a dungeon's architecture (client/scripts/world/dungeon_architecture.gd STYLES, ARCHES and LIGHTS).
+ARCH_STYLES = ("masonry", "timber", "rock", "none")
+ARCH_SHAPES = ("round", "pointed")
+ARCH_LIGHTS = ("torch", "lantern", "crystal", "fungus", "ember", "")
+ARCH_NUMBERS = (("glow", 0.0, 1.0), ("rubble", 0.0, 1.0), ("ruined", 0.0, 0.9), ("seal_glow", 0.0, 2.0), ("trim_scale", 0.5, 50.0))
+ARCH_COUNTS = (("light_every", 1, 16), ("pilaster_every", 0, 8), ("rib_every", 0, 16))
+
+
+def validate_architecture(c, where: str, b: dict) -> None:
+    """A biome's (or the default's) 'architecture' block: known style, arch and lights, a trim texture that
+    exists, colours, and numbers in range ('seal' may be "" for none)."""
+    if "architecture" not in b:
+        return
+    a = b["architecture"]
+    w = f"{where}.architecture"
+    if not isinstance(a, dict):
+        c.err(f"{w}: must be an object")
+        return
+    known = {"style", "arch", "lights", "trim", "trim_tint", "timber_tint", "light", "seal"} | {n for n, _, _ in ARCH_NUMBERS + ARCH_COUNTS}
+    for k in a:
+        if k not in known:
+            c.err(f"{w}: unknown key '{k}'")
+    for key, allowed in (("style", ARCH_STYLES), ("arch", ARCH_SHAPES), ("lights", ARCH_LIGHTS)):
+        if key in a and a[key] not in allowed:
+            c.err(f"{w}: {key} '{a[key]}' must be one of {', '.join(repr(x) for x in allowed)}")
+    if "trim" in a and (not isinstance(a["trim"], str) or not (TEXTURE_DIR / f"{a['trim']}.png").is_file()):
+        c.err(f"{w}: trim '{a['trim']}' is not a texture in client/assets/textures (tools/gen_textures.py)")
+    if a.get("style") == "timber" and not (TEXTURE_DIR / "timber.png").is_file():
+        c.err(f"{w}: the timber style needs client/assets/textures/timber.png (tools/gen_textures.py)")
+    for key in ("trim_tint", "timber_tint", "light", "seal"):
+        v = a.get(key)
+        if key in a and not (isinstance(v, str) and (COLOR_RE.match(v) or (key == "seal" and v == ""))):
+            c.err(f"{w}: {key} must be #rrggbb" + (' or "" for none' if key == "seal" else ""))
+    for key, lo, hi in ARCH_NUMBERS:
+        if key in a and (not is_number(a[key]) or not lo <= a[key] <= hi):
+            c.err(f"{w}: {key} must be {lo}..{hi}")
+    for key, lo, hi in ARCH_COUNTS:
+        if key in a and (not isinstance(a[key], int) or isinstance(a[key], bool) or not lo <= a[key] <= hi):
+            c.err(f"{w}: {key} must be a whole number {lo}..{hi}")
+
+
 def is_number(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
@@ -628,6 +669,7 @@ def validate_environments(c, content_dir: Path, zones: list[dict]) -> None:
             if key in b and (not isinstance(b[key], str) or not COLOR_RE.match(b[key])):
                 c.err(f"{w}: {key} must be #rrggbb")
         validate_surfaces(c, w, b)
+        validate_architecture(c, w, b)
         for key, lo, hi in (("sun_energy", 0.0, 4.0), ("ambient", 0.0, 4.0), ("fog_density", 0.0, 0.2), ("sun_pitch", 5.0, 90.0)):
             v = b.get(key)
             if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or not lo <= v <= hi):

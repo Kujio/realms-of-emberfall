@@ -14,6 +14,7 @@ const ItemUi := preload("res://scripts/ui/item_ui.gd")
 const UI := preload("res://scripts/ui/ui.gd")
 const ZoneGeom := preload("res://scripts/world/zone_geom.gd")
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
+const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const ZoneBuilder := preload("res://scripts/world/zone_builder.gd")
 const KeybindsLib := preload("res://scripts/keybinds.gd")
@@ -69,6 +70,7 @@ func _run() -> void:
 	_test_world_geometry()
 	_test_zone_data()
 	_test_surfaces()
+	_test_dungeon_architecture()
 	_test_routes()
 	await _test_sky_and_weather()
 	await _test_world_ui()
@@ -1883,6 +1885,150 @@ func _test_surfaces() -> void:
 					"%s: the ground reaches past the zone's edge" % zid)
 			check((root.get_node_or_null("Water") != null) == not Surfaces.water(z).is_empty(), "%s: water only where the theme has it" % zid)
 		root.free()
+
+
+## Phase 29: dungeon architecture. The layout analysis is sound and repeatable, every dungeon gets its biome's
+## style, and nothing a player can walk into stands more than REACH out from a wall (they keep 0.4 m off).
+func _test_dungeon_architecture() -> void:
+	section("dungeon architecture")
+	var ids: Array[String] = ["cinderdeep_mines", "deathless_sanctum", "emberwyrm_lair", "gloomroot_caverns", "hollowmere_crypts",
+		"mirefang_hollow", "obsidian_citadel", "rattlebone_warren", "stormspire_ruins", "sunken_bastion"]
+	# What each style must build (MultiMesh names start with these).
+	var expect: Dictionary = {"cinderdeep_mines": ["Frame", "Posts", "Plate", "Lanterns", "Rubble"],
+		"deathless_sanctum": ["ArchP", "Pilasters", "Plinth", "Cornice", "Sconces", "Seal"],
+		"emberwyrm_lair": ["Buttress", "Lintel", "Embers", "Rubble"], "gloomroot_caverns": ["Buttress", "Lintel", "Fungus"],
+		"hollowmere_crypts": ["ArchP", "RibP", "Pilasters", "Plinth", "Cornice", "Sconces", "Flames", "GlowWall", "Seal"],
+		"obsidian_citadel": ["ArchP", "Crystals", "Seal"], "stormspire_ruins": ["ArchR", "Plinth", "Rubble", "Seal"]}
+	var bad_doors: Array[String] = []
+	var bad_crossings: Array[String] = []
+	for zid: String in ids:
+		var z: ZoneData = ZoneData.new()
+		z.load_file(zid)
+		var d: DungeonGen = z.dungeon
+		var p: Dictionary = DungeonArch.plan(d)
+		var again: Dictionary = DungeonArch.plan(d)
+		check(str(p["faces"]) == str(again["faces"]) and str(p["doors"]) == str(again["doors"])
+			and str(p["crossings"]) == str(again["crossings"]), "%s: the same layout, the same pieces" % zid)
+		check((p["doors"] as Array).size() >= d.rooms.size() - 1, "%s: a doorway for most rooms (%d doors, %d rooms)" % [zid, (p["doors"] as Array).size(), d.rooms.size()])
+		for door: Dictionary in p["doors"] as Array[Dictionary]:
+			var r: Dictionary = d.rooms[int(door["room"])]
+			var s: int = int(door["side"])
+			var line: int = [int(r["z"]) - 1, int(r["x"]) + int(r["w"]), int(r["z"]) + int(r["h"]), int(r["x"]) - 1][s]
+			var at: Callable = func(t: int) -> bool:
+				return d.solid[line * d.w + t] == 0 if s % 2 == 0 else d.solid[t * d.w + line] == 0
+			var ok: bool = not at.call(int(door["start"]) - 1) and not at.call(int(door["start"]) + int(door["cells"])) and int(door["cells"]) <= DungeonArch.MAX_SPAN
+			for t: int in range(int(door["start"]), int(door["start"]) + int(door["cells"])):
+				ok = ok and at.call(t)
+			if not ok:
+				bad_doors.append("%s %s" % [zid, door])
+		for c: Dictionary in p["crossings"] as Array[Dictionary]:
+			var ax: int = int(c["axis"])
+			var x0: int = int(c["x"])
+			var z0: int = int(c["z"])
+			var n: int = int(c["cells"])
+			var open: Callable = func(k: int) -> bool:
+				return d.solid[z0 * d.w + x0 + k] == 0 if ax == 0 else d.solid[(z0 + k) * d.w + x0] == 0
+			var ok2: bool = not open.call(-1) and not open.call(n)
+			for k: int in range(n):
+				ok2 = ok2 and open.call(k)
+			if not ok2:
+				bad_crossings.append("%s %s" % [zid, c])
+		var root: Node3D = Node3D.new()
+		get_root().add_child(root)
+		ZoneBuilder.build(root, z)
+		var arch: Node3D = root.get_node_or_null("Architecture") as Node3D
+		check(arch != null and arch.get_child_count() > 0, "%s: built its architecture" % zid)
+		if arch != null:
+			var names: Array[String] = []
+			var pieces: int = 0
+			for n2: Node in arch.get_children():
+				names.append(str(n2.name))
+				if n2 is MultiMeshInstance3D:
+					pieces += (n2 as MultiMeshInstance3D).multimesh.instance_count
+			for want: String in (expect.get(zid, []) as Array):
+				check(names.any(func(nm: String) -> bool: return nm.begins_with(want)), "%s: has %s (%s)" % [zid, want, ", ".join(names)])
+			check(pieces >= 100 and pieces <= 20000, "%s: %d pieces" % [zid, pieces])
+			check(arch.find_children("*", "CollisionObject3D", true, false).is_empty(), "%s: the architecture is walk-through" % zid)
+			check(arch.get_child_count() <= 40, "%s: a handful of draw calls (%d)" % [zid, arch.get_child_count()])
+		check(root.get_node_or_null("Halls") != null, "%s: corridor floors drawn apart from the rooms'" % zid)
+		root.free()
+	check(bad_doors.is_empty(), "every doorway is open across its width and walled on both hands %s" % str(bad_doors.slice(0, 3)))
+	check(bad_crossings.is_empty(), "every corridor crossing is open across and walled at both ends %s" % str(bad_crossings.slice(0, 3)))
+	# Nothing below head height stands more than REACH from its wall: pieces built against a wall (reaching +z),
+	# and pieces built across a gap (the jambs reach in from x = +-span/2, and the thickness through it).
+	var wall_pieces: Dictionary = {"plinth": DungeonArch._plinth_mesh(4.0), "pilaster": DungeonArch._pilaster_mesh(), "post": DungeonArch._post_mesh(),
+		"sconce": DungeonArch._sconce_mesh(), "lantern": DungeonArch._lantern_mesh(), "fungus": DungeonArch._fungus_mesh(),
+		"cornice": DungeonArch._cornice_mesh(4.0), "plate": DungeonArch._plate_mesh(4.0)}
+	for v: int in range(4):
+		wall_pieces["buttress%d" % v] = DungeonArch._buttress_mesh(v)
+	for v: int in range(3):
+		wall_pieces["rubble%d" % v] = DungeonArch._rubble_mesh(v)
+	var far: Array[String] = []
+	for key: String in wall_pieces.keys():
+		var reach: float = _reach_below_head(wall_pieces[key] as Mesh, 0.0)
+		if reach > DungeonArch.REACH + 0.001:
+			far.append("%s %.2f" % [key, reach])
+	for cells: int in range(1, DungeonArch.MAX_SPAN + 1):
+		var span: float = float(cells) * 4.0
+		# Door pieces stand in the corridor's mouth: nothing below head height on the room's side (z > 0).
+		var door_pieces: Array[Mesh] = [DungeonArch._arch_mesh(span, true, 0.56), DungeonArch._arch_mesh(span, false, 0.56),
+			DungeonArch._lintel_mesh(span), DungeonArch._frame_mesh(span)]
+		for i: int in range(door_pieces.size()):
+			var shift: float = -0.23 if i == 3 else 0.0  # the mine's frame is placed 0.23 m into the corridor
+			var reach2: float = _reach_below_head(door_pieces[i], span * 0.5, true)
+			var room_side: float = _reach_below_head(door_pieces[i], 0.0) + shift
+			if reach2 > DungeonArch.REACH + 0.001 or room_side > 0.001:
+				far.append("a %d-cell door piece %d: %.2f in, %.2f on the room side" % [cells, i, reach2, room_side])
+		for m: Mesh in [DungeonArch._arch_mesh(span, true, 0.5, true), DungeonArch._arch_mesh(span, false, 0.5, true), DungeonArch._frame_mesh(span)]:
+			var reach3: float = _reach_below_head(m, span * 0.5, true)
+			if reach3 > DungeonArch.REACH + 0.001:
+				far.append("a %d-cell corridor piece %.2f" % [cells, reach3])
+	check(far.is_empty(), "nothing below head height stands more than %.2f m from a wall %s" % [DungeonArch.REACH, str(far)])
+	# A seal only where the biome asks for one, and the mine has none.
+	var mine: ZoneData = ZoneData.new()
+	mine.load_file("cinderdeep_mines")
+	check(str(DungeonArch.settings(mine).get("style", "")) == "timber" and str(DungeonArch.settings(mine).get("seal", "x")) == "", "the mine is timbered, with no seal")
+
+
+## How far a piece reaches below head height (its triangles clipped at HEAD, so a sloping edge counts where
+## it passes under): for a piece against a wall (half_span 0) its greatest z; for one across a gap, the
+## furthest it reaches in from the gap's sides, and unless across_only, out through its thickness too.
+func _reach_below_head(m: Mesh, half_span: float, across_only: bool = false) -> float:
+	var worst: float = 0.0
+	for si: int in range(m.get_surface_count()):
+		var arrays: Array = m.surface_get_arrays(si)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		var count: int = idx.size() if not idx.is_empty() else verts.size()
+		for t: int in range(0, count - 2, 3):
+			var tri: Array[Vector3] = []
+			for k: int in range(3):
+				tri.append(verts[idx[t + k]] if not idx.is_empty() else verts[t + k])
+			var pts: Array[Vector3] = []
+			for k: int in range(3):
+				var p0: Vector3 = tri[k]
+				var p1: Vector3 = tri[(k + 1) % 3]
+				if p0.y < DungeonArch.HEAD:
+					pts.append(p0)
+				if (p0.y < DungeonArch.HEAD) != (p1.y < DungeonArch.HEAD):
+					pts.append(p0.lerp(p1, (DungeonArch.HEAD - p0.y) / (p1.y - p0.y)))
+			# A piece spanning the walkway's middle below head height blocks the whole gap.
+			if half_span > 0.0 and pts.size() >= 2:
+				var lo: float = INF
+				var hi: float = -INF
+				for v: Vector3 in pts:
+					lo = minf(lo, v.x)
+					hi = maxf(hi, v.x)
+				if lo < 0.0 and hi > 0.0:
+					worst = maxf(worst, half_span)
+			for v: Vector3 in pts:
+				if half_span <= 0.0:
+					worst = maxf(worst, v.z)
+				elif across_only:
+					worst = maxf(worst, half_span - absf(v.x))
+				else:
+					worst = maxf(worst, maxf(half_span - absf(v.x), absf(v.z)))
+	return worst
 
 
 ## The world HUD (Phase 6f): dialogue, journal and tracker, factions, map views.

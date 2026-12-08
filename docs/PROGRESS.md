@@ -37,8 +37,64 @@ the gaps recorded below.
 - [x] Phase 26: Login and town look (a generated display font for titles, names and window headings; drawn bronze-and-gold window, panel, tooltip, button and field frames; a layered login and character-select backdrop with drifting mist and rising embers; a loading screen naming the zone, its kind and levels; the game theme now reaches every screen and the HUD; version 0.19.0, protocol v26)
 - [x] Phase 27: HUD look (drawn unit frames with the display font and a con jewel; glossy bars tinted per bar, the experience bar in tenths; a hotbar tray with bronze sockets that glow for auto-attack and a clockwise cooldown sweep; round spell gem sockets ringed by school; a framed chat window and drawn tabs everywhere; a minimap bezel with north marked; version 0.20.0, protocol v26)
 - [x] Phase 28: Sound pass (a generated login theme over the menus; creature voices that sound from the mob as it first strikes and as it dies, by model or body, recorded from the RPG Sound Pack or generated; ambience for towns, shores by day and night, plains and highlands; snow footsteps; version 0.21.0, protocol v26)
+- [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 
 ## Phase notes
+
+### Phase 29: Dungeon architecture (completed 2026-12-07, version 0.22.0)
+
+Chosen from the Environments row of ART_TODO: the ten dungeons were textured boxes, with no arches,
+pillars or doorways, and nearly dark. Client, content and tools only, all generated (no downloads). The
+protocol (v26) and the database (schema v13) are unchanged: a 0.22.0 client plays on a 0.18.0 to 0.21.0
+server.
+
+**Done**
+- **Layout plan** (`client/scripts/world/dungeon_architecture.gd` `plan()`): from the seeded grid alone,
+  each cell's room, the wall faces, the doorways (gaps of up to three cells with wall on both hands) and the
+  corridor crossings (straight stretches a cell or more from any room).
+- **Masonry** (crypt, ruin, temple, citadel): an arch at every doorway (round or pointed, with jambs, impost
+  blocks, a band of voussoirs and a keystone), ribs across corridors every three cells, pilasters every two
+  cells along room walls, a moulding at the foot of every wall and a cornice along the top. Ruins leave out
+  30% of it and add rubble.
+- **Timber** (mine): post-and-beam sets with knee braces across doorways and corridors, props every two
+  cells with a wall plate along the gallery walls, and rubble. A new generated `timber` texture.
+- **Rock** (cave, lair): rough tapering buttresses, a rock lintel with stalactites and boulders at each
+  cave mouth, and fallen stone along the walls.
+- **Wall lights** every three cells along room walls and every four along corridors: torches on iron
+  brackets, hanging lanterns, violet crystals, glowing mushrooms or embers, by biome. Each flame sways and
+  flickers on its own phase, and throws an additive glow on the wall and the floor (new flame and glow
+  shaders).
+- **Boss room seal:** rings, rune ticks and an eight-pointed star inlaid in the floor, in the biome's colour,
+  glowing in the sanctum and the citadel (a new seal shader).
+- **Corridor floors** a shade darker than the rooms'.
+- **Content:** environments.json `architecture` per biome (style, arch, trim and tints, lights and colour,
+  glow, spacing, rubble, ruin, seal), validated with 7 new self-test cases (136 broken copies, all caught).
+- **Screenshots:** `--lineup --zones --arch-views` adds eye-level shots of a doorway and a corridor;
+  `--eye M` sets the `--view` camera height.
+
+**Verified**
+- Client tests (1300 checks, 108 new) cover the following:
+  - every doorway is open across its width and walled on both hands, and every crossing is walled at both
+    ends, in all ten dungeons;
+  - the same layout always gives the same plan (wall faces, doorways and crossings);
+  - each dungeon builds its biome's pieces, walk-through (no collision), in at most 40 draw calls;
+  - no solid piece (trim, pilasters, posts, plates, buttresses, rubble, sconces, lanterns, fungus, and the
+    door and corridor pieces) reaches more than 0.35 m from its wall below head height; the flat glow pools
+    and the seal on the floor are not measured.
+- Screenshots of seven dungeons at eye level on this PC (Intel Iris Xe): the crypt, sanctum, citadel, ruins,
+  mine, caverns and lair. The crypt, citadel and mine run at 175 to 230 FPS with vsync off, and each builds
+  in about 80 ms.
+
+**Stubbed / not done**
+- No ceilings: the follow camera looks down into the rooms, so a roof would hide the player.
+- Floors stay level: no stairs, ramps, pits or raised daises, since the server's movement is flat in dungeons.
+- The glow from a wall light is painted on, so it does not light characters passing it.
+- Rooms are still empty boxes in plan: no alcoves, niches or columns standing free in a room (they would
+  need server collision).
+
+**Next**
+- Free-standing columns and daises in the big rooms, with matching server collision.
+- Modelled dungeon props (doors, statues in niches) if a CC0 kit fits.
 
 ### Phase 28: Sound pass (completed 2026-12-06, version 0.21.0)
 

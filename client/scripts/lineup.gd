@@ -7,7 +7,8 @@
 ## with --effects it photographs the spell effects (effects.json) on a row of casters and targets;
 ## with --worldmap it draws the world map window (Phase 12); with --screens the login, character select
 ## and loading screens and the settings window, over the drawn backdrop (Phase 26).
-## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z, looking at TX,TZ; --fps prints
+## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z (--eye M: M metres), looking at TX,TZ;
+## --arch-views (Phase 29, dungeons) adds eye-level shots of a doorway's arch and along a corridor; --fps prints
 ## each zone's frame rate over three seconds with vsync off, and how long the zone took to build;
 ## --stations draws each city's crafting stations on its yard ring, as the server places them (Phase 13).
 ## --sky H1,H2,... (with --zones) photographs each zone at those hours of the day instead, and --weather
@@ -21,6 +22,8 @@ const WorldUi := preload("res://scripts/ui/world_ui.gd")
 const ZoneBuilder := preload("res://scripts/world/zone_builder.gd")
 const VisualLibrary := preload("res://scripts/world/visual_library.gd")
 const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
+const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
+const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const TIMEOUT_S: float = 120.0
 const ZONES_TIMEOUT_S: float = 900.0
 const OUTFITS: Array = [["cloth", "wizard"], ["leather", "druid"], ["chain", "ranger"], ["plate", "warrior"]]
@@ -353,6 +356,11 @@ func _zones() -> void:
 			printerr("lineup: --view needs four numbers X,Z,TX,TZ")
 			get_tree().quit(1)
 			return
+	var eye: float = 12.0
+	var ei: int = args.find("--eye")
+	if ei >= 0 and ei + 1 < args.size() and args[ei + 1].is_valid_float():
+		eye = clampf(args[ei + 1].to_float(), 0.5, 200.0)
+	var arch_views: bool = args.has("--arch-views")
 	var hours: Array[float] = []
 	var weathers: Array[String] = ["clear"]
 	var si: int = args.find("--sky")
@@ -412,7 +420,7 @@ func _zones() -> void:
 			at.y = Surfaces.ground_height(z, at.x, at.z)
 			var target: Vector3 = Vector3(view[2], 0.0, view[3])
 			target.y = Surfaces.ground_height(z, target.x, target.z)
-			_camera.position = at + Vector3(0.0, 12.0, 0.0)
+			_camera.position = at + Vector3(0.0, eye, 0.0)
 			# Straight down, the default up vector is parallel to the view: use north instead.
 			var flat: Vector2 = Vector2(target.x - at.x, target.z - at.z)
 			_camera.look_at(target, Vector3.UP if flat.length() > 0.01 else Vector3.FORWARD)
@@ -462,6 +470,8 @@ func _zones() -> void:
 					await _save("zone_%s_%s_%s.png" % [zid, String.num(h).replace(".", "_"), w])
 		else:
 			await _save(("zone_%s_view.png" if view.size() == 4 else "zone_%s.png") % zid)
+		if arch_views and z.kind == "dungeon" and z.dungeon != null:
+			await _arch_views(z)
 		root.queue_free()
 		await get_tree().process_frame
 	if _failed > 0:
@@ -534,3 +544,45 @@ func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool 
 	print("lineup: %s (%s)" % [path, error_string(err)])
 	if err != OK:
 		_failed += 1
+
+
+## Phase 29: eye-level shots of a dungeon's architecture: the largest room's doorway from inside the room
+## (zone_<id>_door.png), and a corridor looked along from one of its crossings (zone_<id>_hall.png).
+func _arch_views(z: ZoneData) -> void:
+	var d: DungeonGen = z.dungeon
+	var p: Dictionary = DungeonArch.plan(d)
+	var doors: Array = p["doors"] as Array
+	if not doors.is_empty():
+		var door: Dictionary = doors[0] as Dictionary
+		var best: int = -1
+		for dd: Variant in doors:
+			var r0: Dictionary = d.rooms[int((dd as Dictionary)["room"])]
+			if int(r0["w"]) * int(r0["h"]) > best:
+				best = int(r0["w"]) * int(r0["h"])
+				door = dd as Dictionary
+		var r: Dictionary = d.rooms[int(door["room"])]
+		var s: int = int(door["side"])
+		var mid: float = float(door["start"]) + float(door["cells"]) * 0.5
+		var gap: Vector2 = [Vector2(mid, float(r["z"])), Vector2(float(r["x"]) + float(r["w"]), mid),
+			Vector2(mid, float(r["z"]) + float(r["h"])), Vector2(float(r["x"]), mid)][s]
+		var inward: Vector2 = Vector2(-DungeonArch.DX[s], -DungeonArch.DZ[s])
+		var depth: float = float(r["h"] if s % 2 == 0 else r["w"]) * d.cell
+		var target: Vector2 = d.origin + gap * d.cell
+		var from: Vector2 = target + inward * minf(14.0, depth - 2.0) + Vector2(inward.y, -inward.x) * 3.0
+		_camera.position = Vector3(from.x, 2.8, from.y)
+		_camera.look_at(Vector3(target.x, 2.6, target.y))
+		for f: int in range(12):
+			await get_tree().process_frame
+		await _save("zone_%s_door.png" % z.id)
+	var crossings: Array = p["crossings"] as Array
+	if not crossings.is_empty():
+		var c: Dictionary = crossings[crossings.size() / 2] as Dictionary
+		var ax: int = int(c["axis"])
+		var centre: Vector2 = d.origin + Vector2(float(c["x"]) + (float(c["cells"]) * 0.5 if ax == 0 else 0.5),
+			float(c["z"]) + (0.5 if ax == 0 else float(c["cells"]) * 0.5)) * d.cell
+		var along: Vector2 = Vector2(0, 1) if ax == 0 else Vector2(1, 0)
+		_camera.position = Vector3(centre.x, 2.4, centre.y) - Vector3(along.x, 0, along.y) * 2.0
+		_camera.look_at(Vector3(centre.x + along.x * 20.0, 2.2, centre.y + along.y * 20.0))
+		for f: int in range(12):
+			await get_tree().process_frame
+		await _save("zone_%s_hall.png" % z.id)

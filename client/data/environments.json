@@ -131,6 +131,13 @@
   "cave": {
    "ambient": 1.3,
    "ambient_color": "#40483a",
+   "architecture": {
+    "glow": 0.6,
+    "light": "#5fd6c0",
+    "lights": "fungus",
+    "rubble": 0.4,
+    "style": "rock"
+   },
    "decor": [
     {
      "model": "lair_stalagmite",
@@ -164,6 +171,15 @@
   "citadel": {
    "ambient": 1.3,
    "ambient_color": "#3a2a40",
+   "architecture": {
+    "arch": "pointed",
+    "glow": 0.65,
+    "light": "#b070ff",
+    "lights": "crystal",
+    "seal": "#a070e0",
+    "seal_glow": 1.0,
+    "trim_tint": "#4a4252"
+   },
    "decor": [
     {
      "model": "obsidian_fang_rock",
@@ -193,6 +209,12 @@
   "crypt": {
    "ambient": 1.3,
    "ambient_color": "#4a5a50",
+   "architecture": {
+    "arch": "pointed",
+    "light": "#ff9a40",
+    "rubble": 0.15,
+    "seal": "#a89e88"
+   },
    "decor": [
     {
      "model": "carved_headstone",
@@ -341,6 +363,13 @@
   "lair": {
    "ambient": 1.3,
    "ambient_color": "#6a3020",
+   "architecture": {
+    "glow": 0.5,
+    "light": "#ff6a20",
+    "lights": "ember",
+    "rubble": 0.45,
+    "style": "rock"
+   },
    "decor": [
     {
      "model": "gold_hoard_mound",
@@ -455,6 +484,13 @@
   "mine": {
    "ambient": 1.3,
    "ambient_color": "#6a4a30",
+   "architecture": {
+    "light": "#ffb35a",
+    "lights": "lantern",
+    "rubble": 0.35,
+    "style": "timber",
+    "timber_tint": "#94683f"
+   },
    "decor": [
     {
      "model": "mine_cart",
@@ -582,6 +618,11 @@
   "ruin": {
    "ambient": 1.3,
    "ambient_color": "#4a4a58",
+   "architecture": {
+    "rubble": 0.4,
+    "ruined": 0.3,
+    "seal": "#a89c84"
+   },
    "decor": [
     {
      "model": "broken_stone_column",
@@ -685,6 +726,13 @@
   "temple": {
    "ambient": 1.3,
    "ambient_color": "#4a3a5a",
+   "architecture": {
+    "arch": "pointed",
+    "light": "#ffc060",
+    "seal": "#d8b45a",
+    "seal_glow": 0.6,
+    "trim_tint": "#8c8494"
+   },
    "decor": [
     {
      "model": "broken_stone_column",
@@ -937,6 +985,20 @@
  },
  "default": {
   "ambient": 0.45,
+  "architecture": {
+   "arch": "round",
+   "glow": 0.45,
+   "light": "#ffa04a",
+   "light_every": 3,
+   "lights": "torch",
+   "pilaster_every": 2,
+   "rib_every": 3,
+   "rubble": 0.0,
+   "ruined": 0.0,
+   "seal": "",
+   "style": "masonry",
+   "trim": "blocks"
+  },
   "dungeon": {
    "floor": "flagstone",
    "wall": "brick",
