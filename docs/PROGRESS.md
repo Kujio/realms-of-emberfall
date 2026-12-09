@@ -91,8 +91,9 @@ furnished dungeons' layout hashes change, so an older client warns that its copy
   - the furnished golden layout and the ten layout hashes match the server's, and the same settings
     furnish the same way in another instance and when generated again;
   - the smallest boss room gets its columns, with the server's layout hash;
-  - below head height each column and pedestal reaches the blocking circle and stays within 0.35 m past it,
-    at the smallest, shipped and largest cell sizes (1, 4 and 16 m); a column fills it at every height;
+  - at the smallest, shipped and largest cell sizes (1, 4 and 16 m), no column or pedestal reaches more
+    than 0.35 m past the blocking circle below head height. Every 10 cm band of a column reaches at least
+    0.85 of the circle's radius, and each pedestal's foot reaches the circle;
   - every biome's alcove statue fits its circle once scaled;
   - the dais mesh lies exactly on the ground the server lifts;
   - four dungeons draw one column, pedestal and statue per pillar, and the dais where they have one.

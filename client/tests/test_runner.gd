@@ -2109,10 +2109,11 @@ func _test_dungeon_rooms() -> void:
 				var reach: Vector2 = _radial_below_head(DungeonArch._column_mesh(style, rc, v))
 				if reach.y > rc + DungeonArch.REACH + 0.001 or reach.x < rc * 0.85:
 					far.append("cell %d %s column %d: %.2f..%.2f" % [int(cell), style, v, reach.x, reach.y])
-			# A pedestal narrows under its statue, but its foot reaches the circle.
+			# A pedestal narrows under its statue, but its foot (the lowest 10 cm band) reaches the circle.
 			var ped: Vector2 = _radial_below_head(DungeonArch._pedestal_mesh(style, rc))
-			if ped.y > rc + DungeonArch.REACH + 0.001 or ped.y < rc:
-				far.append("cell %d %s pedestal %.2f" % [int(cell), style, ped.y])
+			var foot: float = _radial_below_head(DungeonArch._pedestal_mesh(style, rc), 0.1).y
+			if ped.y > rc + DungeonArch.REACH + 0.001 or foot < rc:
+				far.append("cell %d %s pedestal %.2f, foot %.2f" % [int(cell), style, ped.y, foot])
 	check(far.is_empty(), "columns stand where the server blocks, within %.2f m of it %s" % [DungeonArch.REACH, str(far)])
 	# Every biome's alcove statues fit their circle once scaled.
 	var envs: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/environments.json")) as Dictionary
@@ -2177,10 +2178,12 @@ func _test_dungeon_rooms() -> void:
 
 ## The nearest and furthest a mesh reaches from its vertical axis below head height (triangles clipped at
 ## HEAD): x is the least of the furthest reach at each height band, y the furthest anywhere.
-func _radial_below_head(m: Mesh) -> Vector2:
+## (the narrowest 10 cm band's widest point, the widest point) of a mesh's stone below `top`
+## (head height by default), measured out from its y axis.
+func _radial_below_head(m: Mesh, top: float = DungeonArch.HEAD) -> Vector2:
 	var worst: float = 0.0
 	var bands: PackedFloat32Array = PackedFloat32Array()
-	bands.resize(26)  # 0.1 m bands up to HEAD
+	bands.resize(maxi(1, ceili(top / 0.1)))  # 0.1 m bands up to top
 	for si: int in range(m.get_surface_count()):
 		var verts: PackedVector3Array = m.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
 		for t: int in range(0, verts.size() - 2, 3):
@@ -2188,10 +2191,10 @@ func _radial_below_head(m: Mesh) -> Vector2:
 				var p0: Vector3 = verts[t + k]
 				var p1: Vector3 = verts[t + (k + 1) % 3]
 				var pts: Array[Vector3] = []
-				if p0.y < DungeonArch.HEAD:
+				if p0.y < top:
 					pts.append(p0)
-				if (p0.y < DungeonArch.HEAD) != (p1.y < DungeonArch.HEAD):
-					pts.append(p0.lerp(p1, (DungeonArch.HEAD - p0.y) / (p1.y - p0.y)))
+				if (p0.y < top) != (p1.y < top):
+					pts.append(p0.lerp(p1, (top - p0.y) / (p1.y - p0.y)))
 				for v: Vector3 in pts:
 					var rr: float = Vector2(v.x, v.z).length()
 					worst = maxf(worst, rr)
