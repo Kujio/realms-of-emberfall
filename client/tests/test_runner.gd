@@ -2109,8 +2109,9 @@ func _test_dungeon_rooms() -> void:
 				var reach: Vector2 = _radial_below_head(DungeonArch._column_mesh(style, rc, v))
 				if reach.y > rc + DungeonArch.REACH + 0.001 or reach.x < rc * 0.85:
 					far.append("cell %d %s column %d: %.2f..%.2f" % [int(cell), style, v, reach.x, reach.y])
+			# A pedestal narrows under its statue, but its foot reaches the circle.
 			var ped: Vector2 = _radial_below_head(DungeonArch._pedestal_mesh(style, rc))
-			if ped.y > rc + DungeonArch.REACH + 0.001:
+			if ped.y > rc + DungeonArch.REACH + 0.001 or ped.y < rc:
 				far.append("cell %d %s pedestal %.2f" % [int(cell), style, ped.y])
 	check(far.is_empty(), "columns stand where the server blocks, within %.2f m of it %s" % [DungeonArch.REACH, str(far)])
 	# Every biome's alcove statues fit their circle once scaled.

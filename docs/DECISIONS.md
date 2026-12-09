@@ -2309,8 +2309,9 @@ is another game's race name, and it was replaced.
   kept, and a room only gets columns where none of its four stands on one. They try the spot two cells in
   from the room's middle first and move outward, never against a wall, and keep the pattern symmetric. Only
   rooms seven cells or more each way have room for them, about one room in six plus the boss room, and
-  each gets them with the dungeon's `columns` chance. The boss room is always tried, even at its smallest
-  (six cells, sector 8), from one cell in from its walls.
+  each of those but the boss room gets them with the dungeon's `columns` chance. The boss room skips the
+  roll: it is always tried when `columns` is above 0, even at its smallest (six cells, sector 8), from one
+  cell in from its walls.
 - **Alcoves that never open into anything.** An alcove's cell and the cells either side of it and behind
   must all be wall, and it stays clear of the room's corners. Phase 29's plan then sees it as a doorway one
   cell wide, so it gets an arch, a frame or a lintel with no extra work.
