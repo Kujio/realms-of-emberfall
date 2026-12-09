@@ -1,6 +1,11 @@
 // Seeded procedural dungeons: rooms in a grid of sectors, joined by corridors into a tree. Integer
 // math only (xorshift32), so the client's copy (client/scripts/world/dungeon_gen.gd) builds the
 // identical layout from the same seed. Pure and unit-tested; a golden hash pins the output.
+//
+// Phase 30: a second pass furnishes the rooms from a second stream of the same seed: alcoves carved a
+// cell deep into room walls, each holding a statue; free-standing columns in the larger rooms; and a
+// raised dais in the boss room. Columns and statues are round blockers (movement, mob paths and line
+// of sight), the dais lifts the ground. All of it is off unless the zone asks for it.
 #pragma once
 
 #include <cstdint>
@@ -20,6 +25,10 @@ struct DungeonParams {
   int min_room = 4;     // room side in tiles
   int max_room = 8;
   int corridor = 2;     // corridor width in tiles
+  // Phase 30 furnishing (all off by default, so a layout without them is unchanged):
+  int columns = 0;      // percent of the rooms large enough for columns that get them (the boss room always)
+  int alcoves = 0;      // percent of room walls with room for one that get an alcove
+  bool dais = false;    // a raised dais in the middle of the boss room
 };
 
 // The validator and the server reject parameters outside these.
@@ -34,11 +43,39 @@ struct DungeonRoom {
   int parent = -1; // the room it branches from (-1 = the entrance)
 };
 
+// A round blocker the furnishing placed. Positions are in eighths of a cell from the grid's origin, so
+// both sides hold the same integers; x()/z() turn them into metres.
+struct DungeonPillar {
+  enum Kind : std::uint8_t { kColumn = 0, kStatue = 1 };
+  int u = 0;
+  int v = 0;
+  int room = -1;
+  Kind kind = kColumn;
+  int side = 0;  // statues: the wall of the room their alcove opens from (0 -z, 1 +x, 2 +z, 3 -x)
+};
+
+// The boss room's dais, in eighths of a cell: flat on top out to radius - rim, sloping down to the
+// floor at radius; `rise` metres high.
+struct DungeonDais {
+  int u = 0;
+  int v = 0;
+  int radius = 0;
+  int rim = 0;
+};
+
 struct DungeonLayout {
   TileGrid tiles;
   std::vector<DungeonRoom> rooms;  // [0] is the entrance
   int boss = 0;                    // the deepest room (it is also made the largest)
+  std::vector<DungeonPillar> pillars;  // Phase 30: alcove statues, then columns
+  bool has_dais = false;
+  DungeonDais dais;
   Vec3 room_center(int i) const;
+  // Phase 30: metres from the eighth-cell units the furnishing uses.
+  float eighth_x(int u) const { return tiles.origin_x + static_cast<float>(u) * tiles.cell * 0.125f; }
+  float eighth_z(int v) const { return tiles.origin_z + static_cast<float>(v) * tiles.cell * 0.125f; }
+  float pillar_radius() const { return tiles.cell * 0.15625f; }  // 5/32 of a cell: 0.625 m at 4 m cells
+  float dais_rise() const { return tiles.cell * 0.125f; }        // half a metre at 4 m cells
   // Radius of a circle that fits inside the room with a tile of margin.
   float room_radius(int i) const;
   float min_x() const { return tiles.origin_x; }

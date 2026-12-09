@@ -5,7 +5,7 @@
   "kind": "dungeon",
   "levels": {"min": 18, "max": 24},
   "description": "A sea fort the Duskmere swallowed whole. Its drowned garrison still keeps the watch.",
-  "dungeon": {"seed": 6262, "rooms": 11, "cell": 4.0},
+  "dungeon": {"seed": 6262, "rooms": 11, "cell": 4.0, "columns": 70, "alcoves": 35, "dais": true},
   "interest_radius": 60.0,
   "theme": {"biome": "ruin", "ground": "#3c4a50", "wall": "#4e5c62", "fog": "#16242a"},
   "entries": [

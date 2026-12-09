@@ -71,6 +71,7 @@ func _run() -> void:
 	_test_zone_data()
 	_test_surfaces()
 	_test_dungeon_architecture()
+	_test_dungeon_rooms()
 	_test_routes()
 	await _test_sky_and_weather()
 	await _test_world_ui()
@@ -2029,6 +2030,158 @@ func _reach_below_head(m: Mesh, half_span: float, across_only: bool = false) -> 
 				else:
 					worst = maxf(worst, maxf(half_span - absf(v.x), absf(v.z)))
 	return worst
+
+
+## Phase 30: the layout hashes the server pins (server/tests/test_world.cpp "layout hashes pinned for the
+## client"); a dungeon the two sides furnish differently fails on both.
+const PINNED_LAYOUTS: Dictionary = {
+	"cinderdeep_mines": 1437422251, "deathless_sanctum": 2042300537, "emberwyrm_lair": 3130560777, "gloomroot_caverns": 4219443024,
+	"hollowmere_crypts": 918391351, "mirefang_hollow": 1769175475, "obsidian_citadel": 2808755050, "rattlebone_warren": 3283761421,
+	"stormspire_ruins": 3286878913, "sunken_bastion": 3240801332,
+}
+
+
+## Phase 30: the furnishing matches the server's, and what the client draws of it stays within what the
+## server blocks (columns and statues) or lifts (the dais).
+func _test_dungeon_rooms() -> void:
+	section("dungeon rooms")
+	var d: DungeonGen = DungeonGen.new()
+	d.seed_value = 12345
+	d.rooms_wanted = 10
+	d.generate()
+	var plain: int = d.hash_value()
+	d.columns = 100
+	d.alcoves = 50
+	d.dais = true
+	d.generate()
+	check(plain == 3734157024 and d.hash_value() == 4086022425, "the furnished golden layout matches the server (got %d)" % d.hash_value())
+	# The same settings furnish the same way, in another instance and when generated again.
+	var twin: DungeonGen = DungeonGen.new()
+	twin.seed_value = 12345
+	twin.rooms_wanted = 10
+	twin.columns = 100
+	twin.alcoves = 50
+	twin.dais = true
+	twin.generate()
+	var first: String = str(d.pillars)
+	d.generate()
+	check(str(twin.pillars) == first and str(d.pillars) == first and twin.hash_value() == d.hash_value(),
+		"the same settings furnish the same way, in another instance and generated again")
+	var statues: int = 0
+	var columns: int = 0
+	for pl: Dictionary in d.pillars:
+		if int(pl["kind"]) == DungeonGen.PILLAR_STATUE:
+			statues += 1
+		else:
+			columns += 1
+	check(statues > 0 and columns >= 4 and d.has_dais, "alcoves, columns and a dais (%d statues, %d columns)" % [statues, columns])
+	for zid: String in PINNED_LAYOUTS.keys():
+		var z: ZoneData = ZoneData.new()
+		z.load_file(zid)
+		check(z.layout_hash() == int(PINNED_LAYOUTS[zid]), "%s lays out as the server does (got %d)" % [zid, z.layout_hash()])
+		if z.dungeon != null and z.dungeon.has_dais:
+			var c: Vector2 = z.dungeon.room_center(z.dungeon.boss)
+			check(near(z.geom.height(c.x, c.y), z.geom.base + z.dungeon.dais_rise(), 0.001), "%s: the boss stands on the dais" % zid)
+	# What the client draws of a column or pedestal: about r across below head height, never more than REACH past it.
+	var r: float = 4.0 * 0.15625
+	var far: Array[String] = []
+	for style: String in ["masonry", "timber", "rock"]:
+		for v: int in range(4 if style == "rock" else 1):
+			var reach: Vector2 = _radial_below_head(DungeonArch._column_mesh(style, r, v))
+			if reach.y > r + DungeonArch.REACH + 0.001 or reach.x < r * 0.85:
+				far.append("%s column %d: %.2f..%.2f" % [style, v, reach.x, reach.y])
+		var ped: Vector2 = _radial_below_head(DungeonArch._pedestal_mesh(style, r))
+		if ped.y > r + DungeonArch.REACH + 0.001:
+			far.append("%s pedestal %.2f" % [style, ped.y])
+	check(far.is_empty(), "columns stand where the server blocks, within %.2f m of it %s" % [DungeonArch.REACH, str(far)])
+	# Every biome's alcove statues fit their circle once scaled.
+	var envs: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/environments.json")) as Dictionary
+	var wide: Array[String] = []
+	var fitted: int = 0
+	for biome: String in (envs["biomes"] as Dictionary).keys():
+		var arch: Dictionary = ((envs["biomes"] as Dictionary)[biome] as Dictionary).get("architecture", {}) as Dictionary
+		for spec: Dictionary in arch.get("alcove", []) as Array:
+			var n: Node3D = DungeonArch._statue(str(spec["model"]), float(spec.get("scale", 1.0)), r + DungeonArch.REACH)
+			if n == null:
+				wide.append("%s missing" % spec["model"])
+				continue
+			fitted += 1
+			var ext: float = DungeonArch._radial_extent(n) * n.scale.x
+			if ext > r + DungeonArch.REACH + 0.01:
+				wide.append("%s %.2f" % [spec["model"], ext])
+			n.free()
+	check(fitted >= 10 and wide.is_empty(), "%d alcove statues fit their circle %s" % [fitted, str(wide)])
+	# The dais mesh is the ground the server lifts: every vertex at the lift of its radius.
+	var dm: Mesh = DungeonArch._dais_mesh(6.0, 1.0, 0.5)
+	var dais_ok: bool = true
+	var verts: PackedVector3Array = dm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var rec: PackedFloat32Array = PackedFloat32Array([0.0, 0.0, 6.0, 1.0, 0.5])
+	for p: Vector3 in verts:
+		var want: float = ZoneGeom.dais_lift(rec, p.x, p.z) if Vector2(p.x, p.z).length() < 5.999 else 0.0
+		dais_ok = dais_ok and near(p.y, want, 0.01)
+	check(dais_ok and verts.size() > 0, "the dais is drawn at the height bodies stand on it")
+	# Built: each furnished dungeon draws its columns, pedestals and statues, and the dais where it has one.
+	for zid: String in ["hollowmere_crypts", "cinderdeep_mines", "gloomroot_caverns", "obsidian_citadel"]:
+		var z: ZoneData = ZoneData.new()
+		z.load_file(zid)
+		var root: Node3D = Node3D.new()
+		get_root().add_child(root)
+		ZoneBuilder.build(root, z)
+		var arch_node: Node3D = root.get_node_or_null("Architecture") as Node3D
+		var cols: int = 0
+		var peds: int = 0
+		var placed: int = 0
+		var has_dais: bool = false
+		if arch_node != null:
+			for n2: Node in arch_node.get_children():
+				if str(n2.name).begins_with("Column"):
+					cols += (n2 as MultiMeshInstance3D).multimesh.instance_count
+				elif str(n2.name) == "Pedestals":
+					peds = (n2 as MultiMeshInstance3D).multimesh.instance_count
+				elif str(n2.name) == "Statues":
+					placed = n2.get_child_count()
+				elif str(n2.name) == "Dais":
+					has_dais = true
+			check(arch_node.find_children("*", "CollisionObject3D", true, false).is_empty(), "%s: drawn pieces add no collision of their own" % zid)
+		var want_cols: int = 0
+		var want_peds: int = 0
+		for pl: Dictionary in z.dungeon.pillars:
+			if int(pl["kind"]) == DungeonGen.PILLAR_COLUMN:
+				want_cols += 1
+			else:
+				want_peds += 1
+		check(cols == want_cols and peds == want_peds and placed == want_peds and has_dais == z.dungeon.has_dais,
+			"%s draws %d columns, %d alcoves with statues%s (drew %d, %d, %d)" % [zid, want_cols, want_peds, ", a dais" if z.dungeon.has_dais else "", cols, peds, placed])
+		root.free()
+
+
+## The nearest and furthest a mesh reaches from its vertical axis below head height (triangles clipped at
+## HEAD): x is the least of the furthest reach at each height band, y the furthest anywhere.
+func _radial_below_head(m: Mesh) -> Vector2:
+	var worst: float = 0.0
+	var bands: PackedFloat32Array = PackedFloat32Array()
+	bands.resize(26)  # 0.1 m bands up to HEAD
+	for si: int in range(m.get_surface_count()):
+		var verts: PackedVector3Array = m.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+		for t: int in range(0, verts.size() - 2, 3):
+			for k: int in range(3):
+				var p0: Vector3 = verts[t + k]
+				var p1: Vector3 = verts[t + (k + 1) % 3]
+				var pts: Array[Vector3] = []
+				if p0.y < DungeonArch.HEAD:
+					pts.append(p0)
+				if (p0.y < DungeonArch.HEAD) != (p1.y < DungeonArch.HEAD):
+					pts.append(p0.lerp(p1, (DungeonArch.HEAD - p0.y) / (p1.y - p0.y)))
+				for v: Vector3 in pts:
+					var rr: float = Vector2(v.x, v.z).length()
+					worst = maxf(worst, rr)
+					var bi: int = clampi(int(v.y / 0.1), 0, bands.size() - 1)
+					bands[bi] = maxf(bands[bi], rr)
+	var least: float = INF
+	for bv: float in bands:
+		if bv > 0.0:
+			least = minf(least, bv)
+	return Vector2(least, worst)
 
 
 ## The world HUD (Phase 6f): dialogue, journal and tracker, factions, map views.

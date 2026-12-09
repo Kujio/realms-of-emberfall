@@ -68,8 +68,19 @@ float Terrain::ground(float x, float z) const {
   return y;
 }
 
+float Dais::lift(float px, float pz) const {
+  const float dx = px - x;
+  const float dz = pz - z;
+  const float d2 = dx * dx + dz * dz;
+  if (!(d2 < radius * radius)) return 0.0f;
+  return rise * std::min(1.0f, (radius - std::sqrt(d2)) / rim);
+}
+
 float Terrain::height(float x, float z) const {
   float y = ground(x, z);
+  float lift = 0.0f;
+  for (const auto& d : daises) lift = std::max(lift, d.lift(x, z));
+  y += lift;
   for (const auto& b : bridges)
     if (b.spans(x, z)) y = std::max(y, b.deck);
   return y;

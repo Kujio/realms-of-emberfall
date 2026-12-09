@@ -656,6 +656,23 @@ def hub_npcs(spec: dict) -> list[dict]:
     return out
 
 
+# Phase 30: each dungeon's furnishing (dungeon_gen.cpp furnish): percent of the rooms large enough for
+# columns that get them (the boss room always), percent of room walls with an alcove and a statue, and
+# whether the boss room has a raised dais. The caves the least built, the sanctum and citadel the most.
+FURNISHING: dict[str, dict] = {
+    "rattlebone_warren": {"columns": 60, "alcoves": 40, "dais": True},
+    "mirefang_hollow": {"columns": 40, "alcoves": 20, "dais": False},
+    "sunken_bastion": {"columns": 70, "alcoves": 35, "dais": True},
+    "cinderdeep_mines": {"columns": 60, "alcoves": 25, "dais": False},
+    "hollowmere_crypts": {"columns": 60, "alcoves": 40, "dais": True},
+    "stormspire_ruins": {"columns": 70, "alcoves": 35, "dais": True},
+    "gloomroot_caverns": {"columns": 40, "alcoves": 20, "dais": False},
+    "deathless_sanctum": {"columns": 100, "alcoves": 50, "dais": True},
+    "obsidian_citadel": {"columns": 100, "alcoves": 45, "dais": True},
+    "emberwyrm_lair": {"columns": 50, "alcoves": 20, "dais": True},
+}
+
+
 def dungeon(spec: dict, mobs: list[dict]) -> dict:
     did = spec["id"]
     mine = [m for m in mobs if m.get("dungeon") == did]
@@ -672,7 +689,7 @@ def dungeon(spec: dict, mobs: list[dict]) -> dict:
     spawns.append({"mob": boss[0]["id"], "room": "boss", "count": 1, "radius": 0.0})
     spawns.append({"mob": trash[-1]["id"], "room": "boss", "count": 2, "radius": 8.0})
     return {"id": did, "name": spec["name"], "kind": "dungeon", "levels": {"min": spec["levels"][0], "max": spec["levels"][1]},
-            "description": spec["description"], "dungeon": {"seed": spec["seed"], "rooms": spec["rooms"], "cell": 4.0},
+            "description": spec["description"], "dungeon": {"seed": spec["seed"], "rooms": spec["rooms"], "cell": 4.0, **FURNISHING[did]},
             "interest_radius": 60.0, "theme": spec["theme"], **({"raid": True} if raid else {}),
             "entries": [{"id": "entrance", "room": "entrance"}],
             "zone_lines": [{"id": "exit", "room": "entrance", "hx": 3.0, "hz": 1.5, "to": spec["from"], "entry": f"from_{did}"}],

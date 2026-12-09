@@ -15,6 +15,10 @@ const Surfaces := preload("res://scripts/world/surfaces.gd")
 const FLAME_SHADER: Shader = preload("res://shaders/dungeon_flame.gdshader")
 const GLOW_SHADER: Shader = preload("res://shaders/dungeon_glow.gdshader")
 const SEAL_SHADER: Shader = preload("res://shaders/dungeon_seal.gdshader")
+const PropVariants := preload("res://scripts/world/prop_variants.gd")
+const ENV_DIR: String = "res://assets/env"
+## Phase 30: how high each style's alcove pedestal stands (a statue model goes on top).
+const PEDESTAL_TOP: Dictionary = {"masonry": 1.05, "timber": 0.9, "rock": 0.85}
 
 const WALL_HEIGHT: float = 6.0
 ## The most a piece stands out from a wall face below HEAD metres (the player keeps 0.4 m from walls).
@@ -30,6 +34,8 @@ const DZ: Array[int] = [-1, 0, 1, 0]
 const MAX_SPAN: int = 3
 
 static var _meshes: Dictionary = {}
+## Phase 30: each statue model's reach from its axis at scale 1, measured once per model.
+static var _extents: Dictionary = {}
 
 
 ## The layout's features, from the grid alone (pure and deterministic, so tests can pin them):
@@ -146,7 +152,12 @@ static func settings(z: ZoneData) -> Dictionary:
 static func build(parent: Node3D, z: ZoneData, d: DungeonGen, wall_mat: Material) -> Node3D:
 	var a: Dictionary = settings(z)
 	var style: String = str(a.get("style", "masonry"))
-	if style == "none" or not STYLES.has(style) or d == null or d.rooms.is_empty():
+	if not STYLES.has(style) or d == null or d.rooms.is_empty():
+		return null
+	# Phase 30: columns, statues and a dais block or lift, so they are drawn even where the biome asks for no
+	# dressing (in plain masonry).
+	var furnished: bool = not d.pillars.is_empty() or d.has_dais
+	if style == "none" and not furnished:
 		return null
 	var p: Dictionary = plan(d)
 	var holder: Node3D = Node3D.new()
@@ -161,7 +172,9 @@ static func build(parent: Node3D, z: ZoneData, d: DungeonGen, wall_mat: Material
 			_timber(groups, d, p, a, mats)
 		"rock":
 			_rock(groups, d, p, a, mats)
-	_lights(groups, d, p, a, mats)
+	if style != "none":
+		_lights(groups, d, p, a, mats)
+	_furnish(holder, groups, d, a, mats, "masonry" if style == "none" else style)
 	_seal(groups, d, a)
 	for key: String in groups.keys():
 		var g: Dictionary = groups[key]
@@ -190,8 +203,14 @@ static func _materials(z: ZoneData, a: Dictionary, wall_mat: Material) -> Dictio
 	gem.emission = light
 	gem.emission_energy_multiplier = 1.6
 	gem.roughness = 0.2
+	# Phase 30: the dais in a lighter stone than the floor around it (the dungeon's flat light shades its slope
+	# no differently from its top): the trim's in built styles, the walls' own rock in rock ones.
+	var rock: bool = str(a.get("style", "masonry")) == "rock"
+	var dais_tex: String = str(Surfaces.block(z, "dungeon").get("wall", "cave_rock")) if rock else str(a.get("trim", "blocks"))
+	var dais_tint: Color = (wall_c if rock else trim_tint).lightened(0.2)
 	return {
 		"wall": wall_mat,
+		"dais": Surfaces.architecture_material(z, dais_tex, dais_tint, 2.5),
 		"trim": Surfaces.architecture_material(z, str(a.get("trim", "blocks")), trim_tint, float(a.get("trim_scale", 3.0))),
 		"timber": Surfaces.architecture_material(z, "timber", _color(a.get("timber_tint"), Color(0.42, 0.29, 0.18)), 2.0),
 		"metal": metal, "flame": flame, "glow": glow, "gem": gem, "light": light,
@@ -407,7 +426,118 @@ static func _seal(groups: Dictionary, d: DungeonGen, a: Dictionary) -> void:
 	m.set_shader_parameter("glow", clampf(float(a.get("seal_glow", 0.0)), 0.0, 2.0))
 	var c: Vector2 = d.room_center(d.boss)
 	var r: float = maxf(2.0, d.room_radius(d.boss) * 0.55)
-	_add(groups, "Seal", _mesh("seal", func() -> Mesh: return _seal_mesh()), m, Transform3D(Basis().scaled(Vector3(r, 1.0, r)), Vector3(c.x, 0.015, c.y)), false)
+	var y: float = 0.015
+	if d.has_dais:  # Phase 30: inlaid in the dais's top instead
+		r = _dais_top(d) - 0.35
+		y += d.dais_rise()
+	_add(groups, "Seal", _mesh("seal", func() -> Mesh: return _seal_mesh()), m, Transform3D(Basis().scaled(Vector3(r, 1.0, r)), Vector3(c.x, y, c.y)), false)
+
+
+# --- Phase 30: columns, alcove statues and the dais -------------------------------------------------
+
+## The furnishing the layout placed (dungeon_gen furnish, the same as the server's): a column for each
+## column pillar, a pedestal (and, when the biome names any, a fitted statue model on it) for each alcove,
+## and the boss room's dais. Each pillar's mesh stays within its blocking circle plus REACH below HEAD.
+static func _furnish(holder: Node3D, groups: Dictionary, d: DungeonGen, a: Dictionary, mats: Dictionary, style: String) -> void:
+	var stone: Material = mats["wall"] as Material if style == "rock" else (mats["timber"] as Material if style == "timber" else mats["trim"] as Material)
+	var r: float = d.pillar_radius()
+	var raw: Variant = a.get("alcove", [])
+	var models: Array = raw if raw is Array else []
+	var statues: Node3D = null
+	for pl: Dictionary in d.pillars:
+		var pos: Vector3 = Vector3(d.eighth_x(int(pl["u"])), 0.0, d.eighth_z(int(pl["v"])))
+		var u: int = int(pl["u"])
+		var v: int = int(pl["v"])
+		if int(pl["kind"]) == DungeonGen.PILLAR_COLUMN:
+			var variant: int = int(_h(u, v, 3) * 4.0) % 4 if style == "rock" else 0
+			var turn: float = _h(u, v, 5) * TAU if style == "rock" else 0.0
+			_add(groups, "Column%d" % variant, _mesh("column_%s_%d_%s" % [style, variant, r], func() -> Mesh: return _column_mesh(style, r, variant)),
+				stone, Transform3D(Basis(Vector3.UP, turn), pos))
+			continue
+		var s: int = int(pl["side"])
+		var face: Basis = Basis(Vector3.UP, atan2(float(-DX[s]), float(-DZ[s])))  # local +z into the room
+		_add(groups, "Pedestals", _mesh("pedestal_%s_%s" % [style, r], func() -> Mesh: return _pedestal_mesh(style, r)), stone, Transform3D(face, pos))
+		if models.is_empty():
+			continue
+		var pick: Variant = models[int(_h(u, v, 9) * float(models.size())) % models.size()]
+		if not (pick is Dictionary):
+			continue
+		var spec: Dictionary = pick as Dictionary
+		var n: Node3D = _statue(str(spec.get("model", "")), float(spec.get("scale", 1.0)), r + REACH)
+		if n == null:
+			continue
+		if statues == null:
+			statues = Node3D.new()
+			statues.name = "Statues"
+			holder.add_child(statues)
+		n.transform = Transform3D(face.scaled(n.scale), pos + Vector3(0.0, float(PEDESTAL_TOP[style]), 0.0))
+		statues.add_child(n)
+		PropVariants.dress(n, Color.WHITE, 0.0)
+	if d.has_dais:
+		var c: Vector2 = Vector2(d.eighth_x(int(d.dais_at["u"])), d.eighth_z(int(d.dais_at["v"])))
+		var e: float = d.cell * 0.125
+		var rad: float = float(int(d.dais_at["radius"])) * e
+		var rim: float = float(int(d.dais_at["rim"])) * e
+		var dais_mat: Material = mats["timber"] as Material if style == "timber" else mats["dais"] as Material
+		_add(groups, "Dais", _mesh("dais_%s_%s_%s" % [rad, rim, d.dais_rise()], func() -> Mesh: return _dais_mesh(rad, rim, d.dais_rise())), dais_mat,
+			Transform3D(Basis(), Vector3(c.x, 0.0, c.y)))
+		# Dark bands inlaid flush along its top edge and around its foot, so its outline reads from anywhere.
+		_add(groups, "DaisBands", _mesh("dais_bands_%s_%s_%s" % [rad, rim, d.dais_rise()], func() -> Mesh: return _dais_bands_mesh(rad, rim, d.dais_rise())),
+			mats["metal"] as Material, Transform3D(Basis(), Vector3(c.x, 0.0, c.y)), false)
+
+
+## The radius of the dais's flat top.
+static func _dais_top(d: DungeonGen) -> float:
+	return float(int(d.dais_at["radius"]) - int(d.dais_at["rim"])) * d.cell * 0.125
+
+
+## A statue model from client/assets/env, scaled down until it fits within `fit` of its axis (and never
+## up past `scale`); null when the model is missing. Its own collision (if any) is dropped: the server's
+## circle is the statue's.
+static func _statue(model: String, scale: float, fit: float) -> Node3D:
+	var path: String = ENV_DIR.path_join(model + ".glb")
+	var ps: PackedScene = load(path) as PackedScene if ResourceLoader.exists(path) else null
+	if ps == null:
+		return null
+	var n: Node3D = ps.instantiate() as Node3D
+	if n == null:
+		return null
+	if not _extents.has(path):
+		_extents[path] = _radial_extent(n)
+	var reach: float = float(_extents[path])
+	var k: float = scale if reach <= 0.0 else minf(scale, fit / reach)
+	n.scale = Vector3.ONE * k
+	# Freed at once, not at the end of the frame, so no collider is ever in the tree.
+	for c: Node in n.find_children("*", "CollisionObject3D", true, false):
+		c.get_parent().remove_child(c)
+		c.free()
+	return n
+
+
+## The furthest any of a model's mesh vertices stand from its vertical axis (at scale 1).
+static func _radial_extent(root: Node3D) -> float:
+	var best: float = 0.0
+	for mi: Node in root.find_children("*", "MeshInstance3D", true, false):
+		var m: MeshInstance3D = mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		var xf: Transform3D = _relative(root, m)
+		for s: int in range(m.mesh.get_surface_count()):
+			var verts: PackedVector3Array = m.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX] as PackedVector3Array
+			for p: Vector3 in verts:
+				var w: Vector3 = xf * p
+				best = maxf(best, Vector2(w.x, w.z).length())
+	return best
+
+
+static func _relative(root: Node3D, n: Node3D) -> Transform3D:
+	var xf: Transform3D = Transform3D()
+	var at: Node = n
+	while at != null and at != root:
+		if at is Node3D:
+			xf = (at as Node3D).transform * xf
+		at = at.get_parent()
+	return xf
 
 
 static func _emit(holder: Node3D, label: String, mesh: Mesh, mat: Material, at: Array[Transform3D], shade: bool) -> void:
@@ -736,6 +866,105 @@ static func _glow_wall_mesh() -> Mesh:
 static func _glow_floor_mesh() -> Mesh:
 	var b: Builder = Builder.new()
 	b.quad(Vector3(-2.2, 0, -1.4), Vector3(2.2, 0, -1.4), Vector3(2.2, 0, 1.4), Vector3(-2.2, 0, 1.4), Vector3.UP, true)
+	return b.done()
+
+
+## Phase 30: a free-standing column of blocking radius r in the style's look, around the y axis. Below HEAD
+## its shaft is about r across (a body stops at the stone) and nothing reaches more than REACH past r.
+static func _column_mesh(style: String, r: float, v: int) -> Mesh:
+	var b: Builder = Builder.new()
+	var corner: float = (r + REACH) / sqrt(2.0) - 0.01  # a square that fits within r + REACH at its corners
+	match style:
+		"timber":
+			# A squared post on a sill, two crossed bolsters on top and four knee braces up to them.
+			var hw: float = minf(r * 0.88, corner)
+			b.box(Vector3(-corner, 0.0, -corner), Vector3(corner, 0.28, corner), false)
+			b.box(Vector3(-hw, 0.28, -hw), Vector3(hw, 5.3, hw), false)
+			b.box(Vector3(-1.5, 5.3, -0.28), Vector3(1.5, 5.72, 0.28), false)
+			b.box(Vector3(-0.28, 5.3, -1.5), Vector3(0.28, 5.72, 1.5), false)
+			for k: int in range(4):
+				var dir: Vector3 = Vector3(float(DX[k]), 0.0, float(DZ[k]))
+				_brace(b, dir, hw, 4.1, 1.25, 5.3, 0.1)
+		"rock":
+			# A stalagmite grown into a stalactite: rough, narrowest at the waist, flaring overhead.
+			var j: float = 0.2
+			b.prism(0.0, 0.0, 0.0, 1.2, (r + REACH) - 0.02, r / (1.0 - j) * 0.98, 8, j, v * 7 + 1, false)
+			b.prism(0.0, 0.0, 1.2, 2.4, r / (1.0 - j) * 0.98, r / (1.0 - j) * 0.95, 8, j, v * 7 + 2, false)
+			b.prism(0.0, 0.0, 2.4, WALL_HEIGHT, r / (1.0 - j) * 0.95, r + 0.9 + 0.3 * float(v), 8, j, v * 7 + 3)
+		_:
+			# A plinth, a moulded base, a slightly tapering shaft, a flared capital and an abacus.
+			b.box(Vector3(-corner, 0.0, -corner), Vector3(corner, 0.3, corner), false)
+			b.prism(0.0, 0.0, 0.3, 0.5, r + 0.16, r + 0.04, 12, 0.0, 0, false)
+			b.prism(0.0, 0.0, 0.5, 4.9, r / cos(PI / 12.0), r * 0.94 / cos(PI / 12.0), 12, 0.0, 0, false)
+			b.prism(0.0, 0.0, 4.9, 5.3, r * 0.94, r + 0.28, 12, 0.0, 0, false)
+			b.box(Vector3(-r - 0.42, 5.3, -r - 0.42), Vector3(r + 0.42, 5.7, r + 0.42), false)
+	return b.done()
+
+
+## A slanted plank from the post (at `from` out along dir, height y0) up to (`to`, y1), `half` thick.
+static func _brace(b: Builder, dir: Vector3, from: float, y0: float, to: float, y1: float, half: float) -> void:
+	var side: Vector3 = Vector3(-dir.z, 0.0, dir.x)
+	var lo: Vector3 = dir * from + Vector3(0.0, y0, 0.0)
+	var hi: Vector3 = dir * to + Vector3(0.0, y1, 0.0)
+	var up: Vector3 = Vector3(0.0, 0.22, 0.0)
+	for sg: float in [-1.0, 1.0]:
+		var o: Vector3 = side * half * sg
+		b.quad(lo + o, lo + up + o, hi + up + o, hi + o, side * sg)
+	var n: Vector3 = (hi - lo).cross(side).normalized()
+	if n.y > 0.0:
+		n = -n
+	b.quad(lo - side * half, lo + side * half, hi + side * half, hi - side * half, n)
+	b.quad(lo + up - side * half, lo + up + side * half, hi + up + side * half, hi + up - side * half, -n)
+
+
+## An alcove's pedestal around the y axis, within r + REACH (local +z faces the room).
+static func _pedestal_mesh(style: String, r: float) -> Mesh:
+	var b: Builder = Builder.new()
+	var corner: float = (r + REACH) / sqrt(2.0) - 0.01
+	match style:
+		"timber":
+			# Two stacked crates.
+			b.box(Vector3(-corner, 0.0, -corner), Vector3(corner, 0.5, corner), false)
+			b.box(Vector3(-corner * 0.85, 0.5, -corner * 0.85), Vector3(corner * 0.85, 0.9, corner * 0.85), false)
+		"rock":
+			b.prism(0.0, 0.0, 0.0, 0.85, r + REACH - 0.02, r * 0.8, 7, 0.25, 3)
+		_:
+			b.box(Vector3(-corner * 0.9, 0.0, -corner * 0.9), Vector3(corner * 0.9, 0.2, corner * 0.9), false)
+			b.box(Vector3(-corner * 0.78, 0.2, -corner * 0.78), Vector3(corner * 0.78, 0.9, corner * 0.78), false)
+			b.box(Vector3(-corner, 0.9, -corner), Vector3(corner, 1.05, corner), false)
+	return b.done()
+
+
+## The boss room's dais: a flat round top `rise` high out to radius - rim, then an even slope to the floor
+## at radius, exactly the ground the server lifts (Dais::lift), so feet stay on the stone.
+static func _dais_mesh(radius: float, rim: float, rise: float) -> Mesh:
+	var b: Builder = Builder.new()
+	var n: int = 48
+	var top: float = radius - rim
+	var slope: Vector3 = Vector3(rise, rim, 0.0).normalized()  # (outward, up) of the slope's normal
+	for i: int in range(n):
+		var a0: float = TAU * float(i) / float(n)
+		var a1: float = TAU * float(i + 1) / float(n)
+		var d0: Vector3 = Vector3(cos(a0), 0.0, sin(a0))
+		var d1: Vector3 = Vector3(cos(a1), 0.0, sin(a1))
+		b._fan(Vector3(0.0, rise, 0.0), d0 * top + Vector3(0.0, rise, 0.0), d1 * top + Vector3(0.0, rise, 0.0), Vector3.UP)
+		var dm: Vector3 = (d0 + d1).normalized()
+		b.quad(d0 * top + Vector3(0.0, rise, 0.0), d1 * top + Vector3(0.0, rise, 0.0), d1 * radius, d0 * radius, dm * slope.x + Vector3.UP * slope.y)
+	return b.done()
+
+
+## Two flat rings: one just inside the dais's top edge, a hair above its top, and one on the floor around
+## its foot. Both lie on the surface they mark, so nothing stands up for feet to sink into.
+static func _dais_bands_mesh(radius: float, rim: float, rise: float) -> Mesh:
+	var b: Builder = Builder.new()
+	var n: int = 48
+	var top: float = radius - rim
+	for ring: Vector3 in [Vector3(top - 0.18, top, rise + 0.006), Vector3(radius, radius + 0.22, 0.006)]:
+		for i: int in range(n):
+			var d0: Vector3 = Vector3(cos(TAU * float(i) / float(n)), 0.0, sin(TAU * float(i) / float(n)))
+			var d1: Vector3 = Vector3(cos(TAU * float(i + 1) / float(n)), 0.0, sin(TAU * float(i + 1) / float(n)))
+			var y: Vector3 = Vector3(0.0, ring.z, 0.0)
+			b.quad(d0 * ring.x + y, d1 * ring.x + y, d1 * ring.y + y, d0 * ring.y + y, Vector3.UP)
 	return b.done()
 
 

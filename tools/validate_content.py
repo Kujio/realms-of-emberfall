@@ -1090,6 +1090,11 @@ def _travel_in_river(d: dict) -> None:
 SELF_TESTS = [
     # (file, mutation on the parsed JSON, an error message the validator must report)
     ("zones/emberglade.json", lambda d: d["zone_lines"].__setitem__(0, {**d["zone_lines"][0], "to": "nowhere"}), "leads to unknown zone 'nowhere'"),
+    ("zones/hollowmere_crypts.json", lambda d: d["dungeon"].__setitem__("columns", 150), "dungeon columns must be a whole percent"),
+    ("zones/hollowmere_crypts.json", lambda d: d["dungeon"].__setitem__("alcoves", 0.5), "dungeon alcoves must be a whole percent"),
+    ("zones/hollowmere_crypts.json", lambda d: d["dungeon"].__setitem__("dais", "yes"), "dungeon dais must be true or false"),
+    ("environments.json", lambda d: d["biomes"]["crypt"]["architecture"]["alcove"].append({"model": "no_such_statue"}), "alcove[2]: model 'no_such_statue' is not a file"),
+    ("environments.json", lambda d: d["biomes"]["crypt"]["architecture"]["alcove"][0].__setitem__("scale", 0), "alcove[0]: scale must be a number above 0"),
     ("zones/emberglade.json", lambda d: d["spawns"].append({"mob": "the_emberwyrm", "x": 0, "z": 0, "count": 1}), "outside the band"),
     ([("zones/stormcrown_peaks.json", lambda d: d.__setitem__("levels", {"min": 50, "max": 57}) or d.__setitem__("spawns", [])),
       ("zones/emberwyrm_lair.json", lambda d: d.__setitem__("levels", {"min": 55, "max": 57}) or d.__setitem__("spawns", []))],

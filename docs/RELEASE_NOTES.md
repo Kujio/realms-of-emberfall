@@ -1,3 +1,41 @@
+# Realms of Emberfall 0.23.0
+
+Dungeon rooms. The protocol (v26) and the database (schema v13) are unchanged, but the dungeons' layouts
+are not: a 0.22.0 or older client still connects to a 0.23.0 server, but in a dungeon it says its copy
+differs and asks to be updated, and it stutters against the new columns until it is.
+
+## Downloads
+
+- `EmberfallSetup-0.23.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.23.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Pillared halls.** The larger rooms and every boss room have four free-standing columns: carved stone
+  in the crypts, ruins, sanctum and citadel, timber props with braces in the mine, and rough rock pillars
+  in the caves and the lair. They are solid. You walk around them, monsters path around them, and they
+  block line of sight, so you can pull a monster around one or step behind one to break a caster's view.
+- **Alcoves.** Niches a few metres deep are cut into room walls, under an arch, a timber frame or a rock
+  lintel, each with a statue on a pedestal: angels and headstones in the crypts, braziers and angels in the
+  sanctum, broken columns in the ruins, crystals in the citadel, lanterns in the mine, toadstools in the
+  caves and dragon skulls in the lair. The statues are solid too.
+- **A dais in the boss room.** Seven of the ten final chambers have a raised round dais with a gentle
+  slope up to it and the room's seal inlaid on top. The boss and anyone who climbs it stand on it.
+- Each dungeon chooses how much of this it gets: the sanctum and the citadel are the most pillared, and
+  the caves the least.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Dungeons still have no ceiling, and apart from the dais every floor is level: no stairs, ramps or pits.
+- The camera does not fade a column standing between it and you.
+- A 0.22.0 or older client finds the new dungeons differ from the server's (see above).
+
 # Realms of Emberfall 0.22.0
 
 Dungeon architecture. The protocol (v26) and the database (schema v13) are unchanged: a 0.22.0 client plays

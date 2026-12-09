@@ -124,6 +124,13 @@ def validate_world(c, zones: list[dict], cities: list[dict], npcs: list[dict], t
         rooms = int(dungeon.get("rooms", 8)) if dungeon else 0
         if dungeon and not 2 <= rooms <= 64:
             c.err(f"{w}: dungeon rooms must be 2..64")
+        # Phase 30 furnishing (dungeon_gen.cpp check_dungeon_params): percents and a flag.
+        for key in ("columns", "alcoves"):
+            v = dungeon.get(key, 0) if dungeon else 0
+            if isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= 100:
+                c.err(f"{w}: dungeon {key} must be a whole percent, 0..100")
+        if dungeon and not isinstance(dungeon.get("dais", False), bool):
+            c.err(f"{w}: dungeon dais must be true or false")
         for sp in z.get("spawns", []):
             if "room" in sp:
                 if not dungeon:

@@ -533,7 +533,7 @@ def validate_architecture(c, where: str, b: dict) -> None:
     if not isinstance(a, dict):
         c.err(f"{w}: must be an object")
         return
-    known = {"style", "arch", "lights", "trim", "trim_tint", "timber_tint", "light", "seal"} | {n for n, _, _ in ARCH_NUMBERS + ARCH_COUNTS}
+    known = {"style", "arch", "lights", "trim", "trim_tint", "timber_tint", "light", "seal", "alcove"} | {n for n, _, _ in ARCH_NUMBERS + ARCH_COUNTS}
     for k in a:
         if k not in known:
             c.err(f"{w}: unknown key '{k}'")
@@ -554,6 +554,18 @@ def validate_architecture(c, where: str, b: dict) -> None:
     for key, lo, hi in ARCH_COUNTS:
         if key in a and (not isinstance(a[key], int) or isinstance(a[key], bool) or not lo <= a[key] <= hi):
             c.err(f"{w}: {key} must be a whole number {lo}..{hi}")
+    # Phase 30: the statues set in alcoves, each a model in client/assets/env with a largest scale.
+    alcove = a.get("alcove", [])
+    if not isinstance(alcove, list):
+        c.err(f"{w}: alcove must be a list of {{model, scale}}")
+        alcove = []
+    for i, e in enumerate(alcove):
+        m = e.get("model") if isinstance(e, dict) else None
+        if not isinstance(m, str) or not (ENV_DIR / f"{m}.glb").is_file():
+            c.err(f"{w}.alcove[{i}]: model '{m}' is not a file in client/assets/env")
+        sc = e.get("scale", 1.0) if isinstance(e, dict) else None
+        if not is_number(sc) or not 0 < sc <= 20:
+            c.err(f"{w}.alcove[{i}]: scale must be a number above 0 and at most 20")
 
 
 def is_number(v) -> bool:

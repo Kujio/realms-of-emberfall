@@ -190,6 +190,14 @@ void build_dungeon(ZoneDef& z, std::vector<std::string>& errors) {
     l.hx = std::min(l.hx, d.tiles.cell);
     l.hz = std::min(l.hz, d.tiles.cell * 0.5f);
   }
+  // Phase 30: the furnishing's columns and statues block like any obstacle (after the zone's own, as the
+  // client appends them), and the dais raises the ground under it.
+  for (const auto& pl : d.pillars) z.obstacles.push_back({d.eighth_x(pl.u), d.eighth_z(pl.v), d.pillar_radius()});
+  if (d.has_dais) {
+    const float e = d.tiles.cell * 0.125f;
+    z.terrain.daises.push_back({d.eighth_x(d.dais.u), d.eighth_z(d.dais.v), static_cast<float>(d.dais.radius) * e,
+                                static_cast<float>(d.dais.rim) * e, d.dais_rise()});
+  }
   z.layout = std::move(layout);
 }
 
@@ -294,6 +302,17 @@ void hash_zone(ZoneDef& z) {
       h.add_cm(b.deck);
     }
   }
+  // Phase 30: only zones with a dais hash it.
+  if (!z.terrain.daises.empty()) {
+    h.add(static_cast<std::int64_t>(z.terrain.daises.size()));
+    for (const auto& d : z.terrain.daises) {
+      h.add_cm(d.x);
+      h.add_cm(d.z);
+      h.add_cm(d.radius);
+      h.add_cm(d.rim);
+      h.add_cm(d.rise);
+    }
+  }
   h.add(static_cast<std::int64_t>(z.obstacles.size()));
   for (const auto& o : z.obstacles) {
     h.add_cm(o.x);
@@ -387,6 +406,12 @@ void parse_zones(Parser& p, const ContentDocs& docs, Content& c) {
       z.dungeon.min_room = p.integer(d, "min_room", wd, z.dungeon.min_room, false);
       z.dungeon.max_room = p.integer(d, "max_room", wd, z.dungeon.max_room, false);
       z.dungeon.corridor = p.integer(d, "corridor", wd, z.dungeon.corridor, false);
+      z.dungeon.columns = p.integer(d, "columns", wd, z.dungeon.columns, false);
+      z.dungeon.alcoves = p.integer(d, "alcoves", wd, z.dungeon.alcoves, false);
+      if (has(d, "dais")) {
+        if (!d.at("dais").is_boolean()) p.error(wd + ".dais must be true or false");
+        else z.dungeon.dais = d.at("dais").get<bool>();
+      }
     } else if (has(j, "bounds")) {
       const auto& b = j.at("bounds");
       z.min_x = p.num(b, "min_x", w + ".bounds", 0.0f);

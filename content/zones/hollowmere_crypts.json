@@ -4,7 +4,7 @@
   "kind": "dungeon",
   "levels": {"min": 27, "max": 33},
   "description": "The sunken abbey of Hollowmere, whose monks swore to serve beyond death and kept their word.",
-  "dungeon": {"seed": 8484, "rooms": 12, "cell": 4.0},
+  "dungeon": {"seed": 8484, "rooms": 12, "cell": 4.0, "columns": 60, "alcoves": 40, "dais": true},
   "interest_radius": 60.0,
   "theme": {"biome": "crypt", "ground": "#4a4038", "wall": "#5a5048", "fog": "#2a2420"},
   "entries": [

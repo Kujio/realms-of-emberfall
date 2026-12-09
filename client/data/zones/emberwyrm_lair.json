@@ -5,7 +5,7 @@
   "kind": "dungeon",
   "levels": {"min": 55, "max": 60},
   "description": "The burning heart of the Stormcrown, where the Emberwyrm sleeps on the hoard of a thousand years.",
-  "dungeon": {"seed": 13939, "rooms": 16, "cell": 4.0},
+  "dungeon": {"seed": 13939, "rooms": 16, "cell": 4.0, "columns": 50, "alcoves": 20, "dais": true},
   "interest_radius": 60.0,
   "theme": {"biome": "lair", "ground": "#3a2218", "wall": "#4e2c1e", "fog": "#200c06"},
   "raid": true,

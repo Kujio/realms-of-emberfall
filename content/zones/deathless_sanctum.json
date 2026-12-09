@@ -4,7 +4,7 @@
   "kind": "dungeon",
   "levels": {"min": 47, "max": 53},
   "description": "The hidden temple of the Deathless, where the faithful give up their mortality one ritual at a time.",
-  "dungeon": {"seed": 11717, "rooms": 14, "cell": 4.0},
+  "dungeon": {"seed": 11717, "rooms": 14, "cell": 4.0, "columns": 100, "alcoves": 50, "dais": true},
   "interest_radius": 60.0,
   "theme": {"biome": "temple", "ground": "#3a3640", "wall": "#4c4654", "fog": "#16121c"},
   "entries": [
