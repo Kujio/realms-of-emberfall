@@ -66,8 +66,9 @@ void furnish(DungeonLayout& d, const DungeonParams& p, const std::vector<Leg>& l
     }
   }
   // Columns: four in a room at least seven cells each way, set symmetrically two cells in from its middle
-  // on each axis or, where a corridor runs there, further out (never against the wall); the boss room
-  // always has them when columns are on at all.
+  // on each axis or, where a corridor runs there, further out (never against the wall). The boss room is
+  // always tried when columns are on at all, even at its smallest (six cells, sector 8), from one cell in;
+  // it goes without only where a corridor crosses every spot.
   XorShift32 crng(p.seed ^ 0x27D4EB2Fu);
   for (int i = 0; i < rooms; ++i) {
     const DungeonRoom& r = d.rooms[static_cast<std::size_t>(i)];
@@ -80,8 +81,9 @@ void furnish(DungeonLayout& d, const DungeonParams& p, const std::vector<Leg>& l
       return true;
     };
     bool placed = false;
-    for (int a = (r.w - 1) / 2 - 2; a >= 1 && !placed; --a)
-      for (int b = (r.h - 1) / 2 - 2; b >= 1 && !placed; --b) {
+    const int least = i == d.boss ? 1 : 0;
+    for (int a = std::max(least, (r.w - 1) / 2 - 2); a >= 1 && !placed; --a)
+      for (int b = std::max(least, (r.h - 1) / 2 - 2); b >= 1 && !placed; --b) {
         const int xs[2] = {r.x + a, r.x + r.w - 1 - a};
         const int zs[2] = {r.z + b, r.z + r.h - 1 - b};
         if (!clear(xs[0], zs[0]) || !clear(xs[1], zs[0]) || !clear(xs[0], zs[1]) || !clear(xs[1], zs[1])) continue;
@@ -90,7 +92,8 @@ void furnish(DungeonLayout& d, const DungeonParams& p, const std::vector<Leg>& l
         placed = true;
       }
   }
-  // The dais: a cell and a half across the boss room's middle, its last quarter cell a slope.
+  // The dais: three cells across (a cell and a half in radius) in the boss room's middle, its last quarter
+  // cell a slope.
   if (p.dais) {
     const DungeonRoom& r = d.rooms[static_cast<std::size_t>(d.boss)];
     d.has_dais = true;

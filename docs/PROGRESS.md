@@ -54,10 +54,12 @@ furnished dungeons' layout hashes change, so an older client warns that its copy
   the rooms and corridors stay as they were:
   - **alcoves:** at most one per room wall, a cell deep, away from the room's corners and walled on both
     hands and behind, each with a statue a little past its middle;
-  - **columns:** four per room at least seven cells each way, set symmetrically and off every corridor;
-    the boss room always gets them when a dungeon has columns at all;
-  - **the dais:** a cell and a half across in the boss room's middle, half a metre high, its last quarter
-    cell an even slope.
+  - **columns:** rooms at least seven cells each way are eligible, and each gets four with the dungeon's
+    `columns` chance, set symmetrically and off every corridor. The boss room is always tried when a
+    dungeon has columns at all, even at its smallest (six cells), and goes without only if a corridor
+    crosses every spot;
+  - **the dais:** three cells across (a cell and a half in radius) in the boss room's middle, half a metre
+    high, its last quarter cell an even slope.
 - **Content:** each dungeon's `dungeon` block gains `columns` and `alcoves` (percent) and `dais`, written by
   `tools/gen_world.py` from its `FURNISHING` table. The sanctum
   and citadel are the most furnished, the caves the least; seven dungeons have a dais. `tools/world_check.py`
@@ -82,11 +84,15 @@ furnished dungeons' layout hashes change, so an older client warns that its copy
   - in all ten shipped dungeons, every room's middle is reached from the entrance's on the nav grid
     around the new blockers. No spawn, entry, zone line, safe spot or NPC stands inside one, each column
     blocks line of sight across it, and the boss stands on the dais;
-  - the ten dungeons' layout hashes are pinned, and the client pins the same ten.
-- Client tests (1331 checks, 31 new):
+  - the ten dungeons' layout hashes are pinned, and the client pins the same ten;
+  - the smallest boss room (sector 8, six cells) still gets its columns, and its layout hash is pinned on
+    both sides.
+- Client tests (1332 checks, 32 new):
   - the furnished golden layout and the ten layout hashes match the server's, and the same settings
     furnish the same way in another instance and when generated again;
-  - below head height each column and pedestal reaches the blocking circle and stays within 0.35 m past it;
+  - the smallest boss room gets its columns, with the server's layout hash;
+  - below head height each column and pedestal reaches the blocking circle and stays within 0.35 m past it,
+    at the smallest, shipped and largest cell sizes (1, 4 and 16 m);
   - every biome's alcove statue fits its circle once scaled;
   - the dais mesh lies exactly on the ground the server lifts;
   - four dungeons draw one column, pedestal and statue per pillar, and the dais where they have one.

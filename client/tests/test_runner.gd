@@ -2067,6 +2067,22 @@ func _test_dungeon_rooms() -> void:
 	d.generate()
 	check(str(twin.pillars) == first and str(d.pillars) == first and twin.hash_value() == d.hash_value(),
 		"the same settings furnish the same way, in another instance and generated again")
+	# The smallest boss room (sector 8, six cells) still gets its columns, as on the server.
+	var small: DungeonGen = DungeonGen.new()
+	small.seed_value = 77
+	small.rooms_wanted = 6
+	small.sector = 8
+	small.min_room = 3
+	small.max_room = 6
+	small.corridor = 1
+	small.columns = 100
+	small.generate()
+	var boss_cols: int = 0
+	for q: Dictionary in small.pillars:
+		if int(q["room"]) == small.boss:
+			boss_cols += 1
+	check(small.hash_value() == 2703125032 and boss_cols == 4,
+		"the smallest boss room gets its columns, as on the server (got %d, %d columns)" % [small.hash_value(), boss_cols])
 	var statues: int = 0
 	var columns: int = 0
 	for pl: Dictionary in d.pillars:
@@ -2082,17 +2098,20 @@ func _test_dungeon_rooms() -> void:
 		if z.dungeon != null and z.dungeon.has_dais:
 			var c: Vector2 = z.dungeon.room_center(z.dungeon.boss)
 			check(near(z.geom.height(c.x, c.y), z.geom.base + z.dungeon.dais_rise(), 0.001), "%s: the boss stands on the dais" % zid)
-	# What the client draws of a column or pedestal: about r across below head height, never more than REACH past it.
-	var r: float = 4.0 * 0.15625
+	# What the client draws of a column or pedestal: about r across below head height, never more than REACH
+	# past it, at the smallest, shipped and largest cells (1, 4 and 16 m).
 	var far: Array[String] = []
-	for style: String in ["masonry", "timber", "rock"]:
-		for v: int in range(4 if style == "rock" else 1):
-			var reach: Vector2 = _radial_below_head(DungeonArch._column_mesh(style, r, v))
-			if reach.y > r + DungeonArch.REACH + 0.001 or reach.x < r * 0.85:
-				far.append("%s column %d: %.2f..%.2f" % [style, v, reach.x, reach.y])
-		var ped: Vector2 = _radial_below_head(DungeonArch._pedestal_mesh(style, r))
-		if ped.y > r + DungeonArch.REACH + 0.001:
-			far.append("%s pedestal %.2f" % [style, ped.y])
+	var r: float = 4.0 * 0.15625  # the shipped cell's pillar radius, which the statues below fit
+	for cell: float in [1.0, 4.0, 16.0]:
+		var rc: float = cell * 0.15625
+		for style: String in ["masonry", "timber", "rock"]:
+			for v: int in range(4 if style == "rock" else 1):
+				var reach: Vector2 = _radial_below_head(DungeonArch._column_mesh(style, rc, v))
+				if reach.y > rc + DungeonArch.REACH + 0.001 or reach.x < rc * 0.85:
+					far.append("cell %d %s column %d: %.2f..%.2f" % [int(cell), style, v, reach.x, reach.y])
+			var ped: Vector2 = _radial_below_head(DungeonArch._pedestal_mesh(style, rc))
+			if ped.y > rc + DungeonArch.REACH + 0.001:
+				far.append("cell %d %s pedestal %.2f" % [int(cell), style, ped.y])
 	check(far.is_empty(), "columns stand where the server blocks, within %.2f m of it %s" % [DungeonArch.REACH, str(far)])
 	# Every biome's alcove statues fit their circle once scaled.
 	var envs: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/environments.json")) as Dictionary

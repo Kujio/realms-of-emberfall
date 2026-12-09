@@ -22,6 +22,8 @@ constexpr std::uint32_t kGoldenSeed = 12345;
 constexpr int kGoldenRooms = 10;
 // Phase 30: the same layout furnished with columns 100, alcoves 50 and a dais.
 constexpr std::uint32_t kFurnishedGolden = 4086022425u;
+// The smallest boss room's columns (seed 77, sector 8): the client pins the same.
+constexpr std::uint32_t kSmallBossGolden = 2703125032u;
 
 bool reachable_floor(const DungeonLayout& d, int from_x, int from_z, int to_x, int to_z) {
   const TileGrid& t = d.tiles;
@@ -301,6 +303,40 @@ TEST_CASE("dungeon furnishing: off by default, deterministic, statues in sealed 
   p.columns = 0;
   p.alcoves = -1;
   CHECK(check_dungeon_params(p).find("alcoves") != std::string::npos);
+}
+
+TEST_CASE("dungeon furnishing: the smallest boss room (sector 8, six cells) still gets its columns", "[world][dungeon]") {
+  DungeonParams p;
+  p.rooms = 6;
+  p.sector = 8;
+  p.min_room = 3;
+  p.max_room = 6;
+  p.corridor = 1;
+  p.columns = 100;
+  int with = 0;
+  for (std::uint32_t seed = 1; seed <= 20; ++seed) {
+    p.seed = seed;
+    const DungeonLayout d = generate_dungeon(p);
+    REQUIRE(d.rooms.size() == 6u);
+    const DungeonRoom& b = d.rooms[static_cast<std::size_t>(d.boss)];
+    REQUIRE(b.w == 6);
+    int n = 0;
+    for (const DungeonPillar& q : d.pillars) {
+      if (q.room != d.boss) continue;
+      ++n;
+      const int x = q.u / 8;
+      const int z = q.v / 8;
+      CHECK(x > b.x);  // never against the wall
+      CHECK(x < b.x + b.w - 1);
+      CHECK(z > b.z);
+      CHECK(z < b.z + b.h - 1);
+    }
+    CHECK((n == 0 || n == 4));
+    if (n == 4) ++with;
+  }
+  CHECK(with >= 18);
+  p.seed = 77;
+  CHECK(dungeon_hash(generate_dungeon(p)) == kSmallBossGolden);
 }
 
 TEST_CASE("a dais lifts the ground: flat on top, an even slope to its edge", "[world][geom]") {

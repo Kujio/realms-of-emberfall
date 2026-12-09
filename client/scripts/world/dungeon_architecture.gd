@@ -887,10 +887,13 @@ static func _column_mesh(style: String, r: float, v: int) -> Mesh:
 				_brace(b, dir, hw, 4.1, 1.25, 5.3, 0.1)
 		"rock":
 			# A stalagmite grown into a stalactite: rough, narrowest at the waist, flaring overhead.
+			# The jitter only pulls points in, so the waist starts r / (1 - j) out, capped at r + REACH for a
+			# large cell, where the jitter would otherwise carry it past the circle.
 			var j: float = 0.2
-			b.prism(0.0, 0.0, 0.0, 1.2, (r + REACH) - 0.02, r / (1.0 - j) * 0.98, 8, j, v * 7 + 1, false)
-			b.prism(0.0, 0.0, 1.2, 2.4, r / (1.0 - j) * 0.98, r / (1.0 - j) * 0.95, 8, j, v * 7 + 2, false)
-			b.prism(0.0, 0.0, 2.4, WALL_HEIGHT, r / (1.0 - j) * 0.95, r + 0.9 + 0.3 * float(v), 8, j, v * 7 + 3)
+			var waist: float = minf(r / (1.0 - j), r + REACH - 0.02)
+			b.prism(0.0, 0.0, 0.0, 1.2, (r + REACH) - 0.02, waist * 0.98, 8, j, v * 7 + 1, false)
+			b.prism(0.0, 0.0, 1.2, 2.4, waist * 0.98, waist * 0.95, 8, j, v * 7 + 2, false)
+			b.prism(0.0, 0.0, 2.4, WALL_HEIGHT, waist * 0.95, r + 0.9 + 0.3 * float(v), 8, j, v * 7 + 3)
 		_:
 			# A plinth, a moulded base, a slightly tapering shaft, a flared capital and an abacus.
 			b.box(Vector3(-corner, 0.0, -corner), Vector3(corner, 0.3, corner), false)

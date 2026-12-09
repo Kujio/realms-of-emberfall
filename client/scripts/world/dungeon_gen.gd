@@ -303,9 +303,10 @@ func _furnish(legs: Array[PackedInt32Array]) -> void:
 		if columns <= 0 or (i != boss and roll >= columns):
 			continue
 		var placed: bool = false
-		var a: int = ((int(r["w"]) - 1) >> 1) - 2
+		var least: int = 1 if i == boss else 0  # the boss room even at its smallest (dungeon_gen.cpp)
+		var a: int = maxi(least, ((int(r["w"]) - 1) >> 1) - 2)
 		while a >= 1 and not placed:
-			var b: int = ((int(r["h"]) - 1) >> 1) - 2
+			var b: int = maxi(least, ((int(r["h"]) - 1) >> 1) - 2)
 			while b >= 1 and not placed:
 				var xs: Array[int] = [int(r["x"]) + a, int(r["x"]) + int(r["w"]) - 1 - a]
 				var zs: Array[int] = [int(r["z"]) + b, int(r["z"]) + int(r["h"]) - 1 - b]

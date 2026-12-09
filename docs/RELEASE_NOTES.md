@@ -15,7 +15,7 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 
 ## What is new
 
-- **Pillared halls.** The larger rooms and every boss room have four free-standing columns: carved stone
+- **Pillared halls.** Many of the larger rooms and every boss room have four free-standing columns: carved stone
   in the crypts, ruins, sanctum and citadel, timber props with braces in the mine, and rough rock pillars
   in the caves and the lair. They are solid. You walk around them, monsters path around them, and they
   block line of sight, so you can pull a monster around one or step behind one to break a caster's view.
@@ -24,7 +24,7 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
   sanctum, broken columns in the ruins, crystals in the citadel, lanterns in the mine, toadstools in the
   caves and dragon skulls in the lair. The statues are solid too.
 - **A dais in the boss room.** Seven of the ten final chambers have a raised round dais with a gentle
-  slope up to it and the room's seal inlaid on top. The boss and anyone who climbs it stand on it.
+  slope up to it, and in all but the Emberwyrm's lair, the room's seal inlaid on top. The boss and anyone who climbs it stand on it.
 - Each dungeon chooses how much of this it gets: the sanctum and the citadel are the most pillared, and
   the caves the least.
 

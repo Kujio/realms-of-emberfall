@@ -2308,14 +2308,16 @@ is another game's race name, and it was replaced.
 - **Columns off the corridors.** The corridors run between room centres, so each carved corridor leg is
   kept, and a room only gets columns where none of its four stands on one. They try the spot two cells in
   from the room's middle first and move outward, never against a wall, and keep the pattern symmetric. Only
-  rooms seven cells or more each way have room for them, about one room in six plus the boss room.
+  rooms seven cells or more each way have room for them, about one room in six plus the boss room, and
+  each gets them with the dungeon's `columns` chance. The boss room is always tried, even at its smallest
+  (six cells, sector 8), from one cell in from its walls.
 - **Alcoves that never open into anything.** An alcove's cell and the cells either side of it and behind
   must all be wall, and it stays clear of the room's corners. Phase 29's plan then sees it as a doorway one
   cell wide, so it gets an arch, a frame or a lintel with no extra work.
 - **Solid, unlike Phase 29.** Columns and statues are round obstacles: movement, the nav grid (mobs path
   around them) and line of sight all use them, which brings back pulling around a pillar. The drawn column
   is the circle's size below head height, so a body stops at the stone, and nothing drawn reaches more than
-  0.35 m past it. The statue models are scaled down to fit their circle.
+  0.35 m past it. The statue models are scaled down to fit within that same 0.35 m past their circle.
 - **The dais is a slope, not steps.** It lifts the ground evenly over its last metre (`Terrain::daises`,
   `Dais::lift`), and the client draws exactly that surface, so feet never float or sink. Steps would leave
   a mismatch at every riser, or need a jump in ground height. Under the dungeons' flat lighting the slope
