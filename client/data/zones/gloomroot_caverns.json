@@ -5,7 +5,7 @@
   "kind": "dungeon",
   "levels": {"min": 40, "max": 46},
   "description": "Warm caves under the ice where roots as thick as towers feed on something old.",
-  "dungeon": {"seed": 10606, "rooms": 13, "cell": 4.0},
+  "dungeon": {"seed": 10606, "rooms": 13, "cell": 4.0, "columns": 40, "alcoves": 20, "dais": false},
   "interest_radius": 60.0,
   "theme": {"biome": "cave", "ground": "#3e3a34", "wall": "#4c463e", "fog": "#201c18"},
   "entries": [

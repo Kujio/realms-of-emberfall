@@ -5,7 +5,7 @@
   "kind": "dungeon",
   "levels": {"min": 34, "max": 41},
   "description": "The broken tower of a fallen empire's storm-mages, reclaimed by cultists who would call the lightning back.",
-  "dungeon": {"seed": 9595, "rooms": 13, "cell": 4.0},
+  "dungeon": {"seed": 9595, "rooms": 13, "cell": 4.0, "columns": 70, "alcoves": 35, "dais": true},
   "interest_radius": 60.0,
   "theme": {"biome": "ruin", "ground": "#4a4a50", "wall": "#5e5e66", "fog": "#20202a"},
   "entries": [

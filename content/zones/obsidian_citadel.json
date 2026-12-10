@@ -4,7 +4,7 @@
   "kind": "dungeon",
   "levels": {"min": 52, "max": 58},
   "description": "A fortress of black glass raised by the Obsidian Tyrant. A raid of many is needed to breach it.",
-  "dungeon": {"seed": 12828, "rooms": 15, "cell": 4.0},
+  "dungeon": {"seed": 12828, "rooms": 15, "cell": 4.0, "columns": 100, "alcoves": 45, "dais": true},
   "interest_radius": 60.0,
   "theme": {"biome": "citadel", "ground": "#1e1c22", "wall": "#2c2830", "fog": "#0e0c10"},
   "raid": true,

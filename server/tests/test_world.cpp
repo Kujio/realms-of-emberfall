@@ -20,6 +20,10 @@ namespace {
 // Pinned: the client's dungeon_gen.gd must produce the same layouts (client/tests/test_runner.gd).
 constexpr std::uint32_t kGoldenSeed = 12345;
 constexpr int kGoldenRooms = 10;
+// Phase 30: the same layout furnished with columns 100, alcoves 50 and a dais.
+constexpr std::uint32_t kFurnishedGolden = 4086022425u;
+// The smallest boss room's columns (seed 77, sector 8): the client pins the same.
+constexpr std::uint32_t kSmallBossGolden = 2703125032u;
 
 bool reachable_floor(const DungeonLayout& d, int from_x, int from_z, int to_x, int to_z) {
   const TileGrid& t = d.tiles;
@@ -225,6 +229,207 @@ TEST_CASE("dungeon golden layout (the client must match)", "[world][dungeon]") {
   CHECK(r.next() == 270369u);  // xorshift32 from 1, the first value every implementation agrees on
   INFO("golden hash " << dungeon_hash(d));
   CHECK(dungeon_hash(d) == 3734157024u);
+}
+
+// Phase 30: the furnishing pass.
+TEST_CASE("dungeon furnishing: off by default, deterministic, statues in sealed alcoves, columns clear of walls", "[world][dungeon]") {
+  DungeonParams p;
+  p.seed = kGoldenSeed;
+  p.rooms = kGoldenRooms;
+  const DungeonLayout plain = generate_dungeon(p);
+  CHECK(plain.pillars.empty());
+  CHECK_FALSE(plain.has_dais);
+  p.columns = 100;
+  p.alcoves = 50;
+  p.dais = true;
+  const DungeonLayout a = generate_dungeon(p);
+  CHECK(dungeon_hash(a) == dungeon_hash(generate_dungeon(p)));
+  INFO("furnished golden hash " << dungeon_hash(a));
+  CHECK(dungeon_hash(a) == kFurnishedGolden);
+  // The rooms are as they were; the only tiles that changed are the alcoves, opened.
+  REQUIRE(a.rooms.size() == plain.rooms.size());
+  for (std::size_t i = 0; i < a.rooms.size(); ++i) {
+    CHECK(a.rooms[i].x == plain.rooms[i].x);
+    CHECK(a.rooms[i].w == plain.rooms[i].w);
+  }
+  int opened = 0;
+  for (std::size_t k = 0; k < a.tiles.solid.size(); ++k) {
+    CHECK_FALSE((a.tiles.solid[k] != 0 && plain.tiles.solid[k] == 0));
+    if (a.tiles.solid[k] == 0 && plain.tiles.solid[k] != 0) ++opened;
+  }
+  static constexpr int kDx[4] = {0, 1, 0, -1};
+  static constexpr int kDz[4] = {-1, 0, 1, 0};
+  int statues = 0;
+  int boss_columns = 0;
+  for (const auto& pl : a.pillars) {
+    const int x = pl.u / 8;
+    const int z = pl.v / 8;
+    const auto& r = a.rooms[static_cast<std::size_t>(pl.room)];
+    INFO("pillar at tile " << x << "," << z << " kind " << static_cast<int>(pl.kind));
+    REQUIRE_FALSE(a.tiles.solid_cell(x, z));
+    if (pl.kind == DungeonPillar::kStatue) {
+      ++statues;
+      const int s = pl.side;
+      const int lx = s % 2 == 0 ? 1 : 0;
+      const int lz = 1 - lx;
+      // Walled on both hands and behind; the room in front.
+      CHECK(a.tiles.solid_cell(x + kDx[s], z + kDz[s]));
+      CHECK(a.tiles.solid_cell(x + lx, z + lz));
+      CHECK(a.tiles.solid_cell(x - lx, z - lz));
+      const int fx = x - kDx[s];
+      const int fz = z - kDz[s];
+      CHECK((fx >= r.x && fx < r.x + r.w && fz >= r.z && fz < r.z + r.h));
+      CHECK_FALSE(a.tiles.solid_cell(fx, fz));
+    } else {
+      if (pl.room == a.boss) ++boss_columns;
+      CHECK((x >= r.x + 1 && x <= r.x + r.w - 2 && z >= r.z + 1 && z <= r.z + r.h - 2));  // never against a wall
+      for (int dz = -1; dz <= 1; ++dz)
+        for (int dx = -1; dx <= 1; ++dx) CHECK_FALSE(a.tiles.solid_cell(x + dx, z + dz));
+    }
+  }
+  CHECK(statues == opened);
+  CHECK(statues > 0);
+  CHECK(boss_columns == 4);
+  REQUIRE(a.has_dais);
+  const Vec3 bc = a.room_center(a.boss);
+  CHECK(a.eighth_x(a.dais.u) == bc.x);
+  CHECK(a.eighth_z(a.dais.v) == bc.z);
+  // Alcoves and columns draw from their own streams: turning columns off leaves the alcoves alone.
+  p.columns = 0;
+  const DungeonLayout no_columns = generate_dungeon(p);
+  CHECK(no_columns.tiles.solid == a.tiles.solid);
+  p.columns = 101;
+  CHECK(check_dungeon_params(p).find("columns") != std::string::npos);
+  p.columns = 0;
+  p.alcoves = -1;
+  CHECK(check_dungeon_params(p).find("alcoves") != std::string::npos);
+}
+
+TEST_CASE("dungeon furnishing: the smallest boss room (sector 8, six cells) still gets its columns", "[world][dungeon]") {
+  DungeonParams p;
+  p.rooms = 6;
+  p.sector = 8;
+  p.min_room = 3;
+  p.max_room = 6;
+  p.corridor = 1;
+  p.columns = 100;
+  int with = 0;
+  for (std::uint32_t seed = 1; seed <= 20; ++seed) {
+    p.seed = seed;
+    const DungeonLayout d = generate_dungeon(p);
+    REQUIRE(d.rooms.size() == 6u);
+    const DungeonRoom& b = d.rooms[static_cast<std::size_t>(d.boss)];
+    REQUIRE(b.w == 6);
+    int n = 0;
+    for (const DungeonPillar& q : d.pillars) {
+      if (q.room != d.boss) continue;
+      ++n;
+      const int x = q.u / 8;
+      const int z = q.v / 8;
+      CHECK(x > b.x);  // never against the wall
+      CHECK(x < b.x + b.w - 1);
+      CHECK(z > b.z);
+      CHECK(z < b.z + b.h - 1);
+    }
+    CHECK((n == 0 || n == 4));
+    if (n == 4) ++with;
+  }
+  CHECK(with >= 18);
+  p.seed = 77;
+  CHECK(dungeon_hash(generate_dungeon(p)) == kSmallBossGolden);
+}
+
+TEST_CASE("a dais lifts the ground: flat on top, an even slope to its edge", "[world][geom]") {
+  Terrain t;
+  t.base = 1.0f;
+  t.daises.push_back({10.0f, 0.0f, 6.0f, 1.0f, 0.5f});
+  CHECK(t.height(10.0f, 0.0f) == 1.5f);
+  CHECK(std::fabs(t.height(14.9f, 0.0f) - 1.5f) < 1e-5f);
+  CHECK(std::fabs(t.height(15.5f, 0.0f) - 1.25f) < 1e-5f);
+  CHECK(t.height(16.5f, 0.0f) == 1.0f);
+  CHECK(t.ground(10.0f, 0.0f) == 1.0f);  // the ground itself is not drawn raised; bodies stand on the dais
+}
+
+TEST_CASE("shipped dungeons: furnished, every room reachable around the columns, nothing set inside one", "[world][dungeon][content]") {
+  const Content& c = content();
+  int furnished = 0;
+  int daises = 0;
+  for (const auto& z : c.zones) {
+    if (!z.layout) continue;
+    const DungeonLayout& d = *z.layout;
+    INFO("zone " << z.id);
+    if (!d.pillars.empty()) ++furnished;
+    const CollisionMap map(z.obstacles, z.walls, d.tiles);
+    // Every room's middle is walkable for a mob and reached from the entrance's.
+    NavGrid nav;
+    const Bounds b{z.min_x, z.min_z, z.max_x, z.max_z};
+    nav.build(b, z.nav_cell, map, kMobBodyRadius + 0.1f);
+    REQUIRE_FALSE(nav.empty());
+    const auto cell_of = [&](const Vec3& v) {
+      return std::pair<int, int>{static_cast<int>(std::floor((v.x - b.min_x) / nav.cell())), static_cast<int>(std::floor((v.z - b.min_z) / nav.cell()))};
+    };
+    std::vector<std::uint8_t> seen(static_cast<std::size_t>(nav.width() * nav.height()), 0);
+    std::deque<std::pair<int, int>> q{cell_of(d.room_center(0))};
+    REQUIRE(nav.walkable_cell(q.front().first, q.front().second));
+    seen[static_cast<std::size_t>(q.front().second * nav.width() + q.front().first)] = 1;
+    while (!q.empty()) {
+      const auto [x, zz] = q.front();
+      q.pop_front();
+      const int dx[4] = {1, -1, 0, 0};
+      const int dz[4] = {0, 0, 1, -1};
+      for (int k = 0; k < 4; ++k) {
+        const int nx = x + dx[k];
+        const int nz = zz + dz[k];
+        if (!nav.walkable_cell(nx, nz)) continue;
+        auto& s = seen[static_cast<std::size_t>(nz * nav.width() + nx)];
+        if (s) continue;
+        s = 1;
+        q.push_back({nx, nz});
+      }
+    }
+    for (int i = 0; i < static_cast<int>(d.rooms.size()); ++i) {
+      const auto [x, zz] = cell_of(d.room_center(i));
+      INFO("room " << i);
+      CHECK(seen[static_cast<std::size_t>(zz * nav.width() + x)] == 1);
+    }
+    // Nothing the content places stands inside a column or statue.
+    for (const auto& sp : z.spawns) CHECK_FALSE(map.overlaps(sp.x, sp.z, kMobBodyRadius));
+    for (const auto& e : z.entries) CHECK_FALSE(map.overlaps(e.at.x, e.at.z, kMobBodyRadius));
+    for (const auto& l : z.zone_lines) CHECK_FALSE(map.overlaps(l.x, l.z, kMobBodyRadius));
+    CHECK_FALSE(map.overlaps(z.safe_spawn.x, z.safe_spawn.z, kMobBodyRadius));
+    for (const auto& n : c.npcs)
+      if (n.zone == z.id) CHECK_FALSE(map.overlaps(n.x, n.z, kMobBodyRadius));
+    // A column blocks the line of sight through it, and a body walks around it.
+    for (const auto& pl : d.pillars) {
+      const float px = d.eighth_x(pl.u);
+      const float pz = d.eighth_z(pl.v);
+      if (pl.kind == DungeonPillar::kColumn) CHECK_FALSE(map.segment_clear({px - 2.0f, 0.0f, pz}, {px + 2.0f, 0.0f, pz}));
+      CHECK(map.overlaps(px, pz, 0.4f));
+    }
+    if (d.has_dais) {
+      ++daises;
+      const Vec3 bc = d.room_center(d.boss);
+      CHECK(std::fabs(z.ground_at(bc.x, bc.z) - (z.terrain.base + d.dais_rise())) < 1e-4f);
+      CHECK(z.ground_at(bc.x + d.room_radius(d.boss), bc.z) == z.terrain.base);
+    }
+  }
+  CHECK(furnished >= 10);
+  CHECK(daises >= 7);
+}
+
+// The client pins the same numbers (client/tests/test_runner.gd _test_dungeon_rooms): a dungeon the two
+// sides lay out differently fails here and there, not only as a warning in the game.
+TEST_CASE("shipped dungeons: layout hashes pinned for the client", "[world][dungeon][content]") {
+  const std::vector<std::pair<std::string, std::uint32_t>> pinned = {
+      {"cinderdeep_mines", 1437422251u},  {"deathless_sanctum", 2042300537u}, {"emberwyrm_lair", 3130560777u},    {"gloomroot_caverns", 4219443024u},
+      {"hollowmere_crypts", 918391351u}, {"mirefang_hollow", 1769175475u},   {"obsidian_citadel", 2808755050u},  {"rattlebone_warren", 3283761421u},
+      {"stormspire_ruins", 3286878913u},  {"sunken_bastion", 3240801332u}};
+  for (const auto& [id, hash] : pinned) {
+    const ZoneDef* z = content().find_zone(id);
+    REQUIRE(z != nullptr);
+    INFO(id << " layout hash " << z->layout_hash);
+    CHECK(z->layout_hash == hash);
+  }
 }
 
 TEST_CASE("nav grid: paths go around walls; enclosed goals are not reached", "[world][nav]") {

@@ -132,6 +132,16 @@
    "ambient": 1.3,
    "ambient_color": "#40483a",
    "architecture": {
+    "alcove": [
+     {
+      "model": "toadstool",
+      "scale": 3.0
+     },
+     {
+      "model": "amethyst_ore_deposit",
+      "scale": 1.2
+     }
+    ],
     "glow": 0.6,
     "light": "#5fd6c0",
     "lights": "fungus",
@@ -172,6 +182,16 @@
    "ambient": 1.3,
    "ambient_color": "#3a2a40",
    "architecture": {
+    "alcove": [
+     {
+      "model": "lair_crystal_column",
+      "scale": 1.0
+     },
+     {
+      "model": "crystal_shard",
+      "scale": 1.5
+     }
+    ],
     "arch": "pointed",
     "glow": 0.65,
     "light": "#b070ff",
@@ -210,6 +230,16 @@
    "ambient": 1.3,
    "ambient_color": "#4a5a50",
    "architecture": {
+    "alcove": [
+     {
+      "model": "weeping_stone_angel",
+      "scale": 1.4
+     },
+     {
+      "model": "carved_headstone",
+      "scale": 1.6
+     }
+    ],
     "arch": "pointed",
     "light": "#ff9a40",
     "rubble": 0.15,
@@ -364,6 +394,16 @@
    "ambient": 1.3,
    "ambient_color": "#6a3020",
    "architecture": {
+    "alcove": [
+     {
+      "model": "dragonfire_brazier",
+      "scale": 1.2
+     },
+     {
+      "model": "ancient_dragon_skull",
+      "scale": 0.6
+     }
+    ],
     "glow": 0.5,
     "light": "#ff6a20",
     "lights": "ember",
@@ -485,6 +525,16 @@
    "ambient": 1.3,
    "ambient_color": "#6a4a30",
    "architecture": {
+    "alcove": [
+     {
+      "model": "miner_lantern",
+      "scale": 3.0
+     },
+     {
+      "model": "wooden_barrel",
+      "scale": 1.0
+     }
+    ],
     "light": "#ffb35a",
     "lights": "lantern",
     "rubble": 0.35,
@@ -619,6 +669,16 @@
    "ambient": 1.3,
    "ambient_color": "#4a4a58",
    "architecture": {
+    "alcove": [
+     {
+      "model": "broken_stone_column",
+      "scale": 0.8
+     },
+     {
+      "model": "weeping_stone_angel",
+      "scale": 1.3
+     }
+    ],
     "rubble": 0.4,
     "ruined": 0.3,
     "seal": "#a89c84"
@@ -727,6 +787,16 @@
    "ambient": 1.3,
    "ambient_color": "#4a3a5a",
    "architecture": {
+    "alcove": [
+     {
+      "model": "weeping_stone_angel",
+      "scale": 1.5
+     },
+     {
+      "model": "flame_brazier",
+      "scale": 1.3
+     }
+    ],
     "arch": "pointed",
     "light": "#ffc060",
     "seal": "#d8b45a",
@@ -986,6 +1056,16 @@
  "default": {
   "ambient": 0.45,
   "architecture": {
+   "alcove": [
+    {
+     "model": "weeping_stone_angel",
+     "scale": 1.4
+    },
+    {
+     "model": "flame_brazier",
+     "scale": 1.2
+    }
+   ],
    "arch": "round",
    "glow": 0.45,
    "light": "#ffa04a",

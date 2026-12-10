@@ -15,6 +15,9 @@ var hills: Array[PackedFloat32Array] = []
 ## length, width, deck].
 var rivers: Array[Dictionary] = []
 var bridges: Array[PackedFloat32Array] = []
+## Daises (Phase 30) [x, z, radius, rim, rise]: the ground raised rise metres, flat out to radius - rim and
+## sloping down to the ground at radius (Dais::lift).
+var daises: Array[PackedFloat32Array] = []
 ## Circles [x, z, radius] and boxes [x, z, hx, hz, yaw], in content order.
 var circles: Array[PackedFloat32Array] = []
 var boxes: Array[PackedFloat32Array] = []
@@ -52,10 +55,24 @@ func hill_ground(x: float, z: float) -> float:
 ## Where a body stands: the ground, or a bridge's deck where one spans higher (Terrain::height).
 func height(x: float, z: float) -> float:
 	var y: float = ground(x, z)
+	var lift: float = 0.0
+	for d: PackedFloat32Array in daises:
+		lift = maxf(lift, dais_lift(d, x, z))
+	y += lift
 	for b: PackedFloat32Array in bridges:
 		if bridge_spans(b, x, z):
 			y = maxf(y, b[5])
 	return y
+
+
+## How far a dais [x, z, radius, rim, rise] raises the ground at (x, z) (Dais::lift).
+static func dais_lift(d: PackedFloat32Array, x: float, z: float) -> float:
+	var dx: float = x - d[0]
+	var dz: float = z - d[1]
+	var d2: float = dx * dx + dz * dz
+	if not (d2 < d[2] * d[2]):
+		return 0.0
+	return d[4] * minf(1.0, (d[2] - sqrt(d2)) / d[3])
 
 
 ## Adds a river: its points (x, z pairs) and sizes, with the box its carve reaches (River::finish).

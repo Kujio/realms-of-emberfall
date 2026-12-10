@@ -2292,6 +2292,43 @@ is another game's race name, and it was replaced.
   tundra and the peaks had. The ash lands and the wastes keep their rumbling cavern loop.
 - **No protocol change.** Version 0.21.0 with protocol v26; old and new clients and servers mix.
 
+## Phase 30: Dungeon rooms
+
+- **Generated with the layout, on both sides.** Columns and alcoves change where you can walk, so unlike
+  Phase 29's walk-through dressing they come from the seeded generator itself, which the server and the
+  client each run (`dungeon_gen.cpp` `furnish` and `dungeon_gen.gd` `_furnish`). The layout hash covers the
+  furnishing; both test suites pin a furnished golden layout and the ten shipped dungeons' hashes, so the
+  two copies cannot drift apart without a failing test.
+- **Separate streams, the old layouts unchanged.** Alcoves and columns each draw from their own xorshift
+  stream (the seed XOR a constant), after the rooms and corridors are carved. A dungeon without furnishing
+  has its old hash, and turning one setting up or down never moves the other's pieces.
+- **Integer positions.** Pillars and the dais are placed in eighths of a cell from the grid's origin and only
+  turned into metres at the end, so both sides hold the same numbers; their radius (5/32 of a cell, 0.625 m)
+  and the dais's rise (an eighth of a cell) are exact in binary.
+- **Columns off the corridors.** The corridors run between room centres, so each carved corridor leg is
+  kept, and a room only gets columns where none of its four stands on one. They try the spot two cells in
+  from the room's middle first and move outward, never against a wall, and keep the pattern symmetric. Only
+  rooms seven cells or more each way have room for them, about one room in six plus the boss room, and
+  each of those but the boss room gets them with the dungeon's `columns` chance. The boss room skips the
+  roll: it is always tried when `columns` is above 0, even at its smallest (six cells, sector 8), from one
+  cell in from its walls.
+- **Alcoves that never open into anything.** An alcove's cell and the cells either side of it and behind
+  must all be wall, and it stays clear of the room's corners. Phase 29's plan then sees it as a doorway one
+  cell wide, so it gets an arch, a frame or a lintel with no extra work.
+- **Solid, unlike Phase 29.** Columns and statues are round obstacles: movement, the nav grid (mobs path
+  around them) and line of sight all use them, which brings back pulling around a pillar. The drawn column
+  is the circle's size below head height, so a body stops at the stone, and nothing drawn reaches more than
+  0.35 m past it. The statue models are scaled down to fit within that same 0.35 m past their circle.
+- **The dais is a slope, not steps.** It lifts the ground evenly over its last metre (`Terrain::daises`,
+  `Dais::lift`), and the client draws exactly that surface, so feet never float or sink. Steps would leave
+  a mismatch at every riser, or need a jump in ground height. Under the dungeons' flat lighting the slope
+  shows no differently from the floor, so the dais is in a lighter stone with dark bands inlaid along its
+  edge and foot.
+- **Settings per dungeon, in the zone file.** `columns` and `alcoves` (percent) and `dais` live in each
+  zone's `dungeon` block (written by `tools/gen_world.py`'s `FURNISHING` table), which the server reads,
+  not in environments.json, which it never reads. The
+  biome's `architecture.alcove` names only the statue models.
+
 ## Phase 29: Dungeon architecture
 
 - **Built from the layout in the client, not modelled.** The arches, pilasters, mouldings, timber sets,

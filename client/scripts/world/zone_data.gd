@@ -79,12 +79,23 @@ func from_doc(d: Dictionary, server_seed: int = 0) -> void:
 		dungeon.min_room = int(dd.get("min_room", 4))
 		dungeon.max_room = int(dd.get("max_room", 8))
 		dungeon.corridor = int(dd.get("corridor", 2))
+		dungeon.columns = int(dd.get("columns", 0))
+		dungeon.alcoves = int(dd.get("alcoves", 0))
+		dungeon.dais = dd.get("dais", false) == true
 		dungeon.generate()
 		geom.tiles = dungeon.solid
 		geom.tile_w = dungeon.w
 		geom.tile_h = dungeon.h
 		geom.tile_cell = dungeon.cell
 		geom.tile_origin = dungeon.origin
+		# Phase 30: the furnishing's columns and statues block after the zone's own obstacles, and the dais
+		# raises the ground (as build_dungeon on the server).
+		for pl: Dictionary in dungeon.pillars:
+			geom.circles.append(PackedFloat32Array([dungeon.eighth_x(int(pl["u"])), dungeon.eighth_z(int(pl["v"])), dungeon.pillar_radius()]))
+		if dungeon.has_dais:
+			var e: float = dungeon.cell * 0.125
+			geom.daises.append(PackedFloat32Array([dungeon.eighth_x(int(dungeon.dais_at["u"])), dungeon.eighth_z(int(dungeon.dais_at["v"])),
+				float(int(dungeon.dais_at["radius"])) * e, float(int(dungeon.dais_at["rim"])) * e, dungeon.dais_rise()]))
 		bounds = Rect2(dungeon.origin, Vector2(float(dungeon.w) * dungeon.cell, float(dungeon.h) * dungeon.cell))
 	else:
 		var b: Dictionary = d.get("bounds", {}) as Dictionary
@@ -128,6 +139,15 @@ func layout_hash() -> int:
 			h.add_cm(b[3])
 			h.add_cm(b[4])
 			h.add_cm(b[5])
+	# Phase 30: only zones with a dais hash it (as hash_zone).
+	if not geom.daises.is_empty():
+		h.add(geom.daises.size())
+		for dd: PackedFloat32Array in geom.daises:
+			h.add_cm(dd[0])
+			h.add_cm(dd[1])
+			h.add_cm(dd[2])
+			h.add_cm(dd[3])
+			h.add_cm(dd[4])
 	h.add(geom.circles.size())
 	for c: PackedFloat32Array in geom.circles:
 		h.add_cm(c[0])

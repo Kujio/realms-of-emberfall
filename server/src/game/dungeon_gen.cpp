@@ -5,12 +5,112 @@
 
 namespace ef::game {
 
+namespace {
+
+constexpr int kDx[4] = {0, 1, 0, -1};
+constexpr int kDz[4] = {-1, 0, 1, 0};
+
+// A carved corridor leg, inclusive and with x0 <= x1, z0 <= z1.
+struct Leg {
+  int x0, z0, x1, z1;
+  bool holds(int x, int z) const { return x >= x0 && x <= x1 && z >= z0 && z <= z1; }
+};
+
+// The wall tile k cells along side s of room r (just outside it).
+void wall_tile(const DungeonRoom& r, int s, int k, int& x, int& z) {
+  switch (s) {
+    case 0: x = r.x + k; z = r.z - 1; break;
+    case 1: x = r.x + r.w; z = r.z + k; break;
+    case 2: x = r.x + k; z = r.z + r.h; break;
+    default: x = r.x - 1; z = r.z + k; break;
+  }
+}
+
+// Phase 30: alcoves, columns and the dais. Alcoves and columns each draw from their own stream of the
+// seed, so the rooms and corridors stay as they were and one setting never moves the other's pieces.
+// The client's copy (dungeon_gen.gd furnish) must match line for line.
+void furnish(DungeonLayout& d, const DungeonParams& p, const std::vector<Leg>& legs) {
+  if (p.columns <= 0 && p.alcoves <= 0 && !p.dais) return;
+  XorShift32 rng(p.seed ^ 0x5BD1E995u);
+  TileGrid& t = d.tiles;
+  const int rooms = static_cast<int>(d.rooms.size());
+  // Alcoves: at most one per wall, a cell deep, away from the room's corners, with solid wall on both
+  // hands and behind (so it never opens into anything), each with a statue half a metre past its middle.
+  std::vector<int> spots;
+  for (int i = 0; i < rooms; ++i) {
+    const DungeonRoom& r = d.rooms[static_cast<std::size_t>(i)];
+    for (int s = 0; s < 4; ++s) {
+      const int roll = rng.below(100);
+      const int len = s % 2 == 0 ? r.w : r.h;
+      const int lx = s % 2 == 0 ? 1 : 0;  // along the wall
+      const int lz = 1 - lx;
+      spots.clear();
+      for (int k = 1; k + 1 < len; ++k) {
+        int x = 0;
+        int z = 0;
+        wall_tile(r, s, k, x, z);
+        if (x < 1 || z < 1 || x > t.w - 2 || z > t.h - 2) continue;
+        bool ok = true;
+        for (int b = 0; b <= 1 && ok; ++b)
+          for (int l = -1; l <= 1 && ok; ++l) ok = t.solid_cell(x + kDx[s] * b + lx * l, z + kDz[s] * b + lz * l);
+        if (ok) spots.push_back(k);
+      }
+      if (spots.empty()) continue;
+      const int pick = rng.below(static_cast<int>(spots.size()));
+      if (roll >= p.alcoves) continue;
+      int x = 0;
+      int z = 0;
+      wall_tile(r, s, spots[static_cast<std::size_t>(pick)], x, z);
+      t.solid[static_cast<std::size_t>(z) * static_cast<std::size_t>(t.w) + static_cast<std::size_t>(x)] = 0;
+      d.pillars.push_back({8 * x + 4 + kDx[s], 8 * z + 4 + kDz[s], i, DungeonPillar::kStatue, s});
+    }
+  }
+  // Columns: four in a room at least seven cells each way, set symmetrically two cells in from its middle
+  // on each axis or, where a corridor runs there, further out (never against the wall). The boss room is
+  // always tried when columns are on at all, even at its smallest (six cells, sector 8), from one cell in;
+  // it goes without only where a corridor crosses every spot.
+  XorShift32 crng(p.seed ^ 0x27D4EB2Fu);
+  for (int i = 0; i < rooms; ++i) {
+    const DungeonRoom& r = d.rooms[static_cast<std::size_t>(i)];
+    const int roll = crng.below(100);
+    if (p.columns <= 0 || (i != d.boss && roll >= p.columns)) continue;
+    const auto clear = [&](int x, int z) {
+      if (t.solid_cell(x, z)) return false;
+      for (const Leg& l : legs)
+        if (l.holds(x, z)) return false;
+      return true;
+    };
+    bool placed = false;
+    const int least = i == d.boss ? 1 : 0;
+    for (int a = std::max(least, (r.w - 1) / 2 - 2); a >= 1 && !placed; --a)
+      for (int b = std::max(least, (r.h - 1) / 2 - 2); b >= 1 && !placed; --b) {
+        const int xs[2] = {r.x + a, r.x + r.w - 1 - a};
+        const int zs[2] = {r.z + b, r.z + r.h - 1 - b};
+        if (!clear(xs[0], zs[0]) || !clear(xs[1], zs[0]) || !clear(xs[0], zs[1]) || !clear(xs[1], zs[1])) continue;
+        for (int zi = 0; zi < 2; ++zi)
+          for (int xi = 0; xi < 2; ++xi) d.pillars.push_back({8 * xs[xi] + 4, 8 * zs[zi] + 4, i, DungeonPillar::kColumn, 0});
+        placed = true;
+      }
+  }
+  // The dais: three cells across (a cell and a half in radius) in the boss room's middle, its last quarter
+  // cell a slope.
+  if (p.dais) {
+    const DungeonRoom& r = d.rooms[static_cast<std::size_t>(d.boss)];
+    d.has_dais = true;
+    d.dais = {8 * r.x + 4 * r.w, 8 * r.z + 4 * r.h, 12, 2};
+  }
+}
+
+}  // namespace
+
 std::string check_dungeon_params(const DungeonParams& p) {
   if (p.rooms < 2 || p.rooms > 64) return "rooms must be 2..64";
   if (!(p.cell >= 1.0f && p.cell <= 16.0f)) return "cell must be 1..16";
   if (p.sector < 8 || p.sector > 32) return "sector must be 8..32";
   if (p.min_room < 3 || p.max_room < p.min_room || p.max_room > p.sector - 2) return "room sizes must satisfy 3 <= min_room <= max_room <= sector - 2";
   if (p.corridor < 1 || p.corridor > p.min_room) return "corridor must be 1..min_room";
+  if (p.columns < 0 || p.columns > 100) return "columns must be 0..100 (percent)";
+  if (p.alcoves < 0 || p.alcoves > 100) return "alcoves must be 0..100 (percent)";
   return {};
 }
 
@@ -45,8 +145,6 @@ DungeonLayout generate_dungeon(const DungeonParams& p) {
   placed.push_back({start_x, start_z});
   owner[static_cast<std::size_t>(start_z) * static_cast<std::size_t>(g) + static_cast<std::size_t>(start_x)] = 0;
   d.rooms.push_back({0, 0, 1, 1, 0, -1});
-  static constexpr int kDx[4] = {0, 1, 0, -1};
-  static constexpr int kDz[4] = {-1, 0, 1, 0};
   struct Cand {
     int from, sx, sz;
   };
@@ -95,6 +193,7 @@ DungeonLayout generate_dungeon(const DungeonParams& p) {
   t.origin_x = -static_cast<float>(t.w) * p.cell * 0.5f;
   t.origin_z = -static_cast<float>(t.h) * p.cell * 0.5f;
   t.solid.assign(static_cast<std::size_t>(t.w) * static_cast<std::size_t>(t.h), 1);
+  std::vector<Leg> legs;
   auto carve = [&](int x0, int z0, int x1, int z1) {
     if (x0 > x1) std::swap(x0, x1);
     if (z0 > z1) std::swap(z0, z1);
@@ -112,14 +211,19 @@ DungeonLayout generate_dungeon(const DungeonParams& p) {
     const int az = a.z + a.h / 2;
     const int bx = b.x + b.w / 2;
     const int bz = b.z + b.h / 2;
+    const auto leg = [&](int x0, int z0, int x1, int z1) {
+      carve(x0, z0, x1, z1);
+      legs.push_back({std::min(x0, x1), std::min(z0, z1), std::max(x0, x1), std::max(z0, z1)});
+    };
     if (rng.below(2) == 0) {
-      carve(ax, az, bx, az + cw - 1);
-      carve(bx, az, bx + cw - 1, bz);
+      leg(ax, az, bx, az + cw - 1);
+      leg(bx, az, bx + cw - 1, bz);
     } else {
-      carve(ax, az, ax + cw - 1, bz);
-      carve(ax, bz, bx, bz + cw - 1);
+      leg(ax, az, ax + cw - 1, bz);
+      leg(ax, bz, bx, bz + cw - 1);
     }
   }
+  furnish(d, p, legs);
   return d;
 }
 
@@ -138,6 +242,24 @@ std::uint32_t dungeon_hash(const DungeonLayout& d) {
     h.add(r.parent);
   }
   h.add(d.boss);
+  // Phase 30: only a furnished layout hashes its furnishing, so the plain layouts keep their hashes.
+  if (!d.pillars.empty() || d.has_dais) {
+    h.add(static_cast<std::int64_t>(d.pillars.size()));
+    for (const auto& pl : d.pillars) {
+      h.add(pl.u);
+      h.add(pl.v);
+      h.add(pl.room);
+      h.add(static_cast<int>(pl.kind));
+      h.add(pl.side);
+    }
+    h.add(d.has_dais ? 1 : 0);
+    if (d.has_dais) {
+      h.add(d.dais.u);
+      h.add(d.dais.v);
+      h.add(d.dais.radius);
+      h.add(d.dais.rim);
+    }
+  }
   return h.value();
 }
 

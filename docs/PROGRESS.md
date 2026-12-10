@@ -38,8 +38,78 @@ the gaps recorded below.
 - [x] Phase 27: HUD look (drawn unit frames with the display font and a con jewel; glossy bars tinted per bar, the experience bar in tenths; a hotbar tray with bronze sockets that glow for auto-attack and a clockwise cooldown sweep; round spell gem sockets ringed by school; a framed chat window and drawn tabs everywhere; a minimap bezel with north marked; version 0.20.0, protocol v26)
 - [x] Phase 28: Sound pass (a generated login theme over the menus; creature voices that sound from the mob as it first strikes and as it dies, by model or body, recorded from the RPG Sound Pack or generated; ambience for towns, shores by day and night, plains and highlands; snow footsteps; version 0.21.0, protocol v26)
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
+- [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 
 ## Phase notes
+
+### Phase 30: Dungeon rooms (completed 2026-12-08, version 0.23.0)
+
+Chosen from Phase 29's Next list: the rooms were still empty boxes in plan, and the boss room was level.
+Server, client, content and tools. The protocol (v26) and the database (schema v13) are unchanged; the
+furnished dungeons' layout hashes change, so an older client warns that its copy differs.
+
+**Done**
+- **Furnishing pass** in the seeded generator, on both sides (`server/src/game/dungeon_gen.cpp` `furnish`,
+  mirrored line for line in `client/scripts/world/dungeon_gen.gd`), from its own streams of the seed so
+  the rooms and corridors stay as they were:
+  - **alcoves:** at most one per room wall, a cell deep, away from the room's corners and walled on both
+    hands and behind, each with a statue a little past its middle;
+  - **columns:** rooms at least seven cells each way are eligible, and each gets four with the dungeon's
+    `columns` chance, set symmetrically and off every corridor. The boss room is always tried when a
+    dungeon has columns at all, even at its smallest (six cells), and goes without only if a corridor
+    crosses every spot;
+  - **the dais:** three cells across (a cell and a half in radius) in the boss room's middle, half a metre
+    high, its last quarter cell an even slope.
+- **Content:** each dungeon's `dungeon` block gains `columns` and `alcoves` (percent) and `dais`, written by
+  `tools/gen_world.py` from its `FURNISHING` table. The sanctum
+  and citadel are the most furnished, the caves the least; seven dungeons have a dais. `tools/world_check.py`
+  checks them, and `tools/visual_checks.py` the biomes' statue lists, with 5 new self-test cases (141 broken
+  copies, all caught).
+- **Server:** columns and statues join the zone's obstacles, so movement, the nav grid and line of sight
+  treat them like any pillar. The dais is a new `Terrain` shape (`Dais`) that lifts where bodies stand.
+  Both are part of the layout hash.
+- **Client:** `dungeon_architecture.gd` draws each column in the biome's style (masonry shaft with base and
+  capital, a timber post with bolsters and knee braces, or a rough rock pillar), a pedestal in each alcove
+  with a statue model from the biome's new `architecture.alcove` list scaled to fit, and the dais in a
+  lighter stone with dark bands along its edge and foot, the seal inlaid on top. A zone whose style is
+  `none` still draws them, in plain masonry.
+- **Screenshots:** `--arch-views` adds a pillared room, an alcove and the dais per dungeon.
+
+**Verified**
+- Server unit tests:
+  - the plain layouts keep their golden hash, and a furnished golden layout is pinned;
+  - furnishing changes only the alcove tiles. Every statue stands in an alcove walled on both hands and
+    behind with its room in front, and every column stands a cell or more from any wall;
+  - turning columns off leaves the alcoves where they were;
+  - in all ten shipped dungeons, every room's middle is reached from the entrance's on the nav grid
+    around the new blockers. No spawn, entry, zone line, safe spot or NPC stands inside one, each column
+    blocks line of sight across it, and the boss stands on the dais;
+  - the ten dungeons' layout hashes are pinned, and the client pins the same ten;
+  - the smallest boss room (sector 8, six cells) still gets its columns, and its layout hash is pinned on
+    both sides.
+- Client tests (1332 checks, 32 new):
+  - the furnished golden layout and the ten layout hashes match the server's, and the same settings
+    furnish the same way in another instance and when generated again;
+  - the smallest boss room gets its columns, with the server's layout hash;
+  - at the smallest, shipped and largest cell sizes (1, 4 and 16 m), no column or pedestal reaches more
+    than 0.35 m past the blocking circle below head height. Every 10 cm band of a column reaches at least
+    0.85 of the circle's radius, and each pedestal's foot reaches the circle;
+  - every biome's alcove statue fits its circle once scaled;
+  - the dais mesh lies exactly on the ground the server lifts;
+  - four dungeons draw one column, pedestal and statue per pillar, and the dais where they have one.
+- Screenshots on this PC (Intel Iris Xe) of seven dungeons' columns and alcoves and four daises. FPS with
+  vsync off: crypt 143 (175 before; its 14 statue models), citadel 205, sanctum 212, mine 224. Each builds
+  in 80 to 106 ms.
+
+**Stubbed / not done**
+- The camera does not fade a column between it and the player; the columns are thin enough that it rarely
+  matters from the follow camera's height.
+- The dais is the only change in floor height: still no stairs, ramps or pits.
+- Statues are kit models scaled down to fit a 1.3 m footprint, so tall ones stand small.
+
+**Next**
+- Ceilings or a camera that lowers indoors, now that rooms have columns to hold them up.
+- A brazier or wall light on some columns, and real lights around the dais.
 
 ### Phase 29: Dungeon architecture (completed 2026-12-07, version 0.22.0)
 
@@ -93,8 +163,8 @@ server.
   need server collision).
 
 **Next**
-- Free-standing columns and daises in the big rooms, with matching server collision.
-- Modelled dungeon props (doors, statues in niches) if a CC0 kit fits.
+- Free-standing columns and daises in the big rooms, with matching server collision (done in Phase 30).
+- Modelled dungeon props (doors, statues in niches) if a CC0 kit fits (statues in alcoves in Phase 30).
 
 ### Phase 28: Sound pass (completed 2026-12-06, version 0.21.0)
 

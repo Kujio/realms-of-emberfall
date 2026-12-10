@@ -472,6 +472,7 @@ func _zones() -> void:
 			await _save(("zone_%s_view.png" if view.size() == 4 else "zone_%s.png") % zid)
 		if arch_views and z.kind == "dungeon" and z.dungeon != null:
 			await _arch_views(z)
+			await _room_views(z)
 		root.queue_free()
 		await get_tree().process_frame
 	if _failed > 0:
@@ -586,3 +587,45 @@ func _arch_views(z: ZoneData) -> void:
 		for f: int in range(12):
 			await get_tree().process_frame
 		await _save("zone_%s_hall.png" % z.id)
+
+
+## Phase 30 (with --arch-views): a pillared room from its corner (zone_<id>_columns.png), an alcove from the
+## room (zone_<id>_alcove.png) and the boss room's dais (zone_<id>_dais.png), each at eye height.
+func _room_views(z: ZoneData) -> void:
+	var d: DungeonGen = z.dungeon
+	var col_room: int = -1
+	var alcove: Dictionary = {}
+	for pl: Dictionary in d.pillars:
+		if int(pl["kind"]) == DungeonGen.PILLAR_COLUMN and (col_room < 0 or int(pl["room"]) != d.boss):
+			col_room = int(pl["room"])
+		elif int(pl["kind"]) == DungeonGen.PILLAR_STATUE and alcove.is_empty():
+			alcove = pl
+	if col_room >= 0:
+		var r: Dictionary = d.rooms[col_room]
+		var corner: Vector2 = d.origin + Vector2(float(r["x"]) + 0.6, float(r["z"]) + 0.6) * d.cell
+		var c: Vector2 = d.room_center(col_room)
+		_camera.position = Vector3(corner.x, 2.2, corner.y)
+		_camera.look_at(Vector3(c.x, 2.0, c.y))
+		for f: int in range(12):
+			await get_tree().process_frame
+		await _save("zone_%s_columns.png" % z.id)
+	if not alcove.is_empty():
+		var s: int = int(alcove["side"])
+		var at: Vector2 = Vector2(d.eighth_x(int(alcove["u"])), d.eighth_z(int(alcove["v"])))
+		var inward: Vector2 = Vector2(-DungeonArch.DX[s], -DungeonArch.DZ[s])
+		var from: Vector2 = at + inward * 9.0 + Vector2(inward.y, -inward.x) * 2.0
+		_camera.position = Vector3(from.x, 2.0, from.y)
+		_camera.look_at(Vector3(at.x, 1.4, at.y))
+		for f: int in range(12):
+			await get_tree().process_frame
+		await _save("zone_%s_alcove.png" % z.id)
+	if d.has_dais:
+		var b: Dictionary = d.rooms[d.boss]
+		var c2: Vector2 = d.room_center(d.boss)
+		# Down the room's middle (the columns stand off it), from just inside its far wall.
+		var from2: Vector2 = Vector2(c2.x + d.cell * 0.5, d.origin.y + (float(b["z"]) + float(b["h"]) - 1.2) * d.cell)
+		_camera.position = Vector3(from2.x, 3.2, from2.y)
+		_camera.look_at(Vector3(c2.x, 0.6, c2.y))
+		for f: int in range(12):
+			await get_tree().process_frame
+		await _save("zone_%s_dais.png" % z.id)

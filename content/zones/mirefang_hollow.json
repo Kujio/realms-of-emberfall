@@ -4,7 +4,7 @@
   "kind": "dungeon",
   "levels": {"min": 12, "max": 17},
   "description": "A drowned cave under the fens where the mirefolk feed their god, a serpent grown huge on offerings.",
-  "dungeon": {"seed": 5151, "rooms": 10, "cell": 4.0},
+  "dungeon": {"seed": 5151, "rooms": 10, "cell": 4.0, "columns": 40, "alcoves": 20, "dais": false},
   "interest_radius": 60.0,
   "theme": {"biome": "cave", "ground": "#3a4434", "wall": "#4a5440", "fog": "#1c241a"},
   "entries": [

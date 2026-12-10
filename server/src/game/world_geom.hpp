@@ -49,14 +49,26 @@ struct Bridge {
   bool spans(float px, float pz) const;
 };
 
+// A dais (Phase 30, a dungeon's boss room): ground raised `rise` metres, flat out to radius - rim and
+// sloping evenly down to the ground at radius. Bodies stand on it; nothing else about it blocks.
+struct Dais {
+  float x = 0.0f;
+  float z = 0.0f;
+  float radius = 6.0f;
+  float rim = 1.0f;
+  float rise = 0.5f;
+  float lift(float px, float pz) const;
+};
+
 struct Terrain {
   float base = 0.0f;
   std::vector<Hill> hills;
   std::vector<River> rivers;
   std::vector<Bridge> bridges;
+  std::vector<Dais> daises;
   // The ground: base, hills, then rivers carving their channels (the client draws this).
   float ground(float x, float z) const;
-  // Where a body stands: the ground, or a bridge's deck where one spans higher.
+  // Where a body stands: the ground (raised by a dais it is on), or a bridge's deck where one spans higher.
   float height(float x, float z) const;
 };
 
