@@ -17,6 +17,7 @@ const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const ZoneBuilder := preload("res://scripts/world/zone_builder.gd")
+const CameraRig := preload("res://scripts/world/camera_rig.gd")
 const KeybindsLib := preload("res://scripts/keybinds.gd")
 const Probe := preload("res://scripts/net/server_probe.gd")
 const AudioLib := preload("res://scripts/audio.gd")
@@ -72,6 +73,7 @@ func _run() -> void:
 	_test_surfaces()
 	_test_dungeon_architecture()
 	_test_dungeon_rooms()
+	_test_dungeon_camera_and_light()
 	_test_routes()
 	await _test_sky_and_weather()
 	await _test_world_ui()
@@ -1872,8 +1874,9 @@ func _test_surfaces() -> void:
 		ZoneBuilder.build(root, z)
 		var we: WorldEnvironment = root.get_node_or_null("Environment") as WorldEnvironment
 		if z.kind == "dungeon":
-			var floor_mmi: MultiMeshInstance3D = root.get_node_or_null("Floor") as MultiMeshInstance3D
-			var walls: MultiMeshInstance3D = root.get_node_or_null("Walls") as MultiMeshInstance3D
+			# Phase 31: one MultiMesh per sector under each holder.
+			var floor_mmi: MultiMeshInstance3D = _first_piece(root, "Floor")
+			var walls: MultiMeshInstance3D = _first_piece(root, "Walls")
 			check(floor_mmi != null and floor_mmi.material_override is ShaderMaterial, "%s: textured floor" % zid)
 			check(walls != null and walls.material_override is ShaderMaterial, "%s: textured walls" % zid)
 		else:
@@ -2039,6 +2042,150 @@ const PINNED_LAYOUTS: Dictionary = {
 	"hollowmere_crypts": 918391351, "mirefang_hollow": 1769175475, "obsidian_citadel": 2808755050, "rattlebone_warren": 3283761421,
 	"stormspire_ruins": 3286878913, "sunken_bastion": 3240801332,
 }
+
+
+## Phase 31: the follow camera keeps inside a dungeon's rooms, every floor and wall piece is lit by at most
+## the 8 lights the Compatibility renderer gives a mesh, and the boss room's columns carry its lights.
+func _test_dungeon_camera_and_light() -> void:
+	section("dungeon camera and light")
+	var d: DungeonGen = DungeonGen.new()
+	d.seed_value = 12345
+	d.rooms_wanted = 10
+	d.generate()
+	# From the middle of the boss room, straight back toward each wall: the camera stops short of it, with
+	# room to spare, and never closer than the least distance; above the walls nothing stops it.
+	var c2: Vector2 = d.room_center(d.boss)
+	var head: Vector3 = Vector3(c2.x, CameraRig.HEAD, c2.y)
+	var half: float = float(int(d.rooms[d.boss]["w"])) * d.cell * 0.5
+	var bad: Array[String] = []
+	for k: int in range(4):
+		var back: Vector3 = Vector3(float(DungeonArch.DX[k]), 0.0, float(DungeonArch.DZ[k]))
+		var got: float = CameraRig.clear_distance(d, head, back, 60.0)
+		# The room is open at least to its walls (a corridor may carry the camera further on).
+		if got < half - CameraRig.WALL_CLEARANCE - 0.21 or got >= 60.0:
+			bad.append("side %d: %.2f (walls at %.2f)" % [k, got, half])
+		if CameraRig._blocked(d, head + back * got) or not CameraRig._blocked(d, head + back * (got + 0.2001)):
+			bad.append("side %d: not just short of a wall at %.2f" % [k, got])
+	check(bad.is_empty(), "the camera stops just short of the walls around the boss room %s" % str(bad))
+	check(is_equal_approx(CameraRig.clear_distance(d, head, Vector3.BACK, 3.0), 3.0), "a camera with room keeps its distance")
+	var up: Vector3 = Vector3(1.0, 1.0, 0.0).normalized()
+	check(CameraRig.clear_distance(d, Vector3(c2.x, CameraRig.WALL_TOP + 1.0, c2.y), up, 80.0) == 80.0, "above the walls nothing stops the camera")
+	# Backed against a wall, the camera stays at the head rather than going into the wall.
+	var hug: Vector3 = head + Vector3(float(DungeonArch.DX[1]), 0.0, float(DungeonArch.DZ[1])) * (CameraRig.clear_distance(d, head,
+		Vector3(float(DungeonArch.DX[1]), 0.0, float(DungeonArch.DZ[1])), 60.0))
+	var into: Vector3 = Vector3(float(DungeonArch.DX[1]), 0.0, float(DungeonArch.DZ[1]))
+	var close: float = CameraRig.clear_distance(d, hug, into, 7.0)
+	check(close < 0.2 and not CameraRig._blocked(d, hug + into * close), "backed against a wall, the camera stays out of it (%.2f)" % close)
+	check(CameraRig.ease_reach(7.0, 3.0, 0.016) == 3.0 and is_equal_approx(CameraRig.ease_reach(3.0, 7.0, 0.1), 3.0 + CameraRig.EASE_OUT * 0.1)
+		and CameraRig.ease_reach(6.9, 7.0, 1.0) == 7.0, "the camera pulls in at once and eases back out")
+	# Built dungeons: the light budget per piece, and the boss room's columns lit.
+	var over: Array[String] = []
+	var lit_boss: int = 0
+	for zid: String in ["cinderdeep_mines", "deathless_sanctum", "emberwyrm_lair", "gloomroot_caverns", "hollowmere_crypts",
+			"mirefang_hollow", "obsidian_citadel", "rattlebone_warren", "stormspire_ruins", "sunken_bastion"]:
+		var z: ZoneData = ZoneData.new()
+		z.load_file(zid)
+		var root: Node3D = Node3D.new()
+		get_root().add_child(root)
+		ZoneBuilder.build(root, z)
+		var lights: Array[OmniLight3D] = []
+		for n: Node in root.find_children("*", "OmniLight3D", true, false):
+			lights.append(n as OmniLight3D)
+		var pieces: int = 0
+		for holder: String in ["Floor", "Halls", "Walls"]:
+			var hn: Node = root.get_node_or_null(holder)
+			if hn == null:
+				over.append("%s: no %s" % [zid, holder])
+				continue
+			for mmi: Node in hn.get_children():
+				var reach: int = _lights_reaching(_piece_box(mmi as MultiMeshInstance3D), lights)
+				pieces += 1
+				if reach > 8:
+					over.append("%s %s: %d lights" % [zid, mmi.name, reach])
+		if pieces < 4:
+			over.append("%s: only %d pieces" % [zid, pieces])
+		var fp: MultiMeshInstance3D = _first_piece(root, "Floor")
+		var wp: MultiMeshInstance3D = _first_piece(root, "Walls")
+		var fl: ShaderMaterial = fp.material_override as ShaderMaterial if fp != null else null
+		var wl: ShaderMaterial = wp.material_override as ShaderMaterial if wp != null else null
+		if fl == null or wl == null or fl.shader.resource_path != "res://shaders/dungeon_floor.gdshader" 				or wl.shader.resource_path != "res://shaders/dungeon.gdshader":
+			over.append("%s: floor %s, walls %s" % [zid, fl.shader.resource_path if fl != null else "none",
+				wl.shader.resource_path if wl != null else "none"])
+		var boss_columns: int = 0
+		for q: Dictionary in z.dungeon.pillars:
+			if int(q["room"]) == z.dungeon.boss and int(q["kind"]) == DungeonGen.PILLAR_COLUMN:
+				boss_columns += 1
+		var col_lights: int = root.find_children("ColumnLight*", "OmniLight3D", true, false).size()
+		var kind: String = str(DungeonArch.settings(z).get("lights", "torch"))
+		check(col_lights == (boss_columns if kind != "" else 0), "%s: a light on each of the boss room's %d columns (%d)" % [zid, boss_columns, col_lights])
+		var dais_lights: int = root.find_children("DaisLight*", "OmniLight3D", true, false).size()
+		check(dais_lights == (1 if z.dungeon.has_dais and kind != "" else 0), "%s: a light over the dais where there is one (%d)" % [zid, dais_lights])
+		if col_lights > 0:
+			lit_boss += 1
+		root.free()
+	check(over.is_empty(), "no floor or wall piece is reached by more than 8 lights, and only walls fade %s" % str(over.slice(0, 4)))
+	# The fade's globals are declared (a shader naming an undeclared global fails to compile).
+	check(["occlude_eye", "occlude_at", "occlude_on"].all(func(g: String) -> bool: return ProjectSettings.has_setting("shader_globals/" + g)),
+		"the fade's shader globals are declared in project.godot")
+	check(lit_boss >= 7, "most boss rooms have lit columns (%d)" % lit_boss)
+	# The counting itself: nine lights around a piece away from the world's origin are all counted, and one
+	# beyond its range is not (MultiMesh bounds are empty without a renderer, so pieces are measured from
+	# their instances).
+	var probe_parent: Node3D = Node3D.new()
+	get_root().add_child(probe_parent)
+	var probe_at: Array[Vector3] = [Vector3(202.0, 0.0, -148.0), Vector3(206.0, 0.0, -144.0)]
+	var probe_mesh: BoxMesh = BoxMesh.new()
+	probe_mesh.size = Vector3(4.0, 6.0, 4.0)
+	ZoneBuilder._multimesh(probe_parent, "Probe", probe_mesh, null, probe_at, 3.0)
+	var probe: AABB = _piece_box(probe_parent.get_child(0) as MultiMeshInstance3D)
+	check(probe.position.is_equal_approx(Vector3(200.0, 0.0, -150.0)) and probe.size.is_equal_approx(Vector3(8.0, 6.0, 8.0)),
+		"a piece's bounds are where its instances were placed (%s)" % str(probe))
+	probe_parent.free()
+	var ring: Array[OmniLight3D] = []
+	for k: int in range(10):
+		var l: OmniLight3D = OmniLight3D.new()
+		l.omni_range = 5.0
+		# Diagonally off a corner: 6.4 m from it (past a 5 m sphere), but the light's 5 m cube overlaps it.
+		l.position = probe.end + Vector3(4.5, -3.0 + 0.1 * float(k), 4.5) if k < 9 else probe.get_center() + Vector3(30.0, 0.0, 0.0)
+		get_root().add_child(l)
+		ring.append(l)
+	check(_lights_reaching(probe, ring) == 9, "the light count pairs lights with a piece as the renderer does, by their bounds (%d)" % _lights_reaching(probe, ring))
+	for l: OmniLight3D in ring:
+		l.free()
+	# Low column fixtures fit the column's envelope at the smallest, shipped and largest cells.
+	var low_over: Array[String] = []
+	for cell: float in [1.0, 4.0, 16.0]:
+		var rc: float = cell * 0.15625
+		for kind2: String in ["fungus", "ember"]:
+			var m: Mesh = DungeonArch._fungus_mesh() if kind2 == "fungus" else DungeonArch._rubble_mesh(2)
+			var k2: float = DungeonArch.low_fixture_scale(m, rc, rc + DungeonArch.REACH - 0.01)
+			var got: float = DungeonArch.low_fixture_reach(m, rc, k2)
+			if got > rc + DungeonArch.REACH or (cell == 4.0 and k2 < 0.5):
+				low_over.append("cell %d %s: %.2f at %.2f" % [int(cell), kind2, got, k2])
+	check(low_over.is_empty(), "fungus and embers on a column stay within its circle and %.2f m %s" % [DungeonArch.REACH, str(low_over)])
+
+
+## Phase 31: the first MultiMesh piece under a dungeon's Floor, Halls or Walls holder, or null.
+static func _first_piece(root: Node, holder: String) -> MultiMeshInstance3D:
+	var h: Node = root.get_node_or_null(holder)
+	return h.get_child(0) as MultiMeshInstance3D if h != null and h.get_child_count() > 0 else null
+
+
+## Phase 31: a MultiMesh piece's bounds in the world, as the builder placed its instances (without a renderer
+## a MultiMesh reports identity transforms and empty bounds).
+static func _piece_box(mmi: MultiMeshInstance3D) -> AABB:
+	return mmi.global_transform * (mmi.get_meta("bounds", AABB()) as AABB)
+
+
+## How many of the lights the renderer pairs with a box: as Godot does, those whose own bounds (a cube
+## reaching the light's range each way, scaled with the light) overlap it.
+static func _lights_reaching(box: AABB, lights: Array[OmniLight3D]) -> int:
+	var n: int = 0
+	for l: OmniLight3D in lights:
+		var reach: float = l.omni_range * absf(l.global_basis.get_scale().x)
+		if AABB(l.global_position - Vector3.ONE * reach, Vector3.ONE * reach * 2.0).intersects(box):
+			n += 1
+	return n
 
 
 ## Phase 30: the furnishing matches the server's, and what the client draws of it stays within what the

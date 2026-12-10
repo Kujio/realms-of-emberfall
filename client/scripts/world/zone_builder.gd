@@ -297,11 +297,11 @@ static func _dungeon(parent: Node3D, z: ZoneData) -> void:
 	var mats: Array[ShaderMaterial] = Surfaces.dungeon_materials(z)
 	var floor_mesh: BoxMesh = BoxMesh.new()
 	floor_mesh.size = Vector3(d.cell, 0.2, d.cell)
-	_multimesh(parent, "Floor", floor_mesh, mats[0], floors, -0.1)
-	_multimesh(parent, "Halls", floor_mesh, mats[0], halls, -0.1, 0.82)
+	_chunked(parent, "Floor", floor_mesh, mats[0], floors, -0.1, 1.0, d)
+	_chunked(parent, "Halls", floor_mesh, mats[0], halls, -0.1, 0.82, d)
 	var wall_mesh: BoxMesh = BoxMesh.new()
 	wall_mesh.size = Vector3(d.cell, WALL_HEIGHT, d.cell)
-	_multimesh(parent, "Walls", wall_mesh, mats[1], walls, WALL_HEIGHT * 0.5)
+	_chunked(parent, "Walls", wall_mesh, mats[1], walls, WALL_HEIGHT * 0.5, 1.0, d)
 	# Phase 29: arches, pilasters, mouldings, frames, buttresses and wall lights on the same layout.
 	DungeonArch.build(parent, z, d, mats[1])
 	# A brazier in every room (bigger fire in the boss room) lights the way.
@@ -321,6 +321,29 @@ static func _dungeon(parent: Node3D, z: ZoneData) -> void:
 	EnvironmentArt.dungeon_decor(parent, z)
 
 
+## Phase 31: a dungeon's floor or walls as one MultiMesh per layout sector, under a holder named `label`.
+## The Compatibility renderer lights each mesh with at most 8 lights, picked from every light that reaches
+## it: one mesh across a whole dungeon took 8 of its braziers and left the other rooms' unlit. A sector is
+## about one room, so each piece is reached by its own room's lights and a few of its neighbours'.
+static func _chunked(parent: Node3D, label: String, mesh: Mesh, mat: Material, at: Array[Vector3], y: float, shade: float,
+		d: DungeonGen) -> void:
+	var holder: Node3D = Node3D.new()
+	holder.name = label
+	parent.add_child(holder)
+	var span: float = float(d.sector) * d.cell
+	var buckets: Dictionary = {}
+	for p: Vector3 in at:
+		var k: Vector2i = Vector2i(floori((p.x - d.origin.x) / span), floori((p.z - d.origin.y) / span))
+		if not buckets.has(k):
+			var fresh: Array[Vector3] = []
+			buckets[k] = fresh
+		(buckets[k] as Array[Vector3]).append(p)
+	var keys: Array = buckets.keys()
+	keys.sort()
+	for k: Vector2i in keys:
+		_multimesh(holder, "%s_%d_%d" % [label, k.x, k.y], mesh, mat, buckets[k] as Array[Vector3], y, shade)
+
+
 static func _multimesh(parent: Node3D, label: String, mesh: Mesh, mat: Material, at: Array[Vector3], y: float, shade: float = 1.0) -> void:
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -336,6 +359,14 @@ static func _multimesh(parent: Node3D, label: String, mesh: Mesh, mat: Material,
 	mmi.name = label
 	mmi.multimesh = mm
 	mmi.material_override = mat  # the dungeon shader multiplies in the instance colour
+	# Phase 31: the piece's bounds as placed here (a MultiMesh keeps its instances on the GPU, and without a
+	# renderer reports neither them nor its bounds); the light-budget test reads this.
+	var half: Vector3 = (mesh as BoxMesh).size * 0.5 if mesh is BoxMesh else Vector3.ONE
+	var box: AABB = AABB()
+	for i: int in range(at.size()):
+		var b: AABB = AABB(Vector3(at[i].x, y, at[i].z) - half, half * 2.0)
+		box = b if i == 0 else box.merge(b)
+	mmi.set_meta("bounds", box)
 	parent.add_child(mmi)
 
 

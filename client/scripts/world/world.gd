@@ -185,6 +185,9 @@ func _ready() -> void:
 
 	_camera_rig = CameraRig.new()
 	_camera_rig.target = local_player
+	# Phase 31: in a dungeon the camera keeps inside the rooms and what stands in its way fades.
+	if zone.dungeon != null and not zone.dungeon.rooms.is_empty():
+		_camera_rig.dungeon = zone.dungeon
 	add_child(_camera_rig)
 
 	_build_hud()

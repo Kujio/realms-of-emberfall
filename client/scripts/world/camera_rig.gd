@@ -1,11 +1,28 @@
 ## Third-person follow camera. Mouse wheel zooms; right-drag pitches (yaw follows the player).
+## Phase 31: in a dungeon it pulls in short of the first wall block behind the player and eases back out
+## when the way clears, and it tells the dungeon shaders where it and the player are, so whatever still
+## stands between them fades (shaders/dungeon_occlude.gdshaderinc).
 extends Node3D
 
+const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
+
 const PITCH_SENSITIVITY: float = 0.004
+## The pivot above the player's feet the camera looks at (and the fade aims at).
+const HEAD: float = 1.7
+## The walls' height (zone_builder.gd WALL_HEIGHT): above it the camera looks down over them freely.
+const WALL_TOP: float = 6.0
+## How far the camera keeps off a wall block.
+const WALL_CLEARANCE: float = 0.4
+## How fast it eases back out (metres a second) once the way behind clears; pulling in is at once.
+const EASE_OUT: float = 5.0
 
 var target: Node3D = null
 var distance: float = 7.0
 var pitch: float = -0.35
+## The dungeon layout the camera keeps inside of; null outdoors.
+var dungeon: DungeonGen = null
+## The distance the camera stands at now (at most `distance`).
+var reach: float = 7.0
 var _camera: Camera3D
 
 
@@ -18,6 +35,11 @@ func _ready() -> void:
 	_camera.fov = 70.0
 	_camera.current = true
 	add_child(_camera)
+	reach = distance
+
+
+func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set("occlude_on", 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -32,9 +54,52 @@ func _unhandled_input(event: InputEvent) -> void:
 		pitch = clampf(pitch - mm.relative.y * PITCH_SENSITIVITY, -1.3, 0.35)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if target == null:
 		return
-	global_position = target.global_position + Vector3(0.0, 1.7, 0.0)
+	global_position = target.global_position + Vector3(0.0, HEAD, 0.0)
 	rotation = Vector3(pitch, target.rotation.y, 0.0)
-	_camera.position = Vector3(0.0, 0.0, distance)
+	var want: float = distance
+	if dungeon != null:
+		want = clear_distance(dungeon, global_position, global_basis.z, distance)
+	reach = ease_reach(reach, want, delta)
+	_camera.position = Vector3(0.0, 0.0, reach)
+	RenderingServer.global_shader_parameter_set("occlude_on", 1.0 if dungeon != null else 0.0)
+	if dungeon != null:
+		RenderingServer.global_shader_parameter_set("occlude_eye", _camera.global_position)
+		RenderingServer.global_shader_parameter_set("occlude_at", global_position)
+
+
+## The camera's next distance: straight in to `want` when that is nearer, else eased out toward it.
+static func ease_reach(now: float, want: float, delta: float) -> float:
+	if want <= now:
+		return want
+	return minf(want, now + EASE_OUT * delta)
+
+
+## How far back from `head` along `back` (a unit vector) the camera can stand, up to `want`, without its
+## WALL_CLEARANCE box touching a wall block below the walls' tops: the last clear step, even if that is the
+## head itself (backed against a wall, the camera looks out from the player's eyes, never from in the wall).
+static func clear_distance(d: DungeonGen, head: Vector3, back: Vector3, want: float) -> float:
+	var step: float = 0.2
+	var t: float = 0.0
+	while t < want:
+		var n: float = minf(t + step, want)
+		if _blocked(d, head + back * n):
+			return t
+		t = n
+	return want
+
+
+static func _blocked(d: DungeonGen, p: Vector3) -> bool:
+	if p.y >= WALL_TOP + WALL_CLEARANCE or d.w <= 0:
+		return false
+	var x0: int = floori((p.x - WALL_CLEARANCE - d.origin.x) / d.cell)
+	var x1: int = floori((p.x + WALL_CLEARANCE - d.origin.x) / d.cell)
+	var z0: int = floori((p.z - WALL_CLEARANCE - d.origin.y) / d.cell)
+	var z1: int = floori((p.z + WALL_CLEARANCE - d.origin.y) / d.cell)
+	for z: int in range(z0, z1 + 1):
+		for x: int in range(x0, x1 + 1):
+			if d.solid_cell(x, z):
+				return true
+	return false

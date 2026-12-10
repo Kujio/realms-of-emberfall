@@ -16,6 +16,7 @@ const TERRAIN_SHADER: Shader = preload("res://shaders/terrain.gdshader")
 const WATER_SHADER: Shader = preload("res://shaders/water.gdshader")
 const SKY_SHADER: Shader = preload("res://shaders/sky.gdshader")
 const DUNGEON_SHADER: Shader = preload("res://shaders/dungeon.gdshader")
+const DUNGEON_FLOOR_SHADER: Shader = preload("res://shaders/dungeon_floor.gdshader")
 ## Theme and layer colours come out much lighter on screen than their swatches (sky light on flat
 ## ground); every surface colour is darkened by this much, as the plain ground was before Phase 11.
 const DARKEN: float = 0.4
@@ -220,6 +221,7 @@ static func dungeon_materials(z: ZoneData) -> Array[ShaderMaterial]:
 	var floor_scale: float = maxf(0.5, float(d.get("floor_scale", 4.0)))
 	var wall_scale: float = maxf(0.5, float(d.get("wall_scale", 3.0)))
 	var floor_m: ShaderMaterial = _dungeon_material(floor_tex, floor_tex, floor_tint, floor_tint, floor_scale, wall_scale, d)
+	floor_m.shader = DUNGEON_FLOOR_SHADER  # Phase 31: floors never fade
 	# A wall's top face is seen from the camera above: the wall's stone, darker, at the wall's scale.
 	var wall_m: ShaderMaterial = _dungeon_material(texture(str(d.get("wall_top", "cave_rock"))), wall_tex,
 		wall_tint.darkened(0.35), wall_tint, wall_scale, wall_scale, d)

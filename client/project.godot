@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Realms of Emberfall"
 config/description="Realms of Emberfall: an original fantasy online role-playing game"
-config/version="0.23.0"
+config/version="0.24.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
@@ -44,3 +44,18 @@ window/stretch/aspect="expand"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 anti_aliasing/quality/msaa_3d=1
+
+[shader_globals]
+
+occlude_eye={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+occlude_at={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+occlude_on={
+"type": "float",
+"value": 0.0
+}

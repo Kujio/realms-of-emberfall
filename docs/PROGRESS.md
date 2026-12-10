@@ -39,8 +39,73 @@ the gaps recorded below.
 - [x] Phase 28: Sound pass (a generated login theme over the menus; creature voices that sound from the mob as it first strikes and as it dies, by model or body, recorded from the RPG Sound Pack or generated; ambience for towns, shores by day and night, plains and highlands; snow footsteps; version 0.21.0, protocol v26)
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
+- [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
 
 ## Phase notes
+
+### Phase 31: Dungeon camera and light (completed 2026-12-09, version 0.24.0)
+
+Chosen from Phase 30's Next list: in a dungeon the follow camera sat inside the wall behind the player, a
+column could hide the player, and the rooms' braziers lit little. Client only: the protocol (v26), the
+database (schema v13) and the layouts are unchanged.
+
+**Done**
+- **Fade:** walls, architecture, flames, sconces and glowing pieces drop out in a 4x4 dither within 1.4 m of
+  the line from the camera to the player's head, in front of the head
+  (`client/shaders/dungeon_occlude.gdshaderinc`, three global shader values in `project.godot` that
+  `camera_rig.gd` sets each frame). Floors have their own shader without it
+  (`dungeon_floor.gdshader`; the walls' body is shared in `dungeon_surface.gdshaderinc`).
+- **Camera:** in a dungeon `camera_rig.gd` walks back from the player's head and stops 0.4 m short of the
+  first wall block below the walls' tops (backed against a wall, at the player's head rather than in the
+  wall). It pulls in at once and eases back
+  out at 5 m/s. Above the walls nothing stops it.
+- **Lights reach their rooms:** a dungeon's floors, corridor floors and walls are one MultiMesh per layout
+  sector instead of one across the dungeon. The Compatibility renderer lights a mesh with at most 8 of the
+  lights that reach it, so in a dungeon of more than eight rooms some rooms' braziers lit nothing.
+- **Column lights:** every column carries the biome's wall light (sconce and flame, lantern, crystal,
+  fungus or embers) on the side toward its room's middle. Fungus and embers, the only fixtures below head
+  height, are scaled to stay within 0.35 m of the column's blocking circle. In the boss room each column
+  throws a real light (12 m, in the biome's light colour) and one more hangs over the dais, since the
+  columns stand too far out to reach its middle; elsewhere a painted glow lies on the floor below each
+  fixture.
+- **Screenshots:** `--arch-views` adds the follow camera looking past a boss-room column at a stand-in
+  player (with the fade and without it) and in a corridor beside a wall.
+
+**Verified**
+- Client tests (1363 checks, 31 new):
+  - the camera stops just short of the walls around the boss room on all four sides, never ends inside a
+    wall, keeps its distance where there is room, is never stopped above the walls, stays out of
+    the wall when the player backs against it, and pulls in at once and eases back out;
+  - in all ten dungeons no floor, corridor floor or wall piece is paired with more than 8 lights, counted
+    as the renderer pairs them (a light's bounds, a cube its range each way, overlapping the piece's). Each
+    piece's bounds are recorded as the builder places it, since without a renderer a MultiMesh reports
+    identity instance transforms and empty bounds. A test piece away from the origin checks the bounds,
+    and nine lights off its corner, outside their range as a sphere but not as a cube, check the count;
+  - the floor uses the shader without the fade and the walls the one with it;
+  - each boss-room column has its light, and each dais its light above;
+  - fungus and embers on a column stay within its circle and 0.35 m at cells of 1, 4 and 16 m, at half
+    size or more at the shipped 4 m;
+  - the fade's shader globals are declared.
+- Screenshots on this PC (Intel Iris Xe):
+  - the fade around a stand-in player behind a column in the crypt, citadel, mine and lair;
+  - the camera pulled in from 7 m to 4.4 m in a corridor in four dungeons;
+  - boss rooms and daises lit by their real lights.
+- FPS looking down on the boss room, vsync off, after a minute's cool-down: crypt 145 (143 in Phase 30),
+  citadel 146 (205), mine 168 (224), sanctum 151 (212); builds take 84 to 106 ms. Measured one part at a
+  time, the fade's `discard` costs 8 to 9%, the boss room's four column lights about 18% and the dais light
+  1 to 3%. The rest is the floors and walls now being lit by their own rooms' lights. Taking the fade off
+  the floors and shortening the column lights from 15 m to 12 m won back about 6%. Back-to-back runs read up
+  to 15% lower as this PC heats up.
+
+**Stubbed / not done**
+- Statues, braziers, characters and creatures do not fade, only the dungeon's stone, timber and fittings.
+- The camera keeps off wall blocks, not columns: a column it stands behind fades instead.
+- The architecture pieces (arches, trim, columns) are still one MultiMesh each across the dungeon, so they
+  take whichever 8 lights reach them.
+
+**Next**
+- Ceilings, now that the camera stays inside the rooms (a ceiling would hide the player from above).
+- Split the architecture per sector too if its lighting looks uneven.
 
 ### Phase 30: Dungeon rooms (completed 2026-12-08, version 0.23.0)
 
@@ -108,8 +173,9 @@ furnished dungeons' layout hashes change, so an older client warns that its copy
 - Statues are kit models scaled down to fit a 1.3 m footprint, so tall ones stand small.
 
 **Next**
-- Ceilings or a camera that lowers indoors, now that rooms have columns to hold them up.
-- A brazier or wall light on some columns, and real lights around the dais.
+- Ceilings or a camera that lowers indoors, now that rooms have columns to hold them up (a camera that
+  keeps inside the rooms in Phase 31).
+- A brazier or wall light on some columns, and real lights around the dais (done in Phase 31).
 
 ### Phase 29: Dungeon architecture (completed 2026-12-07, version 0.22.0)
 
