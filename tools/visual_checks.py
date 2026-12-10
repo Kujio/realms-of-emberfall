@@ -511,7 +511,9 @@ SURFACE_BLOCKS = {
     # Phase 25: a river's water (client/scripts/world/routes.gd).
     "river": ((), ("color", "foam"), (("opacity", 0.0, 1.0), ("speed", 0.0, 5.0))),
     "sky": ((), ("cloud", "shade"), (("cover", 0.0, 1.0), ("fog", 0.0, 1.0), ("sun_size", 0.0, 5.0))),
-    "dungeon": (("floor", "wall", "wall_top"), (), (("floor_scale", 0.5, 50.0), ("wall_scale", 0.5, 50.0), ("roughness", 0.0, 1.0))),
+    # Phase 32: 'ceiling' and 'ceiling_scale' for the slab over the rooms (client/scripts/world/surfaces.gd).
+    "dungeon": (("floor", "wall", "wall_top", "ceiling"), (),
+                (("floor_scale", 0.5, 50.0), ("wall_scale", 0.5, 50.0), ("ceiling_scale", 0.5, 50.0), ("roughness", 0.0, 1.0))),
 }
 
 
@@ -519,8 +521,11 @@ SURFACE_BLOCKS = {
 ARCH_STYLES = ("masonry", "timber", "rock", "none")
 ARCH_SHAPES = ("round", "pointed")
 ARCH_LIGHTS = ("torch", "lantern", "crystal", "fungus", "ember", "")
-ARCH_NUMBERS = (("glow", 0.0, 1.0), ("rubble", 0.0, 1.0), ("ruined", 0.0, 0.9), ("seal_glow", 0.0, 2.0), ("trim_scale", 0.5, 50.0))
-ARCH_COUNTS = (("light_every", 1, 16), ("pilaster_every", 0, 8), ("rib_every", 0, 16))
+# Phase 32: what hangs from the ceiling (dungeon_architecture.gd CEILINGS); no key means the style's own.
+ARCH_CEILINGS = ("ribs", "beams", "rock", "flat", "none")
+ARCH_NUMBERS = (("glow", 0.0, 1.0), ("rubble", 0.0, 1.0), ("ruined", 0.0, 0.9), ("seal_glow", 0.0, 2.0), ("trim_scale", 0.5, 50.0),
+                ("stalactites", 0.0, 1.0))
+ARCH_COUNTS = (("light_every", 1, 16), ("pilaster_every", 0, 8), ("rib_every", 0, 16), ("ceiling_every", 1, 8))
 
 
 def validate_architecture(c, where: str, b: dict) -> None:
@@ -533,16 +538,16 @@ def validate_architecture(c, where: str, b: dict) -> None:
     if not isinstance(a, dict):
         c.err(f"{w}: must be an object")
         return
-    known = {"style", "arch", "lights", "trim", "trim_tint", "timber_tint", "light", "seal", "alcove"} | {n for n, _, _ in ARCH_NUMBERS + ARCH_COUNTS}
+    known = {"style", "arch", "lights", "ceiling", "trim", "trim_tint", "timber_tint", "light", "seal", "alcove"} | {n for n, _, _ in ARCH_NUMBERS + ARCH_COUNTS}
     for k in a:
         if k not in known:
             c.err(f"{w}: unknown key '{k}'")
-    for key, allowed in (("style", ARCH_STYLES), ("arch", ARCH_SHAPES), ("lights", ARCH_LIGHTS)):
+    for key, allowed in (("style", ARCH_STYLES), ("arch", ARCH_SHAPES), ("lights", ARCH_LIGHTS), ("ceiling", ARCH_CEILINGS)):
         if key in a and a[key] not in allowed:
             c.err(f"{w}: {key} '{a[key]}' must be one of {', '.join(repr(x) for x in allowed)}")
     if "trim" in a and (not isinstance(a["trim"], str) or not (TEXTURE_DIR / f"{a['trim']}.png").is_file()):
         c.err(f"{w}: trim '{a['trim']}' is not a texture in client/assets/textures (tools/gen_textures.py)")
-    if a.get("style") == "timber" and not (TEXTURE_DIR / "timber.png").is_file():
+    if (a.get("style") == "timber" or a.get("ceiling") == "beams") and not (TEXTURE_DIR / "timber.png").is_file():
         c.err(f"{w}: the timber style needs client/assets/textures/timber.png (tools/gen_textures.py)")
     for key in ("trim_tint", "timber_tint", "light", "seal"):
         v = a.get(key)

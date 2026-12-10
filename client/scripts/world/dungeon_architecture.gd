@@ -6,7 +6,11 @@
 ##
 ## Walk-through by design: no piece stands more than REACH out from a wall face below head height, and the
 ## player keeps BODY_RADIUS (0.4 m) from every wall, so nothing new blocks a path or needs server collision.
-## Each kind of piece is one MultiMesh (a handful of draw calls per dungeon).
+## Each kind of piece is one MultiMesh per layout sector (Phase 32: one across the dungeon took whichever 8
+## lights reached it anywhere, as the floors and walls did before Phase 31).
+##
+## Phase 32: a ceiling over every room and corridor at the walls' tops (zone_builder.gd draws the slab), and
+## what hangs from it by style: stone ribs across the rooms, timber beams, or stalactites.
 extends RefCounted
 
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
@@ -20,8 +24,8 @@ const METAL_SHADER: Shader = preload("res://shaders/dungeon_metal.gdshader")
 const COLUMN_LIGHT_ENERGY: float = 1.8
 ## Short enough to stay inside the boss room's sector, so its neighbours' floors and walls never pay for them.
 const COLUMN_LIGHT_RANGE: float = 12.0
-## And one over the dais, above the walls' tops, reaching just past its edge.
-const DAIS_LIGHT_HEIGHT: float = 6.5
+## And one over the dais, reaching just past its edge (Phase 32: under the ribs and beams, below the ceiling).
+const DAIS_LIGHT_HEIGHT: float = 5.4
 const DAIS_LIGHT_ENERGY: float = 1.4
 const PropVariants := preload("res://scripts/world/prop_variants.gd")
 const ENV_DIR: String = "res://assets/env"
@@ -29,6 +33,14 @@ const ENV_DIR: String = "res://assets/env"
 const PEDESTAL_TOP: Dictionary = {"masonry": 1.05, "timber": 0.9, "rock": 0.85}
 
 const WALL_HEIGHT: float = 6.0
+## Phase 32: the ceiling's underside, at the walls' tops.
+const CEILING: float = WALL_HEIGHT
+## How far stone ribs and timber beams hang below it.
+const CEILING_TRIM: float = 0.45
+## The longest a stalactite hangs (its tip stays well above HEAD).
+const STALACTITE_MAX: float = 2.1
+const CEILINGS: Array[String] = ["ribs", "beams", "rock", "flat", "none"]
+const CEILING_TRIM_SHADER: Shader = preload("res://shaders/dungeon_ceiling_trim.gdshader")
 ## The most a piece stands out from a wall face below HEAD metres (the player keeps 0.4 m from walls).
 const REACH: float = 0.35
 const HEAD: float = 2.6
@@ -167,7 +179,8 @@ static func build(parent: Node3D, z: ZoneData, d: DungeonGen, wall_mat: Material
 	# Phase 30: columns, statues and a dais block or lift, so they are drawn even where the biome asks for no
 	# dressing (in plain masonry).
 	var furnished: bool = not d.pillars.is_empty() or d.has_dais
-	if style == "none" and not furnished:
+	var hung: bool = ["ribs", "beams", "rock"].has(ceiling_kind(a))
+	if style == "none" and not furnished and not hung:
 		return null
 	var p: Dictionary = plan(d)
 	var holder: Node3D = Node3D.new()
@@ -186,10 +199,40 @@ static func build(parent: Node3D, z: ZoneData, d: DungeonGen, wall_mat: Material
 		_lights(groups, d, p, a, mats)
 	_furnish(holder, groups, d, a, mats, "masonry" if style == "none" else style, style != "none")
 	_seal(groups, d, a)
+	_ceiling(groups, d, p, a, mats)
 	for key: String in groups.keys():
 		var g: Dictionary = groups[key]
-		_emit(holder, key, g["mesh"] as Mesh, g["mat"] as Material, g["at"] as Array[Transform3D], bool(g["shade"]))
+		_emit(holder, key, g["mesh"] as Mesh, g["mat"] as Material, g["at"] as Array[Transform3D], bool(g["shade"]), d)
 	return holder
+
+
+## Phase 32: the biome's ceiling ('ceiling' in its architecture block), by default its style's: stone ribs for
+## masonry, timber beams for timber, stalactites for rock, a plain slab with no style. "none" leaves the
+## rooms open to the dark above.
+static func ceiling_kind(a: Dictionary) -> String:
+	var k: String = str(a.get("ceiling", ""))
+	if CEILINGS.has(k):
+		return k
+	match str(a.get("style", "masonry")):
+		"timber":
+			return "beams"
+		"rock":
+			return "rock"
+		"none":
+			return "flat"
+	return "ribs"
+
+
+## Phase 32: the lowest point of what spans a room overhead, which the follow camera keeps below: the ribs'
+## or beams' undersides, else the slab's; INF with no ceiling. (Stalactites hang only here and there, and
+## fade like the columns when one stands between the camera and the player.)
+static func ceiling_low(a: Dictionary) -> float:
+	match ceiling_kind(a):
+		"none":
+			return INF
+		"ribs", "beams":
+			return CEILING - CEILING_TRIM
+	return CEILING
 
 
 static func _materials(z: ZoneData, a: Dictionary, wall_mat: Material) -> Dictionary:
@@ -224,7 +267,21 @@ static func _materials(z: ZoneData, a: Dictionary, wall_mat: Material) -> Dictio
 		"trim": Surfaces.architecture_material(z, str(a.get("trim", "blocks")), trim_tint, float(a.get("trim_scale", 3.0))),
 		"timber": Surfaces.architecture_material(z, "timber", _color(a.get("timber_tint"), Color(0.42, 0.29, 0.18)), 2.0),
 		"metal": metal, "flame": flame, "glow": glow, "gem": gem, "light": light,
+		# Phase 32: what hangs from the ceiling vanishes with it while the camera is above.
+		"ceiling_trim": _hung(Surfaces.architecture_material(z, str(a.get("trim", "blocks")), trim_tint.darkened(0.1),
+			float(a.get("trim_scale", 3.0)))),
+		"ceiling_timber": _hung(Surfaces.architecture_material(z, "timber", _color(a.get("timber_tint"), Color(0.42, 0.29, 0.18)), 2.0)),
+		"ceiling_rock": _hung(wall_mat),
 	}
+
+
+## Phase 32: a copy of a dungeon material for a piece hanging from the ceiling (shaders/dungeon_ceiling_trim).
+static func _hung(m: Material) -> ShaderMaterial:
+	var sm: ShaderMaterial = m as ShaderMaterial
+	var out: ShaderMaterial = sm.duplicate() as ShaderMaterial if sm != null else ShaderMaterial.new()
+	out.shader = CEILING_TRIM_SHADER
+	out.set_shader_parameter("ceiling_cut", CEILING)
+	return out
 
 
 static func _color(v: Variant, fallback: Color) -> Color:
@@ -443,6 +500,55 @@ static func _seal(groups: Dictionary, d: DungeonGen, a: Dictionary) -> void:
 	_add(groups, "Seal", _mesh("seal", func() -> Mesh: return _seal_mesh()), m, Transform3D(Basis().scaled(Vector3(r, 1.0, r)), Vector3(c.x, y, c.y)), false)
 
 
+# --- Phase 32: what hangs from the ceiling ------------------------------------------------------------
+
+## Ribs or beams across each room's shorter span, on the cell lines every `ceiling_every` cells along its
+## longer one (ribs every 2 by default, beams every cell), wall face to wall face; or stalactites over a share
+## of the open cells ('stalactites', 0.3 by default), rooms and corridors alike. In a ruin some ribs are gone.
+static func _ceiling(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Dictionary, mats: Dictionary) -> void:
+	var kind: String = ceiling_kind(a)
+	if kind == "ribs" or kind == "beams":
+		var ribs: bool = kind == "ribs"
+		var every: int = clampi(int(a.get("ceiling_every", 2 if ribs else 1)), 1, 8)
+		var ruined: float = clampf(float(a.get("ruined", 0.0)), 0.0, 0.9) if ribs else 0.0
+		var mat: Material = mats["ceiling_trim" if ribs else "ceiling_timber"] as Material
+		for i: int in range(d.rooms.size()):
+			var r: Dictionary = d.rooms[i]
+			var rx: int = int(r["x"])
+			var rz: int = int(r["z"])
+			var rw: int = int(r["w"])
+			var rh: int = int(r["h"])
+			var long_x: bool = rw >= rh  # longer east-west: the ribs run north-south, across it
+			var cells: int = rh if long_x else rw
+			var n: int = rw if long_x else rh
+			for k: int in range(every, n, every):
+				if _h(i, k, 71) < ruined:
+					continue
+				var at: Vector3 = Vector3(d.origin.x + float(rx + k) * d.cell, 0.0, d.origin.y + (float(rz) + float(rh) * 0.5) * d.cell)
+				if not long_x:
+					at = Vector3(d.origin.x + (float(rx) + float(rw) * 0.5) * d.cell, 0.0, d.origin.y + float(rz + k) * d.cell)
+				# The mesh runs along x: turned a quarter to run north-south across a room long in x.
+				var turn: Basis = Basis(Vector3.UP, PI * 0.5) if long_x else Basis()
+				var span: float = float(cells) * d.cell
+				if ribs:
+					_add(groups, "CeilingRibs%d" % cells, _mesh("ceiling_rib_%s" % span, func() -> Mesh: return _ceiling_rib_mesh(span)), mat,
+						Transform3D(turn, at))
+				else:
+					_add(groups, "CeilingBeams%d" % cells, _mesh("ceiling_beam_%s" % span, func() -> Mesh: return _ceiling_beam_mesh(span)), mat,
+						Transform3D(turn, at))
+	elif kind == "rock":
+		var share: float = clampf(float(a.get("stalactites", 0.3)), 0.0, 1.0)
+		for zz: int in range(d.h):
+			for xx: int in range(d.w):
+				if not _open(d, xx, zz) or _h(xx, zz, 61) >= share:
+					continue
+				var v: int = int(_h(xx, zz, 63) * 4.0) % 4
+				var off: Vector3 = Vector3(_h(xx, zz, 65) - 0.5, 0.0, _h(xx, zz, 67) - 0.5) * d.cell * 0.5
+				var at: Vector3 = Vector3(d.origin.x + (float(xx) + 0.5) * d.cell, 0.0, d.origin.y + (float(zz) + 0.5) * d.cell) + off
+				_add(groups, "Stalactites%d" % v, _mesh("stalactites_%d" % v, func() -> Mesh: return _stalactites_mesh(v)),
+					mats["ceiling_rock"] as Material, Transform3D(Basis(Vector3.UP, _h(xx, zz, 69) * TAU), at))
+
+
 # --- Phase 30: columns, alcove statues and the dais -------------------------------------------------
 
 ## The furnishing the layout placed (dungeon_gen furnish, the same as the server's): a column for each
@@ -658,7 +764,24 @@ static func _relative(root: Node3D, n: Node3D) -> Transform3D:
 	return xf
 
 
-static func _emit(holder: Node3D, label: String, mesh: Mesh, mat: Material, at: Array[Transform3D], shade: bool) -> void:
+## Phase 32: one MultiMesh per layout sector (by each piece's origin), named label_x_z, so each is lit by the
+## lights around it rather than by whichever 8 reach the whole dungeon.
+static func _emit(holder: Node3D, label: String, mesh: Mesh, mat: Material, at: Array[Transform3D], shade: bool, d: DungeonGen) -> void:
+	var span: float = float(d.sector) * d.cell
+	var buckets: Dictionary = {}
+	for xf: Transform3D in at:
+		var k: Vector2i = Vector2i(floori((xf.origin.x - d.origin.x) / span), floori((xf.origin.z - d.origin.y) / span))
+		if not buckets.has(k):
+			var fresh: Array[Transform3D] = []
+			buckets[k] = fresh
+		(buckets[k] as Array[Transform3D]).append(xf)
+	var keys: Array = buckets.keys()
+	keys.sort()
+	for k: Vector2i in keys:
+		_emit_one(holder, "%s_%d_%d" % [label, k.x, k.y], mesh, mat, buckets[k] as Array[Transform3D], shade)
+
+
+static func _emit_one(holder: Node3D, label: String, mesh: Mesh, mat: Material, at: Array[Transform3D], shade: bool) -> void:
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -674,6 +797,13 @@ static func _emit(holder: Node3D, label: String, mesh: Mesh, mat: Material, at: 
 	mmi.multimesh = mm
 	mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Phase 32: the piece's bounds as placed (without a renderer a MultiMesh reports none); the light-budget
+	# test reads this, as for the floors and walls.
+	var box: AABB = AABB()
+	var local: AABB = mesh.get_aabb()
+	for i: int in range(at.size()):
+		box = at[i] * local if i == 0 else box.merge(at[i] * local)
+	mmi.set_meta("bounds", box)
 	holder.add_child(mmi)
 
 
@@ -997,12 +1127,13 @@ static func _column_mesh(style: String, r: float, v: int) -> Mesh:
 			# A squared post on a sill, two crossed bolsters on top and four knee braces up to them.
 			var hw: float = minf(r * 0.88, corner)
 			b.box(Vector3(-corner, 0.0, -corner), Vector3(corner, 0.28, corner), false)
-			b.box(Vector3(-hw, 0.28, -hw), Vector3(hw, 5.3, hw), false)
-			b.box(Vector3(-1.5, 5.3, -0.28), Vector3(1.5, 5.72, 0.28), false)
-			b.box(Vector3(-0.28, 5.3, -1.5), Vector3(0.28, 5.72, 1.5), false)
+			# Phase 32: the bolsters bear on the ceiling.
+			b.box(Vector3(-hw, 0.28, -hw), Vector3(hw, CEILING - 0.42, hw), false)
+			b.box(Vector3(-1.5, CEILING - 0.42, -0.28), Vector3(1.5, CEILING, 0.28), false)
+			b.box(Vector3(-0.28, CEILING - 0.42, -1.5), Vector3(0.28, CEILING, 1.5), false)
 			for k: int in range(4):
 				var dir: Vector3 = Vector3(float(DX[k]), 0.0, float(DZ[k]))
-				_brace(b, dir, hw, 4.1, 1.25, 5.3, 0.1)
+				_brace(b, dir, hw, CEILING - 1.6, 1.25, CEILING - 0.42, 0.1)
 		"rock":
 			# A stalagmite grown into a stalactite: rough, narrowest at the waist, flaring overhead.
 			# The jitter only pulls points in, so the waist starts r / (1 - j) out, capped at r + REACH for a
@@ -1011,14 +1142,15 @@ static func _column_mesh(style: String, r: float, v: int) -> Mesh:
 			var waist: float = minf(r / (1.0 - j), r + REACH - 0.02)
 			b.prism(0.0, 0.0, 0.0, 1.2, (r + REACH) - 0.02, waist * 0.98, 8, j, v * 7 + 1, false)
 			b.prism(0.0, 0.0, 1.2, 2.4, waist * 0.98, waist * 0.95, 8, j, v * 7 + 2, false)
-			b.prism(0.0, 0.0, 2.4, WALL_HEIGHT, waist * 0.95, r + 0.9 + 0.3 * float(v), 8, j, v * 7 + 3)
+			b.prism(0.0, 0.0, 2.4, CEILING, waist * 0.95, r + 0.9 + 0.3 * float(v), 8, j, v * 7 + 3)
 		_:
 			# A plinth, a moulded base, a slightly tapering shaft, a flared capital and an abacus.
 			b.box(Vector3(-corner, 0.0, -corner), Vector3(corner, 0.3, corner), false)
 			b.prism(0.0, 0.0, 0.3, 0.5, r + 0.16, r + 0.04, 12, 0.0, 0, false)
-			b.prism(0.0, 0.0, 0.5, 4.9, r / cos(PI / 12.0), r * 0.94 / cos(PI / 12.0), 12, 0.0, 0, false)
-			b.prism(0.0, 0.0, 4.9, 5.3, r * 0.94, r + 0.28, 12, 0.0, 0, false)
-			b.box(Vector3(-r - 0.42, 5.3, -r - 0.42), Vector3(r + 0.42, 5.7, r + 0.42), false)
+			# Phase 32: the abacus carries the ceiling.
+			b.prism(0.0, 0.0, 0.5, CEILING - 0.8, r / cos(PI / 12.0), r * 0.94 / cos(PI / 12.0), 12, 0.0, 0, false)
+			b.prism(0.0, 0.0, CEILING - 0.8, CEILING - 0.4, r * 0.94, r + 0.28, 12, 0.0, 0, false)
+			b.box(Vector3(-r - 0.42, CEILING - 0.4, -r - 0.42), Vector3(r + 0.42, CEILING, r + 0.42), false)
 	return b.done()
 
 
@@ -1092,4 +1224,35 @@ static func _dais_bands_mesh(radius: float, rim: float, rise: float) -> Mesh:
 static func _seal_mesh() -> Mesh:
 	var b: Builder = Builder.new()
 	b.quad(Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3.UP, true)
+	return b.done()
+
+
+## Phase 32: a stone rib `span` long along x, centred, hanging CEILING_TRIM below the ceiling: a broad band
+## over a narrower moulding (built a little into the slab, so no seam shows).
+static func _ceiling_rib_mesh(span: float) -> Mesh:
+	var b: Builder = Builder.new()
+	var h: float = span * 0.5
+	b.box(Vector3(-h, CEILING - 0.3, -0.3), Vector3(h, CEILING + 0.05, 0.3), false)
+	b.box(Vector3(-h, CEILING - CEILING_TRIM, -0.18), Vector3(h, CEILING - 0.3, 0.18), false)
+	return b.done()
+
+
+## Phase 32: a squared timber beam `span` long along x, centred, hanging CEILING_TRIM below the ceiling.
+static func _ceiling_beam_mesh(span: float) -> Mesh:
+	var b: Builder = Builder.new()
+	var h: float = span * 0.5
+	b.box(Vector3(-h, CEILING - CEILING_TRIM, -0.22), Vector3(h, CEILING + 0.05, 0.22), false)
+	return b.done()
+
+
+## Phase 32: one to three stalactites (variant v) hanging from the ceiling around the y axis, the longest
+## STALACTITE_MAX, roughened like the rock columns.
+static func _stalactites_mesh(v: int) -> Mesh:
+	var b: Builder = Builder.new()
+	for j: int in range(1 + v % 3):
+		var cx: float = (Builder.h(v, j, 81) - 0.5) * 1.4
+		var cz: float = (Builder.h(v, j, 83) - 0.5) * 1.4
+		var length: float = 0.7 + (STALACTITE_MAX - 0.7) * Builder.h(v, j, 85)
+		var r: float = 0.18 + 0.32 * Builder.h(v, j, 87)
+		b.prism(cx, cz, CEILING + 0.05, CEILING - length, r, 0.03, 6, 0.25, v * 5 + j)
 	return b.done()

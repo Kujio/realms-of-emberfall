@@ -29,6 +29,9 @@ static var _sprites: Dictionary = {}
 static var _mats: Dictionary = {}
 ## Effects started, by effect id (tests read it).
 var played: Dictionary = {}
+## Phase 32: the height of the ceiling overhead (a dungeon's, DungeonArch.ceiling_low); bolts and anything
+## falling from the sky start below it. INF under the open sky.
+var roof: float = INF
 ## Phase 22: when each (source, area spell) last drew its ring, in ms.
 var _area_at: Dictionary = {}
 ## Phase 22: what each caster is casting (instance id -> [spell, school]), for its ring when the cast lands.
@@ -425,7 +428,7 @@ func _strike(id: String, tgt: Node3D, school: int, impact: String = "") -> void:
 	var c: Color = color_of(e, school)
 	var w: float = float(e.get("size", 0.3))
 	var foot: Vector3 = tgt.global_position
-	var top: Vector3 = foot + Vector3(0.0, 14.0, 0.0)
+	var top: Vector3 = foot + Vector3(0.0, sky_rise(14.0, roof, foot.y), 0.0)
 	var parts: Array[MeshInstance3D] = []
 	var mat: StandardMaterial3D = _own_glow(c, 0.9)
 	var sprite: String = sprite_for(e, school)
@@ -556,9 +559,16 @@ func _projectile(id: String, src: Node3D, tgt: Node3D, school: int, impact: Stri
 	for k: int in range(n):
 		var from: Vector3 = src.global_position + Vector3(0.0, _heights(src).x * 1.1, 0.0)
 		if sky:
-			from = tgt.global_position + Vector3(randf_range(-2.5, 2.5), 13.0 + randf_range(0.0, 2.0), randf_range(-2.5, 2.5))
+			var at: Vector3 = tgt.global_position
+			from = at + Vector3(randf_range(-2.5, 2.5), sky_rise(13.0 + randf_range(0.0, 2.0), roof, at.y), randf_range(-2.5, 2.5))
 		var spread: Vector3 = Vector3.ZERO if n == 1 else Vector3(randf_range(-0.35, 0.35), randf_range(-0.2, 0.2), randf_range(-0.35, 0.35))
 		_fly(e, c, from + spread, tgt, float(k) * 0.08, land, school)
+
+
+## Phase 32: how far above a target at height `foot` something from the sky starts: `want`, or under a roof
+## 0.3 m below it, though never less than 2 m (a bolt still has to be seen to fall).
+static func sky_rise(want: float, roof: float, foot: float) -> float:
+	return clampf(roof - 0.3 - foot, 2.0, want)
 
 
 ## One projectile from `from` homing on `tgt` after `delay` seconds; `land` runs when it arrives.

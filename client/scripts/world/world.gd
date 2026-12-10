@@ -19,6 +19,7 @@ const GemSlot := preload("res://scripts/ui/gem_slot.gd")
 const ItemDb := preload("res://scripts/ui/item_db.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const ZoneBuilder := preload("res://scripts/world/zone_builder.gd")
+const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
 const SettingsWindow := preload("res://scripts/ui/settings_window.gd")
 const TargetReticle := preload("res://scripts/world/target_reticle.gd")
@@ -188,9 +189,12 @@ func _ready() -> void:
 	# Phase 31: in a dungeon the camera keeps inside the rooms and what stands in its way fades.
 	if zone.dungeon != null and not zone.dungeon.rooms.is_empty():
 		_camera_rig.dungeon = zone.dungeon
+		# Phase 32: and below the ceiling.
+		_camera_rig.ceiling = DungeonArch.ceiling_low(DungeonArch.settings(zone))
 	add_child(_camera_rig)
 
 	_build_hud()
+	fx.roof = _camera_rig.ceiling  # Phase 32: bolts and meteors start under a dungeon's ceiling
 	chat.my_name = local_player.display_name
 	hud.my_name = local_player.display_name
 	hud.social.set("my_name", local_player.display_name)

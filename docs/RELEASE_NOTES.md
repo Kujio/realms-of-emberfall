@@ -1,3 +1,38 @@
+# Realms of Emberfall 0.25.0
+
+Dungeon ceilings. The protocol (v26), the database (schema v13) and the dungeon layouts are unchanged: a
+0.25.0 client plays on a 0.23.0 or 0.24.0 server and the other way round.
+
+## Downloads
+
+- `EmberfallSetup-0.25.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.25.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Dungeons have ceilings.** Every room and corridor is roofed at the top of its walls. Crypts, ruins,
+  temples and the citadel have stone ribs across the rooms, the mine has a plank ceiling on timber beams,
+  and the caves and the dragon's lair have rough rock hung with stalactites.
+- **The columns hold it up.** Columns now rise to meet the ceiling: stone capitals, timber bolsters and rock
+  that flares into the roof.
+- **The camera stays under the roof.** Zoomed far out or looking steeply down, the camera moves in until it
+  fits under the ceiling. A stalactite between the camera and you fades out, like a column.
+- **Spells from the sky start under it.** Lightning and falling meteors drop from just below a dungeon's
+  ceiling, not from the open sky above it.
+- **Even light on the dungeon's dressing.** Arches, columns and other fittings are now lit by the lights
+  near them, as the floors and walls have been since 0.24.0.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- In a dungeon the camera can no longer look down on a room from high above: it stays under the ceiling.
+- The ceiling is flat at the walls' height in every room, large or small. There are no vaults or domes.
+
 # Realms of Emberfall 0.24.0
 
 Dungeon camera and light. The protocol (v26), the database (schema v13) and the dungeon layouts are unchanged
@@ -31,7 +66,8 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 - The Known limitations of earlier releases still apply, except those a later release lists as fixed:
   see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
 - Statues, braziers and creatures do not fade, only the dungeon's stone, timber and fittings.
-- Dungeons still have no ceiling, and apart from the dais every floor is level.
+- Dungeons still have no ceiling (fixed in 0.25.0).
+- Apart from the dais every dungeon floor is level.
 
 # Realms of Emberfall 0.23.0
 

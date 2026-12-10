@@ -17,6 +17,7 @@ const WATER_SHADER: Shader = preload("res://shaders/water.gdshader")
 const SKY_SHADER: Shader = preload("res://shaders/sky.gdshader")
 const DUNGEON_SHADER: Shader = preload("res://shaders/dungeon.gdshader")
 const DUNGEON_FLOOR_SHADER: Shader = preload("res://shaders/dungeon_floor.gdshader")
+const DUNGEON_CEILING_SHADER: Shader = preload("res://shaders/dungeon_ceiling.gdshader")
 ## Theme and layer colours come out much lighter on screen than their swatches (sky light on flat
 ## ground); every surface colour is darkened by this much, as the plain ground was before Phase 11.
 const DARKEN: float = 0.4
@@ -226,6 +227,19 @@ static func dungeon_materials(z: ZoneData) -> Array[ShaderMaterial]:
 	var wall_m: ShaderMaterial = _dungeon_material(texture(str(d.get("wall_top", "cave_rock"))), wall_tex,
 		wall_tint.darkened(0.35), wall_tint, wall_scale, wall_scale, d)
 	return [floor_m, wall_m]
+
+
+## Phase 32: a dungeon's ceiling slab: the biome's 'ceiling' texture (blocks by default) at 'ceiling_scale'
+## (the walls' by default), in the walls' tint darkened, vanishing while the camera is above `cut`.
+static func ceiling_material(z: ZoneData, cut: float) -> ShaderMaterial:
+	var d: Dictionary = block(z, "dungeon")
+	var tex: Texture2D = texture(str(d.get("ceiling", "blocks")))
+	var tint: Color = _tint(null, z.color("wall", Color(0.35, 0.31, 0.29))).darkened(0.3)
+	var sc: float = maxf(0.5, float(d.get("ceiling_scale", d.get("wall_scale", 3.0))))
+	var m: ShaderMaterial = _dungeon_material(tex, tex, tint, tint, sc, sc, d)
+	m.shader = DUNGEON_CEILING_SHADER
+	m.set_shader_parameter("ceiling_cut", cut)
+	return m
 
 
 ## Phase 29: a dungeon architecture piece's material (dungeon_architecture.gd): the dungeon shader over one

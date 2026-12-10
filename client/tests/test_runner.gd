@@ -74,6 +74,7 @@ func _run() -> void:
 	_test_dungeon_architecture()
 	_test_dungeon_rooms()
 	_test_dungeon_camera_and_light()
+	_test_dungeon_ceilings()
 	_test_routes()
 	await _test_sky_and_weather()
 	await _test_world_ui()
@@ -1953,7 +1954,12 @@ func _test_dungeon_architecture() -> void:
 				check(names.any(func(nm: String) -> bool: return nm.begins_with(want)), "%s: has %s (%s)" % [zid, want, ", ".join(names)])
 			check(pieces >= 100 and pieces <= 20000, "%s: %d pieces" % [zid, pieces])
 			check(arch.find_children("*", "CollisionObject3D", true, false).is_empty(), "%s: the architecture is walk-through" % zid)
-			check(arch.get_child_count() <= 40, "%s: a handful of draw calls (%d)" % [zid, arch.get_child_count()])
+			# Phase 32: each kind of piece is one MultiMesh per sector it has pieces in (named kind_x_z).
+			var kinds: Dictionary = {}
+			for nm: String in names:
+				kinds[_piece_kind(nm)] = true
+			check(kinds.size() <= 40 and arch.get_child_count() <= 40 * _sectors(z.dungeon),
+				"%s: a handful of kinds of piece (%d), split by sector (%d draw calls)" % [zid, kinds.size(), arch.get_child_count()])
 		check(root.get_node_or_null("Halls") != null, "%s: corridor floors drawn apart from the rooms'" % zid)
 		root.free()
 	check(bad_doors.is_empty(), "every doorway is open across its width and walled on both hands %s" % str(bad_doors.slice(0, 3)))
@@ -2092,13 +2098,19 @@ func _test_dungeon_camera_and_light() -> void:
 		for n: Node in root.find_children("*", "OmniLight3D", true, false):
 			lights.append(n as OmniLight3D)
 		var pieces: int = 0
-		for holder: String in ["Floor", "Halls", "Walls"]:
+		# Phase 32: the ceiling and the architecture's pieces too (split by sector like the floors).
+		for holder: String in ["Floor", "Halls", "Walls", "Ceiling", "Architecture"]:
 			var hn: Node = root.get_node_or_null(holder)
 			if hn == null:
 				over.append("%s: no %s" % [zid, holder])
 				continue
 			for mmi: Node in hn.get_children():
-				var reach: int = _lights_reaching(_piece_box(mmi as MultiMeshInstance3D), lights)
+				if not (mmi is MultiMeshInstance3D):
+					continue
+				var box: AABB = _piece_box(mmi as MultiMeshInstance3D)
+				if box.size == Vector3.ZERO:
+					over.append("%s %s: no bounds" % [zid, mmi.name])
+				var reach: int = _lights_reaching(box, lights)
 				pieces += 1
 				if reach > 8:
 					over.append("%s %s: %d lights" % [zid, mmi.name, reach])
@@ -2108,7 +2120,8 @@ func _test_dungeon_camera_and_light() -> void:
 		var wp: MultiMeshInstance3D = _first_piece(root, "Walls")
 		var fl: ShaderMaterial = fp.material_override as ShaderMaterial if fp != null else null
 		var wl: ShaderMaterial = wp.material_override as ShaderMaterial if wp != null else null
-		if fl == null or wl == null or fl.shader.resource_path != "res://shaders/dungeon_floor.gdshader" 				or wl.shader.resource_path != "res://shaders/dungeon.gdshader":
+		if fl == null or wl == null or fl.shader.resource_path != "res://shaders/dungeon_floor.gdshader" \
+				or wl.shader.resource_path != "res://shaders/dungeon.gdshader":
 			over.append("%s: floor %s, walls %s" % [zid, fl.shader.resource_path if fl != null else "none",
 				wl.shader.resource_path if wl != null else "none"])
 		var boss_columns: int = 0
@@ -2123,7 +2136,7 @@ func _test_dungeon_camera_and_light() -> void:
 		if col_lights > 0:
 			lit_boss += 1
 		root.free()
-	check(over.is_empty(), "no floor or wall piece is reached by more than 8 lights, and only walls fade %s" % str(over.slice(0, 4)))
+	check(over.is_empty(), "no floor, wall, ceiling or architecture piece is reached by more than 8 lights, and only walls fade %s" % str(over.slice(0, 4)))
 	# The fade's globals are declared (a shader naming an undeclared global fails to compile).
 	check(["occlude_eye", "occlude_at", "occlude_on"].all(func(g: String) -> bool: return ProjectSettings.has_setting("shader_globals/" + g)),
 		"the fade's shader globals are declared in project.godot")
@@ -2163,6 +2176,149 @@ func _test_dungeon_camera_and_light() -> void:
 			if got > rc + DungeonArch.REACH or (cell == 4.0 and k2 < 0.5):
 				low_over.append("cell %d %s: %.2f at %.2f" % [int(cell), kind2, got, k2])
 	check(low_over.is_empty(), "fungus and embers on a column stay within its circle and %.2f m %s" % [DungeonArch.REACH, str(low_over)])
+
+
+## Phase 32: every room and corridor has a ceiling at the walls' tops, what hangs from it stays well above
+## the player's head and spans each room wall to wall, the columns carry it, and the camera, the dais light
+## and anything falling from the sky keep below it.
+func _test_dungeon_ceilings() -> void:
+	section("dungeon ceilings")
+	const Effects := preload("res://scripts/world/effects.gd")
+	var kinds: Dictionary = {"masonry": "ribs", "timber": "beams", "rock": "rock", "none": "flat"}
+	var defaults_ok: bool = true
+	for style: String in kinds.keys():
+		defaults_ok = defaults_ok and DungeonArch.ceiling_kind({"style": style}) == kinds[style]
+	check(defaults_ok and DungeonArch.ceiling_kind({"style": "rock", "ceiling": "none"}) == "none"
+		and DungeonArch.ceiling_kind({"ceiling": "dome"}) == "ribs", "each style hangs its own ceiling unless the biome names one")
+	var low: float = DungeonArch.CEILING - DungeonArch.CEILING_TRIM
+	check(DungeonArch.ceiling_low({"style": "masonry"}) == low and DungeonArch.ceiling_low({"style": "timber"}) == low
+		and DungeonArch.ceiling_low({"style": "rock"}) == DungeonArch.CEILING and DungeonArch.ceiling_low({"ceiling": "none"}) == INF,
+		"the camera keeps below ribs and beams, the slab elsewhere, and nothing with no ceiling")
+	# What hangs stays between the ceiling and well above head height; the columns reach up to carry it.
+	var hang: Array[String] = []
+	for span: float in [4.0, 16.0, 32.0]:
+		for m: Mesh in [DungeonArch._ceiling_rib_mesh(span), DungeonArch._ceiling_beam_mesh(span)]:
+			var b: AABB = m.get_aabb()
+			if b.position.y < low - 0.001 or b.end.y > DungeonArch.CEILING + 0.06 or not is_equal_approx(b.size.x, span):
+				hang.append("a %d m rib or beam %s" % [int(span), str(b)])
+	for v: int in range(4):
+		var b: AABB = DungeonArch._stalactites_mesh(v).get_aabb()
+		if b.position.y < DungeonArch.CEILING - DungeonArch.STALACTITE_MAX - 0.001 or b.position.y < DungeonArch.HEAD + 1.0:
+			hang.append("stalactites %d reach down to %.2f" % [v, b.position.y])
+	for style: String in ["masonry", "timber", "rock"]:
+		var top: float = DungeonArch._column_mesh(style, 0.625, 1).get_aabb().end.y
+		if absf(top - DungeonArch.CEILING) > 0.01:
+			hang.append("a %s column tops out at %.2f" % [style, top])
+	check(hang.is_empty(), "ribs and beams hang %.2f m, stalactites at most %.1f, and columns meet the ceiling %s"
+		% [DungeonArch.CEILING_TRIM, DungeonArch.STALACTITE_MAX, str(hang)])
+	check(DungeonArch.DAIS_LIGHT_HEIGHT < low - 0.1, "the dais light hangs below the ribs and beams")
+	# The camera: at its usual pitch and distance it fits under the ribs; pitched steeply over the player it
+	# pulls in until it does, and stops just short of them.
+	check(CameraRig.HEAD + 7.0 * sin(0.35) + CameraRig.WALL_CLEARANCE < low, "the usual camera fits under a ribbed ceiling")
+	var d: DungeonGen = DungeonGen.new()
+	d.seed_value = 12345
+	d.rooms_wanted = 10
+	d.generate()
+	var c2: Vector2 = d.room_center(d.boss)
+	var head: Vector3 = Vector3(c2.x, CameraRig.HEAD, c2.y)
+	var steep: Vector3 = Vector3(0.0, sin(1.3), cos(1.3))
+	var t: float = CameraRig.clear_distance(d, head, steep, 25.0, low)
+	var y: float = head.y + steep.y * t
+	check(y + CameraRig.WALL_CLEARANCE <= low and head.y + steep.y * (t + 0.2001) + CameraRig.WALL_CLEARANCE > low,
+		"a steep camera pulls in to just under the ceiling (%.2f m, at %.2f)" % [t, y])
+	check(CameraRig.clear_distance(d, head, steep, 25.0) > t, "without a ceiling the same camera stands further out")
+	check(Effects.sky_rise(14.0, INF, 0.0) == 14.0 and is_equal_approx(Effects.sky_rise(14.0, low, 0.0), low - 0.3)
+		and Effects.sky_rise(14.0, low, 4.0) == 2.0, "bolts and meteors start under a dungeon's ceiling, from at least 2 m")
+	# Built: every open cell is roofed, in the ceiling's own shader, and each style hangs its pieces.
+	var bad: Array[String] = []
+	var want_kind: Dictionary = {"ribs": "CeilingRibs", "beams": "CeilingBeams", "rock": "Stalactites"}
+	for zid: String in ["cinderdeep_mines", "gloomroot_caverns", "hollowmere_crypts", "obsidian_citadel", "stormspire_ruins"]:
+		var z: ZoneData = ZoneData.new()
+		z.load_file(zid)
+		var root: Node3D = Node3D.new()
+		get_root().add_child(root)
+		ZoneBuilder.build(root, z)
+		var open: int = 0
+		for s: int in z.dungeon.solid:
+			if s == 0:
+				open += 1
+		var roofed: int = 0
+		var slab: ShaderMaterial = null
+		var ceil_node: Node = root.get_node_or_null("Ceiling")
+		for n: Node in (ceil_node.get_children() if ceil_node != null else []):
+			var mmi: MultiMeshInstance3D = n as MultiMeshInstance3D
+			var sm: ShaderMaterial = mmi.material_override as ShaderMaterial if mmi != null else null
+			if sm == null or sm.shader.resource_path != "res://shaders/dungeon_ceiling.gdshader" or float(sm.get_shader_parameter("ceiling_cut")) != DungeonArch.CEILING:
+				bad.append("%s: ceiling piece %s is not in the ceiling's shader" % [zid, n.name])
+				continue
+			roofed += mmi.multimesh.instance_count
+			slab = sm
+		if roofed != open or slab == null:
+			bad.append("%s: %d of %d cells roofed" % [zid, roofed, open])
+		var kind: String = DungeonArch.ceiling_kind(DungeonArch.settings(z))
+		var hung: int = 0
+		var arch: Node = root.get_node_or_null("Architecture")
+		for n: Node in (arch.get_children() if arch != null else []):
+			if not str(n.name).begins_with(str(want_kind.get(kind, "-"))):
+				continue
+			var mmi: MultiMeshInstance3D = n as MultiMeshInstance3D
+			var hm: ShaderMaterial = mmi.material_override as ShaderMaterial if mmi != null else null
+			if hm == null or hm.shader.resource_path != "res://shaders/dungeon_ceiling_trim.gdshader":
+				bad.append("%s: %s is not in the hung pieces' shader" % [zid, n.name])
+			else:
+				hung += 1
+		if hung == 0:
+			bad.append("%s: no %s hung from the ceiling" % [zid, kind])
+		for l: Node in root.find_children("DaisLight*", "OmniLight3D", true, false):
+			if (l as Node3D).global_position.y >= DungeonArch.ceiling_low(DungeonArch.settings(z)):
+				bad.append("%s: the dais light is in the ceiling" % zid)
+		# Where each piece goes (MultiMesh transforms are not kept without a renderer, so from the builder):
+		# ribs and beams end at the room's walls, stalactites hang over open cells.
+		var a: Dictionary = DungeonArch.settings(z)
+		var p: Dictionary = DungeonArch.plan(z.dungeon)
+		var room_of: PackedInt32Array = p["room_of"]
+		var groups: Dictionary = {}
+		DungeonArch._ceiling(groups, z.dungeon, p, a, DungeonArch._materials(z, a, slab))
+		var placed: int = 0
+		for key: String in groups.keys():
+			for xf: Transform3D in groups[key]["at"] as Array[Transform3D]:
+				placed += 1
+				var cell_of: Callable = func(q: Vector3) -> Vector2i:
+					return Vector2i(floori((q.x - z.dungeon.origin.x) / z.dungeon.cell), floori((q.z - z.dungeon.origin.y) / z.dungeon.cell))
+				if key.begins_with("Stalactites"):
+					var c: Vector2i = cell_of.call(xf.origin)
+					if not DungeonArch._open(z.dungeon, c.x, c.y):
+						bad.append("%s: stalactites over rock at %s" % [zid, str(c)])
+					continue
+				var cells: int = int(key.trim_prefix("CeilingRibs").trim_prefix("CeilingBeams"))
+				var half: Vector3 = xf.basis.x.normalized() * float(cells) * z.dungeon.cell * 0.5
+				var mid: Vector2i = cell_of.call(xf.origin - xf.basis.x.normalized() * 0.01)
+				var room: int = room_of[mid.y * z.dungeon.w + mid.x]
+				for sg: float in [-1.0, 1.0]:
+					var inside: Vector2i = cell_of.call(xf.origin + half * sg - half.normalized() * sg * 0.1 - xf.basis.z.normalized() * 0.01)
+					var past: Vector2i = cell_of.call(xf.origin + half * sg + half.normalized() * sg * 0.1 - xf.basis.z.normalized() * 0.01)
+					var in_room: bool = room_of[inside.y * z.dungeon.w + inside.x] == room
+					var beyond: bool = not DungeonArch._open(z.dungeon, past.x, past.y) or room_of[past.y * z.dungeon.w + past.x] != room
+					if room < 0 or not in_room or not beyond:
+						bad.append("%s: a %s end at %s is not at its room's wall" % [zid, key, str(xf.origin + half * sg)])
+		if placed == 0:
+			bad.append("%s: nothing hung" % zid)
+		root.free()
+	check(bad.is_empty(), "every open cell is roofed, each style hangs its own pieces where they belong %s" % str(bad.slice(0, 4)))
+
+
+## Phase 32: an architecture piece's kind, from its name (kind_x_z, by sector).
+static func _piece_kind(n: String) -> String:
+	var parts: PackedStringArray = n.split("_")
+	if parts.size() >= 3 and parts[-1].is_valid_int() and parts[-2].is_valid_int():
+		return "_".join(parts.slice(0, parts.size() - 2))
+	return n
+
+
+## Phase 32: how many layout sectors a dungeon spans.
+static func _sectors(d: DungeonGen) -> int:
+	var span: float = float(d.sector) * d.cell
+	return maxi(1, ceili(float(d.w) * d.cell / span) * ceili(float(d.h) * d.cell / span))
 
 
 ## Phase 31: the first MultiMesh piece under a dungeon's Floor, Halls or Walls holder, or null.
@@ -2302,13 +2458,14 @@ func _test_dungeon_rooms() -> void:
 		var has_dais: bool = false
 		if arch_node != null:
 			for n2: Node in arch_node.get_children():
+				# Phase 32: pieces are split by sector (kind_x_z).
 				if str(n2.name).begins_with("Column"):
 					cols += (n2 as MultiMeshInstance3D).multimesh.instance_count
-				elif str(n2.name) == "Pedestals":
-					peds = (n2 as MultiMeshInstance3D).multimesh.instance_count
+				elif _piece_kind(str(n2.name)) == "Pedestals":
+					peds += (n2 as MultiMeshInstance3D).multimesh.instance_count
 				elif str(n2.name) == "Statues":
 					placed = n2.get_child_count()
-				elif str(n2.name) == "Dais":
+				elif _piece_kind(str(n2.name)) == "Dais":
 					has_dais = true
 			check(arch_node.find_children("*", "CollisionObject3D", true, false).is_empty(), "%s: drawn pieces add no collision of their own" % zid)
 		var want_cols: int = 0
