@@ -15,6 +15,14 @@ const Surfaces := preload("res://scripts/world/surfaces.gd")
 const FLAME_SHADER: Shader = preload("res://shaders/dungeon_flame.gdshader")
 const GLOW_SHADER: Shader = preload("res://shaders/dungeon_glow.gdshader")
 const SEAL_SHADER: Shader = preload("res://shaders/dungeon_seal.gdshader")
+const METAL_SHADER: Shader = preload("res://shaders/dungeon_metal.gdshader")
+## Phase 31: the real lights on the boss room's columns, which reach the dais in its middle.
+const COLUMN_LIGHT_ENERGY: float = 1.8
+## Short enough to stay inside the boss room's sector, so its neighbours' floors and walls never pay for them.
+const COLUMN_LIGHT_RANGE: float = 12.0
+## And one over the dais, above the walls' tops, reaching just past its edge.
+const DAIS_LIGHT_HEIGHT: float = 6.5
+const DAIS_LIGHT_ENERGY: float = 1.4
 const PropVariants := preload("res://scripts/world/prop_variants.gd")
 const ENV_DIR: String = "res://assets/env"
 ## Phase 30: how high each style's alcove pedestal stands (a statue model goes on top).
@@ -36,6 +44,8 @@ const MAX_SPAN: int = 3
 static var _meshes: Dictionary = {}
 ## Phase 30: each statue model's reach from its axis at scale 1, measured once per model.
 static var _extents: Dictionary = {}
+## Phase 31: each low column fixture's fitted scale, by mesh, face and limit.
+static var _fixture_scales: Dictionary = {}
 
 
 ## The layout's features, from the grid alone (pure and deterministic, so tests can pin them):
@@ -174,7 +184,7 @@ static func build(parent: Node3D, z: ZoneData, d: DungeonGen, wall_mat: Material
 			_rock(groups, d, p, a, mats)
 	if style != "none":
 		_lights(groups, d, p, a, mats)
-	_furnish(holder, groups, d, a, mats, "masonry" if style == "none" else style)
+	_furnish(holder, groups, d, a, mats, "masonry" if style == "none" else style, style != "none")
 	_seal(groups, d, a)
 	for key: String in groups.keys():
 		var g: Dictionary = groups[key]
@@ -186,10 +196,9 @@ static func _materials(z: ZoneData, a: Dictionary, wall_mat: Material) -> Dictio
 	var wall_c: Color = z.color("wall", Color(0.35, 0.31, 0.29))
 	var trim_tint: Color = _color(a.get("trim_tint"), wall_c.lightened(0.18))
 	var light: Color = _color(a.get("light"), Color(1.0, 0.62, 0.3))
-	var metal: StandardMaterial3D = StandardMaterial3D.new()
-	metal.albedo_color = Color(0.16, 0.14, 0.13)
-	metal.metallic = 0.6
-	metal.roughness = 0.55
+	# Phase 31: metal and glowing pieces fade with the stone they hang on (shaders/dungeon_metal.gdshader).
+	var metal: ShaderMaterial = ShaderMaterial.new()
+	metal.shader = METAL_SHADER
 	var flame: ShaderMaterial = ShaderMaterial.new()
 	flame.shader = FLAME_SHADER
 	flame.set_shader_parameter("color", light)
@@ -197,12 +206,13 @@ static func _materials(z: ZoneData, a: Dictionary, wall_mat: Material) -> Dictio
 	glow.shader = GLOW_SHADER
 	glow.set_shader_parameter("color", light)
 	glow.set_shader_parameter("strength", clampf(float(a.get("glow", 0.35)), 0.0, 1.0))
-	var gem: StandardMaterial3D = StandardMaterial3D.new()
-	gem.albedo_color = light.darkened(0.3)
-	gem.emission_enabled = true
-	gem.emission = light
-	gem.emission_energy_multiplier = 1.6
-	gem.roughness = 0.2
+	var gem: ShaderMaterial = ShaderMaterial.new()
+	gem.shader = METAL_SHADER
+	gem.set_shader_parameter("albedo", light.darkened(0.3))
+	gem.set_shader_parameter("metallic", 0.0)
+	gem.set_shader_parameter("roughness", 0.2)
+	gem.set_shader_parameter("emission", light)
+	gem.set_shader_parameter("emission_energy", 1.6)
 	# Phase 30: the dais in a lighter stone than the floor around it (the dungeon's flat light shades its slope
 	# no differently from its top): the trim's in built styles, the walls' own rock in rock ones.
 	var rock: bool = str(a.get("style", "masonry")) == "rock"
@@ -438,7 +448,8 @@ static func _seal(groups: Dictionary, d: DungeonGen, a: Dictionary) -> void:
 ## The furnishing the layout placed (dungeon_gen furnish, the same as the server's): a column for each
 ## column pillar, a pedestal (and, when the biome names any, a fitted statue model on it) for each alcove,
 ## and the boss room's dais. Each pillar's mesh stays within its blocking circle plus REACH below HEAD.
-static func _furnish(holder: Node3D, groups: Dictionary, d: DungeonGen, a: Dictionary, mats: Dictionary, style: String) -> void:
+static func _furnish(holder: Node3D, groups: Dictionary, d: DungeonGen, a: Dictionary, mats: Dictionary, style: String,
+		lit: bool = true) -> void:
 	var stone: Material = mats["wall"] as Material if style == "rock" else (mats["timber"] as Material if style == "timber" else mats["trim"] as Material)
 	var r: float = d.pillar_radius()
 	var raw: Variant = a.get("alcove", [])
@@ -453,6 +464,8 @@ static func _furnish(holder: Node3D, groups: Dictionary, d: DungeonGen, a: Dicti
 			var turn: float = _h(u, v, 5) * TAU if style == "rock" else 0.0
 			_add(groups, "Column%d" % variant, _mesh("column_%s_%d_%s" % [style, variant, r], func() -> Mesh: return _column_mesh(style, r, variant)),
 				stone, Transform3D(Basis(Vector3.UP, turn), pos))
+			if lit:
+				_column_light(holder, groups, d, pl, pos, style, a, mats)
 			continue
 		var s: int = int(pl["side"])
 		var face: Basis = Basis(Vector3.UP, atan2(float(-DX[s]), float(-DZ[s])))  # local +z into the room
@@ -484,6 +497,111 @@ static func _furnish(holder: Node3D, groups: Dictionary, d: DungeonGen, a: Dicti
 		# Dark bands inlaid flush along its top edge and around its foot, so its outline reads from anywhere.
 		_add(groups, "DaisBands", _mesh("dais_bands_%s_%s_%s" % [rad, rim, d.dais_rise()], func() -> Mesh: return _dais_bands_mesh(rad, rim, d.dais_rise())),
 			mats["metal"] as Material, Transform3D(Basis(), Vector3(c.x, 0.0, c.y)), false)
+		# Phase 31: a light over the dais (the columns' lights stand too far out to reach its middle).
+		var kind: String = str(a.get("lights", "torch"))
+		if lit and kind != "" and LIGHTS.has(kind):
+			_real_light(holder, "DaisLight", Vector3(c.x, DAIS_LIGHT_HEIGHT, c.y), mats["light"] as Color, DAIS_LIGHT_ENERGY,
+				DAIS_LIGHT_HEIGHT + rad)
+
+
+## Phase 31: the biome's wall light on a column, on the side toward its room's middle (along whichever axis
+## that is furthest), at the column's face. In the boss room each also throws a real light (an OmniLight3D
+## named "ColumnLight" under "Lights"), which lights the dais and whoever stands on it; elsewhere a painted
+## glow on the floor stands in, as for the wall lights.
+static func _column_light(holder: Node3D, groups: Dictionary, d: DungeonGen, pl: Dictionary, pos: Vector3, style: String, a: Dictionary,
+		mats: Dictionary) -> void:
+	var kind: String = str(a.get("lights", "torch"))
+	if kind == "" or not LIGHTS.has(kind):
+		return
+	var room: int = int(pl["room"])
+	var c: Vector2 = d.room_center(room)
+	var to: Vector2 = Vector2(c.x - pos.x, c.y - pos.z)
+	var s: int
+	if absf(to.x) >= absf(to.y):
+		s = 1 if to.x > 0.0 else 3
+	else:
+		s = 2 if to.y > 0.0 else 0
+	# Built against the face of a wall facing -DX/-DZ[s]; here the face looks toward the room's middle.
+	var out: Vector3 = Vector3(float(DX[s]), 0.0, float(DZ[s]))
+	var r: float = d.pillar_radius()
+	var face: float = minf(r * 0.88, (r + REACH) / sqrt(2.0) - 0.01) if style == "timber" else r
+	var xf: Transform3D = Transform3D(Basis(Vector3.UP, atan2(out.x, out.z)), pos + out * face)
+	var flame_at: Vector3 = Vector3(0.0, 3.1, 0.3)
+	match kind:
+		"torch":
+			_add(groups, "Sconces", _mesh("sconce", func() -> Mesh: return _sconce_mesh()), mats["metal"] as Material, xf)
+			_add(groups, "Flames", _mesh("flame", func() -> Mesh: return _flame_mesh(1.5)), mats["flame"] as Material, xf.translated_local(flame_at), false)
+		"lantern":
+			flame_at = Vector3(0.0, 2.95, 0.32)
+			_add(groups, "Lanterns", _mesh("lantern", func() -> Mesh: return _lantern_mesh()), mats["metal"] as Material, xf)
+			_add(groups, "Flames", _mesh("flame_small", func() -> Mesh: return _flame_mesh(0.75)), mats["flame"] as Material, xf.translated_local(flame_at), false)
+		"crystal":
+			flame_at = Vector3(0.0, 3.2, 0.3)
+			_add(groups, "Sconces", _mesh("sconce", func() -> Mesh: return _sconce_mesh()), mats["metal"] as Material, xf)
+			_add(groups, "Crystals", _mesh("crystal", func() -> Mesh: return _crystal_mesh()), mats["gem"] as Material, xf.translated_local(flame_at), false)
+		"fungus", "ember":
+			# Low pieces, below head height: scaled down where a small cell's column leaves them no room.
+			flame_at = Vector3(0.0, 0.6, 0.3)
+			var low: Mesh = _mesh("fungus", func() -> Mesh: return _fungus_mesh()) if kind == "fungus" else _mesh("ember", func() -> Mesh: return _rubble_mesh(2))
+			var k: float = low_fixture_scale(low, face, r + REACH - 0.01)
+			_add(groups, "Fungus" if kind == "fungus" else "Embers", low, mats["gem"] as Material,
+				Transform3D(xf.basis.scaled(Vector3.ONE * k), xf.origin), false)
+	if room != d.boss:
+		_add(groups, "GlowFloor", _mesh("glow_floor", func() -> Mesh: return _glow_floor_mesh()), mats["glow"] as Material,
+			xf.translated_local(Vector3(0, 0.03, 1.4)), false)
+		return
+	_real_light(holder, "ColumnLight", xf * flame_at, mats["light"] as Color, COLUMN_LIGHT_ENERGY, COLUMN_LIGHT_RANGE)
+
+
+## Phase 31: a real light under the architecture's "Lights" node (no shadows).
+static func _real_light(holder: Node3D, label: String, at: Vector3, color: Color, energy: float, reach: float) -> void:
+	var lights: Node3D = holder.get_node_or_null("Lights") as Node3D
+	if lights == null:
+		lights = Node3D.new()
+		lights.name = "Lights"
+		holder.add_child(lights)
+	var l: OmniLight3D = OmniLight3D.new()
+	l.name = label
+	l.light_color = color
+	l.light_energy = energy
+	l.omni_range = reach
+	l.shadow_enabled = false
+	l.position = at
+	lights.add_child(l, true)
+
+
+## Phase 31: the scale (at most 1) that keeps a low fixture (fungus, embers), stood on a column's face `face`
+## metres out from its axis, within `limit` of the axis below head height.
+static func low_fixture_scale(mesh: Mesh, face: float, limit: float) -> float:
+	var key: String = "%d_%s_%s" % [mesh.get_instance_id(), face, limit]
+	if _fixture_scales.has(key):
+		return float(_fixture_scales[key])
+	var verts: PackedVector3Array = _vertices(mesh)
+	var k: float = 1.0
+	while k > 0.1 and _reach_of(verts, face, k) > limit:
+		k -= 0.05
+	_fixture_scales[key] = k
+	return k
+
+
+## How far from the column's axis a low fixture reaches below head height, at scale k.
+static func low_fixture_reach(mesh: Mesh, face: float, k: float) -> float:
+	return _reach_of(_vertices(mesh), face, k)
+
+
+static func _vertices(mesh: Mesh) -> PackedVector3Array:
+	var all: PackedVector3Array = PackedVector3Array()
+	for s: int in range(mesh.get_surface_count()):
+		all.append_array(mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+	return all
+
+
+static func _reach_of(verts: PackedVector3Array, face: float, k: float) -> float:
+	var best: float = 0.0
+	for p: Vector3 in verts:
+		if p.y * k < HEAD:
+			best = maxf(best, Vector2(p.x * k, face + p.z * k).length())
+	return best
 
 
 ## The radius of the dais's flat top.

@@ -2292,6 +2292,42 @@ is another game's race name, and it was replaced.
   tundra and the peaks had. The ash lands and the wastes keep their rumbling cavern loop.
 - **No protocol change.** Version 0.21.0 with protocol v26; old and new clients and servers mix.
 
+## Phase 31: Dungeon camera and light
+
+- **Fade what is in the way, in the shader.** Whatever of the dungeon's stone, timber and fittings lies
+  within 1.4 m of the line from the camera to the player's head, in front of the head, is dropped in a 4x4
+  ordered dither (`dungeon_occlude.gdshaderinc`). A screen-door fade needs no transparency sorting, no
+  per-piece bookkeeping (the walls and columns are MultiMeshes) and no ray casts. Godot's global shader
+  values carry the camera and the head (`project.godot` `[shader_globals]`); outdoors `occlude_on` is 0.
+  At most 85% of a piece goes, so its outline stays in view.
+- **Not on the floor.** A `discard` anywhere in a shader stops the GPU skipping the pixels it will draw
+  over, for everything drawn with it. The floors never stand in the way and cover most of the screen, so
+  they use `dungeon_floor.gdshader`, the same surface without the fade; the two share
+  `dungeon_surface.gdshaderinc`.
+- **The camera keeps off wall blocks, from the layout alone.** `camera_rig.gd` steps back from the head
+  0.2 m at a time and stops where a 0.4 m box around the camera would touch a solid cell below the walls'
+  tops. It needs no physics bodies, since the dungeon has none. It pulls in at once (a frame inside a wall
+  shows nothing) and eases out at 5 m/s, so walking past a doorway does not make it jump. Columns are left
+  to the fade: pulling in for every column would make the camera pump in pillared halls.
+- **Floors and walls per sector.** The Compatibility renderer lights each mesh with at most 8 of the
+  lights that reach it (`rendering/limits/opengl/max_lights_per_object`). With one MultiMesh across a
+  dungeon of up to sixteen rooms, every brazier past the eighth that reached it lit nothing there. Splitting the floors, corridor floors and
+  walls by layout sector (about a room each) costs a few dozen draw calls and lets each room's lights
+  reach it. A client test checks that no piece is paired with more than 8, counting them as the renderer
+  does (by overlapping bounds) from bounds the builder records, since a MultiMesh reports none without a
+  renderer.
+- **Real lights only in the boss room.** Each column carries the biome's wall light, but only the boss
+  room's four throw real light (12 m, short enough to stay in the boss room's sector). Elsewhere a
+  painted glow on the floor stands in, as for the wall lights. Measured on Intel Iris Xe, the four cost
+  about 18% while the boss room fills the screen; lights on every pillared room would cost that in more
+  places for little gain. The boss columns stand about 14 m from the room's middle, so a fifth light
+  hangs over the dais (6.5 m up, reaching just past its edge) rather than stretching the column lights
+  into the neighbouring sectors.
+- **Fixtures below head height fit the column.** Fungus and embers sit at a column's foot and are built for
+  a wall, where they may spread sideways. Round a column that spread carries them past the blocking
+  circle, so each is scaled (in steps of 0.05) until it stays within 0.35 m of it: about 0.7 to 0.8 at the
+  shipped cell size.
+
 ## Phase 30: Dungeon rooms
 
 - **Generated with the layout, on both sides.** Columns and alcoves change where you can walk, so unlike

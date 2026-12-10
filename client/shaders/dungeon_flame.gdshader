@@ -3,9 +3,12 @@
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
+#include "res://shaders/dungeon_occlude.gdshaderinc"
+
 uniform vec3 color : source_color = vec3(1.0, 0.62, 0.3);
 
 varying float phase;
+varying vec3 world_pos;
 
 void vertex() {
 	vec3 o = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -13,9 +16,14 @@ void vertex() {
 	float t = UV.y;
 	VERTEX.x += sin(TIME * 7.0 + phase) * 0.035 * t;
 	VERTEX.z += cos(TIME * 5.3 + phase) * 0.03 * t;
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
+	// Phase 31: a flame on a column that fades goes with it.
+	if (occlude_drop(FRAGCOORD.xy, occlude_amount(world_pos))) {
+		discard;
+	}
 	float y = UV.y;
 	float flicker = 0.85 + 0.15 * sin(TIME * 13.0 + phase) * sin(TIME * 7.7 + phase * 1.3);
 	float width = mix(0.42, 0.03, pow(y, 0.8)) * mix(0.55, 1.0, smoothstep(0.0, 0.18, y));

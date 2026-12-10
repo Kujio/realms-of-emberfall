@@ -24,6 +24,7 @@ const VisualLibrary := preload("res://scripts/world/visual_library.gd")
 const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
+const CameraRig := preload("res://scripts/world/camera_rig.gd")
 const TIMEOUT_S: float = 120.0
 const ZONES_TIMEOUT_S: float = 900.0
 const OUTFITS: Array = [["cloth", "wizard"], ["leather", "druid"], ["chain", "ranger"], ["plate", "warrior"]]
@@ -629,3 +630,63 @@ func _room_views(z: ZoneData) -> void:
 		for f: int in range(12):
 			await get_tree().process_frame
 		await _save("zone_%s_dais.png" % z.id)
+	await _follow_views(z)
+
+
+## Phase 31: the follow camera as the game places it, looking past one of the boss room's columns at a
+## stand-in player beyond it: once as drawn (the column fades) and once with the fade off.
+func _follow_views(z: ZoneData) -> void:
+	var d: DungeonGen = z.dungeon
+	var stand_in: MeshInstance3D = MeshInstance3D.new()
+	var cap: CapsuleMesh = CapsuleMesh.new()
+	cap.radius = 0.4
+	cap.height = 1.8
+	stand_in.mesh = cap
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(0.2, 0.55, 0.95)
+	stand_in.material_override = mat
+	add_child(stand_in)
+	var col: Dictionary = {}
+	for pl: Dictionary in d.pillars:
+		if int(pl["kind"]) == DungeonGen.PILLAR_COLUMN and int(pl["room"]) == d.boss:
+			col = pl
+			break
+	if not col.is_empty():
+		var c: Vector2 = Vector2(d.eighth_x(int(col["u"])), d.eighth_z(int(col["v"])))
+		var inward: Vector2 = (d.room_center(d.boss) - c).normalized()
+		var at: Vector2 = c + inward * 3.0  # the player, three metres past the column toward the room's middle
+		var lift: float = z.geom.height(at.x, at.y) - z.geom.base
+		stand_in.position = Vector3(at.x, 0.9 + lift, at.y)
+		var head: Vector3 = Vector3(at.x, CameraRig.HEAD + lift, at.y)
+		var back: Vector3 = Vector3(-inward.x * cos(0.35), sin(0.35), -inward.y * cos(0.35))
+		await _follow_shot(z, d, head, back, ["zone_%s_follow.png" % z.id, "zone_%s_follow_nofade.png" % z.id])
+	# In a corridor, looking along it from behind and to one side: the camera pulls in short of the wall.
+	var crossings: Array = DungeonArch.plan(d)["crossings"] as Array
+	if not crossings.is_empty():
+		var cr: Dictionary = crossings[crossings.size() / 2] as Dictionary
+		var ax: int = int(cr["axis"])
+		var centre: Vector2 = d.origin + Vector2(float(cr["x"]) + (float(cr["cells"]) * 0.5 if ax == 0 else 0.5),
+			float(cr["z"]) + (0.5 if ax == 0 else float(cr["cells"]) * 0.5)) * d.cell
+		var along: Vector2 = Vector2(0, 1) if ax == 0 else Vector2(1, 0)
+		var flat: Vector2 = (-along * 0.6 + Vector2(along.y, -along.x)).normalized()
+		stand_in.position = Vector3(centre.x, 0.9, centre.y)
+		await _follow_shot(z, d, Vector3(centre.x, CameraRig.HEAD, centre.y), Vector3(flat.x * cos(0.35), sin(0.35), flat.y * cos(0.35)),
+			["zone_%s_follow_hall.png" % z.id])
+	RenderingServer.global_shader_parameter_set("occlude_on", 0.0)
+	stand_in.queue_free()
+
+
+## The follow camera as the game places it (CameraRig.clear_distance from 7 m), looking at `head`: one shot
+## per name, the first with the fade on and any second with it off.
+func _follow_shot(z: ZoneData, d: DungeonGen, head: Vector3, back: Vector3, names: Array[String]) -> void:
+	var reach: float = CameraRig.clear_distance(d, head, back, 7.0)
+	print("lineup: %s %s camera at %.1f m of 7" % [z.id, names[0].get_basename(), reach])
+	_camera.position = head + back * reach
+	_camera.look_at(head)
+	for k: int in range(names.size()):
+		RenderingServer.global_shader_parameter_set("occlude_on", 1.0 if k == 0 else 0.0)
+		RenderingServer.global_shader_parameter_set("occlude_eye", _camera.position)
+		RenderingServer.global_shader_parameter_set("occlude_at", head)
+		for f: int in range(12):
+			await get_tree().process_frame
+		await _save(names[k])
