@@ -2490,7 +2490,9 @@ is another game's race name, and it was replaced.
   open its next session on the same upstream port in that gap: its first datagram's header would then be
   passed to ENet as the player's bytes (the connect lost, and its resend labelled with the previous
   player's address). So a session quiet for 10 s (`kReuseQuiet`: no datagram either way, and no peer held
-  for it) takes a whole header at the front of its next datagram as a new session's. ENet's own datagrams
+  for it) starts afresh on its next datagram: a header there names the new player, and without one (lost or
+  broken) the player is unknown, never the previous one's. A busy session never goes that quiet (ENet
+  pings every half second). ENet's own datagrams
   never start like a header ("PR" would be a compressed one, which this server refuses; the v2 signature
   an impossible peer ID). A player who keeps a session silent for 10 s could then name another address,
   but UDP addresses only label logs (below). A lost first

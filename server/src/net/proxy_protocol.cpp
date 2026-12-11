@@ -213,23 +213,19 @@ ProxySessions::ProxySessions(double idle_seconds, std::size_t max_sessions, doub
     : idle_(idle_seconds), max_(std::max<std::size_t>(max_sessions, 1)), started_(started) {}
 
 ProxySessions::Result ProxySessions::on_datagram(std::uint64_t key, std::span<const std::uint8_t> data, double now) {
+  if (auto it = sessions_.find(key); it != sessions_.end() && now - it->second.last <= idle_ && now - it->second.last < kReuseQuiet) {
+    it->second.last = now;
+    return {};  // a session under way: its bytes are the player's, never a header
+  }
+  // A new session; or one quiet for kReuseQuiet, which the relay may have ended (its timeout ends before
+  // ours) and begun again on the same port. A busy session never goes that quiet (ENet pings every half
+  // second, and the server touches a session while it holds a peer for it), so a quiet one's next datagram
+  // starts afresh: its header is read, and without one its player is unknown (never the previous player's).
+  // (ENet's own datagrams never start like a header: "PR" would be a compressed one, which this server
+  // never accepts, and the v2 signature an impossible peer ID.)
   ProxyHeader h;
   std::size_t n = 0;
-  bool parsed = false;
-  ProxyParse r = ProxyParse::Invalid;
-  if (auto it = sessions_.find(key); it != sessions_.end() && now - it->second.last <= idle_) {
-    // A session under way: its bytes are the player's, never a header. Except after a long quiet spell,
-    // when the relay may have ended the session (its timeout ends before ours) and begun a new one on the
-    // same port: then a whole header at the front is the new session's. (ENet's own datagrams never start
-    // like one: "PR" would be a compressed one, which this server never accepts, and the v2 signature an
-    // impossible peer ID.)
-    if (now - it->second.last < kReuseQuiet || (r = parse_proxy_header(data, h, n)) != ProxyParse::Ok) {
-      it->second.last = now;
-      return {};
-    }
-    parsed = true;
-  }
-  if (!parsed) r = parse_proxy_header(data, h, n);
+  const ProxyParse r = parse_proxy_header(data, h, n);
   if (r != ProxyParse::Ok && looks_like_proxy_header(data)) return {Verdict::Drop, 0};  // a broken header
   if (sessions_.size() >= max_ && !sessions_.contains(key)) {
     if (now - last_full_scan_ >= 1.0) {  // a flood of new sessions rescans the full table once a second, not each time

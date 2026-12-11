@@ -233,7 +233,8 @@ TEST_CASE("UDP relay sessions stay bounded, and a live one is never forgotten", 
   CHECK(s.client_ip(1) == "203.0.113.1");  // the live sessions are kept
   CHECK(s.client_ip(10).empty());
   // Session 1 still under way: a "header" in it is still its player's bytes.
-  CHECK(s.on_datagram(1, bytes("enet"), 20.0).strip == 0);
+  CHECK(s.on_datagram(1, bytes("enet"), 9.0).strip == 0);
+  CHECK(s.on_datagram(1, bytes("enet"), 18.0).strip == 0);
   CHECK(s.on_datagram(1, header(66), 25.0).strip == 0);
   CHECK(s.client_ip(1) == "203.0.113.1");
   // Once the others have been quiet past the timeout, a new session finds room.
@@ -271,9 +272,14 @@ TEST_CASE("UDP relay sessions: a relay reopening a quiet session's port starts a
   // Busy again: a header in it is the player's bytes once more.
   CHECK(s.on_datagram(7, bytes("PROXY TCP4 192.0.2.1 10.0.0.1 7 7777\r\nx"), 64.0).strip == 0);
   CHECK(s.client_ip(7) == "198.51.100.2");
-  // A quiet session's datagram that is not a whole header is still the player's.
-  CHECK(s.on_datagram(7, bytes("PROXY TCP4 192.0.2.1"), 80.0).verdict == ProxySessions::Verdict::Pass);
+  // Quiet again, and the reopened session's header is lost or cut short: the broken one is dropped, and
+  // the next datagram starts the session with its player unknown, not the previous player's address.
+  CHECK(s.on_datagram(7, bytes("PROXY TCP4 192.0.2.1"), 80.0).verdict == ProxySessions::Verdict::Drop);
   CHECK(s.client_ip(7) == "198.51.100.2");
+  r = s.on_datagram(7, bytes("connect"), 80.5);
+  CHECK(r.verdict == ProxySessions::Verdict::Pass);
+  CHECK(r.strip == 0);
+  CHECK(s.client_ip(7).empty());
 }
 
 TEST_CASE("UDP relay sessions: the server's traffic never revives an ended session", "[net][proxy]") {

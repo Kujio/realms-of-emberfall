@@ -8,7 +8,8 @@
 // source port, the address that first datagram named. A later datagram is not read as a header, even if
 // it looks like one: its bytes come from the player, who could otherwise claim any address. The exception
 // is a session quiet for kReuseQuiet seconds, which the relay may have ended and reopened on the same
-// port (its timeout ends a little before ours): a whole header there starts the new session. A player who
+// port (its timeout ends a little before ours): its next datagram starts a new session, read as a first
+// one (a header names the player; none leaves the player unknown, never the previous one's). A player who
 // keeps silent that long on a session could then name another address, but UDP addresses only label logs
 // (limits per address are the relay's; see the Phase 34 decisions).
 //
@@ -40,8 +41,8 @@ enum class ProxyParse {
   Invalid,     // not a valid header (or longer than kMaxProxyHeader)
 };
 
-// How long a relay session must be quiet (no datagram either way) before a header at the front of its
-// next datagram is taken as a new session's (the relay reopened the port; see ProxySessions).
+// How long a relay session must be quiet (no datagram either way) before its next datagram is taken as a
+// new session's first (the relay may have reopened the port; see ProxySessions).
 inline constexpr double kReuseQuiet = 10.0;
 
 // The longest header accepted: v1 is at most 107 bytes; v2's address block (TLVs included) is capped here.
