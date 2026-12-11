@@ -16,6 +16,8 @@
 ## timber bridge wherever a road crosses one.
 ## Phase 29: dungeons get their architecture (DungeonArch: arches, pilasters, mouldings, timber sets or rock
 ## buttresses, wall lights and a seal in the boss room), and corridor floors a shade darker than the rooms.
+## Phase 32: dungeons get a ceiling (the slab here, what hangs from it in DungeonArch); the follow camera keeps
+## below it.
 extends RefCounted
 
 const ZoneData := preload("res://scripts/world/zone_data.gd")
@@ -302,6 +304,13 @@ static func _dungeon(parent: Node3D, z: ZoneData) -> void:
 	var wall_mesh: BoxMesh = BoxMesh.new()
 	wall_mesh.size = Vector3(d.cell, WALL_HEIGHT, d.cell)
 	_chunked(parent, "Walls", wall_mesh, mats[1], walls, WALL_HEIGHT * 0.5, 1.0, d)
+	# Phase 32: a ceiling slab over every room and corridor, its underside at the walls' tops, one MultiMesh
+	# per sector as for the floors (what hangs from it is DungeonArch's).
+	if DungeonArch.ceiling_kind(DungeonArch.settings(z)) != "none":
+		var slab: BoxMesh = BoxMesh.new()
+		slab.size = Vector3(d.cell, 0.3, d.cell)
+		var open: Array[Vector3] = floors + halls
+		_chunked(parent, "Ceiling", slab, Surfaces.ceiling_material(z, DungeonArch.CEILING), open, DungeonArch.CEILING + 0.15, 1.0, d)
 	# Phase 29: arches, pilasters, mouldings, frames, buttresses and wall lights on the same layout.
 	DungeonArch.build(parent, z, d, mats[1])
 	# A brazier in every room (bigger fire in the boss room) lights the way.

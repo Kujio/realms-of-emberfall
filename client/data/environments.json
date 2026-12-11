@@ -171,6 +171,7 @@
     }
    ],
    "dungeon": {
+    "ceiling": "cave_rock",
     "floor": "cave_rock",
     "floor_scale": 6.0,
     "wall": "cave_rock",
@@ -219,6 +220,7 @@
     }
    ],
    "dungeon": {
+    "ceiling": "tiles",
     "floor": "tiles",
     "roughness": 0.35,
     "wall": "blocks",
@@ -437,6 +439,7 @@
     }
    ],
    "dungeon": {
+    "ceiling": "cave_rock",
     "floor": "scorched",
     "floor_scale": 6.0,
     "wall": "cave_rock",
@@ -568,6 +571,8 @@
     }
    ],
    "dungeon": {
+    "ceiling": "timber",
+    "ceiling_scale": 2.0,
     "floor": "dirt",
     "floor_scale": 5.0,
     "wall": "cave_rock",
@@ -822,6 +827,7 @@
     }
    ],
    "dungeon": {
+    "ceiling": "tiles",
     "floor": "tiles",
     "roughness": 0.6,
     "wall": "blocks",
@@ -1080,6 +1086,7 @@
    "trim": "blocks"
   },
   "dungeon": {
+   "ceiling": "blocks",
    "floor": "flagstone",
    "wall": "brick",
    "wall_top": "cave_rock"

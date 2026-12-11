@@ -2,6 +2,8 @@
 ## Phase 31: in a dungeon it pulls in short of the first wall block behind the player and eases back out
 ## when the way clears, and it tells the dungeon shaders where it and the player are, so whatever still
 ## stands between them fades (shaders/dungeon_occlude.gdshaderinc).
+## Phase 32: under a dungeon's ceiling it also keeps below what spans the rooms overhead (`ceiling`): a steep
+## or far-out camera pulls in until it fits.
 extends Node3D
 
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
@@ -21,6 +23,8 @@ var distance: float = 7.0
 var pitch: float = -0.35
 ## The dungeon layout the camera keeps inside of; null outdoors.
 var dungeon: DungeonGen = null
+## Phase 32: the height the camera keeps WALL_CLEARANCE below (DungeonArch.ceiling_low); INF for none.
+var ceiling: float = INF
 ## The distance the camera stands at now (at most `distance`).
 var reach: float = 7.0
 var _camera: Camera3D
@@ -61,7 +65,7 @@ func _process(delta: float) -> void:
 	rotation = Vector3(pitch, target.rotation.y, 0.0)
 	var want: float = distance
 	if dungeon != null:
-		want = clear_distance(dungeon, global_position, global_basis.z, distance)
+		want = clear_distance(dungeon, global_position, global_basis.z, distance, ceiling)
 	reach = ease_reach(reach, want, delta)
 	_camera.position = Vector3(0.0, 0.0, reach)
 	RenderingServer.global_shader_parameter_set("occlude_on", 1.0 if dungeon != null else 0.0)
@@ -78,20 +82,23 @@ static func ease_reach(now: float, want: float, delta: float) -> float:
 
 
 ## How far back from `head` along `back` (a unit vector) the camera can stand, up to `want`, without its
-## WALL_CLEARANCE box touching a wall block below the walls' tops: the last clear step, even if that is the
-## head itself (backed against a wall, the camera looks out from the player's eyes, never from in the wall).
-static func clear_distance(d: DungeonGen, head: Vector3, back: Vector3, want: float) -> float:
+## WALL_CLEARANCE box touching a wall block below the walls' tops, or (Phase 32) reaching within it of
+## `ceiling`: the last clear step, even if that is the head itself (backed against a wall, the camera looks
+## out from the player's eyes, never from in the wall).
+static func clear_distance(d: DungeonGen, head: Vector3, back: Vector3, want: float, ceiling: float = INF) -> float:
 	var step: float = 0.2
 	var t: float = 0.0
 	while t < want:
 		var n: float = minf(t + step, want)
-		if _blocked(d, head + back * n):
+		if _blocked(d, head + back * n, ceiling):
 			return t
 		t = n
 	return want
 
 
-static func _blocked(d: DungeonGen, p: Vector3) -> bool:
+static func _blocked(d: DungeonGen, p: Vector3, ceiling: float = INF) -> bool:
+	if p.y + WALL_CLEARANCE > ceiling:
+		return true
 	if p.y >= WALL_TOP + WALL_CLEARANCE or d.w <= 0:
 		return false
 	var x0: int = floori((p.x - WALL_CLEARANCE - d.origin.x) / d.cell)

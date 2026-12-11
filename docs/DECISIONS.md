@@ -2399,3 +2399,30 @@ is another game's race name, and it was replaced.
   beams; masonry trim uses the existing `blocks`, in a tint a little lighter than the walls.
 - **No protocol change.** Version 0.22.0 with protocol v26; old and new clients and servers mix.
 
+## Phase 32: Dungeon ceilings
+
+- **Flat, at the walls' tops.** The slab's underside is at 6 m, where the walls end, over every room and
+  corridor cell. A vault over a 32 m room would need walls rising with it and a camera that knows the curve.
+  Ribs, beams and stalactites give each style its own ceiling without that.
+- **What hangs from it follows the style, unless the biome says.** Masonry gets ribs, timber beams, rock
+  stalactites, and no style a plain slab. A biome can name another, or none. Ribs and beams run across a
+  room's shorter span on the cell lines, so they always end on a wall face, and a test checks each end.
+- **Cut away from above in the vertex shader.** While the camera is above the ceiling, the slab and its
+  pieces move every vertex to one point, so nothing is drawn. A `discard` would have stopped the GPU
+  skipping hidden pixels on a surface that covers much of the screen. The follow camera never goes up
+  there; the cut keeps overhead views and screenshots working.
+- **The slab never fades; what hangs does.** The camera keeps below the ceiling, so the slab cannot stand
+  between it and the player. With the fade, the slab just over the camera would be dithered at the top of
+  the screen. Ribs, beams and stalactites can come between, and fade like the walls.
+- **The camera keeps below the lowest thing that spans the room.** That is the ribs' or beams' underside
+  (5.55 m), or the slab, less the 0.4 m clearance it keeps from walls. At the usual 7 m and pitch it fits
+  with room to spare; zoomed out or looking steeply down, it pulls in. Stalactites are scattered, so they
+  fade instead, as the columns do.
+- **The fittings split by sector too.** Phase 31 left the arches, trim and columns one MultiMesh each
+  across a dungeon, lit by whichever 8 lights reached it anywhere. They now follow the floors and walls,
+  one per sector each. That is more draw calls, but measured from above it costs 2 to 4%, within this PC's
+  spread, and every piece is lit by its own room's lights.
+- **The ceiling's cost is accepted.** From the follow camera in the boss room, the ceiling costs 8 to 14%,
+  since each of the room's six lights lights it too. Frame rates stay above 110 on Intel Iris Xe. Keeping
+  the boss room's lights off the ceiling would leave a dark lid over the brightest room.
+

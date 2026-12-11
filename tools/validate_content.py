@@ -1200,6 +1200,12 @@ SELF_TESTS = [
     ("environments.json", lambda d: d["biomes"]["ruin"]["architecture"].__setitem__("ruined", 1.5), "ruined must be 0.0..0.9"),
     ("environments.json", lambda d: d["default"]["architecture"].__setitem__("rib_every", 2.5), "rib_every must be a whole number"),
     ("environments.json", lambda d: d["biomes"]["cave"]["architecture"].__setitem__("glitter", 1), "unknown key 'glitter'"),
+    # Phase 32: dungeon ceilings.
+    ("environments.json", lambda d: d["biomes"]["crypt"]["architecture"].__setitem__("ceiling", "dome"), "ceiling 'dome' must be one of"),
+    ("environments.json", lambda d: d["default"]["architecture"].__setitem__("ceiling_every", 0), "ceiling_every must be a whole number 1..8"),
+    ("environments.json", lambda d: d["biomes"]["cave"]["architecture"].__setitem__("stalactites", 2), "stalactites must be 0.0..1.0"),
+    ("environments.json", lambda d: d["biomes"]["mine"]["dungeon"].__setitem__("ceiling", "marble"), "ceiling 'marble' is not a texture"),
+    ("environments.json", lambda d: d["default"]["dungeon"].__setitem__("ceiling_scale", 0), "ceiling_scale must be 0.5..50.0"),
     ("zones/duskmere_shore.json", lambda d: d["theme"]["water"].__setitem__("sea", ["+z"]), "sits on sea side +z"),
     ("zones/gloomfen_bog.json", lambda d: d["theme"]["water"].pop("level"), "level must be a number"),
     ("zones/emberhold.json", lambda d: d["theme"].__setitem__("water", {"level": 1}), "water is drawn only in outdoor zones"),

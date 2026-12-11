@@ -40,8 +40,83 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 32: Dungeon ceilings (completed 2026-12-10, version 0.25.0)
+
+Chosen from Phase 31's Next list: dungeons were open to the dark above, and the fittings (arches, trim,
+columns) were still one mesh each across a dungeon. Client only: the protocol (v26), the database
+(schema v13) and the layouts are unchanged.
+
+**Done**
+- **Ceiling:** a slab over every room and corridor cell, its underside at the walls' tops (6 m), one
+  MultiMesh per layout sector as for the floors (`zone_builder.gd`), in the biome's `ceiling` texture
+  (`content/environments.json` 'dungeon': blocks by default, timber planks in the mine, cave rock in the
+  caves and the lair, tiles in the temple and the citadel) and the walls' tint darkened.
+- **What hangs from it** (`dungeon_architecture.gd`, 'architecture' `ceiling`, by default the style's own):
+  - ribs: stone ribs across each room's shorter span, wall face to wall face, every 2 cells
+    (`ceiling_every`); in a ruin the `ruined` share of them are gone;
+  - beams: squared timber beams the same way, every cell;
+  - rock: one to three stalactites, up to 2.1 m long, over 30% of the open cells (`stalactites`);
+  - flat (the slab alone) or none (no ceiling) by name.
+- **Columns carry it:** masonry capitals and abacus, timber bolsters and braces, and rock columns now
+  rise to the ceiling.
+- **Seen from above:** the slab and what hangs from it vanish while the camera is above the ceiling (every
+  vertex moved to one point in the vertex shader, so no `discard`): overhead views and screenshots look in.
+  The slab has no fade (`dungeon_ceiling.gdshader`, like the floor); ribs, beams and stalactites fade like
+  the walls (`dungeon_ceiling_trim.gdshader`). Both are `dungeon_surface.gdshaderinc` with
+  `DUNGEON_CEILING`.
+- **Camera:** in a dungeon `camera_rig.gd` also keeps 0.4 m below what spans the rooms overhead (the ribs'
+  or beams' undersides, else the slab; `DungeonArch.ceiling_low`). Zoomed far out or pitched steeply, it
+  pulls in until it fits. Stalactites fade instead.
+- **Under the roof:** the dais light now hangs at 5.4 m, below the ribs. Lightning and meteors start 0.3 m
+  under the ceiling (at least 2 m above the target; `Effects.sky_rise`).
+- **Fittings per sector:** every kind of architecture piece is one MultiMesh per layout sector (named
+  kind_x_z), so the lights around each piece light it, as for the floors and walls in Phase 31. Each records
+  its bounds for the light-budget test.
+- **Content checks:** `tools/visual_checks.py` knows the new keys (`ceiling` and `ceiling_scale` in
+  'dungeon'; `ceiling`, `ceiling_every` and `stalactites` in 'architecture'); five more broken copies in
+  the validator's self-test.
+- **Screenshots:** `--arch-views` adds a look up across the boss room at its ceiling, and with `--fps` times
+  each follow view with the ceiling and without it.
+
+**Verified**
+- Client tests (1372 checks, 9 new; the light-budget check now covers the ceiling and every architecture
+  piece):
+  - each style hangs its own ceiling unless the biome names one, and the camera keeps below ribs and beams,
+    the slab elsewhere, and nothing with no ceiling;
+  - ribs and beams of 4, 16 and 32 m hang 0.45 m and span their length; stalactites reach at most 2.1 m
+    down, well above head height; masonry, timber and rock columns top out at the ceiling;
+  - the dais light hangs below the ribs and beams, in the constants and in every built dungeon;
+  - the usual camera (7 m, pitched 0.35) fits under a ribbed ceiling; a steep one pulls in to just under
+    it, and without a ceiling stands further out;
+  - bolts and meteors start under a ceiling, from at least 2 m;
+  - in the crypt, mine, caves, citadel and ruins every open cell is roofed, every ceiling piece is in the
+    slab's shader, each style's hanging pieces are in theirs, every rib and beam ends at its room's walls,
+    and every stalactite hangs over an open cell;
+  - in all ten dungeons no floor, wall, ceiling or architecture piece is paired with more than 8 lights.
+- Content: the validator passes and its self-test catches all 146 broken copies.
+- Screenshots on this PC (Intel Iris Xe): ribbed ceilings in the crypt with the columns meeting them, the
+  mine's planks on beams, stalactites in the caves (rooms and corridors), and the overhead view looking in
+  with the ceiling cut away.
+- FPS, vsync off, after a minute's cool-down:
+  - looking down on the boss room (the ceiling cut away): crypt 139 (145 in Phase 31), citadel 143 (146),
+    mine 164 (168), sanctum 147 (151). The 2 to 4% is splitting the fittings by sector, within this PC's
+    run-to-run spread;
+  - the follow camera in the boss room, with the ceiling and without: crypt 113 and 131, citadel 117 and
+    128, mine 124 and 139, sanctum 114 and 123 (8 to 14%, the boss room's six lights each lighting the
+    ceiling too); in a corridor 1 to 9%.
+
+**Stubbed / not done**
+- The ceiling is flat at the walls' height in every room, large or small: no vaults or domes.
+- The camera can no longer look down on a dungeon room from high above.
+- Statues, braziers, characters and creatures still do not fade.
+
+**Next**
+- Vaulted or higher ceilings over the largest rooms and the boss room (the walls would rise with them).
+- Stairs or ramps between levels, now that rooms have a roof to pass under.
 
 ### Phase 31: Dungeon camera and light (completed 2026-12-09, version 0.24.0)
 

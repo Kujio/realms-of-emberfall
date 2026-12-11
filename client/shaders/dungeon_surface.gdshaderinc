@@ -1,6 +1,9 @@
 // The dungeon surface shader's body (Phase 11), shared by dungeon.gdshader (walls and architecture, which fade
 // when they stand between the camera and the player: DUNGEON_FADES) and dungeon_floor.gdshader (floors, which
 // never stand in the way; with no discard in it the GPU can still skip floor it will draw over).
+// Phase 32: DUNGEON_CEILING makes a ceiling version (dungeon_ceiling.gdshader for the slab,
+// dungeon_ceiling_trim.gdshader for what hangs from it, which also fades): it vanishes while the camera is
+// above ceiling_cut, so a view from overhead looks in from above (the follow camera keeps below it).
 
 uniform sampler2D top_tex : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D side_tex : repeat_enable, filter_linear_mipmap_anisotropic;
@@ -10,11 +13,21 @@ uniform vec3 side_tint : source_color = vec3(0.35, 0.31, 0.29);
 uniform float top_scale = 4.0;
 uniform float side_scale = 3.0;
 uniform float roughness = 0.9;
+#ifdef DUNGEON_CEILING
+// The ceiling's underside in the world (DungeonArch.CEILING).
+uniform float ceiling_cut = 6.0;
+#endif
 
 varying vec3 world_pos;
 varying vec3 world_normal;
 
 void vertex() {
+#ifdef DUNGEON_CEILING
+	// Every vertex to one point: no triangle left to draw, and no discard to cost the GPU its early depth test.
+	if (CAMERA_POSITION_WORLD.y > ceiling_cut) {
+		VERTEX = vec3(0.0);
+	}
+#endif
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }

@@ -8,7 +8,8 @@
 ## with --worldmap it draws the world map window (Phase 12); with --screens the login, character select
 ## and loading screens and the settings window, over the drawn backdrop (Phase 26).
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z (--eye M: M metres), looking at TX,TZ;
-## --arch-views (Phase 29, dungeons) adds eye-level shots of a doorway's arch and along a corridor; --fps prints
+## --arch-views (Phase 29, dungeons) adds eye-level shots of a doorway's arch and along a corridor (Phase 32: and
+## with --fps times the follow views with and without the ceiling); --fps prints
 ## each zone's frame rate over three seconds with vsync off, and how long the zone took to build;
 ## --stations draws each city's crafting stations on its yard ring, as the server places them (Phase 13).
 ## --sky H1,H2,... (with --zones) photographs each zone at those hours of the day instead, and --weather
@@ -38,6 +39,8 @@ var _dir: String = ""
 var _camera: Camera3D
 var _row: Node3D
 var _failed: int = 0
+## Phase 32: --fps also times the follow view (with --arch-views), with and without the ceiling.
+var _fps: bool = false
 
 
 func _ready() -> void:
@@ -344,6 +347,7 @@ func _zones() -> void:
 	var only: String = ""
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var fps: bool = args.has("--fps")
+	_fps = fps
 	if fps:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var view: PackedFloat64Array = PackedFloat64Array()
@@ -447,12 +451,8 @@ func _zones() -> void:
 			print("lineup: %s fps unavailable without a renderer, build_ms %d" % [zid, build_ms])
 		elif fps:
 			# Frames drawn in three seconds of this view, vsync off: a terrain and sky cost check.
-			var drawn: int = Engine.get_frames_drawn()
-			var start: int = Time.get_ticks_usec()
-			while Time.get_ticks_usec() - start < 3000000:
-				await get_tree().process_frame
-			var frames: int = Engine.get_frames_drawn() - drawn
-			print("lineup: %s fps %.1f build_ms %d" % [zid, float(frames) * 1000000.0 / float(Time.get_ticks_usec() - start), build_ms])
+			var rate: float = await _time_frames()
+			print("lineup: %s fps %.1f build_ms %d" % [zid, rate, build_ms])
 		var cycle: SkyCycle = root.get_node_or_null("SkyCycle") as SkyCycle
 		if not hours.is_empty() and cycle != null:
 			# From a player's height, so what falls is seen as in the game.
@@ -673,13 +673,24 @@ func _follow_views(z: ZoneData) -> void:
 		await _follow_shot(z, d, Vector3(centre.x, CameraRig.HEAD, centre.y), Vector3(flat.x * cos(0.35), sin(0.35), flat.y * cos(0.35)),
 			["zone_%s_follow_hall.png" % z.id])
 	RenderingServer.global_shader_parameter_set("occlude_on", 0.0)
+	# Phase 32: looking up across the boss room from one end at head height, at its ceiling.
+	var rc: Vector2 = d.room_center(d.boss)
+	var r: Dictionary = d.rooms[d.boss]
+	var long_x: bool = int(r["w"]) >= int(r["h"])
+	var from: Vector2 = rc - (Vector2(float(int(r["w"])), 0.0) if long_x else Vector2(0.0, float(int(r["h"])))) * d.cell * 0.42
+	stand_in.visible = false
+	_camera.position = Vector3(from.x, CameraRig.HEAD, from.y)
+	_camera.look_at(Vector3(rc.x, DungeonArch.CEILING * 0.62, rc.y))
+	for f: int in range(12):
+		await get_tree().process_frame
+	await _save("zone_%s_ceiling.png" % z.id)
 	stand_in.queue_free()
 
 
-## The follow camera as the game places it (CameraRig.clear_distance from 7 m), looking at `head`: one shot
-## per name, the first with the fade on and any second with it off.
+## The follow camera as the game places it (CameraRig.clear_distance from 7 m, under the ceiling), looking at
+## `head`: one shot per name, the first with the fade on and any second with it off.
 func _follow_shot(z: ZoneData, d: DungeonGen, head: Vector3, back: Vector3, names: Array[String]) -> void:
-	var reach: float = CameraRig.clear_distance(d, head, back, 7.0)
+	var reach: float = CameraRig.clear_distance(d, head, back, 7.0, DungeonArch.ceiling_low(DungeonArch.settings(z)))
 	print("lineup: %s %s camera at %.1f m of 7" % [z.id, names[0].get_basename(), reach])
 	_camera.position = head + back * reach
 	_camera.look_at(head)
@@ -690,3 +701,23 @@ func _follow_shot(z: ZoneData, d: DungeonGen, head: Vector3, back: Vector3, name
 		for f: int in range(12):
 			await get_tree().process_frame
 		await _save(names[k])
+		if _fps and k == 0 and DisplayServer.get_name() != "headless":
+			# Phase 32: what the ceiling costs from where a player sees it, by hiding it and timing again.
+			var roof: Array[Node] = get_tree().root.find_children("Ceiling*", "Node3D", true, false)
+			roof.append_array(get_tree().root.find_children("Stalactites*", "Node3D", true, false))
+			var with_roof: float = await _time_frames()
+			for n: Node in roof:
+				(n as Node3D).visible = false
+			var without: float = await _time_frames()
+			for n: Node in roof:
+				(n as Node3D).visible = true
+			print("lineup: %s %s fps %.1f, without the ceiling %.1f" % [z.id, names[0].get_basename(), with_roof, without])
+
+
+## Frames drawn a second over three seconds of the current view (vsync is off with --fps).
+func _time_frames() -> float:
+	var drawn: int = Engine.get_frames_drawn()
+	var start: int = Time.get_ticks_usec()
+	while Time.get_ticks_usec() - start < 3000000:
+		await get_tree().process_frame
+	return float(Engine.get_frames_drawn() - drawn) * 1000000.0 / float(Time.get_ticks_usec() - start)
