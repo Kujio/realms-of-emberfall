@@ -1313,3 +1313,87 @@ TEST_CASE("the auction board: search filters and sorts, expiry, and collection",
   CHECK(ah.search(q, content(), 20).total == 2);  // your own, any state
 }
 
+
+TEST_CASE("mounts: a call to ride, faster, and off in a fight, on sitting, on a click and in a dungeon", "[items][zone][mounts]") {
+  Zone zone(test_zone(), content(), kDt, 31);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  ZonePlayerInit i = at(0, 0, "Rider", 30);
+  i.items.push_back({general_code(0), {"duskrunner_harness", 1, 0}});
+  const auto p = zone.add_player(i);
+  const auto w = zone.add_player(at(5, 0, "Watcher", 30));
+  zone.tick(++t, sink);
+  const float on_foot = content().rules.movement.run_speed;
+  const auto ride = [&] {
+    zone.use_item(p, general_code(0), 0, sink);
+    REQUIRE(zone.find(p)->cast.casting());
+    run_until(zone, sink, t, 200, [&] { return !zone.find(p)->cast.casting(); });
+    zone.tick(++t, sink);
+  };
+  ride();
+  REQUIRE(mount_of(zone.find(p)->buffs) != nullptr);
+  CHECK(*mount_of(zone.find(p)->buffs) == "pf_wolf");
+  CHECK(count_of(*zone.find(p), "duskrunner_harness") == 1);  // kept: a mount is not used up
+  REQUIRE(sink.last<proto::PlayerStats>(p));
+  CHECK(sink.last<proto::PlayerStats>(p)->run_speed == Approx(on_foot * 1.45f));
+  // Watchers redraw the rider on the mount.
+  const auto spawns = sink.all<proto::EntitySpawn>(w);
+  CHECK(std::any_of(spawns.begin(), spawns.end(), [&](const proto::EntitySpawn& s) { return s.entity_id == p && s.mount == "pf_wolf"; }));
+
+  // A second click gets off at once, and watchers redraw the rider on foot.
+  sink.clear();
+  zone.use_item(p, general_code(0), 0, sink);
+  CHECK(mount_of(zone.find(p)->buffs) == nullptr);
+  CHECK_FALSE(zone.find(p)->cast.casting());
+  CHECK(sink.chat_count(p, "You dismount.") == 1);
+  zone.tick(++t, sink);
+  const auto after = sink.all<proto::EntitySpawn>(w);
+  CHECK(std::any_of(after.begin(), after.end(), [&](const proto::EntitySpawn& s) { return s.entity_id == p && s.mount.empty(); }));
+  CHECK(std::all_of(after.begin(), after.end(), [&](const proto::EntitySpawn& s) { return s.entity_id != p || s.mount.empty(); }));
+
+  // Sitting down gets off.
+  ride();
+  zone.set_sitting(p, true, sink);
+  zone.tick(++t, sink);
+  CHECK(mount_of(zone.find(p)->buffs) == nullptr);
+  zone.set_sitting(p, false, sink);
+
+  // A fight that starts during the call stops it (nothing is ridden).
+  zone.use_item(p, general_code(0), 0, sink);
+  REQUIRE(zone.find(p)->cast.casting());
+  zone.mark_in_combat(p);
+  run_until(zone, sink, t, 200, [&] { return !zone.find(p)->cast.casting(); });
+  CHECK(mount_of(zone.find(p)->buffs) == nullptr);
+  const auto ends = sink.all<proto::CastEnd>(p);
+  CHECK(std::any_of(ends.begin(), ends.end(), [](const proto::CastEnd& e) { return e.message.find("cannot mount while in combat") != std::string::npos; }));
+  run(zone, sink, t, static_cast<int>(content().rules.combat.in_combat_seconds * 20.0f) + 5);  // the fight wears off
+
+  // So does a fight, and nobody mounts in one.
+  ride();
+  zone.mark_in_combat(p);
+  zone.tick(++t, sink);
+  CHECK(mount_of(zone.find(p)->buffs) == nullptr);
+  sink.clear();
+  zone.use_item(p, general_code(0), 0, sink);
+  CHECK_FALSE(zone.find(p)->cast.casting());
+  REQUIRE(sink.last<proto::AbilityResult>(p));
+  CHECK(sink.last<proto::AbilityResult>(p)->message.find("cannot mount while in combat") != std::string::npos);
+}
+
+TEST_CASE("mounts: never in a dungeon, and a rider who arrives in one is set down", "[items][zone][mounts]") {
+  const ZoneDef& dz = *content().find_zone("rattlebone_warren");
+  Zone zone(dz, content(), kDt, 32);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  ZonePlayerInit i = at(dz.safe_spawn.x, dz.safe_spawn.z, "Delver", 30);
+  i.items.push_back({general_code(0), {"bristleback_saddle", 1, 0}});
+  i.buffs.push_back({"fx_bristleback_saddle", 30, "Delver", 600.0f, 0.0f});  // saved while riding outside
+  const auto p = zone.add_player(i);
+  REQUIRE(mount_of(zone.find(p)->buffs) != nullptr);
+  zone.tick(++t, sink);
+  CHECK(mount_of(zone.find(p)->buffs) == nullptr);
+  zone.use_item(p, general_code(0), 0, sink);
+  CHECK_FALSE(zone.find(p)->cast.casting());
+  REQUIRE(sink.last<proto::AbilityResult>(p));
+  CHECK(sink.last<proto::AbilityResult>(p)->message.find("outdoors") != std::string::npos);
+}

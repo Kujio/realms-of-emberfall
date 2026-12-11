@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 26
+const PROTOCOL_VERSION: int = 27
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -1270,6 +1270,7 @@ static func encode_enter_world_result(m: Dictionary = {}) -> PackedByteArray:
 	w.f32(float(m.get("z", 0.0)))
 	w.f32(float(m.get("yaw", 0.0)))
 	w.f32(float(m.get("run_speed", 0.0)))
+	w.f32(float(m.get("road_speed_pct", 0.0)))
 	w.u8(int(m.get("tick_rate", 0)))
 	w.u32(int(m.get("server_tick", 0)))
 	w.text(str(m.get("zone_kind", "")), 16)
@@ -1296,6 +1297,7 @@ static func _dec_msg_28(r: Reader) -> Dictionary:
 	m["z"] = r.f32()
 	m["yaw"] = r.f32()
 	m["run_speed"] = r.f32()
+	m["road_speed_pct"] = r.f32()
 	m["tick_rate"] = r.u8()
 	m["server_tick"] = r.u32()
 	m["zone_kind"] = r.text(16)
@@ -1352,6 +1354,7 @@ static func encode_entity_spawn(m: Dictionary = {}) -> PackedByteArray:
 	w.text(str(m.get("guild", "")), 32)
 	w.text(str(m.get("chest", "")), 32)
 	w.text(str(m.get("head", "")), 32)
+	w.text(str(m.get("mount", "")), 32)
 	return w.data()
 
 static func _dec_msg_40(r: Reader) -> Dictionary:
@@ -1379,6 +1382,7 @@ static func _dec_msg_40(r: Reader) -> Dictionary:
 	m["guild"] = r.text(32)
 	m["chest"] = r.text(32)
 	m["head"] = r.text(32)
+	m["mount"] = r.text(32)
 	return m
 
 static func encode_entity_despawn(m: Dictionary = {}) -> PackedByteArray:

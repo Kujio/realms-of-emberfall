@@ -190,6 +190,9 @@ NPC_MODELS: dict[str, str] = {
     'thornwood_sister_maelis': 'polyfork_elf_mage', 'thornwood_soulbinder': 'polyfork_elf_mage',
     'thornwood_stonewarden': 'polyfork_elf_mage', 'thornwood_warden_ilsa': 'polyfork_human_assassin',
     'warden_ilsa': 'polyfork_human_assassin', 'warden_sael': 'polyfork_elf_hunter',
+    # Phase 33: the stablemasters.
+    'stablemaster_corran': 'pf_farmer', 'emberhold_stablemaster_corran': 'pf_farmer',
+    'thornwood_stablemaster_corran': 'pf_townswoman', 'cragmouth_stablemaster_corran': 'pf_villager',
 }
 
 

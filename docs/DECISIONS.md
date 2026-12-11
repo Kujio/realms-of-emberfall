@@ -2426,3 +2426,39 @@ is another game's race name, and it was replaced.
   since each of the room's six lights lights it too. Frame rates stay above 110 on Intel Iris Xe. Keeping
   the boss room's lights off the ceiling would leave a dark lid over the brightest room.
 
+## Phase 33: Roads that matter
+
+- **A quarter faster on roads, out of combat.** `rules.movement.road_speed_pct` (25) is added to run speed on
+  every step that starts on a zone's road, path or street (within half its width of its line, or of its one
+  point for a plaza). A fight or sneaking takes it away, so it helps travel and not kiting. Roads were
+  drawn by the client only; the server now reads them (`ZoneDef::roads`, `on_road`) and steps with them.
+- **The client predicts the same rule.** `EnterWorldResult.road_speed_pct` gives the bonus; the client
+  steps with `Routes.on_road`, written line for line after the server's. The in-combat and sneaking flags
+  come from PlayerStats, so for a few frames after a fight starts the client may still step faster. The
+  existing reconcile absorbs that, as it does any small error. Zones with roads now hash them in the layout
+  hash, and both sides pin four of those hashes in their tests, so a mismatch fails CI, not only in game.
+- **The plausibility check allows the road bonus everywhere in a zone with roads.** It works over spans of
+  several inputs, which may cross a road's edge. A 25% allowance on top of the 1.5x tolerance is still far
+  below a teleport.
+- **Mounts are item click effects.** A mount item (kind `mount`) casts an item effect with a new `mount`
+  effect: a lasting buff naming the model ridden and its speed (a `MountSpeedPct` line). This reuses the
+  item clicks, buff slots, stacking (`stack_group` "mount": a new mount replaces the old), saving across
+  logouts, and the BuffList the client already shows. Clicking any mount while riding gets off.
+- **The faster of mount and spell, never both.** `move_speed_multiplier` takes the larger of the summed
+  run-speed buffs and the fastest mount, then adds the snares. A mount that stacked with a Bard's or
+  Druid's run speed would make both feel pointless; this way a mount frees the group's caster rather than
+  doubling them. A snare still slows a rider.
+- **Outdoors, out of combat.** An ability marked `outdoors` (every mount) is refused in a dungeon, and a
+  mount is refused in combat. Once a tick, a rider who is in combat, sitting, dead or in a dungeon is set
+  down. A rider saved mounted who logs back in, or zones, into a dungeon is set down on the first tick.
+- **Four tiers, sold at the gates.** Levels 10, 25, 35 and 45, at 30/45/55/65%, priced at 2, 15, 60 and 200
+  platinum: the first costs about ten chest pieces of its level, and the last is a late-game goal.
+  The stablemaster stands outside each city's gate by the main road (placed by `tools/gen_world.py`, no
+  scene marker), a copy of the `stablemaster_corran` template like the other city vendors.
+- **One height for every mount.** The Polyfork animals range from a small boar to a car-sized beetle. The
+  client scales each so its nameplate height is 1.75 m and sets the rider at half that (a model's `saddle`
+  overrides it; the spined boar uses 0.7). Riders use the `sit` clip, which every player model has, rather
+  than a new riding animation.
+- **Pets keep pace.** A following pet moves at least as fast as its owner currently can (mount and road
+  included), and half again when more than 15 m behind, as before.
+

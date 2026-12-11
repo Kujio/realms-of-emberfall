@@ -64,6 +64,8 @@ struct ActiveBuff {
   // Illusion: the race or model id this effect makes its bearer look like, until illusion_expires.
   std::string illusion;
   std::uint32_t illusion_expires = kNever;
+  // Phase 33: a mount: the model ridden (its speed is a MountSpeedPct line, which ends with it).
+  std::string mount;
 
   std::uint8_t control() const;  // the control bits of the lines still present
   bool ticks() const { return !periodics.empty(); }
@@ -160,7 +162,19 @@ std::vector<std::size_t> dispel_targets(const std::vector<ActiveBuff>& buffs, bo
 
 std::uint8_t control_bits(const std::vector<ActiveBuff>& buffs);
 // Movement and attack-speed multipliers from snares/haste and slows (clamped).
+// Run speed from buffs: 1 + (the larger of the summed run-speed buffs and the fastest mount, Phase 33) + the
+// summed snares, clamped to 0.1..2.0. A mount never stacks with a run-speed spell; a snare slows either.
 float move_speed_multiplier(const std::vector<ActiveBuff>& buffs);
+// Phase 33: the mount being ridden (the newest mount buff's model), or nullptr.
+const std::string* mount_of(const std::vector<ActiveBuff>& buffs);
+inline std::string mount_name(const std::vector<ActiveBuff>& buffs) {
+  const std::string* m = mount_of(buffs);
+  return m ? *m : std::string();
+}
+// Phase 33: whether an ability puts its user on a mount.
+bool grants_mount(const AbilityDef& a);
+// Phase 33: the extra speed of a road or street: 1 + pct/100 on one out of combat, else 1.
+float road_speed_multiplier(bool on_road, bool in_combat, float pct);
 float attack_delay_multiplier(const std::vector<ActiveBuff>& buffs);
 
 // ---------------------------------------------------------------- misc

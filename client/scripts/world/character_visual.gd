@@ -63,6 +63,13 @@ var lod_step: int = 1
 var _lod_frame: int = 0
 var _lod_acc: float = 0.0
 var _casting: bool = true
+## Phase 33: a ridden mount (look["mount"], a mob look) drawn under the rider, who sits in its saddle.
+## MOUNT_HEIGHT: how tall a mount is drawn (its nameplate height, metres), whatever its size as a creature;
+## SADDLE: where on that height the rider sits (a model's "saddle" in content/models.json overrides it).
+const MOUNT_HEIGHT: float = 1.75
+const SADDLE: float = 0.5
+var mount: Node3D = null  # a CharacterVisual
+var _ride_lift: float = 0.0
 
 func build(a_look: Dictionary, a_entity_scale: float = 1.0) -> void:
 	look = a_look
@@ -95,6 +102,20 @@ func build(a_look: Dictionary, a_entity_scale: float = 1.0) -> void:
 	var held: Dictionary = look.get("held", {}) as Dictionary
 	for slot: String in held.keys():
 		attach(slot, held[slot] as Dictionary)
+	var ride: Variant = look.get("mount")
+	if ride is Dictionary and not (ride as Dictionary).is_empty():
+		_build_mount(ride as Dictionary)
+
+
+func _build_mount(ride: Dictionary) -> void:
+	var m: Node3D = (get_script() as GDScript).new() as Node3D
+	m.name = "Mount"
+	var md: Dictionary = ride.get("model", {}) as Dictionary
+	var plate: float = maxf(0.2, float(md.get("nameplate_height", 1.5)))
+	m.call("build", ride, MOUNT_HEIGHT / plate)
+	add_child(m)
+	mount = m
+	_ride_lift = MOUNT_HEIGHT * clampf(float(md.get("saddle", SADDLE)), 0.2, 1.5)
 
 
 ## Takes over what `old` was doing (casting, sitting, dead, stunned, in combat) and how faint it was
@@ -124,7 +145,7 @@ func _visible_height() -> float:
 
 func nameplate_height() -> float:
 	var look_scale: Vector3 = look.get("scale", Vector3.ONE)
-	return float(model_def.get("nameplate_height", 2.2)) * look_scale.y * entity_scale
+	return float(model_def.get("nameplate_height", 2.2)) * look_scale.y * entity_scale + _ride_lift
 
 
 func collision_radius() -> float:
@@ -329,6 +350,10 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 	anim.speed = speed
 	anim.backward = backward
 	var state: String = anim.update(delta)
+	if mount != null and state != "death":
+		state = "sit"  # in the saddle (the mount does the running)
+		mount.call("step", delta, speed, backward, root_yaw)
+		mount.rotation.y = 0.0  # it turns with us
 	states_seen[state] = true
 	if is_placeholder:
 		playing = state
@@ -362,6 +387,8 @@ func _advance(delta: float) -> void:
 ## Returns whether it is drawn.
 func set_distance(d: float) -> bool:
 	lod_step = 1 if d < lod_full else (2 if d < lod_full * 2.0 else 4)
+	if mount != null:
+		mount.set("lod_step", lod_step)  # the mount's clips are throttled with its rider's
 	var shown: bool = d < lod_far
 	if visible != shown:
 		visible = shown
@@ -460,6 +487,7 @@ func _procedural(state: String, delta: float) -> void:
 	if _sit_t > 0.0:
 		var k2: float = smoothstep(0.0, 1.0, _sit_t)
 		scl.y *= lerpf(1.0, 0.55, k2)
+	pos.y += _ride_lift
 	_body.position = pos
 	_body.rotation = rot
 	_body.scale = scl

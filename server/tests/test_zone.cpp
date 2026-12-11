@@ -232,3 +232,42 @@ TEST_CASE("spawn positions are clamped into bounds", "[zone]") {
   CHECK(zone.find(a)->pos.x == 500.0f);
   CHECK(zone.find(a)->pos.z == -500.0f);
 }
+
+TEST_CASE("roads: walkers go faster on them out of combat, and the server predicts the same", "[zone][roads]") {
+  ZoneDef z = test_zone();
+  Road r;
+  r.points = {-200, 0, 200, 0};
+  r.half_width = 3.0f;
+  r.finish();
+  z.roads.push_back(r);
+  Zone zone(z, content(), kDt);
+  RecordingSink sink;
+  const auto a = zone.add_player(at(0, 0, "Roadie"));
+  const auto b = zone.add_player(at(0, 20, "Meadow"));
+  std::uint32_t t = 1;
+  zone.tick(t, sink);
+  const float run = content().rules.movement.run_speed;
+  const float road = run * (1.0f + content().rules.movement.road_speed_pct / 100.0f);
+  REQUIRE(road > run);
+  std::uint32_t seq = 0;
+  const auto walk = [&](int steps, float a_speed) {
+    for (int k = 0; k < steps; ++k) {
+      ++seq;
+      const PlayerEntity& pa = *zone.find(a);
+      const PlayerEntity& pb = *zone.find(b);
+      zone.queue_input(a, seq, {1, 0, 0}, {pa.pos.x + a_speed * kDt, 0, 0});
+      zone.queue_input(b, seq, {1, 0, 0}, {pb.pos.x + run * kDt, 0, 20});
+      zone.tick(++t, sink);
+    }
+  };
+  walk(40, road);
+  CHECK(zone.find(a)->pos.x == Approx(road * kDt * 40).margin(0.01));
+  CHECK(zone.find(b)->pos.x == Approx(run * kDt * 40).margin(0.01));
+  // In a fight the road gives nothing.
+  zone.mark_in_combat(a);
+  const float from = zone.find(a)->pos.x;
+  walk(20, run);
+  CHECK(zone.find(a)->pos.x - from == Approx(run * kDt * 20).margin(0.01));
+  CHECK(sink.corrections.empty());
+  CHECK(sink.violations.empty());
+}

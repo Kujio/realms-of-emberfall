@@ -166,7 +166,7 @@ EFFECT_SIGIL = {
     "threat_drop": "mask", "feign_death": "mask", "sneak": "mask", "hide": "mask", "illusion": "mask",
     "stun": "stars", "snare": "chain", "slow": "chain", "mez": "swirl", "charm": "swirl", "fear": "ghost", "root": "vine",
     "resurrect": "sun", "summon_item": "box", "track": "eye", "pick_lock": "key", "dispel": "ward",
-    "restore_mana_pct": "droplet", "restore_endurance_pct": "leaf",
+    "restore_mana_pct": "droplet", "restore_endurance_pct": "leaf", "mount": "boot",
 }
 STAT_SIGIL = {
     "ac": "shield", "damage_taken_pct": "shield", "max_hp": "heart", "sta": "heart", "attack_speed_pct": "wings",

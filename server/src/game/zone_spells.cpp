@@ -106,6 +106,9 @@ bool Zone::can_act(PlayerEntity& p, const AbilityDef& a, ZoneSink& sink) {
   if ((ctl & kControlMez) != 0) return ability_fail(p, a, "You are mesmerized!", sink), false;
   if ((ctl & kControlFear) != 0) return ability_fail(p, a, "You are too frightened to act!", sink), false;
   if (p.cast.casting()) return ability_fail(p, a, "You are already casting a spell.", sink), false;
+  // Phase 33: mounts (and anything else marked outdoors) are for the open world, out of a fight.
+  if (a.outdoors && def_.is_dungeon()) return ability_fail(p, a, "You can only use " + a.name + " outdoors.", sink), false;
+  if (grants_mount(a) && in_combat(p)) return ability_fail(p, a, "You cannot mount while in combat.", sink), false;
   if (p.level < a.level)
     return ability_fail(p, a, "You must be level " + std::to_string(a.level) + " to " + what + a.name + ".", sink), false;
   if (tick_ < cooldown_ready(p, a.id)) return ability_fail(p, a, a.name + " is not ready yet.", sink), false;
@@ -350,6 +353,7 @@ void Zone::finish_cast(PlayerEntity& p, ZoneSink& sink) {
   std::string why;
   if (!resolve_target(p, a, c.target, tid, why, true)) return fail(why);
   if (std::string w = weapon_problem(p, a); !w.empty()) return fail(w);  // the bow or arrows went mid-cast
+  if (grants_mount(a) && in_combat(p)) return fail("You cannot mount while in combat.");  // a fight began mid-call
   pay_and_lock(p, a, sink);
   loose_ammo(p, a, sink);
   std::uint32_t cd = ticks(a.cooldown);
@@ -722,13 +726,14 @@ void Zone::apply_beneficial(PlayerEntity& caster, const AbilityDef& a, PlayerEnt
   if (!has_lasting_part(b)) return;
   const std::uint32_t dur = ms_of(b.expires_tick - tick_, dt_);
   const bool illusion = !b.illusion.empty();
+  const bool redraw = illusion || !b.mount.empty();  // Phase 33: a mount changes how the target is drawn too
   switch (place_buff(t.buffs, std::move(b))) {
     case StackAction::Add:
     case StackAction::Replace:
       t.buffs_dirty = true;
       refresh_stats(t);
       combat_event(t.pos, caster.id, t.id, illusion ? CombatKind::Illusion : CombatKind::Buff, dur, a.name, sink, a.resist);
-      if (illusion) respawn_spot_watchers(t.id, sink);
+      if (redraw) respawn_spot_watchers(t.id, sink);
       // Buffing someone in a fight angers what they are fighting (not a whole camp).
       healer_threat(caster, t, buff_threat(a.level, rules_.spells), false, sink);
       break;
@@ -877,11 +882,28 @@ bool collect_ticks(ActiveBuff& b, std::uint32_t now, std::vector<PendingTick>& o
 
 }  // namespace
 
+// Phase 33: off the mount (every mount buff ends), when a fight starts, on sitting down, in a dungeon or on
+// clicking a mount again.
+void Zone::dismount(PlayerEntity& p, ZoneSink& sink) {
+  const auto n = std::erase_if(p.buffs, [&](const ActiveBuff& b) {
+    if (b.mount.empty()) return false;
+    send(sink, p, proto::CombatEvent{b.caster, p.id, static_cast<std::uint8_t>(CombatKind::BuffFade), 0, b.name, static_cast<std::uint8_t>(b.school)});
+    return true;
+  });
+  if (n == 0) return;
+  p.buffs_dirty = true;
+  p.changed_tick = tick_;
+  refresh_stats(p);
+  combat_text(p, "You dismount.", sink);
+  respawn_spot_watchers(p.id, sink);
+}
+
 void Zone::tick_player_effects(PlayerEntity& p, ZoneSink& sink) {
+  if (mount_of(p.buffs) && (p.sitting || p.dead || def_.is_dungeon() || in_combat(p))) dismount(p, sink);
   std::vector<PendingTick> ticks_due;
   bool changed = false;
   const std::string* look_before = illusion_of(p);
-  const std::string before = look_before ? *look_before : std::string();
+  const std::string before = (look_before ? *look_before : std::string()) + "|" + mount_name(p.buffs);
   for (auto it = p.buffs.begin(); it != p.buffs.end();) {
     changed |= collect_ticks(*it, tick_, ticks_due);
     if (has_lasting_part(*it) && it->expires_tick > tick_) {
@@ -897,7 +919,7 @@ void Zone::tick_player_effects(PlayerEntity& p, ZoneSink& sink) {
     p.buffs_dirty = true;
     refresh_stats(p);
     const std::string* look_after = illusion_of(p);
-    if ((look_after ? *look_after : std::string()) != before) respawn_spot_watchers(p.id, sink);
+    if ((look_after ? *look_after : std::string()) + "|" + mount_name(p.buffs) != before) respawn_spot_watchers(p.id, sink);
   }
   for (const auto& t : ticks_due) {
     if (p.dead) return;

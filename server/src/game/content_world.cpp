@@ -201,6 +201,48 @@ void build_dungeon(ZoneDef& z, std::vector<std::string>& errors) {
   z.layout = std::move(layout);
 }
 
+// Phase 33: the zone's roads and streets, which walkers move faster on (tools/route_check.py checks the same
+// ranges). Only their lines and widths matter here: the kind (path or street) is the client's to draw.
+void parse_roads(Parser& p, const json& j, const std::string& w, std::vector<Road>& out) {
+  if (!has(j, "roads")) return;
+  const auto& rl = j.at("roads");
+  if (!rl.is_array()) return p.error(w + ": roads must be an array of {kind, width, points}");
+  const auto sane = [](float v) { return std::isfinite(v) && std::fabs(v) <= 100000.0f; };
+  for (std::size_t k = 0; k < rl.size(); ++k) {
+    const std::string rw = w + ".roads[" + std::to_string(k) + "]";
+    const json& rj = rl[k];
+    if (!rj.is_object()) {
+      p.error(rw + " must be an object");
+      continue;
+    }
+    Road r;
+    const float width = p.num(rj, "width", rw, 5.0f);
+    if (!std::isfinite(width) || width < 1.0f || width > 60.0f) {
+      p.error(rw + ": width must be 1..60");
+      continue;
+    }
+    r.half_width = width * 0.5f;
+    const json& pts = has(rj, "points") ? rj.at("points") : json();
+    if (!pts.is_array() || pts.empty() || pts.size() > 256) {
+      p.error(rw + ".points must be 1..256 [x, z] pairs");
+      continue;
+    }
+    bool ok = true;
+    for (const json& pt : pts) {
+      if (!pt.is_array() || pt.size() != 2 || !pt[0].is_number() || !pt[1].is_number() || !sane(pt[0].get<float>()) || !sane(pt[1].get<float>())) {
+        p.error(rw + ".points: each must be a finite [x, z]");
+        ok = false;
+        break;
+      }
+      r.points.push_back(pt[0].get<float>());
+      r.points.push_back(pt[1].get<float>());
+    }
+    if (!ok) continue;
+    r.finish();
+    out.push_back(std::move(r));
+  }
+}
+
 // Phase 25: terrain.rivers and terrain.bridges. Every number finite and of a sane size, as the hills.
 void parse_rivers(Parser& p, const json& t, const std::string& w, Terrain& terrain) {
   const auto sane = [](float v) { return std::isfinite(v) && std::fabs(v) <= 100000.0f; };
@@ -300,6 +342,16 @@ void hash_zone(ZoneDef& z) {
       h.add_cm(b.length);
       h.add_cm(b.width);
       h.add_cm(b.deck);
+    }
+  }
+  // Phase 33: roads now change how fast walkers move, so a zone with roads hashes them (the others' hashes are
+  // as they were).
+  if (!z.roads.empty()) {
+    h.add(static_cast<std::int64_t>(z.roads.size()));
+    for (const auto& r : z.roads) {
+      h.add(static_cast<std::int64_t>(r.points.size()));
+      for (const float v : r.points) h.add_cm(v);
+      h.add_cm(r.half_width);
     }
   }
   // Phase 30: only zones with a dais hash it.
@@ -456,6 +508,7 @@ void parse_zones(Parser& p, const ContentDocs& docs, Content& c) {
     z.scene = p.str(j, "scene", w, false);
     parse_spawns(p, j, w, z.spawns);
     parse_obstacles(p, j, w, z.obstacles);
+    parse_roads(p, j, w, z.roads);
     parse_walls(p, j, w, z.walls);
     parse_lines(p, j, w, z.zone_lines);
     parse_entries(p, j, w, z.entries);

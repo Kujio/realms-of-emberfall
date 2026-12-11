@@ -96,6 +96,9 @@ func _run() -> void:
 	if OS.get_cmdline_user_args().has("--worldmap"):
 		await _worldmap()
 		return
+	if OS.get_cmdline_user_args().has("--mounts"):
+		await _mounts()
+		return
 	if OS.get_cmdline_user_args().has("--screens"):
 		await _screens()
 		return
@@ -497,7 +500,20 @@ func _save(file: String) -> void:
 
 
 ## Builds the row of looks (label, look), lets them settle into their idle pose, and saves a screenshot.
-func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool = false) -> void:
+## Phase 33 `--mounts`: a rider on each mount sold (and one on foot to measure them by), from the front
+## standing (mounts_front.png) and from the side at a run (mounts_side.png).
+func _mounts() -> void:
+	var looks: Array = []
+	for m: String in ["pf_thorn_boar", "pf_wolf", "pf_frost_wolf", "pf_stag_beetle"]:
+		looks.append([m.trim_prefix("pf_"), VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), m)])
+	looks.append(["on foot", VisualLibrary.player_look("highlander", 1, "warrior")])
+	await _shot(looks, "mounts_front.png", 2.4, Vector3(0.0, 1.5, -13.0))
+	await _shot(looks, "mounts_side.png", 3.2, Vector3(15.0, 1.6, 0.0), true, 9.0)
+	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool = false, speed: float = 0.0) -> void:
 	if _row != null:
 		_row.queue_free()
 	_row = Node3D.new()
@@ -533,7 +549,7 @@ func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool 
 		_camera.fov = 40.0
 	for f: int in range(30):
 		for cv: CharacterVisual in visuals:
-			cv.step(1.0 / 30.0, 0.0, false, 0.0)
+			cv.step(1.0 / 30.0, speed, false, 0.0)
 		await get_tree().process_frame
 	if DisplayServer.get_name() == "headless":
 		# A dry run (scripts load, every look resolves); nothing is drawn, so nothing is saved.

@@ -829,6 +829,7 @@ class Zone {
   void finish_cast(PlayerEntity& p, ZoneSink& sink);
   void interrupt_cast(PlayerEntity& p, CastResult result, const std::string& message, ZoneSink& sink);
   void tick_player_effects(PlayerEntity& p, ZoneSink& sink);
+  void dismount(PlayerEntity& p, ZoneSink& sink);
   void tick_mob_effects(MobEntity& m, ZoneSink& sink);
   void on_mob_damaged(MobEntity& m, bool direct, ZoneSink& sink);
   void send_buff_list(const PlayerEntity& to, EntityId of, ZoneSink& sink);

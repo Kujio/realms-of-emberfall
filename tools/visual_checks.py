@@ -282,8 +282,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
             c.err(f"{w}: static must be true or false")
         info = scene_info(scene, w)
         model_info[mid] = info
-        for key, lo, hi in (("scale", 0.05, 20), ("nameplate_height", 0.2, 30), ("collision_radius", 0.05, 15)):
-            if key == "scale" and key not in m:
+        for key, lo, hi in (("scale", 0.05, 20), ("nameplate_height", 0.2, 30), ("collision_radius", 0.05, 15), ("saddle", 0.2, 1.5)):
+            if key in ("scale", "saddle") and key not in m:  # Phase 33: saddle, where a rider sits on it as a mount
                 continue
             v = c.number(m, key, w)
             if not lo <= v <= hi:

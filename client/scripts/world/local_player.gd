@@ -6,6 +6,7 @@ const Proto := preload("res://scripts/net/protocol.gd")
 const Movement := preload("res://scripts/world/movement.gd")
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
 const VisualLibrary := preload("res://scripts/world/visual_library.gd")
+const Routes := preload("res://scripts/world/routes.gd")
 const FACE_SECONDS: float = 4.0
 
 const TURN_SPEED: float = 2.6
@@ -33,6 +34,8 @@ var gender: int = 0
 ## An illusion's race or model (empty = our own look).
 var illusion_race: String = ""
 var illusion_model: String = ""
+## Phase 33: the mount we ride (a model id; empty on foot).
+var mount_model: String = ""
 var equipment: Variant = null  # {main_hand, off_hand, ranged} item ids worn; null until the first inventory
 var visual: CharacterVisual
 
@@ -43,6 +46,11 @@ var ground_y: float = 0.0
 ## The zone's terrain and collision (Phase 6): prediction steps through the same rule as the server.
 var geom: RefCounted = null  # ZoneGeom (zone_geom.gd)
 const BODY_RADIUS: float = 0.4  # server zone.hpp kPlayerRadius
+## Phase 33: the zone's roads (Routes.walk_roads) and the run speed they add (EnterWorldResult.road_speed_pct),
+## which a fight or sneaking takes away (road_blocked, from PlayerStats). A fear's run gets nothing either.
+var roads: Array[Dictionary] = []
+var road_pct: float = 0.0
+var road_blocked: bool = false
 
 var sim_pos: Vector3 = Vector3.ZERO
 var prev_sim_pos: Vector3 = Vector3.ZERO
@@ -71,6 +79,7 @@ func setup(info: Dictionary, char_name: String, char_class: String, char_race: S
 	race = char_race
 	gender = char_gender
 	run_speed = float(info["run_speed"])
+	road_pct = float(info.get("road_speed_pct", 0.0))
 	tick_dt = 1.0 / float(maxi(1, int(info["tick_rate"])))
 	var min_x: float = float(info["min_x"])
 	var min_z: float = float(info["min_z"])
@@ -85,8 +94,9 @@ func setup(info: Dictionary, char_name: String, char_class: String, char_race: S
 
 func _look() -> Dictionary:
 	if illusion_model != "":
-		return VisualLibrary.mob_look(illusion_model)
-	return VisualLibrary.player_look(illusion_race if illusion_race != "" else race, gender, class_id, equipment)
+		return VisualLibrary.with_mount(VisualLibrary.mob_look(illusion_model), mount_model)
+	return VisualLibrary.with_mount(VisualLibrary.player_look(illusion_race if illusion_race != "" else race, gender, class_id, equipment),
+		mount_model)
 
 
 ## What we hold follows what we wear (from our Inventory and EntityEquipment).
@@ -255,9 +265,15 @@ func _recent_inputs(this_seq: int) -> Array:
 
 
 func _step(p: Vector3, mx: float, mz: float) -> Vector3:
+	var speed: float = run_speed * road_factor(p)
 	if geom != null:
-		return geom.call("step", p, mx, mz, run_speed, tick_dt, bounds, BODY_RADIUS) as Vector3
-	return Movement.step(p, mx, mz, run_speed, tick_dt, bounds, ground_y)
+		return geom.call("step", p, mx, mz, speed, tick_dt, bounds, BODY_RADIUS) as Vector3
+	return Movement.step(p, mx, mz, speed, tick_dt, bounds, ground_y)
+
+
+## Phase 33: how much faster a step from `p` goes for the road under it (the server's rule, zone.cpp).
+func road_factor(p: Vector3) -> float:
+	return Routes.step_factor(roads, p.x, p.z, road_blocked, fleeing, road_pct)
 
 
 ## Rewind to the server's authoritative position at `ack`, replay unacknowledged inputs,
@@ -288,11 +304,13 @@ func reconcile(ack: int, server_pos: Vector3, hard: bool) -> void:
 func apply_spawn_look(spawn: Dictionary) -> void:
 	var new_race: String = str(spawn.get("race", race))
 	var new_model: String = str(spawn.get("model", ""))
+	var new_mount: String = str(spawn.get("mount", ""))
 	var r: String = new_race if new_race != race else ""
-	if r == illusion_race and new_model == illusion_model:
+	if r == illusion_race and new_model == illusion_model and new_mount == mount_model:
 		return
 	illusion_race = r
 	illusion_model = new_model
+	mount_model = new_mount
 	if visual == null:
 		return
 	_rebuild_body()

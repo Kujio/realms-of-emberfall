@@ -288,3 +288,53 @@ TEST_CASE("resurrection XP, buff threat, and meditation", "[spells]") {
   CHECK(meditate_multiplier(100, 100, r) == Approx(1.0f + r.meditate_bonus));
   CHECK(meditate_multiplier(50, 100, r) == Approx(1.0f + r.meditate_bonus / 2));
 }
+
+TEST_CASE("mounts and run-speed spells: the faster counts, snares slow either; roads add out of combat", "[spells][mounts]") {
+  ActiveBuff spell = buff("spirit_of_the_wind", 1, true);
+  spell.mods = {{BuffStat::MoveSpeedPct, 30}};
+  ActiveBuff ride = buff("fx_bristleback_saddle", 1, true);
+  ride.mount = "pf_thorn_boar";
+  ride.mods = {{BuffStat::MountSpeedPct, 45}};
+  ActiveBuff snare = buff("snare", 1, false);
+  snare.mods = {{BuffStat::MoveSpeedPct, -50}};
+  CHECK(move_speed_multiplier({spell}) == Approx(1.3f));
+  CHECK(move_speed_multiplier({ride}) == Approx(1.45f));
+  CHECK(move_speed_multiplier({spell, ride}) == Approx(1.45f));  // never the two together
+  spell.mods[0].value = 60;
+  CHECK(move_speed_multiplier({spell, ride}) == Approx(1.6f));  // a faster spell beats the mount
+  CHECK(move_speed_multiplier({ride, snare}) == Approx(0.95f));
+  CHECK(*mount_of({spell, ride}) == "pf_thorn_boar");
+  CHECK(mount_of({spell}) == nullptr);
+  CHECK(mount_name({snare}).empty());
+  // The mount effect builds a mount and its speed line.
+  AbilityDef a;
+  a.id = "fx_test_mount";
+  EffectDef e;
+  e.type = EffectType::Mount;
+  e.ref = "pf_wolf";
+  e.value = 55;
+  e.duration = 600;
+  a.effects.push_back(e);
+  CHECK(grants_mount(a));
+  const ActiveBuff b = build_buff(a, 1, 0, 0, "", 0, 20.0f, SpellRules{});
+  CHECK(b.mount == "pf_wolf");
+  CHECK(has_lasting_part(b));
+  CHECK(move_speed_multiplier({b}) == Approx(1.55f));
+  // The mount ends with its own line, even while a longer line of the same spell lasts.
+  EffectDef longer;
+  longer.type = EffectType::Buff;
+  longer.stat = BuffStat::Ac;
+  longer.value = 5;
+  longer.duration = 1200;
+  a.effects.push_back(longer);
+  ActiveBuff two = build_buff(a, 1, 0, 0, "", 0, 20.0f, SpellRules{});
+  CHECK(prune_lines(two, 600 * 20));
+  CHECK(two.mount.empty());
+  CHECK(has_lasting_part(two));
+  CHECK(mount_of({two}) == nullptr);
+  CHECK_FALSE(grants_mount(AbilityDef{}));
+  CHECK(road_speed_multiplier(true, false, 25.0f) == Approx(1.25f));
+  CHECK(road_speed_multiplier(true, true, 25.0f) == 1.0f);   // not in a fight
+  CHECK(road_speed_multiplier(false, false, 25.0f) == 1.0f);
+  CHECK(road_speed_multiplier(true, false, 500.0f) == Approx(2.0f));  // clamped
+}

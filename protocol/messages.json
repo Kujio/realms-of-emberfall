@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 26,
+  "version": 27,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -310,6 +310,7 @@
       {"name": "z", "type": "f32"},
       {"name": "yaw", "type": "f32"},
       {"name": "run_speed", "type": "f32"},
+      {"name": "road_speed_pct", "type": "f32", "_comment": "percent added to run speed on roads and streets out of combat (v27)"},
       {"name": "tick_rate", "type": "u8"},
       {"name": "server_tick", "type": "u32"},
       {"name": "zone_kind", "type": "string", "max": 16, "_comment": "hub, outdoor, dungeon, test"},
@@ -346,7 +347,8 @@
       {"name": "ranged", "type": "string", "max": 32},
       {"name": "guild", "type": "string", "max": 32, "_comment": "players: their guild's name (\"\" = none)"},
       {"name": "chest", "type": "string", "max": 32, "_comment": "players: item ids worn in the chest and head slots, which pick the outfit and helmet drawn (v14)"},
-      {"name": "head", "type": "string", "max": 32}
+      {"name": "head", "type": "string", "max": 32},
+      {"name": "mount", "type": "string", "max": 32, "_comment": "players: the model id of the mount ridden (\"\" = on foot) (v27)"}
     ]},
     {"id": 41, "name": "EntityDespawn", "dir": "s2c", "channel": 0, "fields": [
       {"name": "entity_id", "type": "u32"}

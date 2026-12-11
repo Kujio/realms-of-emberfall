@@ -267,7 +267,13 @@ void Zone::pet_think(MobEntity& m, ZoneSink& sink) {
   const Vec3 dest = guarding ? m.guard_pos : owner->pos;
   const float stop = guarding ? 0.3f : pr.follow_distance;
   const float d = horizontal_distance(m.pos, dest);
-  if (d > stop + 0.5f) mob_move_toward(m, dest, m.def->run_speed * (d > 15.0f ? 1.5f : 1.0f), stop);
+  // Phase 33: a following pet keeps pace with its owner however fast they go (a mount, a road).
+  float pace = m.def->run_speed;
+  if (!guarding)
+    pace = std::max(pace, rules_.movement.run_speed * move_speed_multiplier(owner->buffs) *
+                              road_speed_multiplier(on_road(def_.roads, owner->pos.x, owner->pos.z), in_combat(*owner),
+                                                    rules_.movement.road_speed_pct));
+  if (d > stop + 0.5f) mob_move_toward(m, dest, pace * (d > 15.0f ? 1.5f : 1.0f), stop);
   if (m.hp < m.stats.max_hp && m.threat.empty()) {
     m.hp_acc += 0.01f * static_cast<float>(m.stats.max_hp) * dt_;
     if (m.hp_acc >= 1.0f) {

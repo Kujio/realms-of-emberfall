@@ -7,7 +7,9 @@
     "run_speed": 7.0,
     "input_budget_max": 4,
     "desync_tolerance": 2.0,
-    "teleport_tolerance": 1.5
+    "teleport_tolerance": 1.5,
+    "_road_comment": "Phase 33: percent added to run speed on a zone's roads and streets, out of combat and not sneaking (the client predicts with the same rule).",
+    "road_speed_pct": 25
   },
   "xp": {
     "_comment": "xp_to_next(L) = base * L^level_exponent * growth^(L-1). Kill XP = kill_base * mob_level^level_exponent * con multiplier. With growth^10 ~= 2, levels 50-60 take about as long as 1-50.",

@@ -60,6 +60,18 @@ struct Dais {
   float lift(float px, float pz) const;
 };
 
+// A road or street (Phase 33): walkers within half_width of its line of points are on it (a road of one
+// point is a round plaza). The client draws roads from the same zone data (routes.gd) and predicts with
+// the same rule (Routes.on_road).
+struct Road {
+  std::vector<float> points;  // x0, z0, x1, z1, ...: at least one point
+  float half_width = 2.5f;
+  float min_x = 0.0f, min_z = 0.0f, max_x = 0.0f, max_z = 0.0f;  // the points' box grown by half_width
+  void finish();  // computes the box; call after setting the points and width
+  bool covers(float x, float z) const;
+};
+bool on_road(const std::vector<Road>& roads, float x, float z);
+
 struct Terrain {
   float base = 0.0f;
   std::vector<Hill> hills;

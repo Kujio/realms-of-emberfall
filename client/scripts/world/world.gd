@@ -18,6 +18,7 @@ const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
 const GemSlot := preload("res://scripts/ui/gem_slot.gd")
 const ItemDb := preload("res://scripts/ui/item_db.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
+const Routes := preload("res://scripts/world/routes.gd")
 const ZoneBuilder := preload("res://scripts/world/zone_builder.gd")
 const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
@@ -30,6 +31,7 @@ const TAB_RANGE: float = 60.0
 const PICK_RADIUS_PX: float = 48.0
 const FLAG_DEAD: int = 1
 const FLAG_IN_COMBAT: int = 2
+const FLAG2_SNEAKING: int = 4  # server zone.hpp kFlag2Sneaking
 const FLAG_STUNNED: int = 8
 const FLAG_SITTING: int = 4
 const FLAG_FLEEING: int = 16
@@ -175,6 +177,7 @@ func _ready() -> void:
 	local_player.setup(info, str(me.get("name", Session.username)), str(me.get("class_id", "")), str(me.get("race", "")),
 		int(me.get("gender", 0)))
 	local_player.geom = zone.geom
+	local_player.roads = Routes.walk_roads(zone)  # Phase 33: faster on them, as the server steps
 	# Across a zone line the input counter continues ZONE_CHANGE_SEQ_GAP above the old world's (the server
 	# drops anything at or below that, so old in-flight inputs cannot freeze us). server: Zone::kZoneChangeSeqGap.
 	if bool(info.get("zone_change", false)):
@@ -360,6 +363,7 @@ func _process(delta: float) -> void:
 	var max_hp: int = int(stats.get("max_hp", 0))
 	cues.update_state(float(stats.get("hp", 0)) / float(max_hp) if max_hp > 0 and (flags & FLAG_DEAD) == 0 else 1.0, states)
 	local_player.set_flags2(int(stats.get("flags2", 0)))
+	local_player.road_blocked = (flags & FLAG_IN_COMBAT) != 0 or (int(stats.get("flags2", 0)) & FLAG2_SNEAKING) != 0
 	local_player.input_enabled = not _typing() and not _menu.visible and not _overlay_open()
 	if target_id != 0 and remotes.has(target_id):
 		hud.set_target_hp((remotes[target_id] as RemoteEntity).hp_pct)
