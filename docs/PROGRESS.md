@@ -79,7 +79,7 @@ database (schema v13) is unchanged.
 - **Screenshots:** `--lineup DIR --mounts` (a rider on each mount, front and side at a run).
 
 **Verified**
-- Server tests (480 cases, 8 new, and new checks in the pet and spell tests): roads on and off a line, past its ends and round a plaza; mount and spell
+- Server tests (481 cases, 9 new, and new checks in the pet and spell tests): roads on and off a line, past its ends and round a plaza; mount and spell
   speeds take the larger, snares slow either, the road bonus only out of combat; roads parsed,
   range-checked and hashed; the shipped mounts and the three stablemasters; in a zone, riding (call, 45%
   faster, watchers see the mount), off on a second click, on sitting and on combat, refused in combat and
@@ -91,6 +91,11 @@ database (schema v13) is unchanged.
   validator and its 150 broken copies, client tests, export and E2E, load test with a 5.1 ms p99 tick).
 - A mount's model ends with its speed line, a fight that starts during the call stops it, and the
   validators check mount models in item effects (from a local CodeRabbit scan).
+- PR #29 review: sitting gets off at once (standing before the next tick keeps nothing), a rider who dies
+  is redrawn on foot, a walled dungeon with no layout counts as a dungeon, the client takes the road rule
+  with each PlayerStats, the model `saddle` check covers static models, and for 2 s after a slow-down (a
+  dismount, a run-speed buff fading) the movement check allows the old pace for inputs already in flight.
+  The last is tested both ways (a teleport flag without it, none with it, and one again once it ends).
 - Screenshots on this PC: a rider on each of the four mounts, standing and at a run.
 
 **Next**

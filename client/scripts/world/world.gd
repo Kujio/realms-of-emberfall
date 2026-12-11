@@ -363,7 +363,6 @@ func _process(delta: float) -> void:
 	var max_hp: int = int(stats.get("max_hp", 0))
 	cues.update_state(float(stats.get("hp", 0)) / float(max_hp) if max_hp > 0 and (flags & FLAG_DEAD) == 0 else 1.0, states)
 	local_player.set_flags2(int(stats.get("flags2", 0)))
-	local_player.road_blocked = (flags & FLAG_IN_COMBAT) != 0 or (int(stats.get("flags2", 0)) & FLAG2_SNEAKING) != 0
 	local_player.input_enabled = not _typing() and not _menu.visible and not _overlay_open()
 	if target_id != 0 and remotes.has(target_id):
 		hud.set_target_hp((remotes[target_id] as RemoteEntity).hp_pct)
@@ -1059,6 +1058,8 @@ func _on_world_message(msg: Dictionary) -> void:
 				hud.world_ui.call("refresh_level")  # an open world map recolours its bands
 			if float(msg["run_speed"]) > 0.0:
 				local_player.run_speed = float(msg["run_speed"])
+			# Phase 33: with the speed, before a snapshot can replay inputs with a stale road rule.
+			local_player.road_blocked = (int(msg["flags"]) & FLAG_IN_COMBAT) != 0 or (int(msg["flags2"]) & FLAG2_SNEAKING) != 0
 			if my_level > old_level and not first:
 				level_ups += 1
 				UI.sound("level_up")

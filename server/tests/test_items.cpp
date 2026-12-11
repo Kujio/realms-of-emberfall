@@ -1351,12 +1351,13 @@ TEST_CASE("mounts: a call to ride, faster, and off in a fight, on sitting, on a 
   CHECK(std::any_of(after.begin(), after.end(), [&](const proto::EntitySpawn& s) { return s.entity_id == p && s.mount.empty(); }));
   CHECK(std::all_of(after.begin(), after.end(), [&](const proto::EntitySpawn& s) { return s.entity_id != p || s.mount.empty(); }));
 
-  // Sitting down gets off.
+  // Sitting down gets off at once: standing again before the next tick keeps nothing.
   ride();
   zone.set_sitting(p, true, sink);
+  zone.set_sitting(p, false, sink);
   zone.tick(++t, sink);
   CHECK(mount_of(zone.find(p)->buffs) == nullptr);
-  zone.set_sitting(p, false, sink);
+
 
   // A fight that starts during the call stops it (nothing is ridden).
   zone.use_item(p, general_code(0), 0, sink);
@@ -1378,6 +1379,21 @@ TEST_CASE("mounts: a call to ride, faster, and off in a fight, on sitting, on a 
   CHECK_FALSE(zone.find(p)->cast.casting());
   REQUIRE(sink.last<proto::AbilityResult>(p));
   CHECK(sink.last<proto::AbilityResult>(p)->message.find("cannot mount while in combat") != std::string::npos);
+
+  // A rider killed in one blow is redrawn without the mount.
+  run(zone, sink, t, static_cast<int>(content().rules.combat.in_combat_seconds * 20.0f) + 5);
+  ride();
+  REQUIRE(mount_of(zone.find(p)->buffs) != nullptr);
+  MobDef brute = mob("road_brigand");
+  brute.level = 60;
+  brute.damage_mult = 500.0f;
+  const Vec3 at_p = zone.find(p)->pos;
+  zone.spawn_mob(brute, {at_p.x, 0, at_p.z - 2});
+  sink.clear();
+  run_until(zone, sink, t, 20 * 30, [&] { return zone.find(p)->dead; });
+  REQUIRE(zone.find(p)->dead);
+  const auto fallen = sink.all<proto::EntitySpawn>(w);
+  CHECK(std::any_of(fallen.begin(), fallen.end(), [&](const proto::EntitySpawn& s) { return s.entity_id == p && s.mount.empty(); }));
 }
 
 TEST_CASE("mounts: never in a dungeon, and a rider who arrives in one is set down", "[items][zone][mounts]") {

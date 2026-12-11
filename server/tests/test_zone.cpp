@@ -7,6 +7,8 @@
 #include <span>
 #include <utility>
 
+#include "game/items.hpp"
+#include "game/spells.hpp"
 #include "zone_support.hpp"
 
 using Catch::Approx;
@@ -270,4 +272,36 @@ TEST_CASE("roads: walkers go faster on them out of combat, and the server predic
   CHECK(zone.find(a)->pos.x - from == Approx(run * kDt * 20).margin(0.01));
   CHECK(sink.corrections.empty());
   CHECK(sink.violations.empty());
+}
+
+TEST_CASE("a slow-down (getting off a mount) forgives the inputs already in flight", "[zone][roads][anticheat]") {
+  Zone zone(test_zone(), content(), kDt);
+  RecordingSink sink;
+  ZonePlayerInit i = at(0, 0, "Rider");
+  i.items.push_back({general_code(0), {"stagshell_bridle", 1, 0}});
+  const auto a = zone.add_player(i);
+  std::uint32_t t = 1;
+  zone.tick(t, sink);
+  zone.force_effect(a, *content().find_item_effect("fx_stagshell_bridle"), 50, sink);
+  const float fast = content().rules.movement.run_speed * move_speed_multiplier(zone.find(a)->buffs);
+  REQUIRE(fast > content().rules.movement.run_speed * content().rules.movement.teleport_tolerance);
+  std::uint32_t seq = 0;
+  float predicted = 0.0f;
+  const auto send = [&](int steps) {
+    for (int k = 0; k < steps; ++k) {
+      predicted += fast * kDt;
+      zone.queue_input(a, ++seq, {1, 0, 0}, {predicted, 0, 0});
+      zone.tick(++t, sink);
+    }
+  };
+  send(20);
+  REQUIRE(sink.violations.empty());
+  zone.use_item(a, general_code(0), 0, sink);  // a click on the mount gets off
+  REQUIRE(mount_of(zone.find(a)->buffs) == nullptr);
+  send(6);  // the client has not heard yet: still predicting the mounted pace
+  CHECK(sink.violations.empty());
+  // The grace ends: a client that keeps the old pace is caught.
+  for (std::uint32_t k = 0; k < Zone::kPaceHoldTicks; ++k) zone.tick(++t, sink);
+  send(30);
+  CHECK_FALSE(sink.violations.empty());
 }

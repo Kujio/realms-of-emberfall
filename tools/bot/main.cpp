@@ -1767,19 +1767,24 @@ class Bot {
       if (road_pct_ > 0.0f) log("no %s: predicting without its roads", path.c_str());
       return;
     }
-    const nlohmann::json j = nlohmann::json::parse(f, nullptr, false);
-    if (!j.is_object() || !j.contains("roads") || !j["roads"].is_array()) return;
-    for (const auto& r : j["roads"]) {
-      if (!r.is_object() || !r.contains("width") || !r["width"].is_number() || !r.contains("points") || !r["points"].is_array()) continue;
-      ef::game::Road road;
-      road.half_width = r["width"].get<float>() * 0.5f;
-      for (const auto& p : r["points"]) {
-        if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) continue;
-        road.points.push_back(p[0].get<float>());
-        road.points.push_back(p[1].get<float>());
+    try {
+      const nlohmann::json j = nlohmann::json::parse(f, nullptr, false);
+      if (!j.is_object() || !j.contains("roads") || !j["roads"].is_array()) return;
+      for (const auto& r : j["roads"]) {
+        if (!r.is_object() || !r.contains("width") || !r["width"].is_number() || !r.contains("points") || !r["points"].is_array()) continue;
+        ef::game::Road road;
+        road.half_width = r["width"].get<float>() * 0.5f;
+        for (const auto& p : r["points"]) {
+          if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) continue;
+          road.points.push_back(p[0].get<float>());
+          road.points.push_back(p[1].get<float>());
+        }
+        road.finish();
+        roads_.push_back(std::move(road));
       }
-      road.finish();
-      roads_.push_back(std::move(road));
+    } catch (const std::exception& e) {  // a road file the bot cannot read: predict without roads
+      roads_.clear();
+      log("%s: unreadable roads (%s)", path.c_str(), e.what());
     }
   }
   // The speed of the step about to be taken from the predicted position (the server's rule, zone.cpp).

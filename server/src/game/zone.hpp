@@ -175,6 +175,11 @@ struct PlayerEntity {
   std::uint32_t last_pred_seq = 0;
   std::uint32_t last_pred_tick = 0;  // Phase 20: the server tick that input arrived on
   bool has_pred = false;
+  // Phase 33 (PR #29 review): after a slow-down (a dismount, a run-speed buff fading) the inputs already in
+  // flight were predicted at the old pace; the plausibility check allows it for a short while.
+  float last_pace = 1.0f;
+  float held_pace = 1.0f;
+  std::uint32_t held_pace_until = 0;
   std::uint32_t check_cooldown = 0;  // ticks to skip teleport/desync checks after a correction
 
   // Character state (persisted)
@@ -503,6 +508,7 @@ class Zone {
   static constexpr std::uint32_t kMaxInputsPerTick = 2;
   static constexpr std::uint32_t kMovingGraceTicks = 4;  // Phase 21: ticks without input before a mover counts as standing
   static constexpr std::uint32_t kCorrectionCooldownTicks = 10;
+  static constexpr std::uint32_t kPaceHoldTicks = 40;  // 2 s: inputs predicted before a slow-down still arriving
   static constexpr float kInterestHysteresis = 1.15f;
   static constexpr std::uint32_t kHeartbeatTicks = 20;
 

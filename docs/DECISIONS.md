@@ -2459,6 +2459,10 @@ is another game's race name, and it was replaced.
   client scales each so its nameplate height is 1.75 m and sets the rider at half that (a model's `saddle`
   overrides it; the spined boar uses 0.7). Riders use the `sit` clip, which every player model has, rather
   than a new riding animation.
+- **A slow-down is forgiven for 2 s.** A dismount, or a fast run-speed buff fading, drops the pace the
+  movement check allows, while the client's inputs already in flight were predicted at the old one (a
+  +65% mount was flagged as a teleport). The check now holds the higher pace for 40 ticks after any drop
+  from above normal speed. This was already a gap for run-speed buffs; mounts made it large enough to hit.
 - **Pets keep pace.** A following pet moves at least as fast as its owner currently can (mount and road
   included), and half again when more than 15 m behind, as before.
 

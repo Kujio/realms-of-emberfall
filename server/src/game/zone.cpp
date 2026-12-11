@@ -319,7 +319,16 @@ void Zone::apply_inputs(PlayerEntity& p, ZoneSink& sink) {
     if (blocked) aim_flee(p, speed, true);
   };
   // Plausibility uses the faster of the old and new speeds: the client learns a new speed a moment late.
-  const float check_speed = rules_.movement.run_speed * std::max(1.0f, speed_mult) *
+  // A slow-down below the normal pace is allowed by the max(1, ...); one from above it (a dismount, a
+  // run-speed buff fading) holds the old pace for a couple of seconds (PR #29 review).
+  const float pace = std::max(1.0f, speed_mult);
+  if (pace < p.last_pace) {
+    p.held_pace = std::max(p.last_pace, tick_ < p.held_pace_until ? p.held_pace : 1.0f);
+    p.held_pace_until = tick_ + kPaceHoldTicks;
+  }
+  p.last_pace = pace;
+  const float check_pace = tick_ < p.held_pace_until ? std::max(pace, p.held_pace) : pace;
+  const float check_speed = rules_.movement.run_speed * check_pace *
                             (def_.roads.empty() ? 1.0f : road_speed_multiplier(true, false, rules_.movement.road_speed_pct));
   for (std::uint32_t n = 0; n < kMaxInputsPerTick && p.queue_size > 0 && p.budget.try_consume(); ++n) {
     PendingInput in = p.queue[p.queue_head];

@@ -333,6 +333,7 @@ void Zone::set_sitting(EntityId player, bool sitting, ZoneSink& sink) {
     // Phase 19 (audit M13b): sitting down ends a cast and a song (no sitting regen while casting).
     if (p->cast.casting()) interrupt_cast(*p, CastResult::Interrupted, "You sit down and stop casting.", sink);
     if (p->song.active()) stop_song(*p, "You sit down and stop singing.", sink);
+    dismount(*p, sink);  // at once, so standing before the next tick cannot keep the mount
   }
   p->changed_tick = tick_;
 }
@@ -774,6 +775,7 @@ void Zone::kill_player(PlayerEntity& p, EntityId killer, const std::string& kill
   p.sitting = false;
   p.stunned_until = 0;
   p.target = 0;
+  dismount(p, sink);  // watchers redraw the body without its mount
   p.buffs.clear();  // death strips every effect
   p.buffs_dirty = true;
   refresh_stats(p);

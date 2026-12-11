@@ -193,7 +193,7 @@ struct ZoneDef {
   std::uint32_t layout_hash = 0;                // the client checks its own copy against this
   float ground_at(float x, float z) const { return terrain.height(x, z); }
   const ZoneEntryDef* find_entry(std::string_view entry_id) const;
-  bool is_dungeon() const { return has_dungeon; }
+  bool is_dungeon() const { return has_dungeon || kind == "dungeon"; }  // a walled one may have no layout
 };
 
 // A faction (content/factions.json): what killing its members does to your standings, and where a
