@@ -128,9 +128,41 @@ start with a clear message. The useful ones:
 | `login_timeout_seconds` | 120 | connections that never log in are dropped |
 | `login_attempts_per_minute`, `login_attempt_burst` | 12, 10 | per IP, at the TLS login service |
 | `max_connections_per_ip` | 8 | game connections per IP |
+| `trusted_proxies` / `EMBERFALL_TRUSTED_PROXIES` | "" | relays allowed to name players' addresses (below) |
+| `proxy_session_seconds` | 65 | a relay's quiet UDP session has ended after this (above nginx's `proxy_timeout`) |
 | `log_level` / `EMBERFALL_LOG_LEVEL` | info | trace, debug, info, warn, error |
 | `tick_rate` | 20 | simulation steps per second |
 | `EMBERFALL_RNG_SEED` (environment only) | 0 | 0 = random; any other value repeats the same dice (test runs only) |
+
+## Behind a relay (nginx on a VPS)
+
+The game server can run somewhere without a public address (a machine at home, say) with a small VPS in
+front as the public address players connect to. The VPS reaches the server over a private link (WireGuard
+here: VPS 10.0.0.1, game server 10.0.0.2) and relays the two public ports with nginx's stream module.
+
+1. On the VPS, install nginx's stream module (`sudo apt-get install libnginx-mod-stream`) and add
+   [`deploy/nginx/emberfall-stream.conf`](../deploy/nginx/emberfall-stream.conf) inside the top-level
+   `stream { }` block (nginx allows only one; create it next to `http { }` if there is none). Set the
+   game server's address in both `proxy_pass` lines.
+   Keep its `limit_conn` lines: the game server leaves the per-address limit on relayed game connections
+   to the relay (set `limit_conn emberfall_game` to the server's `max_connections_per_ip`).
+2. On the game server, trust the relay: `EMBERFALL_TRUSTED_PROXIES=10.0.0.1` in `deploy/.env` (Docker) or
+   `"trusted_proxies": "10.0.0.1"` in `server.json`, then restart it. The log says
+   `trusting PROXY headers (players' addresses) from 10.0.0.1`.
+3. `sudo nginx -t && sudo systemctl reload nginx`, and open 7777/udp and 7779/tcp on the VPS's firewall.
+   Players connect to the VPS's name; the login still shows the game server's own certificate.
+
+With `proxy_protocol on`, nginx puts a PROXY header in front of each relayed connection (and of the first
+datagram of each player's UDP session) naming the player's address. The game server reads it only from a
+trusted relay, so the login limits, the failed-login backoff and the logs see each player's own address.
+The per-address limit on game connections is the relay's `limit_conn` (keep it): a UDP header is only on a
+session's first datagram, which a player could arrange to lose, so the server uses it to name the player
+in the logs but does not count connections by it. Anyone else's header is never believed, and a trusted relay's connection without a valid header
+is closed. Change both ends together: a server that does not trust the relay refuses its headers (logins
+fail), and a trusting server whose relay sends none closes the logins too.
+
+Without `proxy_protocol` (or with an older server), every player arrives from the relay's address: raise
+`max_connections_per_ip` and the login limits to cover everyone, since they then count all players as one.
 
 ## Logs
 

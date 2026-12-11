@@ -1,3 +1,47 @@
+# Realms of Emberfall 0.27.0
+
+Players' real addresses behind a relay. A server-side change: the protocol (v27) and the database (schema
+v13) are unchanged, so 0.26.0 clients connect to a 0.27.0 server as they are.
+
+## Downloads
+
+- `EmberfallSetup-0.27.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.27.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Running behind a relay.** A server without a public address can sit behind a small VPS running nginx,
+  which relays the game and login ports to it. With nginx's `proxy_protocol on` and the VPS's address in
+  the new `trusted_proxies` setting (`EMBERFALL_TRUSTED_PROXIES`), the server sees each player's own
+  address instead of the VPS's: the login limits, the failed-login backoff and the logs work as they do for
+  a server players reach directly, and the relay keeps the per-address limit on game connections. Only
+  the listed relays may name an address. A ready-made
+  nginx config is in `deploy/nginx/emberfall-stream.conf`; docs/DEPLOY.md, "Behind a relay", walks
+  through it.
+
+## Upgrading a server behind a relay
+
+Turn the two ends on together: make sure the relay limits game connections per address (the
+`limit_conn_zone` lines and the game port's `limit_conn` in `deploy/nginx/emberfall-stream.conf`: the
+server leaves that limit to a trusted relay), set `EMBERFALL_TRUSTED_PROXIES` and restart the server, then
+add `proxy_protocol on;` to both nginx servers and reload nginx. A server that trusts the relay closes logins
+that arrive without a header, and a server that does not trust it cannot read one. Once both are on, the
+raised per-address limits a relay needed before can go back to their defaults.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Relays are listed by address, not by range (`10.0.0.1`, not `10.0.0.0/24`).
+- The game's UDP traffic can come only through IPv4 relays (ENet is IPv4 only); logins accept either.
+- The address on a relayed game connection is the one the relay's first datagram named. If that datagram
+  is lost, the connection shows the relay's address, and a player who arranges the loss can put another
+  address in the logs (only there: the login's address and limits come from the reliable TCP header).
+
 # Realms of Emberfall 0.26.0
 
 Roads that matter. The protocol is now v27: a 0.25.0 or older client is asked to update before it can log

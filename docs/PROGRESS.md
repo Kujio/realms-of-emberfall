@@ -40,10 +40,51 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 34: Players' addresses through a relay (PROXY protocol v1/v2 from trusted relays: the TLS login reads it before the handshake, ENet's raw-datagram hook from each relay session's first datagram; per-address limits and logs use players' own addresses; nginx config and deploy docs; version 0.27.0)
 - [x] Phase 33: Roads that matter (a quarter faster on roads and streets out of combat, checked and stepped by the server and predicted alike; mounts bought from stablemasters at each city's gate, 30-65% faster, outdoors and out of combat only, the faster of mount and run-speed spell; riders drawn on their mounts; pets keep pace; version 0.26.0, protocol v27)
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 34: Players' addresses through a relay (completed 2026-12-11, version 0.27.0)
+
+Asked for after Phase 33's deployment: the live server (on thor, at home) is now reached through nginx on
+the VPS kujio.org over WireGuard, and every player arrived from the VPS's address, sharing one set of
+per-address limits. Server-side only: protocol v27 and schema v13 unchanged.
+
+**Done**
+- **PROXY headers** (`net/proxy_protocol.hpp/.cpp`, pure): v1 and v2 parsing with strict validation and a
+  "read this many more bytes" answer for non-blocking sockets; trusted relay lists; `ProxySessions`, the
+  per-relay-session address table for UDP (first datagram only, idle expiry, bounded).
+- **TLS login:** a connection from a trusted relay reads the header before the handshake; the per-address
+  limits and the login records (failed-login backoff) use the player's address. No header, or a broken one,
+  from a trusted relay closes the connection.
+- **Game (ENet):** the `intercept` hook strips the header from a relay session's first datagram (drops a
+  broken one); connects report the player's address; sessions stay alive while the server is still sending
+  to them (nginx's timeout counts both ways). The per-address game limit for relayed players is the
+  relay's (a UDP header can be forged when its datagram is lost, so it only labels logs); for direct
+  players the server applies it to each connect datagram, half-open connections included.
+- **Config:** `trusted_proxies` (`EMBERFALL_TRUSTED_PROXIES`) and `proxy_session_seconds`, validated at start.
+- **Deploy:** `deploy/nginx/emberfall-stream.conf` (the relay's config), the compose and `.env.example`
+  passthrough, and docs/DEPLOY.md "Behind a relay".
+
+**Verified**
+- Server tests (498 in all, 17 for relays): v1/v2 headers (addresses, UNKNOWN/LOCAL, TLVs, every malformed form refused),
+  reading in pieces never past the header, 20,000 random and mutated inputs, trusted lists; UDP sessions
+  (a spoofed later "header" ignored, expiry, lost first datagram, broken headers dropped, bounded); the
+  login service through a test relay (per-address budgets per player, no header closed, an untrusted
+  relay's header not believed); ENet through a UDP relay that behaves like nginx (each player's address,
+  relayed players not limited by the relay's address, untrusted headers ignored, a headerless session at
+  the relay's address, direct half-open connects counted); config.
+- On thor, the real server and the test bot through a relay script that adds headers as nginx does: both
+  bots' logins and game connections logged with their own (fake) addresses, and both entered the world.
+- A libFuzzer target for the parser and the sessions (`emberfall-fuzz-proxy`, run in CI).
+- Full check on thor: release and ASan builds, 498 unit tests (release and ASan), simulators, live and smoke tests, content validation, 1,398 client checks, the Windows export, the client E2E and the load test (tick p99 5.84 ms) all passed.
+
+**Next**
+- Turn it on for the live server: `EMBERFALL_TRUSTED_PROXIES=10.0.0.1` on thor, `proxy_protocol on` on
+  kujio.org, and the per-address limits back to their defaults. (The relay's UDP listener already has
+  `reuseport`.)
 
 ### Phase 33: Roads that matter (completed 2026-12-10, version 0.26.0)
 

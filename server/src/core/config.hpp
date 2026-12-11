@@ -15,6 +15,12 @@ struct Config {
   std::uint32_t max_players = 200;
   std::uint32_t max_packet_size = 4096;
   std::uint32_t max_connections_per_ip = 8;
+  // Phase 34: relays in front of the server (nginx's stream proxy, say) whose connections carry a PROXY
+  // header naming each player's address: a comma-separated list of IP addresses ("" = none). Only these
+  // may send one; the per-address limits and the logs then use the players' own addresses.
+  std::string trusted_proxies;
+  // How long a relay's UDP session may be quiet before it has ended (a little over nginx's proxy_timeout).
+  std::uint32_t proxy_session_seconds = 65;
 
   // TLS login service (TCP). Passwords only ever travel over this.
   std::string login_bind = "0.0.0.0";

@@ -2,22 +2,51 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <stdexcept>
 
+#include <arpa/inet.h>
 #include <enet/enet.h>
 #include <spdlog/spdlog.h>
 
 namespace ef::net {
 
 namespace {
-std::string format_address(const ENetAddress& a) {
+std::string format_ip(const ENetAddress& a) {
   std::array<char, 64> buf{};
   if (enet_address_get_host_ip(&a, buf.data(), buf.size()) != 0) return "unknown";
-  return std::string(buf.data()) + ":" + std::to_string(a.port);
+  return buf.data();
 }
+std::string format_address(const ENetAddress& a) { return format_ip(a) + ":" + std::to_string(a.port); }
+
+std::uint64_t session_key(const ENetAddress& a) { return (static_cast<std::uint64_t>(a.host) << 16) | a.port; }
+
+double now_seconds() {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// True if ENet would read this datagram as a connect (a CONNECT command to no peer yet): ENet takes the
+// first command of a datagram for an unknown peer only if it is a CONNECT.
+bool is_connect_datagram(const std::uint8_t* d, std::size_t n, bool checksum) {
+  if (n < 2) return false;
+  const unsigned raw = (static_cast<unsigned>(d[0]) << 8) | d[1];
+  if ((raw & ENET_PROTOCOL_HEADER_FLAG_COMPRESSED) != 0) return false;  // no compressor here: ENet drops it
+  const unsigned peer = raw & ~static_cast<unsigned>(ENET_PROTOCOL_HEADER_FLAG_MASK | ENET_PROTOCOL_HEADER_SESSION_MASK);
+  if (peer != ENET_PROTOCOL_MAXIMUM_PEER_ID) return false;
+  std::size_t at = (raw & ENET_PROTOCOL_HEADER_FLAG_SENT_TIME) != 0 ? 4 : 2;
+  if (checksum) at += 4;
+  return n > at && (d[at] & ENET_PROTOCOL_COMMAND_MASK) == ENET_PROTOCOL_COMMAND_CONNECT;
+}
+
+// ENet's intercept hook has no user pointer: the transport being polled on this thread is the one it serves.
+thread_local EnetTransport* t_polling = nullptr;
 }  // namespace
 
-EnetTransport::EnetTransport(const EnetConfig& cfg) : channels_(cfg.channels), max_recv_(cfg.max_packet_size) {
+EnetTransport::EnetTransport(const EnetConfig& cfg)
+    : channels_(cfg.channels),
+      max_recv_(cfg.max_packet_size),
+      sessions_(cfg.proxy_session_seconds, 65536, cfg.proxy_restart_grace ? now_seconds() : -1e18),
+      max_per_ip_(cfg.max_connections_per_ip) {
   if (enet_initialize() != 0) throw std::runtime_error("enet_initialize failed");
   ENetAddress addr{};
   if (enet_address_set_host_ip(&addr, cfg.bind_address.c_str()) != 0) {
@@ -33,6 +62,65 @@ EnetTransport::EnetTransport(const EnetConfig& cfg) : channels_(cfg.channels), m
   host_->maximumPacketSize = std::max(cfg.max_packet_size, cfg.max_send_size);
   host_->maximumWaitingData = static_cast<std::size_t>(cfg.max_packet_size) * 64u;
   host_->duplicatePeers = cfg.max_connections_per_ip;
+  for (const std::string& ip : cfg.trusted_proxies) {
+    in_addr a{};
+    if (::inet_pton(AF_INET, ip.c_str(), &a) == 1) trusted_.insert(a.s_addr);
+    else spdlog::warn("trusted proxy {} is not an IPv4 address: the game's UDP traffic cannot come through it", ip);
+  }
+  if (!trusted_.empty()) {
+    // Every player behind a relay shares its address: ENet's own per-address limit would count them all as
+    // one. It is kept for direct players on each connect datagram instead (on_raw_datagram).
+    host_->duplicatePeers = cfg.max_peers;
+    host_->intercept = &EnetTransport::intercept;
+  }
+}
+
+int EnetTransport::intercept(_ENetHost* /*host*/, _ENetEvent* /*event*/) {
+  return t_polling != nullptr ? t_polling->on_raw_datagram() : 0;
+}
+
+int EnetTransport::on_raw_datagram() {
+  const ENetAddress& from = host_->receivedAddress;
+  if (trusted_.contains(from.host)) {
+    const auto r = sessions_.on_datagram(session_key(from), std::span<const std::uint8_t>(host_->receivedData, host_->receivedDataLength),
+                                         now_seconds());
+    if (r.verdict == ProxySessions::Verdict::Drop) return 1;  // consumed: ENet never sees it
+    host_->receivedData += r.strip;
+    host_->receivedDataLength -= r.strip;
+  }
+  // A relay's players are limited per address by the relay itself (nginx's limit_conn): a UDP header can be
+  // forged by a player whose session's first datagram never arrives, so it is not counted on here. A
+  // direct player's address is its own: ENet's limit, lifted for the relays' sake, is applied to it here,
+  // to the connect itself, before ENet gives it a peer slot (half-open connections count, as in ENet).
+  if (trusted_.contains(from.host)) return 0;
+  if (!is_connect_datagram(host_->receivedData, host_->receivedDataLength, host_->checksum != nullptr)) return 0;
+  const std::uint32_t held = connections_from(from.host);
+  if (held < max_per_ip_) return 0;
+  const double now = now_seconds();
+  if (from.host != last_refused_ || now - last_refused_at_ > 10.0) {  // ENet resends a connect: log the first
+    spdlog::warn("refusing a connection from {}: {} from that address already", format_ip(from), held);
+    last_refused_ = from.host;
+    last_refused_at_ = now;
+  }
+  return 1;
+}
+
+std::uint32_t EnetTransport::connections_from(std::uint32_t host) const {
+  std::uint32_t n = 0;
+  for (std::size_t i = 0; i < host_->peerCount; ++i) {
+    const ENetPeer& p = host_->peers[i];
+    if (p.state != ENET_PEER_STATE_DISCONNECTED && p.address.host == host) ++n;
+  }
+  return n;
+}
+
+std::string EnetTransport::peer_address(const _ENetPeer* peer) const {
+  const ENetAddress& a = peer->address;
+  if (trusted_.contains(a.host)) {
+    if (std::string addr = sessions_.client_address(session_key(a)); !addr.empty()) return addr;
+    return format_address(a) + " (relay; player address unknown)";  // the session's first datagram was lost
+  }
+  return format_address(a);
 }
 
 EnetTransport::~EnetTransport() {
@@ -72,12 +160,13 @@ bool EnetTransport::dispatch(void* raw, TransportHandler& handler) {
   auto& ev = *static_cast<ENetEvent*>(raw);
   switch (ev.type) {
     case ENET_EVENT_TYPE_CONNECT: {
+      const std::string address = peer_address(ev.peer);
       const PeerId id = next_id_++;
       if (next_id_ == 0) next_id_ = 1;
       enet_peer_timeout(ev.peer, 0, 5000, 15000);
       peers_[id] = ev.peer;
       ids_[ev.peer] = id;
-      handler.on_connect(id, format_address(ev.peer->address));
+      handler.on_connect(id, address);
       return true;
     }
     case ENET_EVENT_TYPE_DISCONNECT: {
@@ -110,6 +199,30 @@ bool EnetTransport::dispatch(void* raw, TransportHandler& handler) {
 }
 
 void EnetTransport::poll(std::uint32_t timeout_ms, TransportHandler& handler) {
+  struct Polling {  // the intercept hook serves this transport while it polls
+    explicit Polling(EnetTransport* t) : prev(t_polling) { t_polling = t; }
+    ~Polling() { t_polling = prev; }
+    Polling(const Polling&) = delete;
+    Polling& operator=(const Polling&) = delete;
+    EnetTransport* prev;
+  } polling(this);
+  if (!trusted_.empty()) {
+    const double now = now_seconds();
+    // The relay's session timeout counts the server's traffic to the player too: while ENet holds a peer
+    // it keeps sending to it (pings at least), so its relay session is alive.
+    // Once a second is plenty: the session timeout is at least 5 s over the relay's.
+    if (now >= next_touch_) {
+      next_touch_ = now + 1.0;
+      for (std::size_t i = 0; i < host_->peerCount; ++i) {
+        const ENetPeer& p = host_->peers[i];
+        if (p.state != ENET_PEER_STATE_DISCONNECTED && trusted_.contains(p.address.host)) sessions_.touch(session_key(p.address), now);
+      }
+    }
+    if (now >= next_expire_) {
+      sessions_.expire(now);
+      next_expire_ = now + 5.0;
+    }
+  }
   ENetEvent ev{};
   int rc = enet_host_service(host_, &ev, timeout_ms);
   // Bound the drain so a flood can't starve the tick; leftovers are handled next poll.
@@ -121,6 +234,8 @@ void EnetTransport::poll(std::uint32_t timeout_ms, TransportHandler& handler) {
   if (rc < 0) spdlog::warn("enet_host_service reported a socket error");
   harvest_counters();
 }
+
+std::uint16_t EnetTransport::port() const { return host_->address.port; }
 
 void EnetTransport::flush() {
   enet_host_flush(host_);

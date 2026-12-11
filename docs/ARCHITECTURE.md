@@ -21,7 +21,7 @@ happened. Nothing the client says is trusted beyond "this is what the player ask
 | path | |
 |---|---|
 | `server/src/core` | config (file + `EMBERFALL_*` overrides), logging, tick statistics |
-| `server/src/net` | ENet transport, packet sealing (`packet_crypto`, `secure_transport`), rate limiters, byte buffers, the generated protocol, TLS login |
+| `server/src/net` | ENet transport, packet sealing (`packet_crypto`, `secure_transport`), rate limiters, byte buffers, the generated protocol, TLS login, PROXY headers from relays |
 | `server/src/auth` | Argon2id passwords, login tickets, name rules, bans |
 | `server/src/db` | the `Repository` interface, its SQLite implementation and migrations, the DB worker |
 | `server/src/game` | content loading and validation, pure rules, zones (the simulation), the game server |
@@ -45,6 +45,12 @@ happened. Nothing the client says is trusted beyond "this is what the player ask
   DB worker to verify or create the account, and answers with a one-use ticket bound to the game
   connection's nonce, plus a random session key for that connection. Per-IP rate limits apply before
   any work.
+- **Relays (Phase 34).** A relay in `trusted_proxies` (nginx's stream proxy on a VPS) puts a PROXY header
+  (`net/proxy_protocol.hpp`, v1 or v2) in front of each login connection, and of the first datagram of each
+  player's UDP session, naming the player's address. The login service reads it before the TLS handshake;
+  ENet's raw-datagram hook (`intercept`) strips it before ENet parses the datagram and remembers the address
+  per relay session. The login limits and the logs then use players' own addresses; the relay limits
+  game connections per address (a first-datagram header can be forged if that datagram is lost).
 - **Health.** A tiny HTTP/1.0 server reading atomics the game thread publishes once a second.
 
 ## The tick (20 Hz, 50 ms budget)

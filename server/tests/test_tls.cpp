@@ -2,8 +2,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <filesystem>
+#include <functional>
+#include <mutex>
 #include <future>
 #include <optional>
 #include <span>
@@ -16,6 +19,7 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -121,6 +125,85 @@ void free_login(const SentLogin& s) {
   SSL_free(s.ssl);
   ::close(s.fd);
 }
+
+// Phase 34: a stand-in for nginx's stream proxy. Each connection to it is relayed to `target` on
+// 127.0.0.1, preceded by the bytes `header()` returns (a PROXY header, or anything a test wants).
+class TcpRelay {
+ public:
+  TcpRelay(std::uint16_t target, std::function<std::string()> header) : target_(target), header_(std::move(header)) {
+    listen_ = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    ::inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+    REQUIRE(::bind(listen_, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0);
+    REQUIRE(::listen(listen_, 16) == 0);
+    socklen_t len = sizeof(a);
+    ::getsockname(listen_, reinterpret_cast<sockaddr*>(&a), &len);
+    port_ = ntohs(a.sin_port);
+    accept_ = std::thread([this] { accept_loop(); });
+  }
+  ~TcpRelay() {
+    stop_ = true;
+    accept_.join();
+    std::lock_guard lock(mu_);
+    for (auto& t : pipes_) t.join();
+    ::close(listen_);
+  }
+  TcpRelay(const TcpRelay&) = delete;
+  TcpRelay& operator=(const TcpRelay&) = delete;
+  std::uint16_t port() const { return port_; }
+
+ private:
+  void accept_loop() {
+    while (!stop_) {
+      pollfd p{listen_, POLLIN, 0};
+      if (::poll(&p, 1, 50) <= 0) continue;
+      const int client = ::accept4(listen_, nullptr, nullptr, SOCK_CLOEXEC);
+      if (client < 0) continue;
+      const int server = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+      sockaddr_in a{};
+      a.sin_family = AF_INET;
+      a.sin_port = htons(target_);
+      ::inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+      if (::connect(server, reinterpret_cast<sockaddr*>(&a), sizeof(a)) != 0) {
+        ::close(client);
+        ::close(server);
+        continue;
+      }
+      const std::string h = header_();
+      if (!h.empty()) ::send(server, h.data(), h.size(), MSG_NOSIGNAL);
+      std::lock_guard lock(mu_);
+      pipes_.emplace_back([this, client, server] { pipe(client, server); });
+    }
+  }
+  void pipe(int a, int b) {  // copies both ways until either side closes
+    std::array<char, 4096> buf{};
+    while (!stop_) {
+      std::array<pollfd, 2> p{{{a, POLLIN, 0}, {b, POLLIN, 0}}};
+      if (::poll(p.data(), p.size(), 50) <= 0) continue;
+      bool done = false;
+      for (int i = 0; i < 2 && !done; ++i) {
+        if (p[static_cast<std::size_t>(i)].revents == 0) continue;
+        const int from = i == 0 ? a : b;
+        const int to = i == 0 ? b : a;
+        const ssize_t n = ::recv(from, buf.data(), buf.size(), 0);
+        if (n <= 0 || ::send(to, buf.data(), static_cast<std::size_t>(n), MSG_NOSIGNAL) != n) done = true;
+      }
+      if (done) break;
+    }
+    ::close(a);
+    ::close(b);
+  }
+
+  std::uint16_t target_;
+  std::function<std::string()> header_;
+  int listen_ = -1;
+  std::uint16_t port_ = 0;
+  std::atomic<bool> stop_{false};
+  std::thread accept_;
+  std::mutex mu_;
+  std::vector<std::thread> pipes_;
+};
 
 // Waits up to `limit` for `done` to hold.
 template <typename F>
@@ -490,4 +573,69 @@ TEST_CASE("idle login connections do not hold up a real login", "[tls]") {
   CHECK(f.login("notblocked", "password123", true, "n").ok);
   CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(1800));  // inside the idle ones' 2 s deadline
   for (const int fd : idle) ::close(fd);
+}
+
+// Phase 34: behind a relay that passes on each player's address (the PROXY protocol), the per-address
+// limits count the players' addresses, not the relay's.
+TEST_CASE("TLS login service reads the player's address from a trusted relay's PROXY header", "[tls][proxy]") {
+  net::TlsLoginConfig cfg;
+  cfg.attempt_burst_per_ip = 1;  // one login per address
+  cfg.attempts_per_second_per_ip = 0.001;
+  cfg.trusted_proxies = {"127.0.0.1"};
+  LoginFixture f(cfg);
+  std::mutex mu;
+  std::string next_ip;
+  TcpRelay relay(f.server->port(), [&] {
+    std::lock_guard lock(mu);
+    const bool v6 = next_ip.find(':') != std::string::npos;
+    return std::string(v6 ? "PROXY TCP6 " : "PROXY TCP4 ") + next_ip + (v6 ? " ::1" : " 127.0.0.1") + " 40000 7779\r\n";
+  });
+  const auto login_as = [&](const std::string& ip, const std::string& user) {
+    {
+      std::lock_guard lock(mu);
+      next_ip = ip;
+    }
+    try {
+      const auto req = proto::encode_packet(proto::TlsLogin{user, "password123", true, "n"});
+      const auto resp = net::tls_request("127.0.0.1", relay.port(), f.identity.cert_pem, req, std::chrono::seconds(5));
+      proto::TlsLoginResult r;
+      return proto::decode_packet(resp, r) && r.ok;
+    } catch (const net::TlsError&) {
+      return false;
+    }
+  };
+  // Three players behind the same relay each get their own budget...
+  CHECK(login_as("203.0.113.1", "relayed1"));
+  CHECK(login_as("203.0.113.2", "relayed2"));
+  CHECK(login_as("2001:db8::7", "relayed3"));
+  // ...and one of them is held to its own.
+  CHECK_FALSE(login_as("203.0.113.1", "relayed4"));
+}
+
+TEST_CASE("TLS login service: a trusted relay must send a valid header; nobody else's is believed", "[tls][proxy]") {
+  SECTION("the trusted relay's connection without a header is closed") {
+    net::TlsLoginConfig cfg;
+    cfg.trusted_proxies = {"127.0.0.1"};
+    LoginFixture f(cfg);
+    CHECK_THROWS_AS(f.login("noheader", "password123", true, "n"), net::TlsError);  // TLS straight away
+    const RawResult garbage = raw_exchange(f.server->port(), "PROXY TCP4 999.0.0.1 127.0.0.1 1 2\r\n");
+    CHECK(garbage.server_closed);
+    CHECK(garbage.data.empty());
+    // A v1 UNKNOWN header (the relay vouches for no address) is allowed: the relay's own address counts.
+    TcpRelay relay(f.server->port(), [] { return std::string("PROXY UNKNOWN\r\n"); });
+    const auto req = proto::encode_packet(proto::TlsLogin{"unknownaddr", "password123", true, "n"});
+    const auto resp = net::tls_request("127.0.0.1", relay.port(), f.identity.cert_pem, req, std::chrono::seconds(5));
+    proto::TlsLoginResult r;
+    REQUIRE(proto::decode_packet(resp, r));
+    CHECK(r.ok);
+  }
+  SECTION("a header from an address that is not a trusted relay is not read as one") {
+    net::TlsLoginConfig cfg;
+    cfg.trusted_proxies = {"10.9.9.9"};  // not us
+    LoginFixture f(cfg);
+    TcpRelay relay(f.server->port(), [] { return std::string("PROXY TCP4 203.0.113.1 127.0.0.1 1 2\r\n"); });
+    const auto req = proto::encode_packet(proto::TlsLogin{"spoofer", "password123", true, "n"});
+    CHECK_THROWS_AS(net::tls_request("127.0.0.1", relay.port(), f.identity.cert_pem, req, std::chrono::seconds(5)), net::TlsError);
+    CHECK(f.login("direct", "password123", true, "n").ok);  // a direct client is unaffected
+  }
 }

@@ -4,11 +4,15 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
+#include "net/proxy_protocol.hpp"
 #include "net/transport.hpp"
 
 struct _ENetHost;  // NOLINT(bugprone-reserved-identifier): ENet's own type names
 struct _ENetPeer;  // NOLINT(bugprone-reserved-identifier)
+struct _ENetEvent;  // NOLINT(bugprone-reserved-identifier)
 
 namespace ef::net {
 
@@ -24,6 +28,14 @@ struct EnetConfig {
   std::uint32_t max_send_size = 128 * 1024;
   std::uint32_t max_connections_per_ip = 8;
   std::uint8_t channels = 2;
+  // Phase 34: relays (canonical IPv4 addresses; ENet is IPv4 only) whose first datagram of each session
+  // carries a PROXY header naming the player. Their sessions end after `proxy_session_seconds` of quiet
+  // For one session timeout after start, headers on sessions not seen yet are not believed (relay sessions
+  // outlive a restart). Tests that start a fresh relay with the server turn this off.
+  bool proxy_restart_grace = true;
+  // (set it a little above the relay's own UDP timeout: nginx's proxy_timeout).
+  std::vector<std::string> trusted_proxies;
+  double proxy_session_seconds = 65.0;
 };
 
 class EnetTransport final : public Transport {
@@ -42,6 +54,8 @@ class EnetTransport final : public Transport {
   void poll(std::uint32_t timeout_ms, TransportHandler& handler);
   void flush();
   std::size_t peer_count() const { return peers_.size(); }
+  std::size_t relay_sessions() const { return sessions_.size(); }
+  std::uint16_t port() const;  // the bound port (config port 0 = any free one, for tests)
   // Bytes on the wire (ENet headers, acknowledgements and resends included) since the start.
   std::uint64_t bytes_sent() const { return bytes_sent_; }
   std::uint64_t bytes_received() const { return bytes_received_; }
@@ -49,6 +63,13 @@ class EnetTransport final : public Transport {
  private:
   bool dispatch(void* raw, TransportHandler& handler);
   void harvest_counters();  // moves ENet's 32-bit counters into our 64-bit totals
+  // Phase 34: ENet's raw-datagram hook. Strips a trusted relay's PROXY header (or drops a broken one).
+  static int intercept(_ENetHost* host, _ENetEvent* event);
+  int on_raw_datagram();
+  // The player's address for a peer ("ip:port"; a relay session's as its header named it).
+  std::string peer_address(const _ENetPeer* peer) const;
+  // Peers ENet holds for a source address (network byte order), half-open ones included.
+  std::uint32_t connections_from(std::uint32_t host) const;
 
   _ENetHost* host_ = nullptr;
   std::uint8_t channels_;
@@ -58,6 +79,15 @@ class EnetTransport final : public Transport {
   std::uint64_t bytes_received_ = 0;
   std::unordered_map<PeerId, _ENetPeer*> peers_;
   std::unordered_map<const _ENetPeer*, PeerId> ids_;
+  // Phase 34: relays and their sessions. With relays, ENet's own per-address limit (which would count all
+  // of a relay's players as one) is lifted and kept here for direct players; the relay keeps its own.
+  std::unordered_set<std::uint32_t> trusted_;  // network byte order, as ENetAddress.host
+  ProxySessions sessions_;
+  double next_expire_ = 0.0;
+  double next_touch_ = 0.0;
+  std::uint32_t last_refused_ = 0;  // the last address refused at connect, and when (so retries log once)
+  double last_refused_at_ = -1e9;
+  std::uint32_t max_per_ip_;
 };
 
 }  // namespace ef::net

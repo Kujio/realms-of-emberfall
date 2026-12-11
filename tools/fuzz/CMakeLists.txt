@@ -10,3 +10,8 @@ target_link_libraries(emberfall-fuzz-server PRIVATE ef_server_core)
 target_compile_definitions(emberfall-fuzz-server PRIVATE EF_DEFAULT_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content")
 target_compile_options(emberfall-fuzz-server PRIVATE -fsanitize=fuzzer)
 target_link_options(emberfall-fuzz-server PRIVATE -fsanitize=fuzzer)
+
+add_executable(emberfall-fuzz-proxy fuzz_proxy.cpp)
+target_link_libraries(emberfall-fuzz-proxy PRIVATE ef_server_core)
+target_compile_options(emberfall-fuzz-proxy PRIVATE -fsanitize=fuzzer)
+target_link_options(emberfall-fuzz-proxy PRIVATE -fsanitize=fuzzer)
