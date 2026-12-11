@@ -226,6 +226,23 @@ TEST_CASE("a magician summons a pet that follows, attacks on command, tanks, and
   zone.find(p)->pos = {30, 0, 0};
   run(zone, sink, t, 20 * 8);
   CHECK(horizontal_distance(zone.find_mob(pet)->pos, zone.find(p)->pos) < 6.0f);
+  // Phase 33: even behind a mounted owner (faster than the pet runs), it keeps pace.
+  zone.force_effect(p, *content().find_item_effect("fx_stagshell_bridle"), 22, sink);
+  REQUIRE(mount_of(zone.find(p)->buffs) != nullptr);
+  const float mounted = content().rules.movement.run_speed * move_speed_multiplier(zone.find(p)->buffs);
+  REQUIRE(mounted > zone.find_mob(pet)->def->run_speed * 1.2f);
+  std::uint32_t seq = 0;
+  for (int k = 0; k < 20 * 6; ++k) {
+    const Vec3 at = zone.find(p)->pos;
+    zone.queue_input(p, ++seq, {0, 1, 0}, {at.x, 0, at.z + mounted * kDt});
+    zone.tick(++t, sink);
+  }
+  CHECK(zone.find(p)->pos.z > 60.0f);
+  CHECK(horizontal_distance(zone.find_mob(pet)->pos, zone.find(p)->pos) < 12.0f);
+  zone.find(p)->buffs.clear();  // back on foot, where the rest of this test began
+  zone.find(p)->pos = {30, 0, 0};
+  run(zone, sink, t, 20 * 10);
+  REQUIRE(horizontal_distance(zone.find_mob(pet)->pos, zone.find(p)->pos) < 6.0f);
 
   // Attack on command: the mob turns on the pet, not the owner.
   MobDef d = dummy(18, 1.2f);

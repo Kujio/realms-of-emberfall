@@ -39,6 +39,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
 ZONE = "proving_flats"
+STABLEMASTER_TEMPLATE = "stablemaster_corran"  # Phase 33: copied to each city's gate (tools/gen_world.py)
 MAX_LEVEL = 60
 
 RARITY_STAT = {"common": 0.0, "uncommon": 1.0, "rare": 1.6, "epic": 2.4}
@@ -374,6 +375,31 @@ BAGS = [("cloth_pouch", "Cloth Pouch", 4, 20, "common"), ("small_sack", "Small S
         ("reinforced_haversack", "Reinforced Haversack", 14, 45000, "uncommon"), ("bottomless_satchel", "Bottomless Satchel", 16, 150000, "rare")]
 
 
+# Phase 33: mounts, sold by the stablemasters at each city's gate: (id, name, model, level, speed %, price in
+# copper). Clicking one rides it (a 3 s call, outdoors and out of combat) until a fight, sitting down, a
+# dungeon or another click. The fastest mount or run-speed spell counts, never the two together.
+MOUNTS = [("bristleback_saddle", "Bristleback Saddle", "pf_thorn_boar", 10, 30, 2000),
+          ("duskrunner_harness", "Duskrunner Harness", "pf_wolf", 25, 45, 15000),
+          ("frostmane_harness", "Frostmane Harness", "pf_frost_wolf", 35, 55, 60000),
+          ("stagshell_bridle", "Stagshell Bridle", "pf_stag_beetle", 45, 65, 200000)]
+MOUNT_CALL = 3.0
+
+
+def mounts(effects: dict) -> list[dict]:
+    rows = []
+    for rank, (iid, name, model, lvl, speed, value) in enumerate(MOUNTS, start=1):
+        eid = f"fx_{iid}"
+        effects[eid] = fx(eid, "Mounted", "buff", "self", [{"type": "mount", "model": model, "value": speed, "duration": 86400}],
+                          f"Riding: run speed +{speed}% (a run-speed spell does not add to it). Ends in a fight, on sitting down or in a dungeon.")
+        effects[eid]["stack_group"] = "mount"
+        effects[eid]["rank"] = rank
+        effects[eid]["outdoors"] = True
+        rows.append({"id": iid, "name": name, "kind": "mount", "stack": 1, "value": value, "rarity": "uncommon" if rank > 2 else "common",
+                     "req_level": lvl, "lore": True, "click": {"effect": eid, "cast_time": MOUNT_CALL, "recast": 0},
+                     "description": f"A mount (+{speed}% run speed). Click to ride; click again to get off. Outdoors only, and never in a fight."})
+    return rows
+
+
 def bags() -> list[dict]:
     return [{"id": iid, "name": name, "kind": "bag", "stack": 1, "value": value, "rarity": rar, "bag_slots": slots,
              "description": f"A bag with room for {slots} items. Bags cannot hold other bags."} for iid, name, slots, value, rar in BAGS]
@@ -595,6 +621,8 @@ def vendors(items: list[dict]) -> list[dict]:
     supplies = [line(iid, count, restock) for iid, count, restock in SUPPLIES]
     place(SUPPLIER_TEMPLATE, "Marta Kettleby", "vendor", 275, 24, "Coal, thread, salts, flour, herbs and the tools of every trade. The stations are yours to use.",
           supplies, (1, 60))
+    place(STABLEMASTER_TEMPLATE, "Corran Hale", "vendor", 300, 24, "Boar, wolf or beetle, each broken to the saddle. They run the roads faster than you.",
+          [line(iid) for iid, *_ in MOUNTS], (1, 60))
     place("banker_odell", "Odell Crane", "banker", 60, 22, "Your goods are safe with the Crane Exchange.")
     place("auctioneer_mirabel", "Mirabel Vane", "auctioneer", 80, 22, "Buy, sell, or browse. The board takes a small fee on every listing.")
     return npc
@@ -686,7 +714,7 @@ def main() -> None:
     keep = [i for i in old_items if i.get("kind") == "scroll" or i.get("summoned")]
     trade_loot = [i for i in old_items if i.get("kind") == "loot"]
     effects: dict[str, dict] = {}
-    gen = TRAINING + armor() + weapons(effects) + shields() + jewelry() + ammo() + consumables(effects) + bags() + named(effects) + \
+    gen = TRAINING + armor() + weapons(effects) + shields() + jewelry() + ammo() + consumables(effects) + mounts(effects) + bags() + named(effects) + \
         quest_items_and_epics(effects) + material_items()
     gen_ids = {i["id"] for i in gen}
     trade_loot = [i for i in trade_loot if i["id"] not in gen_ids]

@@ -168,6 +168,13 @@ static func equipment_held(equipment: Dictionary) -> Dictionary:
 
 
 ## The look of a model by id (mobs, NPCs, mob corpses): the model's own defaults.
+## Phase 33: `look` with a mount to ride (a model id, "" = on foot) under it (CharacterVisual draws it).
+static func with_mount(look: Dictionary, mount_id: String) -> Dictionary:
+	if mount_id != "":
+		look["mount"] = mob_look(mount_id)
+	return look
+
+
 static func mob_look(model_id: String) -> Dictionary:
 	var m: Dictionary = model(model_id)
 	var look: Dictionary = {"model": m, "scale": Vector3.ONE, "tints": {}, "parts": {}, "held": {}}

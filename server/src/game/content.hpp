@@ -183,6 +183,7 @@ struct ZoneDef {
   std::vector<ZoneLineDef> zone_lines;
   std::vector<ZoneEntryDef> entries;
   std::vector<NpcPlacement> npc_placements;  // from the scene export
+  std::vector<Road> roads;  // Phase 33: paths and streets, faster to walk out of combat (rules.movement.road_speed_pct)
   std::string scene;                         // client scene (hand-authored zones), e.g. res://zones/x.tscn
   std::string biome;    // Phase 24: theme.biome (the client draws by it; the server picks a climate by it)
   std::string climate;  // Phase 24: rules.json world.climates id (zone "climate", else by biome); "" = no weather
@@ -192,7 +193,7 @@ struct ZoneDef {
   std::uint32_t layout_hash = 0;                // the client checks its own copy against this
   float ground_at(float x, float z) const { return terrain.height(x, z); }
   const ZoneEntryDef* find_entry(std::string_view entry_id) const;
-  bool is_dungeon() const { return has_dungeon; }
+  bool is_dungeon() const { return has_dungeon || kind == "dungeon"; }  // a walled one may have no layout
 };
 
 // A faction (content/factions.json): what killing its members does to your standings, and where a
@@ -235,7 +236,10 @@ enum class EffectType : std::uint8_t {
   // feign_death/hide/sneak: stealth states. threat_drop: lowers the user's threat by `value`% on the target
   // (self-targeted with a radius: on every mob around). track: lists nearby creatures. pick_lock: opens a
   // lockbox. hp_to_mana: converts effect_amount() health into mana.
-  SummonPet, Charm, Illusion, SummonItem, Lifetap, Drain, FeignDeath, Hide, Sneak, ThreatDrop, Track, PickLock, HpToMana
+  SummonPet, Charm, Illusion, SummonItem, Lifetap, Drain, FeignDeath, Hide, Sneak, ThreatDrop, Track, PickLock, HpToMana,
+  // Phase 33. mount: a lasting ride (ref = the mount's model id) that adds `value`% to run speed; it ends on
+  // combat, on sitting and in a dungeon.
+  Mount
 };
 
 // Stats a buff or debuff can modify. *_pct values are percentages (+30 = 30% more).
@@ -245,7 +249,9 @@ enum class BuffStat : std::uint8_t {
   ResistMagic, ResistFire, ResistCold, ResistPoison, ResistDisease, ResistAll,
   // Phase 4: damage dealt back to each melee attacker that lands a hit; threat generated (+100 = double);
   // invisibility (> 0 hides from proximity aggro until the bearer acts against an enemy).
-  DamageShield, ThreatPct, Invisible
+  DamageShield, ThreatPct, Invisible,
+  // Phase 33: a mount's speed (the mount effect): the fastest mount or run-speed buff counts, not their sum.
+  MountSpeedPct
 };
 
 // enemy: one hostile mob. self: the caster. friendly: the targeted player or pet, or the caster.
@@ -309,6 +315,7 @@ struct AbilityDef {
   // rules.combat.ranged_weapon_share of its damage adds to the ability's damage.
   std::string requires_weapon;
   bool item_effect = false;  // content/item_effects.json: cast by items, never learned
+  bool outdoors = false;     // Phase 33: cannot be used in a dungeon (mounts)
 
   bool passive() const { return type == "passive"; }
   // Helps its target (self, friendly, group, corpse) rather than harming it.
@@ -336,8 +343,9 @@ inline constexpr std::array<const char*, 18> kItemSlotNames{"head", "face", "nec
 inline constexpr std::array<const char*, 4> kRarities{"common", "uncommon", "rare", "epic"};
 // Item kinds. weapon/armor/shield/jewelry/ammo are worn; consumables are used up; bags hold items.
 // Phase 16: books teach a tradeskill's recipes when read.
-inline constexpr std::array<const char*, 12> kItemKinds{"weapon", "armor", "shield", "jewelry", "ammo", "consumable",
-                                                        "scroll", "bag", "loot", "quest", "tradeskill", "book"};
+// Phase 33: mounts are ridden by clicking them.
+inline constexpr std::array<const char*, 13> kItemKinds{"weapon", "armor", "shield", "jewelry", "ammo", "consumable",
+                                                        "scroll", "bag", "loot", "quest", "tradeskill", "book", "mount"};
 
 // A spell effect an item carries (content/item_effects.json ids).
 struct ItemProc {
@@ -589,6 +597,7 @@ struct MovementRules {
   std::uint32_t input_budget_max = 4;  // max banked movement inputs (jitter absorption)
   float desync_tolerance = 2.0f;     // metres between client prediction and server before a hard correction
   float teleport_tolerance = 1.5f;   // multiplier on max legal per-input displacement
+  float road_speed_pct = 0.0f;       // Phase 33: added to run speed on a road or street, out of combat
 };
 
 // Consider colors, ordered from trivial to dangerous.

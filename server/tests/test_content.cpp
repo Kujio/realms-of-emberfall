@@ -9,6 +9,8 @@
 #include <nlohmann/json.hpp>
 
 #include "game/content.hpp"
+#include "game/spells.hpp"
+#include "game/world_geom.hpp"
 
 using namespace ef::game;
 using nlohmann::json;
@@ -419,4 +421,58 @@ TEST_CASE("rivers and bridges in a zone's terrain are parsed and range-checked",
   CHECK(bad(R"({"bridges":[{"x":0,"z":0,"deck":0,"length":500}]})").find("length 2..120") != std::string::npos);
   CHECK(bad(R"({"bridges":[{"x":0,"z":0}]})").find("deck") != std::string::npos);
   CHECK(bad(R"({"bridges":[7]})").find("must be an object") != std::string::npos);
+}
+
+TEST_CASE("a zone's roads are parsed, range-checked and hashed", "[content][roads]") {
+  auto d = docs(good_races());
+  const std::uint32_t plain_hash = parse_content(d).find_zone("z")->layout_hash;
+  d.zones["zones"][0]["roads"] = json::parse(R"([{"kind":"street","width":6,"points":[[-8,0],[8,0]]},{"kind":"street","width":10,"points":[[0,5]]}])");
+  const auto c = parse_content(d);
+  const ZoneDef* z = c.find_zone("z");
+  REQUIRE(z != nullptr);
+  REQUIRE(z->roads.size() == 2);
+  CHECK(z->roads[0].half_width == Catch::Approx(3.0f));
+  CHECK(on_road(z->roads, 0.0f, 2.9f));
+  CHECK(on_road(z->roads, 0.0f, 9.9f));  // the plaza
+  CHECK_FALSE(on_road(z->roads, 9.0f, 9.0f));
+  CHECK(z->layout_hash != plain_hash);  // the client must predict on the same roads
+  d.zones["zones"][0]["roads"] = json::array();
+  CHECK(parse_content(d).find_zone("z")->layout_hash == plain_hash);
+
+  const auto bad = [&](const char* roads) {
+    auto b = docs(good_races());
+    b.zones["zones"][0]["roads"] = json::parse(roads);
+    return error_of(b);
+  };
+  CHECK(bad(R"([{"width":0.5,"points":[[0,0]]}])").find("width must be 1..60") != std::string::npos);
+  CHECK(bad(R"([{"width":4,"points":[]}])").find("points must be 1..256") != std::string::npos);
+  CHECK(bad(R"([{"width":4,"points":[[0,"x"]]}])").find("each must be a finite [x, z]") != std::string::npos);
+  CHECK(bad(R"([{"width":4,"points":[[1e39,0]]}])").find("each must be a finite [x, z]") != std::string::npos);
+  CHECK(bad(R"({"width":4})").find("roads must be an array") != std::string::npos);
+  CHECK(bad(R"([3])").find("must be an object") != std::string::npos);
+}
+
+TEST_CASE("mounts: the shipped mounts ride outdoors, and the rules hold a road bonus", "[content][mounts]") {
+  const Content c = load_content(EF_CONTENT_DIR);
+  CHECK(c.rules.movement.road_speed_pct > 0.0f);
+  int mounts = 0;
+  for (const auto& it : c.items) {
+    if (it.kind != "mount") continue;
+    ++mounts;
+    const AbilityDef* a = c.find_item_effect(it.click.effect);
+    REQUIRE(a != nullptr);
+    CHECK(a->outdoors);
+    CHECK(grants_mount(*a));
+    CHECK(it.click.cast_time > 0.0f);
+    for (const auto& e : a->effects)
+      if (e.type == EffectType::Mount) CHECK(c.find_model(e.ref) != nullptr);
+  }
+  CHECK(mounts >= 3);
+  // Each city's stablemaster sells them.
+  for (const char* hub : {"emberhold", "thornwood", "cragmouth"}) {
+    const auto it = std::find_if(c.npcs.begin(), c.npcs.end(), [&](const NpcDef& n) { return n.id == std::string(hub) + "_stablemaster_corran"; });
+    REQUIRE(it != c.npcs.end());
+    CHECK(it->zone == hub);
+    CHECK(std::any_of(it->stock.begin(), it->stock.end(), [&](const auto& s) { return c.find_item(s.item)->kind == "mount"; }));
+  }
 }

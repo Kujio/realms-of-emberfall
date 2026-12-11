@@ -43,6 +43,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <map>
 #include <optional>
 #include <random>
@@ -56,8 +57,13 @@
 
 #include <enet/enet.h>
 
+#include <nlohmann/json.hpp>
+
 #include "game/content.hpp"
 #include "game/rules.hpp"
+#include "game/spells.hpp"
+#include "game/world_geom.hpp"
+#include "game/zone.hpp"
 #include "net/packet_crypto.hpp"
 #include "net/secure_transport.hpp"
 #include "net/protocol.gen.hpp"
@@ -387,6 +393,10 @@ class Bot {
     for (auto& pkt : got) {
       std::uint16_t id = 0;
       if (!proto::peek_id(pkt, id)) continue;
+      if (id == static_cast<std::uint16_t>(proto::MsgId::PlayerStats)) {  // Phase 33: roads give nothing in a fight
+        proto::PlayerStats s;
+        if (proto::decode_packet(pkt, s)) in_combat_ = (s.flags & ef::game::kFlagInCombat) != 0;
+      }
       if (fighting_ && on_fight_message(id, pkt)) continue;
       if (id == static_cast<std::uint16_t>(proto::MsgId::Snapshot)) {
         proto::Snapshot s;
@@ -692,6 +702,7 @@ class Bot {
     const float min_x = ew.min_x, max_x = ew.max_x, min_z = ew.min_z, max_z = ew.max_z;
     const float dt = 1.0f / static_cast<float>(ew.tick_rate);
     const float speed = ew.run_speed;
+    load_roads(ew);
 
     // Walk a circle at 20 Hz using the same step rule as the server (prediction).
     std::uint32_t seq = 0;
@@ -713,10 +724,14 @@ class Bot {
 
       const double t = std::chrono::duration<double>(Clock::now() - start).count();
       const double w = static_cast<double>(speed) / std::max(1.0, o_.radius);  // angular speed for the circle
-      const auto mx = static_cast<float>(-std::sin(w * t));
-      const auto mz = static_cast<float>(std::cos(w * t));
-      pos_x_ = std::clamp(pos_x_ + mx * speed * dt, min_x, max_x);
-      pos_z_ = std::clamp(pos_z_ + mz * speed * dt, min_z, max_z);
+      // Phase 33: on a road the step goes faster; walking (a shorter intent) there keeps the circle closed, so
+      // the bot stays where it started (clear of the city's buildings, which it does not collide with).
+      const float step = step_speed(speed);
+      const float pace = speed / step;
+      const auto mx = static_cast<float>(-std::sin(w * t)) * pace;
+      const auto mz = static_cast<float>(std::cos(w * t)) * pace;
+      pos_x_ = std::clamp(pos_x_ + mx * step * dt, min_x, max_x);
+      pos_z_ = std::clamp(pos_z_ + mz * step * dt, min_z, max_z);
       ++seq;
       // Godot convention: yaw 0 faces -Z, so facing (mx, mz) is atan2(-mx, -mz).
       send_move(seq, mx, mz, std::atan2(-mx, -mz));
@@ -804,6 +819,7 @@ class Bot {
     const std::string partner = initiator ? o_.trade_with : o_.trade_accept;
     const float dt = 1.0f / static_cast<float>(ew.tick_rate);
     const float speed = ew.run_speed;
+    load_roads(ew);
     const auto start = Clock::now();
     auto next = start;
     std::uint32_t partner_id = 0, trade_id = 0, revision = 0, accepted_rev = 0;
@@ -891,8 +907,9 @@ class Bot {
           requested = true;
         }
       }
-      pos_x_ = std::clamp(pos_x_ + mx * speed * dt, ew.min_x, ew.max_x);
-      pos_z_ = std::clamp(pos_z_ + mz * speed * dt, ew.min_z, ew.max_z);
+      const float step = step_speed(speed);
+      pos_x_ = std::clamp(pos_x_ + mx * step * dt, ew.min_x, ew.max_x);
+      pos_z_ = std::clamp(pos_z_ + mz * step * dt, ew.min_z, ew.max_z);
       send_move(++seq, mx, mz, yaw);
       conn_.flush();
     }
@@ -973,6 +990,7 @@ class Bot {
     std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
     const float dt = 1.0f / static_cast<float>(ew->tick_rate);
     const float speed = ew->run_speed;
+    load_roads(*ew);
     float goal_x = pos_x_, goal_z = pos_z_;
     std::uint32_t seq = 0, engaged = 0;
     const auto start = Clock::now();
@@ -1023,8 +1041,9 @@ class Bot {
       } else {
         mx = mz = 0.0f;
       }
-      pos_x_ = std::clamp(pos_x_ + mx * speed * dt, ew->min_x, ew->max_x);
-      pos_z_ = std::clamp(pos_z_ + mz * speed * dt, ew->min_z, ew->max_z);
+      const float step = step_speed(speed);
+      pos_x_ = std::clamp(pos_x_ + mx * step * dt, ew->min_x, ew->max_x);
+      pos_z_ = std::clamp(pos_z_ + mz * step * dt, ew->min_z, ew->max_z);
       send_move(++seq, mx, mz, len > 2.0f ? std::atan2(-mx, -mz) : 0.0f);
       if (t >= next_chat) {
         conn_.send(proto::ChatSay{"Hail from " + my_name_ + "."});
@@ -1311,6 +1330,7 @@ class Bot {
     const float min_x = ew->min_x, max_x = ew->max_x, min_z = ew->min_z, max_z = ew->max_z;
     const float dt = 1.0f / static_cast<float>(ew->tick_rate);
     const float speed = ew->run_speed;
+    load_roads(*ew);
     std::uint32_t seq = 0;
     float yaw = ew->yaw;
     fight_start_ = Clock::now();
@@ -1486,8 +1506,9 @@ class Bot {
           yaw = std::atan2(-dx, -dz);
         }
       }
-      pos_x_ = std::clamp(pos_x_ + mx * speed * dt, min_x, max_x);
-      pos_z_ = std::clamp(pos_z_ + mz * speed * dt, min_z, max_z);
+      const float step = step_speed(speed);
+      pos_x_ = std::clamp(pos_x_ + mx * step * dt, min_x, max_x);
+      pos_z_ = std::clamp(pos_z_ + mz * step * dt, min_z, max_z);
       send_move(++seq, mx, mz, yaw);
       conn_.flush();
     }
@@ -1732,6 +1753,44 @@ class Bot {
   std::size_t max_entities_ = 0;
   std::uint32_t last_ack_ = 0;
   int corrections_ = 0;
+  // Phase 33: the zone's roads (from --content) and the bonus they give, to predict as the server steps.
+  std::vector<ef::game::Road> roads_;
+  float road_pct_ = 0.0f;
+  bool in_combat_ = false;
+
+  void load_roads(const proto::EnterWorldResult& ew) {
+    roads_.clear();
+    road_pct_ = ew.road_speed_pct;
+    const std::string path = o_.content + "/zones/" + ew.zone_id + ".json";
+    std::ifstream f(path);
+    if (!f) {
+      if (road_pct_ > 0.0f) log("no %s: predicting without its roads", path.c_str());
+      return;
+    }
+    try {
+      const nlohmann::json j = nlohmann::json::parse(f, nullptr, false);
+      if (!j.is_object() || !j.contains("roads") || !j["roads"].is_array()) return;
+      for (const auto& r : j["roads"]) {
+        if (!r.is_object() || !r.contains("width") || !r["width"].is_number() || !r.contains("points") || !r["points"].is_array()) continue;
+        ef::game::Road road;
+        road.half_width = r["width"].get<float>() * 0.5f;
+        for (const auto& p : r["points"]) {
+          if (!p.is_array() || p.size() != 2 || !p[0].is_number() || !p[1].is_number()) continue;
+          road.points.push_back(p[0].get<float>());
+          road.points.push_back(p[1].get<float>());
+        }
+        road.finish();
+        roads_.push_back(std::move(road));
+      }
+    } catch (const std::exception& e) {  // a road file the bot cannot read: predict without roads
+      roads_.clear();
+      log("%s: unreadable roads (%s)", path.c_str(), e.what());
+    }
+  }
+  // The speed of the step about to be taken from the predicted position (the server's rule, zone.cpp).
+  float step_speed(float base) const {
+    return base * ef::game::road_speed_multiplier(ef::game::on_road(roads_, pos_x_, pos_z_), in_combat_, road_pct_);
+  }
   int chats_heard_ = 0;
   std::size_t raid_members_max_ = 0;  // Phase 14: the largest raid a RaidState showed
   bool raid_chat_heard_ = false;

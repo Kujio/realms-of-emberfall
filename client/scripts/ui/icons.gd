@@ -221,6 +221,8 @@ static func for_item(item: Dictionary) -> Array:
 			icon = "arrow"
 		"quest":
 			icon = "key"
+		"mount":  # Phase 33
+			return ["pet", Color("#c89a64"), {"sigil": "boot", "sigil_color": "#f0e2c0"}]
 		_:
 			icon = "gem"
 	return [icon, Color(str(ITEM_TINT.get(icon, "#d8d2c4"))), item_marks(item)]

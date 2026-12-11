@@ -1,5 +1,5 @@
 {
-  "_comment": "Visual models, animation maps and held-item visuals. Swapping a model is an edit here (and in appearance.json); no code changes. 'scene' is a client res:// path to a glTF/GLB (\"\" = placeholder shape only); a model that fails to load also falls back to its placeholder. scale multiplies the entity's own scale; nameplate_height and collision_radius are metres at entity scale 1 (the server uses collision_radius for mob melee reach). yaw_offset_deg turns the model to face the client's forward (-Z); +Z-facing glTF packs use 180. tints: material name (or '*') -> colour. parts: groups of alternative mesh nodes, default_parts picks one per group (\"\" = none). attachments: slot -> skeleton bone plus an optional offset. See docs/MODELS.md.",
+  "_comment": "Visual models, animation maps and held-item visuals. Swapping a model is an edit here (and in appearance.json); no code changes. 'scene' is a client res:// path to a glTF/GLB (\"\" = placeholder shape only); a model that fails to load also falls back to its placeholder. scale multiplies the entity's own scale; nameplate_height and collision_radius are metres at entity scale 1 (the server uses collision_radius for mob melee reach). yaw_offset_deg turns the model to face the client's forward (-Z); +Z-facing glTF packs use 180. tints: material name (or '*') -> colour. parts: groups of alternative mesh nodes, default_parts picks one per group (\"\" = none). attachments: slot -> skeleton bone plus an optional offset. saddle (Phase 33): where a rider sits on the model as a mount, a share of its drawn height (default 0.5). See docs/MODELS.md.",
   "models": [
     {
       "id": "humanoid_female",
@@ -1597,6 +1597,7 @@
       "scale": 1.49,
       "nameplate_height": 1.48,
       "collision_radius": 0.55,
+      "saddle": 0.7,
       "yaw_offset_deg": 180,
       "animations": "pf_thorn_boar",
       "vertex_colors": true,

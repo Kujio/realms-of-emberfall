@@ -27,6 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from npc_order import render as render_npcs  # noqa: E402
 from gen_crafts import SUPPLIER_NAMES, SUPPLIER_TEMPLATE, stations, supplier_spot  # noqa: E402
+from gen_items import STABLEMASTER_TEMPLATE  # noqa: E402
 from world_props import PROPS  # noqa: E402
 from world_routes import PATH_WIDTH, STREET_WIDTH, bridges, catmull_rom, clear_of_rivers, line_distance, make_river, out_of_river, reach, road  # noqa: E402
 from zone_format import format_zone  # noqa: E402
@@ -621,6 +622,9 @@ HUB_STREETS = {
                   [(0.0, 188.0), (0.0, 118.0), (0.0, 80.0), (0.0, -4.0)]],
 }
 PLAZA_WIDTH = 40.0
+# Phase 33: each city's stablemaster, beside the road outside the gate (clear of the scene's walls and props).
+STABLEMASTERS = {"emberhold": "Stablemaster Doran Pike", "thornwood": "Stablemistress Ysolde Fern", "cragmouth": "Stablemaster Hulgar Flint"}
+STABLES = {"emberhold": (158.0, 6.0, 3.1416), "thornwood": (6.0, -166.0, -1.5708), "cragmouth": (6.0, 158.0, -1.5708)}
 HUB_FACTION = {"emberhold": "emberhold_watch", "thornwood": "thornwood_wardens", "cragmouth": "cragmouth_guard"}
 
 
@@ -646,6 +650,9 @@ def hub_npcs(spec: dict) -> list[dict]:
     sx, sz, syaw = supplier_spot(hid)
     out.append({**clone(SUPPLIER_TEMPLATE, f"{hid}_{SUPPLIER_TEMPLATE}", SUPPLIER_NAMES[hid], hid, sx, sz, syaw), "faction": HUB_FACTION[hid]})
     out += stations(hid)
+    # Phase 33: a stablemaster by the road outside each city's gate (no scene marker), facing the road.
+    bx, bz, byaw = STABLES[hid]
+    out.append({**clone(STABLEMASTER_TEMPLATE, f"{hid}_{STABLEMASTER_TEMPLATE}", STABLEMASTERS[hid], hid, bx, bz, byaw), "faction": HUB_FACTION[hid]})
     out.append({"id": f"{hid}_soulbinder", "name": SOULBINDERS[hid], "role": "binder", "model": "humanoid", "level": 60, "zone": hid,
                 "x": 0.0, "z": 0.0, "yaw": 0.0, "greeting": "The city remembers every soul it shelters. Shall it remember yours?",
                 "travel": [{"dest": "bind"}], "faction": HUB_FACTION[hid]})

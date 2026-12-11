@@ -76,6 +76,10 @@ ActiveBuff build_buff(const AbilityDef& a, int caster_level, EntityId caster, st
         b.illusion = e.ref;
         b.illusion_expires = ends;
         break;
+      case EffectType::Mount:
+        b.mount = e.ref;
+        b.mods.push_back({BuffStat::MountSpeedPct, e.value, ends});
+        break;
       case EffectType::Dot:
       case EffectType::Hot:
       case EffectType::Drain: {
@@ -113,6 +117,11 @@ bool prune_lines(ActiveBuff& b, std::uint32_t now) {
   bool illusion_ended = false;
   if (!b.illusion.empty() && b.illusion_expires <= now) {
     b.illusion.clear();
+    illusion_ended = true;
+  }
+  // Phase 33: the mount ends with its speed line (a spell's other lines may last longer).
+  if (!b.mount.empty() && std::none_of(b.mods.begin(), b.mods.end(), [](const StatMod& m) { return m.stat == BuffStat::MountSpeedPct; })) {
+    b.mount.clear();
     illusion_ended = true;
   }
   return illusion_ended || b.mods.size() + b.controls.size() + b.periodics.size() != before;
@@ -254,7 +263,30 @@ std::uint8_t control_bits(const std::vector<ActiveBuff>& buffs) {
 }
 
 float move_speed_multiplier(const std::vector<ActiveBuff>& buffs) {
-  return clampf(1.0f + stat_total(buffs, BuffStat::MoveSpeedPct) / 100.0f, 0.1f, 2.0f);
+  float faster = 0.0f;
+  float slower = 0.0f;
+  float mount = 0.0f;
+  for (const auto& b : buffs)
+    for (const auto& m : b.mods) {
+      if (m.stat == BuffStat::MoveSpeedPct) (m.value >= 0.0f ? faster : slower) += m.value;
+      else if (m.stat == BuffStat::MountSpeedPct) mount = std::max(mount, m.value);
+    }
+  return clampf(1.0f + (std::max(faster, mount) + slower) / 100.0f, 0.1f, 2.0f);
+}
+
+const std::string* mount_of(const std::vector<ActiveBuff>& buffs) {
+  const std::string* m = nullptr;
+  for (const auto& b : buffs)  // the newest wins
+    if (!b.mount.empty()) m = &b.mount;
+  return m;
+}
+
+bool grants_mount(const AbilityDef& a) {
+  return std::any_of(a.effects.begin(), a.effects.end(), [](const EffectDef& e) { return e.type == EffectType::Mount; });
+}
+
+float road_speed_multiplier(bool on_road, bool in_combat, float pct) {
+  return on_road && !in_combat ? 1.0f + clampf(pct, 0.0f, 100.0f) / 100.0f : 1.0f;
 }
 
 float attack_delay_multiplier(const std::vector<ActiveBuff>& buffs) {

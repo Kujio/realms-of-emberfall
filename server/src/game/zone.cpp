@@ -289,6 +289,9 @@ void Zone::apply_inputs(PlayerEntity& p, ZoneSink& sink) {
   const bool feared = !frozen && (ctl & kControlFear) != 0;
   const float speed_mult = move_speed_multiplier(p.buffs) * (p.sneaking ? rules_.stealth.sneak_speed_mult : 1.0f);
   const float speed = rules_.movement.run_speed * speed_mult;
+  // Phase 33: out of combat and not sneaking, a road or street speeds each step that starts on it (the
+  // client predicts with the same rule, Routes.on_road).
+  const bool road_ok = !def_.roads.empty() && !p.sneaking && !in_combat(p);
   if (feared) aim_flee(p, speed, false);
   else p.fleeing = false;
   if (frozen || feared) p.moving = false;  // Phase 21: held in place (or run by fear) is not choosing a heading
@@ -316,7 +319,19 @@ void Zone::apply_inputs(PlayerEntity& p, ZoneSink& sink) {
     if (blocked) aim_flee(p, speed, true);
   };
   // Plausibility uses the faster of the old and new speeds: the client learns a new speed a moment late.
-  const float check_speed = rules_.movement.run_speed * std::max(1.0f, speed_mult);
+  // A slow-down below the normal pace is allowed by the max(1, ...); one from above it (a dismount, a
+  // run-speed buff fading) holds the old pace for a couple of seconds (PR #29 review).
+  // The deadline compares as a tick difference, so it holds when the tick counter wraps.
+  const float pace = std::max(1.0f, speed_mult);
+  const auto holding = [&] { return static_cast<std::int32_t>(p.held_pace_until - tick_) > 0; };
+  if (pace < p.last_pace) {
+    p.held_pace = std::max(p.last_pace, holding() ? p.held_pace : 1.0f);
+    p.held_pace_until = tick_ + kPaceHoldTicks;
+  }
+  p.last_pace = pace;
+  const float check_pace = holding() ? std::max(pace, p.held_pace) : pace;
+  const float check_speed = rules_.movement.run_speed * check_pace *
+                            (def_.roads.empty() ? 1.0f : road_speed_multiplier(true, false, rules_.movement.road_speed_pct));
   for (std::uint32_t n = 0; n < kMaxInputsPerTick && p.queue_size > 0 && p.budget.try_consume(); ++n) {
     PendingInput in = p.queue[p.queue_head];
     p.queue_head = (p.queue_head + 1) % PlayerEntity::kQueueCap;
@@ -344,7 +359,9 @@ void Zone::apply_inputs(PlayerEntity& p, ZoneSink& sink) {
       combat_text(p, "You are no longer hidden.", sink);
     }
 
-    const Vec3 next = step_position(p.pos, in.intent, speed, dt_, b, collision_, def_.terrain, kPlayerRadius);
+    const float step_speed = speed * road_speed_multiplier(road_ok && on_road(def_.roads, p.pos.x, p.pos.z), false,
+                                                           rules_.movement.road_speed_pct);
+    const Vec3 next = step_position(p.pos, in.intent, step_speed, dt_, b, collision_, def_.terrain, kPlayerRadius);
     if (in.recovered) {
       // A lost input stepped late: no prediction to judge. The next real input's prediction is judged against
       // the position after it (and its plausibility spans these steps too).
@@ -540,21 +557,21 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
                            static_cast<std::uint8_t>(o.level), o.pos.x, o.pos.y, o.pos.z, o.yaw,
                            pct(o.hp, o.stats.max_hp), flags, 1.0f, o.gender, player_flags2(o), model, 0,
                            held_item(o, EquipSlot::Primary), held_item(o, EquipSlot::Secondary), held_item(o, EquipSlot::Ranged), o.guild_tag,
-                           held_item(o, EquipSlot::Chest), held_item(o, EquipSlot::Head)};
+                           held_item(o, EquipSlot::Chest), held_item(o, EquipSlot::Head), mount_name(o.buffs)};
     return true;
   }
   if (auto it = mobs_.find(id); it != mobs_.end() && it->second.alive()) {
     const MobEntity& m = it->second;
     s = proto::EntitySpawn{m.id, static_cast<std::uint8_t>(EntityKind::Mob), m.def->name, m.def->model, "",
                            static_cast<std::uint8_t>(m.def->level), m.pos.x, m.pos.y, m.pos.z, m.yaw,
-                           pct(m.hp, m.stats.max_hp), 0, m.def->scale, 0, mob_flags2(m), "", m.owner, "", "", "", "", "", ""};
+                           pct(m.hp, m.stats.max_hp), 0, m.def->scale, 0, mob_flags2(m), "", m.owner, "", "", "", "", "", "", ""};
     return true;
   }
   if (auto it = corpses_.find(id); it != corpses_.end()) {
     const CorpseEntity& c = it->second;
     s = proto::EntitySpawn{c.id, static_cast<std::uint8_t>(EntityKind::Corpse), c.name, c.model, c.class_id,
                            static_cast<std::uint8_t>(std::clamp(c.level, 1, 255)), c.pos.x, c.pos.y, c.pos.z, c.yaw, 0,
-                           kFlagDead, c.scale, c.gender, 0, "", 0, "", "", "", "", "", ""};
+                           kFlagDead, c.scale, c.gender, 0, "", 0, "", "", "", "", "", "", ""};
     return true;
   }
   if (auto it = npcs_.find(id); it != npcs_.end()) {
@@ -562,7 +579,7 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
     // race carries the model, class_id the role (the client shows "trainer").
     s = proto::EntitySpawn{n.id, static_cast<std::uint8_t>(EntityKind::Npc), n.def->name, n.def->model, n.def->role,
                            static_cast<std::uint8_t>(std::clamp(n.def->level, 1, 255)), n.pos.x, n.pos.y, n.pos.z, n.yaw, 100,
-                           0, 1.0f, 0, 0, "", 0, "", "", "", "", "", ""};
+                           0, 1.0f, 0, 0, "", 0, "", "", "", "", "", "", ""};
     return true;
   }
   return false;

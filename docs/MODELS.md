@@ -227,6 +227,10 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
   `tools/godot_convert/measure.gd`.
 - Check every race and armour type without a server: `EmberfallClient.exe -- --lineup DIR` saves
   lineups, armour tiers and close-ups of held items into DIR.
+- Mounts (Phase 33): any model can be ridden (a `mount` item effect names it). The client draws it so its
+  `nameplate_height` comes to 1.75 m, whatever its size as a creature, and seats the rider (in the `sit`
+  clip) at half that height. A model's optional `saddle` (0.2-1.5) moves the seat to that share of the
+  height, as the spined boar's 0.7 does. `--lineup DIR --mounts` shows a rider on each mount sold.
 
 ## 5. Held items and attachment points
 

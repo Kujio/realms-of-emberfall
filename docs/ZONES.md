@@ -22,7 +22,7 @@ hand-authored one, a Godot scene). No code changes.
   "terrain": {"base": 0, "hills": [[x, z, radius, height], ...],
               "rivers": [{"points": [[x, z], ...], "width": 12, "bank": 6, "level": -0.4, "depth": 1.3}],
               "bridges": [{"x": .., "z": .., "yaw": .., "length": .., "width": 5, "deck": 0.25}]},
-  "roads": [{"kind": "path", "width": 5, "points": [[x, z], ...]}],  // drawn only; "street" in the cities
+  "roads": [{"kind": "path", "width": 5, "points": [[x, z], ...]}],  // faster to walk (Phase 33); "street" in the cities
   "safe_spawn": {"x": -370, "y": 0, "z": 0, "yaw": -1.5708},
   "scene": "res://zones/emberhold.tscn",          // hubs: the client scene (its export is merged in)
   "dungeon": {"seed": 4242, "rooms": 9, "cell": 4}, // dungeons instead of bounds
@@ -52,8 +52,10 @@ hand-authored one, a Godot scene). No code changes.
 - **Bridges** carry walkers over a river: where a bridge's deck covers a point (`length` along its yaw,
   `width` across), an entity stands at `deck` if that is above the ground. Rivers and bridges are in the
   layout hash; zones without them hash as before.
-- **Roads** are drawn only: dirt `path`s in the wilds and cobbled `street`s in the cities (a street of one
-  point is a round plaza that wide), painted on the ground with the biome's path or street look
+- **Roads** are dirt `path`s in the wilds and cobbled `street`s in the cities (a street of one point is a
+  round plaza that wide). Since Phase 33 walking on one, within half its width of its line, is
+  `rules.movement.road_speed_pct` faster out of combat and not sneaking (the server's `on_road`, and the
+  client's `Routes.on_road` for prediction; both hash the roads into the layout hash). They are painted on the ground with the biome's path or street look
   (environments.json `ground`); grass does not grow on them. A zone line's `gate` places the stone
   gateway and its signpost where an outdoor road leaves the zone; its two pillars are obstacles.
   `tools/gen_world.py` lays out rivers (from hand-placed bends), roads (wandering a little from each

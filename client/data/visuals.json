@@ -5017,6 +5017,7 @@
     "color": "#6a5a4a",
     "shape": "low"
    },
+   "saddle": 0.7,
    "scale": 1.49,
    "scene": "res://assets/models/polyfork_animals/thorn_boar.glb",
    "vertex_colors": true,

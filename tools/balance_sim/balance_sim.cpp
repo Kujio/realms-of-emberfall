@@ -39,7 +39,7 @@ ZoneDef arena() {
   return z;
 }
 
-bool is_buff_stat_useful(BuffStat s) { return s != BuffStat::Invisible && s != BuffStat::MoveSpeedPct; }
+bool is_buff_stat_useful(BuffStat s) { return s != BuffStat::Invisible && s != BuffStat::MoveSpeedPct && s != BuffStat::MountSpeedPct; }
 
 // The kit the autopilot plays: memorized gems with their roles, and the abilities it presses.
 struct Kit {

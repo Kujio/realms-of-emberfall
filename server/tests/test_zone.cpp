@@ -7,6 +7,8 @@
 #include <span>
 #include <utility>
 
+#include "game/items.hpp"
+#include "game/spells.hpp"
 #include "zone_support.hpp"
 
 using Catch::Approx;
@@ -231,4 +233,75 @@ TEST_CASE("spawn positions are clamped into bounds", "[zone]") {
   const auto a = zone.add_player(at(9999, -9999, "A"));
   CHECK(zone.find(a)->pos.x == 500.0f);
   CHECK(zone.find(a)->pos.z == -500.0f);
+}
+
+TEST_CASE("roads: walkers go faster on them out of combat, and the server predicts the same", "[zone][roads]") {
+  ZoneDef z = test_zone();
+  Road r;
+  r.points = {-200, 0, 200, 0};
+  r.half_width = 3.0f;
+  r.finish();
+  z.roads.push_back(r);
+  Zone zone(z, content(), kDt);
+  RecordingSink sink;
+  const auto a = zone.add_player(at(0, 0, "Roadie"));
+  const auto b = zone.add_player(at(0, 20, "Meadow"));
+  std::uint32_t t = 1;
+  zone.tick(t, sink);
+  const float run = content().rules.movement.run_speed;
+  const float road = run * (1.0f + content().rules.movement.road_speed_pct / 100.0f);
+  REQUIRE(road > run);
+  std::uint32_t seq = 0;
+  const auto walk = [&](int steps, float a_speed) {
+    for (int k = 0; k < steps; ++k) {
+      ++seq;
+      const PlayerEntity& pa = *zone.find(a);
+      const PlayerEntity& pb = *zone.find(b);
+      zone.queue_input(a, seq, {1, 0, 0}, {pa.pos.x + a_speed * kDt, 0, 0});
+      zone.queue_input(b, seq, {1, 0, 0}, {pb.pos.x + run * kDt, 0, 20});
+      zone.tick(++t, sink);
+    }
+  };
+  walk(40, road);
+  CHECK(zone.find(a)->pos.x == Approx(road * kDt * 40).margin(0.01));
+  CHECK(zone.find(b)->pos.x == Approx(run * kDt * 40).margin(0.01));
+  // In a fight the road gives nothing.
+  zone.mark_in_combat(a);
+  const float from = zone.find(a)->pos.x;
+  walk(20, run);
+  CHECK(zone.find(a)->pos.x - from == Approx(run * kDt * 20).margin(0.01));
+  CHECK(sink.corrections.empty());
+  CHECK(sink.violations.empty());
+}
+
+TEST_CASE("a slow-down (getting off a mount) forgives the inputs already in flight", "[zone][roads][anticheat]") {
+  Zone zone(test_zone(), content(), kDt);
+  RecordingSink sink;
+  ZonePlayerInit i = at(0, 0, "Rider");
+  i.items.push_back({general_code(0), {"stagshell_bridle", 1, 0}});
+  const auto a = zone.add_player(i);
+  std::uint32_t t = 1;
+  zone.tick(t, sink);
+  zone.force_effect(a, *content().find_item_effect("fx_stagshell_bridle"), 50, sink);
+  const float fast = content().rules.movement.run_speed * move_speed_multiplier(zone.find(a)->buffs);
+  REQUIRE(fast > content().rules.movement.run_speed * content().rules.movement.teleport_tolerance);
+  std::uint32_t seq = 0;
+  float predicted = 0.0f;
+  const auto send = [&](int steps) {
+    for (int k = 0; k < steps; ++k) {
+      predicted += fast * kDt;
+      zone.queue_input(a, ++seq, {1, 0, 0}, {predicted, 0, 0});
+      zone.tick(++t, sink);
+    }
+  };
+  send(20);
+  REQUIRE(sink.violations.empty());
+  zone.use_item(a, general_code(0), 0, sink);  // a click on the mount gets off
+  REQUIRE(mount_of(zone.find(a)->buffs) == nullptr);
+  send(6);  // the client has not heard yet: still predicting the mounted pace
+  CHECK(sink.violations.empty());
+  // The grace ends: a client that keeps the old pace is caught.
+  for (std::uint32_t k = 0; k < Zone::kPaceHoldTicks; ++k) zone.tick(++t, sink);
+  send(30);
+  CHECK_FALSE(sink.violations.empty());
 }

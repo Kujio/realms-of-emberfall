@@ -139,6 +139,15 @@ func layout_hash() -> int:
 			h.add_cm(b[3])
 			h.add_cm(b[4])
 			h.add_cm(b[5])
+	# Phase 33: only zones with roads hash them (as hash_zone): they set how fast walkers go.
+	var lines: Array[PackedFloat32Array] = _road_lines()
+	if not lines.is_empty():
+		h.add(lines.size())
+		for line: PackedFloat32Array in lines:
+			h.add(line.size() - 1)  # the points' coordinates; the last value is the half width
+			for k: int in range(line.size() - 1):
+				h.add_cm(line[k])
+			h.add_cm(line[line.size() - 1])
 	# Phase 30: only zones with a dais hash it (as hash_zone).
 	if not geom.daises.is_empty():
 		h.add(geom.daises.size())
@@ -162,6 +171,29 @@ func layout_hash() -> int:
 		h.add_q(b[4], 10000.0)
 	h.add(dungeon.hash_value() if dungeon != null else 0)
 	return h.h
+
+
+## Phase 33: each road as the server keeps it (content_world.cpp parse_roads): x0, z0, x1, z1, ... then half its
+## width, all 32-bit floats as the server's are.
+func _road_lines() -> Array[PackedFloat32Array]:
+	var out: Array[PackedFloat32Array] = []
+	var raw: Variant = doc.get("roads", [])
+	if not raw is Array:
+		return out
+	for rv: Variant in raw as Array:
+		if not (rv is Dictionary) or not ((rv as Dictionary).get("points") is Array):
+			continue
+		var line: PackedFloat32Array = PackedFloat32Array()
+		for p: Variant in (rv as Dictionary)["points"] as Array:
+			if p is Array and (p as Array).size() == 2:
+				line.append(float((p as Array)[0]))
+				line.append(float((p as Array)[1]))
+		if line.is_empty():
+			continue
+		var w: PackedFloat32Array = PackedFloat32Array([float((rv as Dictionary).get("width", 5.0))])
+		line.append(w[0] * 0.5)
+		out.append(line)
+	return out
 
 
 func color(key: String, fallback: Color) -> Color:

@@ -1,3 +1,40 @@
+# Realms of Emberfall 0.26.0
+
+Roads that matter. The protocol is now v27: a 0.25.0 or older client is asked to update before it can log
+in to a 0.26.0 server. The database (schema v13) is unchanged, so a 0.26.0 server opens an older one as it
+is.
+
+## Downloads
+
+- `EmberfallSetup-0.26.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.26.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Roads are faster.** On a road, a path or a city street you run a quarter faster, as long as you are
+  not fighting or sneaking. The server checks it, so it works the same for everyone.
+- **Mounts.** A stablemaster stands by the road outside each city's gate and sells four mounts: a
+  bristleback boar from level 10 (30% faster), a duskrunner wolf from 25 (45%), a frostmane wolf from 35
+  (55%) and a stagshell beetle from 45 (65%). Click one in your bags to call it (3 seconds), and click again
+  to get off.
+- **When you ride.** Mounts are for the open world. You cannot call one in a dungeon or during a fight.
+  You get off when a fight starts, when you sit down, or when you enter a dungeon. A mount and a run-speed
+  spell do not add up: the faster of the two counts. A snare still slows you on a mount.
+- **Everyone sees you ride.** Other players see you on your mount, which runs under you.
+- **Pets keep up.** A pet following you now matches your pace, mounted or on a road.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Riders use the sitting pose: on some mounts their legs pass into its body.
+- There is no mounting or dismounting animation; the mount simply appears or disappears.
+- Monsters do not run faster on roads.
+
 # Realms of Emberfall 0.25.0
 
 Dungeon ceilings. The protocol (v26), the database (schema v13) and the dungeon layouts are unchanged: a

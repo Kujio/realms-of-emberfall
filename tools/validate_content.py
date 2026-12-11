@@ -131,6 +131,8 @@ def validate(content_dir: Path) -> list[str]:
                 c.err("rules.movement.desync_tolerance must be > 0")
             if c.number(mv, "teleport_tolerance", "rules.movement") < 1:
                 c.err("rules.movement.teleport_tolerance must be >= 1")
+            if "road_speed_pct" in mv and not 0 <= c.number(mv, "road_speed_pct", "rules.movement") <= 100:  # Phase 33
+                c.err("rules.movement.road_speed_pct must be 0..100")
 
     class_ids = c.ids(classes, "class")
     city_ids = c.ids(cities, "city")
@@ -236,12 +238,12 @@ ABILITY_TYPES = {"nuke", "heal", "dot", "hot", "buff", "debuff", "cc", "pet", "u
 EFFECT_TYPES = {"damage", "stun", "threat", "taunt", "buff", "heal_pct", "restore_endurance_pct", "area_threat",
                 "heal", "dot", "hot", "debuff", "slow", "snare", "root", "mez", "fear", "dispel", "resurrect", "teleport",
                 "restore_mana_pct", "summon_pet", "charm", "illusion", "summon_item", "lifetap", "drain", "feign_death", "hide",
-                "sneak", "threat_drop", "track", "pick_lock", "hp_to_mana"}
-LASTING_EFFECTS = {"buff", "debuff", "slow", "snare", "root", "mez", "fear", "dot", "hot", "charm", "illusion", "drain"}
+                "sneak", "threat_drop", "track", "pick_lock", "hp_to_mana", "mount"}
+LASTING_EFFECTS = {"buff", "debuff", "slow", "snare", "root", "mez", "fear", "dot", "hot", "charm", "illusion", "drain", "mount"}
 HARMFUL_EFFECTS = {"damage", "stun", "taunt", "dot", "debuff", "slow", "snare", "root", "mez", "fear", "charm", "lifetap", "drain"}
 HELPFUL_EFFECTS = {"heal", "hot", "resurrect", "heal_pct", "restore_mana_pct", "restore_endurance_pct", "teleport", "summon_pet",
-                   "summon_item", "illusion", "feign_death", "hide", "sneak", "track", "hp_to_mana"}
-SELF_ONLY_EFFECTS = {"feign_death", "hide", "sneak", "track", "hp_to_mana"}
+                   "summon_item", "illusion", "feign_death", "hide", "sneak", "track", "hp_to_mana", "mount"}
+SELF_ONLY_EFFECTS = {"feign_death", "hide", "sneak", "track", "hp_to_mana", "mount"}
 ARMOR_TYPES = ("cloth", "leather", "chain", "plate")
 WEAPON_TYPES = {"1h_slash", "2h_slash", "1h_pierce", "2h_pierce", "1h_blunt", "2h_blunt", "hand_to_hand", "archery", "throwing", "shield"}
 PET_VARIANTS = {"elemental", "undead", "spirit", "animated", "beast"}
@@ -277,7 +279,7 @@ RULE_SECTIONS = {
     "content": ("min_class_abilities", "max_level_gap", "min_items"),
     "world": ("real_ms_per_game_minute", "epoch_minute", "dawn_hour", "dusk_hour"),
 }
-ITEM_KINDS = {"weapon", "armor", "shield", "jewelry", "ammo", "consumable", "scroll", "bag", "loot", "quest", "tradeskill", "book"}
+ITEM_KINDS = {"weapon", "armor", "shield", "jewelry", "ammo", "consumable", "scroll", "bag", "loot", "quest", "tradeskill", "book", "mount"}
 WORN_KINDS = {"weapon", "armor", "shield", "jewelry", "ammo"}
 ITEM_SLOTS = {"head", "face", "neck", "shoulders", "back", "chest", "arms", "wrist", "hands", "finger", "waist", "legs", "feet", "primary",
               "secondary", "ranged", "ammo", "ear"}
@@ -426,6 +428,11 @@ def check_ability(c: "Checker", a: dict, w: str, spell: bool, class_skills: dict
                 c.err(f"{we}: summon_item needs a count (value) of 1..100 and a duration of 0..86400 s")
         if et == "illusion" and e.get("model") not in refs.get("looks", set()):
             c.err(f"{we}: illusion '{e.get('model')}' is neither a race nor a model")
+        if et == "mount":  # Phase 33
+            if not isinstance(e.get("model"), str) or e.get("model") not in refs.get("models", set()):
+                c.err(f"{we}: mount '{e.get('model')}' is not a model")
+            if not 0 < num("value") <= 100 or a.get("outdoors") is not True:
+                c.err(f"{we}: mount needs a speed (value) of (0, 100] percent and an outdoors ability")
         if et in ("lifetap", "drain", "hp_to_mana") and num("base") <= 0 and num("per_level") <= 0:
             c.err(f"{we}: {et} needs a positive base or per_level")
         if et in ("lifetap", "drain", "threat_drop") and not 0 <= num("value") <= 100:
@@ -601,7 +608,7 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
     models_doc = load(content_dir / "models.json", c)
     model_ids = {m.get("id") for m in (models_doc.get("models", []) if isinstance(models_doc, dict) else []) if isinstance(m, dict)}
     refs = {"pets": pets, "items": {it.get("id"): it for it in items if isinstance(it, dict)},
-            "looks": model_ids | {r.get("id") for r in races}}
+            "looks": model_ids | {r.get("id") for r in races}, "models": model_ids}
     abilities = c.list_of(load(content_dir / "abilities.json", c), "abilities", "abilities.json")
     ability_ids = c.ids(abilities, "ability")
     for a in abilities:
@@ -889,6 +896,8 @@ def validate_items(c: Checker, content_dir: Path, rules: dict, classes: list[dic
     """Phase 5: the item schema, item effects, loot pools, vendor stock, and starting kits (ids and references)."""
     fx_doc = load(content_dir / "item_effects.json", c)
     effects = c.list_of(fx_doc, "effects", "item_effects.json")
+    models_doc = load(content_dir / "models.json", c)  # Phase 33: what a mount may be
+    model_ids = {m.get("id") for m in (models_doc.get("models", []) if isinstance(models_doc, dict) else []) if isinstance(m, dict)}
     fx_ids = c.ids(effects, "item effect")
     fx_by_id = {e.get("id"): e for e in effects}
     for e in effects:
@@ -912,7 +921,7 @@ def validate_items(c: Checker, content_dir: Path, rules: dict, classes: list[dic
                 c.err(f"{w}: item effects have no {k} (the item sets the cast time)")
         # The full ability and effect checks (types, parameters, polarity), as the server applies them.
         check_ability(c, e, w, False, {"item": {}}, set(), max_level, set(), {"items": {it.get("id"): it for it in items}, "pets": set(),
-                                                                              "looks": set()})
+                                                                              "looks": set(), "models": model_ids})
     item_ids = {it.get("id") for it in items}
     class_ids = {cl.get("id") for cl in classes}
     race_ids = {r.get("id") for r in races}
@@ -1087,6 +1096,11 @@ def _travel_in_river(d: dict) -> None:
     p["x"], p["z"] = x, z
 
 
+def _fx(d: dict, eid: str) -> dict:
+    """The item effect `eid` in an item_effects.json document (for the self-tests)."""
+    return next(e for e in d["effects"] if e.get("id") == eid)
+
+
 SELF_TESTS = [
     # (file, mutation on the parsed JSON, an error message the validator must report)
     ("zones/emberglade.json", lambda d: d["zone_lines"].__setitem__(0, {**d["zone_lines"][0], "to": "nowhere"}), "leads to unknown zone 'nowhere'"),
@@ -1240,6 +1254,11 @@ SELF_TESTS = [
     ("rules.json", lambda d: d["world"]["biomes"].pop("tundra"), "zone 'frostveil_tundra': no climate"),
     ("rules.json", lambda d: d["world"].__setitem__("dawn_hour", 21), "dawn_hour and dusk_hour"),
     ("rules.json", lambda d: d["world"]["weather_kinds"].reverse(), 'must start with "clear"'),
+    # Phase 33: road speed and mounts.
+    ("rules.json", lambda d: d["movement"].__setitem__("road_speed_pct", 150), "road_speed_pct must be 0..100"),
+    ("item_effects.json", lambda d: _fx(d, "fx_bristleback_saddle")["effects"][0].__setitem__("model", ["pf_wolf"]), "is not a model"),
+    ("item_effects.json", lambda d: _fx(d, "fx_bristleback_saddle")["effects"][0].__setitem__("model", "pf_pony"), "is not a model"),
+    ("item_effects.json", lambda d: _fx(d, "fx_bristleback_saddle").pop("outdoors"), "an outdoors ability"),
     ("zones/hollowmere_crypts.json", lambda d: d.__setitem__("climate", "temperate"), "a dungeon has no weather"),
     ("zones/emberglade.json", lambda d: d.__setitem__("climate", "monsoon"), "unknown climate 'monsoon'"),
     ("environments.json", lambda d: d["weather"].pop("blizzard"), "no look for 'blizzard'"),

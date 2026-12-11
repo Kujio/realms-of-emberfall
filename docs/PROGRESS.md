@@ -40,9 +40,68 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 33: Roads that matter (a quarter faster on roads and streets out of combat, checked and stepped by the server and predicted alike; mounts bought from stablemasters at each city's gate, 30-65% faster, outdoors and out of combat only, the faster of mount and run-speed spell; riders drawn on their mounts; pets keep pace; version 0.26.0, protocol v27)
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 33: Roads that matter (completed 2026-12-10, version 0.26.0)
+
+Chosen after Phase 32 (self-directed): roads were drawn since Phase 25 but did nothing, and long trips had no help
+short of a Druid or Wizard. A gameplay change: server rules, protocol v27, new items and vendors. The
+database (schema v13) is unchanged.
+
+**Done**
+- **Road speed (server):** zones' `roads` are now parsed by the server (`ZoneDef::roads`, `Road`, `on_road`
+  in `world_geom.cpp`; widths 1-60, 1-256 points, finite). Each input step that starts on one goes
+  `rules.movement.road_speed_pct` (25%) faster, unless the player is in combat or sneaking
+  (`road_speed_multiplier`). A fear's run gets nothing. The plausibility check allows the bonus in zones
+  with roads. Zones with roads add them to the layout hash.
+- **Road speed (client and bot):** `EnterWorldResult.road_speed_pct` (protocol v27). The client steps with
+  `Routes.step_factor` / `Routes.on_road` (the server's rule, line for line), blocked by the in-combat and
+  sneaking flags from PlayerStats; its layout hash adds the roads as the server's does. The test bot reads
+  the zone's roads from `--content` and predicts the same; walking its test circle, it slows its intent on
+  a road so the circle stays closed (it does not collide with the city's buildings).
+- **Mounts:** a `mount` effect (model id, speed %) and an `outdoors` ability flag. `MountSpeedPct` lines, and
+  `move_speed_multiplier` takes the larger of run-speed buffs and the fastest mount, plus snares. Refused
+  in a dungeon or in combat; set down once a tick when in combat, sitting, dead or in a dungeon; a second
+  click gets off ("You dismount."). Watchers are re-sent the rider's spawn, which now carries `mount`.
+- **Items and vendors:** item kind `mount`. Four mounts in `tools/gen_items.py` (Bristleback Saddle 10,
+  Duskrunner Harness 25, Frostmane Harness 35, Stagshell Bridle 45: 30/45/55/65%, 3 s call, lore). A
+  stablemaster template and one by the road outside each city's gate (`tools/gen_world.py` STABLES).
+- **Pets keep pace:** a following pet moves at least at its owner's current speed.
+- **Client drawing:** `CharacterVisual` builds a look's `mount` (a mob look) under the rider, scaled to a
+  1.75 m nameplate height, and seats the rider in the `sit` clip at the model's `saddle` share (default
+  0.5; the boar 0.7). The mount runs with the rider's speed. Local and remote players pass the spawn's
+  mount. Mount items get the creature icon; the auction filter lists mounts.
+- **Content checks:** the validator knows the `mount` effect (a model, (0, 100]%, self, outdoors), item kind
+  `mount`, `road_speed_pct` and the model `saddle` key.
+- **Screenshots:** `--lineup DIR --mounts` (a rider on each mount, front and side at a run).
+
+**Verified**
+- Server tests (481 cases, 9 new, and new checks in the pet and spell tests): roads on and off a line, past its ends and round a plaza; mount and spell
+  speeds take the larger, snares slow either, the road bonus only out of combat; roads parsed,
+  range-checked and hashed; the shipped mounts and the three stablemasters; in a zone, riding (call, 45%
+  faster, watchers see the mount), off on a second click, on sitting and on combat, refused in combat and
+  in a dungeon, and set down on arriving in one; walkers on a road go 25% faster and predict it with no
+  correction, and not in a fight; a pet keeps pace with a mounted owner; road zones' layout hashes pinned.
+- Client tests (1398 checks, 26 new): the same road cases and step rule, the pinned road hashes match the server's,
+  the protocol fields, a rider seated on a running mount with its name above the saddle, mount items.
+- Full check on thor: all passed in 1012 s (480 tests in release and ASan, live and smoke tests, the content
+  validator and its 150 broken copies, client tests, export and E2E, load test with a 5.1 ms p99 tick).
+- A mount's model ends with its speed line, a fight that starts during the call stops it, and the
+  validators check mount models in item effects (from a local CodeRabbit scan).
+- PR #29 review: sitting gets off at once (standing before the next tick keeps nothing), a rider who dies
+  is redrawn on foot, a walled dungeon with no layout counts as a dungeon, the client takes the road rule
+  with each PlayerStats, the model `saddle` check covers static models, and for 2 s after a slow-down (a
+  dismount, a run-speed buff fading) the movement check allows the old pace for inputs already in flight.
+  The last is tested both ways (a teleport flag without it, none with it, and one again once it ends).
+- Screenshots on this PC: a rider on each of the four mounts, standing and at a run.
+
+**Next**
+- A riding pose (legs astride) and mounting and dismounting animations.
+- Mounts as rare drops or quest rewards; a Druid or Shaman travel form on the same effect.
+- Roads for monsters' pathing (patrols along the roads), and road speed for pets in combat.
 
 ### Phase 32: Dungeon ceilings (completed 2026-12-10, version 0.25.0)
 

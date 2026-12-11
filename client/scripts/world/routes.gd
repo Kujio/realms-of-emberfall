@@ -3,7 +3,8 @@
 ## shader reads (R path, G street, B near a river, A the river's water), which also keeps ground
 ## clutter off them. Each river gets a ribbon of flowing water at its level, and each bridge (the
 ## terrain's bridges, which carry walkers: ZoneGeom.height) a timber deck on posts.
-## Roads are drawing only: walking on one is walking on the ground beneath it.
+## Walking on a road is walking on the ground beneath it, but faster out of combat (Phase 33: on_road, which
+## prediction shares with the server's world_geom.cpp).
 extends RefCounted
 
 const ZoneData := preload("res://scripts/world/zone_data.gd")
@@ -42,6 +43,60 @@ static func roads(z: ZoneData) -> Array[Dictionary]:
 			continue
 		out.append({"kind": str(rd.get("kind", "path")), "width": clampf(float(rd.get("width", 5.0)), 0.5, 200.0), "points": pts})
 	return out
+
+
+## Phase 33: the zone's roads for walking: half their width, their points and a box (grown by the half width)
+## that skips far ones. As the server's Road (world_geom.cpp).
+static func walk_roads(z: ZoneData) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for r: Dictionary in roads(z):
+		var pts: PackedVector2Array = r["points"]
+		var half: float = float(r["width"]) * 0.5
+		var lo: Vector2 = pts[0]
+		var hi: Vector2 = pts[0]
+		for p: Vector2 in pts:
+			lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.y))
+			hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.y))
+		out.append({"half": half, "points": pts, "lo": lo - Vector2(half, half), "hi": hi + Vector2(half, half)})
+	return out
+
+
+## Phase 33: whether (x, z) is on one of `list` (walk_roads): within half its width of its line, or of its one
+## point (a round plaza). The server's on_road (world_geom.cpp), line for line.
+static func on_road(list: Array[Dictionary], x: float, z: float) -> bool:
+	var at: Vector2 = Vector2(x, z)
+	for r: Dictionary in list:
+		var lo: Vector2 = r["lo"]
+		var hi: Vector2 = r["hi"]
+		if x < lo.x or x > hi.x or z < lo.y or z > hi.y:
+			continue
+		var pts: PackedVector2Array = r["points"]
+		var hh: float = float(r["half"]) * float(r["half"])
+		if pts.size() == 1:
+			if at.distance_squared_to(pts[0]) <= hh:
+				return true
+			continue
+		for i: int in range(pts.size() - 1):
+			var a: Vector2 = pts[i]
+			var d: Vector2 = pts[i + 1] - a
+			var ll: float = d.length_squared()
+			var t: float = clampf((at - a).dot(d) / ll, 0.0, 1.0) if ll > 0.0 else 0.0
+			if (a + d * t).distance_squared_to(at) <= hh:
+				return true
+	return false
+
+
+## Phase 33: the speed a road adds: 1 + pct/100 on one out of combat, else 1 (spells.cpp road_speed_multiplier).
+static func road_speed_multiplier(on: bool, in_combat: bool, pct: float) -> float:
+	return 1.0 + clampf(pct, 0.0, 100.0) / 100.0 if on and not in_combat else 1.0
+
+
+## Phase 33: how much faster a step from (x, z) goes for the road under it: nothing in a fight or sneaking
+## (`blocked`) or on a fear's run (the server's apply_inputs, zone.cpp).
+static func step_factor(list: Array[Dictionary], x: float, z: float, blocked: bool, fleeing: bool, pct: float) -> float:
+	if list.is_empty() or fleeing:
+		return 1.0
+	return road_speed_multiplier(on_road(list, x, z), blocked, pct)
 
 
 ## Metres per mask pixel for a zone.

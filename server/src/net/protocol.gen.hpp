@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 26;
+inline constexpr std::uint16_t kProtocolVersion = 27;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -1251,6 +1251,7 @@ struct EnterWorldResult {
   float z{};
   float yaw{};
   float run_speed{};
+  float road_speed_pct{};
   std::uint8_t tick_rate{};
   std::uint32_t server_tick{};
   std::string zone_kind;
@@ -1274,6 +1275,7 @@ struct EnterWorldResult {
     w.f32(z);
     w.f32(yaw);
     w.f32(run_speed);
+    w.f32(road_speed_pct);
     w.u8(tick_rate);
     w.u32(server_tick);
     w.str(zone_kind, 16);
@@ -1298,6 +1300,7 @@ struct EnterWorldResult {
     if (!r.f32(z)) return false;
     if (!r.f32(yaw)) return false;
     if (!r.f32(run_speed)) return false;
+    if (!r.f32(road_speed_pct)) return false;
     if (!r.u8(tick_rate)) return false;
     if (!r.u32(server_tick)) return false;
     if (!r.str(zone_kind, 16)) return false;
@@ -1362,6 +1365,7 @@ struct EntitySpawn {
   std::string guild;
   std::string chest;
   std::string head;
+  std::string mount;
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.u8(kind);
@@ -1386,6 +1390,7 @@ struct EntitySpawn {
     w.str(guild, 32);
     w.str(chest, 32);
     w.str(head, 32);
+    w.str(mount, 32);
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -1411,6 +1416,7 @@ struct EntitySpawn {
     if (!r.str(guild, 32)) return false;
     if (!r.str(chest, 32)) return false;
     if (!r.str(head, 32)) return false;
+    if (!r.str(mount, 32)) return false;
     return true;
   }
 };

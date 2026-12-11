@@ -930,3 +930,43 @@ TEST_CASE("nav grid: a far goal gives a path that heads toward it", "[world][nav
     at = w;
   }
 }
+
+TEST_CASE("roads: a walker is on one within half its width; one point is a plaza", "[world][geom][roads]") {
+  Road street;
+  street.points = {0, 0, 40, 0, 40, 30};
+  street.half_width = 3.5f;
+  street.finish();
+  Road plaza;
+  plaza.points = {-50, -50};
+  plaza.half_width = 10.0f;
+  plaza.finish();
+  const std::vector<Road> roads{street, plaza};
+  CHECK(on_road(roads, 20, 0));
+  CHECK(on_road(roads, 20, 3.4f));
+  CHECK_FALSE(on_road(roads, 20, 3.6f));
+  CHECK(on_road(roads, -3.0f, 1.0f));  // past an end, the road rounds off
+  CHECK_FALSE(on_road(roads, -3.0f, 2.0f));
+  CHECK(on_road(roads, 42, 15));  // the second leg
+  CHECK_FALSE(on_road(roads, 20, 20));  // inside the bend's box, off both legs
+  CHECK(on_road(roads, -50, -41));
+  CHECK(on_road(roads, -43, -43));        // 9.9 m from its middle
+  CHECK_FALSE(on_road(roads, -42, -42));  // 11.3 m: the plaza is round
+  CHECK_FALSE(on_road({}, 0, 0));
+  Road none;  // no points: nowhere
+  none.finish();
+  CHECK_FALSE(none.covers(0, 0));
+}
+
+// Phase 33: zones with roads hash them (walkers are faster on them); the client pins the same numbers
+// (client/tests/test_runner.gd _test_roads_speed), so the two sides read the roads alike.
+TEST_CASE("shipped roads: layout hashes pinned for the client", "[world][roads][content]") {
+  const std::vector<std::pair<std::string, std::uint32_t>> pinned = {
+      {"emberhold", 110630574u}, {"thornwood", 2824704252u}, {"cragmouth", 3644100463u}, {"emberglade", 3697630304u}};
+  for (const auto& [id, hash] : pinned) {
+    const ZoneDef* z = content().find_zone(id);
+    REQUIRE(z != nullptr);
+    CHECK_FALSE(z->roads.empty());
+    INFO(id << " layout hash " << z->layout_hash);
+    CHECK(z->layout_hash == hash);
+  }
+}

@@ -18,6 +18,7 @@ const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
 const GemSlot := preload("res://scripts/ui/gem_slot.gd")
 const ItemDb := preload("res://scripts/ui/item_db.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
+const Routes := preload("res://scripts/world/routes.gd")
 const ZoneBuilder := preload("res://scripts/world/zone_builder.gd")
 const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
@@ -30,6 +31,7 @@ const TAB_RANGE: float = 60.0
 const PICK_RADIUS_PX: float = 48.0
 const FLAG_DEAD: int = 1
 const FLAG_IN_COMBAT: int = 2
+const FLAG2_SNEAKING: int = 4  # server zone.hpp kFlag2Sneaking
 const FLAG_STUNNED: int = 8
 const FLAG_SITTING: int = 4
 const FLAG_FLEEING: int = 16
@@ -175,6 +177,7 @@ func _ready() -> void:
 	local_player.setup(info, str(me.get("name", Session.username)), str(me.get("class_id", "")), str(me.get("race", "")),
 		int(me.get("gender", 0)))
 	local_player.geom = zone.geom
+	local_player.roads = Routes.walk_roads(zone)  # Phase 33: faster on them, as the server steps
 	# Across a zone line the input counter continues ZONE_CHANGE_SEQ_GAP above the old world's (the server
 	# drops anything at or below that, so old in-flight inputs cannot freeze us). server: Zone::kZoneChangeSeqGap.
 	if bool(info.get("zone_change", false)):
@@ -1055,6 +1058,8 @@ func _on_world_message(msg: Dictionary) -> void:
 				hud.world_ui.call("refresh_level")  # an open world map recolours its bands
 			if float(msg["run_speed"]) > 0.0:
 				local_player.run_speed = float(msg["run_speed"])
+			# Phase 33: with the speed, before a snapshot can replay inputs with a stale road rule.
+			local_player.road_blocked = (int(msg["flags"]) & FLAG_IN_COMBAT) != 0 or (int(msg["flags2"]) & FLAG2_SNEAKING) != 0
 			if my_level > old_level and not first:
 				level_ups += 1
 				UI.sound("level_up")

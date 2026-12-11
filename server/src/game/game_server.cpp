@@ -837,6 +837,7 @@ void GameServer::send_enter_result(Session& s, Zone& zone, const PlayerEntity& p
   r.z = p.pos.z;
   r.yaw = p.yaw;
   r.run_speed = content_.rules.movement.run_speed;
+  r.road_speed_pct = content_.rules.movement.road_speed_pct;
   r.tick_rate = static_cast<std::uint8_t>(cfg_.tick_rate);
   r.server_tick = tick_;
   r.zone_kind = zd.kind;

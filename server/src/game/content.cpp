@@ -155,6 +155,7 @@ void parse_rules(Parser& p, const json& rules, Rules& r) {
     r.movement.input_budget_max = static_cast<std::uint32_t>(std::max(1, p.integer(m, "input_budget_max", "rules.movement", 4)));
     r.movement.desync_tolerance = p.num(m, "desync_tolerance", "rules.movement", 2.0f);
     r.movement.teleport_tolerance = p.num(m, "teleport_tolerance", "rules.movement", 1.5f);
+    r.movement.road_speed_pct = p.opt(m, "road_speed_pct", "rules.movement", 0.0f);
   } else {
     p.errors().emplace_back("rules: missing 'movement'");
   }
@@ -390,7 +391,7 @@ std::optional<EffectType> effect_type(const std::string& s) {
       {"feign_death", EffectType::FeignDeath}, {"hide", EffectType::Hide},
       {"sneak", EffectType::Sneak},          {"threat_drop", EffectType::ThreatDrop},
       {"track", EffectType::Track},          {"pick_lock", EffectType::PickLock},
-      {"hp_to_mana", EffectType::HpToMana}};
+      {"hp_to_mana", EffectType::HpToMana}, {"mount", EffectType::Mount}};
   auto it = kTypes.find(s);
   if (it == kTypes.end()) return std::nullopt;
   return it->second;
@@ -470,6 +471,7 @@ AbilityDef parse_ability(Parser& p, const json& j, const std::string& w, bool sp
   a.max_targets = p.integer(j, "max_targets", w, 0, false);
   a.requires_body = p.str(j, "requires_body", w, false);
   a.requires_weapon = p.str(j, "requires_weapon", w, false);
+  a.outdoors = p.boolean(j, "outdoors", w, false, false);
   // Phase 21: kicks, bashes, shots and poisoned strikes are weapon attacks; spells, songs, item effects, mob
   // spells and calls such as taunts are not. A user on the move needs a weapon attack's target in front.
   const bool weapon_attack = class_ability && !a.spell && !a.song && a.target == TargetType::Enemy &&
@@ -636,6 +638,8 @@ void check_effect(const AbilityDef& a, const EffectDef& e, std::vector<std::stri
   if (e.type == EffectType::SummonItem && (e.ref.empty() || e.value < 1.0f || e.value > 100.0f || e.duration < 0.0f || e.duration > 86400.0f))
     out.push_back(w + "summon_item needs an item, a count (value) of 1..100, and a duration of 0..86400 s");
   if (e.type == EffectType::Illusion && e.ref.empty()) out.push_back(w + "illusion needs a model");
+  if (e.type == EffectType::Mount && (e.ref.empty() || e.value <= 0.0f || e.value > 100.0f || !a.outdoors || a.target != TargetType::Self))
+    out.push_back(w + "mount needs a model, a speed (value) of (0, 100] percent, target self and outdoors");
   if ((e.type == EffectType::Lifetap || e.type == EffectType::Drain) && (e.base <= 0.0f && e.per_level <= 0.0f))
     out.push_back(w + "lifetap/drain needs a positive base or per_level");
   if ((e.type == EffectType::Lifetap || e.type == EffectType::Drain || e.type == EffectType::ThreatDrop) && (e.value < 0.0f || e.value > 100.0f))
@@ -659,7 +663,8 @@ void check_effect(const AbilityDef& a, const EffectDef& e, std::vector<std::stri
                                           EffectType::HealPct,        EffectType::RestoreManaPct, EffectType::RestoreEndurancePct,
                                           EffectType::Teleport,       EffectType::SummonPet,     EffectType::SummonItem,
                                           EffectType::Illusion,       EffectType::FeignDeath,    EffectType::Hide,
-                                          EffectType::Sneak,          EffectType::Track,         EffectType::HpToMana};
+                                          EffectType::Sneak,          EffectType::Track,         EffectType::HpToMana,
+                                          EffectType::Mount};
   if (a.beneficial() && kHarm.contains(e.type)) out.push_back(w + "a beneficial spell cannot carry harmful effects");
   if (!a.beneficial() && kHelp.contains(e.type)) out.push_back(w + "a detrimental spell cannot heal, restore, teleport, summon, or resurrect");
   if (a.target == TargetType::Corpse && e.type != EffectType::Resurrect) out.push_back(w + "a corpse-target spell can only resurrect");
@@ -739,7 +744,7 @@ bool is_lasting(EffectType t) {
   switch (t) {
     case EffectType::Buff: case EffectType::Debuff: case EffectType::Slow: case EffectType::Snare:
     case EffectType::Root: case EffectType::Mez: case EffectType::Fear: case EffectType::Dot: case EffectType::Hot:
-    case EffectType::Charm: case EffectType::Illusion: case EffectType::Drain:
+    case EffectType::Charm: case EffectType::Illusion: case EffectType::Drain: case EffectType::Mount:
       return true;
     default:
       return false;
@@ -1368,6 +1373,8 @@ void validate_item_effects(const Content& c, std::vector<std::string>& e) {
         if (!it || !it->summoned) e.push_back(w + "summon_item needs a summoned item");
         else if (ef.value > static_cast<float>(it->stack)) e.push_back(w + "summons more than one stack holds");
       }
+      if (ef.type == EffectType::Mount && !ef.ref.empty() && !c.find_model(ef.ref) && !c.models.empty())
+        e.push_back(w + "mount '" + ef.ref + "' is not a model");
     }
   }
 }
@@ -1638,6 +1645,7 @@ std::vector<std::string> validate_content(const Content& c) {
   if (R.movement.run_speed <= 0.0f || R.movement.run_speed > 50.0f) e.emplace_back("rules.movement.run_speed must be in (0, 50]");
   if (R.movement.desync_tolerance <= 0.0f) e.emplace_back("rules.movement.desync_tolerance must be > 0");
   if (R.movement.teleport_tolerance < 1.0f) e.emplace_back("rules.movement.teleport_tolerance must be >= 1");
+  if (!(R.movement.road_speed_pct >= 0.0f && R.movement.road_speed_pct <= 100.0f)) e.emplace_back("rules.movement.road_speed_pct must be 0..100");
   if (R.xp.base <= 0.0 || R.xp.kill_base <= 0.0) e.emplace_back("rules.xp.base and kill_base must be > 0");
   if (R.xp.growth < 1.0 || R.xp.growth > 1.5) e.emplace_back("rules.xp.growth must be in [1, 1.5]");
   if (R.xp.level_exponent < 0.0 || R.xp.level_exponent > 4.0) e.emplace_back("rules.xp.level_exponent must be in [0, 4]");
@@ -1863,6 +1871,8 @@ std::vector<std::string> validate_content(const Content& c) {
       }
       if (ef.type == EffectType::Illusion && !ef.ref.empty() && !c.find_race(ef.ref) && !c.find_model(ef.ref) && !c.models.empty())
         e.push_back(cat({"ability '", a.id, "': illusion '", ef.ref, "' is neither a race nor a model"}));
+      if (ef.type == EffectType::Mount && !ef.ref.empty() && !c.find_model(ef.ref) && !c.models.empty())
+        e.push_back(cat({"ability '", a.id, "': mount '", ef.ref, "' is not a model"}));
     }
   }
   // Loot tables that can award an item: used by a mob that some zone spawns, with max_drops > 0.

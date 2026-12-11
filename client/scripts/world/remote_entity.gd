@@ -55,6 +55,7 @@ var flags: int = 0
 var flags2: int = 0
 ## Players under an illusion of a creature: the model to draw instead (a race illusion arrives as `model`).
 var illusion_model: String = ""
+var mount_model: String = ""  # Phase 33: players: the mount ridden ("" = on foot)
 ## Pets: the owning player's entity id (0 = wild).
 var owner_id: int = 0
 var equipment: Variant = null  # players: {main_hand, off_hand, ranged} item ids worn (Phase 5)
@@ -95,6 +96,7 @@ func _apply_spawn(spawn: Dictionary) -> void:
 	flags = int(spawn["flags"])
 	flags2 = int(spawn.get("flags2", 0))
 	illusion_model = str(spawn.get("model", ""))
+	mount_model = str(spawn.get("mount", "")) if kind == KIND_PLAYER else ""
 	owner_id = int(spawn.get("owner_id", 0))
 	scale_factor = clampf(float(spawn["scale"]), 0.1, 10.0)
 	guild = str(spawn.get("guild", ""))
@@ -138,9 +140,10 @@ func _rebuild_visual() -> void:
 func look() -> Dictionary:
 	var is_player_look: bool = kind == KIND_PLAYER or (kind == KIND_CORPSE and class_id != "")
 	if kind == KIND_PLAYER and illusion_model != "":
-		return VisualLibrary.mob_look(illusion_model)
+		return VisualLibrary.with_mount(VisualLibrary.mob_look(illusion_model), mount_model)
 	if is_player_look:
-		return VisualLibrary.player_look(model, gender, class_id, equipment if kind == KIND_PLAYER else null)
+		return VisualLibrary.with_mount(VisualLibrary.player_look(model, gender, class_id, equipment if kind == KIND_PLAYER else null),
+			mount_model)
 	return VisualLibrary.mob_look(model)
 
 

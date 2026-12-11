@@ -76,6 +76,7 @@ func _run() -> void:
 	_test_dungeon_camera_and_light()
 	_test_dungeon_ceilings()
 	_test_routes()
+	_test_roads_speed()
 	await _test_sky_and_weather()
 	await _test_world_ui()
 	await _test_world_map()
@@ -1752,6 +1753,63 @@ func _test_routes() -> void:
 		"the waystone keeps its lamp and collision, drawn by its model")
 	ws.free()
 
+
+## Phase 33: roads speed walkers (the server's on_road and road bonus, line for line), mounts ride under their
+## riders, and the protocol carries both.
+func _test_roads_speed() -> void:
+	section("roads and mounts")
+	var Routes := preload("res://scripts/world/routes.gd")
+	# The same cases as server/tests/test_world.cpp "roads: a walker is on one ...".
+	var z: ZoneData = ZoneData.new()
+	z.from_doc({"id": "road_speed_test", "kind": "outdoor", "bounds": {"min_x": -100, "min_z": -100, "max_x": 100, "max_z": 100},
+		"roads": [{"kind": "street", "width": 7, "points": [[0, 0], [40, 0], [40, 30]]}, {"kind": "street", "width": 20, "points": [[-50, -50]]}]})
+	var roads: Array[Dictionary] = Routes.walk_roads(z)
+	check(roads.size() == 2, "both roads are walkable")
+	check(Routes.on_road(roads, 20, 0) and Routes.on_road(roads, 20, 3.4) and not Routes.on_road(roads, 20, 3.6), "a road is its width wide")
+	check(Routes.on_road(roads, -3.0, 1.0) and not Routes.on_road(roads, -3.0, 2.0), "past its end a road rounds off")
+	check(Routes.on_road(roads, 42, 15) and not Routes.on_road(roads, 20, 20), "each leg counts, the bend's inside does not")
+	check(Routes.on_road(roads, -43, -43) and not Routes.on_road(roads, -42, -42), "a one-point road is a round plaza")
+	check(not Routes.on_road([], 0, 0), "no roads, no road")
+	check(is_equal_approx(Routes.road_speed_multiplier(true, false, 25.0), 1.25) and Routes.road_speed_multiplier(true, true, 25.0) == 1.0
+		and Routes.road_speed_multiplier(false, false, 25.0) == 1.0 and is_equal_approx(Routes.road_speed_multiplier(true, false, 500.0), 2.0),
+		"a road adds its bonus only out of combat, at most double")
+	# Prediction steps faster on a road, as the server does, and not in a fight, sneaking or running in fear.
+	# (LocalPlayer.road_factor is Routes.step_factor with its own state.)
+	check(is_equal_approx(Routes.step_factor(roads, 20, 0, false, false, 25.0), 1.25), "a step on a road goes a quarter faster")
+	check(Routes.step_factor(roads, 20, 20, false, false, 25.0) == 1.0, "a step off it does not")
+	check(Routes.step_factor(roads, 20, 0, true, false, 25.0) == 1.0, "nor one in a fight or sneaking")
+	check(Routes.step_factor(roads, 20, 0, false, true, 25.0) == 1.0, "nor a fear's run")
+	# Zones with roads hash them; the server pins the same numbers (test_world.cpp "shipped roads").
+	var pinned: Dictionary = {"emberhold": 110630574, "thornwood": 2824704252, "cragmouth": 3644100463, "emberglade": 3697630304}
+	for zid: String in pinned.keys():
+		var zz: ZoneData = ZoneData.new()
+		zz.load_file(zid)
+		check(zz.layout_hash() == int(pinned[zid]), "%s's roads hash as on the server (got %d)" % [zid, zz.layout_hash()])
+	# The protocol: a spawn carries the mount, entering a world the road bonus.
+	var sp: Dictionary = ProtoLib.decode(ProtoLib.encode_entity_spawn({"entity_id": 7, "kind": 0, "name": "Rider", "mount": "pf_wolf"}))
+	check(str(sp.get("mount", "")) == "pf_wolf", "EntitySpawn carries the mount ridden")
+	var ew: Dictionary = ProtoLib.decode(ProtoLib.encode_enter_world_result({"ok": true, "road_speed_pct": 25.0}))
+	check(is_equal_approx(float(ew.get("road_speed_pct", 0.0)), 25.0), "EnterWorldResult carries the road bonus")
+	# A mount is drawn under its rider, who sits in the saddle while it runs.
+	VisualLibrary.override_data(null)
+	var foot: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior"))
+	var rider: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), "pf_wolf"))
+	check(foot.mount == null and rider.mount != null and rider.get_node_or_null("Mount") != null, "a rider has a mount, a walker none")
+	check(rider.nameplate_height() > foot.nameplate_height() + 0.5, "a rider's name floats above the saddle")
+	check(rider.mount != null and absf(float(rider.mount.call("nameplate_height")) - CharacterVisual.MOUNT_HEIGHT) < 0.01,
+		"every mount is drawn the same height, whatever its size as a creature")
+	for i: int in range(10):
+		rider.step(0.05, 9.0, false, 0.0)
+	check(rider.playing == "sit", "the rider sits (got %s)" % rider.playing)
+	check(rider.mount != null and str(rider.mount.get("playing")) == "run", "the mount runs (got %s)" % str(rider.mount.get("playing")))
+	check(VisualLibrary.with_mount({}, "").is_empty(), "on foot the look has no mount")
+	foot.queue_free()
+	rider.queue_free()
+	# Mounts are items of their own kind, sold by the stablemasters.
+	var saddle: Dictionary = ItemDb.item("bristleback_saddle")
+	check(str(saddle.get("kind", "")) == "mount" and saddle.get("click") is Dictionary, "a mount is a clicky item of kind mount")
+	check(ItemUi.KINDS.has("mount"), "the auction board can filter mounts")
+	check(str(IconsLib.for_item(saddle)[0]) == "pet", "a mount's icon is the creature glyph")
 
 ## The world's surfaces (Phase 11): textures, the ground past a zone's edge, water, sky and dungeon blocks.
 func _test_surfaces() -> void:

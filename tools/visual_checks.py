@@ -257,6 +257,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
         scene = c.string(m, "scene", w)
         if "yaw_offset_deg" in m and not -360 <= c.number(m, "yaw_offset_deg", w) <= 360:
             c.err(f"{w}: yaw_offset_deg must be -360..360")
+        if "saddle" in m and not 0.2 <= c.number(m, "saddle", w) <= 1.5:  # Phase 33: any model may be a mount
+            c.err(f"{w}: saddle must be 0.2..1.5")
         if m.get("static") is True:
             # Phase 13: a still object (a crafting station) drawn by a prop scene: no skeleton, no clips, no parts.
             p = res_path(scene) if scene else None

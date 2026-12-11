@@ -251,6 +251,8 @@ void Zone::use_item(EntityId player, SlotCode slot, EntityId target, ZoneSink& s
 void Zone::use_item_effect(PlayerEntity& p, const ItemDef& item, SlotCode slot, EntityId target, ZoneSink& sink) {
   const AbilityDef* a = content_.find_item_effect(item.click.effect);
   if (!a) return;
+  // Phase 33: clicking a mount while riding gets off (any mount, so a second one is no trap).
+  if (grants_mount(*a) && mount_of(p.buffs)) return dismount(p, sink);
   if (item.req_level > p.level)
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "You must be level " + std::to_string(item.req_level) + " to use " + item.name + "."});
   if (item.equippable() && (!class_allowed(item, p.class_id) || !race_allowed(item, p.race)))
