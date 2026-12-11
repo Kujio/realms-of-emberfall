@@ -62,24 +62,28 @@ per-address limits. Server-side only: protocol v27 and schema v13 unchanged.
 - **Game (ENet):** the `intercept` hook strips the header from a relay session's first datagram (drops a
   broken one); connects report the player's address; sessions stay alive while the server is still sending
   to them (nginx's timeout counts both ways). The per-address game limit for relayed players is the
-  relay's (a UDP header can be forged when its datagram is lost, so it only labels logs); for direct
-  players the server applies it to each connect datagram, half-open connections included.
+  relay's (a UDP header can be forged when its datagram is lost, so it only labels logs), and each relay
+  session (one player's socket) may hold one connection; for direct players the server applies the limit
+  to each connect datagram, half-open connections included. A session quiet for 10 s that the relay
+  reopens on the same port starts afresh with its header.
 - **Config:** `trusted_proxies` (`EMBERFALL_TRUSTED_PROXIES`) and `proxy_session_seconds`, validated at start.
 - **Deploy:** `deploy/nginx/emberfall-stream.conf` (the relay's config), the compose and `.env.example`
   passthrough, and docs/DEPLOY.md "Behind a relay".
 
 **Verified**
-- Server tests (498 in all, 17 for relays): v1/v2 headers (addresses, UNKNOWN/LOCAL, TLVs, every malformed form refused),
+- Server tests (501 in all, 20 for relays): v1/v2 headers (addresses, UNKNOWN/LOCAL, TLVs, every malformed form refused),
   reading in pieces never past the header, 20,000 random and mutated inputs, trusted lists; UDP sessions
-  (a spoofed later "header" ignored, expiry, lost first datagram, broken headers dropped, bounded); the
+  (a spoofed later "header" ignored, expiry, lost first datagram, broken headers dropped, bounded, a
+  quiet session's port reopened, no revival of an ended session); the
   login service through a test relay (per-address budgets per player, no header closed, an untrusted
   relay's header not believed); ENet through a UDP relay that behaves like nginx (each player's address,
   relayed players not limited by the relay's address, untrusted headers ignored, a headerless session at
-  the relay's address, direct half-open connects counted); config.
+  the relay's address, direct half-open connects counted, a second connect on one relay session refused);
+  config (an address with a NUL in it refused).
 - On thor, the real server and the test bot through a relay script that adds headers as nginx does: both
   bots' logins and game connections logged with their own (fake) addresses, and both entered the world.
 - A libFuzzer target for the parser and the sessions (`emberfall-fuzz-proxy`, run in CI).
-- Full check on thor: release and ASan builds, 498 unit tests (release and ASan), simulators, live and smoke tests, content validation, 1,398 client checks, the Windows export, the client E2E and the load test (tick p99 5.84 ms) all passed.
+- Full check on thor: release and ASan builds, 501 unit tests (release and ASan), simulators, live and smoke tests, content validation, 1,398 client checks, the Windows export, the client E2E and the load test (tick p99 3.76 ms) all passed.
 
 **Next**
 - Turn it on for the live server: `EMBERFALL_TRUSTED_PROXIES=10.0.0.1` on thor, `proxy_protocol on` on

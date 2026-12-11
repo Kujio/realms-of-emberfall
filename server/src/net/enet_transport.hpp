@@ -80,12 +80,16 @@ class EnetTransport final : public Transport {
   std::unordered_map<PeerId, _ENetPeer*> peers_;
   std::unordered_map<const _ENetPeer*, PeerId> ids_;
   // Phase 34: relays and their sessions. With relays, ENet's own per-address limit (which would count all
-  // of a relay's players as one) is lifted and kept here for direct players; the relay keeps its own.
+  // of a relay's players as one) is lifted and kept here for direct players; the relay keeps its own, and
+  // each relay session (one player's socket) may hold one connection.
   std::unordered_set<std::uint32_t> trusted_;  // network byte order, as ENetAddress.host
   ProxySessions sessions_;
   double next_expire_ = 0.0;
   double next_touch_ = 0.0;
-  std::uint32_t last_refused_ = 0;  // the last address refused at connect, and when (so retries log once)
+  // Whether to log a refused connect (rate-limited: per source, and for all of them together).
+  bool should_log_refusal(std::uint32_t host, std::uint16_t port, double now);
+  std::uint32_t last_refused_ = 0;  // the last refusal logged: its address, and when (so retries log once)
+  std::uint16_t last_refused_port_ = 0;  // and its port, for a relay session (0 for a direct address)
   double last_refused_at_ = -1e9;
   std::uint32_t max_per_ip_;
 };

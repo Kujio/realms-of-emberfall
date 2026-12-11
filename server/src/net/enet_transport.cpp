@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstddef>
+#include <cstring>
 #include <stdexcept>
 
 #include <arpa/inet.h>
@@ -27,15 +29,17 @@ double now_seconds() {
 
 // True if ENet would read this datagram as a connect (a CONNECT command to no peer yet): ENet takes the
 // first command of a datagram for an unknown peer only if it is a CONNECT.
-bool is_connect_datagram(const std::uint8_t* d, std::size_t n, bool checksum) {
-  if (n < 2) return false;
+// Where a datagram's CONNECT command starts, or 0 if the datagram is not a connect (peer ID 0xFFF, no
+// compression, a CONNECT first).
+std::size_t connect_command_at(const std::uint8_t* d, std::size_t n, bool checksum) {
+  if (n < 2) return 0;
   const unsigned raw = (static_cast<unsigned>(d[0]) << 8) | d[1];
-  if ((raw & ENET_PROTOCOL_HEADER_FLAG_COMPRESSED) != 0) return false;  // no compressor here: ENet drops it
+  if ((raw & ENET_PROTOCOL_HEADER_FLAG_COMPRESSED) != 0) return 0;  // no compressor here: ENet drops it
   const unsigned peer = raw & ~static_cast<unsigned>(ENET_PROTOCOL_HEADER_FLAG_MASK | ENET_PROTOCOL_HEADER_SESSION_MASK);
-  if (peer != ENET_PROTOCOL_MAXIMUM_PEER_ID) return false;
+  if (peer != ENET_PROTOCOL_MAXIMUM_PEER_ID) return 0;
   std::size_t at = (raw & ENET_PROTOCOL_HEADER_FLAG_SENT_TIME) != 0 ? 4 : 2;
   if (checksum) at += 4;
-  return n > at && (d[at] & ENET_PROTOCOL_COMMAND_MASK) == ENET_PROTOCOL_COMMAND_CONNECT;
+  return n > at && (d[at] & ENET_PROTOCOL_COMMAND_MASK) == ENET_PROTOCOL_COMMAND_CONNECT ? at : 0;
 }
 
 // ENet's intercept hook has no user pointer: the transport being polled on this thread is the one it serves.
@@ -88,21 +92,46 @@ int EnetTransport::on_raw_datagram() {
     host_->receivedData += r.strip;
     host_->receivedDataLength -= r.strip;
   }
-  // A relay's players are limited per address by the relay itself (nginx's limit_conn): a UDP header can be
-  // forged by a player whose session's first datagram never arrives, so it is not counted on here. A
-  // direct player's address is its own: ENet's limit, lifted for the relays' sake, is applied to it here,
+  const std::size_t at = connect_command_at(host_->receivedData, host_->receivedDataLength, host_->checksum != nullptr);
+  if (at == 0) return 0;
+  const double now = now_seconds();
+  if (trusted_.contains(from.host)) {
+    // A relay's players are limited per address by the relay itself (nginx's limit_conn): a UDP header can be
+    // forged (by a player whose session's first datagram never arrives), so it is not counted on here. But
+    // one relay session is one player's socket, and a client makes one connection per socket: a second
+    // connect on a session while its first connection is still held is refused, or one player could fill
+    // every peer slot from one socket with connects of their own. ENet's resends of the same connect (the
+    // same connect ID) are let through; ENet itself ignores them.
+    enet_uint32 id = 0;
+    if (host_->receivedDataLength >= at + sizeof(ENetProtocolConnect))
+      std::memcpy(&id, host_->receivedData + at + offsetof(ENetProtocolConnect, connectID), sizeof(id));
+    for (std::size_t i = 0; i < host_->peerCount; ++i) {
+      const ENetPeer& p = host_->peers[i];
+      if (p.state == ENET_PEER_STATE_DISCONNECTED || p.address.host != from.host || p.address.port != from.port) continue;
+      if (p.connectID == id) return 0;
+      if (should_log_refusal(from.host, from.port, now))
+        spdlog::warn("refusing a second connection on one relay session ({}): one is held there already", peer_address(&p));
+      return 1;
+    }
+    return 0;
+  }
+  // A direct player's address is its own: ENet's limit, lifted for the relays' sake, is applied to it here,
   // to the connect itself, before ENet gives it a peer slot (half-open connections count, as in ENet).
-  if (trusted_.contains(from.host)) return 0;
-  if (!is_connect_datagram(host_->receivedData, host_->receivedDataLength, host_->checksum != nullptr)) return 0;
   const std::uint32_t held = connections_from(from.host);
   if (held < max_per_ip_) return 0;
-  const double now = now_seconds();
-  if (from.host != last_refused_ || now - last_refused_at_ > 10.0) {  // ENet resends a connect: log the first
-    spdlog::warn("refusing a connection from {}: {} from that address already", format_ip(from), held);
-    last_refused_ = from.host;
-    last_refused_at_ = now;
-  }
+  if (should_log_refusal(from.host, 0, now)) spdlog::warn("refusing a connection from {}: {} from that address already", format_ip(from), held);
   return 1;
+}
+
+bool EnetTransport::should_log_refusal(std::uint32_t host, std::uint16_t port, double now) {
+  // ENet resends a refused connect: the same source logs once per 10 s. And whatever the sources (a flood
+  // alternating between them, say), at most one warning a second reaches the log from the game loop.
+  const bool same = host == last_refused_ && port == last_refused_port_;
+  if (now - last_refused_at_ < (same ? 10.0 : 1.0)) return false;
+  last_refused_ = host;
+  last_refused_port_ = port;
+  last_refused_at_ = now;
+  return true;
 }
 
 std::uint32_t EnetTransport::connections_from(std::uint32_t host) const {

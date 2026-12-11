@@ -258,3 +258,31 @@ TEST_CASE("ENet just after a restart: a relay session's header is not believed y
   REQUIRE(rec.connects.size() == 1);
   CHECK(rec.connects[0].find("player address unknown") != std::string::npos);
 }
+
+TEST_CASE("ENet behind a relay: one relay session holds one connection", "[net][proxy][enet]") {
+  // One relay session is one player's socket. A second connect on it (a new connect ID) while the first
+  // connection is held would let one socket fill every peer slot: it is refused. ENet's resends of the
+  // first connect still get through (the handshake below completes over them).
+  EnetTransport server(relay_config("127.0.0.1"));
+  Recorder rec;
+  UdpRelay relay(server.port(), [](int n) { return "PROXY TCP4 203.0.113.5 149.56.47.141 " + std::to_string(40000 + n) + " 7777\r\n"; });
+  Client a(relay.port());
+  run(server, rec, {&a}, [&] { return rec.connects.size() == 1; });
+  REQUIRE(rec.connects.size() == 1);
+  // The client forgets its connection without a word to the server and connects again from the same socket.
+  enet_peer_reset(a.peer);
+  a.connected = false;
+  ENetAddress to{};
+  enet_address_set_host_ip(&to, "127.0.0.1");
+  to.port = relay.port();
+  a.peer = enet_host_connect(a.host, &to, 2, 0);
+  REQUIRE(a.peer != nullptr);
+  run(server, rec, {&a}, [&] { return a.connected; }, 1500);
+  CHECK_FALSE(a.connected);
+  CHECK(rec.connects.size() == 1);
+  CHECK(server.peer_count() == 1);
+  // Another player, on a session of their own, is let in.
+  Client b(relay.port());
+  run(server, rec, {&a, &b}, [&] { return rec.connects.size() == 2; });
+  CHECK(rec.connects.size() == 2);
+}

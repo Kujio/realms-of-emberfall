@@ -46,7 +46,8 @@ bool parse_port(std::string_view s, std::uint16_t& out) {
 
 // A v1 address of the given family, in canonical form ("" if it is not one).
 std::string parse_ip(std::string_view s, int family) {
-  if (s.empty() || s.size() >= INET6_ADDRSTRLEN) return {};
+  // (inet_pton reads to the first NUL: "10.0.0.1\0junk" must not pass as 10.0.0.1)
+  if (s.empty() || s.size() >= INET6_ADDRSTRLEN || s.find('\0') != std::string_view::npos) return {};
   const std::string text(s);
   std::array<std::uint8_t, 16> raw{};
   if (::inet_pton(family, text.c_str(), raw.data()) != 1) return {};
@@ -212,13 +213,23 @@ ProxySessions::ProxySessions(double idle_seconds, std::size_t max_sessions, doub
     : idle_(idle_seconds), max_(std::max<std::size_t>(max_sessions, 1)), started_(started) {}
 
 ProxySessions::Result ProxySessions::on_datagram(std::uint64_t key, std::span<const std::uint8_t> data, double now) {
-  if (auto it = sessions_.find(key); it != sessions_.end() && now - it->second.last <= idle_) {
-    it->second.last = now;
-    return {};  // a session already under way: its bytes are the player's, never a header
-  }
   ProxyHeader h;
   std::size_t n = 0;
-  const ProxyParse r = parse_proxy_header(data, h, n);
+  bool parsed = false;
+  ProxyParse r = ProxyParse::Invalid;
+  if (auto it = sessions_.find(key); it != sessions_.end() && now - it->second.last <= idle_) {
+    // A session under way: its bytes are the player's, never a header. Except after a long quiet spell,
+    // when the relay may have ended the session (its timeout ends before ours) and begun a new one on the
+    // same port: then a whole header at the front is the new session's. (ENet's own datagrams never start
+    // like one: "PR" would be a compressed one, which this server never accepts, and the v2 signature an
+    // impossible peer ID.)
+    if (now - it->second.last < kReuseQuiet || (r = parse_proxy_header(data, h, n)) != ProxyParse::Ok) {
+      it->second.last = now;
+      return {};
+    }
+    parsed = true;
+  }
+  if (!parsed) r = parse_proxy_header(data, h, n);
   if (r != ProxyParse::Ok && looks_like_proxy_header(data)) return {Verdict::Drop, 0};  // a broken header
   if (sessions_.size() >= max_ && !sessions_.contains(key)) {
     if (now - last_full_scan_ >= 1.0) {  // a flood of new sessions rescans the full table once a second, not each time
@@ -256,7 +267,8 @@ std::string ProxySessions::client_address(std::uint64_t key) const {
 }
 
 void ProxySessions::touch(std::uint64_t key, double now) {
-  if (auto it = sessions_.find(key); it != sessions_.end()) it->second.last = std::max(it->second.last, now);
+  // (A session already past its idle time has ended, even if expire() has not run yet: never revive it.)
+  if (auto it = sessions_.find(key); it != sessions_.end() && now - it->second.last <= idle_) it->second.last = std::max(it->second.last, now);
 }
 
 void ProxySessions::expire(double now) {

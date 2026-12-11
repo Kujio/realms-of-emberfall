@@ -164,6 +164,11 @@ TEST_CASE("trusted proxy lists", "[net][proxy]") {
   CHECK_FALSE(parse_trusted_proxies(",10.0.0.1", out, bad));
   CHECK(canonical_ip("010.0.0.1").empty());  // no octal-looking forms
   CHECK(canonical_ip("::ffff:10.0.0.1") == "::ffff:10.0.0.1");
+  // A NUL ends the address for inet_pton: what follows it must not be ignored.
+  constexpr std::string_view with_nul("10.0.0.1\0junk", 13);
+  CHECK(canonical_ip(with_nul).empty());
+  CHECK_FALSE(parse_trusted_proxies(with_nul, out, bad));
+  CHECK(parse_trusted_proxies("10.0.0.1", out, bad));
 }
 
 TEST_CASE("UDP relay sessions: the first datagram names the player; later ones never can", "[net][proxy]") {
@@ -179,14 +184,14 @@ TEST_CASE("UDP relay sessions: the first datagram names the player; later ones n
 
   // A player's later datagram that looks like a header is passed through as data, not believed.
   auto spoof = bytes("PROXY TCP4 198.51.100.66 149.56.47.141 1 7777\r\nenet");
-  r = s.on_datagram(key, spoof, 130.0);
+  r = s.on_datagram(key, spoof, 105.0);
   CHECK(r.verdict == ProxySessions::Verdict::Pass);
   CHECK(r.strip == 0);
   CHECK(s.client_ip(key) == "203.0.113.7");
 
   // Quiet for longer than the relay's timeout: the relay's session has ended, and a new one on the same
   // port starts with its own header.
-  r = s.on_datagram(key, bytes("PROXY TCP4 198.51.100.9 149.56.47.141 2222 7777\r\nnext"), 130.0 + 66.0);
+  r = s.on_datagram(key, bytes("PROXY TCP4 198.51.100.9 149.56.47.141 2222 7777\r\nnext"), 105.0 + 66.0);
   CHECK(r.strip > 0);
   CHECK(s.client_address(key) == "198.51.100.9:2222");
 
@@ -228,12 +233,13 @@ TEST_CASE("UDP relay sessions stay bounded, and a live one is never forgotten", 
   CHECK(s.client_ip(1) == "203.0.113.1");  // the live sessions are kept
   CHECK(s.client_ip(10).empty());
   // Session 1 still under way: a "header" in it is still its player's bytes.
-  CHECK(s.on_datagram(1, header(66), 20.0).strip == 0);
+  CHECK(s.on_datagram(1, bytes("enet"), 20.0).strip == 0);
+  CHECK(s.on_datagram(1, header(66), 25.0).strip == 0);
   CHECK(s.client_ip(1) == "203.0.113.1");
   // Once the others have been quiet past the timeout, a new session finds room.
   CHECK(s.on_datagram(11, header(11), 75.0).verdict == ProxySessions::Verdict::Pass);
   CHECK(s.client_ip(11) == "203.0.113.11");
-  CHECK(s.client_ip(1) == "203.0.113.1");  // touched at 20: still live at 75
+  CHECK(s.client_ip(1) == "203.0.113.1");  // last heard at 25: still live at 75
   CHECK(s.size() == 2);
 }
 
@@ -244,11 +250,44 @@ TEST_CASE("UDP relay sessions: the server's own traffic keeps a session alive", 
   for (double t = 1.0; t <= 15.0; t += 1.0) s.touch(7, t);
   s.touch(8, 15.0);  // touching a session that does not exist does nothing
   CHECK(s.size() == 1);
-  s.expire(79.0);  // 64 s after the last ping: still within the relay's session
+  s.expire(74.0);  // 59 s after the last ping: still within the relay's session (60 s), and ours (65 s)
   CHECK(s.client_ip(7) == "203.0.113.7");
-  const auto r = s.on_datagram(7, bytes("PROXY TCP4 198.51.100.1 10.0.0.1 5 7777\r\nx"), 79.0);
-  CHECK(r.strip == 0);  // not a new session: a player cannot slip in a header
+  s.touch(7, 74.0);
+  const auto r = s.on_datagram(7, bytes("PROXY TCP4 198.51.100.1 10.0.0.1 5 7777\r\nx"), 76.0);
+  CHECK(r.strip == 0);  // quiet for only 2 s: not a new session, so a player cannot slip in a header
   CHECK(s.client_ip(7) == "203.0.113.7");
+}
+
+TEST_CASE("UDP relay sessions: a relay reopening a quiet session's port starts a new one", "[net][proxy]") {
+  ProxySessions s(65.0, 16);
+  s.on_datagram(7, bytes("PROXY TCP4 203.0.113.7 10.0.0.1 5 7777\r\nx"), 0.0);
+  s.on_datagram(7, bytes("bye"), 1.0);
+  // The relay's session ended at 61 (its 60 s timeout, before our 65 s); at 63 it opens a new one on the
+  // same port. Its header is read, not passed to ENet as a connect, and names the new player.
+  auto r = s.on_datagram(7, bytes("PROXY TCP4 198.51.100.2 10.0.0.1 6 7777\r\nconnect"), 63.0);
+  CHECK(r.verdict == ProxySessions::Verdict::Pass);
+  CHECK(r.strip > 0);
+  CHECK(s.client_address(7) == "198.51.100.2:6");
+  // Busy again: a header in it is the player's bytes once more.
+  CHECK(s.on_datagram(7, bytes("PROXY TCP4 192.0.2.1 10.0.0.1 7 7777\r\nx"), 64.0).strip == 0);
+  CHECK(s.client_ip(7) == "198.51.100.2");
+  // A quiet session's datagram that is not a whole header is still the player's.
+  CHECK(s.on_datagram(7, bytes("PROXY TCP4 192.0.2.1"), 80.0).verdict == ProxySessions::Verdict::Pass);
+  CHECK(s.client_ip(7) == "198.51.100.2");
+}
+
+TEST_CASE("UDP relay sessions: the server's traffic never revives an ended session", "[net][proxy]") {
+  ProxySessions s(65.0, 16);
+  s.on_datagram(7, bytes("PROXY TCP4 203.0.113.7 10.0.0.1 5 7777\r\nx"), 0.0);
+  // The main thread stalls past the timeout, then touches the session before expiring anything.
+  s.touch(7, 100.0);
+  s.expire(100.0);
+  CHECK(s.size() == 0);
+  s.on_datagram(8, bytes("PROXY TCP4 203.0.113.8 10.0.0.1 5 7777\r\nx"), 0.0);
+  s.touch(8, 100.0);
+  // The relay reopens the port: the new session's header is read, not taken for the old player's bytes.
+  CHECK(s.on_datagram(8, bytes("PROXY TCP4 198.51.100.3 10.0.0.1 9 7777\r\nx"), 100.0).strip > 0);
+  CHECK(s.client_ip(8) == "198.51.100.3");
 }
 
 TEST_CASE("PROXY header parsing survives random bytes", "[net][proxy][fuzz]") {

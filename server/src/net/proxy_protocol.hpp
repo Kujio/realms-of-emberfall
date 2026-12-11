@@ -5,8 +5,12 @@
 // TCP (the TLS login): the header comes first on the connection, before the TLS handshake.
 // UDP (the game, ENet): nginx puts the header at the front of the first datagram of each relay session
 // (one session per player, on its own source port) and never again. ProxySessions remembers, per relay
-// source port, the address that first datagram named. A later datagram is never read as a header, even
-// if it looks like one: its bytes come from the player, who could otherwise claim any address.
+// source port, the address that first datagram named. A later datagram is not read as a header, even if
+// it looks like one: its bytes come from the player, who could otherwise claim any address. The exception
+// is a session quiet for kReuseQuiet seconds, which the relay may have ended and reopened on the same
+// port (its timeout ends a little before ours): a whole header there starts the new session. A player who
+// keeps silent that long on a session could then name another address, but UDP addresses only label logs
+// (limits per address are the relay's; see the Phase 34 decisions).
 //
 // Pure: no sockets, no clock (callers pass the time), so all of it is unit-tested and fuzzed.
 #pragma once
@@ -35,6 +39,10 @@ enum class ProxyParse {
   Incomplete,  // the start of a header: `size` is at least how many more bytes it needs (never over-read)
   Invalid,     // not a valid header (or longer than kMaxProxyHeader)
 };
+
+// How long a relay session must be quiet (no datagram either way) before a header at the front of its
+// next datagram is taken as a new session's (the relay reopened the port; see ProxySessions).
+inline constexpr double kReuseQuiet = 10.0;
 
 // The longest header accepted: v1 is at most 107 bytes; v2's address block (TLVs included) is capped here.
 inline constexpr std::size_t kMaxProxyHeader = 536;
@@ -81,7 +89,8 @@ class ProxySessions {
   // The player's IP alone ("" if unknown).
   std::string client_ip(std::uint64_t key) const;
 
-  // Traffic the other way (server to player) on a session: it is still alive at the relay.
+  // Traffic the other way (server to player) on a session: it is still alive at the relay. A session past
+  // its idle time is not revived (it has ended at the relay too).
   void touch(std::uint64_t key, double now);
   // Forgets sessions idle longer than idle_seconds.
   void expire(double now);

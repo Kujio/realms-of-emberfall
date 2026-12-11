@@ -50,7 +50,8 @@ happened. Nothing the client says is trusted beyond "this is what the player ask
   player's UDP session, naming the player's address. The login service reads it before the TLS handshake;
   ENet's raw-datagram hook (`intercept`) strips it before ENet parses the datagram and remembers the address
   per relay session. The login limits and the logs then use players' own addresses; the relay limits
-  game connections per address (a first-datagram header can be forged if that datagram is lost).
+  game connections per address (a first-datagram header can be forged if that datagram is lost), and the
+  server lets each relay session (one player's socket) hold one connection.
 - **Health.** A tiny HTTP/1.0 server reading atomics the game thread publishes once a second.
 
 ## The tick (20 Hz, 50 ms budget)
