@@ -101,19 +101,23 @@ int EnetTransport::on_raw_datagram() {
     // one relay session is one player's socket, and a client makes one connection per socket: a second
     // connect on a session while its first connection is still held is refused, or one player could fill
     // every peer slot from one socket with connects of their own. ENet's resends of the same connect (the
-    // same connect ID) are let through; ENet itself ignores them.
+    // same connect ID) are let through; ENet itself ignores them. (After a stall, the relay may reopen a
+    // port whose old peer is still held: the new player's connect waits, resent by ENet, until that peer,
+    // whose pings now go unanswered, times out. Two peers never share one relay session.)
     enet_uint32 id = 0;
     if (host_->receivedDataLength >= at + sizeof(ENetProtocolConnect))
       std::memcpy(&id, host_->receivedData + at + offsetof(ENetProtocolConnect, connectID), sizeof(id));
+    const ENetPeer* held = nullptr;
     for (std::size_t i = 0; i < host_->peerCount; ++i) {
       const ENetPeer& p = host_->peers[i];
       if (p.state == ENET_PEER_STATE_DISCONNECTED || p.address.host != from.host || p.address.port != from.port) continue;
       if (p.connectID == id) return 0;
-      if (should_log_refusal(from.host, from.port, now))
-        spdlog::warn("refusing a second connection on one relay session ({}): one is held there already", peer_address(&p));
-      return 1;
+      held = &p;
     }
-    return 0;
+    if (held == nullptr) return 0;
+    if (should_log_refusal(from.host, from.port, now))
+      spdlog::warn("refusing a second connection on one relay session ({}): one is held there already", peer_address(held));
+    return 1;
   }
   // A direct player's address is its own: ENet's limit, lifted for the relays' sake, is applied to it here,
   // to the connect itself, before ENet gives it a peer slot (half-open connections count, as in ENet).

@@ -90,8 +90,8 @@ class ProxySessions {
   // The player's IP alone ("" if unknown).
   std::string client_ip(std::uint64_t key) const;
 
-  // Traffic the other way (server to player) on a session: it is still alive at the relay. A session past
-  // its idle time is not revived (it has ended at the relay too).
+  // Traffic the other way (server to player) on a session: it is still alive at the relay. Only a session
+  // touched or heard within kReuseQuiet is refreshed; a quiet one may have ended at the relay.
   void touch(std::uint64_t key, double now);
   // Forgets sessions idle longer than idle_seconds.
   void expire(double now);

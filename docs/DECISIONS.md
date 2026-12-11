@@ -2484,8 +2484,9 @@ is another game's race name, and it was replaced.
   are the player's. A session idle longer than `proxy_session_seconds` (65 s, a little over nginx's 60 s
   `proxy_timeout`) has ended, and the relay's next one on that port starts with a header again. nginx's
   timeout counts traffic both ways, so while ENet holds a peer for a session (and so keeps sending to it)
-  the session is refreshed once a second: the server's session never ends before nginx's. A session
-  already past its idle time is never refreshed (a stalled loop must not revive it).
+  the session is refreshed once a second: the server's session never ends before nginx's. A refresh
+  that comes 10 s or more after the session was last heard or refreshed (the game loop stalled) is not
+  taken: nginx may have ended the session meanwhile, so it stays quiet and its next datagram starts afresh.
 - **A quiet session's port, reopened.** nginx's session ends a few seconds before ours, and nginx may
   open its next session on the same upstream port in that gap: its first datagram's header would then be
   passed to ENet as the player's bytes (the connect lost, and its resend labelled with the previous
@@ -2525,7 +2526,10 @@ is another game's race name, and it was replaced.
   player's socket, but ENet gives every connect with a new connect ID its own peer: one socket could fill
   every slot. So a connect on a relay session that already holds a peer (of any state) is dropped, unless
   it carries that peer's connect ID (ENet's own resend, which ENet ignores). The client opens a new ENet
-  host (socket) for each connection, so a player never needs two on one. Refusals are logged once per
+  host (socket) for each connection, so a player never needs two on one. After a stall the relay may
+  reopen a port whose old peer is still held: the new player's connect then waits (ENet resends it) until
+  that peer, whose pings go unanswered, times out (within 15 s once connected), so two peers never share a
+  session. Refusals are logged once per
   10 s per source and at most once a second overall, so a flood cannot turn into log writes on the game loop.
 - **Both PROXY versions.** nginx sends v1 (text); HAProxy and cloud load balancers often send v2 (binary).
   Both are parsed by a pure, fuzzed function that is told how many more bytes to read, so the login service

@@ -71,10 +71,10 @@ per-address limits. Server-side only: protocol v27 and schema v13 unchanged.
   passthrough, and docs/DEPLOY.md "Behind a relay".
 
 **Verified**
-- Server tests (501 in all, 20 for relays): v1/v2 headers (addresses, UNKNOWN/LOCAL, TLVs, every malformed form refused),
+- Server tests (502 in all, 21 for relays): v1/v2 headers (addresses, UNKNOWN/LOCAL, TLVs, every malformed form refused),
   reading in pieces never past the header, 20,000 random and mutated inputs, trusted lists; UDP sessions
   (a spoofed later "header" ignored, expiry, lost first datagram, broken headers dropped, bounded, a
-  quiet session's port reopened, no revival of an ended session); the
+  quiet session's port reopened, no revival of an ended session or by a stalled loop's touch); the
   login service through a test relay (per-address budgets per player, no header closed, an untrusted
   relay's header not believed); ENet through a UDP relay that behaves like nginx (each player's address,
   relayed players not limited by the relay's address, untrusted headers ignored, a headerless session at
@@ -83,7 +83,7 @@ per-address limits. Server-side only: protocol v27 and schema v13 unchanged.
 - On thor, the real server and the test bot through a relay script that adds headers as nginx does: both
   bots' logins and game connections logged with their own (fake) addresses, and both entered the world.
 - A libFuzzer target for the parser and the sessions (`emberfall-fuzz-proxy`, run in CI).
-- Full check on thor: release and ASan builds, 501 unit tests (release and ASan), simulators, live and smoke tests, content validation, 1,398 client checks, the Windows export, the client E2E and the load test (tick p99 3.76 ms) all passed.
+- Full check on thor: release and ASan builds, 502 unit tests (release and ASan), simulators, live and smoke tests, content validation, 1,398 client checks, the Windows export, the client E2E and the load test (tick p99 3.48 ms) all passed.
 
 **Next**
 - Turn it on for the live server: `EMBERFALL_TRUSTED_PROXIES=10.0.0.1` on thor, `proxy_protocol on` on

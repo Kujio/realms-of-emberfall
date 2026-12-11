@@ -239,8 +239,8 @@ ProxySessions::Result ProxySessions::on_datagram(std::uint64_t key, std::span<co
   Session& s = sessions_[key];
   s = {};
   s.last = now;
-  if (r != ProxyParse::Ok) return {};  // no header (the first datagram was lost): the player's address is unknown
-  if (now - started_ <= idle_) return {};  // just after a restart: possibly a relay session already under way
+  if (r != ProxyParse::Ok) return {};  // no header (lost on the way): the player is unknown
+  if (now - started_ <= idle_) return {};  // just after a restart: possibly a session under way
   if (h.has_address) {
     s.ip = h.source_ip;
     s.port = h.source_port;
@@ -263,8 +263,13 @@ std::string ProxySessions::client_address(std::uint64_t key) const {
 }
 
 void ProxySessions::touch(std::uint64_t key, double now) {
-  // (A session already past its idle time has ended, even if expire() has not run yet: never revive it.)
-  if (auto it = sessions_.find(key); it != sessions_.end() && now - it->second.last <= idle_) it->second.last = std::max(it->second.last, now);
+  // The server touches its sessions once a second. A gap of kReuseQuiet or more (the game loop stalled) is
+  // no evidence the relay kept the session: it may have ended and reopened the port, so the session is left
+  // quiet, and its next datagram starts afresh. (Nor is a session past its idle time ever revived.)
+  if (auto it = sessions_.find(key); it != sessions_.end()) {
+    const double age = now - it->second.last;
+    if (age <= idle_ && age < kReuseQuiet) it->second.last = std::max(it->second.last, now);
+  }
 }
 
 void ProxySessions::expire(double now) {

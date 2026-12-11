@@ -247,15 +247,15 @@ TEST_CASE("UDP relay sessions stay bounded, and a live one is never forgotten", 
 TEST_CASE("UDP relay sessions: the server's own traffic keeps a session alive", "[net][proxy]") {
   ProxySessions s(65.0, 16);
   s.on_datagram(7, bytes("PROXY TCP4 203.0.113.7 10.0.0.1 5 7777\r\nx"), 0.0);
-  // The player goes quiet; the server keeps pinging, so the relay keeps the session (its timeout counts both ways).
-  for (double t = 1.0; t <= 15.0; t += 1.0) s.touch(7, t);
+  // The player goes quiet; the server keeps pinging, so the relay keeps the session (its timeout counts both
+  // ways), long past both timeouts.
+  for (double t = 1.0; t <= 200.0; t += 1.0) s.touch(7, t);
   s.touch(8, 15.0);  // touching a session that does not exist does nothing
   CHECK(s.size() == 1);
-  s.expire(74.0);  // 59 s after the last ping: still within the relay's session (60 s), and ours (65 s)
+  s.expire(200.0);
   CHECK(s.client_ip(7) == "203.0.113.7");
-  s.touch(7, 74.0);
-  const auto r = s.on_datagram(7, bytes("PROXY TCP4 198.51.100.1 10.0.0.1 5 7777\r\nx"), 76.0);
-  CHECK(r.strip == 0);  // quiet for only 2 s: not a new session, so a player cannot slip in a header
+  const auto r = s.on_datagram(7, bytes("PROXY TCP4 198.51.100.1 10.0.0.1 5 7777\r\nx"), 201.0);
+  CHECK(r.strip == 0);  // quiet for only 1 s: not a new session, so a player cannot slip in a header
   CHECK(s.client_ip(7) == "203.0.113.7");
 }
 
@@ -282,6 +282,20 @@ TEST_CASE("UDP relay sessions: a relay reopening a quiet session's port starts a
   CHECK(s.client_ip(7).empty());
 }
 
+TEST_CASE("UDP relay sessions: a stalled loop's touch is no evidence the relay kept a session", "[net][proxy]") {
+  ProxySessions s(65.0, 16);
+  s.on_datagram(7, bytes("PROXY TCP4 203.0.113.7 10.0.0.1 5 7777\r\nx"), 0.0);
+  s.on_datagram(7, bytes("data"), 1.0);
+  s.touch(7, 2.0);  // the server's once-a-second touch keeps it alive
+  s.touch(7, 3.0);
+  // The loop stalls for a minute: nginx's session (60 s) has ended, though ours (65 s) has not. The late
+  // touch does not refresh it, so the relay's reopened session on that port is read as new.
+  s.touch(7, 63.0);
+  const auto r = s.on_datagram(7, bytes("PROXY TCP4 198.51.100.4 10.0.0.1 8 7777\r\nconnect"), 63.5);
+  CHECK(r.strip > 0);
+  CHECK(s.client_ip(7) == "198.51.100.4");
+}
+
 TEST_CASE("UDP relay sessions: the server's traffic never revives an ended session", "[net][proxy]") {
   ProxySessions s(65.0, 16);
   s.on_datagram(7, bytes("PROXY TCP4 203.0.113.7 10.0.0.1 5 7777\r\nx"), 0.0);
@@ -294,6 +308,12 @@ TEST_CASE("UDP relay sessions: the server's traffic never revives an ended sessi
   // The relay reopens the port: the new session's header is read, not taken for the old player's bytes.
   CHECK(s.on_datagram(8, bytes("PROXY TCP4 198.51.100.3 10.0.0.1 9 7777\r\nx"), 100.0).strip > 0);
   CHECK(s.client_ip(8) == "198.51.100.3");
+  // The shortest allowed session timeout (5 s) is under kReuseQuiet: a late touch must not revive it either.
+  ProxySessions shorter(5.0, 16);
+  shorter.on_datagram(9, bytes("PROXY TCP4 203.0.113.9 10.0.0.1 5 7777\r\nx"), 0.0);
+  shorter.touch(9, 6.0);
+  shorter.expire(6.0);
+  CHECK(shorter.size() == 0);
 }
 
 TEST_CASE("PROXY header parsing survives random bytes", "[net][proxy][fuzz]") {
