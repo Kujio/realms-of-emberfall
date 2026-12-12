@@ -10,6 +10,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "net/proxy_protocol.hpp"
+
 namespace ef {
 
 namespace {
@@ -104,6 +106,8 @@ void apply_env_overrides(Config& cfg, const EnvLookup& env) {
   num("EMBERFALL_RNG_SEED", cfg.rng_seed);  // Phase 12: test runs (smoke test) pin the dice
   num("EMBERFALL_LOGIN_TIMEOUT_SECONDS", cfg.login_timeout_seconds);
   num("EMBERFALL_MAX_CONNECTIONS_PER_IP", cfg.max_connections_per_ip);
+  str("EMBERFALL_TRUSTED_PROXIES", cfg.trusted_proxies);
+  num("EMBERFALL_PROXY_SESSION_SECONDS", cfg.proxy_session_seconds);
   str("EMBERFALL_MOTD", cfg.motd);
   str("EMBERFALL_LOG_DIR", cfg.log_dir);
   str("EMBERFALL_LOG_LEVEL", cfg.log_level);
@@ -120,6 +124,13 @@ void validate_config(const Config& cfg) {
   if (cfg.tick_rate < 1 || cfg.tick_rate > 128) errors.emplace_back("tick_rate must be 1..128");
   if (cfg.max_packet_size < 256 || cfg.max_packet_size > 65536) errors.emplace_back("max_packet_size must be 256..65536");
   if (cfg.max_connections_per_ip == 0) errors.emplace_back("max_connections_per_ip must be >= 1");
+  {
+    std::vector<std::string> proxies;
+    std::string bad;
+    if (!net::parse_trusted_proxies(cfg.trusted_proxies, proxies, bad))
+      errors.push_back("trusted_proxies must be a comma-separated list of IP addresses (not '" + bad + "')");
+  }
+  if (cfg.proxy_session_seconds < 5 || cfg.proxy_session_seconds > 3600) errors.emplace_back("proxy_session_seconds must be 5..3600");
   if (cfg.autosave_seconds < 5) errors.emplace_back("autosave_seconds must be >= 5");
   if (cfg.db_path.empty()) errors.emplace_back("db_path must not be empty");
   if (cfg.db_check != "quick" && cfg.db_check != "full" && cfg.db_check != "off") errors.emplace_back("db_check must be quick, full or off");
@@ -151,7 +162,7 @@ Config load_config(const std::string& path, const EnvLookup& env) {
     if (!j.is_object()) throw ConfigError("config file " + path + " must contain a JSON object");
 
     static const std::set<std::string> known{
-        "bind_address", "port", "max_players", "max_packet_size", "max_connections_per_ip",
+        "bind_address", "port", "max_players", "max_packet_size", "max_connections_per_ip", "trusted_proxies", "proxy_session_seconds",
         "login_bind", "login_port", "tls_cert", "tls_key", "login_attempts_per_minute", "login_attempt_burst",
         "health_bind", "health_port", "db_path", "content_path", "autosave_seconds", "db_check", "tick_rate", "zone_idle_seconds", "start_zone", "linger_seconds", "motd",
         "log_dir", "log_level", "admin_password", "packets_per_second", "packet_burst",
@@ -165,6 +176,8 @@ Config load_config(const std::string& path, const EnvLookup& env) {
     read_uint(j, "max_players", cfg.max_players, errors);
     read_uint(j, "max_packet_size", cfg.max_packet_size, errors);
     read_uint(j, "max_connections_per_ip", cfg.max_connections_per_ip, errors);
+    read_string(j, "trusted_proxies", cfg.trusted_proxies, errors);
+    read_uint(j, "proxy_session_seconds", cfg.proxy_session_seconds, errors);
     read_string(j, "login_bind", cfg.login_bind, errors);
     read_uint(j, "login_port", cfg.login_port, errors);
     read_string(j, "tls_cert", cfg.tls_cert, errors);

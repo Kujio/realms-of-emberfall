@@ -53,3 +53,27 @@ TEST_CASE("bad config fails fast with a clear error", "[config]") {
   CHECK_THROWS_AS(load_config(path.string(), fake_env({})), ConfigError);
   std::filesystem::remove(path);
 }
+
+TEST_CASE("trusted proxies: a list of addresses, from the file or the environment", "[config][proxy]") {
+  const Config c = load_config("", fake_env({{"EMBERFALL_TRUSTED_PROXIES", "10.0.0.1, ::1"}, {"EMBERFALL_PROXY_SESSION_SECONDS", "90"}}));
+  CHECK(c.trusted_proxies == "10.0.0.1, ::1");
+  CHECK(c.proxy_session_seconds == 90);
+  CHECK(load_config("", fake_env({})).trusted_proxies.empty());  // none by default: nobody's header is read
+  try {
+    load_config("", fake_env({{"EMBERFALL_TRUSTED_PROXIES", "10.0.0.1, kujio.org"}}));
+    FAIL("a host name was accepted");
+  } catch (const ConfigError& e) {
+    CHECK(std::string(e.what()).find("not 'kujio.org'") != std::string::npos);
+  }
+  CHECK_THROWS_AS(load_config("", fake_env({{"EMBERFALL_TRUSTED_PROXIES", "10.0.0.0/24"}})), ConfigError);
+  CHECK_THROWS_AS(load_config("", fake_env({{"EMBERFALL_PROXY_SESSION_SECONDS", "2"}})), ConfigError);
+  const auto path = std::filesystem::temp_directory_path() / "emberfall_test_config_proxy.json";
+  {
+    std::ofstream f(path);
+    f << R"({"trusted_proxies": "10.0.0.1", "proxy_session_seconds": 70})";
+  }
+  const Config fromfile = load_config(path.string(), fake_env({}));
+  CHECK(fromfile.trusted_proxies == "10.0.0.1");
+  CHECK(fromfile.proxy_session_seconds == 70);
+  std::filesystem::remove(path);
+}

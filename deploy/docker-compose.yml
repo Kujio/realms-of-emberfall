@@ -21,6 +21,8 @@ services:
       EMBERFALL_ADMIN_PASSWORD: ${EMBERFALL_ADMIN_PASSWORD:-}
       # The login screen shows this to everyone before they log in (set EMBERFALL_MOTD in deploy/.env).
       EMBERFALL_MOTD: ${EMBERFALL_MOTD:-Welcome to Realms of Emberfall.}
+      # Phase 34: behind a relay (nginx on a VPS), its address here lets it pass on players' addresses.
+      EMBERFALL_TRUSTED_PROXIES: ${EMBERFALL_TRUSTED_PROXIES:-}
     volumes:
       - emberfall-data:/var/lib/emberfall
     stop_signal: SIGTERM

@@ -38,6 +38,9 @@ struct TlsLoginConfig {
   std::chrono::milliseconds auth_timeout{15000};   // a request's wait for its answer
   double attempts_per_second_per_ip = 0.2;         // 12/min sustained
   double attempt_burst_per_ip = 10.0;
+  // Phase 34: relays (in canonical form, net/proxy_protocol.hpp) whose connections start with a PROXY header
+  // naming the player's address. The per-address limits and the login records then use that address.
+  std::vector<std::string> trusted_proxies;
 };
 
 class TlsLoginServer {

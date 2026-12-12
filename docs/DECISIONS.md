@@ -2466,3 +2466,72 @@ is another game's race name, and it was replaced.
 - **Pets keep pace.** A following pet moves at least as fast as its owner currently can (mount and road
   included), and half again when more than 15 m behind, as before.
 
+## Phase 34: Players' addresses through a relay
+
+- **The PROXY protocol, not routing.** The public server is a VPS relaying to a home machine over
+  WireGuard. Passing the real address at the network level (DNAT without SNAT, replies policy-routed back
+  through the tunnel) needs no code but changes the home machine's routing, which also carries mail and
+  NetBird. The PROXY protocol keeps the network as it is: nginx already speaks it (the mail relay uses it),
+  and the server reads it in two well-tested places.
+- **Trusted by address, required from the trusted.** `trusted_proxies` lists relays by exact IP (no
+  ranges: a relay is one machine, and a list stays easy to read). Only their connections are read for a
+  header; anyone else's bytes are never taken for one, so no player can claim an address. A trusted
+  relay's login connection without a valid header is closed rather than counted as the relay: a
+  half-configured relay shows up at once as failed logins, not as silently shared limits.
+- **UDP: the first datagram of a session only.** nginx puts the header on the first datagram of each
+  UDP session (one per player, on its own source port) and never again. `ProxySessions` remembers, per relay
+  source port, the address that datagram named, and never reads a later datagram as a header: its bytes
+  are the player's. A session idle longer than `proxy_session_seconds` (65 s, a little over nginx's 60 s
+  `proxy_timeout`) has ended, and the relay's next one on that port starts with a header again. nginx's
+  timeout counts traffic both ways, so while ENet holds a peer for a session (and so keeps sending to it)
+  the session is refreshed once a second: the server's session never ends before nginx's. A refresh
+  that comes 10 s or more after the session was last heard or refreshed (the game loop stalled) is not
+  taken: nginx may have ended the session meanwhile, so it stays quiet and its next datagram starts afresh.
+- **A quiet session's port, reopened.** nginx's session ends a few seconds before ours, and nginx may
+  open its next session on the same upstream port in that gap: its first datagram's header would then be
+  passed to ENet as the player's bytes (the connect lost, and its resend labelled with the previous
+  player's address). So a session quiet for 10 s (`kReuseQuiet`: no datagram either way, and no peer held
+  for it) starts afresh on its next datagram: a header there names the new player, and without one (lost or
+  broken) the player is unknown, never the previous one's. A busy session never goes that quiet (ENet
+  pings every half second). ENet's own datagrams
+  never start like a header ("PR" would be a compressed one, which this server refuses; the v2 signature
+  an impossible peer ID). A player who keeps a session silent for 10 s could then name another address,
+  but UDP addresses only label logs (below). A lost first
+  datagram leaves that session at the relay's address (the safe side), and a header with a broken or
+  cut-short form is dropped without starting a session. When the table (65,536) is full of live sessions a
+  new one is refused rather than a live one forgotten (one relay cannot hold that many source ports), and
+  the full table is rescanned for idle sessions at most once a second. nginx's sessions also outlive a
+  server restart, so for one session timeout after start-up a header on a session the server has not seen
+  is not believed (those players show as the relay until their sessions end).
+- **`reuseport` on the relay's UDP listener.** Without it nginx's workers share one socket, and a player's
+  datagrams can land on different workers, each opening its own upstream session (and port).
+- **ENet's own hook, no fork.** ENet's `intercept` callback sees each raw datagram before ENet parses it,
+  and moving `receivedData` past the header is all it takes. The hook has no user pointer, so the
+  transport being polled sets a thread-local while it polls.
+- **A UDP header is a label, not a credential; the relay keeps the game's per-address limit.** A header
+  on the first datagram only can be forged: if that datagram never arrives (and a player can see to that:
+  one too large for nginx to forward with a header, or for ENet's 4 KB buffer), the player's next datagram
+  is the first the server sees, and its "header" is believed. TCP has no such gap, so the login service's
+  limits (the ones that guard passwords) count headers as they are. For the game's UDP traffic, the
+  address names the player in the logs, but the per-address connection limit is not applied to it: the
+  relay applies it (nginx's `limit_conn` on the game port, by each player's real address), so a forged
+  header can mislabel a log line and nothing more. A design that binds the game connection to the
+  login's address (through the ticket) would close even that; not needed yet.
+- **ENet's per-address limit, kept for direct players.** ENet's `duplicatePeers` counts the relay as one
+  address, so with relays configured it is lifted to the peer cap and the transport applies the limit to
+  direct players itself in the raw-datagram hook: a connect datagram from an address that already holds the
+  limit in peers of any state (half-open ones included, as ENet's own check counts them) is dropped before
+  ENet gives it a slot. Otherwise one address could fill every slot with handshakes it never finishes.
+- **One connection per relay session.** nginx's `limit_conn` counts UDP sessions, and one session is one
+  player's socket, but ENet gives every connect with a new connect ID its own peer: one socket could fill
+  every slot. So a connect on a relay session that already holds a peer (of any state) is dropped, unless
+  it carries that peer's connect ID (ENet's own resend, which ENet ignores). The client opens a new ENet
+  host (socket) for each connection, so a player never needs two on one. After a stall the relay may
+  reopen a port whose old peer is still held: the new player's connect then waits (ENet resends it) until
+  that peer, whose pings go unanswered, times out (within 15 s once connected), so two peers never share a
+  session. Refusals are logged once per
+  10 s per source and at most once a second overall, so a flood cannot turn into log writes on the game loop.
+- **Both PROXY versions.** nginx sends v1 (text); HAProxy and cloud load balancers often send v2 (binary).
+  Both are parsed by a pure, fuzzed function that is told how many more bytes to read, so the login service
+  reads a header straight off a non-blocking socket without ever taking the TLS bytes behind it.
+

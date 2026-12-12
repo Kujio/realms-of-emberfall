@@ -142,11 +142,12 @@ jobs:
       - name: Build the fuzz targets
         run: cmake --preset fuzz && cmake --build --preset fuzz
 
-      - name: Fuzz the decoder and a live session (2 minutes each)
+      - name: Fuzz the decoder, a live session and relay headers
         run: |
-          mkdir -p fuzz/protocol fuzz/server
+          mkdir -p fuzz/protocol fuzz/server fuzz/proxy
           build/fuzz/tools/fuzz/emberfall-fuzz-protocol fuzz/protocol -max_total_time=120 -max_len=2048
           build/fuzz/tools/fuzz/emberfall-fuzz-server fuzz/server -max_total_time=120 -max_len=4096 -rss_limit_mb=4096
+          build/fuzz/tools/fuzz/emberfall-fuzz-proxy fuzz/proxy -max_total_time=60 -max_len=1024
 
   # Phase 21: clang-tidy is enforced (.clang-tidy sets WarningsAsErrors), on the fuzz preset's compile commands:
   # a Clang build of the server, the bot and the balance simulator. Configuring is enough; nothing is compiled.

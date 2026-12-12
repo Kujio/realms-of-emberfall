@@ -20,6 +20,7 @@
 #include <spdlog/spdlog.h>
 
 #include "net/protocol.gen.hpp"
+#include "net/proxy_protocol.hpp"
 
 namespace ef::net {
 
@@ -81,10 +82,12 @@ TlsLoginServer::TlsLoginServer(const TlsIdentity& identity, auth::AuthService& a
 
 // One connection, driven by the I/O thread only.
 struct TlsLoginServer::Conn {
-  enum class State { Handshake, Header, Body, Auth, Write, Done };
+  enum class State { Proxy, Handshake, Header, Body, Auth, Write, Done };
   std::uint64_t id = 0;
   int fd = -1;
-  std::string ip;
+  std::string ip;     // the player's address (from the PROXY header, for a trusted relay's connection)
+  std::string relay;  // Phase 34: the trusted relay this came through ("" = straight from the player)
+  bool counted = false;  // counted against its address's limits (allow_ip): released when it closes
   std::unique_ptr<SSL, SslFree> ssl;
   State state = State::Handshake;
   short want = POLLIN;
@@ -211,20 +214,25 @@ void TlsLoginServer::accept_ready() {
       ::close(fd);  // full: shed load
       continue;
     }
-    if (!allow_ip(ip)) {
+    // Phase 34: a trusted relay's connection is counted once its PROXY header names the player.
+    const bool relayed = std::find(cfg_.trusted_proxies.begin(), cfg_.trusted_proxies.end(), ip) != cfg_.trusted_proxies.end();
+    if (!relayed && !allow_ip(ip)) {
       spdlog::warn("TLS login: connection limit hit for {}", ip);
       ::close(fd);
       continue;
     }
     std::unique_ptr<SSL, SslFree> ssl(SSL_new(ctx_));
     if (!ssl || SSL_set_fd(ssl.get(), fd) != 1) {
-      release_ip(ip);
+      if (!relayed) release_ip(ip);
       ::close(fd);
       continue;
     }
     auto c = std::make_unique<Conn>();
     c->id = next_conn_++;
     c->fd = fd;
+    c->counted = !relayed;
+    c->state = relayed ? Conn::State::Proxy : Conn::State::Handshake;
+    if (relayed) c->relay = ip;
     c->ip = std::move(ip);
     c->ssl = std::move(ssl);
     c->deadline = Clock::now() + cfg_.io_deadline;
@@ -246,7 +254,7 @@ void TlsLoginServer::close_conn(std::uint64_t id) {
     std::lock_guard lock(q_mu_);
     std::erase_if(jobs_, [id](const AuthJob& j) { return j.conn == id; });
   }
-  release_ip(c.ip);
+  if (c.counted) release_ip(c.ip);
   c.ssl.reset();
   ::close(c.fd);
   conns_.erase(it);
@@ -283,6 +291,42 @@ void TlsLoginServer::drive(Conn& c) {
     // (an ignored SSL_shutdown, another connection) never reads as this call's failure (PR #13 review).
     ERR_clear_error();
     switch (c.state) {
+      case Conn::State::Proxy: {
+        // Phase 34: the relay's PROXY header, read a piece at a time and never past its end (the TLS
+        // handshake follows it on the same stream).
+        ProxyHeader h;
+        std::size_t n = 0;
+        const ProxyParse r = parse_proxy_header(c.in, h, n);
+        if (r == ProxyParse::Incomplete) {
+          std::array<std::uint8_t, kMaxProxyHeader> buf{};
+          const ssize_t got = ::recv(c.fd, buf.data(), std::min(n, buf.size()), 0);
+          if (got > 0) {
+            c.in.insert(c.in.end(), buf.begin(), buf.begin() + got);
+            continue;
+          }
+          if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+            c.want = POLLIN;
+            return;
+          }
+          c.state = Conn::State::Done;  // closed (or failed) before the header ended
+          return;
+        }
+        if (r == ProxyParse::Invalid) {
+          spdlog::warn("TLS login: relay {} sent no valid PROXY header; closing", c.relay);
+          c.state = Conn::State::Done;
+          return;
+        }
+        if (h.has_address) c.ip = h.source_ip;  // otherwise (UNKNOWN, LOCAL) the relay's own address stands
+        if (!allow_ip(c.ip)) {
+          spdlog::warn("TLS login: connection limit hit for {} (via {})", c.ip, c.relay);
+          c.state = Conn::State::Done;
+          return;
+        }
+        c.counted = true;
+        c.in.clear();
+        c.state = Conn::State::Handshake;
+        continue;
+      }
       case Conn::State::Handshake: {
         const int rc = SSL_accept(ssl);
         if (rc <= 0) {

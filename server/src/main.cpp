@@ -12,9 +12,11 @@
 #include <ctime>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <sys/resource.h>
 
+#include <spdlog/fmt/ranges.h>
 #include <spdlog/spdlog.h>
 
 #include "auth/auth_service.hpp"
@@ -32,6 +34,7 @@
 #include "net/enet_transport.hpp"
 #include "net/secure_transport.hpp"
 #include "net/protocol.gen.hpp"
+#include "net/proxy_protocol.hpp"
 #include "net/tls.hpp"
 #include "net/tls_login_server.hpp"
 
@@ -205,6 +208,14 @@ int main(int argc, char** argv) {
     ncfg.max_packet_size = cfg.max_packet_size + static_cast<std::uint32_t>(ef::net::kSealOverhead);  // sealed packets are larger
     ncfg.max_connections_per_ip = cfg.max_connections_per_ip;
     ncfg.channels = ef::proto::kChannelCount;
+    // Phase 34: relays allowed to name each player's address (validated with the config).
+    std::vector<std::string> proxies;
+    std::string bad_proxy;
+    ef::net::parse_trusted_proxies(cfg.trusted_proxies, proxies, bad_proxy);
+    ncfg.trusted_proxies = proxies;
+    ncfg.proxy_session_seconds = static_cast<double>(cfg.proxy_session_seconds);
+    if (!proxies.empty())
+      spdlog::info("trusting PROXY headers (players' addresses) from {}", fmt::join(proxies, ", "));
     ef::net::EnetTransport transport(ncfg);
     spdlog::info("listening on udp://{}:{}", cfg.bind_address, cfg.port);
 
@@ -219,6 +230,7 @@ int main(int argc, char** argv) {
     lcfg.port = cfg.login_port;
     lcfg.attempts_per_second_per_ip = static_cast<double>(cfg.login_attempts_per_minute) / 60.0;
     lcfg.attempt_burst_per_ip = static_cast<double>(cfg.login_attempt_burst);
+    lcfg.trusted_proxies = proxies;
     ef::net::TlsLoginServer login_server(identity, auth_service, lcfg);
     ef::net::forget_private_key(identity);  // the login server's TLS context holds it now
     login_server.start();
