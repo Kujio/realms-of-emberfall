@@ -1406,6 +1406,7 @@ TEST_CASE("mounts: never in a dungeon, and a rider who arrives in one comes in o
   i.buffs.push_back({"fx_bristleback_saddle", 30, "Delver", 600.0f, 0.0f});  // saved while riding outside
   const auto p = zone.add_player(i);
   CHECK(mount_of(zone.find(p)->buffs) == nullptr);  // not even for the first tick
+  CHECK(zone.find(p)->save_dirty);  // saved soon without it
   CHECK(move_speed_multiplier(zone.find(p)->buffs) == Catch::Approx(1.0f));
   zone.tick(++t, sink);
   CHECK(mount_of(zone.find(p)->buffs) == nullptr);

@@ -1166,6 +1166,7 @@ TEST_CASE("travel forms: never in a dungeon, and a shape saved outside is gone o
   const auto p = zone.add_player(i);
   // Gone before the first tick: no form's run speed, no beast's shape, in the welcome or after.
   CHECK(mount_of(zone.find(p)->buffs) == nullptr);
+  CHECK(zone.find(p)->save_dirty);  // saved soon without it
   CHECK(move_speed_multiplier(zone.find(p)->buffs) == Catch::Approx(1.0f));
   zone.tick(++t, sink);
   CHECK(mount_of(zone.find(p)->buffs) == nullptr);
