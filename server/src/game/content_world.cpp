@@ -19,6 +19,9 @@ namespace {
 using content_detail::Parser;
 using nlohmann::json;
 
+// Phase 35: a patrol's road must leave room for a mob's body (kMobBodyRadius in zone.hpp) all the way.
+constexpr float kPatrolBody = 0.5f;
+
 bool known_zone_kind(std::string_view k) { return k == "hub" || k == "outdoor" || k == "dungeon" || k == "test"; }
 
 bool has(const json& j, const char* key) { return j.is_object() && j.contains(key); }
@@ -601,11 +604,12 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
   auto inside = [](const ZoneDef& z, float x, float zz) { return x >= z.min_x && x <= z.max_x && zz >= z.min_z && zz <= z.max_z; };
   // Each zone's collision is built once, on first use (Phase 35: a patrol's road is checked every metre).
   std::unordered_map<const ZoneDef*, std::unique_ptr<CollisionMap>> maps;
-  auto blocked = [&maps](const ZoneDef& z, float x, float zz) {
+  auto map_of = [&maps](const ZoneDef& z) -> const CollisionMap& {
     auto& map = maps[&z];
     if (!map) map = std::make_unique<CollisionMap>(z.obstacles, z.walls, z.layout ? z.layout->tiles : TileGrid{});
-    return map->overlaps(x, zz, 0.3f);
+    return *map;
   };
+  auto blocked = [&map_of](const ZoneDef& z, float x, float zz) { return map_of(z).overlaps(x, zz, 0.3f); };
   for (const auto& z : c.zones) {
     const std::string w = "zone '" + z.id + "': ";
     if (!known_zone_kind(z.kind)) e.push_back(w + "kind must be hub, outdoor, dungeon or test");
@@ -659,23 +663,17 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
           if (sp.road_from < 0 || sp.road_to >= n || sp.road_from >= sp.road_to) {
             e.push_back(wp + "needs 0 <= from < to < " + std::to_string(n) + " (the road's points)");
           } else {
-            // Every point, and every metre of the way between them, is open ground inside the zone.
-            bool clear = true;
-            for (int i = sp.road_from; i <= sp.road_to && clear; ++i) {
+            // Every point is inside the zone, and a mob's body walks the whole way between them touching
+            // nothing (the zone is convex, so two points inside keep the stretch between them inside).
+            for (int i = sp.road_from; i <= sp.road_to; ++i) {
               const std::size_t k = 2 * static_cast<std::size_t>(i);
               const float px = r.points[k];
               const float pz = r.points[k + 1];
               const float qx = i < sp.road_to ? r.points[k + 2] : px;
               const float qz = i < sp.road_to ? r.points[k + 3] : pz;
-              const int steps = 1 + static_cast<int>(std::hypot(qx - px, qz - pz));
-              for (int t = 0; t < steps && clear; ++t) {
-                const float f = static_cast<float>(t) / static_cast<float>(steps);
-                const float x = px + (qx - px) * f;
-                const float zz = pz + (qz - pz) * f;
-                if (!inside(z, x, zz) || blocked(z, x, zz)) {
-                  e.push_back(wp + "crosses a wall, an obstacle or the zone's edge after point " + std::to_string(i));
-                  clear = false;
-                }
+              if (!inside(z, px, pz) || !inside(z, qx, qz) || !map_of(z).sweep_clear(px, pz, qx, qz, kPatrolBody)) {
+                e.push_back(wp + "crosses a wall, an obstacle or the zone's edge after point " + std::to_string(i));
+                break;
               }
             }
           }

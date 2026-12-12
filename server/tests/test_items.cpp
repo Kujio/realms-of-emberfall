@@ -1396,7 +1396,7 @@ TEST_CASE("mounts: a call to ride, faster, and off in a fight, on sitting, on a 
   CHECK(std::any_of(fallen.begin(), fallen.end(), [&](const proto::EntitySpawn& s) { return s.entity_id == p && s.mount.empty(); }));
 }
 
-TEST_CASE("mounts: never in a dungeon, and a rider who arrives in one is set down", "[items][zone][mounts]") {
+TEST_CASE("mounts: never in a dungeon, and a rider who arrives in one comes in on foot", "[items][zone][mounts]") {
   const ZoneDef& dz = *content().find_zone("rattlebone_warren");
   Zone zone(dz, content(), kDt, 32);
   RecordingSink sink;
@@ -1405,7 +1405,8 @@ TEST_CASE("mounts: never in a dungeon, and a rider who arrives in one is set dow
   i.items.push_back({general_code(0), {"bristleback_saddle", 1, 0}});
   i.buffs.push_back({"fx_bristleback_saddle", 30, "Delver", 600.0f, 0.0f});  // saved while riding outside
   const auto p = zone.add_player(i);
-  REQUIRE(mount_of(zone.find(p)->buffs) != nullptr);
+  CHECK(mount_of(zone.find(p)->buffs) == nullptr);  // not even for the first tick
+  CHECK(move_speed_multiplier(zone.find(p)->buffs) == Catch::Approx(1.0f));
   zone.tick(++t, sink);
   CHECK(mount_of(zone.find(p)->buffs) == nullptr);
   zone.use_item(p, general_code(0), 0, sink);

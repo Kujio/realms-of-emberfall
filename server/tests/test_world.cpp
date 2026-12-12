@@ -142,6 +142,20 @@ TEST_CASE("collision: bodies are pushed out of circles, rotated boxes and wall t
     CHECK(map.segment_clear({0, 0, 0.5f}, {5, 0, 0.5f}));   // standing inside the pillar
     CHECK_FALSE(map.segment_clear({5, 0, 0}, {15, 0, 0}));  // through the wall
   }
+  SECTION("a body walking a segment (Phase 35, patrol roads)") {
+    // A thin post midway along a 10 m stretch: missed by samples a metre apart, but not by the sweep.
+    const CollisionMap post({{5, 0, 0.1f}}, {}, {});
+    CHECK_FALSE(post.sweep_clear(0, 0, 10, 0, 0.5f));
+    CHECK_FALSE(post.sweep_clear(0, 0.55f, 10, 0.55f, 0.5f));  // grazing it: the body would touch
+    CHECK(post.sweep_clear(0, 0.65f, 10, 0.65f, 0.5f));        // passing it with room to spare
+    CHECK(post.sweep_clear(0, 0, 4.3f, 0, 0.5f));              // stopping short of it
+    // A box turned 45 degrees: past its corner, then through its edge.
+    const CollisionMap box({}, {{0, 0, 1, 1, 0.785398f}}, {});
+    CHECK(box.sweep_clear(-5, 2.0f, 5, 2.0f, 0.5f));    // the corner reaches 1.414 m: 0.586 m of room
+    CHECK_FALSE(box.sweep_clear(-5, 1.8f, 5, 1.8f, 0.5f));
+    CHECK_FALSE(box.sweep_clear(-5, 0, 5, 0, 0.5f));
+    CHECK(CollisionMap({}, {}, {}).sweep_clear(0, 0, 100, 100, 0.5f));
+  }
 }
 
 TEST_CASE("line of sight through wall tiles: every cell crossed, and no gap at a corner", "[world][geom][audit]") {

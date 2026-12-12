@@ -1156,7 +1156,7 @@ TEST_CASE("travel forms: a druid takes the beast's shape, faster; casting again,
   CHECK(sink.last<proto::AbilityResult>(p)->message == "You cannot change your shape while in combat.");
 }
 
-TEST_CASE("travel forms: never in a dungeon, and a shape saved outside ends on arrival", "[spells][zone][mounts]") {
+TEST_CASE("travel forms: never in a dungeon, and a shape saved outside is gone on arrival", "[spells][zone][mounts]") {
   const ZoneDef& dz = *content().find_zone("rattlebone_warren");
   Zone zone(dz, content(), kDt, 36);
   RecordingSink sink;
@@ -1164,10 +1164,11 @@ TEST_CASE("travel forms: never in a dungeon, and a shape saved outside ends on a
   ZonePlayerInit i = with_spells(as_class(at(dz.safe_spawn.x, dz.safe_spawn.z, "Hollowstep", 42), "shaman"), {"rimepelt_form"});
   i.buffs.push_back({"rimepelt_form", 42, "Hollowstep", 600.0f, 0.0f});  // saved in its shape outside
   const auto p = zone.add_player(i);
-  REQUIRE(in_form(zone.find(p)->buffs));
+  // Gone before the first tick: no form's run speed, no beast's shape, in the welcome or after.
+  CHECK(mount_of(zone.find(p)->buffs) == nullptr);
+  CHECK(move_speed_multiplier(zone.find(p)->buffs) == Catch::Approx(1.0f));
   zone.tick(++t, sink);
   CHECK(mount_of(zone.find(p)->buffs) == nullptr);
-  CHECK(sink.chat_count(p, "You return to your own shape.") == 1);
   CHECK(cast_and_wait(zone, sink, t, p, 0, 0) == -1);
   REQUIRE(sink.last<proto::AbilityResult>(p));
   CHECK(sink.last<proto::AbilityResult>(p)->message.find("outdoors") != std::string::npos);

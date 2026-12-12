@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 #include <filesystem>
 #include <fstream>
@@ -494,6 +495,25 @@ TEST_CASE("road patrols are checked: a real road, a stretch of its points, open 
         z["spawns"].push_back(sp);
       }
     CHECK(error_of(d).find("crosses a wall, an obstacle or the zone's edge after point 10") != std::string::npos);
+  }
+  // A thin post beside the way, close enough that a mob's body would brush it, blocks it too.
+  {
+    auto d = shipped();
+    for (auto& z : d.zones["zones"])
+      if (z["id"] == "saltmarsh_fens") {
+        const auto& pts = z["roads"][0]["points"];
+        const float ax = pts[12][0].get<float>(), az = pts[12][1].get<float>();
+        const float bx = pts[13][0].get<float>(), bz = pts[13][1].get<float>();
+        const float len = std::hypot(bx - ax, bz - az);
+        // 0.3 m to the side of the stretch's middle, a post of 0.1 m: within a mob's 0.5 m body.
+        const float mx = (ax + bx) / 2.0f - (bz - az) / len * 0.3f;
+        const float mz = (az + bz) / 2.0f + (bx - ax) / len * 0.3f;
+        z["obstacles"].push_back({{"x", mx}, {"z", mz}, {"radius", 0.1}});
+        json sp = z["spawns"][0];
+        sp["patrol"] = json::parse(R"({"road":0,"from":10,"to":28})");
+        z["spawns"].push_back(sp);
+      }
+    CHECK(error_of(d).find("crosses a wall, an obstacle or the zone's edge after point 12") != std::string::npos);
   }
   // A dungeon has no patrols, even one given a road.
   {

@@ -405,3 +405,37 @@ TEST_CASE("a patrol on a long stretch fights where it is met, not from the next 
   CHECK(std::fabs(zone.find_mob(m)->pos.z - 40.0f) < 0.5f);
   CHECK(horizontal_distance(zone.find_mob(m)->pos, start) > 100.0f);
 }
+
+TEST_CASE("a patrol struck as it walks measures its fight from where it was struck", "[zone][ai][patrol]") {
+  ZoneDef zd = test_zone();
+  Road road;
+  road.points = {-150, 40, 150, 40};
+  road.half_width = 2.5f;
+  road.finish();
+  zd.roads.push_back(road);
+  MobSpawn sp{"road_brigand", 0, 40, 1, 0.0f};
+  sp.road = 0;
+  sp.road_from = 0;
+  sp.road_to = 1;
+  zd.spawns.push_back(sp);
+  Zone zone(zd, content(), kDt, 78);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  EntityId m = 0;
+  zone.for_each_mob([&](const MobEntity& e) { m = e.id; });
+  REQUIRE(m != 0);
+  // A player far above it (it does not turn on them) waits beside the road, swinging at it as it comes by.
+  const EntityId p = zone.add_player(at(0, 38.8f, "Ambusher", 60));
+  bool struck = false;
+  for (int i = 0; i < 20 * 200 && !struck; ++i) {
+    zone.tick(++t, sink);
+    const MobEntity& e = *zone.find_mob(m);
+    if (zone.find(p)->target != m && horizontal_distance(e.pos, zone.find(p)->pos) < 20.0f) {
+      zone.set_target(p, m, sink);
+      zone.set_auto_attack(p, true, sink);
+    }
+    struck = e.state != AiState::Idle && e.state != AiState::Wander;
+    if (struck) CHECK(horizontal_distance(e.home, e.pos) < 0.001f);  // its leash starts where the blow landed
+  }
+  CHECK(struck);
+}

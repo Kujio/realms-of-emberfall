@@ -425,8 +425,9 @@ func update_visual(delta: float) -> void:
 	if _tag != null:
 		_tag.visible = shown
 	if shown:
+		var was_changing: bool = visual.height_changing()  # so the step that ends a hop still moves the tag
 		visual.step(delta, _speed, _backward, rotation.y, face_yaw())
-		if _tag != null and kind != KIND_CORPSE and visual.height_changing():  # Phase 35: the tag rides with the seat
+		if _tag != null and kind != KIND_CORPSE and (was_changing or visual.height_changing()):  # Phase 35: the tag rides with the seat
 			_tag.position.y = visual.nameplate_height()
 
 

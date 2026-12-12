@@ -95,6 +95,11 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
   m.state = s;
   m.state_tick = tick_;
   m.changed_tick = tick_;
+  // Phase 35: a patrol's fight is measured from where it began, however the fight starts (its own aggro, a
+  // hit, an assist call), so the leash never pulls it back to where it stood before its last step.
+  const bool calm_before = old == AiState::Idle || old == AiState::Wander;
+  const bool calm_now = s == AiState::Idle || s == AiState::Wander;
+  if (calm_before && !calm_now && patrol_of(m)) m.home = m.pos;
   switch (s) {
     case AiState::Idle:
       // Phase 35: a patrol rests a little at either end of its road (or where a fight left it), then walks on.

@@ -84,19 +84,38 @@ static func parse(hello: Dictionary, status: Dictionary) -> Dictionary:
 	return r
 
 
-## Phase 35: the download link in a server's message (an out-of-date client is told where the new one is),
-## or "" when it names none. Only http(s) addresses count, so a click never opens anything else.
+## Phase 35: the server puts its download link after this phrase, at the very end of its refusal.
+const DOWNLOAD_MARK := " Download the new one at "
+
+
+## Phase 35: the download link at the end of a server's refusal (an out-of-date client is told where the new
+## one is), or "" when it names none. Everything after the server's phrase is the link, taken whole, so a
+## bracket or a query that names another address stays part of it. Only http(s) addresses with a host count,
+## so a click never opens anything else.
 static func download_link(text: String) -> String:
-	var at: int = text.find("https://")
-	if at < 0:
-		at = text.find("http://")
+	var at: int = text.rfind(DOWNLOAD_MARK)
 	if at < 0:
 		return ""
-	var end: int = at
-	while end < text.length() and text.unicode_at(end) > 32 and text.unicode_at(end) < 127:
-		end += 1
-	var url: String = text.substr(at, end - at).rstrip(".,;)")
-	return url if url.length() > 8 and url.length() <= 200 else ""
+	var url: String = text.substr(at + DOWNLOAD_MARK.length()).strip_edges()
+	if url.is_empty() or url.length() > 200:
+		return ""
+	for i in url.length():
+		var c: int = url.unicode_at(i)
+		if c <= 32 or c >= 127:
+			return ""
+	var rest: String = ""
+	if url.begins_with("https://"):
+		rest = url.substr(8)
+	elif url.begins_with("http://"):
+		rest = url.substr(7)
+	else:
+		return ""
+	var host_end: int = rest.length()
+	for stop in ["/", "?", "#"]:
+		var k: int = rest.find(stop)
+		if k >= 0 and k < host_end:
+			host_end = k
+	return url if host_end > 0 else ""
 
 
 ## One line for the login screen.

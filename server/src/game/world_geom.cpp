@@ -356,6 +356,62 @@ bool CollisionMap::segment_clear(const Vec3& a, const Vec3& b) const {
   return true;
 }
 
+namespace {
+
+float point_segment_distance_sq(float px, float pz, float ax, float az, float bx, float bz) {
+  const float dx = bx - ax;
+  const float dz = bz - az;
+  const float len_sq = dx * dx + dz * dz;
+  float t = len_sq > 0.0f ? ((px - ax) * dx + (pz - az) * dz) / len_sq : 0.0f;
+  t = std::clamp(t, 0.0f, 1.0f);
+  const float cx = ax + dx * t - px;
+  const float cz = az + dz * t - pz;
+  return cx * cx + cz * cz;
+}
+
+float point_aabb_distance_sq(float px, float pz, float hx, float hz) {
+  const float ox = std::max(std::fabs(px) - hx, 0.0f);
+  const float oz = std::max(std::fabs(pz) - hz, 0.0f);
+  return ox * ox + oz * oz;
+}
+
+// A segment (in the box's frame) and an axis-aligned box that it does not cross are nearest at one of the
+// segment's ends or at one of the box's corners.
+float segment_aabb_distance_sq(float ax, float az, float bx, float bz, float hx, float hz) {
+  if (segment_hits_aabb(ax, az, bx, bz, hx, hz)) return 0.0f;
+  float best = std::min(point_aabb_distance_sq(ax, az, hx, hz), point_aabb_distance_sq(bx, bz, hx, hz));
+  for (const float cx : {-hx, hx})
+    for (const float cz : {-hz, hz}) best = std::min(best, point_segment_distance_sq(cx, cz, ax, az, bx, bz));
+  return best;
+}
+
+}  // namespace
+
+bool CollisionMap::sweep_clear(float ax, float az, float bx, float bz, float radius) const {
+  if (empty()) return true;
+  for (const auto& o : circles_) {
+    const float reach = std::max(o.radius + radius - 0.001f, 0.0f);
+    if (point_segment_distance_sq(o.x, o.z, ax, az, bx, bz) < reach * reach) return false;
+  }
+  const float reach = std::max(radius - 0.001f, 0.0f);
+  for (const auto& w : boxes_) {
+    float lax = 0.0f, laz = 0.0f, lbx = 0.0f, lbz = 0.0f;
+    box_local(w, ax, az, lax, laz);
+    box_local(w, bx, bz, lbx, lbz);
+    const float d2 = segment_aabb_distance_sq(lax, laz, lbx, lbz, w.hx, w.hz);
+    if (d2 < reach * reach || (reach <= 0.0f && d2 <= 0.0f)) return false;
+  }
+  if (!tiles_.empty()) {
+    const float step = std::max(radius * 0.2f, 0.05f);
+    const int steps = 1 + static_cast<int>(std::hypot(bx - ax, bz - az) / step);
+    for (int i = 0; i <= steps; ++i) {
+      const float f = static_cast<float>(i) / static_cast<float>(steps);
+      if (overlaps(ax + (bx - ax) * f, az + (bz - az) * f, radius)) return false;
+    }
+  }
+  return true;
+}
+
 // Phase 20 (audit, low): every wall tile the segment crosses, found exactly by walking the grid cell by cell
 // (it used to sample points a quarter cell apart, which could slip past the corner of a tile). A segment
 // through the very point where two wall tiles touch corner to corner is blocked too: no seeing through a

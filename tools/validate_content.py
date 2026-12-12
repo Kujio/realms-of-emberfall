@@ -724,16 +724,9 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
             mob = c.string(sp, "mob", f"zone '{zid}'.spawns[{i}]")
             if mob not in mob_ids:
                 c.err(f"zone '{zid}': spawn references unknown mob '{mob}'")
-            if "room" in sp:  # placed in a dungeon room (world_check validates the room)
-                if not 1 <= sp.get("count", 1) <= 20:
-                    c.err(f"zone '{zid}': spawn count for '{mob}' must be 1..20")
-                continue
-            x, zz = c.number(sp, "x", f"zone '{zid}'.spawns[{i}]"), c.number(sp, "z", f"zone '{zid}'.spawns[{i}]")
-            if b and not (b.get("min_x", 0) <= x <= b.get("max_x", 0) and b.get("min_z", 0) <= zz <= b.get("max_z", 0)):
-                c.err(f"zone '{zid}': spawn for '{mob}' is outside bounds")
-            if not 1 <= sp.get("count", 1) <= 20:
-                c.err(f"zone '{zid}': spawn count for '{mob}' must be 1..20")
-            if "patrol" in sp:  # Phase 35: a stretch of one of the zone's roads, walked back and forth
+            # Phase 35: a patrol walks a stretch of one of the zone's roads, back and forth. Checked before a dungeon
+            # room spawn moves on, so a patrol given to one is caught too.
+            if "patrol" in sp:
                 pt = sp["patrol"]
                 roads = z.get("roads") if isinstance(z.get("roads"), list) else []
                 if not isinstance(pt, dict) or not all(type(pt.get(k)) is int for k in ("road", "from", "to")):
@@ -744,8 +737,19 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
                     c.err(f"zone '{zid}': patrol of '{mob}' names road {pt['road']}, which has no points")
                 elif not 0 <= pt["from"] < pt["to"] < len(road["points"]):
                     c.err(f"zone '{zid}': patrol of '{mob}' needs 0 <= from < to < the road's point count")
+                if z.get("kind") == "dungeon" or "room" in sp:
+                    c.err(f"zone '{zid}': patrol of '{mob}' is outdoors only (dungeons have no roads)")
                 if sp.get("count", 1) > 4:
                     c.err(f"zone '{zid}': patrol of '{mob}' is at most 4 strong")
+            if "room" in sp:  # placed in a dungeon room (world_check validates the room)
+                if not 1 <= sp.get("count", 1) <= 20:
+                    c.err(f"zone '{zid}': spawn count for '{mob}' must be 1..20")
+                continue
+            x, zz = c.number(sp, "x", f"zone '{zid}'.spawns[{i}]"), c.number(sp, "z", f"zone '{zid}'.spawns[{i}]")
+            if b and not (b.get("min_x", 0) <= x <= b.get("max_x", 0) and b.get("min_z", 0) <= zz <= b.get("max_z", 0)):
+                c.err(f"zone '{zid}': spawn for '{mob}' is outside bounds")
+            if not 1 <= sp.get("count", 1) <= 20:
+                c.err(f"zone '{zid}': spawn count for '{mob}' must be 1..20")
 
 
 def validate_pets(c: Checker, content_dir: Path) -> set:
@@ -1131,6 +1135,8 @@ SELF_TESTS = [
      "(whole numbers)"),
     ("zones/saltmarsh_fens.json", lambda d: d.__setitem__("roads", [None]) or d["spawns"].append({**d["spawns"][0], "patrol": {"road": 0, "from": 0, "to": 1}}),
      "which has no points"),
+    ("zones/rattlebone_warren.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"road": 99, "from": 0, "to": 1}}),
+     "is outdoors only"),
     ([("zones/stormcrown_peaks.json", lambda d: d.__setitem__("levels", {"min": 50, "max": 57}) or d.__setitem__("spawns", [])),
       ("zones/emberwyrm_lair.json", lambda d: d.__setitem__("levels", {"min": 55, "max": 57}) or d.__setitem__("spawns", []))],
      None, "a dead end in the 1-60 path"),

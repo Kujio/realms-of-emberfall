@@ -3369,10 +3369,15 @@ func _test_server_probe() -> void:
 	# Phase 35: an out-of-date client is told where to get the new one; only http(s) links count.
 	var told: String = "Your client is out of date (protocol v18, server requires v27). Please update your client. Download the new one at https://example.org/releases/latest"
 	check(Probe.download_link(told) == "https://example.org/releases/latest", "the download link is read from the refusal")
-	check(Probe.download_link("Get it at http://example.org/x.") == "http://example.org/x", "a trailing full stop is not part of the link")
+	var mark: String = "Please update your client." + Probe.DOWNLOAD_MARK
+	check(Probe.download_link(mark + "http://example.org/get?next=https://mirror.example.org/c.zip") == "http://example.org/get?next=https://mirror.example.org/c.zip", "an address named inside the link's query does not replace it")
+	check(Probe.download_link(mark + "https://example.org/client_(win)") == "https://example.org/client_(win)", "a closing bracket at the end stays part of the link")
+	check(Probe.download_link(mark + "http://a") == "http://a", "a short host still counts")
+	check(Probe.download_link("Get it at http://example.org/x") == "", "a link not given by the server's phrase is not offered")
 	check(Probe.download_link("Please update your client.") == "", "no link, no button")
-	check(Probe.download_link("Open file:///etc/passwd or javascript:alert(1)") == "", "only http(s) links count")
-	check(Probe.download_link("https://") == "", "a bare scheme is no link")
+	check(Probe.download_link(mark + "file:///etc/passwd") == "" and Probe.download_link(mark + "javascript:alert(1)") == "", "only http(s) links count")
+	check(Probe.download_link(mark + "https://") == "" and Probe.download_link(mark + "https:///x") == "", "a link with no host is no link")
+	check(Probe.download_link(mark + "https://example.org/a b") == "", "a link with a space is refused")
 
 
 func _test_sound_events() -> void:

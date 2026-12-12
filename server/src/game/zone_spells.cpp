@@ -1252,6 +1252,9 @@ void Zone::restore_saved(PlayerEntity& p, const ZonePlayerInit& init) {
     if (!a || !a->beneficial() || !(sb.seconds_left > 0.0f)) continue;
     ActiveBuff b = build_buff(*a, std::clamp(sb.caster_level, 1, rules_.max_level), 0, 0, sb.caster_name, tick_, 1.0f / dt_, rules_.spells);
     if (!has_lasting_part(b)) continue;
+    // Phase 35: a mount or travel form never comes into a dungeon, not even for the first tick (it would lend
+    // its run speed and show the rider before the dungeon's dismount check ran).
+    if (!b.mount.empty() && def_.is_dungeon()) continue;
     // Every line ends no later than the saved time left; a tick that was due soon stays due soon.
     const std::uint32_t ends = tick_ + std::min(b.expires_tick - tick_, ticks(sb.seconds_left));
     b.expires_tick = ends;

@@ -138,6 +138,10 @@ class CollisionMap {
   // Line of sight: false if the segment passes through a box or a wall tile, or through a circle
   // neither end stands inside (standing against a pillar does not blind you).
   bool segment_clear(const Vec3& a, const Vec3& b) const;
+  // Phase 35: true if a body of `radius` can walk the whole segment from (ax, az) to (bx, bz) without
+  // overlapping anything (by more than a millimetre): exact against circles and boxes, a step of a fifth of
+  // the radius against wall tiles. Content validation uses it for patrol roads.
+  bool sweep_clear(float ax, float az, float bx, float bz, float radius) const;
 
  private:
   void candidates(float x, float z, float reach) const;
