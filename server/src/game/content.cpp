@@ -503,6 +503,7 @@ AbilityDef parse_ability(Parser& p, const json& j, const std::string& w, bool sp
     ef.tick = p.opt(e, "tick", we, 0.0f);
     ef.max_target_level = p.integer(e, "max_target_level", we, 0, false);
     ef.destination = p.str(e, "destination", we, false);
+    ef.form = p.boolean(e, "form", we, false, false);
     // One reference per effect, named for what it points at.
     int refs = 0;
     for (const char* key : {"pet", "item", "model"})
@@ -640,6 +641,7 @@ void check_effect(const AbilityDef& a, const EffectDef& e, std::vector<std::stri
   if (e.type == EffectType::Illusion && e.ref.empty()) out.push_back(w + "illusion needs a model");
   if (e.type == EffectType::Mount && (e.ref.empty() || e.value <= 0.0f || e.value > 100.0f || !a.outdoors || a.target != TargetType::Self))
     out.push_back(w + "mount needs a model, a speed (value) of (0, 100] percent, target self and outdoors");
+  if (e.form && e.type != EffectType::Mount) out.push_back(w + "only a mount can be a form");
   if ((e.type == EffectType::Lifetap || e.type == EffectType::Drain) && (e.base <= 0.0f && e.per_level <= 0.0f))
     out.push_back(w + "lifetap/drain needs a positive base or per_level");
   if ((e.type == EffectType::Lifetap || e.type == EffectType::Drain || e.type == EffectType::ThreatDrop) && (e.value < 0.0f || e.value > 100.0f))

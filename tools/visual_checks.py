@@ -257,8 +257,15 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
         scene = c.string(m, "scene", w)
         if "yaw_offset_deg" in m and not -360 <= c.number(m, "yaw_offset_deg", w) <= 360:
             c.err(f"{w}: yaw_offset_deg must be -360..360")
-        if "saddle" in m and not 0.2 <= c.number(m, "saddle", w) <= 1.5:  # Phase 33: any model may be a mount
-            c.err(f"{w}: saddle must be 0.2..1.5")
+        if "saddle" in m:  # Phase 33's share of the drawn height, replaced by the seat
+            c.err(f"{w}: saddle is replaced by seat [z, y] (metres along and above the drawn mount)")
+        if "seat" in m:  # Phase 35: any model may be a mount; where on its back the rider sits
+            st = m["seat"]
+            if not (isinstance(st, list) and len(st) == 2 and all(type(v) in (int, float) for v in st)
+                    and -1.5 <= st[0] <= 1.5 and 0.2 <= st[1] <= 2.6):
+                c.err(f"{w}: seat must be [z, y] with z -1.5..1.5 and y 0.2..2.6 (metres)")
+        if "mount_scale" in m and not 0.5 <= c.number(m, "mount_scale", w) <= 4:
+            c.err(f"{w}: mount_scale must be 0.5..4")
         if m.get("static") is True:
             # Phase 13: a still object (a crafting station) drawn by a prop scene: no skeleton, no clips, no parts.
             p = res_path(scene) if scene else None

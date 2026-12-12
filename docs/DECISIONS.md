@@ -2535,3 +2535,51 @@ is another game's race name, and it was replaced.
   Both are parsed by a pure, fuzzed function that is told how many more bytes to read, so the login service
   reads a header straight off a non-blocking socket without ever taking the TLS bytes behind it.
 
+
+## Phase 35: Riding and travel forms
+
+- **A travel form is a mount the rider becomes.** The `mount` effect gains `form: true`: the buff gets the
+  same speed line and the same rules as a ridden mount (outdoors only, out of combat, ends on sitting, in a
+  dungeon or in a fight; the faster of it and a run-speed spell counts), and the model becomes its bearer's
+  illusion, so watchers draw the druid as the boar or wolf and nothing under them. One mechanism means one
+  set of rules to test and nothing new on the wire (protocol v27 unchanged). Forms share the `mount` stack
+  group with mount items, so a form and a ridden mount never stack, and casting any form while riding or in
+  a form ends it, as clicking a mount does (no mana, no cast).
+- **Forms keep the mount rules, fights included.** Classic travel forms often lasted through a fight; here a
+  fight ends them like a mount, so a druid cannot outrun what is chasing them at mount speed. Two ranks per
+  class at 40% and 60% (Druid 18 and 40, Shaman 20 and 42): a little under the stablemaster's mount of the
+  same level, since a spell gem and mana are all they cost.
+- **Found mounts are faster than bought ones of their level, and rare.** Three boss drops (the Cinder Foreman 5%, the Root
+  Mother 5%, the Emberwyrm 6%, at 50%, 60% and 75%) and a quest's reward (a drakeling from the Shattered
+  Steppe's outriders, 55%). A found mount is rolled first on its boss's table so the table's drop cap never
+  cuts it. The raid's mount and the quest's are no trade (the raid's like the rest of its loot; the quest's so
+  it is earned); the dungeon drops can be traded or sold on the auction board.
+- **A drawn size for ridden models whose nameplate misleads.** A mount is drawn so its nameplate height is
+  1.75 m (Phase 33). The tarantula's nameplate stands well above its body, so it came out pet-sized; models
+  gain an optional `mount_scale` (0.5-4) used only when ridden.
+- **A measured seat, and riders seated by their own hips.** Phase 33 lifted every rider by the same height
+  (a share of the mount's), so a tall race's seat came out above the mount's back (the vaelith hovered over
+  the wolf) and a small race's below it (a hollowfolk vanished into the boar's spines, a deepkin into the
+  beetle's shell, whose top is at 1.8 m). Each ridden model now names its seat ([z, y], measured from its mesh
+  as drawn), and each frame the rider's hips in the sitting pose are measured and the body lifted so the seat
+  under them lands on it. The mount slides along under the rider rather than the rider moving, so the rider
+  stays where the server says they are. `saddle` is retired; the validator says so.
+- **The astride pose is turned from the sitting clip, not a new clip.** The polyfork rigs have no riding
+  clip and adding one means retargeting animations; instead, after the `sit` clip each frame, the thighs are
+  aimed down and out along the mount's flank and the shins to hang below (the least rotation that points
+  each bone at its target, worked out in the model's own frame so any rig's axes work). Only rigs whose legs
+  carry the Mixamo names get it; the others keep the sitting clip. Getting on and off is a short hop
+  (0.45 s) with the mount growing in or shrinking away, only when a rider's look changes, never for someone
+  who comes into view already riding.
+- **Road patrols: a stretch of road, back and forth.** A spawn group may name a road and two of its points;
+  its members walk between them without stopping at the points along the way and rest 3-8 s at either end.
+  A patrol's leash is anchored where a fight finds it (the next point of its road may be farther off than its
+  leash), so it walks back there, then on to the point it was walking toward. Every zone past the starter band
+  gets two patrols on its two longest roads (about 180 m each, starting a quarter of the way in, away from
+  the gateways): raiders of the zone's land and level where there are some, else the zone's own beasts.
+  Starter zones get none, so new characters' roads stay safe. The generator places them from their own
+  random numbers, after everything else, so no other camp moves.
+- **The refusal names where to get the new client.** `client_download_url` (default: the project's GitHub
+  releases page, "" for none, http(s) only, at most 120 characters) is added to the message that turns an
+  out-of-date client away. Old clients show the message as it is (the link fits the 256-byte message every
+  client reads); new ones also offer it as a button on the login screen, opening only http(s) links.

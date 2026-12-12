@@ -1003,6 +1003,8 @@
     {"mob": "deathless_knight", "x": 280.6, "z": -415.6, "count": 2, "radius": 14.0},
     {"mob": "deathless_adept", "x": -416.1, "z": 55.9, "count": 2, "radius": 14.0},
     {"mob": "ash_wyrmling", "x": 264.7, "z": 29.0, "count": 2, "radius": 14.0},
-    {"mob": "deathless_knight", "x": -25.9, "z": -342.3, "count": 2, "radius": 14.0}
+    {"mob": "deathless_knight", "x": -25.9, "z": -342.3, "count": 2, "radius": 14.0},
+    {"mob": "deathless_adept", "x": 179.4, "z": -426.7, "count": 2, "radius": 0.0, "patrol": {"road": 1, "from": 15, "to": 33}},
+    {"mob": "deathless_adept", "x": 28.0, "z": 438.6, "count": 2, "radius": 0.0, "patrol": {"road": 0, "from": 14, "to": 32}}
   ]
 }

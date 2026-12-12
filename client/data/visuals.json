@@ -2307,6 +2307,10 @@
    },
    "scale": 2.44,
    "scene": "res://assets/models/polyfork_animals/dragonling.glb",
+   "seat": [
+    0.25,
+    0.78
+   ],
    "vertex_colors": true,
    "yaw_offset_deg": 180
   },
@@ -2404,6 +2408,10 @@
    },
    "scale": 1.62,
    "scene": "res://assets/models/polyfork_animals/ember_hound.glb",
+   "seat": [
+    0.15,
+    1.15
+   ],
    "vertex_colors": true,
    "yaw_offset_deg": 180
   },
@@ -2865,6 +2873,10 @@
    },
    "scale": 1.19,
    "scene": "res://assets/models/polyfork_animals/wolf.glb",
+   "seat": [
+    0.15,
+    1.14
+   ],
    "tints": {
     "*": "#c4dcff"
    },
@@ -3797,6 +3809,27 @@
    "vertex_colors": true,
    "yaw_offset_deg": 180
   },
+  "pf_obsidian_beetle": {
+   "animations": "pf_stag_beetle",
+   "collision_radius": 0.5,
+   "id": "pf_obsidian_beetle",
+   "nameplate_height": 1.1,
+   "placeholder": {
+    "color": "#3a3448",
+    "shape": "low"
+   },
+   "scale": 0.44,
+   "scene": "res://assets/models/polyfork_animals/stag_beetle.glb",
+   "seat": [
+    0.0,
+    1.8
+   ],
+   "tints": {
+    "*": "#4a4058"
+   },
+   "vertex_colors": true,
+   "yaw_offset_deg": 180
+  },
   "pf_orb_weaver": {
    "animations": "pf_orb_weaver",
    "collision_radius": 0.55,
@@ -4558,6 +4591,10 @@
    },
    "scale": 0.44,
    "scene": "res://assets/models/polyfork_animals/stag_beetle.glb",
+   "seat": [
+    0.0,
+    1.8
+   ],
    "vertex_colors": true,
    "yaw_offset_deg": 180
   },
@@ -4998,6 +5035,7 @@
    "animations": "pf_tarantula",
    "collision_radius": 0.55,
    "id": "pf_tarantula",
+   "mount_scale": 2.2,
    "nameplate_height": 2.42,
    "placeholder": {
     "color": "#6a5a4a",
@@ -5005,6 +5043,10 @@
    },
    "scale": 6.92,
    "scene": "res://assets/models/polyfork_animals/tarantula.glb",
+   "seat": [
+    -0.3,
+    0.88
+   ],
    "vertex_colors": true,
    "yaw_offset_deg": 180
   },
@@ -5017,9 +5059,12 @@
     "color": "#6a5a4a",
     "shape": "low"
    },
-   "saddle": 0.7,
    "scale": 1.49,
    "scene": "res://assets/models/polyfork_animals/thorn_boar.glb",
+   "seat": [
+    0.0,
+    1.55
+   ],
    "vertex_colors": true,
    "yaw_offset_deg": 180
   },
@@ -5771,6 +5816,10 @@
    },
    "scale": 1.19,
    "scene": "res://assets/models/polyfork_animals/wolf.glb",
+   "seat": [
+    0.15,
+    1.14
+   ],
    "vertex_colors": true,
    "yaw_offset_deg": 180
   },

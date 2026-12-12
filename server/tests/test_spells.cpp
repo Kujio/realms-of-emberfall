@@ -333,6 +333,27 @@ TEST_CASE("mounts and run-speed spells: the faster counts, snares slow either; r
   CHECK(has_lasting_part(two));
   CHECK(mount_of({two}) == nullptr);
   CHECK_FALSE(grants_mount(AbilityDef{}));
+  // Phase 35: a travel form is the same ride, drawn as the bearer's shape (an illusion), never under them.
+  AbilityDef f;
+  f.id = "test_form";
+  e.form = true;
+  f.effects.push_back(e);
+  CHECK(grants_mount(f));
+  CHECK(grants_form(f));
+  CHECK_FALSE(grants_form(a));
+  ActiveBuff shape = build_buff(f, 1, 0, 0, "", 0, 20.0f, SpellRules{});
+  CHECK(shape.form);
+  CHECK(shape.illusion == "pf_wolf");
+  CHECK(*mount_of({shape}) == "pf_wolf");
+  CHECK(mount_name({shape}).empty());
+  CHECK(in_form({shape}));
+  CHECK(move_speed_multiplier({shape}) == Approx(1.55f));
+  CHECK_FALSE(in_form({ride}));
+  CHECK(mount_name({shape, ride}) == "pf_thorn_boar");  // the newest counts
+  CHECK(mount_name({ride, shape}).empty());
+  CHECK(prune_lines(shape, 600 * 20));
+  CHECK(shape.illusion.empty());  // the shape goes with the speed
+  CHECK_FALSE(shape.form);
   CHECK(road_speed_multiplier(true, false, 25.0f) == Approx(1.25f));
   CHECK(road_speed_multiplier(true, true, 25.0f) == 1.0f);   // not in a fight
   CHECK(road_speed_multiplier(false, false, 25.0f) == 1.0f);

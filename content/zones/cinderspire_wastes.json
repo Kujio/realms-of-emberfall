@@ -679,6 +679,8 @@
     {"mob": "flamecaller", "x": -75.1, "z": -27.1, "count": 2, "radius": 14.0},
     {"mob": "ember_scarab", "x": -368.8, "z": -333.8, "count": 2, "radius": 14.0},
     {"mob": "flamecaller", "x": 171.9, "z": -235.3, "count": 2, "radius": 14.0},
-    {"mob": "flamecaller", "x": 293.1, "z": 150.4, "count": 2, "radius": 14.0}
+    {"mob": "flamecaller", "x": 293.1, "z": 150.4, "count": 2, "radius": 14.0},
+    {"mob": "flamecaller", "x": -395.2, "z": -14.0, "count": 2, "radius": 0.0, "patrol": {"road": 0, "from": 13, "to": 31}},
+    {"mob": "flamecaller", "x": 22.6, "z": -395.2, "count": 2, "radius": 0.0, "patrol": {"road": 1, "from": 13, "to": 31}}
   ]
 }

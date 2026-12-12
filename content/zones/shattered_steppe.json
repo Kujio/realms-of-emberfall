@@ -432,6 +432,8 @@
     {"mob": "cinder_zealot", "x": -152.6, "z": -310.5, "count": 2, "radius": 14.0},
     {"mob": "steppe_drakeling", "x": 312.9, "z": -83.4, "count": 2, "radius": 14.0},
     {"mob": "cinder_zealot", "x": 110.0, "z": -22.7, "count": 2, "radius": 14.0},
-    {"mob": "ice_wolf", "x": -89.0, "z": -193.3, "count": 2, "radius": 14.0}
+    {"mob": "ice_wolf", "x": -89.0, "z": -193.3, "count": 2, "radius": 14.0},
+    {"mob": "ashen_acolyte", "x": 24.7, "z": -395.2, "count": 2, "radius": 0.0, "patrol": {"road": 2, "from": 13, "to": 31}},
+    {"mob": "cinder_zealot", "x": -11.3, "z": 395.2, "count": 2, "radius": 0.0, "patrol": {"road": 0, "from": 13, "to": 31}}
   ]
 }

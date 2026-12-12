@@ -710,6 +710,8 @@
     {"mob": "frost_spider", "x": -348.2, "z": 293.1, "count": 2, "radius": 14.0},
     {"mob": "frost_worg", "x": 238.2, "z": -269.6, "count": 2, "radius": 14.0},
     {"mob": "frost_spider", "x": -487.7, "z": 456.4, "count": 2, "radius": 14.0},
-    {"mob": "frost_worg", "x": -351.8, "z": -317.7, "count": 2, "radius": 14.0}
+    {"mob": "frost_worg", "x": -351.8, "z": -317.7, "count": 2, "radius": 14.0},
+    {"mob": "frost_worg", "x": 395.2, "z": -20.0, "count": 2, "radius": 0.0, "patrol": {"road": 1, "from": 13, "to": 31}},
+    {"mob": "frost_giant", "x": -19.3, "z": 395.2, "count": 2, "radius": 0.0, "patrol": {"road": 0, "from": 13, "to": 31}}
   ]
 }

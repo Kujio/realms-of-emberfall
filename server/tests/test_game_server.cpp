@@ -28,6 +28,27 @@ TEST_CASE("protocol version mismatch is rejected with a clear message", "[server
 
   CHECK(protocol_mismatch_message(1, 2)->find("Please update your client") != std::string::npos);
   CHECK_FALSE(protocol_mismatch_message(3, 3).has_value());
+  // Phase 35: an out-of-date client is told where the new one is (a newer one has nothing to download).
+  const std::string url = "https://example.org/releases/latest";
+  const auto old = protocol_mismatch_message(18, 27, url);
+  REQUIRE(old);
+  CHECK(old->ends_with("Download the new one at " + url));
+  CHECK(old->size() <= 256);  // fits HelloResult.message, in every client that ever shipped
+  // The longest link the config accepts, with the longest version numbers, still fits.
+  const std::string longest = "https://example.org/" + std::string(100, 'a');
+  REQUIRE(valid_download_url(longest));
+  CHECK(protocol_mismatch_message(65534, 65535, longest)->size() <= 256);
+  CHECK(protocol_mismatch_message(28, 27, url)->find(url) == std::string::npos);
+  CHECK(protocol_mismatch_message(18, 27, "")->find("Download") == std::string::npos);
+  // The default link fits too, and the server names it when it turns an old client away.
+  CHECK(valid_download_url(Config{}.client_download_url));
+  CHECK(protocol_mismatch_message(18, 27, Config{}.client_download_url)->size() <= 256);
+  Client old_client(h);
+  old_client.send(proto::Hello{static_cast<std::uint16_t>(proto::kProtocolVersion - 1), "past"});
+  auto refused = h.last<proto::HelloResult>(old_client.peer);
+  REQUIRE(refused);
+  CHECK_FALSE(refused->ok);
+  CHECK(refused->message.find(Config{}.client_download_url) != std::string::npos);
 }
 
 TEST_CASE("register, create, enter world, and see each other move", "[server]") {

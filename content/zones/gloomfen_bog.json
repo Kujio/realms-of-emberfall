@@ -684,6 +684,8 @@
     {"mob": "fen_lurker", "x": 273.4, "z": 153.2, "count": 3, "radius": 14.0},
     {"mob": "rotwood_treant", "x": -274.0, "z": -390.0, "count": 3, "radius": 14.0},
     {"mob": "mire_horror", "x": 189.2, "z": -308.6, "count": 3, "radius": 14.0},
-    {"mob": "rotwood_treant", "x": 392.5, "z": -306.8, "count": 3, "radius": 14.0}
+    {"mob": "rotwood_treant", "x": 392.5, "z": -306.8, "count": 3, "radius": 14.0},
+    {"mob": "mirefolk_chieftain", "x": 319.9, "z": -16.4, "count": 2, "radius": 0.0, "patrol": {"road": 1, "from": 10, "to": 28}},
+    {"mob": "mirefolk_chieftain", "x": 20.3, "z": 319.9, "count": 2, "radius": 0.0, "patrol": {"road": 0, "from": 10, "to": 28}}
   ]
 }

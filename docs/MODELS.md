@@ -228,9 +228,22 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
 - Check every race and armour type without a server: `EmberfallClient.exe -- --lineup DIR` saves
   lineups, armour tiers and close-ups of held items into DIR.
 - Mounts (Phase 33): any model can be ridden (a `mount` item effect names it). The client draws it so its
-  `nameplate_height` comes to 1.75 m, whatever its size as a creature, and seats the rider (in the `sit`
-  clip) at half that height. A model's optional `saddle` (0.2-1.5) moves the seat to that share of the
-  height, as the spined boar's 0.7 does. `--lineup DIR --mounts` shows a rider on each mount sold.
+  `nameplate_height` comes to 1.75 m, whatever its size as a creature, and seats the rider in the `sit`
+  clip. `--lineup DIR --mounts` shows a rider on each mount sold.
+- Phase 35: the seat. A ridden model sets `seat` [z, y]: where on the drawn mount's back the rider sits
+  (metres; z along its body, + toward the tail, and y the height of its back there; default [0, 1.1]).
+  Every frame the client measures the rider's `Hips` bone in the sitting pose and lifts the body (and
+  slides the mount along) so the rider's seat, a twentieth of their height under the hips, lands there:
+  every race and size sits on the back, none hovering or sunk in. To find a new mount's seat, measure the
+  top of its mesh along its centre line as drawn (a ray down at x = 0 every 0.1 m of z) and pick the
+  saddle's place, then check `races_*.png` from `--mounts` (every race on a mount).
+- Phase 35: a model whose nameplate stands far above its body (the tarantula's long legs) sets
+  `mount_scale` (0.5-4) to be drawn that much larger when ridden. The rider sits astride: after the
+  `sit` clip, the client turns each thigh down and out along the mount's flank and each shin to hang below
+  it, on any rig whose legs carry Mixamo names (`LeftUpLeg`, `LeftLeg`, `LeftFoot` and the right side,
+  with `Hips`); other rigs keep the plain `sit` clip. Getting on and off hops into and out of the saddle.
+  A travel form (Druid, Shaman) is drawn as the model itself, like an illusion. `--mounts` also saves the
+  found mounts, every race on a mount and a close-up rider (`found_*.png`, `races_*.png`, `rider_*.png`).
 
 ## 5. Held items and attachment points
 

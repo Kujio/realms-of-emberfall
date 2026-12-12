@@ -84,6 +84,21 @@ static func parse(hello: Dictionary, status: Dictionary) -> Dictionary:
 	return r
 
 
+## Phase 35: the download link in a server's message (an out-of-date client is told where the new one is),
+## or "" when it names none. Only http(s) addresses count, so a click never opens anything else.
+static func download_link(text: String) -> String:
+	var at: int = text.find("https://")
+	if at < 0:
+		at = text.find("http://")
+	if at < 0:
+		return ""
+	var end: int = at
+	while end < text.length() and text.unicode_at(end) > 32 and text.unicode_at(end) < 127:
+		end += 1
+	var url: String = text.substr(at, end - at).rstrip(".,;)")
+	return url if url.length() > 8 and url.length() <= 200 else ""
+
+
 ## One line for the login screen.
 static func describe(r: Dictionary) -> String:
 	if not bool(r.get("online", false)):

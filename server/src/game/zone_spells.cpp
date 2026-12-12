@@ -10,6 +10,11 @@ namespace ef::game {
 
 namespace {
 
+// Phase 33/35: why a mount or travel form cannot start in a fight.
+std::string mount_refusal(const AbilityDef& a) {
+  return grants_form(a) ? "You cannot change your shape while in combat." : "You cannot mount while in combat.";
+}
+
 std::uint32_t ms_of(std::uint32_t ticks, float dt) {
   return static_cast<std::uint32_t>(std::lround(static_cast<double>(ticks) * static_cast<double>(dt) * 1000.0));
 }
@@ -108,7 +113,7 @@ bool Zone::can_act(PlayerEntity& p, const AbilityDef& a, ZoneSink& sink) {
   if (p.cast.casting()) return ability_fail(p, a, "You are already casting a spell.", sink), false;
   // Phase 33: mounts (and anything else marked outdoors) are for the open world, out of a fight.
   if (a.outdoors && def_.is_dungeon()) return ability_fail(p, a, "You can only use " + a.name + " outdoors.", sink), false;
-  if (grants_mount(a) && in_combat(p)) return ability_fail(p, a, "You cannot mount while in combat.", sink), false;
+  if (grants_mount(a) && in_combat(p)) return ability_fail(p, a, mount_refusal(a), sink), false;
   if (p.level < a.level)
     return ability_fail(p, a, "You must be level " + std::to_string(a.level) + " to " + what + a.name + ".", sink), false;
   if (tick_ < cooldown_ready(p, a.id)) return ability_fail(p, a, a.name + " is not ready yet.", sink), false;
@@ -274,6 +279,8 @@ void Zone::cast_spell(EntityId player, int gem, EntityId target, ZoneSink& sink)
     return;
   }
   if (tick_ < p.gem_ready[g]) return ability_fail(p, *a, "You are still memorizing " + a->name + ".", sink);
+  // Phase 35: a travel form cast while riding or in a form ends it instead, as clicking a mount does.
+  if (grants_mount(*a) && mount_of(p.buffs)) return dismount(p, sink);
   if (!can_act(p, *a, sink)) return;
   if (a->song && p.song.active() && p.song.ability == a) {
     stop_song(p, "You stop singing " + a->name + ".", sink);  // the same song again toggles it off
@@ -353,7 +360,7 @@ void Zone::finish_cast(PlayerEntity& p, ZoneSink& sink) {
   std::string why;
   if (!resolve_target(p, a, c.target, tid, why, true)) return fail(why);
   if (std::string w = weapon_problem(p, a); !w.empty()) return fail(w);  // the bow or arrows went mid-cast
-  if (grants_mount(a) && in_combat(p)) return fail("You cannot mount while in combat.");  // a fight began mid-call
+  if (grants_mount(a) && in_combat(p)) return fail(mount_refusal(a));  // a fight began mid-call
   pay_and_lock(p, a, sink);
   loose_ammo(p, a, sink);
   std::uint32_t cd = ticks(a.cooldown);
@@ -725,8 +732,8 @@ void Zone::apply_beneficial(PlayerEntity& caster, const AbilityDef& a, PlayerEnt
   ActiveBuff b = build_buff(a, caster.level, caster.id, caster.char_id, caster.name, tick_, 1.0f / dt_, rules_.spells);
   if (!has_lasting_part(b)) return;
   const std::uint32_t dur = ms_of(b.expires_tick - tick_, dt_);
-  const bool illusion = !b.illusion.empty();
-  const bool redraw = illusion || !b.mount.empty();  // Phase 33: a mount changes how the target is drawn too
+  const bool illusion = !b.illusion.empty() && !b.form;  // Phase 35: a travel form reports as a buff
+  const bool redraw = !b.illusion.empty() || !b.mount.empty();  // Phase 33: a mount changes how the target is drawn too
   switch (place_buff(t.buffs, std::move(b))) {
     case StackAction::Add:
     case StackAction::Replace:
@@ -885,6 +892,7 @@ bool collect_ticks(ActiveBuff& b, std::uint32_t now, std::vector<PendingTick>& o
 // Phase 33: off the mount (every mount buff ends), when a fight starts, on sitting down, in a dungeon or on
 // clicking a mount again.
 void Zone::dismount(PlayerEntity& p, ZoneSink& sink) {
+  const bool form = in_form(p.buffs);
   const auto n = std::erase_if(p.buffs, [&](const ActiveBuff& b) {
     if (b.mount.empty()) return false;
     send(sink, p, proto::CombatEvent{b.caster, p.id, static_cast<std::uint8_t>(CombatKind::BuffFade), 0, b.name, static_cast<std::uint8_t>(b.school)});
@@ -894,7 +902,7 @@ void Zone::dismount(PlayerEntity& p, ZoneSink& sink) {
   p.buffs_dirty = true;
   p.changed_tick = tick_;
   refresh_stats(p);
-  combat_text(p, "You dismount.", sink);
+  combat_text(p, form ? "You return to your own shape." : "You dismount.", sink);
   respawn_spot_watchers(p.id, sink);
 }
 

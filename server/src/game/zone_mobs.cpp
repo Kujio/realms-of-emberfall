@@ -29,6 +29,11 @@ void Zone::spawn_group_member(std::size_t g) {
   m.home = settle({std::clamp(grp.spawn.x + std::cos(ang) * r, b.min_x, b.max_x), 0.0f,
                    std::clamp(grp.spawn.z + std::sin(ang) * r, b.min_z, b.max_z)},
                   kMobBodyRadius);
+  if (grp.spawn.road >= 0) {  // Phase 35: a patrol starts somewhere along its stretch of road, going either way
+    m.patrol_at = rng_.range(grp.spawn.road_from, grp.spawn.road_to);
+    m.patrol_dir = rng_.chance(0.5) ? 1 : -1;
+    m.home = patrol_point(grp.spawn, m.patrol_at);
+  }
   m.pos = m.home;
   m.dest = m.home;
   m.yaw = static_cast<float>(rng_.uniform()) * 2.0f * kPi - kPi;
@@ -62,6 +67,29 @@ EntityId Zone::spawn_mob(const MobDef& def, const Vec3& pos) {
   return id;
 }
 
+const MobSpawn* Zone::patrol_of(const MobEntity& m) const {
+  if (m.patrol_at < 0 || m.owner != 0 || m.spawn_index >= groups_.size()) return nullptr;
+  const MobSpawn& sp = groups_[m.spawn_index].spawn;
+  return sp.road >= 0 && static_cast<std::size_t>(sp.road) < def_.roads.size() ? &sp : nullptr;
+}
+
+Vec3 Zone::patrol_point(const MobSpawn& sp, int i) const {
+  const Road& r = def_.roads[static_cast<std::size_t>(sp.road)];
+  const auto k = static_cast<std::size_t>(std::clamp(i, 0, static_cast<int>(r.points.size() / 2) - 1));
+  return settle({r.points[2 * k], 0.0f, r.points[2 * k + 1]}, kMobBodyRadius);
+}
+
+void Zone::advance_patrol(MobEntity& m, const MobSpawn& sp) {
+  // Back on its road after a fight (it leashed to where the fight began): first the point it was walking to.
+  const Vec3 was_going = patrol_point(sp, m.patrol_at);
+  if (horizontal_distance(m.pos, was_going) >= 0.5f) {
+    m.dest = was_going;
+    return;
+  }
+  m.patrol_at = next_patrol_point(m.patrol_at, m.patrol_dir, sp.road_from, sp.road_to);
+  m.dest = patrol_point(sp, m.patrol_at);
+}
+
 void Zone::set_mob_state(MobEntity& m, AiState s) {
   const AiState old = m.state;
   m.state = s;
@@ -69,7 +97,8 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
   m.changed_tick = tick_;
   switch (s) {
     case AiState::Idle:
-      m.next_wander_tick = tick_ + ticks(static_cast<float>(rng_.range(6, 18)));
+      // Phase 35: a patrol rests a little at either end of its road (or where a fight left it), then walks on.
+      m.next_wander_tick = tick_ + ticks(static_cast<float>(patrol_of(m) ? rng_.range(3, 8) : rng_.range(6, 18)));
       m.dest = m.pos;
       if (old == AiState::Leash) {
         // Reset after evading home, unless its foes simply vanished (feign death, evade): then it
@@ -81,6 +110,10 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
       }
       break;
     case AiState::Wander: {
+      if (const MobSpawn* sp = patrol_of(m)) {
+        advance_patrol(m, *sp);
+        break;
+      }
       const float ang = static_cast<float>(rng_.uniform()) * 2.0f * kPi;
       const float r = m.def->wander_radius * std::sqrt(static_cast<float>(rng_.uniform()));
       const Bounds b = bounds();
@@ -241,6 +274,10 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   in.hp_fraction = static_cast<float>(m.hp) / static_cast<float>(std::max(1, m.stats.max_hp));
   in.has_target = has_t;
   in.target_distance = has_t ? horizontal_distance(m.pos, tpos) : 0.0f;
+  // Phase 35: a calm patrol's leash is anchored where it walks, so a fight is measured from where it began (the
+  // next point of its road may be farther off than its leash).
+  const MobSpawn* patrol = patrol_of(m);
+  if (patrol && (m.state == AiState::Idle || m.state == AiState::Wander)) m.home = m.pos;
   in.distance_from_spawn = horizontal_distance(m.pos, m.home);
   in.state_seconds = static_cast<float>(tick_ - m.state_tick) * dt_;
   // Phase 18: reach counts only in sight: a foe behind a wall is neither hit nor treated as in melee (the
@@ -248,8 +285,12 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   const bool sight = has_t && in.target_distance <= r * 1.5f && collision_.segment_clear(m.pos, tpos);  // (only near matters)
   if (sight && in.target_distance <= r) m.last_melee_tick = tick_;
   in.seconds_since_melee = static_cast<float>(tick_ - m.last_melee_tick) * dt_;
+  // Phase 35: a patrol walks on without stopping at the points along the way (only at either end).
+  if (patrol && m.state == AiState::Wander && horizontal_distance(m.pos, m.dest) < 0.5f && m.patrol_at != patrol->road_from &&
+      m.patrol_at != patrol->road_to)
+    advance_patrol(m, *patrol);
   in.at_destination = horizontal_distance(m.pos, m.dest) < 0.5f;
-  in.wander_due = m.def->wander_radius > 0.0f && tick_ >= m.next_wander_tick;
+  in.wander_due = (m.def->wander_radius > 0.0f || patrol) && tick_ >= m.next_wander_tick;
   in.fled_this_fight = m.fled;
   const AiParams params{r, m.def->leash_radius, m.def->flee_hp_pct, sc.flee_seconds, sc.chase_seconds, m.def->respawn_seconds};
   const AiState next = stunned ? m.state : next_ai_state(in, params);

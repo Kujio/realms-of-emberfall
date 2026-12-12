@@ -17,6 +17,9 @@ var _buttons: Array[Button] = []
 var _trust: ConfirmationDialog
 var _server_line: Label
 var _motd: Label
+var _download: LinkButton  # Phase 35: where an out-of-date client gets the new one (hidden until a server names it)
+var _refusal_link: String = ""  # the link a login's refusal named, kept while the field shows that login's address
+var _refusal_address: String = ""
 var _probe: Probe = null
 var _probe_address: String = ""  # the address the running probe asked
 var _probe_in: float = 0.0  # seconds until the next status check
@@ -46,6 +49,11 @@ func _ready() -> void:
 	_address.text_changed.connect(_on_address_changed)
 	_server_line = UI.label(box, "Checking the server...")
 	_server_line.add_theme_font_size_override("font_size", 13)
+	_download = LinkButton.new()
+	_download.visible = false
+	_download.add_theme_font_size_override("font_size", 13)
+	_download.pressed.connect(_open_download)
+	box.add_child(_download)
 	_motd = UI.label(box, "")
 	_motd.add_theme_color_override("font_color", Color(0.95, 0.85, 0.6))
 	_motd.custom_minimum_size = Vector2(0, 0)
@@ -92,6 +100,8 @@ func _process(delta: float) -> void:
 		_probe.poll()
 		if _probe.done:
 			if _probe_address == _address.text.strip_edges():
+				if bool(_probe.result.get("online", false)) and bool(_probe.result.get("version_ok", true)):
+					_refusal_link = ""  # a fresh handshake says this client fits: a refusal's link is out of date
 				_show_server(_probe.result)
 				_probe_in = PROBE_EVERY_S
 			else:
@@ -120,6 +130,8 @@ func _on_address_changed(_text: String) -> void:
 	_server_line.text = "Checking the server..."
 	_server_line.remove_theme_color_override("font_color")
 	_motd.text = ""
+	_refusal_link = ""
+	_show_download("")
 
 
 func server_line() -> String:
@@ -135,6 +147,28 @@ func _show_server(r: Dictionary) -> void:
 	var ok: bool = bool(r.get("online", false)) and bool(r.get("version_ok", true))
 	_server_line.add_theme_color_override("font_color", UI.OK_COLOR if ok else UI.ERROR_COLOR)
 	_motd.text = str(r.get("motd", ""))
+	var url: String = "" if ok else Probe.download_link(str(r.get("message", "")))
+	if url == "" and _refusal_link != "" and _refusal_address == _address.text.strip_edges():
+		url = _refusal_link  # the ServerStatus after a refusal says nothing of versions: keep the refusal's link
+	_show_download(url)
+
+
+## Phase 35: offers the server's download link (the address itself, so the player sees where it goes).
+func _show_download(url: String) -> void:
+	_download.text = "Get the new client: " + url if url != "" else ""
+	_download.tooltip_text = url
+	_download.set_meta("url", url)
+	_download.visible = url != ""
+
+
+func download_link() -> String:
+	return str(_download.get_meta("url", "")) if _download.visible else ""
+
+
+func _open_download() -> void:
+	var url: String = download_link()
+	if url.begins_with("https://") or url.begins_with("http://"):
+		OS.shell_open(url)
 
 
 func _on_server_status(msg: Dictionary) -> void:
@@ -180,6 +214,12 @@ func _submit(register: bool) -> void:
 
 func _on_status(text: String, is_error: bool) -> void:
 	show_message(text, is_error)
+	# A refusal's link, only from a login to the address still in the field (not a late one from an old address).
+	var url: String = Probe.download_link(text) if is_error else ""
+	if url != "" and Session.server_address.strip_edges() == _address.text.strip_edges():
+		_refusal_link = url
+		_refusal_address = Session.server_address.strip_edges()
+		_show_download(url)
 	if is_error:
 		UI.sound("ui_error")
 		_set_busy(false)

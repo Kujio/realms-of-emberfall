@@ -10,6 +10,7 @@
 #include <set>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -31,7 +32,9 @@
 namespace ef::game {
 
 // Returns the player-facing rejection message, or nullopt when versions match.
-std::optional<std::string> protocol_mismatch_message(std::uint16_t client_version, std::uint16_t server_version);
+// Phase 35: an out-of-date client is told where to download the new one (download_url, "" = nowhere).
+std::optional<std::string> protocol_mismatch_message(std::uint16_t client_version, std::uint16_t server_version,
+                                                     std::string_view download_url = {});
 
 class GameServer final : public net::TransportHandler, public ZoneSink {
  public:

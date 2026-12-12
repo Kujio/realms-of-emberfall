@@ -38,6 +38,7 @@ QUEST_ITEMS = [
     ("cinder_core", "Cinder Core", "A coal that never goes out."),
     ("sealed_writ", "Sealed Writ", "A guildmaster's writ, to be shown only to the one it names."),
     ("ancient_shard", "Ancient Shard", "A fragment of a power older than the realm. It hums in your hand."),
+    ("drakeling_egg", "Drakeling Egg", "A warm, speckled egg from a steppe drake's clutch. Something inside is kicking."),  # Phase 35
 ]
 
 # Epic weapons: class -> (id, name, weapon type, delay, slots, visual, proc school, stats emphasis). Level 46, epic, lore, no trade.
@@ -218,6 +219,14 @@ quest("steppe_cultists", "Ash on the Wind", "outrider_vashti", 33, "shattered_st
       offer="The Ashen Cult is gathering on the steppe. Ten of their faithful, and their rites will falter.", done="Their fires are fewer tonight.")
 quest("steppe_wolves", "The Plains Hunters", "outrider_vashti", 31, "shattered_steppe", "kill", ["wolf", "bird"], 10,
       offer="The plains stalkers are taking our horses. Ten of them.", done="The herd is safe. For now.")
+# Phase 35: a mount as a quest reward. The outriders raise drakelings from the steppe drakes' eggs.
+quest("steppe_brood", "Thinning the Brood", "outrider_vashti", 32, "shattered_steppe", "kill", ["drake"], 8,
+      offer="The drakelings hunt our horses on the open steppe. Thin the brood, eight of them, and I will tell you what we do with their eggs.",
+      done="Good. Now you have seen how fast they are. Imagine one that answered to you.")
+quest("drakeling_eggs", "A Drakeling of Your Own", "outrider_vashti", 34, "shattered_steppe", "gather", ("drakeling_egg", ["drake"]), 3,
+      prereqs=["steppe_brood"], xp=0.6, items=[("steppe_drakeling_harness", 1)],
+      offer="Bring me three drakeling eggs, still warm, from the drakes on the steppe. Raise one with us and it will carry you anywhere under the sky.",
+      done="Three, and all of them kicking. This one hatched while you were away. It already knows your smell: take its harness.")
 quest("the_storm_herald", "The Storm Herald", "outrider_vashti", 41, "stormspire_ruins", "boss", "the_storm_herald", prereqs=["steppe_cultists"], xp=0.8,
       offer="Their leader calls the lightning from the Stormspire Ruins, in the steppe's far corner. Silence the Storm Herald.",
       done="The storm breaks. Well done.", items=[("chain_t6_chest", 1)])

@@ -148,3 +148,19 @@ TEST_CASE("AI: death, respawn timer, and back to idle", "[ai]") {
   CHECK(next_ai_state(in, p) == AiState::Idle);
   CHECK(std::string(ai_state_name(AiState::Leash)) == "leash");
 }
+
+TEST_CASE("AI: a road patrol walks back and forth between its two points", "[ai][patrol]") {
+  int dir = 1;
+  CHECK(next_patrol_point(2, dir, 2, 5) == 3);
+  CHECK(next_patrol_point(4, dir, 2, 5) == 5);
+  CHECK(dir == 1);
+  CHECK(next_patrol_point(5, dir, 2, 5) == 4);  // turns round at the far end
+  CHECK(dir == -1);
+  CHECK(next_patrol_point(3, dir, 2, 5) == 2);
+  CHECK(next_patrol_point(2, dir, 2, 5) == 3);  // and at the near one
+  CHECK(dir == 1);
+  dir = 0;  // any other heading counts as forward
+  CHECK(next_patrol_point(2, dir, 2, 5) == 3);
+  CHECK(next_patrol_point(9, dir, 2, 5) == 5);  // a point off the stretch comes back onto it
+  CHECK(next_patrol_point(4, dir, 4, 4) == 4);  // a stretch of one point stays put
+}

@@ -426,6 +426,8 @@ func update_visual(delta: float) -> void:
 		_tag.visible = shown
 	if shown:
 		visual.step(delta, _speed, _backward, rotation.y, face_yaw())
+		if _tag != null and kind != KIND_CORPSE and visual.height_changing():  # Phase 35: the tag rides with the seat
+			_tag.position.y = visual.nameplate_height()
 
 
 func _apply(pos: Vector3, yaw: float) -> void:

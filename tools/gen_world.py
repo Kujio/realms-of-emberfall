@@ -585,8 +585,42 @@ def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) 
         z["walls"] = b.walls
     z["entries"] = entries
     z["zone_lines"] = lines
-    z["spawns"] = spawns + wardens
+    z["spawns"] = spawns + wardens + road_patrols(spec, roads, spawns, mobs)
     return z
+
+
+# Phase 35: road patrols. Every zone past the starter band has a pair of raiders (or, where none of its land and level
+# are about, the zone's own beasts) walking a stretch of its longest roads, back and forth. Placed from their own random numbers,
+# after everything else, so the rest of the zone does not move.
+ROAD_FAMILIES = ("brigand", "skulk", "mirefolk", "cultist", "archer")
+PATROL_ROADS = 2
+PATROL_POINTS = 18  # about 180 m of road (the road points are about 10 m apart)
+
+
+def road_patrols(spec: dict, roads: list[dict], camps: list[dict], mobs: list[dict]) -> list[dict]:
+    lvl_lo, lvl_hi = spec["levels"]
+    if lvl_lo == 1:
+        return []  # starter zones: the roads stay safe for new characters
+    rng = random.Random(f"patrol:{spec['id']}")
+    by_id = {m["id"]: m for m in mobs}
+    in_band = [m for m in mobs if lvl_lo <= m["level"] <= lvl_hi and not m.get("named") and not m.get("boss") and not m.get("dungeon")
+               and not m.get("guard")]
+    raiders = sorted((m for m in in_band if m.get("family") in ROAD_FAMILIES and spec["biome"] in m.get("biomes", [])), key=lambda m: m["id"])
+    beasts = sorted({c["mob"] for c in camps if lvl_lo <= by_id[c["mob"]]["level"] <= lvl_hi})
+    out = []
+    longest = sorted(range(len(roads)), key=lambda i: (-len(roads[i]["points"]), i))[:PATROL_ROADS]
+    for i in longest:
+        n = len(roads[i]["points"])
+        if n < PATROL_POINTS + 4:
+            continue
+        lo = n // 4
+        hi = min(n - 2, lo + PATROL_POINTS)
+        mob = rng.choice(raiders)["id"] if raiders else (rng.choice(beasts) if beasts else None)
+        if mob is None:
+            continue
+        x, zz = roads[i]["points"][lo]
+        out.append({"mob": mob, "x": r1(x), "z": r1(zz), "count": 2, "radius": 0.0, "patrol": {"road": i, "from": lo, "to": hi}})
+    return out
 
 
 def clone(template_id: str, new_id: str, name: str, zone: str, x: float, z: float, yaw: float = 0.0) -> dict:

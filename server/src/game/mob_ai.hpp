@@ -1,13 +1,14 @@
 // Mob AI state machine. next_ai_state() is a pure function of what the mob can observe; the zone
 // applies the side effects of each state (movement, attacks, evade/reset, respawn).
 //
-//   Idle -> Wander (timer) -> Idle (arrived)
+//   Idle -> Wander (timer) -> Idle (arrived); a road patrol (Phase 35) walks on point to point, resting at the ends
 //   Idle/Wander -> Chase (gained a target) -> Aggro (in melee range) <-> Chase
 //   Chase/Aggro -> Flee (low HP, once per fight) -> Chase (after flee time)
 //   Chase/Aggro/Flee -> Leash (no target, too far from spawn, or kited too long) -> Idle (home)
 //   any living state -> Dead (HP 0) -> Respawn (waiting) -> Idle (respawned)
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 
 namespace ef::game {
@@ -48,6 +49,15 @@ inline const char* ai_state_name(AiState s) {
     case AiState::Respawn: return "respawn";
   }
   return "?";
+}
+
+// Phase 35: the next point of a patrol going back and forth between points from..to, heading `dir` (+1 or -1)
+// from point `at`. At either end it turns round (dir flips).
+inline int next_patrol_point(int at, int& dir, int from, int to) {
+  if (to <= from) return from;
+  dir = dir < 0 ? -1 : 1;
+  if (at + dir > to || at + dir < from) dir = -dir;
+  return std::clamp(at + dir, from, to);
 }
 
 inline AiState next_ai_state(const AiInputs& in, const AiParams& p) {

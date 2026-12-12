@@ -40,11 +40,53 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 35: Riding and travel forms (riders sit astride, and hop on and off; Druid and Shaman travel forms; four mounts found as rare boss drops and a quest's reward; monsters that patrol the roads; an out-of-date client is told where to get the new one; version 0.28.0, protocol v27)
 - [x] Phase 34: Players' addresses through a relay (PROXY protocol v1/v2 from trusted relays: the TLS login reads it before the handshake, ENet's raw-datagram hook from each relay session's first datagram; per-address limits and logs use players' own addresses; nginx config and deploy docs; version 0.27.0)
 - [x] Phase 33: Roads that matter (a quarter faster on roads and streets out of combat, checked and stepped by the server and predicted alike; mounts bought from stablemasters at each city's gate, 30-65% faster, outdoors and out of combat only, the faster of mount and run-speed spell; riders drawn on their mounts; pets keep pace; version 0.26.0, protocol v27)
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 35: Riding and travel forms (completed 2026-12-12, version 0.28.0)
+
+Chosen from Phase 33's Next list once players could reach the live server: mounts were still riders on
+chairs, only bought, and the roads were quiet. Server rules, content and client; protocol v27 and schema v13
+are unchanged, so 0.27.0 clients still connect (they draw riders the old way and lack the new spells' text).
+
+**Done**
+- **Riding astride (client):** after the `sit` clip, each thigh is aimed down and out along the mount's flank
+  and each shin to hang below (`CharacterVisual._astride`, any rig with Mixamo-named legs). Getting on hops
+  into the saddle as the mount grows into place; getting off hops down as it shrinks away (only when a look
+  changes). Each ridden model has a measured `seat` [z, y] on its back, and each rider is lifted by their own
+  hips in the sitting pose so every race sits on it (`CharacterVisual._fit_seat`); `mount_scale` draws a ridden
+  model larger where its nameplate misleads (the tarantula, 2.2).
+- **Travel forms:** the `mount` effect's `form` flag makes its bearer take the model's shape (its illusion)
+  under the same rules as a mount; casting a form while riding or in one ends it. Druid: Thornhide Form (18,
+  boar, 40%) and Greypelt Form (40, wolf, 60%). Shaman: Ghostpelt Form (20, spirit wolf, 40%) and Rimepelt
+  Form (42, frost wolf, 60%). Scrolls from the trainers and as drops, as for every spell.
+- **Found mounts** (`tools/gen_items.py` FOUND_MOUNTS): Cinderhound Collar (the Cinder Foreman, 5%, 50%),
+  Gloomweaver Saddle (the Root Mother, 5%, 60%), Obsidian Carapace Bridle (the Emberwyrm, 6%, 75%, no
+  trade; a new obsidian-tinted beetle model), and the Steppe Drakeling Harness (55%, no trade), the reward of
+  Outrider Vashti's new chain on the Shattered Steppe: Thinning the Brood, then A Drakeling of Your Own
+  (three drakeling eggs). Each found mount is rolled first on its boss's table.
+- **Road patrols:** a spawn's `patrol` {road, from, to} walks its members along a stretch of one of the
+  zone's roads and back (`next_patrol_point`, `Zone::advance_patrol`); they rest 3-8 s at either end; a fight
+  is leashed from where it began, and they walk back there and on. Checked at load and by `validate_content.py`. Ten zones
+  (every one past the starter band) get two patrols each from `tools/gen_world.py`.
+- **Client download link:** `client_download_url` (`EMBERFALL_CLIENT_DOWNLOAD_URL`, default the GitHub
+  releases page) is named in the message that turns an out-of-date client away; the login screen offers it as
+  a button (http(s) only).
+
+**Stubbed / not done**
+- No riding animation of its own: the upper body is the sitting clip, and the legs do not move with the
+  mount's stride.
+- Forms end in a fight like mounts; there is no combat form.
+- Patrols walk the roads only; they do not follow towns' streets or cross zones.
+
+**Next**
+- A riding clip (upper body), and a mount's stride moving the rider.
+- Mounts from tradeskills or reputation; a stable to keep more than one.
+- Guards that patrol the cities' streets.
 
 ### Phase 34: Players' addresses through a relay (completed 2026-12-11, version 0.27.0)
 
