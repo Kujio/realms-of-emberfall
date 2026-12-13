@@ -715,6 +715,7 @@ TEST_CASE("Phase 37: townsfolk say a line now and then when someone is near, one
   const EntityId p = zone.add_player(at(5, 10, "Listener", 5));
   const EntityId quiet = zone.add_player(at(5, 9, "Quiet", 5));
   sink.say_off.insert(quiet);  // Say switched off: no town chatter
+  const std::uint32_t arrived = t;
   std::vector<std::uint32_t> when;
   std::size_t seen = 0;  // packets to the listener looked at so far (only new ones are decoded each tick)
   for (int i = 0; i < 20 * 600; ++i) {
@@ -727,6 +728,8 @@ TEST_CASE("Phase 37: townsfolk say a line now and then when someone is near, one
   }
   const auto lines = says(sink, p);
   CHECK(lines.size() >= 4);  // two talkers, a line every minute or two each, over ten minutes
+  REQUIRE_FALSE(when.empty());
+  CHECK(when.front() - arrived <= 3 * 20);  // a line kept while nobody listened comes soon after someone does
   bool townsman = false, merchant = false;
   for (const auto& [who, text] : lines) {
     INFO(who << ": " << text);
@@ -888,6 +891,42 @@ TEST_CASE("Phase 37: a fight sends townsfolk running indoors crying for the watc
   const MobEntity& back = *zone.find_mob(mob_of(zone, "emberhold_townsman"));
   CHECK_FALSE(back.frightened);
   CHECK(horizontal_distance(back.pos, {0, 0, 0}) < 0.6f);
+}
+
+TEST_CASE("Phase 37: a guard walking home off duty is not called into a fight by the watch on duty", "[zone][town]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_watchman", {0, 0, 10, 0, 10, 10, 0, 10}, true, false, SpawnHours::Night));
+  zd.spawns.push_back(MobSpawn{"emberhold_watchman", 25, 0, 1, 0.0f});  // on duty at all hours
+  Zone zone(zd, content(), kDt, 43);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  zone.set_night(true);
+  zone.tick(++t, sink);
+  EntityId night = 0, day = 0;
+  zone.for_each_mob([&](const MobEntity& e) {
+    if (e.alive()) (horizontal_distance(e.pos, {25, 0, 0}) < 1.0f ? day : night) = e.id;
+  });
+  REQUIRE(night != 0);
+  REQUIRE(day != 0);
+  // Out on its round, then dawn: it turns for home.
+  run_until_cond(zone, sink, t, 20 * 60, [&] { return horizontal_distance(zone.find_mob(night)->pos, {0, 0, 0}) > 6.0f; });
+  zone.set_night(false);
+  zone.tick(++t, sink);
+  REQUIRE(zone.find_mob(night) != nullptr);
+  // A brigand shows itself to the guard on duty (beyond the other's own sight); the one going home keeps going.
+  const EntityId brigand = place_brigand(zone, 50, 0);
+  const EntityId bait = zone.add_player(at(54, 0, "Bait", 5));  // (a guard takes on a monster that is fighting)
+  bool joined = false, engaged = false;
+  for (int i = 0; i < 20 * 5; ++i) {
+    if (PlayerEntity* b = zone.find(bait)) b->hp = b->stats.max_hp;
+    zone.tick(++t, sink);
+    engaged = engaged || zone.find_mob(day)->threat.contains(brigand);
+    const MobEntity* n = zone.find_mob(night);
+    if (n == nullptr || !n->alive()) continue;  // home and indoors
+    joined = joined || n->state == AiState::Chase || n->state == AiState::Aggro || n->threat.contains(brigand);
+  }
+  CHECK(engaged);
+  CHECK_FALSE(joined);
 }
 
 TEST_CASE("Phase 37: the frightened stay indoors while the fight goes on by their door", "[zone][town]") {

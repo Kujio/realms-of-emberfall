@@ -64,9 +64,14 @@ void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
   const BarkSet* b = barks_of(m);
   if (!b || tick_ < m.next_bark_tick) return;
   const bool first = m.next_bark_tick == 0;
+  // Another talker spoke a moment ago: this one keeps its line for when the town's quiet gap is over.
+  if (!first && tick_ < bark_quiet_until_) {
+    m.next_bark_tick = bark_quiet_until_;
+    return;
+  }
   const float wait = b->every_min + static_cast<float>(rng_.uniform()) * (b->every_max - b->every_min);
   m.next_bark_tick = tick_ + std::max<std::uint32_t>(1, ticks(wait));
-  if (first || m.frightened || !calm_state(m.state) || tick_ < bark_quiet_until_) return;  // (a fresh spawn waits a while)
+  if (first || m.frightened || !calm_state(m.state)) return;  // (a fresh spawn waits a while)
   // Walking home at the end of its hours, it talks of that; otherwise of the day or the night.
   const std::vector<std::string>& lines = off_duty(m) ? b->homeward : (night_ ? b->night : b->day);
   if (lines.empty()) return;
@@ -78,7 +83,10 @@ void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
     const PlayerEntity* p = find(id);
     return p && horizontal_distance(p->pos, m.pos) <= radius && sink.zone_hears(*p, kChatSay);
   });
-  if (!heard) return;  // nobody near listens on Say: keep the line (and the town's quiet gap) for someone who does
+  if (!heard) {  // nobody near listens on Say: keep the line (and the town's quiet gap) for someone who does
+    m.next_bark_tick = tick_ + ticks(1.0f);  // ...and look again in a second, not in a minute or two
+    return;
+  }
   say_near(m, lines[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines.size()) - 1))], sink);
   bark_quiet_until_ = tick_ + ticks(content_.social.bark_gap_seconds);
 }
