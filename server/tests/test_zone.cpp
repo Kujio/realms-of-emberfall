@@ -993,3 +993,37 @@ TEST_CASE("Phase 37: the frightened stay indoors while the fight goes on by thei
   CHECK(out >= static_cast<int>(content().social.hide_min_seconds * 20.0f) - 20);  // counted from the fight's end
   CHECK(out < 20 * 90);
 }
+
+TEST_CASE("Phase 37: a fright sat out overnight still keeps them in a while after a fight that ends at dawn", "[zone][town]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_townsman", {0, 0, 4, 0}, false, true, SpawnHours::Day));
+  Zone zone(zd, content(), kDt, 42);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId folk = mob_of(zone, "emberhold_townsman");
+  REQUIRE(folk != 0);
+  place_brigand(zone, 8, 6);  // 10 m from its door
+  const EntityId bait = zone.add_player(at(8, 12, "Bait", 5));
+  auto keep_alive = [&] {
+    if (PlayerEntity* b = zone.find(bait)) b->hp = b->stats.max_hp;
+  };
+  run_until_cond(zone, sink, t, 20 * 10, [&] {
+    keep_alive();
+    const MobEntity* e = zone.find_mob(folk);
+    return e && !e->alive();
+  });
+  REQUIRE(zone.find_mob(folk)->away);
+  // Night falls while the fight goes on by its door; the fight ends a second before dawn.
+  zone.set_night(true);
+  for (int i = 0; i < 20 * 120; ++i) {
+    keep_alive();
+    zone.tick(++t, sink);
+  }
+  zone.remove_player(bait, sink);
+  for (int i = 0; i < 20; ++i) zone.tick(++t, sink);
+  zone.set_night(false);
+  const int out = run_until_cond(zone, sink, t, 20 * 120, [&] { return mob_of(zone, "emberhold_townsman") != 0; });
+  CHECK(out >= static_cast<int>(content().social.hide_min_seconds * 20.0f) - 2 * 20);  // not the dawn stagger alone
+  CHECK(out < 20 * 120);
+}
