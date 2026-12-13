@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,7 @@ struct RecordingSink final : ZoneSink {
   int loots_persisted = 0;
   int corpses_removed = 0;
   int saves = 0;
+  std::set<EntityId> say_off;  // Phase 37: players who switched Say off
 
   void zone_send(const PlayerEntity& to, std::uint8_t /*channel*/, std::span<const std::uint8_t> bytes) override {
     std::vector<std::uint8_t> pkt(bytes.begin(), bytes.end());
@@ -47,6 +49,7 @@ struct RecordingSink final : ZoneSink {
   void zone_corpse_looted(const CorpseEntity&, const PlayerEntity&) override { ++loots_persisted; }
   void zone_corpse_removed(const CorpseEntity&) override { ++corpses_removed; }
   void zone_character_changed(const PlayerEntity&) override { ++saves; }
+  bool zone_hears(const PlayerEntity& to, std::uint8_t channel) const override { return channel != kChatSay || !say_off.contains(to.id); }
 
   bool spawned(EntityId to, EntityId who) const {
     auto [a, b] = spawns.equal_range(to);

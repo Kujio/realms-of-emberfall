@@ -1628,6 +1628,11 @@ void GameServer::zone_send(const PlayerEntity& to, std::uint8_t channel, std::sp
   transport_.send(to.session, channel, packet, channel == proto::kChannelReliable);
 }
 
+bool GameServer::zone_hears(const PlayerEntity& to, std::uint8_t channel) const {
+  const auto it = sessions_.find(to.session);
+  return it == sessions_.end() || it->second.social.hears(static_cast<ChatChannel>(channel));
+}
+
 void GameServer::zone_player_died(const PlayerEntity& p, const CorpseEntity& corpse) {
   std::string zone_id;
   Zone* z = zone_of_player(p, &zone_id);

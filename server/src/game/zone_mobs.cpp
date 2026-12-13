@@ -529,7 +529,8 @@ void Zone::process_respawns() {
     params.respawn_seconds = m.def->respawn_seconds;
     // Phase 37: the frightened stay in hide_seconds after the last fight seen by their door (looked for once a
     // second), not just after they went in.
-    if (m.away && m.frightened && (tick_ + m.id) % ticks(1.0f) == 0 && fight_near(home_point(m.spawn_index), content_.social.fear_radius) != 0) {
+    if (m.away && m.frightened && ((tick_ + m.id) % ticks(1.0f) == 0 || tick_ >= m.return_tick) &&
+        fight_near(home_point(m.spawn_index), content_.social.fear_radius) != 0) {
       const auto& town = content_.social;
       const float hide = town.hide_min_seconds + static_cast<float>(rng_.uniform()) * (town.hide_max_seconds - town.hide_min_seconds);
       m.return_tick = std::max(m.return_tick, tick_ + std::max<std::uint32_t>(1, ticks(hide)));

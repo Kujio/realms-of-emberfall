@@ -257,6 +257,12 @@ func is_civilian() -> bool:
 	return kind == KIND_MOB and (flags2 & FLAG2_CIVILIAN) != 0
 
 
+## Phase 37: someone to hail (the target window's Talk button): a townsperson, or in a city (a hub holds only
+## guards and townsfolk) any mob but a player's pet.
+func can_hail(in_hub: bool) -> bool:
+	return is_civilian() or (in_hub and kind == KIND_MOB and not is_pet())
+
+
 ## A mob that can be fought: not a pet, not a townsperson.
 func is_prey() -> bool:
 	return kind == KIND_MOB and not is_pet() and not is_civilian()

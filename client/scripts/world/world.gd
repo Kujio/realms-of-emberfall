@@ -1286,11 +1286,11 @@ func _on_target_info(msg: Dictionary) -> void:
 	target_regard = int(msg.get("regard", 255))
 	target_faction = str(msg.get("faction", ""))
 	var kind: int = 0
-	var civilian: bool = false
+	var talker: bool = false
 	if remotes.has(eid):
 		kind = (remotes[eid] as RemoteEntity).kind
-		civilian = (remotes[eid] as RemoteEntity).is_civilian()
-	hud.set_target(_cap(str(msg["name"])), int(msg["level"]), target_con, int(msg["hp_pct"]), kind, civilian)
+		talker = (remotes[eid] as RemoteEntity).can_hail(zone != null and zone.kind == "hub")
+	hud.set_target(_cap(str(msg["name"])), int(msg["level"]), target_con, int(msg["hp_pct"]), kind, talker)
 	reticle.set_color(TargetReticle.color_for(kind, target_con, Hud.CON_COLORS))
 
 

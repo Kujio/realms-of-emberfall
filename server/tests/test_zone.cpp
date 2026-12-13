@@ -713,6 +713,8 @@ TEST_CASE("Phase 37: townsfolk say a line now and then when someone is near, one
   for (int i = 0; i < 20 * 300; ++i) zone.tick(++t, sink);
   CHECK(says(sink, far).empty());
   const EntityId p = zone.add_player(at(5, 10, "Listener", 5));
+  const EntityId quiet = zone.add_player(at(5, 9, "Quiet", 5));
+  sink.say_off.insert(quiet);  // Say switched off: no town chatter
   std::vector<std::uint32_t> when;
   std::size_t seen = 0;  // packets to the listener looked at so far (only new ones are decoded each tick)
   for (int i = 0; i < 20 * 600; ++i) {
@@ -741,6 +743,7 @@ TEST_CASE("Phase 37: townsfolk say a line now and then when someone is near, one
   CHECK(merchant);
   for (std::size_t i = 1; i < when.size(); ++i) CHECK(when[i] - when[i - 1] >= static_cast<std::uint32_t>(content().social.bark_gap_seconds * 20.0f));
   CHECK(says(sink, far).empty());  // 200 m off, still nothing
+  CHECK(says(sink, quiet).empty());
 }
 
 TEST_CASE("Phase 37: the watch talks of the night by night", "[zone][town]") {
@@ -768,6 +771,7 @@ TEST_CASE("Phase 37: a hailed townsperson answers by name, stands a moment and w
   RecordingSink sink;
   std::uint32_t t = 0;
   const EntityId p = zone.add_player(at(15, 3, "Hailer", 5));
+  sink.say_off.insert(p);  // with Say off they hear no chatter, but still the answer to their own hail
   const EntityId m = mob_of(zone, "emberhold_townsman");
   REQUIRE(m != 0);
   // Catch it walking past.
@@ -782,6 +786,7 @@ TEST_CASE("Phase 37: a hailed townsperson answers by name, stands a moment and w
   const Vec3 before = zone.find_mob(m)->pos;
   const int walking_to = zone.find_mob(m)->patrol_at;
   const std::size_t said = says(sink, p).size();
+  CHECK(said == 0);
   zone.npc_talk(p, m, sink);
   auto lines = says(sink, p);
   REQUIRE(lines.size() == said + 1);

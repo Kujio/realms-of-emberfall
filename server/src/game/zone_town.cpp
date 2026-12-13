@@ -12,7 +12,12 @@ namespace ef::game {
 
 namespace {
 
-std::string clip(const std::string& s, std::size_t n) { return s.size() <= n ? s : s.substr(0, n); }
+// At most n bytes, cut at a character boundary (never inside a UTF-8 sequence).
+std::string clip(const std::string& s, std::size_t n) {
+  if (s.size() <= n) return s;
+  while (n > 0 && (static_cast<unsigned char>(s[n]) & 0xC0) == 0x80) --n;  // s[n] continues a character: back off
+  return s.substr(0, n);
+}
 
 // "an Emberhold townsman" -> "An Emberhold townsman", for the start of a sentence.
 std::string capitalized(std::string s) {
@@ -37,14 +42,22 @@ const BarkSet* Zone::barks_of(const MobEntity& m) const {
   return i >= 0 && static_cast<std::size_t>(i) < sets.size() ? &sets[static_cast<std::size_t>(i)] : nullptr;
 }
 
-void Zone::say_near(const MobEntity& m, const std::string& text, ZoneSink& sink) {
+void Zone::say_near(const MobEntity& m, const std::string& text, ZoneSink& sink, EntityId asked) {
   if (text.empty()) return;
   const float radius = content_.social.bark_radius;
   scratch_near_.clear();
   grid_.query(m.pos.x, m.pos.z, radius, scratch_near_);
   proto::encode_packet_into(proto::ChatMessage{kChatSay, clip(m.def->name, 32), clip(text, 256)}, send_buf_);
-  for (EntityId id : scratch_near_)
-    if (const PlayerEntity* p = find(id); p && horizontal_distance(p->pos, m.pos) <= radius) sink.zone_send(*p, proto::ChatMessage::kChannel, send_buf_);
+  bool reached = false;
+  for (EntityId id : scratch_near_) {
+    const PlayerEntity* p = find(id);
+    if (!p || horizontal_distance(p->pos, m.pos) > radius) continue;
+    if (id == asked) reached = true;
+    else if (!sink.zone_hears(*p, kChatSay)) continue;  // Say switched off: no town chatter either
+    sink.zone_send(*p, proto::ChatMessage::kChannel, send_buf_);
+  }
+  // The one who asked hears the answer even with Say off, or from beyond the bark's reach.
+  if (const PlayerEntity* p = asked != 0 && !reached ? find(asked) : nullptr) sink.zone_send(*p, proto::ChatMessage::kChannel, send_buf_);
 }
 
 void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
@@ -71,13 +84,20 @@ void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
 }
 
 EntityId Zone::fight_near(const Vec3& at, float radius, bool for_watch) {
+  // A pet at work fights too, while its foe is still there to fight (a stun can leave a stale target behind).
+  auto pet_at_work = [&](const MobEntity& o) {
+    if (!o.is_pet() || o.pet_target == 0) return false;
+    const MobEntity* f = find_mob(o.pet_target);
+    return f && f->alive() && !f->away && f->state != AiState::Leash;
+  };
   scratch_near_.clear();
   grid_.query(at.x, at.z, radius, scratch_near_);
   EntityId pick = 0;
   float best = 0.0f;
   for (EntityId id : scratch_near_) {
     const MobEntity* o = find_mob(id);
-    if (!o || !o->alive() || o->away || o->def->civilian || !fighting_state(o->state) || (for_watch && o->is_pet())) continue;
+    if (!o || !o->alive() || o->away || o->def->civilian || (for_watch && o->is_pet())) continue;
+    if (!fighting_state(o->state) && !pet_at_work(*o)) continue;
     const float d = horizontal_distance(o->pos, at);
     if (d > radius || (pick != 0 && d >= best) || !collision_.segment_clear(at, o->pos)) continue;  // seen, not heard through a wall
     pick = o->id;
@@ -156,9 +176,7 @@ void Zone::hail_mob(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
   m.changed_tick = tick_;
   std::string line = b->hail[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->hail.size()) - 1))];
   for (std::size_t at = line.find("{player}"); at != std::string::npos; at = line.find("{player}", at + p.name.size())) line.replace(at, 8, p.name);
-  say_near(m, line, sink);
-  // The hailer hears the answer even from beyond the bark's reach (talking reach may be the longer).
-  if (horizontal_distance(p.pos, m.pos) > content_.social.bark_radius) send(sink, p, proto::ChatMessage{kChatSay, clip(m.def->name, 32), clip(line, 256)});
+  say_near(m, line, sink, p.id);
 }
 
 }  // namespace ef::game

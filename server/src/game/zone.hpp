@@ -491,6 +491,8 @@ class ZoneSink {
   virtual void zone_items_awarded(const PlayerEntity& /*p*/) {}
   // Phase 17: a monster died (raid marks on it clear).
   virtual void zone_mob_died(const std::string& /*zone*/, EntityId /*mob*/) {}
+  // Phase 37: whether the player listens on a chat channel (/channel say off silences town chatter too).
+  virtual bool zone_hears(const PlayerEntity& /*to*/, std::uint8_t /*channel*/) const { return true; }
 };
 
 enum class InputResult { Queued, Stale, QueueFull, UnknownEntity };
@@ -765,7 +767,8 @@ class Zone {
   // Phase 37 (zone_town.cpp): barks, hails and townsfolk who run from fights.
   bool off_duty(const MobEntity& m) const;  // out of its group's hours, or frightened: on its way indoors
   const BarkSet* barks_of(const MobEntity& m) const;
-  void say_near(const MobEntity& m, const std::string& text, ZoneSink& sink);  // a say line within bark_radius
+  // A say line to the players within bark_radius who listen on Say, and always to `asked` (a hailer) wherever.
+  void say_near(const MobEntity& m, const std::string& text, ZoneSink& sink, EntityId asked = 0);
   void mob_bark(MobEntity& m, ZoneSink& sink);
   // The nearest mob fighting in sight (0 = none); for the watch, not a player's pet (it goes for what the pet
   // fights, which is fighting too).
