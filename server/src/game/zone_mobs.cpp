@@ -328,7 +328,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
       break;
     }
     if (pick) engage(m, *pick, 1.0, sink);  // after the loop: engage() reuses scratch_near_
-    if (!pick && m.def->guard) guard_scan(m, sink);
+    if (!pick && m.def->guard && !off_duty(m)) guard_scan(m, sink);  // (Phase 37: its watch over, it goes home)
   }
   // Phase 37: townsfolk keep an eye out for fights (staggered like aggro), and the talkative say a line now and then.
   if (calm && !stunned && m.def->civilian && (tick_ + m.id) % static_cast<std::uint32_t>(sc.aggro_scan_ticks) == 0) townsfolk_watch(m, sink);

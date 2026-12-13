@@ -929,6 +929,38 @@ TEST_CASE("Phase 37: a guard walking home off duty is not called into a fight by
   CHECK_FALSE(joined);
 }
 
+TEST_CASE("Phase 37: a guard walking home off duty leaves a fight it passes to the watch on duty", "[zone][town]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_watchman", {0, 0, 10, 0, 10, 10, 0, 10}, true, false, SpawnHours::Night));
+  Zone zone(zd, content(), kDt, 44);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  zone.set_night(true);
+  zone.tick(++t, sink);
+  const EntityId night = mob_of(zone, "emberhold_watchman");
+  REQUIRE(night != 0);
+  run_until_cond(zone, sink, t, 20 * 60, [&] { return horizontal_distance(zone.find_mob(night)->pos, {0, 0, 0}) > 6.0f; });
+  zone.set_night(false);
+  zone.tick(++t, sink);
+  REQUIRE(zone.find_mob(night) != nullptr);
+  // A brigand fights someone well within its sight, but it keeps walking home and goes indoors.
+  const EntityId brigand = place_brigand(zone, 14, 18);
+  const EntityId bait = zone.add_player(at(16, 20, "Bait", 5));
+  bool joined = false, fighting = false;
+  const int in = run_until_cond(zone, sink, t, 20 * 30, [&] {
+    if (PlayerEntity* b = zone.find(bait)) b->hp = b->stats.max_hp;
+    const MobEntity* g = zone.find_mob(brigand);
+    fighting = fighting || (g && (g->state == AiState::Chase || g->state == AiState::Aggro));
+    const MobEntity* n = zone.find_mob(night);
+    if (n == nullptr || !n->alive()) return true;
+    joined = joined || n->state == AiState::Chase || n->state == AiState::Aggro || n->threat.contains(brigand);
+    return false;
+  });
+  CHECK(fighting);
+  CHECK_FALSE(joined);
+  CHECK(in < 20 * 30);
+}
+
 TEST_CASE("Phase 37: the frightened stay indoors while the fight goes on by their door", "[zone][town]") {
   ZoneDef zd = test_zone();
   zd.spawns.push_back(route_spawn("emberhold_townsman", {0, 0, 4, 0}, false, true, SpawnHours::Day));
