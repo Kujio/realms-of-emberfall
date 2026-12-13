@@ -712,6 +712,13 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
             c.err(f"{w}: flee_hp_pct must be in [0, 1)")
         if m.get("loot") and m["loot"] not in loot_ids:
             c.err(f"{w}: unknown loot table '{m['loot']}'")
+        # Phase 36: townsfolk are never attacked and never fight.
+        if "civilian" in m and not isinstance(m["civilian"], bool):
+            c.err(f"{w}: 'civilian' must be true or false")
+        elif m.get("civilian") and (m.get("guard") or (isinstance(m.get("aggro_radius"), (int, float)) and m["aggro_radius"] > 0)
+                                    or m.get("assist") or m.get("specials")
+                                    or m.get("named") or m.get("boss") or m.get("loot")):
+            c.err(f"{w}: a civilian has no aggro, assist, specials or loot, and is no guard, named or boss")
 
     validate_spells(c, content_dir, rules, classes, zones, spells, items, loot, max_level)
     validate_items(c, content_dir, rules, classes, races, items, loot, max_level)
@@ -726,11 +733,33 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
                 c.err(f"zone '{zid}': spawn references unknown mob '{mob}'")
             # Phase 35: a patrol walks a stretch of one of the zone's roads, back and forth. Checked before a dungeon
             # room spawn moves on, so a patrol given to one is caught too.
+            # Phase 36: or it walks a route of waypoints, round a loop or back and forth, resting at every stop if it lingers.
             if "patrol" in sp:
                 pt = sp["patrol"]
                 roads = z.get("roads") if isinstance(z.get("roads"), list) else []
-                if not isinstance(pt, dict) or not all(type(pt.get(k)) is int for k in ("road", "from", "to")):
-                    c.err(f"zone '{zid}': patrol of '{mob}' must be {{road, from, to}} (whole numbers)")
+                if isinstance(pt, dict) and "route" in pt:
+                    route = pt["route"]
+                    if "road" in pt:
+                        c.err(f"zone '{zid}': a patrol follows a road or a route, not both")
+                    if not isinstance(route, list) or not all(
+                            isinstance(q, list) and len(q) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in q)
+                            for q in route):
+                        c.err(f"zone '{zid}': route of '{mob}' must be an array of [x, z] points")
+                    elif not 2 <= len(route) <= 24:
+                        c.err(f"zone '{zid}': route of '{mob}' needs 2..24 points")
+                    else:
+                        if pt.get("loop") is True and len(route) < 3:
+                            c.err(f"zone '{zid}': route of '{mob}' needs 3 or more points to loop")
+                        for n, (qx, qz) in enumerate(route):
+                            if b and not (b.get("min_x", 0) <= qx <= b.get("max_x", 0) and b.get("min_z", 0) <= qz <= b.get("max_z", 0)):
+                                c.err(f"zone '{zid}': route of '{mob}' point {n} is outside bounds")
+                    for k in ("loop", "linger"):
+                        if k in pt and not isinstance(pt[k], bool):
+                            c.err(f"zone '{zid}': patrol '{k}' of '{mob}' must be true or false")
+                elif isinstance(pt, dict) and any(k in pt for k in ("loop", "linger")):
+                    c.err(f"zone '{zid}': spawn for '{mob}' sets loop or linger with no route")
+                elif not isinstance(pt, dict) or not all(type(pt.get(k)) is int for k in ("road", "from", "to")):
+                    c.err(f"zone '{zid}': patrol of '{mob}' must be {{road, from, to}} (whole numbers) or {{route, loop, linger}}")
                 elif not 0 <= pt["road"] < len(roads):
                     c.err(f"zone '{zid}': patrol of '{mob}' names road {pt['road']}, which the zone does not have")
                 elif not isinstance(road := roads[pt["road"]], dict) or not isinstance(road.get("points"), list):
@@ -741,6 +770,8 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
                     c.err(f"zone '{zid}': patrol of '{mob}' is outdoors only (dungeons have no roads)")
                 if sp.get("count", 1) > 4:
                     c.err(f"zone '{zid}': patrol of '{mob}' is at most 4 strong")
+            if "hours" in sp and sp["hours"] not in ("any", "day", "night"):  # Phase 36: out by day, by night, or always
+                c.err(f"zone '{zid}': spawn for '{mob}': hours must be any, day or night")
             if "room" in sp:  # placed in a dungeon room (world_check validates the room)
                 if not 1 <= sp.get("count", 1) <= 20:
                     c.err(f"zone '{zid}': spawn count for '{mob}' must be 1..20")
@@ -1137,6 +1168,25 @@ SELF_TESTS = [
      "which has no points"),
     ("zones/rattlebone_warren.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"road": 99, "from": 0, "to": 1}}),
      "is outdoors only"),
+    # Phase 36: routes, hours and townsfolk.
+    ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"route": [[0, 0], [5, 5]], "road": 0}}),
+     "a road or a route, not both"),
+    ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"route": [[0, 0], [5]]}}),
+     "must be an array of [x, z] points"),
+    ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"route": [[0, 0]]}}),
+     "needs 2..24 points"),
+    ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"route": [[0, 0], [5, 5]], "loop": True}}),
+     "needs 3 or more points to loop"),
+    ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"route": [[0, 0], [5000, 5]]}}),
+     "point 1 is outside bounds"),
+    ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"road": 0, "from": 0, "to": 1, "linger": True}}),
+     "sets loop or linger with no route"),
+    ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "hours": "dusk"}),
+     "hours must be any, day or night"),
+    ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("civilian")).__setitem__("aggro_radius", 12),
+     "a civilian has no aggro"),
+    ("zones/emberhold.json", lambda d: d["spawns"].append({**d["spawns"][0], "mob": "warren_rat"}),
+     "hubs hold only guards and townsfolk"),
     ([("zones/stormcrown_peaks.json", lambda d: d.__setitem__("levels", {"min": 50, "max": 57}) or d.__setitem__("spawns", [])),
       ("zones/emberwyrm_lair.json", lambda d: d.__setitem__("levels", {"min": 55, "max": 57}) or d.__setitem__("spawns", []))],
      None, "a dead end in the 1-60 path"),

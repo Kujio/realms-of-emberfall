@@ -575,7 +575,7 @@ func set_target(eid: int) -> void:
 func cycle_target(reverse: bool) -> void:
 	var list: Array = []
 	for r: RemoteEntity in remotes.values():
-		if r.kind == RemoteEntity.KIND_MOB and r.is_alive() and not r.is_pet():  # Tab finds foes, not pets
+		if r.is_prey() and r.is_alive():  # Tab finds foes, not pets or townsfolk
 			var d: float = r.position.distance_to(local_player.position)
 			if d <= TAB_RANGE:
 				list.append([d, r.entity_id])
@@ -734,6 +734,8 @@ func map_snapshot() -> Dictionary:
 			_:
 				if r.is_pet():
 					c = Color(0.5, 0.8, 1.0)
+				elif r.is_civilian():
+					c = RemoteEntity.CIVILIAN_COLOR
 		dots.append([r.position, c])
 	var lines: Array = []
 	for l: Variant in zone.zone_lines():
@@ -1611,7 +1613,7 @@ func nearest(kind: int, accept: Callable, max_distance: float = 80.0) -> int:
 	for r: RemoteEntity in remotes.values():
 		if r.kind != kind or not accept.call(r):
 			continue
-		if kind == RemoteEntity.KIND_MOB and r.is_pet():  # pets are never prey
+		if kind == RemoteEntity.KIND_MOB and not r.is_prey():  # pets and townsfolk are never prey
 			continue
 		var d: float = r.position.distance_to(local_player.position)
 		if d < best_d:

@@ -85,13 +85,38 @@ void parse_spawns(Parser& p, const json& j, const std::string& w, std::vector<Mo
       const auto& pt = sp[k].at("patrol");
       const std::string wp = ws + ".patrol";
       if (!pt.is_object()) {
-        p.error(wp + ": patrol must be {road, from, to}");
+        p.error(wp + ": patrol must be {road, from, to} or {route, loop, linger}");
+      } else if (has(pt, "route")) {  // Phase 36: waypoints of its own
+        const auto& rt = pt.at("route");
+        if (has(pt, "road")) p.error(wp + ": a patrol follows a road or a route, not both");
+        if (!rt.is_array()) {
+          p.error(wp + ": route must be an array of [x, z] points");
+        } else {
+          for (std::size_t i = 0; i < rt.size(); ++i) {
+            if (!rt[i].is_array() || rt[i].size() != 2 || !rt[i][0].is_number() || !rt[i][1].is_number()) {
+              p.error(wp + ".route[" + std::to_string(i) + "]: must be [x, z]");
+              continue;
+            }
+            s.route.push_back(rt[i][0].get<float>());
+            s.route.push_back(rt[i][1].get<float>());
+          }
+          if (s.route.empty()) p.error(wp + ": route has no points");
+        }
+        s.loop = p.boolean(pt, "loop", wp, false, false);
+        s.linger = p.boolean(pt, "linger", wp, false, false);
       } else {
         s.road = p.integer(pt, "road", wp, -1);
         s.road_from = p.integer(pt, "from", wp, 0);
         s.road_to = p.integer(pt, "to", wp, 0);
         if (s.road < 0) p.error(wp + ": road must be one of the zone's roads (0 or more)");
+        if (has(pt, "loop") || has(pt, "linger")) p.error(wp + ": a road patrol sets loop or linger with no route");
       }
+    }
+    if (has(sp[k], "hours")) {  // Phase 36
+      const std::string h = p.str(sp[k], "hours", ws);
+      if (h == "day") s.hours = SpawnHours::Day;
+      else if (h == "night") s.hours = SpawnHours::Night;
+      else if (h != "any") p.error(ws + ": hours must be any, day or night");
     }
     out.push_back(std::move(s));
   }
@@ -681,6 +706,38 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
         if (sp.count > 4) e.push_back(wp + "is at most 4 strong");
         if (z.is_dungeon() || !sp.room.empty()) e.push_back(wp + "is outdoors only (dungeons have no roads)");
       }
+      // Phase 36: a route of its own: 2..24 waypoints inside the zone, every leg (and the loop's closing one) open
+      // ground for a mob's body, as for a road.
+      if (!sp.route.empty()) {
+        const std::string wp = w + "route of '" + sp.mob + "' ";
+        const int n = static_cast<int>(sp.route.size() / 2);
+        if (n < 2 || n > 24) e.push_back(wp + "needs 2..24 points");
+        else if (sp.loop && n < 3) e.push_back(wp + "needs 3 or more points to loop");
+        // Every point inside the zone before any leg is swept (a wild coordinate never reaches the sweep).
+        bool points_ok = n <= 24;
+        for (int i = 0; i < n && points_ok; ++i) {
+          const std::size_t k = 2 * static_cast<std::size_t>(i);
+          if (!inside(z, sp.route[k], sp.route[k + 1])) {
+            e.push_back(wp + "point " + std::to_string(i) + " is outside bounds");
+            points_ok = false;
+          }
+        }
+        for (int i = 0; i < n && points_ok; ++i) {
+          const std::size_t k = 2 * static_cast<std::size_t>(i);
+          const float px = sp.route[k];
+          const float pz = sp.route[k + 1];
+          const bool last = i + 1 == n;
+          if (last && !sp.loop) break;
+          const float qx = last ? sp.route[0] : sp.route[k + 2];
+          const float qz = last ? sp.route[1] : sp.route[k + 3];
+          if (!map_of(z).sweep_clear(px, pz, qx, qz, kPatrolBody)) {
+            e.push_back(wp + "crosses a wall or an obstacle after point " + std::to_string(i));
+            break;
+          }
+        }
+        if (sp.count > 4) e.push_back(wp + "is at most 4 strong");
+        if (z.is_dungeon() || !sp.room.empty()) e.push_back(wp + "is outdoors only");
+      }
     }
     std::set<std::string> ids;
     for (const auto& en : z.entries) {
@@ -826,9 +883,10 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
           const bool guard = m->guard || m->faction == "emberhold_watch" || m->faction == "thornwood_wardens" ||
                              m->faction == "cragmouth_guard" || (c.find_faction(m->faction) && c.find_faction(m->faction)->base >= 0);
           if (z.kind == "hub") {
-            if (!guard) e.push_back("zone '" + z.id + "': hubs hold only guards, not '" + m->id + "'");
+            if (!guard && !m->civilian) e.push_back("zone '" + z.id + "': hubs hold only guards and townsfolk, not '" + m->id + "'");
             continue;
           }
+          if (m->civilian) continue;  // Phase 36: townsfolk have no level band
           if (m->guard) continue;  // Phase 12: a city's gate wardens stand in the zone outside its gate
           if (m->level < z.level_min - 2 || m->level > z.level_max + 2)
             e.push_back("zone '" + z.id + "': mob '" + m->id + "' (level " + std::to_string(m->level) + ") is outside the zone's levels");

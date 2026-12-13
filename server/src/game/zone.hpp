@@ -60,6 +60,7 @@ inline constexpr std::uint8_t kFlag2Singing = 8;
 inline constexpr std::uint8_t kFlag2Pet = 16;       // a mob that belongs to a player
 inline constexpr std::uint8_t kFlag2Charmed = 32;   // ...because it is charmed
 inline constexpr std::uint8_t kFlag2Working = 64;   // Phase 17: a player at work on a combine
+inline constexpr std::uint8_t kFlag2Civilian = 128; // Phase 36: a townsperson (never attacked, never fights)
 
 // CombatEvent.kind values. The client turns these into combat-log lines and floating text.
 enum class CombatKind : std::uint8_t {
@@ -318,10 +319,15 @@ struct MobEntity {
   std::uint32_t snap_state_tick = 0;  // tick snap_state was built (0 = never)
   Vec3 dest;
   bool fled = false;
-  // Phase 35: a road patrol (its spawn group's patrol): the road point it walks toward or rests at (-1 = none)
-  // and which way along the road it is going (+1 or -1).
+  // Phase 35: a patrol (its spawn group's road stretch or, Phase 36, route): the point it walks toward or rests
+  // at (-1 = none) and which way it is going (+1 or -1; a loop always goes +1).
   int patrol_at = -1;
   int patrol_dir = 1;
+  // Phase 36: gone indoors for the hours its spawn group is not out (state Respawn, unseen), and the tick it
+  // comes back out once they begin (0 = not yet chosen).
+  bool away = false;
+  bool homeward = false;  // Phase 36: out of its hours, walking its route back to its door
+  std::uint32_t return_tick = 0;
   std::vector<ActiveBuff> buffs;  // spell effects on the mob (debuffs, DoTs, crowd control)
   bool buffs_dirty = false;
   bool forgot = false;  // its foes vanished (feign death, evade): walks home without resetting
@@ -693,6 +699,10 @@ class Zone {
   const Raid* raid_of(const PlayerEntity& p) const;
   // Phase 15: real time (unix seconds) for raid lockouts; the game server sets it every tick.
   void set_wall_clock(std::int64_t unix_seconds) { wall_now_ = unix_seconds; }
+  // Phase 36: whether it is night (the game server tells each zone once a second). The first call, when the zone has
+  // just loaded, sends anyone out of their hours indoors at once instead of walking home.
+  void set_night(bool night);
+  bool night() const { return night_; }
   // Phase 18: a zone loaded while the server runs starts on the server's tick, so the deadlines of what is
   // restored into it before its first tick (corpses, buffs, recast timers) are not measured from 0.
   void set_tick(std::uint32_t server_tick) { tick_ = server_tick; }
@@ -730,13 +740,25 @@ class Zone {
     int alive = 0;
     const MobDef* rare = nullptr;  // the named rare that sometimes takes a member's place
     bool rare_alive = false;
+    // Phase 36: the patrol's points, settled on open ground once when the zone loads (a road stretch's points, or
+    // the spawn's own route); empty = no patrol.
+    std::vector<Vec3> route{};
   };
-  // Phase 35: a patrolling mob's spawn group patrol (nullptr when it does not patrol), and a point of it.
-  const MobSpawn* patrol_of(const MobEntity& m) const;
-  Vec3 patrol_point(const MobSpawn& sp, int i) const;
-  // Phase 35: moves a patrol's destination on to its road's next point, or back to the one it was walking to when a
-  // fight took it off its road.
-  void advance_patrol(MobEntity& m, const MobSpawn& sp);
+  // Phase 35: a patrolling mob's spawn group (nullptr when it does not patrol), and a point of its patrol.
+  const SpawnGroup* patrol_of(const MobEntity& m) const;
+  static Vec3 patrol_point(const SpawnGroup& g, int i);
+  // Phase 35: moves a patrol's destination on to its next point, or back to the one it was walking to when a
+  // fight took it off its way.
+  void advance_patrol(MobEntity& m, const SpawnGroup& g);
+  void head_home(MobEntity& m, const SpawnGroup& g);
+  // Phase 36: whether a spawn group is out at this hour, where its members go home to, and a calm member going
+  // indoors out of its hours (unseen until they begin again).
+  bool on_duty(const SpawnGroup& g) const;
+  Vec3 home_point(std::size_t g) const;
+  void go_indoors(MobEntity& m, ZoneSink& sink);
+  bool night_ = false;
+  bool night_known_ = false;
+  bool indoors_at_once_ = false;  // the zone just learned the hour: the off-duty go indoors without walking home
 
   // --- movement and interest (zone.cpp)
   void apply_inputs(PlayerEntity& p, ZoneSink& sink);
@@ -939,7 +961,7 @@ class Zone {
   void dismiss_adds(MobEntity& m, ZoneSink& sink);
 
   // --- mobs (zone_mobs.cpp)
-  void spawn_group_member(std::size_t group);
+  EntityId spawn_group_member(std::size_t group);
   void mob_think(MobEntity& m, ZoneSink& sink);
   void mob_move_toward(MobEntity& m, const Vec3& to, float speed, float stop_distance);
   void set_mob_state(MobEntity& m, AiState s);

@@ -27,10 +27,10 @@ def check_bands(c, zones: list[dict], mobs: dict, max_level: int) -> None:
         for sp in z.get("spawns", []):
             for mid in (sp.get("mob"), sp.get("rare")):
                 m = mobs.get(mid or "")
-                if not m or m.get("guard"):
+                if not m or m.get("guard") or m.get("civilian") is True:  # Phase 36: townsfolk have no level band
                     continue
                 if kind == "hub":
-                    c.err(f"zone '{z.get('id')}': hubs hold only guards, not '{mid}'")
+                    c.err(f"zone '{z.get('id')}': hubs hold only guards and townsfolk, not '{mid}'")
                     continue
                 if not lo - BAND_SLACK <= int(m.get("level", 1)) <= hi + BAND_SLACK:
                     c.err(f"zone '{z.get('id')}' (levels {lo}-{hi}): mob '{mid}' is level {m.get('level')}, outside the band")

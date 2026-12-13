@@ -40,12 +40,47 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 36: City life (the watch walks rounds of each starting city and a night watch comes out at dusk; townsfolk who are never fought run errands by day and go indoors at night; version 0.29.0, protocol v27)
 - [x] Phase 35: Riding and travel forms (riders sit astride, and hop on and off; Druid and Shaman travel forms; four mounts found as rare boss drops and a quest's reward; monsters that patrol the roads; an out-of-date client is told where to get the new one; version 0.28.0, protocol v27)
 - [x] Phase 34: Players' addresses through a relay (PROXY protocol v1/v2 from trusted relays: the TLS login reads it before the handshake, ENet's raw-datagram hook from each relay session's first datagram; per-address limits and logs use players' own addresses; nginx config and deploy docs; version 0.27.0)
 - [x] Phase 33: Roads that matter (a quarter faster on roads and streets out of combat, checked and stepped by the server and predicted alike; mounts bought from stablemasters at each city's gate, 30-65% faster, outdoors and out of combat only, the faster of mount and run-speed spell; riders drawn on their mounts; pets keep pace; version 0.26.0, protocol v27)
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 36: City life (completed 2026-12-13, version 0.29.0)
+
+Chosen from Phase 35's Next list: the starting cities were still, six guards at posts and nothing moving.
+Server rules and content, plus a name colour on the client; protocol v27 and schema v13 are unchanged, so
+0.28.0 clients still connect (they draw townsfolk as monsters and Tab to them, though the server refuses to let
+them be attacked).
+
+**Done**
+- **Route patrols:** a spawn's `patrol` may be `{route: [[x, z], ...], loop, linger}`: 2-24 waypoints, walked
+  round a loop or out and back; a loop rests only at its first point, a lingering route at every stop. Every
+  leg is swept with a mob's body against the scene at load (`content_world.cpp`), and `validate_content.py`
+  checks the shape and bounds.
+- **The watch's rounds** (`tools/gen_world.py` HUB_ROUNDS): in each city a walk along the wall or round the
+  edge, a round of the market streets, and a night watch; the gate pair and two inner posts stay posted.
+- **Townsfolk** (`tools/gen_mobs.py` TOWNSFOLK, `gen_world.py` HUB_TOWNSFOLK): seven per city, `civilian`
+  mobs that are never fought (melee, spells, pets, charmed mobs and guards all pass them by; they con white
+  and cannot be raid-marked) and run errands by day, resting at each stop.
+- **Hours:** a spawn's `hours` (any/day/night) follows the world clock; out of its hours a calm member walks
+  home along its route and goes indoors, and comes back out of its door 1-30 s after its hours begin. A zone
+  loading at night sends the day folk in at once.
+- **Client:** `FLAG2_CIVILIAN` gives townsfolk their own name colour and map dot; Tab and the autotest skip
+  them.
+
+**Stubbed / not done**
+- Townsfolk do not talk, trade or react (no barks, no fleeing from a fight nearby); they are scenery that
+  moves.
+- No doors open: going indoors is a despawn at the doorstep.
+- Only the three starting cities have them; outposts and camps in the wilds do not.
+
+**Next**
+- Townsfolk barks (a line of say chat now and then) and a reaction to fights nearby.
+- Wild camps of the zones' own peoples going about their day the same way.
+- A riding clip (upper body), and a mount's stride moving the rider.
 
 ### Phase 35: Riding and travel forms (completed 2026-12-12, version 0.28.0)
 

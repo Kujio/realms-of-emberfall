@@ -159,6 +159,7 @@ Zone* GameServer::ensure_zone(const std::string& id) {
   z->set_raid_evictions(&raid_evict_due_);
   z->set_tick(tick_);  // before anything is restored into it
   z->set_wall_clock(unix_now() + wall_offset_);  // Phase 15: right from the start, not only from its first tick
+  z->set_night(is_night(minute_of_day(game_now()), content_.rules.world));  // Phase 36: the hour it loads at
   zones_.emplace(id, std::move(zone));
   zone_empty_since_[id] = tick_;
   if (auto pc = parked_corpses_.find(id); pc != parked_corpses_.end()) {

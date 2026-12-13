@@ -897,3 +897,45 @@ TEST_CASE("sitting down stops a spell being cast", "[classes][spells][zone][audi
   CHECK_FALSE(zone.find(p)->cast.casting());
   CHECK(zone.find(p)->sitting);
 }
+
+TEST_CASE("Phase 36: townsfolk are never fought: no swing, spell, guard or pet touches them", "[classes][zone][civilian]") {
+  Zone zone(test_zone(), content(), kDt, 361);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const auto p = zone.add_player(caster("magician", 22, {"call_blaze_servant", "flame_bolt"}));
+  const auto folk = zone.spawn_mob(mob("emberhold_townsman"), {3, 0, 0});
+  const auto guard = zone.spawn_mob(mob("emberhold_watchman"), {6, 0, 4});
+  zone.tick(++t, sink);
+  REQUIRE(sink.spawned(p, folk));
+  bool flagged = false;
+  for (const auto& sp : sink.all<proto::EntitySpawn>(p))
+    if (sp.entity_id == folk) flagged = (sp.flags2 & kFlag2Civilian) != 0;
+  CHECK(flagged);  // the client draws a townsperson's name plate in its own colour
+  const int full = zone.find_mob(folk)->hp;
+  // Targeted, a townsperson cons white, and auto-attack never lands a blow.
+  zone.set_target(p, folk, sink);
+  REQUIRE(sink.last<proto::TargetInfo>(p));
+  CHECK(sink.last<proto::TargetInfo>(p)->con == static_cast<std::uint8_t>(Con::White));
+  zone.set_auto_attack(p, true, sink);
+  run(zone, sink, t, 20 * 6);
+  CHECK(zone.find_mob(folk)->hp == full);
+  CHECK(zone.find_mob(folk)->threat.empty());
+  zone.set_auto_attack(p, false, sink);
+  // A spell is refused before it is cast.
+  run(zone, sink, t, 20 * 3);
+  zone.cast_spell(p, 1, folk, sink);
+  REQUIRE(sink.last<proto::AbilityResult>(p));
+  CHECK_FALSE(sink.last<proto::AbilityResult>(p)->ok);
+  CHECK(sink.last<proto::AbilityResult>(p)->message == "You can't cast " + spell("flame_bolt").name + " on that.");
+  CHECK_FALSE(zone.find(p)->cast.casting());
+  // A pet sent at one does nothing, and the guard beside it never takes it for a monster.
+  REQUIRE(cast(zone, sink, t, p, 0, 0));
+  const EntityId pet = zone.find(p)->pet;
+  REQUIRE(pet != 0);
+  zone.pet_command(p, PetOrder::Attack, folk, sink);
+  run(zone, sink, t, 20 * 10);
+  CHECK(zone.find_mob(folk)->hp == full);
+  CHECK(zone.find_mob(folk)->threat.empty());
+  CHECK(zone.find_mob(guard)->threat.empty());
+  CHECK(zone.find_mob(pet)->threat.empty());
+}

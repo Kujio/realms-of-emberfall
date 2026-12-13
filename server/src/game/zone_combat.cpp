@@ -112,7 +112,7 @@ void Zone::engage(MobEntity& m, PlayerEntity& p, double threat, ZoneSink& /*sink
 }
 
 void Zone::engage_id(MobEntity& m, EntityId id, double threat) {
-  if (!m.alive() || m.state == AiState::Leash || m.is_pet()) return;
+  if (!m.alive() || m.state == AiState::Leash || m.is_pet() || m.def->civilian) return;  // Phase 36: townsfolk never fight
   const bool was_calm = m.state == AiState::Idle || m.state == AiState::Wander;
   m.threat.add(id, std::max(threat, 0.01));
   m.forgot = false;
@@ -220,7 +220,7 @@ void Zone::send_target_info(PlayerEntity& p, ZoneSink& sink) {
     t.hp_pct = pct(p.hp, p.stats.max_hp);
     t.name = p.name;
   } else if (const MobEntity* m = find_mob(p.target); m && m->alive()) {
-    t.con = static_cast<std::uint8_t>(m->is_pet() ? Con::White : con_color(p.level, m->def->level, rules_.con));
+    t.con = static_cast<std::uint8_t>(m->is_pet() || m->def->civilian ? Con::White : con_color(p.level, m->def->level, rules_.con));
     t.level = static_cast<std::uint8_t>(m->def->level);
     t.hp_pct = pct(m->hp, m->stats.max_hp);
     t.name = m->def->name;
@@ -550,7 +550,7 @@ void Zone::player_fire(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
 }
 
 void Zone::player_swing(PlayerEntity& p, MobEntity& m, ZoneSink& sink, bool counter, float weapon_mult, const ItemDef* weapon) {
-  if (!m.alive() || p.dead || m.is_pet()) return;
+  if (!m.alive() || p.dead || m.is_pet() || m.def->civilian) return;
   mark_combat(p);
   if (m.state == AiState::Leash) {
     combat_event(m.pos, p.id, m.id, CombatKind::Evade, 0, "", sink);
@@ -613,7 +613,7 @@ void Zone::mob_swing(MobEntity& m, PlayerEntity& p, ZoneSink& sink, bool counter
 void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double bonus_threat, ZoneSink& sink, bool direct,
                       MobEntity* via_pet) {
   if (!m.alive() || damage <= 0) return;
-  if (m.is_pet()) return;  // players and their pets never hurt pets
+  if (m.is_pet() || m.def->civilian) return;  // players and their pets never hurt pets (Phase 36: nor townsfolk)
   on_mob_damaged(m, direct, sink);  // damage breaks mez (and sometimes root)
   // Loot and XP rights count only the HP actually removed, so an overkill finishing blow
   // cannot outweigh the player who did the real work.

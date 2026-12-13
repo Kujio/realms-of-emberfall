@@ -114,6 +114,8 @@ struct CityDef {
   SpawnPoint spawn;
 };
 
+enum class SpawnHours : std::uint8_t { Any, Day, Night };
+
 struct MobSpawn {
   std::string mob;
   float x = 0.0f;
@@ -131,6 +133,15 @@ struct MobSpawn {
   int road = -1;
   int road_from = 0;
   int road_to = 0;
+  // Phase 36: or a route of its own: waypoints (x, z pairs) walked in turn. loop: from the last back to the first
+  // (else back and forth); linger: a rest at every waypoint (townsfolk at their errands), not only at the ends.
+  std::vector<float> route{};
+  bool loop = false;
+  bool linger = false;
+  // Phase 36: when the group is out (day: dawn to dusk; night: dusk to dawn). Out of its hours a calm member
+  // walks home (its first waypoint, or the spawn point) and goes indoors, and comes back when its hours begin.
+  SpawnHours hours = SpawnHours::Any;
+  bool patrols() const { return road >= 0 || !route.empty(); }
 };
 
 // A region that moves a player into another zone, arriving at one of that zone's entries.
@@ -495,6 +506,8 @@ struct MobDef {
   // Phase 12: a city guard. Guards attack monsters fighting in their sight (a train led into town),
   // call the other guards, and claim the kill when they did most of the damage.
   bool guard = false;
+  // Phase 36: a townsperson going about the day: never attacked, never fights, ignored by guards and pets.
+  bool civilian = false;
   std::string loot;
   // Resolved from the model after parsing: the mob's body radius at scale 1 (models.json collision_radius).
   float collision_radius = 0.5f;

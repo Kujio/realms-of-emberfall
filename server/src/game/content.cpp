@@ -1175,6 +1175,7 @@ Content parse_content(const ContentDocs& docs) {
       m.stun_immune = p.boolean(j, "stun_immune", w, false);
       m.charm_immune = p.boolean(j, "charm_immune", w, false, false);
       m.guard = p.boolean(j, "guard", w, false, false);
+      m.civilian = p.boolean(j, "civilian", w, false, false);
       m.loot = p.str(j, "loot", w, false);
       m.body = p.str(j, "body", w, false, "humanoid");
       m.named = p.boolean(j, "named", w, false, false);
@@ -1990,6 +1991,9 @@ std::vector<std::string> validate_content(const Content& c) {
     if (!valid_id(m.body)) e.push_back(w + "body must be 1-32 chars of [a-z0-9_]");
     for (int r : m.resists)
       if (r < -1 || r > 1000) e.push_back(w + "resists must be 0..1000");
+    // Phase 36: townsfolk never fight, so nothing about them may start a fight or drop loot.
+    if (m.civilian && (m.guard || m.aggro_radius > 0.0f || m.assist || !m.specials.empty() || m.named || m.boss || !m.loot.empty()))
+      e.push_back(w + "a civilian has no aggro, assist, specials or loot, and is no guard, named or boss");
   }
   return e;
 }

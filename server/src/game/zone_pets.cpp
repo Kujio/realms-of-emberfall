@@ -37,7 +37,7 @@ std::uint64_t mix(std::uint64_t h, std::uint64_t v) { return (h ^ v) * 0x1000000
 
 MobEntity* Zone::hostile_mob(EntityId id) {
   MobEntity* m = id != 0 ? find_mob(id) : nullptr;
-  return m && m->alive() && !m->is_pet() ? m : nullptr;
+  return m && m->alive() && !m->is_pet() && !m->def->civilian ? m : nullptr;  // Phase 36: never townsfolk
 }
 
 // ---------------------------------------------------------------- summoning and charm
@@ -288,7 +288,7 @@ void Zone::pet_think(MobEntity& m, ZoneSink& sink) {
 // ---------------------------------------------------------------- pet melee
 
 void Zone::pet_swing(MobEntity& pet, MobEntity& target, ZoneSink& sink) {
-  if (!pet.alive() || !target.alive() || target.is_pet()) return;
+  if (!pet.alive() || !target.alive() || target.is_pet() || target.def->civilian) return;
   PlayerEntity* owner = find(pet.owner);
   if (!owner) return;
   mark_combat(*owner);
@@ -367,7 +367,7 @@ void Zone::mob_swing_mob(MobEntity& m, MobEntity& target, ZoneSink& sink) {
 }
 
 void Zone::damage_mob_by_mob(MobEntity& victim, MobEntity& attacker, int damage, ZoneSink& sink) {
-  if (!victim.alive() || damage <= 0) return;
+  if (!victim.alive() || damage <= 0 || victim.def->civilian) return;  // Phase 36: never townsfolk
   on_mob_damaged(victim, true, sink);
   const int credited = std::min(damage, victim.hp);
   victim.hp -= damage;

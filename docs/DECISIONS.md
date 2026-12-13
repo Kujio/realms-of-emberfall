@@ -2583,3 +2583,37 @@ is another game's race name, and it was replaced.
   releases page, "" for none, http(s) only, at most 120 characters) is added to the message that turns an
   out-of-date client away. Old clients show the message as it is (the link fits the 256-byte message every
   client reads); new ones also offer it as a button on the login screen, opening only http(s) links.
+
+## Phase 36: City life
+
+- **Scope: the watch on its rounds, and townsfolk about their day.** Chosen from Phase 35's Next list ("guards
+  that patrol the cities' streets"). The three starting cities were still: six guards each stood at posts and
+  nothing else moved. Server rules and content only, no new art (the townsfolk use Polyfork models the NPCs
+  already use), protocol v27 and schema v13 unchanged.
+- **Routes of waypoints, not streets.** The cities' streets are short and few (one street and a plaza in
+  Cragmouth), so a round along them alone would be a few dozen metres. A spawn's `patrol` may instead be
+  `{route: [[x, z], ...], loop, linger}`: 2-24 waypoints walked round a loop (3 or more) or out and back. Each
+  leg (and a loop's closing one) is swept with a mob's 0.5 m body against the scene's walls and props at load,
+  exactly as for road patrols, so a route never leads through a house. The routes were planned on maps of
+  each scene with a 2 m clearance from every NPC and station as well (the server checks only walls and
+  props: an NPC stands in the open and mobs walk past each other).
+- **The watch: posts kept at the gate, rounds inside.** Each city keeps four posts (the gate's two and two
+  inside) and gains three walkers: a walk along its wall (Emberhold) or round its edge (Thornwood's tree
+  ring, Cragmouth's bowl), a round of the market streets, and a night watch out from dusk to dawn. A loop
+  rests only at its first point (3-8 s), so the watch keeps moving.
+- **Townsfolk are civilians: never fought, never fighting.** A mob flag `civilian` means: no swing, spell,
+  pet or guard ever touches it (each entry point refuses: auto-attack, damage, engage, spells with an enemy
+  or area target, a pet's or charmed mob's choice of foe, the guards' scan for monsters), it cons white, it
+  cannot be raid-marked, and its spawn carries `kFlag2Civilian` (128) so clients draw its name in its own
+  colour and Tab passes it by. Content may not give one aggro, assist, specials, loot, or a guard, named or
+  boss flag, and a hub holds only guards and townsfolk. Seven per city (townsman, townswoman, farmhand,
+  gardener, merchant, porter, hawker), level 5, of the city's own faction.
+- **Out by day, indoors at night.** A spawn's `hours` (any, day, night) follows the world clock the server
+  already keeps (Phase 24): each zone hears whether it is night every world-clock tick. Out of its hours a
+  calm member walks home (the first point of its route, its door) and goes in: it despawns like a death
+  without a corpse, full of health and with no threat, buffs or target held on it. A route walker goes home
+  along its own route (back the way it came, or round its loop whichever way is shorter), never in a straight
+  line across the houses. When its hours begin, each comes back out of its door 1-30 s apart, not all on the
+  same tick. A zone that learns the hour as it loads sends those outside their hours in at once (nobody is
+  there to see them walk home). A fight is finished first: only a calm mob goes in.
+- **Townsfolk linger.** A lingering route rests 4-12 s at every stop (an errand), not just at its ends.

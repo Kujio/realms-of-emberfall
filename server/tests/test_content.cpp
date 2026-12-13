@@ -90,7 +90,10 @@ TEST_CASE("shipped combat content is consistent", "[content]") {
   for (const auto& m : c.mobs) {
     lo = std::min(lo, m.level);
     hi = std::max(hi, m.level);
-    CHECK(c.find_loot(m.loot) != nullptr);
+    if (m.civilian)
+      CHECK(m.loot.empty());  // Phase 36: townsfolk drop nothing
+    else
+      CHECK(c.find_loot(m.loot) != nullptr);
   }
   CHECK(lo == 1);
   CHECK(hi == 60);
@@ -529,6 +532,107 @@ TEST_CASE("road patrols are checked: a real road, a stretch of its points, open 
         z["spawns"].push_back(sp);
       }
     CHECK(error_of(d).find("is outdoors only") != std::string::npos);
+  }
+}
+
+TEST_CASE("Phase 36: city life: the watch walks rounds, townsfolk run errands by day, and both are checked", "[content][patrol][civilian]") {
+  const Content c = load_content(EF_CONTENT_DIR);
+  for (const char* hub : {"emberhold", "thornwood", "cragmouth"}) {
+    const ZoneDef* z = c.find_zone(hub);
+    REQUIRE(z != nullptr);
+    int rounds = 0, night_watch = 0, folk = 0, posts = 0;
+    for (const auto& sp : z->spawns) {
+      const MobDef* m = c.find_mob(sp.mob);
+      REQUIRE(m != nullptr);
+      if (m->civilian) {
+        ++folk;
+        CHECK(sp.hours == SpawnHours::Day);
+        CHECK(sp.linger);
+        CHECK(sp.route.size() / 2 >= 3);  // (x, z) pairs: three stops or more
+      } else if (!sp.route.empty()) {
+        ++rounds;
+        night_watch += sp.hours == SpawnHours::Night ? 1 : 0;
+      } else {
+        ++posts;
+      }
+    }
+    CHECK(rounds >= 3);
+    CHECK(night_watch >= 1);
+    CHECK(folk >= 5);
+    CHECK(posts >= 2);  // the gate pair keeps its post
+  }
+  // A townsperson never fights and drops nothing.
+  const MobDef* folk = c.find_mob("emberhold_townsman");
+  REQUIRE(folk != nullptr);
+  CHECK(folk->civilian);
+  CHECK(folk->aggro_radius == 0.0f);
+  CHECK(folk->loot.empty());
+
+  // Broken routes are refused.
+  const auto bad = [&](const char* patrol, const char* extra = nullptr, const char* zone = "saltmarsh_fens") {
+    auto d = shipped();
+    for (auto& z : d.zones["zones"])
+      if (z["id"] == zone) {
+        json sp = z["spawns"][0];
+        sp.erase("room");
+        sp["x"] = 0;
+        sp["z"] = 0;
+        sp["count"] = 1;
+        if (patrol) sp["patrol"] = json::parse(patrol);
+        if (extra) sp.update(json::parse(extra));
+        z["spawns"].push_back(sp);
+      }
+    return error_of(d);
+  };
+  const auto has = [](const std::string& err, const char* what) {
+    INFO(err);
+    return err.find(what) != std::string::npos;
+  };
+  CHECK(bad(R"({"route":[[0,0],[3,0],[3,3]],"loop":true})").empty());
+  CHECK(has(bad(R"({"route":[[0,0],[3,0]],"road":0})"), "a patrol follows a road or a route, not both"));
+  CHECK(has(bad(R"({"route":5})"), "route must be an array of [x, z] points"));
+  CHECK(has(bad(R"({"route":[[0,0],[1]]})"), ".route[1]: must be [x, z]"));
+  CHECK(has(bad(R"({"route":[]})"), "route has no points"));
+  CHECK(has(bad(R"({"route":[[0,0]]})"), "needs 2..24 points"));
+  CHECK(has(bad(R"({"route":[[0,0],[3,0]],"loop":true})"), "needs 3 or more points to loop"));
+  CHECK(has(bad(R"({"route":[[0,0],[99999,0]]})"), "point 1 is outside bounds"));
+  CHECK(has(bad(R"({"route":[[0,0],[1e20,0],[5,5]],"loop":true})"), "point 1 is outside bounds"));  // never swept
+  CHECK(has(bad(R"({"road":0,"from":10,"to":28,"linger":true})"), "sets loop or linger with no route"));
+  CHECK(has(bad(nullptr, R"({"hours":"dusk"})"), "hours must be any, day or night"));
+  CHECK(has(bad(R"({"route":[[0,0],[3,0]]})", R"({"count":6})"), "is at most 4 strong"));
+  CHECK(has(bad(R"({"route":[[0,0],[3,0]]})", nullptr, "emberwyrm_lair"), "is outdoors only"));
+  // A route through a house is refused (each leg is swept with a mob's body, the loop's closing leg too).
+  {
+    auto d = shipped();
+    for (auto& z : d.zones["zones"])
+      if (z["id"] == "saltmarsh_fens") {
+        z["obstacles"].push_back({{"x", -5}, {"z", 10}, {"radius", 1.0}});
+        json sp = z["spawns"][0];
+        sp["x"] = -10;
+        sp["z"] = 0;
+        sp["patrol"] = json::parse(R"({"route":[[-10,0],[10,0],[0,20]],"loop":true})");
+        z["spawns"].push_back(sp);
+        json sp2 = sp;
+        sp2["patrol"] = json::parse(R"({"route":[[-10,0],[10,0],[0,20]]})");  // not a loop: no closing leg
+        z["spawns"].push_back(sp2);
+      }
+    const std::string err = error_of(d);
+    INFO(err);
+    CHECK(err.find("crosses a wall or an obstacle after point 2") != std::string::npos);  // (0,20) back to (-10,0)
+    CHECK(err.find("after point 1") == std::string::npos);  // (10,0) to (0,20) clears the rock
+  }
+  // A townsperson with a fight in it, or a monster in a city, is refused.
+  {
+    auto d = shipped();
+    for (auto& m : d.mobs["mobs"])
+      if (m["id"] == "emberhold_townsman") m["aggro_radius"] = 12;
+    CHECK(error_of(d).find("a civilian has no aggro, assist, specials or loot") != std::string::npos);
+  }
+  {
+    auto d = shipped();
+    for (auto& z : d.zones["zones"])
+      if (z["id"] == "emberhold") z["spawns"].push_back({{"mob", "warren_rat"}, {"x", 0}, {"z", 30}, {"count", 1}, {"radius", 0}});
+    CHECK(error_of(d).find("hubs hold only guards and townsfolk, not 'warren_rat'") != std::string::npos);
   }
 }
 

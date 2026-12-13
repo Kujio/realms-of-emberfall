@@ -333,7 +333,7 @@ void GameServer::raid_mark(Session& s, const Command& c) {
   std::string what;
   if (p->target != 0) {
     const MobEntity* m = z->find_mob(p->target);
-    if (!m || !m->alive() || m->is_pet()) return system_to(s, "Only a monster can be marked.");
+    if (!m || !m->alive() || m->is_pet() || m->def->civilian) return system_to(s, "Only a monster can be marked.");
     entity = m->id;
     what = m->def->name;
   }

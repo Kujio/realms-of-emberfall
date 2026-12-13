@@ -264,6 +264,22 @@ def guard_row(gid: str, name: str, faction: str) -> dict:
             "biomes": [], "family": "guard", "guard": True}
 
 
+# Phase 36: townsfolk going about their day in each city (tools/gen_world.py gives each a route of errands). Never
+# attacked and never fighting (civilian), so they carry no loot, aggro or assist. (kind, noun, model)
+TOWNSFOLK = [("townsman", "townsman", "pf_villager"), ("townswoman", "townswoman", "pf_townswoman"), ("farmhand", "farmhand", "pf_farmer"),
+             ("gardener", "gardener", "pf_village_gardener"), ("merchant", "merchant", "pf_merchant"), ("porter", "porter", "pf_tradesman"),
+             ("hawker", "hawker", "pf_street_vendor")]
+TOWNS = [("emberhold", "Emberhold", "emberhold_watch"), ("thornwood", "Thornwood", "thornwood_wardens"), ("cragmouth", "Cragmouth", "cragmouth_guard")]
+
+
+def townsfolk_row(town: str, town_name: str, faction: str, kind: str, noun: str, model: str) -> dict:
+    article = "an" if town_name[0] in "AEIOU" else "a"
+    return {"id": f"{town}_{kind}", "name": f"{article} {town_name} {noun}", "level": 5, "model": model, "scale": 1.0, "hp_mult": 1.0,
+            "damage_mult": 0.5, "attack_delay": 3.0, "run_speed": 5.0, "aggro_radius": 0, "assist": False, "assist_radius": 0, "faction": faction,
+            "flee_hp_pct": 0.0, "wander_radius": 0, "leash_radius": 60, "respawn_seconds": 120, "stun_immune": False, "charm_immune": True,
+            "body": "humanoid", "biomes": [], "family": "townsfolk", "civilian": True}
+
+
 # ------------------------------------------------------------------------------------------- dungeons
 
 # Per dungeon: trash (id, name, family, level), named rares (id, name, family, level, replaces trash id), a boss.
@@ -394,6 +410,7 @@ def main() -> int:
                         scale=round(fams[fk]["scale"] * bscale, 2), aggro_radius=22, flee_hp_pct=0.0, wander_radius=0, leash_radius=150,
                         specials=resolve_specials(bspecials, lvl)))
     rows += [guard_row(*g) for g in GUARDS]
+    rows += [townsfolk_row(*t, *k) for t in TOWNS for k in TOWNSFOLK]
     ids = [r["id"] for r in rows] + [m["id"] for m in legacy]
     dupes = {i for i in ids if ids.count(i) > 1}
     if dupes:

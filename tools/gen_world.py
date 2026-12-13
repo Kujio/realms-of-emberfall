@@ -632,12 +632,59 @@ def clone(template_id: str, new_id: str, name: str, zone: str, x: float, z: floa
 TEMPLATES: dict[str, dict] = {}
 
 
-# The city watch: (hub, guard mob, posts).
+# The city watch: (hub, guard mob, posts). Phase 36: four posts each (the gate's two and two inside); the rest of
+# the watch walks rounds (HUB_ROUNDS).
 HUB_GUARDS = {
-    "emberhold": ("emberhold_watchman", [(132.0, 9.0), (132.0, -9.0), (-12.0, 32.0), (-30.0, -45.0), (60.0, 0.0), (0.0, -100.0)]),
-    "thornwood": ("thornwood_warden", [(9.0, -140.0), (-9.0, -140.0), (0.0, 35.0), (60.0, 20.0), (-60.0, 20.0), (140.0, 50.0)]),
-    "cragmouth": ("cragmouth_guardsman", [(9.0, 108.0), (-9.0, 108.0), (0.0, 15.0), (-40.0, -60.0), (40.0, -60.0), (0.0, 60.0)]),
+    "emberhold": ("emberhold_watchman", [(132.0, 9.0), (132.0, -9.0), (-12.0, 32.0), (0.0, -100.0)]),
+    "thornwood": ("thornwood_warden", [(9.0, -140.0), (-9.0, -140.0), (0.0, 35.0), (140.0, 50.0)]),
+    "cragmouth": ("cragmouth_guardsman", [(9.0, 108.0), (-9.0, 108.0), (0.0, 15.0), (0.0, 60.0)]),
 }
+# Phase 36: the watch's rounds, walked by one guard each: (hours, loop, waypoints). Planned on each city's
+# hand-built scene (clear of its walls, houses, props and NPCs by more than a guard's body; the server checks the
+# walls and props again at load): a walk along the city wall (or round its edge), a round of the market streets,
+# and a night watch that comes out at dusk.
+HUB_ROUNDS = {
+    "emberhold": [("any", True, [(-106, -106), (106, -106), (106, 106), (-106, 106)]),
+                  ("any", True, [(58, -20), (58, -64), (20, -64), (-20, -64), (-60, -55), (-62, -5), (-55, 40), (-20, 62), (20, 62), (55, 40)]),
+                  ("night", False, [(104, -14), (62, -14), (62, -68), (-24, -68), (-64, -50), (-66, 0), (-50, 42), (-10, 66), (30, 66), (62, 30)])],
+    "thornwood": [("any", True, [(92, 40), (40, 100), (-40, 100), (-92, 40), (-92, -40), (-40, -100), (40, -100), (92, -40)]),
+                  ("any", True, [(44, -25), (44, 22), (36, 46), (-4, 46), (-30, 14), (-40, -22), (-30, -50), (0, -48), (36, -52)]),
+                  ("night", True, [(92, -40), (40, -100), (-40, -100), (-92, -40), (-92, 40), (-40, 100), (40, 100), (92, 40)])],
+    "cragmouth": [("any", True, [(-100, 80), (100, 80), (100, -40), (66, -80), (-66, -80), (-66, -50), (-100, -40)]),
+                  ("any", True, [(36, 0), (36, 40), (-36, 40), (-36, 0), (-30, -60), (30, -60)]),
+                  ("night", True, [(-100, -40), (-66, -50), (-66, -80), (66, -80), (100, -40), (100, 80), (-100, 80)])],
+}
+# Phase 36: each city's townsfolk (tools/gen_mobs.py TOWNSFOLK) and their errands by day: out of their own door (the
+# first point, beside a house), a rest at every stop, then back the way they came. Indoors from dusk to dawn.
+HUB_TOWNSFOLK = {
+    "emberhold": {"townsman": [(-70, 37), (-42, 10), (-40, -6), (-62, -12)], "farmhand": [(75, -82), (64, -30), (44, -14), (26, -12)],
+                  "gardener": [(-60, 79), (-15, 62), (15, 62), (-30, 46)], "merchant": [(83, -5), (40, 8), (-12, -28), (22, -30)],
+                  "townswoman": [(35, 89), (12, 60), (-14, 40), (40, 40)], "porter": [(-88, -60), (-70, -44), (-60, -30), (-38, -6), (-88, -20)],
+                  "hawker": [(5, -94), (0, -58), (-25, -48), (24, -48)]},
+    "thornwood": {"townsman": [(-80, 70), (-64, 40), (-66, 6), (-40, -8)], "farmhand": [(30, 72), (28, 44), (30, -2), (44, 30)],
+                  "gardener": [(-30, 72), (-8, 64), (24, 64), (0, 72)], "merchant": [(-80, -51), (-50, -38), (-36, -48), (-30, -20), (-60, 0)],
+                  "townswoman": [(90, 66), (50, 40), (30, 22), (70, 0)], "porter": [(0, 104), (-10, 72), (-40, 60), (30, 60)],
+                  "hawker": [(60, -94), (30, -60), (0, -50), (30, -24)]},
+    "cragmouth": {"townsman": [(-60, 62), (-20, 40), (-26, -4), (-44, 30)], "farmhand": [(60, 62), (24, 40), (22, 0), (44, 30)],
+                  "gardener": [(-82, 10), (-60, -6), (-62, -28), (-64, -52), (-30, -56)], "merchant": [(82, 10), (50, -4), (30, -36), (62, -22)],
+                  "townswoman": [(-80, -62), (-34, -44), (-6, -62), (-50, -60)], "porter": [(80, -86), (40, -80), (26, -44)],
+                  "hawker": [(-60, 80), (-14, 70), (14, 70), (60, 80)]},
+}
+
+
+def hub_spawns(hid: str) -> list[dict]:
+    gid, posts = HUB_GUARDS[hid]
+    out = [{"mob": gid, "x": x, "z": z, "count": 1, "radius": 0.0} for x, z in posts]
+    for hours, loop, pts in HUB_ROUNDS[hid]:
+        sp = {"mob": gid, "x": float(pts[0][0]), "z": float(pts[0][1]), "count": 1, "radius": 0.0,
+              "patrol": {"route": [[float(x), float(z)] for x, z in pts], "loop": loop}}
+        if hours != "any":
+            sp["hours"] = hours
+        out.append(sp)
+    for kind, pts in HUB_TOWNSFOLK[hid].items():
+        out.append({"mob": f"{hid}_{kind}", "x": float(pts[0][0]), "z": float(pts[0][1]), "count": 1, "radius": 0.0,
+                    "patrol": {"route": [[float(x), float(z)] for x, z in pts], "linger": True}, "hours": "day"})
+    return out
 # Phase 25: each city's cobbled streets, laid by hand around its hand-built scene (walls, houses, the
 # fountain): from the zone line through the gate to the plaza, and on to the waystone and the docks. A
 # street of one point is a round plaza that wide.
@@ -665,12 +712,11 @@ HUB_FACTION = {"emberhold": "emberhold_watch", "thornwood": "thornwood_wardens",
 def hub(spec: dict) -> dict:
     half = spec["half"]
     sx, sz, syaw = spec["spawn"]
-    gid, posts = HUB_GUARDS[spec["id"]]
     return {"id": spec["id"], "name": spec["name"], "kind": "hub", "levels": {"min": 1, "max": 60},
             "description": spec["description"], "bounds": {"min_x": -half, "min_z": -half, "max_x": half, "max_z": half},
             "ground_y": 0.0, "safe_spawn": {"x": sx, "y": 0.0, "z": sz, "yaw": round(syaw, 4)},
             "scene": f"res://zones/{spec['id']}.tscn", "theme": spec["theme"], "map": map_cell(spec["id"]),
-            "spawns": [{"mob": gid, "x": x, "z": z, "count": 1, "radius": 0.0} for x, z in posts],
+            "spawns": hub_spawns(spec["id"]),
             "roads": [{"kind": "street", "width": PLAZA_WIDTH if len(pts) == 1 else STREET_WIDTH,
                        "points": [list(p) for p in catmull_rom(pts, 10.0)]} for pts in HUB_STREETS[spec["id"]]]}
 

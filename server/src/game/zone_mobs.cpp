@@ -12,7 +12,7 @@ float yaw_toward(float dx, float dz) { return std::atan2(-dx, -dz); }  // forwar
 
 }  // namespace
 
-void Zone::spawn_group_member(std::size_t g) {
+EntityId Zone::spawn_group_member(std::size_t g) {
   auto& grp = groups_[g];
   const float ang = static_cast<float>(rng_.uniform()) * 2.0f * kPi;
   const float r = grp.spawn.radius * std::sqrt(static_cast<float>(rng_.uniform()));
@@ -29,10 +29,10 @@ void Zone::spawn_group_member(std::size_t g) {
   m.home = settle({std::clamp(grp.spawn.x + std::cos(ang) * r, b.min_x, b.max_x), 0.0f,
                    std::clamp(grp.spawn.z + std::sin(ang) * r, b.min_z, b.max_z)},
                   kMobBodyRadius);
-  if (grp.spawn.road >= 0) {  // Phase 35: a patrol starts somewhere along its stretch of road, going either way
-    m.patrol_at = rng_.range(grp.spawn.road_from, grp.spawn.road_to);
-    m.patrol_dir = rng_.chance(0.5) ? 1 : -1;
-    m.home = patrol_point(grp.spawn, m.patrol_at);
+  if (!grp.route.empty()) {  // Phase 35: a patrol starts somewhere along its way, going either way (a loop: onward)
+    m.patrol_at = rng_.range(0, static_cast<int>(grp.route.size()) - 1);
+    m.patrol_dir = grp.spawn.loop || rng_.chance(0.5) ? 1 : -1;
+    m.home = patrol_point(grp, m.patrol_at);
   }
   m.pos = m.home;
   m.dest = m.home;
@@ -44,7 +44,9 @@ void Zone::spawn_group_member(std::size_t g) {
   m.next_wander_tick = tick_ + ticks(static_cast<float>(rng_.range(4, 15)));
   grid_.insert(m.id, m.pos.x, m.pos.z);
   ++grp.alive;
-  mobs_.emplace(m.id, std::move(m));
+  const EntityId id = m.id;
+  mobs_.emplace(id, std::move(m));
+  return id;
 }
 
 EntityId Zone::spawn_mob(const MobDef& def, const Vec3& pos) {
@@ -67,27 +69,97 @@ EntityId Zone::spawn_mob(const MobDef& def, const Vec3& pos) {
   return id;
 }
 
-const MobSpawn* Zone::patrol_of(const MobEntity& m) const {
+const Zone::SpawnGroup* Zone::patrol_of(const MobEntity& m) const {
   if (m.patrol_at < 0 || m.owner != 0 || m.spawn_index >= groups_.size()) return nullptr;
-  const MobSpawn& sp = groups_[m.spawn_index].spawn;
-  return sp.road >= 0 && static_cast<std::size_t>(sp.road) < def_.roads.size() ? &sp : nullptr;
+  const SpawnGroup& g = groups_[m.spawn_index];
+  return g.route.empty() ? nullptr : &g;
 }
 
-Vec3 Zone::patrol_point(const MobSpawn& sp, int i) const {
-  const Road& r = def_.roads[static_cast<std::size_t>(sp.road)];
-  const auto k = static_cast<std::size_t>(std::clamp(i, 0, static_cast<int>(r.points.size() / 2) - 1));
-  return settle({r.points[2 * k], 0.0f, r.points[2 * k + 1]}, kMobBodyRadius);
+Vec3 Zone::patrol_point(const SpawnGroup& g, int i) {
+  return g.route[static_cast<std::size_t>(std::clamp(i, 0, static_cast<int>(g.route.size()) - 1))];
 }
 
-void Zone::advance_patrol(MobEntity& m, const MobSpawn& sp) {
-  // Back on its road after a fight (it leashed to where the fight began): first the point it was walking to.
-  const Vec3 was_going = patrol_point(sp, m.patrol_at);
+void Zone::advance_patrol(MobEntity& m, const SpawnGroup& g) {
+  // Back on its way after a fight (it leashed to where the fight began): first the point it was walking to.
+  const Vec3 was_going = patrol_point(g, m.patrol_at);
   if (horizontal_distance(m.pos, was_going) >= 0.5f) {
     m.dest = was_going;
     return;
   }
-  m.patrol_at = next_patrol_point(m.patrol_at, m.patrol_dir, sp.road_from, sp.road_to);
-  m.dest = patrol_point(sp, m.patrol_at);
+  const int last = static_cast<int>(g.route.size()) - 1;
+  m.patrol_at = g.spawn.loop ? next_loop_point(m.patrol_at, last + 1) : next_patrol_point(m.patrol_at, m.patrol_dir, 0, last);
+  m.dest = patrol_point(g, m.patrol_at);
+}
+
+// ------------------------------------------------------------------ Phase 36: hours
+
+// Out of its hours, a route walker goes home the way it came (its legs are known open ground; a straight line to its
+// door may cross a house): back along a back-and-forth route, or round a loop whichever way is shorter.
+void Zone::head_home(MobEntity& m, const SpawnGroup& g) {
+  const int n = static_cast<int>(g.route.size());
+  m.patrol_at = std::clamp(m.patrol_at, 0, n - 1);
+  if (!m.homeward) {
+    m.homeward = true;
+    if (g.spawn.loop) {
+      // It is walking to patrol_at from the point before. Measure both ways home to point 0.
+      const int prev = (m.patrol_at + n - 1) % n;
+      float on = horizontal_distance(m.pos, g.route[static_cast<std::size_t>(m.patrol_at)]);
+      for (int i = m.patrol_at; i != 0; i = (i + 1) % n) on += horizontal_distance(g.route[static_cast<std::size_t>(i)], g.route[static_cast<std::size_t>((i + 1) % n)]);
+      float back = horizontal_distance(m.pos, g.route[static_cast<std::size_t>(prev)]);
+      for (int i = prev; i != 0; --i) back += horizontal_distance(g.route[static_cast<std::size_t>(i)], g.route[static_cast<std::size_t>(i - 1)]);
+      if (back < on) m.patrol_at = prev;
+      m.patrol_dir = back < on ? -1 : 1;
+    } else {
+      if (m.patrol_dir > 0 && m.patrol_at > 0) --m.patrol_at;  // turn round on the leg it is walking
+      m.patrol_dir = -1;
+    }
+  }
+  if (m.patrol_at != 0 && horizontal_distance(m.pos, g.route[static_cast<std::size_t>(m.patrol_at)]) < 0.5f)
+    m.patrol_at = g.spawn.loop ? (m.patrol_at + m.patrol_dir + n) % n : std::max(m.patrol_at - 1, 0);
+  m.dest = g.route[static_cast<std::size_t>(m.patrol_at)];
+}
+
+bool Zone::on_duty(const SpawnGroup& g) const {
+  return hours_open(g.spawn.hours == SpawnHours::Day, g.spawn.hours == SpawnHours::Night, night_);
+}
+
+Vec3 Zone::home_point(std::size_t g) const {
+  const SpawnGroup& grp = groups_[g];
+  if (!grp.route.empty()) return grp.route.front();
+  const Bounds b = bounds();
+  return settle({std::clamp(grp.spawn.x, b.min_x, b.max_x), 0.0f, std::clamp(grp.spawn.z, b.min_z, b.max_z)}, kMobBodyRadius);
+}
+
+void Zone::set_night(bool night) {
+  if (!night_known_) indoors_at_once_ = true;  // just loaded: nobody is watching anyone walk home
+  night_known_ = true;
+  night_ = night;
+}
+
+void Zone::go_indoors(MobEntity& m, ZoneSink& sink) {
+  // Like a death without a corpse: the entity is unseen (clients see it despawn) until its hours begin again.
+  m.threat.clear();
+  m.damage_by.clear();
+  m.buffs.clear();
+  m.buffs_dirty = false;
+  m.stunned_until = 0;
+  m.hp = m.stats.max_hp;
+  m.away = true;
+  m.return_tick = 0;
+  set_mob_state(m, AiState::Respawn);
+  grid_.remove(m.id);
+  if (m.spawn_index < groups_.size()) --groups_[m.spawn_index].alive;
+  for (auto& [oid, o] : mobs_) {  // nobody goes on fighting it, as for a death
+    o.threat.remove(m.id);
+    if (o.is_pet() && o.pet_target == m.id) o.pet_target = 0;
+  }
+  sink.zone_mob_died(def_.id, m.id);  // a raid mark on it clears
+  for (auto& [id, p] : players_) {
+    if (p.target != m.id) continue;
+    p.target = 0;
+    stop_attacks(p);
+    send_target_info(p, sink);
+  }
 }
 
 void Zone::set_mob_state(MobEntity& m, AiState s) {
@@ -101,9 +173,12 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
   const bool calm_now = s == AiState::Idle || s == AiState::Wander;
   if (calm_before && !calm_now && patrol_of(m)) m.home = m.pos;
   switch (s) {
-    case AiState::Idle:
-      // Phase 35: a patrol rests a little at either end of its road (or where a fight left it), then walks on.
-      m.next_wander_tick = tick_ + ticks(static_cast<float>(patrol_of(m) ? rng_.range(3, 8) : rng_.range(6, 18)));
+    case AiState::Idle: {
+      // Phase 35: a patrol rests a little at either end of its way (or where a fight left it), then walks on;
+      // Phase 36: townsfolk at their errands (a lingering route) a little longer at every stop.
+      const SpawnGroup* pg = patrol_of(m);
+      const int rest = pg ? (pg->spawn.linger ? rng_.range(4, 12) : rng_.range(3, 8)) : rng_.range(6, 18);
+      m.next_wander_tick = tick_ + ticks(static_cast<float>(rest));
       m.dest = m.pos;
       if (old == AiState::Leash) {
         // Reset after evading home, unless its foes simply vanished (feign death, evade): then it
@@ -114,9 +189,15 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
         m.forgot = false;
       }
       break;
+    }
     case AiState::Wander: {
-      if (const MobSpawn* sp = patrol_of(m)) {
-        advance_patrol(m, *sp);
+      if (m.spawn_index < groups_.size() && m.owner == 0 && !on_duty(groups_[m.spawn_index])) {  // Phase 36: home
+        if (const SpawnGroup* pg = patrol_of(m)) head_home(m, *pg);
+        else m.dest = home_point(m.spawn_index);
+        break;
+      }
+      if (const SpawnGroup* pg = patrol_of(m)) {
+        advance_patrol(m, *pg);
         break;
       }
       const float ang = static_cast<float>(rng_.uniform()) * 2.0f * kPi;
@@ -281,8 +362,25 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   in.target_distance = has_t ? horizontal_distance(m.pos, tpos) : 0.0f;
   // Phase 35: a calm patrol's leash is anchored where it walks, so a fight is measured from where it began (the
   // next point of its road may be farther off than its leash).
-  const MobSpawn* patrol = patrol_of(m);
+  const SpawnGroup* patrol = patrol_of(m);
   if (patrol && (m.state == AiState::Idle || m.state == AiState::Wander)) m.home = m.pos;
+  // Phase 36: out of its group's hours, a calm member walks home and goes indoors (at once when the zone has only
+  // just learned the hour).
+  const bool off_duty = m.spawn_index < groups_.size() && m.owner == 0 && !on_duty(groups_[m.spawn_index]);
+  if (!off_duty) m.homeward = false;  // its hours came round again before it was home: back to its round
+  if (off_duty && (m.state == AiState::Idle || m.state == AiState::Wander)) {
+    const Vec3 door = home_point(m.spawn_index);
+    if (indoors_at_once_ || horizontal_distance(m.pos, door) < 0.5f) return go_indoors(m, sink);
+    if (m.state == AiState::Idle) {
+      set_mob_state(m, AiState::Wander);  // sets off home
+    } else if (patrol) {
+      head_home(m, *patrol);  // on to the next point on the way
+    } else {
+      m.dest = door;
+      m.home = door;
+    }
+    in.state = m.state;  // it may have just set off: the AI step below must see that, not the rest it left
+  }
   in.distance_from_spawn = horizontal_distance(m.pos, m.home);
   in.state_seconds = static_cast<float>(tick_ - m.state_tick) * dt_;
   // Phase 18: reach counts only in sight: a foe behind a wall is neither hit nor treated as in melee (the
@@ -291,11 +389,14 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   if (sight && in.target_distance <= r) m.last_melee_tick = tick_;
   in.seconds_since_melee = static_cast<float>(tick_ - m.last_melee_tick) * dt_;
   // Phase 35: a patrol walks on without stopping at the points along the way (only at either end).
-  if (patrol && m.state == AiState::Wander && horizontal_distance(m.pos, m.dest) < 0.5f && m.patrol_at != patrol->road_from &&
-      m.patrol_at != patrol->road_to)
-    advance_patrol(m, *patrol);
+  // Phase 36: a loop rests only at its first point, a lingering route at every one.
+  if (patrol && !off_duty && m.state == AiState::Wander && horizontal_distance(m.pos, m.dest) < 0.5f && !patrol->spawn.linger) {
+    const int last = static_cast<int>(patrol->route.size()) - 1;
+    const bool end = patrol->spawn.loop ? m.patrol_at == 0 : (m.patrol_at == 0 || m.patrol_at == last);
+    if (!end) advance_patrol(m, *patrol);
+  }
   in.at_destination = horizontal_distance(m.pos, m.dest) < 0.5f;
-  in.wander_due = (m.def->wander_radius > 0.0f || patrol) && tick_ >= m.next_wander_tick;
+  in.wander_due = (m.def->wander_radius > 0.0f || patrol || off_duty) && tick_ >= m.next_wander_tick;
   in.fled_this_fight = m.fled;
   const AiParams params{r, m.def->leash_radius, m.def->flee_hp_pct, sc.flee_seconds, sc.chase_seconds, m.def->respawn_seconds};
   const AiState next = stunned ? m.state : next_ai_state(in, params);
@@ -360,7 +461,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
 
 bool Zone::mobs_hostile(const MobEntity& a, const MobEntity& b) {
   // A city guard and a wild monster (never a pet, never another guard), either way round.
-  auto wild = [](const MobEntity& m) { return !m.is_pet() && !m.def->guard; };
+  auto wild = [](const MobEntity& m) { return !m.is_pet() && !m.def->guard && !m.def->civilian; };  // Phase 36: not townsfolk
   return (a.def->guard && !a.is_pet() && wild(b)) || (b.def->guard && !b.is_pet() && wild(a));
 }
 
@@ -394,18 +495,33 @@ void Zone::process_respawns() {
       it = mobs_.erase(it);
       continue;
     }
+    // Phase 36: nobody comes (back) out of doors before the group's hours; those who went indoors come back out
+    // a few at a time once they begin, not all on the same tick.
+    if (!on_duty(groups_[m.spawn_index])) {
+      m.return_tick = 0;
+      ++it;
+      continue;
+    }
+    if (m.away && m.return_tick == 0) m.return_tick = tick_ + ticks(static_cast<float>(rng_.range(1, 30)));
     AiInputs in;
     in.state = m.state;
     in.state_seconds = static_cast<float>(tick_ - m.state_tick) * dt_;
     AiParams params;
     params.respawn_seconds = m.def->respawn_seconds;
-    const AiState next = next_ai_state(in, params);
+    const AiState next = m.away ? (tick_ >= m.return_tick ? AiState::Idle : m.state) : next_ai_state(in, params);
     if (next == AiState::Idle) {
       // A respawn is a new entity: clients saw the old one despawn when it died.
       const std::size_t g = m.spawn_index;
+      const bool was_away = m.away;
       if (m.rare) groups_[g].rare_alive = false;
       it = mobs_.erase(it);
-      spawn_group_member(g);
+      const EntityId nid = spawn_group_member(g);
+      if (MobEntity* back = was_away ? find_mob(nid) : nullptr) {  // Phase 36: out of its own door, setting off
+        back->home = back->pos = back->dest = home_point(g);
+        if (back->patrol_at >= 0) back->patrol_at = 0;
+        if (back->patrol_dir < 0) back->patrol_dir = 1;
+        grid_.update(nid, back->pos.x, back->pos.z);
+      }
       continue;
     }
     if (next != m.state) set_mob_state(m, next);
