@@ -519,6 +519,38 @@ TEST_CASE("Phase 36: townsfolk walk home and go indoors at night, and come back 
   CHECK(zone.find_mob(m)->patrol_at == 0);
 }
 
+TEST_CASE("Phase 36: a loop walker turned for home, sent back out and turned again keeps to its legs", "[zone][ai][patrol][hours]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_townsman", {0, 0, 60, 0, 60, 60, 0, 60}, true, false, SpawnHours::Day));
+  Zone zone(zd, content(), kDt, 3605);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  zone.set_night(false);
+  const EntityId m = only_mob(zone);
+  REQUIRE(m != 0);
+  const std::vector<Vec3> pts{{0, 0, 0}, {60, 0, 0}, {60, 0, 60}, {0, 0, 60}};
+  // On the leg from point 1 to point 2, a little way along: home is shorter back the way it came.
+  run_until_cond(zone, sink, t, 20 * 400, [&] {
+    const MobEntity& e = *zone.find_mob(m);
+    return e.patrol_at == 2 && e.pos.x > 59.0f && e.pos.z > 15.0f && e.pos.z < 25.0f;
+  });
+  REQUIRE(zone.find_mob(m)->patrol_at == 2);
+  zone.set_night(true);
+  for (int i = 0; i < 20; ++i) zone.tick(++t, sink);
+  CHECK(zone.find_mob(m)->patrol_at == 1);  // turned back along its leg
+  // Dawn (a GM's clock) before it is home, then dusk again: still on its leg, home the short way.
+  zone.set_night(false);
+  for (int i = 0; i < 20; ++i) zone.tick(++t, sink);
+  zone.set_night(true);
+  run_until_cond(zone, sink, t, 20 * 90, [&] {
+    if (!zone.find_mob(m)->alive()) return true;
+    CHECK(off_route(zone.find_mob(m)->pos, pts, true) < 0.6f);  // never across the middle of the loop
+    return false;
+  });
+  CHECK_FALSE(zone.find_mob(m)->alive());
+  CHECK(horizontal_distance(zone.find_mob(m)->pos, pts[0]) < 0.6f);
+}
+
 TEST_CASE("Phase 36: a zone that learns the hour as it loads sends those out of their hours in at once", "[zone][ai][patrol][hours]") {
   ZoneDef zd = test_zone();
   zd.spawns.push_back(route_spawn("emberhold_townsman", {40, 0, 60, 0, 60, 20}, false, true, SpawnHours::Day));

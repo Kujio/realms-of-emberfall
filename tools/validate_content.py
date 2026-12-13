@@ -750,9 +750,16 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
                     else:
                         if pt.get("loop") is True and len(route) < 3:
                             c.err(f"zone '{zid}': route of '{mob}' needs 3 or more points to loop")
-                        for n, (qx, qz) in enumerate(route):
-                            if b and not (b.get("min_x", 0) <= qx <= b.get("max_x", 0) and b.get("min_z", 0) <= qz <= b.get("max_z", 0)):
-                                c.err(f"zone '{zid}': route of '{mob}' point {n} is outside bounds")
+                        outside = [n for n, (qx, qz) in enumerate(route)
+                                   if b and not (b.get("min_x", 0) <= qx <= b.get("max_x", 0) and b.get("min_z", 0) <= qz <= b.get("max_z", 0))]
+                        if outside:
+                            c.err(f"zone '{zid}': route of '{mob}' point {outside[0]} is outside bounds")
+                        else:  # every leg (and a loop's closing one) open ground for a mob's body, as the server checks
+                            legs = list(zip(route, route[1:] + (route[:1] if pt.get("loop") is True else [])))
+                            for n, ((ax, az), (bx, bz)) in enumerate(legs):
+                                if not route_leg_clear(z, ax, az, bx, bz):
+                                    c.err(f"zone '{zid}': route of '{mob}' crosses a wall or an obstacle after point {n}")
+                                    break
                     for k in ("loop", "linger"):
                         if k in pt and not isinstance(pt[k], bool):
                             c.err(f"zone '{zid}': patrol '{k}' of '{mob}' must be true or false")
@@ -781,6 +788,36 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
                 c.err(f"zone '{zid}': spawn for '{mob}' is outside bounds")
             if not 1 <= sp.get("count", 1) <= 20:
                 c.err(f"zone '{zid}': spawn count for '{mob}' must be 1..20")
+
+
+PATROL_BODY = 0.5  # server content_world.cpp kPatrolBody
+
+
+def route_leg_clear(z: dict, ax: float, az: float, bx: float, bz: float, body: float = PATROL_BODY) -> bool:
+    """Phase 36: CollisionMap::sweep_clear over the zone's own obstacles and walls (scene exports merged): a body of
+    `body` metres walking from a to b touches none of them."""
+    def finite(d: dict, keys: tuple[str, ...]) -> bool:  # (shapes with a wild number are reported elsewhere)
+        return all(isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool) and math.isfinite(d[k]) for k in keys)
+    for o in z.get("obstacles", []) if isinstance(z.get("obstacles"), list) else []:
+        if not (isinstance(o, dict) and finite(o, ("x", "z", "radius"))):
+            continue
+        reach = max(o["radius"] + body - 0.001, 0.0)
+        if route_check.line_distance(o["x"], o["z"], [(ax, az), (bx, bz)]) < reach:
+            return False
+    reach = max(body - 0.001, 0.0)
+    for w in z.get("walls", []) if isinstance(z.get("walls"), list) else []:
+        if not (isinstance(w, dict) and finite(w, ("x", "z", "hx", "hz"))):
+            continue
+        yaw = w["yaw"] if finite(w, ("yaw",)) else 0.0
+        cs, sn = math.cos(yaw), math.sin(yaw)
+
+        def local(x: float, zz: float) -> tuple[float, float]:
+            dx, dz = x - w["x"], zz - w["z"]
+            return dx * cs - dz * sn, dx * sn + dz * cs
+        (lax, laz), (lbx, lbz) = local(ax, az), local(bx, bz)
+        if route_check._box_distance(lax, laz, lbx, lbz, w["hx"], w["hz"]) < reach:
+            return False
+    return True
 
 
 def validate_pets(c: Checker, content_dir: Path) -> set:
@@ -1181,6 +1218,10 @@ SELF_TESTS = [
      "point 1 is outside bounds"),
     ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"road": 0, "from": 0, "to": 1, "linger": True}}),
      "sets loop or linger with no route"),
+    ("zones/saltmarsh_fens.json", lambda d: d.setdefault("obstacles", []).append({"x": -5, "z": 10, "radius": 1.0}) or d["spawns"].append(
+        {**d["spawns"][0], "patrol": {"route": [[-10, 0], [10, 0], [0, 20]], "loop": True}}), "crosses a wall or an obstacle after point 2"),
+    ("zones/emberhold.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"route": [[-60, -35], [-30, -35]]}}),
+     "crosses a wall or an obstacle after point 0"),
     ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "hours": "dusk"}),
      "hours must be any, day or night"),
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("civilian")).__setitem__("aggro_radius", 12),

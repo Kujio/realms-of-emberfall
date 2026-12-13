@@ -87,7 +87,12 @@ void Zone::advance_patrol(MobEntity& m, const SpawnGroup& g) {
     return;
   }
   const int last = static_cast<int>(g.route.size()) - 1;
-  m.patrol_at = g.spawn.loop ? next_loop_point(m.patrol_at, last + 1) : next_patrol_point(m.patrol_at, m.patrol_dir, 0, last);
+  if (g.spawn.loop) {
+    m.patrol_at = next_loop_point(m.patrol_at, last + 1);
+    m.patrol_dir = 1;  // a loop is walked forward (head_home reads the leg it is on from this)
+  } else {
+    m.patrol_at = next_patrol_point(m.patrol_at, m.patrol_dir, 0, last);
+  }
   m.dest = patrol_point(g, m.patrol_at);
 }
 
@@ -101,14 +106,21 @@ void Zone::head_home(MobEntity& m, const SpawnGroup& g) {
   if (!m.homeward) {
     m.homeward = true;
     if (g.spawn.loop) {
-      // It is walking to patrol_at from the point before. Measure both ways home to point 0.
-      const int prev = (m.patrol_at + n - 1) % n;
-      float on = horizontal_distance(m.pos, g.route[static_cast<std::size_t>(m.patrol_at)]);
-      for (int i = m.patrol_at; i != 0; i = (i + 1) % n) on += horizontal_distance(g.route[static_cast<std::size_t>(i)], g.route[static_cast<std::size_t>((i + 1) % n)]);
-      float back = horizontal_distance(m.pos, g.route[static_cast<std::size_t>(prev)]);
-      for (int i = prev; i != 0; --i) back += horizontal_distance(g.route[static_cast<std::size_t>(i)], g.route[static_cast<std::size_t>(i - 1)]);
-      if (back < on) m.patrol_at = prev;
-      m.patrol_dir = back < on ? -1 : 1;
+      // It is walking the leg from `behind` to `ahead` (patrol_dir says which way round). Measure both ways home
+      // to point 0: on round the way it is going, or back along the leg and round the other way.
+      const int d = m.patrol_dir < 0 ? -1 : 1;
+      const int ahead = m.patrol_at;
+      const int behind = (ahead - d + n) % n;
+      const auto way_home = [&](int from, int dir) {
+        float len = 0.0f;
+        for (int i = from; i != 0; i = (i + dir + n) % n)
+          len += horizontal_distance(g.route[static_cast<std::size_t>(i)], g.route[static_cast<std::size_t>((i + dir + n) % n)]);
+        return len;
+      };
+      const float on = horizontal_distance(m.pos, g.route[static_cast<std::size_t>(ahead)]) + way_home(ahead, d);
+      const float back = horizontal_distance(m.pos, g.route[static_cast<std::size_t>(behind)]) + way_home(behind, -d);
+      if (back < on) m.patrol_at = behind;
+      m.patrol_dir = back < on ? -d : d;
     } else {
       if (m.patrol_dir > 0 && m.patrol_at > 0) --m.patrol_at;  // turn round on the leg it is walking
       m.patrol_dir = -1;
