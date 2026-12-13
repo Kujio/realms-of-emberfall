@@ -726,6 +726,17 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
     for z in zones:
         zid = z.get("id", "?")
         b = z.get("bounds") if isinstance(z.get("bounds"), dict) else {}
+        # Phase 36: the zone's solid shapes, as the server checks them (route legs are swept against them below).
+        for o in z.get("obstacles", []) if isinstance(z.get("obstacles"), list) else []:
+            if not (isinstance(o, dict) and finite_numbers(o, ("x", "z", "radius"))):
+                c.err(f"zone '{zid}': each obstacle needs finite x, z and radius")
+            elif not 0 < o["radius"] <= 100:
+                c.err(f"zone '{zid}': obstacle radius must be (0, 100]")
+        for w in z.get("walls", []) if isinstance(z.get("walls"), list) else []:
+            if not (isinstance(w, dict) and finite_numbers(w, ("x", "z", "hx", "hz")) and ("yaw" not in w or finite_numbers(w, ("yaw",)))):
+                c.err(f"zone '{zid}': each wall needs finite x, z, hx, hz (and yaw)")
+            elif not (0 < w["hx"] <= 500 and 0 < w["hz"] <= 500):
+                c.err(f"zone '{zid}': wall half extents must be (0, 500]")
         for i, sp in enumerate(z.get("spawns", []) if isinstance(z.get("spawns"), list) else []):
             sp = c.obj(sp, f"zone '{zid}'.spawns[{i}]")
             mob = c.string(sp, "mob", f"zone '{zid}'.spawns[{i}]")
@@ -793,14 +804,19 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
 PATROL_BODY = 0.5  # server content_world.cpp kPatrolBody
 
 
+def finite_numbers(d: dict, keys: tuple[str, ...]) -> bool:
+    """Every key holds a real, finite number (not a bool; an integer too big for a float, 10**400, overflows and is
+    as wild as infinity)."""
+    try:
+        return all(isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool) and math.isfinite(d[k]) for k in keys)
+    except OverflowError:
+        return False
+
+
 def route_leg_clear(z: dict, ax: float, az: float, bx: float, bz: float, body: float = PATROL_BODY) -> bool:
     """Phase 36: CollisionMap::sweep_clear over the zone's own obstacles and walls (scene exports merged): a body of
     `body` metres walking from a to b touches none of them."""
-    def finite(d: dict, keys: tuple[str, ...]) -> bool:  # (shapes with a wild number are reported elsewhere)
-        try:  # an integer too big for a float (10**400) overflows: as wild as infinity
-            return all(isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool) and math.isfinite(d[k]) for k in keys)
-        except OverflowError:
-            return False
+    finite = finite_numbers  # (a shape with a wild number is skipped here: the zone's geometry check reports it)
     for o in z.get("obstacles", []) if isinstance(z.get("obstacles"), list) else []:
         if not (isinstance(o, dict) and finite(o, ("x", "z", "radius"))):
             continue
@@ -1225,6 +1241,12 @@ SELF_TESTS = [
         {**d["spawns"][0], "patrol": {"route": [[-10, 0], [10, 0], [0, 20]], "loop": True}}), "crosses a wall or an obstacle after point 2"),
     ("zones/emberhold.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"route": [[-60, -35], [-30, -35]]}}),
      "crosses a wall or an obstacle after point 0"),
+    ("zones/saltmarsh_fens.json", lambda d: d.setdefault("obstacles", []).append({"x": 0, "z": 30, "radius": 10**400}),
+     "each obstacle needs finite x, z and radius"),
+    ("zones/saltmarsh_fens.json", lambda d: d.setdefault("obstacles", []).append({"x": 0, "z": 30, "radius": 0}),
+     "obstacle radius must be (0, 100]"),
+    ("zones/saltmarsh_fens.json", lambda d: d.setdefault("walls", []).append({"x": 0, "z": 30, "hx": 1, "hz": 600}),
+     "wall half extents must be (0, 500]"),
     ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "hours": "dusk"}),
      "hours must be any, day or night"),
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("civilian")).__setitem__("aggro_radius", 12),
