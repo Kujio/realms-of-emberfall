@@ -515,9 +515,9 @@ void Zone::process_respawns() {
       continue;
     }
     // Phase 37: the frightened stay in hide_seconds after the last fight seen by their door (looked for once a
-    // second, and on the tick they are due out), not just after they went in; out of their hours too, so a fight
+    // second, and when they are due out), not just after they went in; out of their hours too, so a fight
     // that ends just before their hours begin still keeps them in a while.
-    if (m.away && m.frightened && ((tick_ + m.id) % ticks(1.0f) == 0 || tick_ == m.return_tick) &&
+    if (m.away && m.frightened && ((tick_ + m.id) % ticks(1.0f) == 0 || (m.return_tick != 0 && tick_ >= m.return_tick)) &&
         fight_near(home_point(m.spawn_index), content_.social.fear_radius) != 0) {
       const auto& town = content_.social;
       const float hide = town.hide_min_seconds + static_cast<float>(rng_.uniform()) * (town.hide_max_seconds - town.hide_min_seconds);
