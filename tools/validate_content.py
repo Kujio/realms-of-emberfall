@@ -727,6 +727,11 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
         zid = z.get("id", "?")
         b = z.get("bounds") if isinstance(z.get("bounds"), dict) else {}
         # Phase 36: the zone's solid shapes, as the server checks them (route legs are swept against them below).
+        for key, cap in (("obstacles", 4000), ("walls", 2000)):
+            if key in z and not isinstance(z[key], list):
+                c.err(f"zone '{zid}': {key} must be an array")
+            elif len(z.get(key, [])) > cap:
+                c.err(f"zone '{zid}': at most {cap} {key}")
         for o in z.get("obstacles", []) if isinstance(z.get("obstacles"), list) else []:
             if not (isinstance(o, dict) and finite_numbers(o, ("x", "z", "radius"))):
                 c.err(f"zone '{zid}': each obstacle needs finite x, z and radius")
@@ -1247,6 +1252,9 @@ SELF_TESTS = [
      "obstacle radius must be (0, 100]"),
     ("zones/saltmarsh_fens.json", lambda d: d.setdefault("walls", []).append({"x": 0, "z": 30, "hx": 1, "hz": 600}),
      "wall half extents must be (0, 500]"),
+    ("zones/saltmarsh_fens.json", lambda d: d.__setitem__("walls", [{"x": 0, "z": 300, "hx": 1, "hz": 1}] * 2001),
+     "at most 2000 walls"),
+    ("zones/saltmarsh_fens.json", lambda d: d.__setitem__("obstacles", {"x": 0}), "obstacles must be an array"),
     ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "hours": "dusk"}),
      "hours must be any, day or night"),
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("civilian")).__setitem__("aggro_radius", 12),
