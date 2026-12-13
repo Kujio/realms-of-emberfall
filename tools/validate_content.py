@@ -797,7 +797,10 @@ def route_leg_clear(z: dict, ax: float, az: float, bx: float, bz: float, body: f
     """Phase 36: CollisionMap::sweep_clear over the zone's own obstacles and walls (scene exports merged): a body of
     `body` metres walking from a to b touches none of them."""
     def finite(d: dict, keys: tuple[str, ...]) -> bool:  # (shapes with a wild number are reported elsewhere)
-        return all(isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool) and math.isfinite(d[k]) for k in keys)
+        try:  # an integer too big for a float (10**400) overflows: as wild as infinity
+            return all(isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool) and math.isfinite(d[k]) for k in keys)
+        except OverflowError:
+            return False
     for o in z.get("obstacles", []) if isinstance(z.get("obstacles"), list) else []:
         if not (isinstance(o, dict) and finite(o, ("x", "z", "radius"))):
             continue
