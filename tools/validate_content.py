@@ -1255,6 +1255,7 @@ SELF_TESTS = [
     ("zones/saltmarsh_fens.json", lambda d: d.__setitem__("walls", [{"x": 0, "z": 300, "hx": 1, "hz": 1}] * 2001),
      "at most 2000 walls"),
     ("zones/saltmarsh_fens.json", lambda d: d.__setitem__("obstacles", {"x": 0}), "obstacles must be an array"),
+    ("zones/scenes/emberhold.json", lambda d: d.__setitem__("walls", {"x": 0}), "zones/scenes/emberhold.json: walls must be an array"),
     ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "hours": "dusk"}),
      "hours must be any, day or night"),
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("civilian")).__setitem__("aggro_radius", 12),
