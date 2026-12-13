@@ -82,7 +82,9 @@ void GameServer::world_time_tick() {
   clock_hour_ = hour;
   clock_dirty_ = false;
   std::unordered_set<std::string> changed;
+  const bool night = is_night(minute_of_day(total), content_.rules.world);
   for (const auto& [id, zone] : zones_) {
+    zone->set_night(night);  // Phase 36: townsfolk go indoors at dusk, the night watch comes out
     const Weather now = zone_weather(zone->def(), total);
     const auto it = zone_weather_.find(id);
     if (it == zone_weather_.end()) {

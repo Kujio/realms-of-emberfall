@@ -36,6 +36,8 @@ const FLAG2_SINGING: int = 8
 const FLAG2_PET: int = 16
 const FLAG2_CHARMED: int = 32
 const FLAG2_WORKING: int = 64  # Phase 17: at work on a combine at a crafting station
+const FLAG2_CIVILIAN: int = 128  # Phase 36: a townsperson, never attacked (server zone.hpp kFlag2Civilian)
+const CIVILIAN_COLOR := Color(0.95, 0.9, 0.75)
 ## Phase 16: name tags keep a readable size: smaller right by the camera, a little larger far off.
 const TAG_REF_DISTANCE: float = 14.0  # metres at which a tag shows at its natural size
 const TAG_MIN_SCALE: float = 0.4
@@ -208,6 +210,8 @@ func _tag_color() -> Color:
 		KIND_MOB:
 			if (flags2 & FLAG2_PET) != 0:
 				return Color(0.6, 1.0, 0.85)
+			if (flags2 & FLAG2_CIVILIAN) != 0:
+				return CIVILIAN_COLOR
 			return Color(1.0, 0.75, 0.6)
 		KIND_CORPSE:
 			return Color(0.7, 0.7, 0.7)
@@ -248,6 +252,16 @@ func is_pet() -> bool:
 	return kind == KIND_MOB and (flags2 & FLAG2_PET) != 0
 
 
+## Phase 36: townsfolk going about their day: never a foe, so Tab and the autotest pass them by.
+func is_civilian() -> bool:
+	return kind == KIND_MOB and (flags2 & FLAG2_CIVILIAN) != 0
+
+
+## A mob that can be fought: not a pet, not a townsperson.
+func is_prey() -> bool:
+	return kind == KIND_MOB and not is_pet() and not is_civilian()
+
+
 ## Hidden and invisible characters are drawn faintly (to the people who can still see them at all).
 static func set_ghost(root: Node, on: bool) -> void:
 	if root == null:
@@ -276,7 +290,7 @@ func set_selected(selected: bool) -> void:
 func push_state(t: float, pos: Vector3, yaw: float, hp: int, f: int, f2: int = 0) -> void:
 	hp_pct = hp
 	if f != flags or f2 != flags2:
-		var tag_changed: bool = (f2 & (FLAG2_PET | FLAG2_CHARMED)) != (flags2 & (FLAG2_PET | FLAG2_CHARMED))
+		var tag_changed: bool = (f2 & (FLAG2_PET | FLAG2_CHARMED | FLAG2_CIVILIAN)) != (flags2 & (FLAG2_PET | FLAG2_CHARMED | FLAG2_CIVILIAN))
 		flags = f
 		flags2 = f2
 		_sync_flags(false)

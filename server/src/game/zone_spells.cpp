@@ -234,6 +234,7 @@ bool Zone::resolve_target(PlayerEntity& p, const AbilityDef& a, EntityId request
     case TargetType::Enemy: {
       const MobEntity* m = find_mob(tid);
       if (m && m->is_pet()) return why = "You can't " + std::string(a.spell ? "cast " : "use ") + a.name + " on a pet.", false;
+      if (m && m->def->civilian) return why = "You can't " + std::string(a.spell ? "cast " : "use ") + a.name + " on that.", false;  // Phase 36
       if (!m || !m->alive()) {
         if (tid != 0 && (find(tid) || find_corpse(tid) || find_npc(tid))) return why = "You can't " + std::string(a.spell ? "cast " : "use ") + a.name + " on that.", false;
         return why = "You need a target for " + a.name + ".", false;
@@ -466,6 +467,7 @@ StackAction Zone::place_buff(std::vector<ActiveBuff>& host, ActiveBuff&& b) {
 }
 
 void Zone::apply_detrimental(PlayerEntity& p, const AbilityDef& a, MobEntity& m, ZoneSink& sink) {
+  if (m.def->civilian) return;  // Phase 36: townsfolk are never harmed
   if (m.state == AiState::Leash) {
     combat_event(m.pos, p.id, m.id, CombatKind::Evade, 0, a.name, sink, a.resist);
     return;

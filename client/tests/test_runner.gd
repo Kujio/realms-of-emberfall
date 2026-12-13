@@ -1227,7 +1227,18 @@ func _test_entity_flags2() -> void:
 	await process_frame
 	check(pet.is_pet() and pet.owner_id == 2, "pets know their owner")
 	check(pet._tag_color().is_equal_approx(Color(0.6, 1.0, 0.85)), "and wear a friendly name colour")
+	check(not pet.is_prey(), "pets are never prey")
 	pet.queue_free()
+	# Phase 36: a townsperson wears a name colour of its own and is never prey.
+	var folk_spawn: Dictionary = spawn.duplicate()
+	folk_spawn.merge({"entity_id": 7, "kind": 1, "name": "an Emberhold townsman", "race": "human", "class_id": "", "flags2": RemoteEntity.FLAG2_CIVILIAN}, true)
+	var folk: RemoteEntity = RemoteEntity.new()
+	folk.setup(folk_spawn, 0.0)
+	root.add_child(folk)
+	await process_frame
+	check(folk.is_civilian() and not folk.is_pet() and not folk.is_prey(), "townsfolk are not prey")
+	check(folk._tag_color().is_equal_approx(RemoteEntity.CIVILIAN_COLOR), "and wear a townsperson's name colour")
+	folk.queue_free()
 
 
 # ------------------------------------------------------------------------------ Phase 5: items

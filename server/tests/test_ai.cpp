@@ -149,6 +149,21 @@ TEST_CASE("AI: death, respawn timer, and back to idle", "[ai]") {
   CHECK(std::string(ai_state_name(AiState::Leash)) == "leash");
 }
 
+TEST_CASE("AI: a looping route walks on round to its first point; hours open by day, by night or always", "[ai][patrol]") {
+  CHECK(next_loop_point(0, 4) == 1);
+  CHECK(next_loop_point(2, 4) == 3);
+  CHECK(next_loop_point(3, 4) == 0);   // round the loop
+  CHECK(next_loop_point(-1, 4) == 0);  // off the route comes back to its start
+  CHECK(next_loop_point(9, 4) == 0);
+  CHECK(next_loop_point(0, 1) == 0);
+  CHECK(hours_open(false, false, false));
+  CHECK(hours_open(false, false, true));
+  CHECK(hours_open(true, false, false));
+  CHECK_FALSE(hours_open(true, false, true));   // a day group is indoors at night
+  CHECK_FALSE(hours_open(false, true, false));  // a night watch by day
+  CHECK(hours_open(false, true, true));
+}
+
 TEST_CASE("AI: a road patrol walks back and forth between its two points", "[ai][patrol]") {
   int dir = 1;
   CHECK(next_patrol_point(2, dir, 2, 5) == 3);

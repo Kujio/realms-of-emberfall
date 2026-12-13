@@ -1,3 +1,35 @@
+# Realms of Emberfall 0.29.0
+
+City life. The protocol (v27) and the database (schema v13) are unchanged, so 0.28.0 clients connect to a
+0.29.0 server as they are; update to see townsfolk in their own name colour and to have Tab pass them by.
+
+## Downloads
+
+- `EmberfallSetup-0.29.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.29.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **The watch on its rounds.** In Emberhold, Thornwood and Cragmouth guards now walk the city wall (or its
+  edge) and the market streets, while the pair at the gate keeps its post. A night watch comes out at dusk.
+- **Townsfolk.** Seven townsfolk in each city (a townsman, a townswoman, a farmhand, a gardener, a merchant,
+  a porter and a hawker) run their errands by day, stopping a while at each, and walk home and go indoors at
+  night. They are never fought: swings, spells and pets pass them by, and they con white.
+- **Routes for content.** A spawn's patrol may now be a route of waypoints (round a loop or out and back,
+  resting at every stop or not), and a spawn's `hours` puts its group out by day, by night or always. Routes
+  are checked against walls and props when the server loads.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Townsfolk do not talk or react to fights; going indoors is vanishing at the doorstep.
+- Clients older than 0.29.0 draw townsfolk with a monster's name colour and Tab to them (attacks are refused).
+
 # Realms of Emberfall 0.28.0
 
 Riding and travel forms. The protocol (v27) and the database (schema v13) are unchanged, so 0.27.0 clients

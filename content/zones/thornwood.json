@@ -14,9 +14,17 @@
     {"mob": "thornwood_warden", "x": 9.0, "z": -140.0, "count": 1, "radius": 0.0},
     {"mob": "thornwood_warden", "x": -9.0, "z": -140.0, "count": 1, "radius": 0.0},
     {"mob": "thornwood_warden", "x": 0.0, "z": 35.0, "count": 1, "radius": 0.0},
-    {"mob": "thornwood_warden", "x": 60.0, "z": 20.0, "count": 1, "radius": 0.0},
-    {"mob": "thornwood_warden", "x": -60.0, "z": 20.0, "count": 1, "radius": 0.0},
-    {"mob": "thornwood_warden", "x": 140.0, "z": 50.0, "count": 1, "radius": 0.0}
+    {"mob": "thornwood_warden", "x": 140.0, "z": 50.0, "count": 1, "radius": 0.0},
+    {"mob": "thornwood_warden", "x": 92.0, "z": 40.0, "count": 1, "radius": 0.0, "patrol": {"route": [[92.0, 40.0], [40.0, 100.0], [-40.0, 100.0], [-92.0, 40.0], [-92.0, -40.0], [-40.0, -100.0], [40.0, -100.0], [92.0, -40.0]], "loop": true}},
+    {"mob": "thornwood_warden", "x": 44.0, "z": -25.0, "count": 1, "radius": 0.0, "patrol": {"route": [[44.0, -25.0], [44.0, 22.0], [36.0, 46.0], [-4.0, 46.0], [-30.0, 14.0], [-40.0, -22.0], [-30.0, -50.0], [0.0, -48.0], [36.0, -52.0]], "loop": true}},
+    {"mob": "thornwood_warden", "x": 92.0, "z": -40.0, "count": 1, "radius": 0.0, "patrol": {"route": [[92.0, -40.0], [40.0, -100.0], [-40.0, -100.0], [-92.0, -40.0], [-92.0, 40.0], [-40.0, 100.0], [40.0, 100.0], [92.0, 40.0]], "loop": true}, "hours": "night"},
+    {"mob": "thornwood_townsman", "x": -80.0, "z": 70.0, "count": 1, "radius": 0.0, "patrol": {"route": [[-80.0, 70.0], [-64.0, 40.0], [-66.0, 6.0], [-40.0, -8.0]], "linger": true}, "hours": "day"},
+    {"mob": "thornwood_farmhand", "x": 30.0, "z": 72.0, "count": 1, "radius": 0.0, "patrol": {"route": [[30.0, 72.0], [28.0, 44.0], [30.0, -2.0], [44.0, 30.0]], "linger": true}, "hours": "day"},
+    {"mob": "thornwood_gardener", "x": -30.0, "z": 72.0, "count": 1, "radius": 0.0, "patrol": {"route": [[-30.0, 72.0], [-8.0, 64.0], [24.0, 64.0], [0.0, 72.0]], "linger": true}, "hours": "day"},
+    {"mob": "thornwood_merchant", "x": -80.0, "z": -51.0, "count": 1, "radius": 0.0, "patrol": {"route": [[-80.0, -51.0], [-50.0, -38.0], [-36.0, -48.0], [-30.0, -20.0], [-60.0, 0.0]], "linger": true}, "hours": "day"},
+    {"mob": "thornwood_townswoman", "x": 90.0, "z": 66.0, "count": 1, "radius": 0.0, "patrol": {"route": [[90.0, 66.0], [50.0, 40.0], [30.0, 22.0], [70.0, 0.0]], "linger": true}, "hours": "day"},
+    {"mob": "thornwood_porter", "x": 0.0, "z": 104.0, "count": 1, "radius": 0.0, "patrol": {"route": [[0.0, 104.0], [-10.0, 72.0], [-40.0, 60.0], [30.0, 60.0]], "linger": true}, "hours": "day"},
+    {"mob": "thornwood_hawker", "x": 60.0, "z": -94.0, "count": 1, "radius": 0.0, "patrol": {"route": [[60.0, -94.0], [30.0, -60.0], [0.0, -50.0], [30.0, -24.0]], "linger": true}, "hours": "day"}
   ],
   "roads": [
     {"kind": "street", "width": 40.0, "points": [[0.0, 0.0]]},

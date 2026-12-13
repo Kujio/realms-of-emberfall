@@ -37,6 +37,7 @@ def load_zones(content_dir: Path, c) -> list[dict]:
         c.err(f"missing directory {zdir}")
         return []
     scenes: dict[str, dict] = {}
+    scene_files: dict[str, str] = {}  # zone id -> its scene export's file name (for messages)
     sdir = zdir / "scenes"
     if sdir.is_dir():
         for p in sorted(sdir.glob("*.json")):
@@ -52,6 +53,7 @@ def load_zones(content_dir: Path, c) -> list[dict]:
             if zid in scenes:
                 c.err(f"zones/scenes: two scene exports for zone '{zid}'")
             scenes[zid] = sj
+            scene_files[zid] = p.name
     zones = []
     for p in sorted(zdir.glob("*.json")):
         try:
@@ -66,11 +68,17 @@ def load_zones(content_dir: Path, c) -> list[dict]:
         sj = scenes.pop(zid, None)
         if sj:
             for key in MERGED:
-                if isinstance(sj.get(key), list):
+                if key in sj and not isinstance(sj[key], list):  # the server refuses the scene export too
+                    c.err(f"zones/scenes/{scene_files.get(zid, '?')}: {key} must be an array")
+                elif key in sj and isinstance(z.get(key, []), list):  # (a zone's own non-array is reported below, or by validate_content)
                     z[key] = list(z.get(key, [])) + sj[key]
             z["_npc_placements"] = sj.get("npcs", [])
         elif z.get("scene"):
             c.err(f"zone '{zid}': scene '{z['scene']}' has no export in zones/scenes (run the zone export tool)")
+        for key in ("zone_lines", "entries", "spawns"):  # (obstacles and walls: validate_content's shape checks)
+            if key in z and not isinstance(z[key], list):  # the server refuses it; a scene export's list is not merged in
+                c.err(f"zone '{zid}': {key} must be an array")
+                z[key] = []  # reported: the checks below see none rather than tripping over it
         z.setdefault("interest_radius", 80.0)
         z.setdefault("say_radius", 60.0)
         z.setdefault("ground_y", float(z.get("terrain", {}).get("base", 0.0)) if isinstance(z.get("terrain"), dict) else 0.0)

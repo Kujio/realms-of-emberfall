@@ -66,7 +66,20 @@ Zone::Zone(const ZoneDef& def, const Content& content, float dt, std::uint64_t s
   for (const auto& sp : def_.spawns) {
     const MobDef* md = content_.find_mob(sp.mob);
     if (!md) continue;  // content validation rejects this; be defensive anyway
-    groups_.push_back({md, sp, 0, sp.rare.empty() ? nullptr : content_.find_mob(sp.rare), false});
+    SpawnGroup grp{md, sp, 0, sp.rare.empty() ? nullptr : content_.find_mob(sp.rare), false, {}};
+    // Phase 36: the patrol's points (a road stretch's, or its own route's), settled on open ground once.
+    if (sp.road >= 0 && static_cast<std::size_t>(sp.road) < def_.roads.size()) {
+      const Road& r = def_.roads[static_cast<std::size_t>(sp.road)];
+      const int n = static_cast<int>(r.points.size() / 2);
+      for (int i = std::max(0, sp.road_from); i <= std::min(sp.road_to, n - 1); ++i) {
+        const std::size_t k = 2 * static_cast<std::size_t>(i);
+        grp.route.push_back(settle({r.points[k], 0.0f, r.points[k + 1]}, kMobBodyRadius));
+      }
+    } else {
+      for (std::size_t k = 0; k + 1 < sp.route.size(); k += 2) grp.route.push_back(settle({sp.route[k], 0.0f, sp.route[k + 1]}, kMobBodyRadius));
+    }
+    if (grp.route.size() < 2) grp.route.clear();  // content validation rejects this; be defensive anyway
+    groups_.push_back(std::move(grp));
   }
   for (std::size_t g = 0; g < groups_.size(); ++g)
     for (int i = 0; i < groups_[g].spawn.count; ++i) spawn_group_member(g);
@@ -791,6 +804,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     else mob_think(m, sink);
     if (m.alive()) grid_.update(id, m.pos.x, m.pos.z);
   }
+  indoors_at_once_ = false;  // Phase 36: only on the tick the zone learned the hour
   lap(1);
   for (auto& [id, p] : players_) {
     player_combat(p, sink);

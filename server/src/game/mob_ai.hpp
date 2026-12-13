@@ -60,6 +60,15 @@ inline int next_patrol_point(int at, int& dir, int from, int to) {
   return std::clamp(at + dir, from, to);
 }
 
+// Phase 36: the next point of a patrol that loops round `n` points (after the last, the first again).
+inline int next_loop_point(int at, int n) {
+  if (n <= 1) return 0;
+  return at < 0 || at + 1 >= n ? 0 : at + 1;
+}
+
+// Phase 36: whether a spawn group out by day (day_only) or by night (night_only) is out now; neither = always.
+inline bool hours_open(bool day_only, bool night_only, bool night) { return !(day_only && night) && !(night_only && !night); }
+
 inline AiState next_ai_state(const AiInputs& in, const AiParams& p) {
   const bool alive_state = in.state != AiState::Dead && in.state != AiState::Respawn;
   if (alive_state && in.hp_fraction <= 0.0f) return AiState::Dead;

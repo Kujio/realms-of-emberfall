@@ -325,8 +325,8 @@ TEST_CASE("a road patrol walks its stretch of road, turns at the ends, and walks
   zone.for_each_mob([&](const MobEntity& e) { m = e.id; });
   REQUIRE(m != 0);
   const MobEntity& mob = *zone.find_mob(m);
-  CHECK(mob.patrol_at >= 1);
-  CHECK(mob.patrol_at <= 5);
+  CHECK(mob.patrol_at >= 0);  // an index into its stretch's five points (road points 1..5)
+  CHECK(mob.patrol_at <= 4);
   CHECK(mob.pos.z == Catch::Approx(40.0f));  // it starts on the road
   // Walking for a few minutes it stays on the road, between its two points, and reaches both ends.
   float lo = 1e9f;
@@ -354,8 +354,8 @@ TEST_CASE("a road patrol walks its stretch of road, turns at the ends, and walks
   for (int i = 0; i < 20 * 60; ++i) zone.tick(++t, sink);
   const MobEntity& back = *zone.find_mob(m);
   CHECK(std::fabs(back.pos.z - 40.0f) < 0.5f);
-  CHECK(back.patrol_at >= 1);
-  CHECK(back.patrol_at <= 5);
+  CHECK(back.patrol_at >= 0);
+  CHECK(back.patrol_at <= 4);
   float moved = 0.0f;
   Vec3 last = back.pos;
   for (int i = 0; i < 20 * 30; ++i) {
@@ -364,6 +364,232 @@ TEST_CASE("a road patrol walks its stretch of road, turns at the ends, and walks
     last = zone.find_mob(m)->pos;
   }
   CHECK(moved > 20.0f);  // patrolling again
+}
+
+namespace {
+// Phase 36: the distance from a point to the nearest leg of a route (closing the loop if it loops).
+float off_route(const Vec3& p, const std::vector<Vec3>& pts, bool loop) {
+  float best = 1e9f;
+  const std::size_t n = pts.size();
+  for (std::size_t i = 0; i + (loop ? 0 : 1) < n; ++i) {
+    const Vec3& a = pts[i];
+    const Vec3& b = pts[(i + 1) % n];
+    const float dx = b.x - a.x, dz = b.z - a.z;
+    const float len2 = dx * dx + dz * dz;
+    const float t = len2 > 0 ? std::clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / len2, 0.0f, 1.0f) : 0.0f;
+    best = std::min(best, std::hypot(p.x - (a.x + dx * t), p.z - (a.z + dz * t)));
+  }
+  return best;
+}
+
+MobSpawn route_spawn(const char* mob_id, std::vector<float> route, bool loop, bool linger, SpawnHours hours = SpawnHours::Any) {
+  MobSpawn sp{mob_id, route[0], route[1], 1, 0.0f};
+  sp.route = std::move(route);
+  sp.loop = loop;
+  sp.linger = linger;
+  sp.hours = hours;
+  return sp;
+}
+
+template <class F>
+int run_until_cond(Zone& z, RecordingSink& sink, std::uint32_t& t, int limit, F done) {
+  for (int i = 0; i < limit; ++i) {
+    if (done()) return i;
+    z.tick(++t, sink);
+  }
+  return limit;
+}
+
+EntityId only_mob(const Zone& zone) {
+  EntityId m = 0;
+  zone.for_each_mob([&](const MobEntity& e) {
+    if (e.alive()) m = e.id;
+  });
+  return m;
+}
+}  // namespace
+
+TEST_CASE("Phase 36: a looping route walks round and round its waypoints, resting only at its start", "[zone][ai][patrol]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_watchman", {0, 0, 24, 0, 24, 24, 0, 24}, true, false));
+  Zone zone(zd, content(), kDt, 3601);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId m = only_mob(zone);
+  REQUIRE(m != 0);
+  const std::vector<Vec3> pts{{0, 0, 0}, {24, 0, 0}, {24, 0, 24}, {0, 0, 24}};
+  int laps = 0;
+  int last = zone.find_mob(m)->patrol_at;
+  CHECK(last >= 0);
+  CHECK(last <= 3);
+  bool rested_midway = false;
+  for (int i = 0; i < 20 * 240; ++i) {
+    zone.tick(++t, sink);
+    const MobEntity& e = *zone.find_mob(m);
+    CHECK(off_route(e.pos, pts, true) < 0.6f);  // never off its loop
+    if (e.patrol_at != last) {
+      CHECK(e.patrol_at == (last + 1) % 4);  // always on round the same way
+      if (e.patrol_at == 1) ++laps;
+      last = e.patrol_at;
+    }
+    if (e.state == AiState::Idle && horizontal_distance(e.pos, pts[0]) > 1.0f && horizontal_distance(e.pos, pts[2]) < 1.0f)
+      rested_midway = true;
+  }
+  CHECK(laps >= 2);
+  CHECK_FALSE(rested_midway);  // it walks straight past the corners
+}
+
+TEST_CASE("Phase 36: a lingering route walks out and back, resting at every stop", "[zone][ai][patrol]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_townsman", {0, 0, 16, 0, 16, 16}, false, true));
+  Zone zone(zd, content(), kDt, 3602);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId m = only_mob(zone);
+  REQUIRE(m != 0);
+  const std::vector<Vec3> pts{{0, 0, 0}, {16, 0, 0}, {16, 0, 16}};
+  std::vector<int> seen;
+  bool rested_mid = false;
+  for (int i = 0; i < 20 * 300; ++i) {
+    zone.tick(++t, sink);
+    const MobEntity& e = *zone.find_mob(m);
+    CHECK(off_route(e.pos, pts, false) < 0.6f);
+    if (seen.empty() || seen.back() != e.patrol_at) seen.push_back(e.patrol_at);
+    if (e.state == AiState::Idle && horizontal_distance(e.pos, pts[1]) < 0.6f) rested_mid = true;
+  }
+  CHECK(rested_mid);  // a stop on the way is a stop
+  // Out and back: 0 1 2 1 0 1 2 ..., turning at each end, never round from the last point to the first.
+  REQUIRE(seen.size() >= 5);
+  for (std::size_t i = 1; i < seen.size(); ++i) CHECK(std::abs(seen[i] - seen[i - 1]) == 1);
+  CHECK(std::find(seen.begin(), seen.end(), 2) != seen.end());
+}
+
+TEST_CASE("Phase 36: townsfolk walk home and go indoors at night, and come back out of their door by day", "[zone][ai][patrol][hours]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_townsman", {0, 0, 30, 0, 30, 20}, false, true, SpawnHours::Day));
+  Zone zone(zd, content(), kDt, 3603);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  zone.set_night(false);
+  const EntityId p = zone.add_player(at(10, 8, "Watcher", 5));
+  EntityId m = only_mob(zone);
+  REQUIRE(m != 0);
+  // By day it goes about its errands, well away from its door at times.
+  float farthest = 0.0f;
+  for (int i = 0; i < 20 * 60; ++i) {
+    zone.tick(++t, sink);
+    farthest = std::max(farthest, horizontal_distance(zone.find_mob(m)->pos, {0, 0, 0}));
+  }
+  CHECK(farthest > 20.0f);
+  REQUIRE(sink.spawned(p, m));
+  // Dusk falls while it rests at a stop far from its door: it sets off home at once, not after its rest.
+  run_until_cond(zone, sink, t, 20 * 120, [&] {
+    const MobEntity& e = *zone.find_mob(m);
+    return e.state == AiState::Idle && horizontal_distance(e.pos, {0, 0, 0}) > 20.0f;
+  });
+  REQUIRE(zone.find_mob(m)->state == AiState::Idle);
+  const Vec3 rested = zone.find_mob(m)->pos;
+  zone.set_night(true);
+  zone.tick(++t, sink);
+  CHECK(zone.find_mob(m)->alive());  // it does not vanish where it stands
+  CHECK_FALSE(sink.despawned(p, m));
+  for (int i = 0; i < 20 * 2; ++i) zone.tick(++t, sink);
+  CHECK(horizontal_distance(zone.find_mob(m)->pos, rested) > 2.0f);
+  const std::vector<Vec3> pts{{0, 0, 0}, {30, 0, 0}, {30, 0, 20}};
+  run_until_cond(zone, sink, t, 20 * 60, [&] {
+    CHECK(off_route(zone.find_mob(m)->pos, pts, false) < 0.6f);  // home the way it came, not across the houses
+    return !zone.find_mob(m)->alive();
+  });
+  const MobEntity& in = *zone.find_mob(m);
+  CHECK(in.away);
+  CHECK(horizontal_distance(in.pos, {0, 0, 0}) < 0.6f);  // gone in at its own door
+  CHECK(in.hp == in.stats.max_hp);
+  zone.tick(++t, sink);
+  CHECK(sink.despawned(p, m));
+  // All night it stays in, however long the night.
+  for (int i = 0; i < 20 * 300; ++i) zone.tick(++t, sink);
+  CHECK(only_mob(zone) == 0);
+  // At dawn it comes back out of its door within half a minute, setting off on its round.
+  zone.set_night(false);
+  const int waited = run_until_cond(zone, sink, t, 20 * 40, [&] { return only_mob(zone) != 0; });
+  CHECK(waited <= 20 * 31);
+  m = only_mob(zone);
+  REQUIRE(m != 0);
+  CHECK(horizontal_distance(zone.find_mob(m)->pos, {0, 0, 0}) < 0.6f);
+  CHECK(zone.find_mob(m)->patrol_at == 0);
+}
+
+TEST_CASE("Phase 36: a loop walker turned for home, sent back out and turned again keeps to its legs", "[zone][ai][patrol][hours]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_townsman", {0, 0, 60, 0, 60, 60, 0, 60}, true, false, SpawnHours::Day));
+  Zone zone(zd, content(), kDt, 3605);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  zone.set_night(false);
+  const EntityId m = only_mob(zone);
+  REQUIRE(m != 0);
+  const std::vector<Vec3> pts{{0, 0, 0}, {60, 0, 0}, {60, 0, 60}, {0, 0, 60}};
+  // On the leg from point 1 to point 2, a little way along: home is shorter back the way it came.
+  run_until_cond(zone, sink, t, 20 * 400, [&] {
+    const MobEntity& e = *zone.find_mob(m);
+    return e.patrol_at == 2 && e.pos.x > 59.0f && e.pos.z > 15.0f && e.pos.z < 25.0f;
+  });
+  REQUIRE(zone.find_mob(m)->patrol_at == 2);
+  zone.set_night(true);
+  for (int i = 0; i < 20; ++i) zone.tick(++t, sink);
+  CHECK(zone.find_mob(m)->patrol_at == 1);  // turned back along its leg
+  // Dawn (a GM's clock) before it is home, then dusk again: still on its leg, home the short way.
+  zone.set_night(false);
+  for (int i = 0; i < 20; ++i) zone.tick(++t, sink);
+  zone.set_night(true);
+  run_until_cond(zone, sink, t, 20 * 90, [&] {
+    if (!zone.find_mob(m)->alive()) return true;
+    CHECK(off_route(zone.find_mob(m)->pos, pts, true) < 0.6f);  // never across the middle of the loop
+    return false;
+  });
+  CHECK_FALSE(zone.find_mob(m)->alive());
+  CHECK(horizontal_distance(zone.find_mob(m)->pos, pts[0]) < 0.6f);
+}
+
+TEST_CASE("Phase 36: a zone that learns the hour as it loads sends those out of their hours in at once", "[zone][ai][patrol][hours]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_townsman", {40, 0, 60, 0, 60, 20}, false, true, SpawnHours::Day));
+  zd.spawns.push_back(route_spawn("emberhold_watchman", {0, 0, 10, 0, 10, 10, 0, 10}, true, false, SpawnHours::Night));
+  Zone zone(zd, content(), kDt, 3604);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  int out = 0;
+  zone.for_each_mob([&](const MobEntity& e) { out += e.alive() ? 1 : 0; });
+  REQUIRE(out == 2);
+  zone.set_night(true);  // the first hour it hears: night
+  zone.tick(++t, sink);
+  // The townsman is in at once (nobody sees him walk home); the night watch is out.
+  std::vector<std::string> alive;
+  zone.for_each_mob([&](const MobEntity& e) {
+    if (e.alive()) alive.push_back(e.def->id);
+  });
+  REQUIRE(alive.size() == 1);
+  CHECK(alive[0] == "emberhold_watchman");
+  // Later hours are walked home, not vanished: by day the watch first walks back to its post (once it is out on
+  // its round, away from its door).
+  run_until_cond(zone, sink, t, 20 * 60, [&] {
+    bool far = false;
+    zone.for_each_mob([&](const MobEntity& e) { far = far || (e.alive() && horizontal_distance(e.pos, {0, 0, 0}) > 4.0f); });
+    return far;
+  });
+  zone.set_night(false);
+  zone.tick(++t, sink);
+  bool watch_out = false;
+  zone.for_each_mob([&](const MobEntity& e) { watch_out = watch_out || (e.alive() && e.def->id == "emberhold_watchman"); });
+  CHECK(watch_out);
+  run_until_cond(zone, sink, t, 20 * 60, [&] {
+    bool any = false;
+    zone.for_each_mob([&](const MobEntity& e) { any = any || (e.alive() && e.def->id == "emberhold_watchman"); });
+    return !any;
+  });
+  bool still = false;
+  zone.for_each_mob([&](const MobEntity& e) { still = still || (e.alive() && e.def->id == "emberhold_watchman"); });
+  CHECK_FALSE(still);
 }
 
 TEST_CASE("a patrol on a long stretch fights where it is met, not from the next point of its road", "[zone][ai][patrol]") {
