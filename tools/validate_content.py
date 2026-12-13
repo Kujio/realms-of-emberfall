@@ -810,10 +810,11 @@ PATROL_BODY = 0.5  # server content_world.cpp kPatrolBody
 
 
 def finite_numbers(d: dict, keys: tuple[str, ...]) -> bool:
-    """Every key holds a real, finite number (not a bool; an integer too big for a float, 10**400, overflows and is
-    as wild as infinity)."""
+    """Every key holds a number the server's parser takes (content_parser.hpp Parser::num): not a bool, finite, and
+    at most 1e9 in size (an integer too big for a float, 10**400, overflows and is as wild as infinity)."""
     try:
-        return all(isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool) and math.isfinite(d[k]) for k in keys)
+        return all(isinstance(d.get(k), (int, float)) and not isinstance(d.get(k), bool) and math.isfinite(d[k]) and abs(d[k]) <= 1e9
+                   for k in keys)
     except OverflowError:
         return False
 
@@ -1256,6 +1257,9 @@ SELF_TESTS = [
      "at most 2000 walls"),
     ("zones/saltmarsh_fens.json", lambda d: d.__setitem__("obstacles", {"x": 0}), "obstacles must be an array"),
     ("zones/scenes/emberhold.json", lambda d: d.__setitem__("walls", {"x": 0}), "zones/scenes/emberhold.json: walls must be an array"),
+    ("zones/saltmarsh_fens.json", lambda d: d.setdefault("obstacles", []).append({"x": 1e10, "z": 30, "radius": 1}),
+     "each obstacle needs finite x, z and radius"),
+    ("zones/emberhold.json", lambda d: d.__setitem__("entries", {"id": "gate"}), "zone 'emberhold': entries must be an array"),
     ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "hours": "dusk"}),
      "hours must be any, day or night"),
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("civilian")).__setitem__("aggro_radius", 12),
