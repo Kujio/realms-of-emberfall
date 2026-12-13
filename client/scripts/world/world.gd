@@ -1289,7 +1289,7 @@ func _on_target_info(msg: Dictionary) -> void:
 	var talker: bool = false
 	if remotes.has(eid):
 		kind = (remotes[eid] as RemoteEntity).kind
-		talker = (remotes[eid] as RemoteEntity).can_hail(zone != null and zone.kind == "hub")
+		talker = (remotes[eid] as RemoteEntity).can_hail()
 	hud.set_target(_cap(str(msg["name"])), int(msg["level"]), target_con, int(msg["hp_pct"]), kind, talker)
 	reticle.set_color(TargetReticle.color_for(kind, target_con, Hud.CON_COLORS))
 

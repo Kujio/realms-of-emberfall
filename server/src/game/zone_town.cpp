@@ -76,19 +76,20 @@ void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
   grid_.query(m.pos.x, m.pos.z, radius, scratch_near_);
   const bool heard = std::any_of(scratch_near_.begin(), scratch_near_.end(), [&](EntityId id) {
     const PlayerEntity* p = find(id);
-    return p && horizontal_distance(p->pos, m.pos) <= radius;
+    return p && horizontal_distance(p->pos, m.pos) <= radius && sink.zone_hears(*p, kChatSay);
   });
-  if (!heard) return;
+  if (!heard) return;  // nobody near listens on Say: keep the line (and the town's quiet gap) for someone who does
   say_near(m, lines[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines.size()) - 1))], sink);
   bark_quiet_until_ = tick_ + ticks(content_.social.bark_gap_seconds);
 }
 
 EntityId Zone::fight_near(const Vec3& at, float radius, bool for_watch) {
-  // A pet at work fights too, while its foe is still there to fight (a stun can leave a stale target behind).
+  // A pet at work fights too: once it has engaged its foe (an order alone is not a fight yet), while that foe
+  // is still there to fight (a stun can leave a stale target behind).
   auto pet_at_work = [&](const MobEntity& o) {
     if (!o.is_pet() || o.pet_target == 0) return false;
     const MobEntity* f = find_mob(o.pet_target);
-    return f && f->alive() && !f->away && f->state != AiState::Leash;
+    return f && f->alive() && !f->away && f->state != AiState::Leash && f->threat.contains(o.id);
   };
   scratch_near_.clear();
   grid_.query(at.x, at.z, radius, scratch_near_);

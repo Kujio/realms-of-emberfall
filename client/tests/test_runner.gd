@@ -1233,7 +1233,7 @@ func _test_entity_flags2() -> void:
 	check(pet.is_pet() and pet.owner_id == 2, "pets know their owner")
 	check(pet._tag_color().is_equal_approx(Color(0.6, 1.0, 0.85)), "and wear a friendly name colour")
 	check(not pet.is_prey(), "pets are never prey")
-	check(not pet.can_hail(true), "nor hailed, even in a city")
+	check(not pet.can_hail(), "nor hailed")
 	pet.queue_free()
 	# Phase 36: a townsperson wears a name colour of its own and is never prey.
 	var folk_spawn: Dictionary = spawn.duplicate()
@@ -1244,15 +1244,23 @@ func _test_entity_flags2() -> void:
 	await process_frame
 	check(folk.is_civilian() and not folk.is_pet() and not folk.is_prey(), "townsfolk are not prey")
 	check(folk._tag_color().is_equal_approx(RemoteEntity.CIVILIAN_COLOR), "and wear a townsperson's name colour")
-	check(folk.can_hail(false), "a townsperson can be hailed anywhere (Phase 37)")
+	check(folk.can_hail(), "a townsperson can be hailed (Phase 37)")
 	var guard_spawn: Dictionary = spawn.duplicate()
 	guard_spawn.merge({"entity_id": 8, "kind": 1, "name": "an Emberhold watchman", "race": "human", "class_id": "", "flags2": 0}, true)
 	var guard: RemoteEntity = RemoteEntity.new()
 	guard.setup(guard_spawn, 0.0)
 	root.add_child(guard)
 	await process_frame
-	check(guard.can_hail(true) and not guard.can_hail(false), "a guard in a city (any mob there but a pet), not a monster in the wilds")
+	check(guard.can_hail(), "a guard has a Talk button too, in a city or out in the wilds")
 	guard.queue_free()
+	var rat_spawn: Dictionary = spawn.duplicate()
+	rat_spawn.merge({"entity_id": 9, "kind": 1, "name": "a sewer rat", "race": "rat", "class_id": "", "flags2": 0}, true)
+	var rat: RemoteEntity = RemoteEntity.new()
+	rat.setup(rat_spawn, 0.0)
+	root.add_child(rat)
+	await process_frame
+	check(not rat.can_hail(), "a monster has none")
+	rat.queue_free()
 	folk.queue_free()
 
 
