@@ -1,5 +1,6 @@
 #include "core/config.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cstdlib>
 #include <fstream>
@@ -109,10 +110,43 @@ void apply_env_overrides(Config& cfg, const EnvLookup& env) {
   str("EMBERFALL_TRUSTED_PROXIES", cfg.trusted_proxies);
   num("EMBERFALL_PROXY_SESSION_SECONDS", cfg.proxy_session_seconds);
   str("EMBERFALL_MOTD", cfg.motd);
+  str("EMBERFALL_CLIENT_DOWNLOAD_URL", cfg.client_download_url);
   str("EMBERFALL_LOG_DIR", cfg.log_dir);
   str("EMBERFALL_LOG_LEVEL", cfg.log_level);
   str("EMBERFALL_ADMIN_PASSWORD", cfg.admin_password);
   if (!errors.empty()) throw_errors(errors);
+}
+
+bool valid_download_url(std::string_view url) {
+  if (url.empty()) return true;
+  if (url.size() > 120 || !(url.starts_with("https://") || url.starts_with("http://"))) return false;
+  const std::size_t scheme = url.starts_with("https://") ? 8 : 7;
+  const std::string_view rest = url.substr(scheme);
+  const std::string_view host = rest.substr(0, rest.find_first_of("/?#"));
+  if (host.empty() || host.find('@') != std::string_view::npos) return false;  // an address, no login
+  // The host, then an optional ":port" (1..65535); an IPv6 address is in brackets.
+  std::string_view name = host;
+  std::string_view port;
+  if (host.front() == '[') {
+    const std::size_t close = host.find(']');
+    if (close == std::string_view::npos || close == 1) return false;
+    name = host.substr(0, close + 1);
+    const std::string_view after = host.substr(close + 1);
+    if (!after.empty() && after.front() != ':') return false;
+    port = after.empty() ? after : after.substr(1);
+    if (!after.empty() && port.empty()) return false;
+  } else if (const std::size_t colon = host.find(':'); colon != std::string_view::npos) {
+    name = host.substr(0, colon);
+    port = host.substr(colon + 1);
+    if (port.empty()) return false;
+  }
+  if (name.empty()) return false;
+  if (!port.empty()) {
+    if (port.size() > 5 || !std::all_of(port.begin(), port.end(), [](char ch) { return ch >= '0' && ch <= '9'; })) return false;
+    const int n = std::stoi(std::string(port));
+    if (n < 1 || n > 65535) return false;
+  }
+  return std::all_of(url.begin(), url.end(), [](char ch) { return ch > ' ' && ch < 127; });
 }
 
 void validate_config(const Config& cfg) {
@@ -143,6 +177,8 @@ void validate_config(const Config& cfg) {
   if (cfg.login_timeout_seconds < 5) errors.emplace_back("login_timeout_seconds must be >= 5");
   if (cfg.linger_seconds > 600) errors.emplace_back("linger_seconds must be 0..600");
   if (cfg.motd.size() > 1000) errors.emplace_back("motd must be at most 1000 bytes");
+  if (!valid_download_url(cfg.client_download_url))
+    errors.emplace_back("client_download_url must be empty or an http:// or https:// address of at most 120 characters, without spaces");
   static const std::set<std::string> levels{"trace", "debug", "info", "warn", "error", "critical", "off"};
   if (!levels.contains(cfg.log_level)) errors.emplace_back("log_level must be one of trace/debug/info/warn/error/critical/off");
   if (!errors.empty()) throw_errors(errors);
@@ -165,6 +201,7 @@ Config load_config(const std::string& path, const EnvLookup& env) {
         "bind_address", "port", "max_players", "max_packet_size", "max_connections_per_ip", "trusted_proxies", "proxy_session_seconds",
         "login_bind", "login_port", "tls_cert", "tls_key", "login_attempts_per_minute", "login_attempt_burst",
         "health_bind", "health_port", "db_path", "content_path", "autosave_seconds", "db_check", "tick_rate", "zone_idle_seconds", "start_zone", "linger_seconds", "motd",
+        "client_download_url",
         "log_dir", "log_level", "admin_password", "packets_per_second", "packet_burst",
         "bytes_per_second", "byte_burst", "max_violations", "max_failed_logins", "login_timeout_seconds"};
     std::vector<std::string> errors;
@@ -195,6 +232,7 @@ Config load_config(const std::string& path, const EnvLookup& env) {
     read_string(j, "start_zone", cfg.start_zone, errors);
     read_uint(j, "linger_seconds", cfg.linger_seconds, errors);
     read_string(j, "motd", cfg.motd, errors);
+    read_string(j, "client_download_url", cfg.client_download_url, errors);
     read_string(j, "log_dir", cfg.log_dir, errors);
     read_string(j, "log_level", cfg.log_level, errors);
     read_string(j, "admin_password", cfg.admin_password, errors);

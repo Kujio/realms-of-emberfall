@@ -615,6 +615,8 @@
     {"mob": "bandit_raider", "x": -369.2, "z": 383.8, "count": 3, "radius": 14.0},
     {"mob": "marsh_heron", "x": -67.4, "z": -346.2, "count": 3, "radius": 14.0},
     {"mob": "marsh_heron", "x": 211.6, "z": -165.4, "count": 3, "radius": 14.0},
-    {"mob": "carrion_crow", "x": -23.8, "z": 397.3, "count": 3, "radius": 14.0}
+    {"mob": "carrion_crow", "x": -23.8, "z": 397.3, "count": 3, "radius": 14.0},
+    {"mob": "cutpurse", "x": 19.2, "z": 319.9, "count": 2, "radius": 0.0, "patrol": {"road": 0, "from": 10, "to": 28}},
+    {"mob": "cutpurse", "x": -319.9, "z": -13.5, "count": 2, "radius": 0.0, "patrol": {"road": 1, "from": 10, "to": 28}}
   ]
 }

@@ -698,6 +698,8 @@
     {"mob": "clay_golem", "x": 372.0, "z": 105.7, "count": 3, "radius": 14.0},
     {"mob": "bandit_sharpshooter", "x": -55.8, "z": -144.8, "count": 3, "radius": 14.0},
     {"mob": "clay_golem", "x": -109.0, "z": 31.6, "count": 3, "radius": 14.0},
-    {"mob": "obsidian_beetle", "x": 355.4, "z": -449.9, "count": 3, "radius": 14.0}
+    {"mob": "obsidian_beetle", "x": 355.4, "z": -449.9, "count": 3, "radius": 14.0},
+    {"mob": "redrock_outlaw", "x": -363.5, "z": -9.9, "count": 2, "radius": 0.0, "patrol": {"road": 0, "from": 11, "to": 29}},
+    {"mob": "skulk_warlord", "x": 2.6, "z": -363.5, "count": 2, "radius": 0.0, "patrol": {"road": 1, "from": 11, "to": 29}}
   ]
 }

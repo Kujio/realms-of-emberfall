@@ -23,6 +23,8 @@ services:
       EMBERFALL_MOTD: ${EMBERFALL_MOTD:-Welcome to Realms of Emberfall.}
       # Phase 34: behind a relay (nginx on a VPS), its address here lets it pass on players' addresses.
       EMBERFALL_TRUSTED_PROXIES: ${EMBERFALL_TRUSTED_PROXIES:-}
+      # Phase 35: where an out-of-date client is sent for the new one (set it empty in deploy/.env for no link).
+      EMBERFALL_CLIENT_DOWNLOAD_URL: ${EMBERFALL_CLIENT_DOWNLOAD_URL-https://github.com/Kujio/realms-of-emberfall/releases/latest}
     volumes:
       - emberfall-data:/var/lib/emberfall
     stop_signal: SIGTERM

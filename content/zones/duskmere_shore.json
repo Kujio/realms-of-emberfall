@@ -565,6 +565,8 @@
     {"mob": "bog_serpent", "x": 347.5, "z": 108.0, "count": 3, "radius": 14.0},
     {"mob": "mirefolk_tidecaller", "x": -338.1, "z": -404.4, "count": 3, "radius": 14.0},
     {"mob": "redrock_outlaw", "x": 371.4, "z": -353.0, "count": 3, "radius": 14.0},
-    {"mob": "mirefolk_spearman", "x": -210.7, "z": 163.9, "count": 3, "radius": 14.0}
+    {"mob": "mirefolk_spearman", "x": -210.7, "z": 163.9, "count": 3, "radius": 14.0},
+    {"mob": "mirefolk_tidecaller", "x": 23.7, "z": 319.9, "count": 2, "radius": 0.0, "patrol": {"road": 0, "from": 10, "to": 28}},
+    {"mob": "mirefolk_tidecaller", "x": 319.9, "z": 9.1, "count": 2, "radius": 0.0, "patrol": {"road": 1, "from": 10, "to": 28}}
   ]
 }

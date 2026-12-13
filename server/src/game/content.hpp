@@ -126,6 +126,11 @@ struct MobSpawn {
   // A named rare: when a member respawns, `rare_chance` of the time it is `rare` instead (one at a time).
   std::string rare{};
   float rare_chance = 0.0f;
+  // Phase 35: a patrol: the group walks back and forth along one of the zone's roads, between two of its points
+  // (indices into the road's points, from < to). road -1 = no patrol; the group then wanders as usual.
+  int road = -1;
+  int road_from = 0;
+  int road_to = 0;
 };
 
 // A region that moves a player into another zone, arriving at one of that zone's entries.
@@ -277,6 +282,9 @@ struct EffectDef {
   std::string destination;   // teleport: "safe_spot", "bind", or a city id
   std::string ref;           // summon_pet: pet id; summon_item: item id; illusion: race or model id
   BuffStat stat = BuffStat::DamageTakenPct;
+  // Phase 35, mount only: a travel form. The user takes the model's shape (drawn as it, like an illusion)
+  // instead of riding it; every mount rule (speed, outdoors, ends in a fight) applies the same.
+  bool form = false;
 };
 
 struct AbilityDef {

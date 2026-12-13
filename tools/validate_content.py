@@ -724,6 +724,23 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
             mob = c.string(sp, "mob", f"zone '{zid}'.spawns[{i}]")
             if mob not in mob_ids:
                 c.err(f"zone '{zid}': spawn references unknown mob '{mob}'")
+            # Phase 35: a patrol walks a stretch of one of the zone's roads, back and forth. Checked before a dungeon
+            # room spawn moves on, so a patrol given to one is caught too.
+            if "patrol" in sp:
+                pt = sp["patrol"]
+                roads = z.get("roads") if isinstance(z.get("roads"), list) else []
+                if not isinstance(pt, dict) or not all(type(pt.get(k)) is int for k in ("road", "from", "to")):
+                    c.err(f"zone '{zid}': patrol of '{mob}' must be {{road, from, to}} (whole numbers)")
+                elif not 0 <= pt["road"] < len(roads):
+                    c.err(f"zone '{zid}': patrol of '{mob}' names road {pt['road']}, which the zone does not have")
+                elif not isinstance(road := roads[pt["road"]], dict) or not isinstance(road.get("points"), list):
+                    c.err(f"zone '{zid}': patrol of '{mob}' names road {pt['road']}, which has no points")
+                elif not 0 <= pt["from"] < pt["to"] < len(road["points"]):
+                    c.err(f"zone '{zid}': patrol of '{mob}' needs 0 <= from < to < the road's point count")
+                if z.get("kind") == "dungeon" or "room" in sp:
+                    c.err(f"zone '{zid}': patrol of '{mob}' is outdoors only (dungeons have no roads)")
+                if sp.get("count", 1) > 4:
+                    c.err(f"zone '{zid}': patrol of '{mob}' is at most 4 strong")
             if "room" in sp:  # placed in a dungeon room (world_check validates the room)
                 if not 1 <= sp.get("count", 1) <= 20:
                     c.err(f"zone '{zid}': spawn count for '{mob}' must be 1..20")
@@ -1110,6 +1127,16 @@ SELF_TESTS = [
     ("environments.json", lambda d: d["biomes"]["crypt"]["architecture"]["alcove"].append({"model": "no_such_statue"}), "alcove[2]: model 'no_such_statue' is not a file"),
     ("environments.json", lambda d: d["biomes"]["crypt"]["architecture"]["alcove"][0].__setitem__("scale", 0), "alcove[0]: scale must be a number above 0"),
     ("zones/emberglade.json", lambda d: d["spawns"].append({"mob": "the_emberwyrm", "x": 0, "z": 0, "count": 1}), "outside the band"),
+    ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"road": 99, "from": 0, "to": 2}}),
+     "names road 99, which the zone does not have"),
+    ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"road": 0, "from": 5, "to": 5}}),
+     "needs 0 <= from < to"),
+    ("zones/saltmarsh_fens.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"road": False, "from": False, "to": True}}),
+     "(whole numbers)"),
+    ("zones/saltmarsh_fens.json", lambda d: d.__setitem__("roads", [None]) or d["spawns"].append({**d["spawns"][0], "patrol": {"road": 0, "from": 0, "to": 1}}),
+     "which has no points"),
+    ("zones/rattlebone_warren.json", lambda d: d["spawns"].append({**d["spawns"][0], "patrol": {"road": 99, "from": 0, "to": 1}}),
+     "is outdoors only"),
     ([("zones/stormcrown_peaks.json", lambda d: d.__setitem__("levels", {"min": 50, "max": 57}) or d.__setitem__("spawns", [])),
       ("zones/emberwyrm_lair.json", lambda d: d.__setitem__("levels", {"min": 55, "max": 57}) or d.__setitem__("spawns", []))],
      None, "a dead end in the 1-60 path"),
@@ -1259,6 +1286,8 @@ SELF_TESTS = [
     ("item_effects.json", lambda d: _fx(d, "fx_bristleback_saddle")["effects"][0].__setitem__("model", ["pf_wolf"]), "is not a model"),
     ("item_effects.json", lambda d: _fx(d, "fx_bristleback_saddle")["effects"][0].__setitem__("model", "pf_pony"), "is not a model"),
     ("item_effects.json", lambda d: _fx(d, "fx_bristleback_saddle").pop("outdoors"), "an outdoors ability"),
+    ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_wolf").__setitem__("seat", [0.0, 9.0]), "seat must be [z, y]"),
+    ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_wolf").__setitem__("saddle", 0.5), "saddle is replaced by seat"),
     ("zones/hollowmere_crypts.json", lambda d: d.__setitem__("climate", "temperate"), "a dungeon has no weather"),
     ("zones/emberglade.json", lambda d: d.__setitem__("climate", "monsoon"), "unknown climate 'monsoon'"),
     ("environments.json", lambda d: d["weather"].pop("blizzard"), "no look for 'blizzard'"),

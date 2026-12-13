@@ -5,6 +5,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 namespace ef {
 
@@ -56,6 +57,9 @@ struct Config {
 
   // Shown on the login screen (with the number of players online) before anyone logs in.
   std::string motd = "Welcome to Realms of Emberfall.";
+  // Phase 35: where an out-of-date client gets the new one, named in the message that turns it away
+  // ("" = no link). An http(s) address of at most 120 characters.
+  std::string client_download_url = "https://github.com/Kujio/realms-of-emberfall/releases/latest";
 
   // Logging
   std::string log_dir = "logs";
@@ -93,5 +97,8 @@ Config load_config(const std::string& path, const EnvLookup& env);
 // Applies overrides/validation to an already-populated config (exposed for tests).
 void apply_env_overrides(Config& cfg, const EnvLookup& env);
 void validate_config(const Config& cfg);
+// Phase 35: whether a client download link is acceptable: empty, or http(s) with an address, at most 120
+// printable characters and no spaces.
+bool valid_download_url(std::string_view url);
 
 }  // namespace ef

@@ -79,6 +79,11 @@ ActiveBuff build_buff(const AbilityDef& a, int caster_level, EntityId caster, st
       case EffectType::Mount:
         b.mount = e.ref;
         b.mods.push_back({BuffStat::MountSpeedPct, e.value, ends});
+        if (e.form) {  // Phase 35: the bearer takes the shape (drawn through the illusion)
+          b.form = true;
+          b.illusion = e.ref;
+          b.illusion_expires = ends;
+        }
         break;
       case EffectType::Dot:
       case EffectType::Hot:
@@ -122,6 +127,8 @@ bool prune_lines(ActiveBuff& b, std::uint32_t now) {
   // Phase 33: the mount ends with its speed line (a spell's other lines may last longer).
   if (!b.mount.empty() && std::none_of(b.mods.begin(), b.mods.end(), [](const StatMod& m) { return m.stat == BuffStat::MountSpeedPct; })) {
     b.mount.clear();
+    if (b.form) b.illusion.clear();  // Phase 35: the shape goes with the speed
+    b.form = false;
     illusion_ended = true;
   }
   return illusion_ended || b.mods.size() + b.controls.size() + b.periodics.size() != before;
@@ -281,8 +288,26 @@ const std::string* mount_of(const std::vector<ActiveBuff>& buffs) {
   return m;
 }
 
+std::string mount_name(const std::vector<ActiveBuff>& buffs) {
+  const ActiveBuff* newest = nullptr;
+  for (const auto& b : buffs)
+    if (!b.mount.empty()) newest = &b;
+  return newest && !newest->form ? newest->mount : std::string();
+}
+
+bool in_form(const std::vector<ActiveBuff>& buffs) {
+  const ActiveBuff* newest = nullptr;
+  for (const auto& b : buffs)
+    if (!b.mount.empty()) newest = &b;
+  return newest && newest->form;
+}
+
 bool grants_mount(const AbilityDef& a) {
   return std::any_of(a.effects.begin(), a.effects.end(), [](const EffectDef& e) { return e.type == EffectType::Mount; });
+}
+
+bool grants_form(const AbilityDef& a) {
+  return std::any_of(a.effects.begin(), a.effects.end(), [](const EffectDef& e) { return e.type == EffectType::Mount && e.form; });
 }
 
 float road_speed_multiplier(bool on_road, bool in_combat, float pct) {

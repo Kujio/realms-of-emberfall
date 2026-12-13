@@ -4,7 +4,9 @@
 #include <cmath>
 #include <deque>
 #include <map>
+#include <memory>
 #include <set>
+#include <unordered_map>
 
 #include "game/content.hpp"
 #include "game/content_parser.hpp"
@@ -16,6 +18,9 @@ namespace {
 
 using content_detail::Parser;
 using nlohmann::json;
+
+// Phase 35: a patrol's road must leave room for a mob's body (kMobBodyRadius in zone.hpp) all the way.
+constexpr float kPatrolBody = 0.5f;
 
 bool known_zone_kind(std::string_view k) { return k == "hub" || k == "outdoor" || k == "dungeon" || k == "test"; }
 
@@ -76,6 +81,18 @@ void parse_spawns(Parser& p, const json& j, const std::string& w, std::vector<Mo
     s.radius = p.opt(sp[k], "radius", ws, 0.0f);
     s.rare = p.str(sp[k], "rare", ws, false);
     s.rare_chance = p.opt(sp[k], "rare_chance", ws, s.rare.empty() ? 0.0f : 0.1f);
+    if (has(sp[k], "patrol")) {  // Phase 35
+      const auto& pt = sp[k].at("patrol");
+      const std::string wp = ws + ".patrol";
+      if (!pt.is_object()) {
+        p.error(wp + ": patrol must be {road, from, to}");
+      } else {
+        s.road = p.integer(pt, "road", wp, -1);
+        s.road_from = p.integer(pt, "from", wp, 0);
+        s.road_to = p.integer(pt, "to", wp, 0);
+        if (s.road < 0) p.error(wp + ": road must be one of the zone's roads (0 or more)");
+      }
+    }
     out.push_back(std::move(s));
   }
 }
@@ -585,10 +602,14 @@ void finalize_world(Content& c, std::vector<std::string>& errors) {
 
 void validate_world(const Content& c, std::vector<std::string>& e) {
   auto inside = [](const ZoneDef& z, float x, float zz) { return x >= z.min_x && x <= z.max_x && zz >= z.min_z && zz <= z.max_z; };
-  auto blocked = [](const ZoneDef& z, float x, float zz) {
-    const CollisionMap map(z.obstacles, z.walls, z.layout ? z.layout->tiles : TileGrid{});
-    return map.overlaps(x, zz, 0.3f);
+  // Each zone's collision is built once, on first use (Phase 35: a patrol's road is checked every metre).
+  std::unordered_map<const ZoneDef*, std::unique_ptr<CollisionMap>> maps;
+  auto map_of = [&maps](const ZoneDef& z) -> const CollisionMap& {
+    auto& map = maps[&z];
+    if (!map) map = std::make_unique<CollisionMap>(z.obstacles, z.walls, z.layout ? z.layout->tiles : TileGrid{});
+    return *map;
   };
+  auto blocked = [&map_of](const ZoneDef& z, float x, float zz) { return map_of(z).overlaps(x, zz, 0.3f); };
   for (const auto& z : c.zones) {
     const std::string w = "zone '" + z.id + "': ";
     if (!known_zone_kind(z.kind)) e.push_back(w + "kind must be hub, outdoor, dungeon or test");
@@ -630,6 +651,35 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
         if (!r) e.push_back(w + "spawn for '" + sp.mob + "' has unknown rare '" + sp.rare + "'");
         else if (!r->named) e.push_back(w + "rare '" + sp.rare + "' must be marked named");
         if (sp.rare_chance <= 0.0f || sp.rare_chance > 1.0f) e.push_back(w + "rare_chance must be in (0, 1]");
+      }
+      // Phase 35: a patrol walks a stretch of one of the zone's roads, every point of it open ground.
+      if (sp.road != -1) {
+        const std::string wp = w + "patrol of '" + sp.mob + "' ";
+        if (sp.road < 0 || static_cast<std::size_t>(sp.road) >= z.roads.size()) {
+          e.push_back(wp + "names road " + std::to_string(sp.road) + ", which the zone does not have");
+        } else {
+          const Road& r = z.roads[static_cast<std::size_t>(sp.road)];
+          const int n = static_cast<int>(r.points.size() / 2);
+          if (sp.road_from < 0 || sp.road_to >= n || sp.road_from >= sp.road_to) {
+            e.push_back(wp + "needs 0 <= from < to < " + std::to_string(n) + " (the road's points)");
+          } else {
+            // Every point is inside the zone, and a mob's body walks the whole way between them touching
+            // nothing (the zone is convex, so two points inside keep the stretch between them inside).
+            for (int i = sp.road_from; i <= sp.road_to; ++i) {
+              const std::size_t k = 2 * static_cast<std::size_t>(i);
+              const float px = r.points[k];
+              const float pz = r.points[k + 1];
+              const float qx = i < sp.road_to ? r.points[k + 2] : px;
+              const float qz = i < sp.road_to ? r.points[k + 3] : pz;
+              if (!inside(z, px, pz) || !inside(z, qx, qz) || !map_of(z).sweep_clear(px, pz, qx, qz, kPatrolBody)) {
+                e.push_back(wp + "crosses a wall, an obstacle or the zone's edge after point " + std::to_string(i));
+                break;
+              }
+            }
+          }
+        }
+        if (sp.count > 4) e.push_back(wp + "is at most 4 strong");
+        if (z.is_dungeon() || !sp.room.empty()) e.push_back(wp + "is outdoors only (dungeons have no roads)");
       }
     }
     std::set<std::string> ids;

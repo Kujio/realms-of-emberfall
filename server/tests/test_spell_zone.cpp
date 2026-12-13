@@ -1107,3 +1107,70 @@ TEST_CASE("a HoT saved just before a tick ticks soon after the relog", "[spells]
   run(zone, sink, t, 20);  // within a second, not a whole new interval
   CHECK(events(sink, q, CombatKind::HotTick) == 1);
 }
+
+TEST_CASE("travel forms: a druid takes the beast's shape, faster; casting again, a fight or a dungeon ends it", "[spells][zone][mounts]") {
+  Zone zone(test_zone(), content(), kDt, 35);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const auto p = zone.add_player(with_spells(as_class(at(0, 0, "Fernwise", 40), "druid"), {"greypelt_form", "thornhide_form"}));
+  const auto w = zone.add_player(at(5, 0, "Watcher", 40));
+  zone.tick(++t, sink);
+  const float on_foot = content().rules.movement.run_speed;
+  REQUIRE(cast_and_wait(zone, sink, t, p, 0, 0) == kDone);
+  zone.tick(++t, sink);
+  const PlayerEntity& me = *zone.find(p);
+  REQUIRE(mount_of(me.buffs) != nullptr);
+  CHECK(in_form(me.buffs));
+  CHECK(mount_name(me.buffs).empty());  // nothing is drawn under a form
+  REQUIRE(sink.last<proto::PlayerStats>(p));
+  CHECK(sink.last<proto::PlayerStats>(p)->run_speed == Catch::Approx(on_foot * 1.6f));
+  // Watchers redraw the druid as the wolf, with no mount under it.
+  auto drawn_as = [&](const std::string& model) {
+    const auto spawns = sink.all<proto::EntitySpawn>(w);
+    return std::any_of(spawns.begin(), spawns.end(), [&](const proto::EntitySpawn& s) { return s.entity_id == p && s.model == model && s.mount.empty(); });
+  };
+  CHECK(drawn_as("pf_wolf"));
+
+  // Casting a form again ends it at once (any form: the other one is no trap), and costs nothing.
+  sink.clear();
+  const int mana = zone.find(p)->mana;
+  zone.cast_spell(p, 1, 0, sink);
+  CHECK_FALSE(zone.find(p)->cast.casting());
+  CHECK(mount_of(zone.find(p)->buffs) == nullptr);
+  CHECK(zone.find(p)->mana == mana);
+  CHECK(sink.chat_count(p, "You return to your own shape.") == 1);
+  zone.tick(++t, sink);
+  CHECK(drawn_as(""));
+
+  // A fight ends it, and no one changes shape in one.
+  REQUIRE(cast_and_wait(zone, sink, t, p, 1, 0) == kDone);
+  zone.tick(++t, sink);
+  REQUIRE(in_form(zone.find(p)->buffs));
+  CHECK(sink.last<proto::PlayerStats>(p)->run_speed == Catch::Approx(on_foot * 1.4f));
+  zone.mark_in_combat(p);
+  zone.tick(++t, sink);
+  CHECK(mount_of(zone.find(p)->buffs) == nullptr);
+  sink.clear();
+  CHECK(cast_and_wait(zone, sink, t, p, 0, 0) == -1);
+  REQUIRE(sink.last<proto::AbilityResult>(p));
+  CHECK(sink.last<proto::AbilityResult>(p)->message == "You cannot change your shape while in combat.");
+}
+
+TEST_CASE("travel forms: never in a dungeon, and a shape saved outside is gone on arrival", "[spells][zone][mounts]") {
+  const ZoneDef& dz = *content().find_zone("rattlebone_warren");
+  Zone zone(dz, content(), kDt, 36);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  ZonePlayerInit i = with_spells(as_class(at(dz.safe_spawn.x, dz.safe_spawn.z, "Hollowstep", 42), "shaman"), {"rimepelt_form"});
+  i.buffs.push_back({"rimepelt_form", 42, "Hollowstep", 600.0f, 0.0f});  // saved in its shape outside
+  const auto p = zone.add_player(i);
+  // Gone before the first tick: no form's run speed, no beast's shape, in the welcome or after.
+  CHECK(mount_of(zone.find(p)->buffs) == nullptr);
+  CHECK(zone.find(p)->save_dirty);  // saved soon without it
+  CHECK(move_speed_multiplier(zone.find(p)->buffs) == Catch::Approx(1.0f));
+  zone.tick(++t, sink);
+  CHECK(mount_of(zone.find(p)->buffs) == nullptr);
+  CHECK(cast_and_wait(zone, sink, t, p, 0, 0) == -1);
+  REQUIRE(sink.last<proto::AbilityResult>(p));
+  CHECK(sink.last<proto::AbilityResult>(p)->message.find("outdoors") != std::string::npos);
+}

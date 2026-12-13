@@ -1803,8 +1803,78 @@ func _test_roads_speed() -> void:
 	check(rider.playing == "sit", "the rider sits (got %s)" % rider.playing)
 	check(rider.mount != null and str(rider.mount.get("playing")) == "run", "the mount runs (got %s)" % str(rider.mount.get("playing")))
 	check(VisualLibrary.with_mount({}, "").is_empty(), "on foot the look has no mount")
+	# Phase 35: astride, each thigh hangs down and out along the mount's flank (not forward, as on a chair).
+	var sk: Skeleton3D = rider.skeleton()
+	check(sk != null and (rider.get("_legs") as Array).size() == 2, "the rider's legs are found by their bone names")
+	if sk != null:
+		var to_model: Basis = rider.model_instance().global_transform.basis.inverse() * sk.global_transform.basis
+		for leg: Array in [["LeftUpLeg", "LeftLeg"], ["RightUpLeg", "RightLeg"]]:
+			var hip: Vector3 = sk.get_bone_global_pose(sk.find_bone(str(leg[0]))).origin
+			var knee: Vector3 = sk.get_bone_global_pose(sk.find_bone(str(leg[1]))).origin
+			var d: Vector3 = (to_model * (knee - hip)).normalized()
+			check(d.y < -0.45 and absf(d.x) > 0.3, "a thigh hangs down and out astride (%s: %s)" % [leg[0], d])
+	# Every race sits on the mount's back: its seat (just under the hips) lands on the wolf's seat, tall or small.
+	var wolf_seat: Array = VisualLibrary.model("pf_wolf").get("seat", []) as Array
+	check(wolf_seat.size() == 2, "the wolf has a seat")
+	for r: Array in [["highlander", 1], ["tinkerling", 0], ["morrok", 1], ["hollowfolk", 0]]:
+		var cv: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look(str(r[0]), int(r[1]), "warrior"), "pf_wolf"))
+		for i: int in range(20):
+			cv.step(0.05, 0.0, false, 0.0)
+		var seat_at: Vector3 = cv.seat_position()
+		var on_back: float = float(wolf_seat[1]) if wolf_seat.size() == 2 else 0.0
+		check(absf(seat_at.y - on_back) < 0.03, "a %s sits on the wolf's back (seat at %.2f m, back %.2f m)" % [r[0], seat_at.y, on_back])
+		var along: float = seat_at.z - cv.mount.position.z
+		check(wolf_seat.size() == 2 and absf(along - float(wolf_seat[0])) < 0.03, "and at the right place along it (%.2f m)" % along)
+		cv.queue_free()
+	# Getting on: a hop up into the saddle as the mount grows into place; getting off: a hop down as it shrinks away.
+	var on: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), "pf_wolf"))
+	on.carry_state_from(foot)
+	check(on.hopping() and on.ride_lift() < 0.05 and on.mount.scale.x < 0.5, "getting on starts on the ground, the mount small")
+	on.step(0.05, 0.0, false, 0.0)
+	on.step(0.05, 0.0, false, 0.0)
+	# An outfit change mid-hop rebuilds the look: the hop carries on where it was, it does not snap.
+	var redressed: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), "pf_wolf"))
+	redressed.carry_state_from(on)
+	check(redressed.hopping() and absf(redressed.ride_lift() - on.ride_lift()) < 0.01, "a hop carries on through an outfit change")
+	redressed.queue_free()
+	for i: int in range(12):
+		on.step(0.05, 0.0, false, 0.0)
+	var seat: float = float(on.get("_ride_lift"))
+	check(not on.hopping() and is_equal_approx(on.ride_lift(), seat) and is_equal_approx(on.mount.scale.x, 1.0), "and ends in the saddle")
+	var off: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior"))
+	off.carry_state_from(on)
+	check(off.hopping() and off.ride_lift() > seat * 0.9 and off.get_node_or_null("Mount") != null, "getting off starts in the saddle, the mount still there")
+	off.step(0.05, 0.0, false, 0.0)
+	var off2: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior"))
+	off2.carry_state_from(off)
+	check(off2.hopping() and off2.get_node_or_null("Mount") != null and off.get_node_or_null("Mount") == null,
+		"getting off through an outfit change: the hop and the departing mount move to the new look")
+	off.queue_free()
+	off = off2
+	for i: int in range(12):
+		off.step(0.05, 0.0, false, 0.0)
+	var left: Node = off.get_node_or_null("Mount")
+	check(not off.hopping() and off.ride_lift() == 0.0 and (left == null or left.is_queued_for_deletion()), "and ends on foot, the mount gone")
+	# Off again before the mount has grown in: it shrinks from the size it had, never jumping to full size first.
+	var quick: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), "pf_wolf"))
+	quick.carry_state_from(foot)
+	quick.step(0.05, 0.0, false, 0.0)
+	var small: float = quick.mount.scale.x
+	var quick_off: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior"))
+	quick_off.carry_state_from(quick)
+	quick_off.step(0.05, 0.0, false, 0.0)
+	var going: Node3D = quick_off.get_node_or_null("Mount") as Node3D
+	check(small < 0.9 and going != null and going.scale.x <= small + 0.001, "a mount got off mid-hop shrinks from its own size (%.2f -> %.2f)" % [small, going.scale.x if going != null else -1.0])
+	check(quick_off.height_changing() and quick_off.nameplate_height() > foot.nameplate_height() + 0.05, "the name tag comes down with the rider, not before")
+	quick.queue_free()
+	quick_off.queue_free()
+	var seen: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), "pf_wolf"))
+	check(not seen.hopping(), "someone who comes into view riding does not hop")
 	foot.queue_free()
 	rider.queue_free()
+	on.queue_free()
+	off.queue_free()
+	seen.queue_free()
 	# Mounts are items of their own kind, sold by the stablemasters.
 	var saddle: Dictionary = ItemDb.item("bristleback_saddle")
 	check(str(saddle.get("kind", "")) == "mount" and saddle.get("click") is Dictionary, "a mount is a clicky item of kind mount")
@@ -3296,6 +3366,18 @@ func _test_server_probe() -> void:
 	var old: Dictionary = Probe.parse({"ok": false, "message": "Please update your client."}, {})
 	check(Probe.describe(old) == "Please update your client.", "a version mismatch shows the server's message")
 	check(Probe.describe({"online": false, "message": "The server is not answering."}).begins_with("Offline"), "an unreachable server reads offline")
+	# Phase 35: an out-of-date client is told where to get the new one; only http(s) links count.
+	var told: String = "Your client is out of date (protocol v18, server requires v27). Please update your client. Download the new one at https://example.org/releases/latest"
+	check(Probe.download_link(told) == "https://example.org/releases/latest", "the download link is read from the refusal")
+	var mark: String = "Please update your client." + Probe.DOWNLOAD_MARK
+	check(Probe.download_link(mark + "http://example.org/get?next=https://mirror.example.org/c.zip") == "http://example.org/get?next=https://mirror.example.org/c.zip", "an address named inside the link's query does not replace it")
+	check(Probe.download_link(mark + "https://example.org/client_(win)") == "https://example.org/client_(win)", "a closing bracket at the end stays part of the link")
+	check(Probe.download_link(mark + "http://a") == "http://a", "a short host still counts")
+	check(Probe.download_link("Get it at http://example.org/x") == "", "a link not given by the server's phrase is not offered")
+	check(Probe.download_link("Please update your client.") == "", "no link, no button")
+	check(Probe.download_link(mark + "file:///etc/passwd") == "" and Probe.download_link(mark + "javascript:alert(1)") == "", "only http(s) links count")
+	check(Probe.download_link(mark + "https://") == "" and Probe.download_link(mark + "https:///x") == "", "a link with no host is no link")
+	check(Probe.download_link(mark + "https://example.org/a b") == "", "a link with a space is refused")
 
 
 func _test_sound_events() -> void:

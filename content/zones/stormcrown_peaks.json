@@ -1124,6 +1124,8 @@
     {"mob": "storm_golem", "x": 74.3, "z": 503.8, "count": 2, "radius": 14.0},
     {"mob": "storm_drake", "x": 481.3, "z": 195.8, "count": 2, "radius": 14.0},
     {"mob": "storm_giant", "x": 368.3, "z": 485.7, "count": 2, "radius": 14.0},
-    {"mob": "thunderhawk", "x": -115.5, "z": -95.5, "count": 2, "radius": 14.0}
+    {"mob": "thunderhawk", "x": -115.5, "z": -95.5, "count": 2, "radius": 14.0},
+    {"mob": "thunderhawk", "x": 167.9, "z": 434.6, "count": 2, "radius": 0.0, "patrol": {"road": 1, "from": 14, "to": 32}},
+    {"mob": "storm_golem", "x": -438.6, "z": 33.6, "count": 2, "radius": 0.0, "patrol": {"road": 0, "from": 14, "to": 32}}
   ]
 }

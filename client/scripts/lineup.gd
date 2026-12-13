@@ -501,7 +501,9 @@ func _save(file: String) -> void:
 
 ## Builds the row of looks (label, look), lets them settle into their idle pose, and saves a screenshot.
 ## Phase 33 `--mounts`: a rider on each mount sold (and one on foot to measure them by), from the front
-## standing (mounts_front.png) and from the side at a run (mounts_side.png).
+## standing (mounts_front.png) and from the side at a run (mounts_side.png). Phase 35: the mounts found (boss
+## drops, a quest's reward) in found_front.png and found_side.png, and one rider close up from the front and the
+## side (rider_front.png, rider_side.png) to see the legs astride.
 func _mounts() -> void:
 	var looks: Array = []
 	for m: String in ["pf_thorn_boar", "pf_wolf", "pf_frost_wolf", "pf_stag_beetle"]:
@@ -509,6 +511,24 @@ func _mounts() -> void:
 	looks.append(["on foot", VisualLibrary.player_look("highlander", 1, "warrior")])
 	await _shot(looks, "mounts_front.png", 2.4, Vector3(0.0, 1.5, -13.0))
 	await _shot(looks, "mounts_side.png", 3.2, Vector3(15.0, 1.6, 0.0), true, 9.0)
+	var found: Array = []
+	for m: String in ["pf_ember_hound", "pf_dragonling", "pf_tarantula", "pf_obsidian_beetle"]:
+		found.append([m.trim_prefix("pf_"), VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), m)])
+	await _shot(found, "found_front.png", 2.8, Vector3(0.0, 1.5, -13.0))
+	await _shot(found, "found_side.png", 3.6, Vector3(16.0, 1.6, 0.0), true, 9.0)
+	# Every race on a mount (a mix of classes and both builds): races_front.png, races_side.png.
+	var riders: Array = []
+	for r: Array in [["highlander", 1, "paladin", "pf_frost_wolf"], ["vaelith", 0, "ranger", "pf_wolf"],
+			["deepkin", 1, "warrior", "pf_obsidian_beetle"], ["duskborn", 0, "necromancer", "pf_tarantula"],
+			["hollowfolk", 1, "shaman", "pf_thorn_boar"], ["frostmane", 0, "cleric", "pf_ember_hound"],
+			["morrok", 1, "shadow_knight", "pf_stag_beetle"], ["tinkerling", 0, "wizard", "pf_dragonling"]]:
+		riders.append(["%s on %s" % [r[0], str(r[3]).trim_prefix("pf_")],
+			VisualLibrary.with_mount(VisualLibrary.player_look(str(r[0]), int(r[1]), str(r[2])), str(r[3]))])
+	await _shot(riders, "races_front.png", 2.6, Vector3(0.0, 1.6, -17.0))
+	await _shot(riders, "races_side.png", 3.4, Vector3(20.0, 1.8, 0.0), true, 9.0)
+	var one: Array = [["wolf", VisualLibrary.with_mount(VisualLibrary.player_look("vaelith", 0, "druid"), "pf_wolf")]]
+	await _shot(one, "rider_front.png", 2.4, Vector3(0.0, 1.8, -4.2))
+	await _shot(one, "rider_side.png", 2.4, Vector3(4.6, 1.8, 0.0), true, 0.0)
 	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
 	get_tree().quit(1 if _failed > 0 else 0)
 

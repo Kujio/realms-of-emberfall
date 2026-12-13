@@ -77,3 +77,29 @@ TEST_CASE("trusted proxies: a list of addresses, from the file or the environmen
   CHECK(fromfile.proxy_session_seconds == 70);
   std::filesystem::remove(path);
 }
+
+TEST_CASE("the client download link: the project's releases by default, an http(s) address, or none", "[config]") {
+  CHECK(load_config("", fake_env({})).client_download_url.starts_with("https://"));
+  CHECK(load_config("", fake_env({{"EMBERFALL_CLIENT_DOWNLOAD_URL", ""}})).client_download_url.empty());
+  CHECK(load_config("", fake_env({{"EMBERFALL_CLIENT_DOWNLOAD_URL", "http://example.org/get"}})).client_download_url == "http://example.org/get");
+  for (const char* bad : {"ftp://example.org/x", "example.org/x", "https://", "https://exa mple.org", "javascript:alert(1)"})
+    CHECK_THROWS_AS(load_config("", fake_env({{"EMBERFALL_CLIENT_DOWNLOAD_URL", bad}})), ConfigError);
+  CHECK_THROWS_AS(load_config("", fake_env({{"EMBERFALL_CLIENT_DOWNLOAD_URL", "https://example.org/" + std::string(120, 'a')}})), ConfigError);
+  CHECK_FALSE(valid_download_url("https://example.org/\x01"));
+  for (const char* no_host : {"https://?release=latest", "https:///releases", "https://#x", "https://:443/x", "https://me@example.org/x"})
+    CHECK_FALSE(valid_download_url(no_host));
+  CHECK(valid_download_url("https://example.org:8443/get?v=1#latest"));
+  CHECK(valid_download_url("http://[2001:db8::1]:8080/client.exe"));
+  CHECK(valid_download_url("http://[2001:db8::1]/client.exe"));
+  for (const char* bad_port : {"https://example.org:7z/client.exe", "https://example.org:/x", "https://example.org:0/x",
+                               "https://example.org:65536/x", "https://example.org:123456/x", "http://[2001:db8::1/x",
+                               "http://[]/x", "http://[::1]x/y"})
+    CHECK_FALSE(valid_download_url(bad_port));
+  const auto path = std::filesystem::temp_directory_path() / "emberfall_test_config_download.json";
+  {
+    std::ofstream f(path);
+    f << R"({"client_download_url": "https://example.org/emberfall"})";
+  }
+  CHECK(load_config(path.string(), fake_env({})).client_download_url == "https://example.org/emberfall");
+  std::filesystem::remove(path);
+}

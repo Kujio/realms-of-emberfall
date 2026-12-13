@@ -385,18 +385,42 @@ MOUNTS = [("bristleback_saddle", "Bristleback Saddle", "pf_thorn_boar", 10, 30, 
 MOUNT_CALL = 3.0
 
 
+# Phase 35: mounts found, not bought: (id, name, model, level, speed %, value, rarity, source, description). A source
+# "drop:<mob>:<chance>" adds it to that mob's loot table at that chance (loot_tables below); "quest" is a quest's
+# reward (tools/gen_quests.py). Each is faster than the mount a stablemaster sells at its level (the raid's faster than any); raid and quest mounts are no trade.
+FOUND_MOUNTS = [
+    ("cinderhound_collar", "Cinderhound Collar", "pf_ember_hound", 25, 50, 30000, "rare", "drop:the_cinder_foreman:0.05",
+     "The Cinder Foreman's own hound, smouldering and loyal to whoever holds its collar."),
+    ("steppe_drakeling_harness", "Steppe Drakeling Harness", "pf_dragonling", 32, 55, 0, "rare", "quest",
+     "A drakeling raised by the outriders of the Shattered Steppe, given only to those who earned it."),
+    ("gloomweaver_saddle", "Gloomweaver Saddle", "pf_tarantula", 42, 60, 120000, "rare", "drop:the_root_mother:0.05",
+     "A saddle strapped to one of the Root Mother's great weavers. It goes where you point it, quickly."),
+    ("obsidian_carapace_bridle", "Obsidian Carapace Bridle", "pf_obsidian_beetle", 55, 75, 500000, "epic", "drop:the_emberwyrm:0.06",
+     "A beetle grown in the Emberwyrm's hoard, its shell gone black and glassy in the heat."),
+]
+
+
 def mounts(effects: dict) -> list[dict]:
     rows = []
-    for rank, (iid, name, model, lvl, speed, value) in enumerate(MOUNTS, start=1):
+    found = [(iid, name, model, lvl, speed, value) for iid, name, model, lvl, speed, value, *_ in FOUND_MOUNTS]
+    for rank, (iid, name, model, lvl, speed, value) in enumerate(sorted(MOUNTS + found, key=lambda m: m[4]), start=1):
         eid = f"fx_{iid}"
         effects[eid] = fx(eid, "Mounted", "buff", "self", [{"type": "mount", "model": model, "value": speed, "duration": 86400}],
                           f"Riding: run speed +{speed}% (a run-speed spell does not add to it). Ends in a fight, on sitting down or in a dungeon.")
         effects[eid]["stack_group"] = "mount"
         effects[eid]["rank"] = rank
         effects[eid]["outdoors"] = True
-        rows.append({"id": iid, "name": name, "kind": "mount", "stack": 1, "value": value, "rarity": "uncommon" if rank > 2 else "common",
-                     "req_level": lvl, "lore": True, "click": {"effect": eid, "cast_time": MOUNT_CALL, "recast": 0},
-                     "description": f"A mount (+{speed}% run speed). Click to ride; click again to get off. Outdoors only, and never in a fight."})
+        row = {"id": iid, "name": name, "kind": "mount", "stack": 1, "value": value, "rarity": "uncommon" if speed >= 55 else "common",
+               "req_level": lvl, "lore": True, "click": {"effect": eid, "cast_time": MOUNT_CALL, "recast": 0},
+               "description": f"A mount (+{speed}% run speed). Click to ride; click again to get off. Outdoors only, and never in a fight."}
+        for fid, _, _, _, _, _, rarity, source, story in FOUND_MOUNTS:
+            if fid == iid:
+                row["rarity"] = rarity
+                row["source"] = source
+                if rarity == "epic" or source == "quest":
+                    row["no_trade"] = True
+                row["description"] = f"{story} A mount (+{speed}% run speed): click to ride, click again to get off. Outdoors only, never in a fight."
+        rows.append(row)
     return rows
 
 
@@ -662,6 +686,17 @@ def loot_tables(items: list[dict], mobs: list[dict], old: dict, scrolls: list[di
             chance = 0.35 if m.get("boss") else 0.08
             keep = [d for d in tables[tid].get("drops", []) if d["item"] not in named]
             tables[tid]["drops"] = keep + [{"item": n, "chance": chance, "min": 1, "max": 1} for n in named]
+    # Phase 35: found mounts, each on its own mob's table at its own chance.
+    for i in items:
+        src = str(i.get("source", ""))
+        if src.startswith("drop:"):
+            _, mob_id, chance = src.split(":")
+            src_mob = next((m for m in mobs if m["id"] == mob_id), None)
+            if src_mob is None or not src_mob.get("loot"):
+                raise SystemExit(f"gen_items: mount '{i['id']}' drops from '{mob_id}', which is not a mob with a loot table")
+            tid = src_mob["loot"]
+            keep = [d for d in tables[tid].get("drops", []) if d["item"] != i["id"]]
+            tables[tid]["drops"] = [{"item": i["id"], "chance": float(chance), "min": 1, "max": 1}] + keep  # first: max_drops never cuts it
     gear_items = [i for i in items if i.get("slots") and not i.get("source") and not i.get("summoned") and not i["id"].startswith("training_")]
     consum = [i for i in items if i["kind"] == "consumable" and not i.get("summoned")]
     out = []

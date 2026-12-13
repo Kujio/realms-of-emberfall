@@ -66,6 +66,8 @@ struct ActiveBuff {
   std::uint32_t illusion_expires = kNever;
   // Phase 33: a mount: the model ridden (its speed is a MountSpeedPct line, which ends with it).
   std::string mount;
+  // Phase 35: a travel form: the bearer takes the mount's shape (also its illusion) instead of riding it.
+  bool form = false;
 
   std::uint8_t control() const;  // the control bits of the lines still present
   bool ticks() const { return !periodics.empty(); }
@@ -165,14 +167,18 @@ std::uint8_t control_bits(const std::vector<ActiveBuff>& buffs);
 // Run speed from buffs: 1 + (the larger of the summed run-speed buffs and the fastest mount, Phase 33) + the
 // summed snares, clamped to 0.1..2.0. A mount never stacks with a run-speed spell; a snare slows either.
 float move_speed_multiplier(const std::vector<ActiveBuff>& buffs);
-// Phase 33: the mount being ridden (the newest mount buff's model), or nullptr.
+// Phase 33: the mount being ridden (the newest mount buff's model), or nullptr. Phase 35: a travel form
+// counts (every mount rule applies to it).
 const std::string* mount_of(const std::vector<ActiveBuff>& buffs);
-inline std::string mount_name(const std::vector<ActiveBuff>& buffs) {
-  const std::string* m = mount_of(buffs);
-  return m ? *m : std::string();
-}
-// Phase 33: whether an ability puts its user on a mount.
+// The mount drawn under the bearer: the newest ridden mount's model, never a travel form's (the bearer is
+// drawn as that, through its illusion). Empty when none.
+std::string mount_name(const std::vector<ActiveBuff>& buffs);
+// Whether the newest mount is a travel form.
+bool in_form(const std::vector<ActiveBuff>& buffs);
+// Phase 33: whether an ability puts its user on a mount (Phase 35: or into a travel form).
 bool grants_mount(const AbilityDef& a);
+// Phase 35: whether an ability's mount is a travel form.
+bool grants_form(const AbilityDef& a);
 // Phase 33: the extra speed of a road or street: 1 + pct/100 on one out of combat, else 1.
 float road_speed_multiplier(bool on_road, bool in_combat, float pct);
 float attack_delay_multiplier(const std::vector<ActiveBuff>& buffs);

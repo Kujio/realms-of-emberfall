@@ -83,11 +83,13 @@ db::AuctionRecord to_record(const AuctionListing& l) {
 
 }  // namespace
 
-std::optional<std::string> protocol_mismatch_message(std::uint16_t client_version, std::uint16_t server_version) {
+std::optional<std::string> protocol_mismatch_message(std::uint16_t client_version, std::uint16_t server_version, std::string_view download_url) {
   if (client_version == server_version) return std::nullopt;
   if (client_version < server_version) {
-    return "Your client is out of date (protocol v" + std::to_string(client_version) + ", server requires v" +
-           std::to_string(server_version) + "). Please update your client.";
+    std::string msg = "Your client is out of date (protocol v" + std::to_string(client_version) + ", server requires v" +
+                      std::to_string(server_version) + "). Please update your client.";
+    if (!download_url.empty()) msg += std::string(" Download the new one at ").append(download_url);  // Phase 35
+    return msg;
   }
   return "Your client is newer than this server (protocol v" + std::to_string(client_version) + ", server runs v" +
          std::to_string(server_version) + "). Please use a matching client or wait for the server update.";
@@ -434,7 +436,7 @@ void GameServer::on_packet(net::PeerId peer, std::uint8_t channel, std::span<con
 
 void GameServer::handle(Session& s, const proto::Hello& m) {
   if (s.state != State::AwaitHello) return violation(s, "duplicate hello");
-  if (auto err = protocol_mismatch_message(m.protocol_version, proto::kProtocolVersion)) {
+  if (auto err = protocol_mismatch_message(m.protocol_version, proto::kProtocolVersion, cfg_.client_download_url)) {
     spdlog::info("peer {} ({}) rejected: protocol v{} (server v{}), build '{}'", s.peer, s.address, m.protocol_version,
                  proto::kProtocolVersion, m.client_build);
     send(s.peer, proto::HelloResult{false, proto::kProtocolVersion, *err, 0, "", ""});

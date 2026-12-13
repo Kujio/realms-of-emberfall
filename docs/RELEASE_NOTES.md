@@ -1,3 +1,42 @@
+# Realms of Emberfall 0.28.0
+
+Riding and travel forms. The protocol (v27) and the database (schema v13) are unchanged, so 0.27.0 clients
+connect to a 0.28.0 server as they are; update to see riders astride and to read the new spells and mounts.
+
+## Downloads
+
+- `EmberfallSetup-0.28.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.28.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Riding astride.** Riders sit with a leg down each side of the mount instead of on an invisible chair,
+  and getting on or off is a hop into or out of the saddle.
+- **Travel forms.** Druids (Thornhide Form at 18, Greypelt Form at 40) and Shamans (Ghostpelt Form at 20,
+  Rimepelt Form at 42) take a beast's shape and run at mount speed. Forms keep a mount's rules: outdoors
+  only, and a fight, sitting down or entering a dungeon ends them. Cast the form again to return to your own
+  shape.
+- **Mounts to find.** The Cinderhound Collar (the Cinder Foreman), the Gloomweaver Saddle (the Root Mother)
+  and the Obsidian Carapace Bridle (the Emberwyrm) are rare drops, each faster than the mount sold at its level (50%, 60% and 75%; the fastest sold is 65%). Outrider Vashti
+  on the Shattered Steppe gives the Steppe Drakeling Harness for a two-quest chain from level 32.
+- **Road patrols.** Raiders (or the land's own beasts) walk stretches of the roads in every zone past the
+  starter lands. Roads are faster, not safe.
+- **Where to get the new client.** A server that turns away an out-of-date client now says where to get the
+  new one, and the login screen offers that link as a button. Servers set it with `client_download_url`
+  (`EMBERFALL_CLIENT_DOWNLOAD_URL`); it defaults to this project's releases page.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- A rider's upper body is the sitting pose, and their legs do not move with the mount's stride.
+- Clients older than 0.28.0 seat riders the old way, draw the Gloomweaver spider too small, and draw the
+  Obsidian Carapace beetle as a placeholder shape (they do not have its model).
+
 # Realms of Emberfall 0.27.0
 
 Players' real addresses behind a relay. A server-side change: the protocol (v27) and the database (schema

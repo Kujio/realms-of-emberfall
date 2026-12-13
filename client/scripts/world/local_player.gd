@@ -433,4 +433,7 @@ func _animate(delta: float) -> void:
 		inst = 0.0
 	_speed = lerpf(_speed, inst, 1.0 - exp(-delta * 12.0))
 	_backward = inst > 0.3 and v.normalized().dot(Movement.forward(yaw)) < -0.3
+	var was_changing: bool = visual.height_changing()  # so the step that ends a hop still moves the tag
 	visual.step(delta, _speed, _backward, rotation.y, _face_yaw())
+	if _tag != null and (was_changing or visual.height_changing()):  # Phase 35: riding, the tag rides with the seat
+		_tag.position.y = visual.nameplate_height()

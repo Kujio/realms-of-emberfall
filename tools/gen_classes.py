@@ -150,6 +150,18 @@ def sp_pet(cls, rows, pet_id, *, group, desc, cast=6.0, typ="pet"):
     return out
 
 
+def sp_forms(cls, rows, *, desc):
+    """Phase 35: travel forms (Druid, Shaman): a mount effect marked "form", so the caster takes the creature's shape
+    instead of riding it. Self only, outdoors, out of combat; it shares the "mount" stack group, so a form and a
+    ridden mount never stack, and casting a form while riding or in one ends it (as clicking a mount does)."""
+    out = []
+    for rank, (sid, name, lvl, speed, model) in enumerate(rows, 1):
+        out.append(spell(sid, name, cls, lvl, "utility", 20 + lvl, 4.0, 0, 0, "self", "none",
+                         [{"type": "mount", "model": model, "value": speed, "form": True, "duration": 86400}],
+                         desc.format(speed=speed), stack_group="mount", rank=rank + 1, outdoors=True))
+    return out
+
+
 # ------------------------------------------------------------------------------------------- warrior
 
 def warrior() -> tuple[list[dict], list[dict]]:
@@ -601,6 +613,9 @@ def druid() -> tuple[list[dict], list[dict]]:
                 "+30 fire and cold resist for 30 minutes."),
           spell("wild_regrowth", "Wild Regrowth", D, 58, "heal", 200, 3.0, 0, 60, "group", "none", [{"type": "heal_pct", "value": 40}],
                 "A burst of growth heals you and your companions for 40% of their health.")]
+    s += sp_forms(D, [("thornhide_form", "Thornhide Form", 18, 40, "pf_thorn_boar"), ("greypelt_form", "Greypelt Form", 40, 60, "pf_wolf")],
+                  desc="Take the shape of a beast of the wild: run speed +{speed}% (a run-speed spell does not add to it). Outdoors only; "
+                       "ends in a fight, on sitting down or in a dungeon. Cast it again to return to your own shape.")
     return a, s
 
 
@@ -647,6 +662,9 @@ def shaman() -> tuple[list[dict], list[dict]]:
           spell("ancestral_guard", "Ancestral Guard", S, 58, "buff", 150, 3.0, 0, 60, "friendly", "none",
                 [{"type": "buff", "stat": "max_hp", "value": 250, "duration": 1800}, {"type": "buff", "stat": "ac", "value": 20, "duration": 1800}],
                 "The ancestors guard your target: +250 health and +20 armor for 30 minutes.")]
+    s += sp_forms(S, [("ghostpelt_form", "Ghostpelt Form", 20, 40, "pf_spirit_wolf"), ("rimepelt_form", "Rimepelt Form", 42, 60, "pf_frost_wolf")],
+                  desc="Walk as a spirit wolf: run speed +{speed}% (a run-speed spell does not add to it). Outdoors only; "
+                       "ends in a fight, on sitting down or in a dungeon. Cast it again to return to your own shape.")
     return a, s
 
 

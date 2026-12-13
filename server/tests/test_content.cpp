@@ -2,6 +2,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <utility>
 #include <filesystem>
 #include <fstream>
 #include <unistd.h>
@@ -452,6 +454,84 @@ TEST_CASE("a zone's roads are parsed, range-checked and hashed", "[content][road
   CHECK(bad(R"([3])").find("must be an object") != std::string::npos);
 }
 
+TEST_CASE("road patrols are checked: a real road, a stretch of its points, open ground, a small group", "[content][patrol]") {
+  // The shipped zones' patrols load (the generator gives every zone past the starter band some).
+  const Content c = load_content(EF_CONTENT_DIR);
+  const ZoneDef* fens = c.find_zone("saltmarsh_fens");
+  REQUIRE(fens != nullptr);
+  CHECK(std::any_of(fens->spawns.begin(), fens->spawns.end(), [](const MobSpawn& sp) { return sp.road >= 0 && sp.road_from < sp.road_to; }));
+  CHECK(std::none_of(c.find_zone("emberglade")->spawns.begin(), c.find_zone("emberglade")->spawns.end(),
+                     [](const MobSpawn& sp) { return sp.road >= 0; }));  // a starter zone's roads stay safe
+  // Broken ones are refused.
+  const auto bad = [&](const char* patrol, int count = 2) {
+    auto d = shipped();
+    for (auto& z : d.zones["zones"])
+      if (z["id"] == "saltmarsh_fens") {
+        json sp = z["spawns"][0];
+        sp["count"] = count;
+        sp["patrol"] = json::parse(patrol);
+        z["spawns"].push_back(sp);
+      }
+    return error_of(d);
+  };
+  CHECK(bad(R"({"road":0,"from":10,"to":28})").empty());
+  CHECK(bad(R"({"road":99,"from":0,"to":2})").find("names road 99, which the zone does not have") != std::string::npos);
+  CHECK(bad(R"({"road":0,"from":2,"to":1})").find("needs 0 <= from < to") != std::string::npos);
+  CHECK(bad(R"({"road":-1,"from":0,"to":1})").find("road must be one of the zone's roads") != std::string::npos);
+  CHECK(bad(R"({"road":0,"from":0,"to":999})").find("needs 0 <= from < to") != std::string::npos);
+  CHECK(bad(R"({"road":0,"from":10,"to":28})", 6).find("at most 4 strong") != std::string::npos);
+  CHECK(bad(R"([0,10,28])").find("patrol must be {road, from, to}") != std::string::npos);
+  // A rock between two of its points (both clear) blocks the way: every stretch between points is checked.
+  {
+    auto d = shipped();
+    for (auto& z : d.zones["zones"])
+      if (z["id"] == "saltmarsh_fens") {
+        const auto& pts = z["roads"][0]["points"];
+        const float mx = (pts[10][0].get<float>() + pts[11][0].get<float>()) / 2.0f;
+        const float mz = (pts[10][1].get<float>() + pts[11][1].get<float>()) / 2.0f;
+        z["obstacles"].push_back({{"x", mx}, {"z", mz}, {"radius", 1.5}});
+        json sp = z["spawns"][0];
+        sp["patrol"] = json::parse(R"({"road":0,"from":10,"to":28})");
+        z["spawns"].push_back(sp);
+      }
+    CHECK(error_of(d).find("crosses a wall, an obstacle or the zone's edge after point 10") != std::string::npos);
+  }
+  // A thin post beside the way, close enough that a mob's body would brush it, blocks it too.
+  {
+    auto d = shipped();
+    for (auto& z : d.zones["zones"])
+      if (z["id"] == "saltmarsh_fens") {
+        const auto& pts = z["roads"][0]["points"];
+        const float ax = pts[12][0].get<float>(), az = pts[12][1].get<float>();
+        const float bx = pts[13][0].get<float>(), bz = pts[13][1].get<float>();
+        const float len = std::hypot(bx - ax, bz - az);
+        // 0.3 m to the side of the stretch's middle, a post of 0.1 m: within a mob's 0.5 m body.
+        const float mx = (ax + bx) / 2.0f - (bz - az) / len * 0.3f;
+        const float mz = (az + bz) / 2.0f + (bx - ax) / len * 0.3f;
+        z["obstacles"].push_back({{"x", mx}, {"z", mz}, {"radius", 0.1}});
+        json sp = z["spawns"][0];
+        sp["patrol"] = json::parse(R"({"road":0,"from":10,"to":28})");
+        z["spawns"].push_back(sp);
+      }
+    CHECK(error_of(d).find("crosses a wall, an obstacle or the zone's edge after point 12") != std::string::npos);
+  }
+  // A dungeon has no patrols, even one given a road.
+  {
+    auto d = shipped();
+    for (auto& z : d.zones["zones"])
+      if (z["id"] == "emberwyrm_lair") {
+        z["roads"] = json::array({{{"points", json::array({json::array({0, 0}), json::array({5, 0})})}, {"width", 4}}});
+        json sp = z["spawns"][0];
+        sp.erase("room");
+        sp["x"] = 0;
+        sp["z"] = 0;
+        sp["patrol"] = json::parse(R"({"road":0,"from":0,"to":1})");
+        z["spawns"].push_back(sp);
+      }
+    CHECK(error_of(d).find("is outdoors only") != std::string::npos);
+  }
+}
+
 TEST_CASE("mounts: the shipped mounts ride outdoors, and the rules hold a road bonus", "[content][mounts]") {
   const Content c = load_content(EF_CONTENT_DIR);
   CHECK(c.rules.movement.road_speed_pct > 0.0f);
@@ -474,5 +554,32 @@ TEST_CASE("mounts: the shipped mounts ride outdoors, and the rules hold a road b
     REQUIRE(it != c.npcs.end());
     CHECK(it->zone == hub);
     CHECK(std::any_of(it->stock.begin(), it->stock.end(), [&](const auto& s) { return c.find_item(s.item)->kind == "mount"; }));
+  }
+  // Phase 35: mounts found, not bought: rare boss drops (rolled before anything else on the table, so the drop cap
+  // never cuts them) and a quest's reward.
+  for (const auto& [boss, item] : {std::pair{"the_cinder_foreman", "cinderhound_collar"}, {"the_root_mother", "gloomweaver_saddle"},
+                                   {"the_emberwyrm", "obsidian_carapace_bridle"}}) {
+    const MobDef* m = c.find_mob(boss);
+    REQUIRE(m != nullptr);
+    const LootTable* t = c.find_loot(m->loot);
+    REQUIRE(t != nullptr);
+    REQUIRE_FALSE(t->drops.empty());
+    CHECK(t->drops.front().item == item);
+    CHECK(t->drops.front().chance > 0.0f);
+    CHECK(t->drops.front().chance <= 0.1f);
+    CHECK(c.find_item(item)->kind == "mount");
+  }
+  const QuestDef* q = c.find_quest("drakeling_eggs");
+  REQUIRE(q != nullptr);
+  CHECK(std::any_of(q->items.begin(), q->items.end(), [](const QuestRewardItem& r) { return r.item == "steppe_drakeling_harness"; }));
+  CHECK(c.find_item("steppe_drakeling_harness")->no_trade);
+  // Travel forms: Druid and Shaman spells, a mount effect marked as a form.
+  for (const char* id : {"thornhide_form", "greypelt_form", "ghostpelt_form", "rimepelt_form"}) {
+    const AbilityDef* a = c.find_spell(id);
+    REQUIRE(a != nullptr);
+    CHECK(grants_form(*a));
+    CHECK(a->outdoors);
+    CHECK(a->target == TargetType::Self);
+    CHECK((a->class_id == "druid" || a->class_id == "shaman"));
   }
 }

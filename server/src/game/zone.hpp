@@ -318,6 +318,10 @@ struct MobEntity {
   std::uint32_t snap_state_tick = 0;  // tick snap_state was built (0 = never)
   Vec3 dest;
   bool fled = false;
+  // Phase 35: a road patrol (its spawn group's patrol): the road point it walks toward or rests at (-1 = none)
+  // and which way along the road it is going (+1 or -1).
+  int patrol_at = -1;
+  int patrol_dir = 1;
   std::vector<ActiveBuff> buffs;  // spell effects on the mob (debuffs, DoTs, crowd control)
   bool buffs_dirty = false;
   bool forgot = false;  // its foes vanished (feign death, evade): walks home without resetting
@@ -727,6 +731,12 @@ class Zone {
     const MobDef* rare = nullptr;  // the named rare that sometimes takes a member's place
     bool rare_alive = false;
   };
+  // Phase 35: a patrolling mob's spawn group patrol (nullptr when it does not patrol), and a point of it.
+  const MobSpawn* patrol_of(const MobEntity& m) const;
+  Vec3 patrol_point(const MobSpawn& sp, int i) const;
+  // Phase 35: moves a patrol's destination on to its road's next point, or back to the one it was walking to when a
+  // fight took it off its road.
+  void advance_patrol(MobEntity& m, const MobSpawn& sp);
 
   // --- movement and interest (zone.cpp)
   void apply_inputs(PlayerEntity& p, ZoneSink& sink);

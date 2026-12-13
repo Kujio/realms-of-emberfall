@@ -981,6 +981,13 @@
    "sigil": "droplet",
    "type": "utility"
   },
+  "Ghostpelt Form": {
+   "line": "mount",
+   "rank": 2,
+   "school": "none",
+   "sigil": "boot",
+   "type": "utility"
+  },
   "Glacial Chains": {
    "line": "wizard_root",
    "rank": 2,
@@ -1077,6 +1084,13 @@
    "school": "none",
    "sigil": "cross",
    "type": "heal"
+  },
+  "Greypelt Form": {
+   "line": "mount",
+   "rank": 3,
+   "school": "none",
+   "sigil": "boot",
+   "type": "utility"
   },
   "Grim Bargain": {
    "line": "necro_bargain",
@@ -1926,6 +1940,13 @@
    "sigil": "snow",
    "type": "nuke"
   },
+  "Rimepelt Form": {
+   "line": "mount",
+   "rank": 3,
+   "school": "none",
+   "sigil": "boot",
+   "type": "utility"
+  },
   "Ringwalk: Ashen Reach": {
    "school": "none",
    "sigil": "portal",
@@ -2512,6 +2533,13 @@
    "school": "none",
    "sigil": "thorns",
    "type": "buff"
+  },
+  "Thornhide Form": {
+   "line": "mount",
+   "rank": 2,
+   "school": "none",
+   "sigil": "boot",
+   "type": "utility"
   },
   "Thornskin": {
    "line": "druid_ds",

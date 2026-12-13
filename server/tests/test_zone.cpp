@@ -305,3 +305,137 @@ TEST_CASE("a slow-down (getting off a mount) forgives the inputs already in flig
   send(30);
   CHECK_FALSE(sink.violations.empty());
 }
+
+TEST_CASE("a road patrol walks its stretch of road, turns at the ends, and walks on after a fight", "[zone][ai][patrol]") {
+  ZoneDef zd = test_zone();
+  Road road;
+  road.points = {-60, 40, -40, 40, -20, 40, 0, 40, 20, 40, 40, 40, 60, 40};
+  road.half_width = 2.5f;
+  road.finish();
+  zd.roads.push_back(road);
+  MobSpawn sp{"road_brigand", -20, 40, 1, 0.0f};
+  sp.road = 0;
+  sp.road_from = 1;
+  sp.road_to = 5;
+  zd.spawns.push_back(sp);
+  Zone zone(zd, content(), kDt, 135);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  EntityId m = 0;
+  zone.for_each_mob([&](const MobEntity& e) { m = e.id; });
+  REQUIRE(m != 0);
+  const MobEntity& mob = *zone.find_mob(m);
+  CHECK(mob.patrol_at >= 1);
+  CHECK(mob.patrol_at <= 5);
+  CHECK(mob.pos.z == Catch::Approx(40.0f));  // it starts on the road
+  // Walking for a few minutes it stays on the road, between its two points, and reaches both ends.
+  float lo = 1e9f;
+  float hi = -1e9f;
+  for (int i = 0; i < 20 * 240; ++i) {
+    zone.tick(++t, sink);
+    const MobEntity& e = *zone.find_mob(m);
+    CHECK(std::fabs(e.pos.z - 40.0f) < 0.5f);
+    lo = std::min(lo, e.pos.x);
+    hi = std::max(hi, e.pos.x);
+  }
+  CHECK(lo == Catch::Approx(-40.0f).margin(0.6f));
+  CHECK(hi == Catch::Approx(40.0f).margin(0.6f));
+  CHECK(lo > -40.6f);
+  CHECK(hi < 40.6f);
+  // A fight off the road: the patrol chases, loses its foe, goes back to the road and walks on.
+  const Vec3 was = zone.find_mob(m)->pos;
+  const EntityId p = zone.add_player(at(was.x, was.z - 7.0f, "Bait", 5));  // inside its aggro radius
+  for (int i = 0; i < 20 * 3; ++i) {
+    zone.tick(++t, sink);
+    zone.find(p)->hp = zone.find(p)->stats.max_hp;  // the bait lives through it
+  }
+  CHECK(std::fabs(zone.find_mob(m)->pos.z - 40.0f) > 2.0f);  // it left the road after its foe
+  zone.remove_player(p, sink);
+  for (int i = 0; i < 20 * 60; ++i) zone.tick(++t, sink);
+  const MobEntity& back = *zone.find_mob(m);
+  CHECK(std::fabs(back.pos.z - 40.0f) < 0.5f);
+  CHECK(back.patrol_at >= 1);
+  CHECK(back.patrol_at <= 5);
+  float moved = 0.0f;
+  Vec3 last = back.pos;
+  for (int i = 0; i < 20 * 30; ++i) {
+    zone.tick(++t, sink);
+    moved += std::fabs(zone.find_mob(m)->pos.x - last.x);
+    last = zone.find_mob(m)->pos;
+  }
+  CHECK(moved > 20.0f);  // patrolling again
+}
+
+TEST_CASE("a patrol on a long stretch fights where it is met, not from the next point of its road", "[zone][ai][patrol]") {
+  ZoneDef zd = test_zone();
+  Road road;
+  road.points = {-150, 40, 150, 40};  // one stretch far longer than the patrol's 80 m leash
+  road.half_width = 2.5f;
+  road.finish();
+  zd.roads.push_back(road);
+  MobSpawn sp{"road_brigand", 0, 40, 1, 0.0f};
+  sp.road = 0;
+  sp.road_from = 0;
+  sp.road_to = 1;
+  zd.spawns.push_back(sp);
+  Zone zone(zd, content(), kDt, 77);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  EntityId m = 0;
+  zone.for_each_mob([&](const MobEntity& e) { m = e.id; });
+  REQUIRE(m != 0);
+  const Vec3 start = zone.find_mob(m)->pos;
+  // It sets off along the stretch; met 30 m from its end, the next point is 270 m away.
+  for (int i = 0; i < 20 * 60 && horizontal_distance(zone.find_mob(m)->pos, start) < 30.0f; ++i) zone.tick(++t, sink);
+  REQUIRE(horizontal_distance(zone.find_mob(m)->pos, start) >= 30.0f);
+  const Vec3 met = zone.find_mob(m)->pos;
+  const EntityId p = zone.add_player(at(met.x, met.z - 7.0f, "Bait", 5));
+  bool leashed = false;
+  for (int i = 0; i < 20 * 5; ++i) {
+    zone.tick(++t, sink);
+    zone.find(p)->hp = zone.find(p)->stats.max_hp;
+    leashed = leashed || zone.find_mob(m)->state == AiState::Leash;
+  }
+  CHECK_FALSE(leashed);  // it fights rather than giving up at once
+  CHECK(horizontal_distance(zone.find_mob(m)->home, met) < 10.0f);
+  CHECK(zone.find_mob(m)->threat.top() == p);
+  // Its foe gone, it goes back to where it was met, then on to the end it was walking toward.
+  zone.remove_player(p, sink);
+  for (int i = 0; i < 20 * 80; ++i) zone.tick(++t, sink);
+  CHECK(std::fabs(zone.find_mob(m)->pos.z - 40.0f) < 0.5f);
+  CHECK(horizontal_distance(zone.find_mob(m)->pos, start) > 100.0f);
+}
+
+TEST_CASE("a patrol struck as it walks measures its fight from where it was struck", "[zone][ai][patrol]") {
+  ZoneDef zd = test_zone();
+  Road road;
+  road.points = {-150, 40, 150, 40};
+  road.half_width = 2.5f;
+  road.finish();
+  zd.roads.push_back(road);
+  MobSpawn sp{"road_brigand", 0, 40, 1, 0.0f};
+  sp.road = 0;
+  sp.road_from = 0;
+  sp.road_to = 1;
+  zd.spawns.push_back(sp);
+  Zone zone(zd, content(), kDt, 78);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  EntityId m = 0;
+  zone.for_each_mob([&](const MobEntity& e) { m = e.id; });
+  REQUIRE(m != 0);
+  // A player far above it (it does not turn on them) waits beside the road, swinging at it as it comes by.
+  const EntityId p = zone.add_player(at(0, 38.8f, "Ambusher", 60));
+  bool struck = false;
+  for (int i = 0; i < 20 * 200 && !struck; ++i) {
+    zone.tick(++t, sink);
+    const MobEntity& e = *zone.find_mob(m);
+    if (zone.find(p)->target != m && horizontal_distance(e.pos, zone.find(p)->pos) < 20.0f) {
+      zone.set_target(p, m, sink);
+      zone.set_auto_attack(p, true, sink);
+    }
+    struck = e.state != AiState::Idle && e.state != AiState::Wander;
+    if (struck) CHECK(horizontal_distance(e.home, e.pos) < 0.001f);  // its leash starts where the blow landed
+  }
+  CHECK(struck);
+}

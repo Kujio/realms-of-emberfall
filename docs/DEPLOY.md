@@ -121,6 +121,7 @@ start with a clear message. The useful ones:
 | `login_port` / `EMBERFALL_LOGIN_PORT` | 7779 | TLS login TCP port |
 | `max_players` / `EMBERFALL_MAX_PLAYERS` | 200 | in the world at once (measured capacity below) |
 | `motd` / `EMBERFALL_MOTD` | a welcome line | shown on every player's login screen |
+| `client_download_url` / `EMBERFALL_CLIENT_DOWNLOAD_URL` | the GitHub releases page | where an out-of-date client is sent for the new one ("" = no link) |
 | `db_path` / `EMBERFALL_DB_PATH` | data/emberfall.db | the SQLite database |
 | `db_check` / `EMBERFALL_DB_CHECK` | quick | integrity check at start: quick, full or off |
 | `autosave_seconds` | 60 | everyone is also saved on logout, zone change and shutdown |

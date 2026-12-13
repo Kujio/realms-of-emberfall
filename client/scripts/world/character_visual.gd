@@ -64,12 +64,36 @@ var _lod_frame: int = 0
 var _lod_acc: float = 0.0
 var _casting: bool = true
 ## Phase 33: a ridden mount (look["mount"], a mob look) drawn under the rider, who sits in its saddle.
-## MOUNT_HEIGHT: how tall a mount is drawn (its nameplate height, metres), whatever its size as a creature;
-## SADDLE: where on that height the rider sits (a model's "saddle" in content/models.json overrides it).
+## MOUNT_HEIGHT: how tall a mount is drawn (its nameplate height, metres), whatever its size as a creature (Phase 35:
+## a model's "mount_scale" draws a ridden one larger than that height says).
+## Phase 35: the seat. A model's "seat" in content/models.json is [z, y]: where on the drawn mount's back the rider
+## sits (metres; z along its body, + toward the tail; y the height of its back there). SEAT: the seat of a model with
+## none. Each frame the rider's hips (in the sitting pose) are measured and the body lifted, and the mount slid along,
+## so the rider's seat lands there: every race and size sits on the mount's back, none above it or sunk into it.
+## SEAT_DEPTH: how far below the hip joint a seat is, as a share of the rider's height.
 const MOUNT_HEIGHT: float = 1.75
-const SADDLE: float = 0.5
+const SEAT: Vector2 = Vector2(0.0, 1.1)
+const SEAT_DEPTH: float = 0.05
 var mount: Node3D = null  # a CharacterVisual
 var _ride_lift: float = 0.0
+var _seat: Vector2 = SEAT
+## Phase 35: riding astride. After the clips have posed the body (the sitting clip), each thigh is turned to hang
+## down and out along the mount's flank and each shin to hang below it (rigs whose legs carry Mixamo names; any
+## other keeps the sitting clip). ASTRIDE_THIGH/SHIN: outward, forward and down shares of each bone's direction.
+const ASTRIDE_THIGH: Vector3 = Vector3(0.55, 0.45, 0.70)
+const ASTRIDE_SHIN: Vector3 = Vector3(0.12, -0.12, 1.0)
+const LEG_BONES: Array = [["LeftUpLeg", "LeftLeg", "LeftFoot"], ["RightUpLeg", "RightLeg", "RightFoot"]]
+var _legs: Array = []  # [thigh, shin, foot] bone indices per leg
+var _hips: int = -1
+## Phase 35: getting on and off. A rider hops up into the saddle as the mount appears (it grows into place), and
+## hops down as it goes (it shrinks away); only when the look changes, never for someone who comes into view
+## already riding.
+const HOP_SECONDS: float = 0.45
+var _hop_t: float = 1.0
+var _hop_down: bool = false
+var _hop_from: float = 0.0
+var _leaving: Node3D = null  # the mount being got off, shrinking away
+var _leaving_from: float = 1.0  # its size when it started to go (it may not have finished growing in)
 
 func build(a_look: Dictionary, a_entity_scale: float = 1.0) -> void:
 	look = a_look
@@ -112,10 +136,15 @@ func _build_mount(ride: Dictionary) -> void:
 	m.name = "Mount"
 	var md: Dictionary = ride.get("model", {}) as Dictionary
 	var plate: float = maxf(0.2, float(md.get("nameplate_height", 1.5)))
-	m.call("build", ride, MOUNT_HEIGHT / plate)
+	# Phase 35: "mount_scale" grows a mount whose nameplate stands far above its body (a spider's long legs).
+	m.call("build", ride, MOUNT_HEIGHT / plate * clampf(float(md.get("mount_scale", 1.0)), 0.5, 4.0))
 	add_child(m)
 	mount = m
-	_ride_lift = MOUNT_HEIGHT * clampf(float(md.get("saddle", SADDLE)), 0.2, 1.5)
+	var seat: Variant = md.get("seat")
+	if seat is Array and (seat as Array).size() == 2:
+		_seat = Vector2(clampf(float(seat[0]), -1.5, 1.5), clampf(float(seat[1]), 0.2, 2.6))
+	# Until the first pose is measured: a seated body's hips stand about a quarter of its height above its feet.
+	_ride_lift = _seat.y + (SEAT_DEPTH - 0.26) * _rider_height()
 
 
 ## Takes over what `old` was doing (casting, sitting, dead, stunned, in combat) and how faint it was
@@ -130,6 +159,7 @@ func carry_state_from(old: Node3D) -> void:
 	anim.stunned = bool(o.get("stunned"))
 	anim.in_combat = bool(o.get("in_combat"))
 	anim.casting = bool(o.get("casting"))
+	_carry_ride_from(old)
 	var faint: float = 0.0
 	for n: Node in old.find_children("*", "GeometryInstance3D", true, false):
 		faint = maxf(faint, (n as GeometryInstance3D).transparency)
@@ -145,7 +175,13 @@ func _visible_height() -> float:
 
 func nameplate_height() -> float:
 	var look_scale: Vector3 = look.get("scale", Vector3.ONE)
-	return float(model_def.get("nameplate_height", 2.2)) * look_scale.y * entity_scale + _ride_lift
+	return float(model_def.get("nameplate_height", 2.2)) * look_scale.y * entity_scale + ride_lift()
+
+
+## Phase 35: whether the drawn height moves from frame to frame (riding, or hopping on or off), so a name tag
+## above it needs moving with it.
+func height_changing() -> bool:
+	return mount != null or hopping()
 
 
 func collision_radius() -> float:
@@ -174,6 +210,12 @@ func _setup_model() -> void:
 		_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL  # step() advances it
 	var skels: Array[Node] = _instance.find_children("*", "Skeleton3D", true, false)
 	_skeleton = skels[0] as Skeleton3D if skels.size() > 0 else null
+	if _skeleton != null:
+		_hips = _skeleton.find_bone("Hips")
+		for names: Array in LEG_BONES:
+			var leg: Array = [_skeleton.find_bone(str(names[0])), _skeleton.find_bone(str(names[1])), _skeleton.find_bone(str(names[2]))]
+			if not leg.has(-1):
+				_legs.append(leg)
 	_apply_parts()
 	if bool(model_def.get("vertex_colors", false)):
 		_use_vertex_colors()
@@ -360,6 +402,10 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 	else:
 		_play(state)
 		_advance(delta)
+		if mount != null and state == "sit":
+			_astride()
+			_fit_seat()
+	_hop(delta)
 	_procedural(state, delta)
 	var desired: float = root_yaw
 	if not is_nan(face_yaw) and speed < FACE_MAX_SPEED and not anim.dead and not anim.sitting:
@@ -487,10 +533,138 @@ func _procedural(state: String, delta: float) -> void:
 	if _sit_t > 0.0:
 		var k2: float = smoothstep(0.0, 1.0, _sit_t)
 		scl.y *= lerpf(1.0, 0.55, k2)
-	pos.y += _ride_lift
+	pos.y += ride_lift()
 	_body.position = pos
 	_body.rotation = rot
 	_body.scale = scl
+
+
+# ------------------------------------------------------------------------------ riding (Phase 35)
+
+## How high the body is lifted: the saddle's height, or on the way up into it or down from it, an arc.
+func ride_lift() -> float:
+	if _hop_t >= 1.0:
+		return _ride_lift
+	var k: float = smoothstep(0.0, 1.0, _hop_t)
+	var arc: float = sin(_hop_t * PI) * 0.35
+	return lerpf(_hop_from, 0.0, k) + arc if _hop_down else lerpf(0.0, _ride_lift, k) + arc
+
+
+func hopping() -> bool:
+	return _hop_t < 1.0
+
+
+func _rider_height() -> float:
+	return float(model_def.get("nameplate_height", 2.2)) * _base_scale.y / maxf(0.01, float(model_def.get("scale", 1.0)))
+
+
+## Lifts the body so the rider's seat (just under the hips, as the clips have posed them) is on the mount's back, and
+## slides the mount along under them so that is the right place on its back.
+func _fit_seat() -> void:
+	if _skeleton == null or _hips < 0 or not _skeleton.is_inside_tree() or not is_inside_tree():
+		return
+	var hip: Vector3 = (global_transform.affine_inverse() * _skeleton.global_transform) * _skeleton.get_bone_global_pose(_hips).origin
+	_ride_lift = _seat.y + SEAT_DEPTH * _rider_height() - (hip.y - _body.position.y)
+	mount.position = Vector3(hip.x - _body.position.x, 0.0, hip.z - _body.position.z - _seat.x)
+
+
+## Where the rider's seat is now, in this entity's own space (the hips, less the seat's depth); for the lineup and tests.
+func seat_position() -> Vector3:
+	if _skeleton == null or _hips < 0 or not _skeleton.is_inside_tree():
+		return Vector3.ZERO
+	var hip: Vector3 = (global_transform.affine_inverse() * _skeleton.global_transform) * _skeleton.get_bone_global_pose(_hips).origin
+	return hip - Vector3(0.0, SEAT_DEPTH * _rider_height(), 0.0)
+
+
+## Starts a hop when the new body gets on or off a mount the old one did not (or did) ride.
+func _carry_ride_from(old: Node3D) -> void:
+	var old_mount: Variant = old.get("mount")
+	var had: bool = old_mount is Node3D and is_instance_valid(old_mount)
+	if mount != null and not had:
+		_hop_t = 0.0
+		_hop_down = false
+		mount.scale = Vector3.ONE * 0.2
+	elif mount == null and had:
+		_hop_t = 0.0
+		_hop_down = true
+		_hop_from = float(old.call("ride_lift")) if old.has_method("ride_lift") else 0.0
+		var m: Node3D = old_mount as Node3D
+		m.get_parent().remove_child(m)
+		add_child(m)
+		_leaving = m
+		_leaving_from = m.scale.x
+	elif old.has_method("hopping") and bool(old.call("hopping")):
+		# The same on or off as before (an outfit change mid-hop rebuilds the look): finish the hop under way.
+		_hop_t = float(old.get("_hop_t"))
+		_hop_down = bool(old.get("_hop_down"))
+		_hop_from = float(old.get("_hop_from"))
+		if mount != null and had:
+			mount.scale = (old_mount as Node3D).scale
+		var going: Variant = old.get("_leaving")
+		if mount == null and going is Node3D and is_instance_valid(going):
+			var g: Node3D = going as Node3D
+			g.get_parent().remove_child(g)
+			add_child(g)
+			_leaving = g
+			_leaving_from = float(old.get("_leaving_from"))
+			old.set("_leaving", null)
+
+
+func _hop(delta: float) -> void:
+	if _hop_t >= 1.0:
+		return
+	_hop_t = minf(1.0, _hop_t + delta / HOP_SECONDS)
+	var k: float = smoothstep(0.0, 1.0, _hop_t)
+	if mount != null and not _hop_down:
+		mount.scale = Vector3.ONE * lerpf(0.2, 1.0, k)
+	if _leaving != null:
+		if not is_instance_valid(_leaving):
+			_leaving = null
+		elif _hop_t >= 1.0:
+			_leaving.queue_free()
+			_leaving = null
+		else:
+			_leaving.scale = Vector3.ONE * lerpf(_leaving_from, 0.2, k)
+
+
+## Turns each leg astride: its thigh down and out along the mount's side, its shin hanging below. Directions are
+## worked out in the model's own frame (up, forward, and out from the hips to that leg) and turned into the
+## skeleton's, so it suits any rig with these bone names whatever its axes.
+func _astride() -> void:
+	if _skeleton == null or _legs.is_empty() or not _skeleton.is_inside_tree() or not _instance.is_inside_tree():
+		return
+	var to_skel: Basis = _skeleton.global_transform.basis.inverse() * _instance.global_transform.basis
+	var up: Vector3 = (to_skel * Vector3.UP).normalized()
+	var fwd: Vector3 = (to_skel * Vector3.BACK).normalized()  # glTF models face +Z
+	var centre: Vector3 = _skeleton.get_bone_global_pose(_hips).origin if _hips >= 0 else Vector3.ZERO
+	for leg: Array in _legs:
+		var thigh: int = int(leg[0])
+		var out: Vector3 = _skeleton.get_bone_global_pose(thigh).origin - centre
+		out -= up * out.dot(up)
+		out -= fwd * out.dot(fwd)
+		if out.length() < 0.001:
+			continue
+		out = out.normalized()
+		_aim_bone(thigh, int(leg[1]), (out * ASTRIDE_THIGH.x + fwd * ASTRIDE_THIGH.y - up * ASTRIDE_THIGH.z).normalized())
+		_aim_bone(int(leg[1]), int(leg[2]), (out * ASTRIDE_SHIN.x + fwd * ASTRIDE_SHIN.y - up * ASTRIDE_SHIN.z).normalized())
+
+
+## Turns `bone` (the least turn) so that its child `tip` lies along `want` (skeleton space) from it.
+func _aim_bone(bone: int, tip: int, want: Vector3) -> void:
+	var g: Transform3D = _skeleton.get_bone_global_pose(bone)
+	var now: Vector3 = _skeleton.get_bone_global_pose(tip).origin - g.origin
+	if now.length() < 0.0001:
+		return
+	now = now.normalized()
+	if now.dot(want) > 0.9999:
+		return
+	var axis: Vector3 = now.cross(want)
+	if axis.length() < 0.0001:
+		return
+	var turned: Basis = Basis(axis.normalized(), now.angle_to(want)) * g.basis
+	var parent: int = _skeleton.get_bone_parent(bone)
+	var pg: Basis = _skeleton.get_bone_global_pose(parent).basis if parent >= 0 else Basis.IDENTITY
+	_skeleton.set_bone_pose_rotation(bone, (pg.inverse() * turned).orthonormalized().get_rotation_quaternion())
 
 
 # ------------------------------------------------------------------------------ placeholder
