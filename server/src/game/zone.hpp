@@ -213,6 +213,7 @@ struct PlayerEntity {
   std::uint32_t gcd_until = 0;
   std::uint32_t stunned_until = 0;
   std::uint32_t last_combat_tick = 0;
+  std::uint32_t next_hail_tick = 0;  // Phase 37: the first tick they may hail a townsperson or guard again
   bool ever_in_combat = false;
   std::uint32_t range_warn_tick = 0;
   std::vector<std::pair<std::string, std::uint32_t>> cooldowns;  // ability id -> ready tick
@@ -328,6 +329,11 @@ struct MobEntity {
   bool away = false;
   bool homeward = false;  // Phase 36: out of its hours, walking its route back to its door
   std::uint32_t return_tick = 0;
+  // Phase 37: a townsperson running indoors from a fight (off duty until it comes back out), and when this mob
+  // may next say a line (0 = not yet chosen).
+  bool frightened = false;
+  std::uint32_t next_bark_tick = 0;
+  std::uint32_t pause_until = 0;  // Phase 37: hailed: stands a moment (keeping its walk) before going on
   std::vector<ActiveBuff> buffs;  // spell effects on the mob (debuffs, DoTs, crowd control)
   bool buffs_dirty = false;
   bool forgot = false;  // its foes vanished (feign death, evade): walks home without resetting
@@ -756,6 +762,19 @@ class Zone {
   bool on_duty(const SpawnGroup& g) const;
   Vec3 home_point(std::size_t g) const;
   void go_indoors(MobEntity& m, ZoneSink& sink);
+  // Phase 37 (zone_town.cpp): barks, hails and townsfolk who run from fights.
+  bool off_duty(const MobEntity& m) const;  // out of its group's hours, or frightened: on its way indoors
+  const BarkSet* barks_of(const MobEntity& m) const;
+  void say_near(const MobEntity& m, const std::string& text, ZoneSink& sink);  // a say line within bark_radius
+  void mob_bark(MobEntity& m, ZoneSink& sink);
+  // The nearest mob fighting in sight (0 = none); for the watch, not a player's pet (it goes for what the pet
+  // fights, which is fighting too).
+  EntityId fight_near(const Vec3& at, float radius, bool for_watch = false);
+  void townsfolk_watch(MobEntity& m, ZoneSink& sink);   // a calm townsperson notices a fight: flees and calls the watch
+  void call_the_watch(const Vec3& at, EntityId fighter, ZoneSink& sink);
+  void hail_mob(PlayerEntity& p, MobEntity& m, ZoneSink& sink);
+  std::uint32_t bark_quiet_until_ = 0;   // no bark in the zone before this tick (social.town.bark_gap_seconds)
+  std::uint32_t alarm_quiet_until_ = 0;  // nor another alarm
   bool night_ = false;
   bool night_known_ = false;
   bool indoors_at_once_ = false;  // the zone just learned the hour: the off-duty go indoors without walking home

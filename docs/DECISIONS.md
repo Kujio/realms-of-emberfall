@@ -2617,3 +2617,46 @@ is another game's race name, and it was replaced.
   same tick. A zone that learns the hour as it loads sends those outside their hours in at once (nobody is
   there to see them walk home). A fight is finished first: only a calm mob goes in.
 - **Townsfolk linger.** A lingering route rests 4-12 s at every stop (an errand), not just at its ends.
+
+## Phase 37: Townsfolk barks
+
+- **Scope: the cities you can hear.** Chosen from Phase 36's Next list ("townsfolk barks ... and a reaction to
+  fights nearby"). Server rules and content plus a Talk button on the client; protocol v27 and schema v13
+  unchanged, so 0.29.0 clients connect as they are (they hear the barks and see townsfolk run, but T on a
+  townsperson still says they have nothing to say).
+- **Lines are content, in social.json.** A new `town` section of social.json holds the tuning and the bark
+  sets (no new content file to plumb through the loader and the client sync); a mob's `barks` names its set.
+  Each set has five lists, all optional: `day` and `night` by the hour, `homeward` while it walks home at the
+  end of its hours (the townsfolk at dusk, the night watch at dawn: hence not "dusk"), `hail` when a player
+  talks to it, and `alarm` for a fight. Nine sets ship: per city its folk (townsman, townswoman, farmhand,
+  gardener, porter gossip), its traders (merchant and hawker cry their wares) and its watch. Lines are 1-200
+  bytes, printable, and `{player}` (the hailer's name) is the only placeholder, allowed only in hail lines.
+- **Rare enough not to flood the chat.** A mob says a line every `every` [min, max] seconds (60-200 s
+  shipped), and only when a player is within `bark_radius` (25 m) to hear it; it goes out on the say channel
+  to players within that radius, not the zone's 60 m say radius. A zone says at most one bark per
+  `bark_gap_seconds` (8 s), however many talkers stand in a market. A fresh spawn waits a full interval
+  before its first line, so a city filling up at dawn is not a chorus.
+- **No speech bubbles yet.** A chat line carries the speaker's name, not their entity, and townsfolk share
+  names ("an Emberhold townsman"), so a client could only guess which one spoke. Bubbles need the speaker's
+  id on the wire (a protocol bump that would turn every 0.29.0 client away): left for a later phase.
+- **Hailing reuses NpcTalk.** T on a mob sends the existing NpcTalk message with the mob's id (entity ids are
+  one space); the server answers a townsperson or guard with a hail line in say chat, heard by those nearby
+  too, and tells anyone else privately that it has nothing to say. A player may hail once per `hail_seconds`
+  (3 s): the reply is public, so hailing must not become a way to spam others. The hailed turns to face the
+  player and stands for 4 s. That is a pause, not a rest: a rest ends by walking on to the next point, and a
+  patrol stopped mid-leg would then cut the corner to the point after (possibly through a house).
+- **What counts as a fight.** A monster, guard or pet in a fight (chasing, swinging or fleeing) within
+  `fear_radius` (18 m) and in sight (a fight behind a wall goes unseen, as for aggro). Townsfolk check as
+  often as mobs scan for aggro (staggered), and only while calm.
+- **Fleeing reuses the walk home.** A frightened townsperson is simply off duty: it goes home along its route
+  (never across the houses, as at dusk), but runs (full run speed, not the 40% walk), and goes indoors at its
+  door. It cries out first (one alarm per `alarm_gap_seconds`, 4 s, in a zone, so a crowd fleeing is one
+  voice, not seven). Indoors it stays `hide_seconds` (30-60 s), and on until no fight goes on within
+  `fear_radius` of its door (checked every 10 s); it comes back out as a new entity, unafraid. Only a
+  townsperson with a spawn group (a door) flees; a hand-placed one has nowhere to go and stays put.
+- **The cry calls the watch.** Calm, on-duty guards within `call_radius` (40 m) of the frightened townsperson
+  join the fight: against a monster, they attack it; when the fight is a guard's, they attack whoever that
+  guard is fighting. Never a player's pet at work against a monster, never a townsperson or another guard.
+  The first to come says one of its own alarm lines. This reaches farther than a guard's own sight (30 m):
+  the townsfolk are the city's eyes.
+

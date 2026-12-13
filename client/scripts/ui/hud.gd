@@ -361,7 +361,8 @@ func set_stats(s: Dictionary) -> void:
 	_refresh_hotbar_names()
 
 
-func set_target(name_text: String, target_level: int, con: int, hp: int, kind: int) -> void:
+## `talker`: a townsperson (Phase 37), hailed with the same Talk button as an NPC.
+func set_target(name_text: String, target_level: int, con: int, hp: int, kind: int, talker: bool = false) -> void:
 	target_kind = kind
 	_target_panel.visible = true
 	var c: Color = CON_COLORS[clampi(con, 0, CON_COLORS.size() - 1)]
@@ -370,7 +371,7 @@ func set_target(name_text: String, target_level: int, con: int, hp: int, kind: i
 	_target_jewel.self_modulate = c
 	_target_hp.visible = kind != 2
 	_target_loot.visible = kind == 2
-	_target_train.visible = kind == KIND_NPC
+	_target_train.visible = kind == KIND_NPC or talker
 	set_target_hp(hp)
 
 

@@ -993,6 +993,11 @@ func _test_hud_art() -> void:
 	var jewel: TextureRect = hud.get("_target_jewel") as TextureRect
 	check(jewel != null and jewel.texture != null and Color(hud.call("target_con_color")) == Hud.CON_COLORS[5], "the target's jewel shows its con (red)")
 	check((hud.get("_target_panel") as PanelContainer).get_theme_stylebox("panel") is StyleBoxTexture, "the target frame is drawn")
+	var talk: Button = hud.get("_target_train") as Button
+	check(not talk.visible, "a monster has no Talk button")
+	hud.call("set_target", "an Emberhold townsman", 5, 3, 100, 1, true)
+	check(talk.visible, "a townsperson has one: a hail (Phase 37)")
+	hud.call("set_target", "an ember rat", 3, 5, 40, 1)
 	var tray: PanelContainer = hud.get("_hotbar_tray") as PanelContainer
 	check(tray.get_theme_stylebox("panel") is StyleBoxTexture, "the hotbar sits in a drawn tray")
 	await process_frame

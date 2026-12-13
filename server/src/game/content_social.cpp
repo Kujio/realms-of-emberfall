@@ -22,7 +22,36 @@ constexpr std::uint16_t kAllPerms = 127;
 // The channels players speak on, as social.json's chat.channels names them (each needs a rate).
 constexpr const char* kRateChannels[] = {"say", "shout", "ooc", "tell", "group", "guild", "emote", "raid"};
 
+// Phase 37: a bark set's id (like every content id: 1-32 of [a-z0-9_]).
+bool bark_id_ok(const std::string& id) {
+  return !id.empty() && id.size() <= 32 && std::all_of(id.begin(), id.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
+}
+
+// A bark line goes out as one say line (ChatMessage text): printable, not too long, and "{player}" is the only
+// placeholder, in hail lines alone (the only time there is someone to name).
+std::string bark_line_problem(const std::string& line, bool hail) {
+  if (line.empty() || line.size() > 200) return "must be 1-200 characters";
+  for (char ch : line)
+    if (static_cast<unsigned char>(ch) < 0x20 || ch == 0x7F) return "must not hold control characters";
+  // Every brace must belong to a "{player}" as written (scanned in place, so "{pla{player}yer}" is refused).
+  for (std::size_t i = 0; i < line.size(); ++i) {
+    if (line[i] != '{' && line[i] != '}') continue;
+    if (hail && line.compare(i, 8, "{player}") == 0) {
+      i += 7;
+      continue;
+    }
+    return hail ? "may hold no placeholder but {player}" : "may hold no placeholder (only hail lines name the player)";
+  }
+  return {};
+}
+
 }  // namespace
+
+int SocialRules::find_barks(std::string_view id) const {
+  for (std::size_t i = 0; i < barks.size(); ++i)
+    if (barks[i].id == id) return static_cast<int>(i);
+  return -1;
+}
 
 SocialRules::SocialRules() {
   rates.fill({1.0, 5.0});
@@ -192,6 +221,63 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     s.max_ignored = p.integer(*f, "max_ignored", "social.friends", s.max_ignored);
   }
   if (const json* who = object(doc, "who", "social.json")) s.who_max_results = p.integer(*who, "max_results", "social.who", s.who_max_results);
+  // Phase 37: the towns' barks and alarms. Optional here (partial test content keeps the defaults);
+  // tools/validate_content.py requires it in the shipped file.
+  if (doc.contains("town")) {
+    const std::string w = "social.town";
+    const json& t = doc.at("town");
+    if (!t.is_object()) {
+      p.error(w + ": must be an object");
+      return;
+    }
+    s.bark_radius = p.num(t, "bark_radius", w, s.bark_radius);
+    s.bark_gap_seconds = p.num(t, "bark_gap_seconds", w, s.bark_gap_seconds);
+    s.alarm_gap_seconds = p.num(t, "alarm_gap_seconds", w, s.alarm_gap_seconds);
+    s.fear_radius = p.num(t, "fear_radius", w, s.fear_radius);
+    s.call_radius = p.num(t, "call_radius", w, s.call_radius);
+    s.hail_seconds = p.num(t, "hail_seconds", w, s.hail_seconds);
+    // [min, max] seconds, both finite numbers within the parser's bounds.
+    auto span = [&](const json& j, const char* key, const std::string& wj, float& lo, float& hi) {
+      if (!j.contains(key) || !j.at(key).is_array() || j.at(key).size() != 2 || !j.at(key)[0].is_number() || !j.at(key)[1].is_number()) {
+        p.error(wj + ": '" + key + "' must be [min, max] seconds");
+        return;
+      }
+      const json pair = {{"min", j.at(key)[0]}, {"max", j.at(key)[1]}};
+      lo = p.num(pair, "min", wj + "." + key, lo);
+      hi = p.num(pair, "max", wj + "." + key, hi);
+    };
+    span(t, "hide_seconds", w, s.hide_min_seconds, s.hide_max_seconds);
+    if (!t.contains("barks") || !t.at("barks").is_array()) {
+      p.error(w + ": 'barks' must be an array");
+      return;
+    }
+    s.barks.clear();
+    const json& list = t.at("barks");
+    for (std::size_t i = 0; i < list.size(); ++i) {
+      const std::string wb = w + ".barks[" + std::to_string(i) + "]";
+      const json& b = list[i];
+      if (!b.is_object()) {
+        p.error(wb + ": must be an object");
+        continue;
+      }
+      BarkSet set;
+      set.id = p.str(b, "id", wb);
+      span(b, "every", wb, set.every_min, set.every_max);
+      // Each list is optional (a guard needs no alarm, a day crowd no night lines); present, it holds strings.
+      auto lines = [&](const char* key, std::vector<std::string>& out) {
+        if (b.contains(key)) out = p.str_list(b, key, wb);
+      };
+      lines("day", set.day);
+      lines("homeward", set.homeward);
+      lines("night", set.night);
+      lines("hail", set.hail);
+      lines("alarm", set.alarm);
+      for (const auto& [k, v] : b.items())
+        if (k != "id" && k != "every" && k != "day" && k != "homeward" && k != "night" && k != "hail" && k != "alarm" && k != "_comment")
+          p.error(wb + ": unknown key '" + k + "'");
+      s.barks.push_back(std::move(set));
+    }
+  }
 }
 
 void validate_social(const Content& c, std::vector<std::string>& e) {
@@ -250,6 +336,32 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.max_friends < 0 || s.max_friends > 64 || s.max_ignored < 0 || s.max_ignored > 64)
     e.emplace_back("social.friends: max_friends and max_ignored must be 0..64 (the list carries 64)");
   if (s.who_max_results < 1 || s.who_max_results > 64) e.emplace_back("social.who.max_results must be 1..64");
+  // Phase 37: the towns' barks.
+  if (s.bark_radius < 5.0f || s.bark_radius > 100.0f) e.emplace_back("social.town.bark_radius must be 5..100");
+  if (s.bark_gap_seconds < 0.0f || s.bark_gap_seconds > 600.0f) e.emplace_back("social.town.bark_gap_seconds must be 0..600");
+  if (s.alarm_gap_seconds < 0.0f || s.alarm_gap_seconds > 600.0f) e.emplace_back("social.town.alarm_gap_seconds must be 0..600");
+  if (s.fear_radius < 1.0f || s.fear_radius > 100.0f) e.emplace_back("social.town.fear_radius must be 1..100");
+  if (s.call_radius < 1.0f || s.call_radius > 200.0f) e.emplace_back("social.town.call_radius must be 1..200");
+  if (s.hail_seconds < 0.5f || s.hail_seconds > 60.0f) e.emplace_back("social.town.hail_seconds must be 0.5..60");
+  if (s.hide_min_seconds < 1.0f || s.hide_max_seconds < s.hide_min_seconds || s.hide_max_seconds > 3600.0f)
+    e.emplace_back("social.town.hide_seconds must be [min, max] with 1 <= min <= max <= 3600");
+  if (s.barks.size() > 64) e.emplace_back("social.town.barks: at most 64 sets");
+  std::set<std::string> bark_ids;
+  for (const auto& b : s.barks) {
+    const std::string w = "social.town.barks '" + b.id + "': ";
+    if (!bark_id_ok(b.id)) e.push_back(w + "id must be 1-32 chars of [a-z0-9_]");
+    if (!bark_ids.insert(b.id).second) e.push_back(w + "is listed twice");
+    if (b.every_min < 10.0f || b.every_max < b.every_min || b.every_max > 3600.0f)
+      e.push_back(w + "every must be [min, max] seconds with 10 <= min <= max <= 3600");
+    if (b.day.empty() && b.homeward.empty() && b.night.empty() && b.hail.empty() && b.alarm.empty()) e.push_back(w + "has no lines");
+    const std::pair<const char*, const std::vector<std::string>*> lists[] = {
+        {"day", &b.day}, {"homeward", &b.homeward}, {"night", &b.night}, {"hail", &b.hail}, {"alarm", &b.alarm}};
+    for (const auto& [name, list] : lists) {
+      if (list->size() > 32) e.push_back(w + name + " holds at most 32 lines");
+      for (const auto& line : *list)
+        if (const std::string why = bark_line_problem(line, list == &b.hail); !why.empty()) e.push_back(w + name + " line '" + line.substr(0, 40) + "' " + why);
+    }
+  }
 }
 
 }  // namespace content_detail

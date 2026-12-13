@@ -1176,6 +1176,7 @@ Content parse_content(const ContentDocs& docs) {
       m.charm_immune = p.boolean(j, "charm_immune", w, false, false);
       m.guard = p.boolean(j, "guard", w, false, false);
       m.civilian = p.boolean(j, "civilian", w, false, false);
+      m.barks = p.str(j, "barks", w, false);
       m.loot = p.str(j, "loot", w, false);
       m.body = p.str(j, "body", w, false, "humanoid");
       m.named = p.boolean(j, "named", w, false, false);
@@ -1337,8 +1338,10 @@ Content parse_content(const ContentDocs& docs) {
   if (!errors.empty()) throw_errors(errors);
   c.index_items();
   // Mobs take their body radius from their model (melee reach scales with it).
-  for (auto& m : c.mobs)
+  for (auto& m : c.mobs) {
     if (const ModelDef* md = c.find_model(m.model)) m.collision_radius = md->collision_radius;
+    if (!m.barks.empty()) m.bark_set = c.social.find_barks(m.barks);  // Phase 37 (an unknown set is reported below)
+  }
   auto problems = validate_content(c);
   if (!problems.empty()) throw_errors(problems);
   return c;
@@ -1994,6 +1997,7 @@ std::vector<std::string> validate_content(const Content& c) {
     // Phase 36: townsfolk never fight, so nothing about them may start a fight or drop loot.
     if (m.civilian && (m.guard || m.aggro_radius > 0.0f || m.assist || !m.specials.empty() || m.named || m.boss || !m.loot.empty()))
       e.push_back(w + "a civilian has no aggro, assist, specials or loot, and is no guard, named or boss");
+    if (!m.barks.empty() && c.social.find_barks(m.barks) < 0) e.push_back(w + "unknown barks '" + m.barks + "'");
   }
   return e;
 }

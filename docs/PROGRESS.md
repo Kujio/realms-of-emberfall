@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 37: Townsfolk barks (townsfolk and the watch say a line now and then when someone is near and answer a hail; a fight nearby sends townsfolk crying for the watch and running indoors, and calls the guards within reach; version 0.30.0, protocol v27)
 - [x] Phase 36: City life (the watch walks rounds of each starting city and a night watch comes out at dusk; townsfolk who are never fought run errands by day and go indoors at night; version 0.29.0, protocol v27)
 - [x] Phase 35: Riding and travel forms (riders sit astride, and hop on and off; Druid and Shaman travel forms; four mounts found as rare boss drops and a quest's reward; monsters that patrol the roads; an out-of-date client is told where to get the new one; version 0.28.0, protocol v27)
 - [x] Phase 34: Players' addresses through a relay (PROXY protocol v1/v2 from trusted relays: the TLS login reads it before the handshake, ENet's raw-datagram hook from each relay session's first datagram; per-address limits and logs use players' own addresses; nginx config and deploy docs; version 0.27.0)
@@ -47,6 +48,39 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 37: Townsfolk barks (completed 2026-12-13, version 0.30.0)
+
+Chosen from Phase 36's Next list: the townsfolk walked their errands in silence and went on shopping
+through a fight. Server rules and content, plus a Talk button on the client; protocol v27 and schema v13 are
+unchanged, so 0.29.0 clients still connect (they hear the barks; T on a townsperson only says they have
+nothing to say).
+
+**Done**
+- **Bark sets** (`content/social.json` `town`, `content_social.cpp`, `tools/social_check.py`): per set
+  `every` [min, max] seconds and day, night, homeward, hail and alarm lines; a mob's `barks` names its set
+  (`tools/gen_mobs.py`: each city's folk, traders and watch, nine sets in all). Lines are checked for length,
+  control characters and placeholders (`{player}`, in hail lines only).
+- **Barks** (`zone_town.cpp`): a line every minute or few, only with a player within 25 m, in say chat to
+  those within 25 m; one bark per 8 s in a zone; lines by the hour, or homeward while walking home.
+- **Hails:** T on a townsperson or guard (NpcTalk with the mob's id) gets a hail line naming the player; it
+  turns to them and stands 4 s without losing its place on its route; one hail per 3 s per player; a monster
+  "has nothing to say".
+- **Fear and the watch:** a fight within 18 m in sight sends a townsperson running home along its route and
+  indoors, crying out (one cry per 4 s in a zone); it hides 30-60 s and on while a fight goes on by its door.
+  Calm guards within 40 m of it come to the fight (the monster, or whoever a guard is fighting), the first
+  answering with its own alarm line.
+- **Client:** T on a mob sends a hail; the target window shows Talk for townsfolk.
+
+**Stubbed / not done**
+- No speech bubbles: barks appear in the chat window only (the wire carries the speaker's name, not which
+  of several same-named townsfolk spoke).
+- Townsfolk still do not trade or give quests; guards do not warn a player off before a fight.
+
+**Next**
+- Speech bubbles over the speaker (the speaker's entity id on chat lines: a protocol bump).
+- Wild camps of the zones' own peoples going about their day the same way.
+- A riding clip (upper body), and a mount's stride moving the rider.
 
 ### Phase 36: City life (completed 2026-12-13, version 0.29.0)
 
