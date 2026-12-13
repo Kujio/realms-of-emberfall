@@ -1,3 +1,35 @@
+# Realms of Emberfall 0.30.0
+
+Townsfolk barks. The protocol (v27) and the database (schema v13) are unchanged, so 0.29.0 clients connect to a
+0.30.0 server as they are; update to hail townsfolk and guards with T.
+
+## Downloads
+
+- `EmberfallSetup-0.30.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.30.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **The cities talk.** Townsfolk and the watch say a line now and then when you are near: gossip and the
+  news of the roads by day, wares cried in the market, the watch's word at night, and grumbles on the way
+  home. Each city has its own voices.
+- **Hail them.** Target a townsperson or a guard and press T (or the Talk button): they turn to you, answer
+  (often by name) and stand a moment before going on.
+- **Fights empty the streets.** When a fight breaks out nearby, townsfolk cry out for the watch and run home
+  to hide, and come back out a while after it is over. Guards within call come running, even from beyond
+  their own sight.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Barks show in the chat window only; there are no speech bubbles over the speaker yet.
+- With a 0.29.0 client, T on a townsperson still says they have nothing to say.
+
 # Realms of Emberfall 0.29.0
 
 City life. The protocol (v27) and the database (schema v13) are unchanged, so 0.28.0 clients connect to a

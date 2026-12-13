@@ -157,7 +157,9 @@ void Zone::go_indoors(MobEntity& m, ZoneSink& sink) {
   m.stunned_until = 0;
   m.hp = m.stats.max_hp;
   m.away = true;
-  m.return_tick = 0;
+  // Phase 37: the frightened stay in a while (if their hours run on); the rest come out when their hours begin.
+  const auto& town = content_.social;
+  m.return_tick = m.frightened ? tick_ + std::max<std::uint32_t>(1, ticks(town.hide_min_seconds + static_cast<float>(rng_.uniform()) * (town.hide_max_seconds - town.hide_min_seconds))) : 0;
   set_mob_state(m, AiState::Respawn);
   grid_.remove(m.id);
   if (m.spawn_index < groups_.size()) --groups_[m.spawn_index].alive;
@@ -203,7 +205,7 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
       break;
     }
     case AiState::Wander: {
-      if (m.spawn_index < groups_.size() && m.owner == 0 && !on_duty(groups_[m.spawn_index])) {  // Phase 36: home
+      if (off_duty(m)) {  // Phase 36: home (Phase 37: or frightened)
         if (const SpawnGroup* pg = patrol_of(m)) head_home(m, *pg);
         else m.dest = home_point(m.spawn_index);
         break;
@@ -326,8 +328,11 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
       break;
     }
     if (pick) engage(m, *pick, 1.0, sink);  // after the loop: engage() reuses scratch_near_
-    if (!pick && m.def->guard) guard_scan(m, sink);
+    if (!pick && m.def->guard && !off_duty(m)) guard_scan(m, sink);  // (Phase 37: its watch over, it goes home)
   }
+  // Phase 37: townsfolk keep an eye out for fights (staggered like aggro), and the talkative say a line now and then.
+  if (calm && !stunned && m.def->civilian && (tick_ + m.id) % static_cast<std::uint32_t>(sc.aggro_scan_ticks) == 0) townsfolk_watch(m, sink);
+  if (m.def->bark_set >= 0 && !stunned) mob_bark(m, sink);
 
   const EntityId tid = m.state == AiState::Leash ? 0 : mob_target(m);
   Vec3 tpos;
@@ -378,9 +383,10 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   if (patrol && (m.state == AiState::Idle || m.state == AiState::Wander)) m.home = m.pos;
   // Phase 36: out of its group's hours, a calm member walks home and goes indoors (at once when the zone has only
   // just learned the hour).
-  const bool off_duty = m.spawn_index < groups_.size() && m.owner == 0 && !on_duty(groups_[m.spawn_index]);
-  if (!off_duty) m.homeward = false;  // its hours came round again before it was home: back to its round
-  if (off_duty && (m.state == AiState::Idle || m.state == AiState::Wander)) {
+  // Phase 37: so does a townsperson frightened by a fight, running.
+  const bool going_home = off_duty(m);
+  if (!going_home) m.homeward = false;  // its hours came round again before it was home: back to its round
+  if (going_home && (m.state == AiState::Idle || m.state == AiState::Wander)) {
     const Vec3 door = home_point(m.spawn_index);
     if (indoors_at_once_ || horizontal_distance(m.pos, door) < 0.5f) return go_indoors(m, sink);
     if (m.state == AiState::Idle) {
@@ -402,13 +408,13 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   in.seconds_since_melee = static_cast<float>(tick_ - m.last_melee_tick) * dt_;
   // Phase 35: a patrol walks on without stopping at the points along the way (only at either end).
   // Phase 36: a loop rests only at its first point, a lingering route at every one.
-  if (patrol && !off_duty && m.state == AiState::Wander && horizontal_distance(m.pos, m.dest) < 0.5f && !patrol->spawn.linger) {
+  if (patrol && !going_home && m.state == AiState::Wander && horizontal_distance(m.pos, m.dest) < 0.5f && !patrol->spawn.linger) {
     const int last = static_cast<int>(patrol->route.size()) - 1;
     const bool end = patrol->spawn.loop ? m.patrol_at == 0 : (m.patrol_at == 0 || m.patrol_at == last);
     if (!end) advance_patrol(m, *patrol);
   }
   in.at_destination = horizontal_distance(m.pos, m.dest) < 0.5f;
-  in.wander_due = (m.def->wander_radius > 0.0f || patrol || off_duty) && tick_ >= m.next_wander_tick;
+  in.wander_due = (m.def->wander_radius > 0.0f || patrol || going_home) && tick_ >= m.next_wander_tick;
   in.fled_this_fight = m.fled;
   const AiParams params{r, m.def->leash_radius, m.def->flee_hp_pct, sc.flee_seconds, sc.chase_seconds, m.def->respawn_seconds};
   const AiState next = stunned ? m.state : next_ai_state(in, params);
@@ -430,7 +436,8 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
       }
       break;
     case AiState::Wander:
-      mob_move_toward(m, m.dest, speed * 0.4f, 0.0f);
+      if (tick_ < m.pause_until && !going_home) break;  // Phase 37: hailed, it stands a moment
+      mob_move_toward(m, m.dest, speed * (m.frightened ? 1.0f : 0.4f), 0.0f);  // the frightened run
       break;
     case AiState::Chase:
       if (has_t) mob_move_toward(m, tpos, speed, r * 0.7f);
@@ -507,10 +514,19 @@ void Zone::process_respawns() {
       it = mobs_.erase(it);
       continue;
     }
+    // Phase 37: the frightened stay in hide_seconds after the last fight seen by their door (looked for once a
+    // second, and when they are due out), not just after they went in; out of their hours too, so a fight
+    // that ends just before their hours begin still keeps them in a while.
+    if (m.away && m.frightened && ((tick_ + m.id) % ticks(1.0f) == 0 || (m.return_tick != 0 && tick_ >= m.return_tick)) &&
+        fight_near(home_point(m.spawn_index), content_.social.fear_radius) != 0) {
+      const auto& town = content_.social;
+      const float hide = town.hide_min_seconds + static_cast<float>(rng_.uniform()) * (town.hide_max_seconds - town.hide_min_seconds);
+      m.return_tick = std::max(m.return_tick, tick_ + std::max<std::uint32_t>(1, ticks(hide)));
+    }
     // Phase 36: nobody comes (back) out of doors before the group's hours; those who went indoors come back out
-    // a few at a time once they begin, not all on the same tick.
+    // a few at a time once they begin, not all on the same tick (a fright still being sat out is kept).
     if (!on_duty(groups_[m.spawn_index])) {
-      m.return_tick = 0;
+      if (!m.frightened || m.return_tick < tick_) m.return_tick = 0;
       ++it;
       continue;
     }

@@ -261,7 +261,7 @@ def guard_row(gid: str, name: str, faction: str) -> dict:
     return {"id": gid, "name": name, "level": 55, "model": "humanoid", "scale": 1.05, "hp_mult": 3.0, "damage_mult": 1.4, "attack_delay": 2.6,
             "run_speed": 7.5, "aggro_radius": 30, "assist": True, "assist_radius": 40, "faction": faction, "flee_hp_pct": 0.0, "wander_radius": 0,
             "leash_radius": 60, "respawn_seconds": 300, "stun_immune": True, "charm_immune": True, "loot": f"{gid}_loot", "body": "humanoid",
-            "biomes": [], "family": "guard", "guard": True}
+            "biomes": [], "family": "guard", "guard": True, "barks": faction}  # Phase 37: social.json town.barks, one set per watch
 
 
 # Phase 36: townsfolk going about their day in each city (tools/gen_world.py gives each a route of errands). Never
@@ -269,6 +269,7 @@ def guard_row(gid: str, name: str, faction: str) -> dict:
 TOWNSFOLK = [("townsman", "townsman", "pf_villager"), ("townswoman", "townswoman", "pf_townswoman"), ("farmhand", "farmhand", "pf_farmer"),
              ("gardener", "gardener", "pf_village_gardener"), ("merchant", "merchant", "pf_merchant"), ("porter", "porter", "pf_tradesman"),
              ("hawker", "hawker", "pf_street_vendor")]
+TRADERS = {"merchant", "hawker"}  # Phase 37: they cry their wares (the city's traders barks); the rest gossip (its folk)
 TOWNS = [("emberhold", "Emberhold", "emberhold_watch"), ("thornwood", "Thornwood", "thornwood_wardens"), ("cragmouth", "Cragmouth", "cragmouth_guard")]
 
 
@@ -277,7 +278,8 @@ def townsfolk_row(town: str, town_name: str, faction: str, kind: str, noun: str,
     return {"id": f"{town}_{kind}", "name": f"{article} {town_name} {noun}", "level": 5, "model": model, "scale": 1.0, "hp_mult": 1.0,
             "damage_mult": 0.5, "attack_delay": 3.0, "run_speed": 5.0, "aggro_radius": 0, "assist": False, "assist_radius": 0, "faction": faction,
             "flee_hp_pct": 0.0, "wander_radius": 0, "leash_radius": 60, "respawn_seconds": 120, "stun_immune": False, "charm_immune": True,
-            "body": "humanoid", "biomes": [], "family": "townsfolk", "civilian": True}
+            "body": "humanoid", "biomes": [], "family": "townsfolk", "civilian": True,
+            "barks": f"{town}_{'traders' if kind in TRADERS else 'folk'}"}  # Phase 37: social.json town.barks
 
 
 # ------------------------------------------------------------------------------------------- dungeons

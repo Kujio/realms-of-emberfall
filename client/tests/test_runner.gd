@@ -993,6 +993,11 @@ func _test_hud_art() -> void:
 	var jewel: TextureRect = hud.get("_target_jewel") as TextureRect
 	check(jewel != null and jewel.texture != null and Color(hud.call("target_con_color")) == Hud.CON_COLORS[5], "the target's jewel shows its con (red)")
 	check((hud.get("_target_panel") as PanelContainer).get_theme_stylebox("panel") is StyleBoxTexture, "the target frame is drawn")
+	var talk: Button = hud.get("_target_train") as Button
+	check(not talk.visible, "a monster has no Talk button")
+	hud.call("set_target", "an Emberhold townsman", 5, 3, 100, 1, true)
+	check(talk.visible, "a townsperson has one: a hail (Phase 37)")
+	hud.call("set_target", "an ember rat", 3, 5, 40, 1)
 	var tray: PanelContainer = hud.get("_hotbar_tray") as PanelContainer
 	check(tray.get_theme_stylebox("panel") is StyleBoxTexture, "the hotbar sits in a drawn tray")
 	await process_frame
@@ -1228,6 +1233,7 @@ func _test_entity_flags2() -> void:
 	check(pet.is_pet() and pet.owner_id == 2, "pets know their owner")
 	check(pet._tag_color().is_equal_approx(Color(0.6, 1.0, 0.85)), "and wear a friendly name colour")
 	check(not pet.is_prey(), "pets are never prey")
+	check(not pet.can_hail(), "nor hailed")
 	pet.queue_free()
 	# Phase 36: a townsperson wears a name colour of its own and is never prey.
 	var folk_spawn: Dictionary = spawn.duplicate()
@@ -1238,6 +1244,23 @@ func _test_entity_flags2() -> void:
 	await process_frame
 	check(folk.is_civilian() and not folk.is_pet() and not folk.is_prey(), "townsfolk are not prey")
 	check(folk._tag_color().is_equal_approx(RemoteEntity.CIVILIAN_COLOR), "and wear a townsperson's name colour")
+	check(folk.can_hail(), "a townsperson can be hailed (Phase 37)")
+	var guard_spawn: Dictionary = spawn.duplicate()
+	guard_spawn.merge({"entity_id": 8, "kind": 1, "name": "an Emberhold watchman", "race": "human", "class_id": "", "flags2": 0}, true)
+	var guard: RemoteEntity = RemoteEntity.new()
+	guard.setup(guard_spawn, 0.0)
+	root.add_child(guard)
+	await process_frame
+	check(guard.can_hail(), "a guard has a Talk button too, in a city or out in the wilds")
+	guard.queue_free()
+	var rat_spawn: Dictionary = spawn.duplicate()
+	rat_spawn.merge({"entity_id": 9, "kind": 1, "name": "a sewer rat", "race": "rat", "class_id": "", "flags2": 0}, true)
+	var rat: RemoteEntity = RemoteEntity.new()
+	rat.setup(rat_spawn, 0.0)
+	root.add_child(rat)
+	await process_frame
+	check(not rat.can_hail(), "a monster has none")
+	rat.queue_free()
 	folk.queue_free()
 
 

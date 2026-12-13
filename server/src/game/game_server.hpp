@@ -376,6 +376,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
 
   // ZoneSink
   void zone_send(const PlayerEntity& to, std::uint8_t channel, std::span<const std::uint8_t> packet) override;
+  bool zone_hears(const PlayerEntity& to, std::uint8_t channel) const override;
   void zone_correction(const PlayerEntity& to, const char* reason) override;
   void zone_violation(const PlayerEntity& who, const char* reason) override;
   void zone_player_died(const PlayerEntity& p, const CorpseEntity& corpse) override;

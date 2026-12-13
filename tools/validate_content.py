@@ -692,6 +692,7 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
 
     mobs = c.list_of(load(content_dir / "mobs.json", c), "mobs", "mobs.json")
     mob_ids = c.ids(mobs, "mob")
+    bark_sets = social_check.bark_ids(content_dir)  # Phase 37
     for m in mobs:
         w = f"mob '{m.get('id')}'"
         if not 1 <= c.integer(m, "level", w) <= max_level:
@@ -719,6 +720,9 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
                                     or m.get("assist") or m.get("specials")
                                     or m.get("named") or m.get("boss") or m.get("loot")):
             c.err(f"{w}: a civilian has no aggro, assist, specials or loot, and is no guard, named or boss")
+        # Phase 37: what it says, from social.json town.barks.
+        if "barks" in m and (not isinstance(m["barks"], str) or (m["barks"] and m["barks"] not in bark_sets)):
+            c.err(f"{w}: unknown barks '{m['barks']}'")
 
     validate_spells(c, content_dir, rules, classes, zones, spells, items, loot, max_level)
     validate_items(c, content_dir, rules, classes, races, items, loot, max_level)
@@ -1313,6 +1317,21 @@ SELF_TESTS = [
     ("social.json", lambda d: d["filter"]["words"].append("two words"), "must be 1-32 ASCII letters"),
     ("social.json", lambda d: d.__setitem__("group", {}), "social.group: 'max_members' must be an integer"),
     ("social.json", lambda d: d["raid"].__setitem__("max_groups", 13), "social.raid.max_groups must be 2..12"),
+    # Phase 37: the towns' barks.
+    ("social.json", lambda d: d.pop("town"), "social.town: must be an object"),
+    ("social.json", lambda d: d["town"].__setitem__("fear_radius", 0), "social.town.fear_radius must be 1..100"),
+    ("social.json", lambda d: d["town"].__setitem__("hide_seconds", [60, 30]), "hide_seconds must be [min, max] with 1 <= min <= max"),
+    ("social.json", lambda d: d["town"]["barks"][0].__setitem__("every", [5, 10]), "every must be [min, max] seconds with 10 <= min"),
+    ("social.json", lambda d: d["town"]["barks"][0]["hail"].append("Hello, {name}."), "may hold no placeholder but {player}"),
+    ("social.json", lambda d: d["town"]["barks"][0]["day"].append("Hello, {player}."), "only hail lines name the player"),
+    ("social.json", lambda d: d["town"]["barks"][0]["day"].append("x" * 201), "must be 1-200 characters"),
+    ("social.json", lambda d: d["town"]["barks"].append(dict(d["town"]["barks"][0])), "is listed twice"),
+    ("social.json", lambda d: d["town"]["barks"][0].__setitem__("dusk", ["Evening."]), "unknown key 'dusk'"),
+    ("social.json", lambda d: d["town"]["barks"][0]["hail"].append("Hi {pla{player}yer}."), "may hold no placeholder but {player}"),
+    ("social.json", lambda d: d["town"]["barks"][0]["day"].append("\ud800"), "must be valid text"),
+    ("social.json", lambda d: d["town"].__setitem__("hide_seconds", [30, 10**400]), "'hide_seconds' must be [min, max] seconds"),
+    ("social.json", lambda d: d["town"].__setitem__("bark_radius", 10**400), "'bark_radius' must be a finite number"),
+    ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("civilian")).__setitem__("barks", "nobody"), "unknown barks 'nobody'"),
     ("social.json", lambda d: d["raid"].__setitem__("lockout_hours", 400), "social.raid.lockout_hours must be 0..336"),
     ("social.json", lambda d: d["raid"].__setitem__("evict_seconds", 1), "social.raid.evict_seconds must be 5..600"),
     ("quests.json", lambda d: next(q for q in d["quests"] if q["id"] == "letter_to_thornwood")["give"][0].__setitem__("count", 0),

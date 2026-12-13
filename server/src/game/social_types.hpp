@@ -64,6 +64,17 @@ struct ChannelRate {
 };
 
 // content/social.json.
+// Phase 37: what a townsperson or guard says (social.json town.barks). Lines are picked at random from the list
+// that fits: day, homeward (walking home at the end of its hours), night, hail (a
+// player talked to it; "{player}" is their name) and alarm (a townsperson's cry as it runs from a fight, a
+// guard's as it answers).
+struct BarkSet {
+  std::string id;
+  float every_min = 60.0f;  // seconds between one mob's lines (when someone is there to hear)
+  float every_max = 150.0f;
+  std::vector<std::string> day, homeward, night, hail, alarm;
+};
+
 struct SocialRules {
   // Groups.
   int group_max = 6;
@@ -98,6 +109,17 @@ struct SocialRules {
   int max_friends = 50;
   int max_ignored = 50;
   int who_max_results = 50;
+  // Phase 37: the towns' barks and alarms (social.json town).
+  float bark_radius = 25.0f;        // metres a bark carries (only someone this near sets one off)
+  float bark_gap_seconds = 8.0f;    // a zone says at most one bark in this long
+  float alarm_gap_seconds = 4.0f;   // and at most one townsperson's alarm in this long
+  float fear_radius = 18.0f;        // a fight this near (and in sight) sends townsfolk running indoors
+  float call_radius = 40.0f;        // guards this near a frightened townsperson come to the fight
+  float hail_seconds = 3.0f;        // how often one player may hail
+  float hide_min_seconds = 30.0f;   // how long the frightened stay indoors (after the last fight seen by their door)
+  float hide_max_seconds = 60.0f;
+  std::vector<BarkSet> barks;
+  int find_barks(std::string_view id) const;  // index into barks, -1 = none
 
   SocialRules();
 };

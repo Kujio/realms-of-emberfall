@@ -257,6 +257,27 @@ func is_civilian() -> bool:
 	return kind == KIND_MOB and (flags2 & FLAG2_CIVILIAN) != 0
 
 
+## Phase 37: the names of the mobs that answer a hail (world.json's "talkers", from their bark sets), read once.
+static var _talkers: Dictionary = {}
+static var _talkers_read: bool = false
+
+
+static func talkers() -> Dictionary:
+	if not _talkers_read:
+		_talkers_read = true
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json")) if FileAccess.file_exists("res://data/world.json") else null
+		if parsed is Dictionary and (parsed as Dictionary).get("talkers") is Array:
+			for n: Variant in (parsed as Dictionary)["talkers"] as Array:
+				_talkers[str(n)] = true
+	return _talkers
+
+
+## Phase 37: someone to hail (the target window's Talk button): a townsperson, or a guard or anyone else who
+## has hail lines, wherever they stand; never a player's pet.
+func can_hail() -> bool:
+	return is_civilian() or (kind == KIND_MOB and not is_pet() and talkers().has(display_name))
+
+
 ## A mob that can be fought: not a pet, not a townsperson.
 func is_prey() -> bool:
 	return kind == KIND_MOB and not is_pet() and not is_civilian()

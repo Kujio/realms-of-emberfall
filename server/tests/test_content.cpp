@@ -6,6 +6,7 @@
 #include <utility>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <unistd.h>
 
 #include <nlohmann/json.hpp>
@@ -633,6 +634,54 @@ TEST_CASE("Phase 36: city life: the watch walks rounds, townsfolk run errands by
     for (auto& z : d.zones["zones"])
       if (z["id"] == "emberhold") z["spawns"].push_back({{"mob", "warren_rat"}, {"x", 0}, {"z", 30}, {"count", 1}, {"radius", 0}});
     CHECK(error_of(d).find("hubs hold only guards and townsfolk, not 'warren_rat'") != std::string::npos);
+  }
+}
+
+TEST_CASE("Phase 37: townsfolk and guards have things to say, and broken barks are refused", "[content][town]") {
+  const Content c = load_content(EF_CONTENT_DIR);
+  for (const auto& m : c.mobs) {
+    if (!m.civilian && !m.guard) continue;
+    INFO(m.id);
+    REQUIRE(m.bark_set >= 0);  // every townsperson and guard talks
+    const BarkSet& b = c.social.barks[static_cast<std::size_t>(m.bark_set)];
+    CHECK(b.id == m.barks);
+    CHECK_FALSE(b.day.empty());
+    CHECK_FALSE(b.hail.empty());
+    CHECK_FALSE(b.alarm.empty());  // a townsperson cries out, a guard answers
+    CHECK_FALSE(b.homeward.empty());
+    if (m.guard) CHECK_FALSE(b.night.empty());  // the night watch talks too
+  }
+  CHECK(c.social.fear_radius < c.social.call_radius);  // the watch is called from farther off than the fight is seen
+  CHECK(c.social.hide_min_seconds <= c.social.hide_max_seconds);
+
+  const auto with_town = [&](const std::function<void(json&)>& change) {
+    auto d = shipped();
+    change(d.social["town"]);
+    return error_of(d);
+  };
+  const auto has = [](const std::string& err, const char* what) {
+    INFO(err);
+    return err.find(what) != std::string::npos;
+  };
+  CHECK(with_town([](json&) {}).empty());
+  CHECK(has(with_town([](json& t) { t["fear_radius"] = 0; }), "social.town.fear_radius must be 1..100"));
+  CHECK(has(with_town([](json& t) { t["hide_seconds"] = json::array({60, 30}); }), "social.town.hide_seconds must be [min, max]"));
+  CHECK(has(with_town([](json& t) { t["hide_seconds"] = 30; }), "'hide_seconds' must be [min, max] seconds"));
+  CHECK(has(with_town([](json& t) { t["barks"][0]["every"] = json::array({5, 10}); }), "every must be [min, max] seconds with 10 <= min"));
+  CHECK(has(with_town([](json& t) { t["barks"][0]["hail"].push_back("Hello, {name}."); }), "may hold no placeholder but {player}"));
+  CHECK(has(with_town([](json& t) { t["barks"][0]["hail"].push_back("Hi {pla{player}yer}."); }), "may hold no placeholder but {player}"));
+  CHECK(with_town([](json& t) { t["barks"][0]["hail"].push_back("{player}, {player}!"); }).empty());
+  CHECK(has(with_town([](json& t) { t["barks"][0]["day"].push_back("Hello, {player}."); }), "only hail lines name the player"));
+  CHECK(has(with_town([](json& t) { t["barks"][0]["day"].push_back(std::string(201, 'x')); }), "must be 1-200 characters"));
+  CHECK(has(with_town([](json& t) { t["barks"][0]["day"].push_back("tab\there"); }), "must not hold control characters"));
+  CHECK(has(with_town([](json& t) { t["barks"].push_back(t["barks"][0]); }), "is listed twice"));
+  CHECK(has(with_town([](json& t) { t["barks"][0]["dusk"] = json::array({"Evening."}); }), "unknown key 'dusk'"));
+  CHECK(has(with_town([](json& t) { t["barks"].push_back({{"id", "mute"}, {"every", json::array({60, 90})}}); }), "'mute': has no lines"));
+  {
+    auto d = shipped();
+    for (auto& m : d.mobs["mobs"])
+      if (m["id"] == "emberhold_townsman") m["barks"] = "nobody";
+    CHECK(has(error_of(d), "unknown barks 'nobody'"));
   }
 }
 

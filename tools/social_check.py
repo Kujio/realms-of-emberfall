@@ -4,10 +4,15 @@ Used by tools/validate_content.py; kept separate so the main validator stays rea
 """
 from __future__ import annotations
 
+import json
+import math
+import re
 from pathlib import Path
 
 CHANNELS = ("say", "shout", "ooc", "tell", "group", "guild", "emote", "raid")
 PERMISSIONS = {"invite", "remove", "promote", "demote", "motd", "speak", "disband"}
+BARK_LISTS = ("day", "homeward", "night", "hail", "alarm")  # Phase 37
+BARK_ID = re.compile(r"[a-z0-9_]{1,32}")
 
 
 def _num(c, d: dict, key: str, where: str) -> float:
@@ -130,6 +135,110 @@ def check_social(c, doc, rules: dict) -> None:
     who = c.obj(doc.get("who"), "social.who")
     if isinstance(who, dict) and not 1 <= c.integer(who, "max_results", "social.who") <= 64:
         c.err("social.who.max_results must be 1..64")
+    check_town(c, doc.get("town"))
+
+
+def bark_line_problem(line: str, hail: bool) -> str:
+    """A bark goes out as one say line: printable, 1-200 characters (UTF-8 bytes, as the server counts), and
+    "{player}" is the only placeholder, in hail lines alone."""
+    try:
+        size = len(line.encode("utf-8"))
+    except UnicodeEncodeError:  # a lone surrogate ("\ud800"): not text the server can load
+        return "must be valid text"
+    if not 1 <= size <= 200:
+        return "must be 1-200 characters"
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in line):
+        return "must not hold control characters"
+    i = 0
+    while i < len(line):  # every brace belongs to a "{player}" as written ("{pla{player}yer}" is refused)
+        if line[i] in "{}":
+            if hail and line.startswith("{player}", i):
+                i += 8
+                continue
+            return "may hold no placeholder but {player}" if hail else "may hold no placeholder (only hail lines name the player)"
+        i += 1
+    return ""
+
+
+def _sane(v) -> bool:
+    """A number the server's parser takes: not a bool, finite, at most 1e9 in size (10**400 overflows a float)."""
+    try:
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and abs(v) <= 1e9
+    except OverflowError:
+        return False
+
+
+def _span(c, d: dict, key: str, where: str) -> tuple[float, float] | None:
+    v = d.get(key)
+    if not (isinstance(v, list) and len(v) == 2 and all(_sane(x) for x in v)):
+        c.err(f"{where}: '{key}' must be [min, max] seconds")
+        return None
+    return float(v[0]), float(v[1])
+
+
+def check_town(c, town) -> None:
+    """Phase 37: the towns' barks and alarms (mirrors content_social.cpp)."""
+    if not isinstance(town, dict):
+        c.err("social.town: must be an object")
+        return
+    w = "social.town"
+    for key, lo, hi in (("bark_radius", 5, 100), ("bark_gap_seconds", 0, 600), ("alarm_gap_seconds", 0, 600), ("fear_radius", 1, 100),
+                        ("call_radius", 1, 200), ("hail_seconds", 0.5, 60)):
+        if not _sane(town.get(key)):
+            c.err(f"{w}: '{key}' must be a finite number")
+        elif not lo <= float(town[key]) <= hi:
+            c.err(f"{w}.{key} must be {lo}..{hi}")
+    hide = _span(c, town, "hide_seconds", w)
+    if hide and not 1 <= hide[0] <= hide[1] <= 3600:
+        c.err(f"{w}.hide_seconds must be [min, max] with 1 <= min <= max <= 3600")
+    barks = town.get("barks")
+    if not isinstance(barks, list):
+        c.err(f"{w}: 'barks' must be an array")
+        return
+    if len(barks) > 64:
+        c.err(f"{w}.barks: at most 64 sets")
+    seen: set[str] = set()
+    for i, b in enumerate(barks):
+        if not isinstance(b, dict):
+            c.err(f"{w}.barks[{i}]: must be an object")
+            continue
+        bid = c.string(b, "id", f"{w}.barks[{i}]")
+        wb = f"{w}.barks '{bid}': "
+        if not BARK_ID.fullmatch(bid):
+            c.err(wb + "id must be 1-32 chars of [a-z0-9_]")
+        if bid in seen:
+            c.err(wb + "is listed twice")
+        seen.add(bid)
+        every = _span(c, b, "every", f"{w}.barks[{i}]")
+        if every and not 10 <= every[0] <= every[1] <= 3600:
+            c.err(wb + "every must be [min, max] seconds with 10 <= min <= max <= 3600")
+        for k in b:
+            if k not in ("id", "every", "_comment") + BARK_LISTS:
+                c.err(f"{w}.barks[{i}]: unknown key '{k}'")
+        total = 0
+        for name in BARK_LISTS:
+            if name not in b:
+                continue
+            lines = c.str_list(b, name, f"{w}.barks[{i}]")
+            total += len(lines)
+            if len(lines) > 32:
+                c.err(wb + f"{name} holds at most 32 lines")
+            for line in lines:
+                why = bark_line_problem(line, name == "hail")
+                if why:
+                    c.err(wb + f"{name} line '{line[:40]}' {why}")
+        if total == 0:
+            c.err(wb + "has no lines")
+
+
+def bark_ids(content_dir: Path) -> set[str]:
+    """The bark set ids in social.json, for the mobs' references (a malformed file is reported by check_social)."""
+    try:
+        doc = json.loads((content_dir / "social.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    barks = doc.get("town", {}).get("barks") if isinstance(doc, dict) and isinstance(doc.get("town"), dict) else None
+    return {b["id"] for b in barks if isinstance(b, dict) and isinstance(b.get("id"), str)} if isinstance(barks, list) else set()
 
 
 def validate_social(c, content_dir: Path, rules: dict, load) -> None:

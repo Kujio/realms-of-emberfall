@@ -97,6 +97,7 @@ void Zone::npc_talk(EntityId player, EntityId npc, ZoneSink& sink) {
   if (!pp) return;
   PlayerEntity& p = *pp;
   if (p.dead) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are dead."});
+  if (MobEntity* m = find_mob(npc)) return hail_mob(p, *m, sink);  // Phase 37: townsfolk and guards answer a hail
   auto it = npcs_.find(npc);
   if (it == npcs_.end() || it->second.def->role != "questgiver" || !std::binary_search(p.known.begin(), p.known.end(), npc))
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "They have nothing to say to you."});

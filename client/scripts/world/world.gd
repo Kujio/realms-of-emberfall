@@ -679,7 +679,7 @@ func open_trainer() -> void:
 
 
 ## Talk to the targeted NPC: trainers train, vendors trade, bankers open the bank, auctioneers the board.
-## A targeted player is offered a trade instead.
+## A targeted player is offered a trade instead; townsfolk and guards are hailed (Phase 37).
 func interact() -> void:
 	if target_id == 0 or not remotes.has(target_id):
 		chat.add_system("Target someone to talk to them (click them, then press T).")
@@ -687,6 +687,10 @@ func interact() -> void:
 	var r: RemoteEntity = remotes[target_id]
 	if r.kind == RemoteEntity.KIND_PLAYER:
 		trade_request()
+		return
+	if r.kind == RemoteEntity.KIND_MOB:
+		# The server answers: a line in say chat, or that they have nothing to say.
+		Net.send(Proto.encode_npc_talk({"npc_id": target_id}))
 		return
 	if r.kind != RemoteEntity.KIND_NPC:
 		chat.add_system("%s has nothing to say." % _cap(r.display_name))
@@ -1282,9 +1286,11 @@ func _on_target_info(msg: Dictionary) -> void:
 	target_regard = int(msg.get("regard", 255))
 	target_faction = str(msg.get("faction", ""))
 	var kind: int = 0
+	var talker: bool = false
 	if remotes.has(eid):
 		kind = (remotes[eid] as RemoteEntity).kind
-	hud.set_target(_cap(str(msg["name"])), int(msg["level"]), target_con, int(msg["hp_pct"]), kind)
+		talker = (remotes[eid] as RemoteEntity).can_hail()
+	hud.set_target(_cap(str(msg["name"])), int(msg["level"]), target_con, int(msg["hp_pct"]), kind, talker)
 	reticle.set_color(TargetReticle.color_for(kind, target_con, Hud.CON_COLORS))
 
 

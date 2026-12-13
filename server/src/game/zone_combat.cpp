@@ -93,6 +93,7 @@ void Zone::call_assist(MobEntity& m, EntityId target) {
     MobEntity* o = find_mob(id);
     if (!o || !o->alive() || o->is_pet() || !o->def->assist || o->def->faction != m.def->faction) continue;
     if (o->state != AiState::Idle && o->state != AiState::Wander) continue;
+    if (off_duty(*o)) continue;  // Phase 37: on its way home at the end of its hours (or frightened), it keeps going
     if (horizontal_distance(o->pos, m.pos) > o->def->assist_radius) continue;
     if (!collision_.segment_clear(o->pos, m.pos)) continue;  // Phase 18: allies call for help, not through walls
     o->threat.add(target, 1.0);

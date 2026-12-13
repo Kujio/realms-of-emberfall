@@ -41,6 +41,7 @@ add_library(ef_server_core STATIC
   src/game/zone.cpp
   src/game/zone_combat.cpp
   src/game/zone_mobs.cpp
+  src/game/zone_town.cpp
   src/game/zone_loot.cpp
   src/game/zone_spells.cpp
   src/game/zone_pets.cpp

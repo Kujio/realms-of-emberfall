@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <map>
 #include <span>
 #include <utility>
@@ -664,4 +665,365 @@ TEST_CASE("a patrol struck as it walks measures its fight from where it was stru
     if (struck) CHECK(horizontal_distance(e.home, e.pos) < 0.001f);  // its leash starts where the blow landed
   }
   CHECK(struck);
+}
+
+namespace {
+// Phase 37: say lines heard by `to`, as (speaker, text).
+std::vector<std::pair<std::string, std::string>> says(const RecordingSink& sink, EntityId to) {
+  std::vector<std::pair<std::string, std::string>> out;
+  for (const auto& m : sink.all<proto::ChatMessage>(to))
+    if (m.channel == kChatSay) out.emplace_back(m.from_name, m.text);
+  return out;
+}
+
+const BarkSet& bark_set(const char* id) {
+  const int i = content().social.find_barks(id);
+  REQUIRE(i >= 0);
+  return content().social.barks[static_cast<std::size_t>(i)];
+}
+
+bool one_of(const std::vector<std::string>& lines, const std::string& text) { return std::find(lines.begin(), lines.end(), text) != lines.end(); }
+
+EntityId mob_of(const Zone& zone, const char* def_id) {
+  EntityId m = 0;
+  zone.for_each_mob([&](const MobEntity& e) {
+    if (e.alive() && e.def->id == def_id) m = e.id;
+  });
+  return m;
+}
+
+// A brigand that stands where it is put (no wandering), to start a fight at a known spot.
+EntityId place_brigand(Zone& zone, float x, float z) {
+  MobDef d = *content().find_mob("road_brigand");
+  d.wander_radius = 0.0f;
+  return zone.spawn_mob(d, {x, 0.0f, z});
+}
+}  // namespace
+
+TEST_CASE("Phase 37: townsfolk say a line now and then when someone is near, one line at a time in a zone", "[zone][town]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_townsman", {0, 0, 10, 0}, false, true, SpawnHours::Day));
+  zd.spawns.push_back(route_spawn("emberhold_merchant", {0, 4, 10, 4}, false, true, SpawnHours::Day));
+  Zone zone(zd, content(), kDt, 37);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  // With nobody near enough to hear, nothing is said.
+  const EntityId far = zone.add_player(at(200, 200, "Faraway", 5));
+  for (int i = 0; i < 20 * 300; ++i) zone.tick(++t, sink);
+  CHECK(says(sink, far).empty());
+  const EntityId p = zone.add_player(at(5, 10, "Listener", 5));
+  const EntityId quiet = zone.add_player(at(5, 9, "Quiet", 5));
+  sink.say_off.insert(quiet);  // Say switched off: no town chatter
+  const std::uint32_t arrived = t;
+  std::vector<std::uint32_t> when;
+  std::size_t seen = 0;  // packets to the listener looked at so far (only new ones are decoded each tick)
+  for (int i = 0; i < 20 * 600; ++i) {
+    zone.tick(++t, sink);
+    const auto& pk = sink.packets[p];
+    for (; seen < pk.size(); ++seen) {
+      proto::ChatMessage msg;
+      if (proto::decode_packet(pk[seen], msg) && msg.channel == kChatSay) when.push_back(t);
+    }
+  }
+  const auto lines = says(sink, p);
+  CHECK(lines.size() >= 4);  // two talkers, a line every minute or two each, over ten minutes
+  REQUIRE_FALSE(when.empty());
+  CHECK(when.front() - arrived <= 3 * 20);  // a line kept while nobody listened comes soon after someone does
+  bool townsman = false, merchant = false;
+  for (const auto& [who, text] : lines) {
+    INFO(who << ": " << text);
+    if (who == "an Emberhold townsman") {
+      townsman = true;
+      CHECK(one_of(bark_set("emberhold_folk").day, text));  // their own set, the day's lines
+    } else {
+      CHECK(who == "an Emberhold merchant");
+      merchant = true;
+      CHECK(one_of(bark_set("emberhold_traders").day, text));
+    }
+  }
+  CHECK(townsman);
+  CHECK(merchant);
+  for (std::size_t i = 1; i < when.size(); ++i) CHECK(when[i] - when[i - 1] >= static_cast<std::uint32_t>(content().social.bark_gap_seconds * 20.0f));
+  CHECK(says(sink, far).empty());  // 200 m off, still nothing
+  CHECK(says(sink, quiet).empty());
+}
+
+TEST_CASE("Phase 37: the watch talks of the night by night", "[zone][town]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(MobSpawn{"emberhold_watchman", 0, 0, 1, 0.0f});
+  Zone zone(zd, content(), kDt, 38);
+  zone.set_night(true);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(6, 6, "Nightowl", 5));
+  for (int i = 0; i < 20 * 900; ++i) zone.tick(++t, sink);
+  const auto lines = says(sink, p);
+  CHECK_FALSE(lines.empty());
+  for (const auto& [who, text] : lines) {
+    INFO(text);
+    CHECK(one_of(bark_set("emberhold_watch").night, text));
+  }
+}
+
+TEST_CASE("Phase 37: a hailed townsperson answers by name, stands a moment and walks on", "[zone][town]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_townsman", {0, 0, 30, 0}, false, false, SpawnHours::Day));
+  Zone zone(zd, content(), kDt, 39);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(15, 3, "Hailer", 5));
+  sink.say_off.insert(p);  // with Say off they hear no chatter, but still the answer to their own hail
+  const EntityId m = mob_of(zone, "emberhold_townsman");
+  REQUIRE(m != 0);
+  // Catch it walking past.
+  Vec3 last = zone.find_mob(m)->pos;
+  run_until_cond(zone, sink, t, 20 * 120, [&] {
+    const MobEntity& e = *zone.find_mob(m);
+    const bool walking = e.state == AiState::Wander && horizontal_distance(e.pos, last) > 0.01f;
+    last = e.pos;
+    return walking && horizontal_distance(e.pos, zone.find(p)->pos) < 8.0f;
+  });
+  REQUIRE(zone.find_mob(m)->state == AiState::Wander);
+  const Vec3 before = zone.find_mob(m)->pos;
+  const int walking_to = zone.find_mob(m)->patrol_at;
+  const std::size_t said = says(sink, p).size();
+  CHECK(said == 0);
+  zone.npc_talk(p, m, sink);
+  auto lines = says(sink, p);
+  REQUIRE(lines.size() == said + 1);
+  std::vector<std::string> answers;
+  for (std::string a : bark_set("emberhold_folk").hail) {
+    if (const auto at_name = a.find("{player}"); at_name != std::string::npos) a.replace(at_name, 8, "Hailer");
+    answers.push_back(a);
+  }
+  CHECK(lines.back().first == "an Emberhold townsman");
+  CHECK(one_of(answers, lines.back().second));
+  CHECK(lines.back().second.find("{player}") == std::string::npos);
+  const Vec3 me = zone.find(p)->pos;
+  CHECK(zone.find_mob(m)->yaw == Approx(std::atan2(-(me.x - before.x), -(me.z - before.z))));  // it turns to them
+  // Hailing again so soon gets nothing; it stands a moment, keeping the point it was walking to.
+  zone.tick(++t, sink);
+  zone.npc_talk(p, m, sink);
+  CHECK(says(sink, p).size() == said + 1);
+  for (int i = 0; i < 20 * 3; ++i) zone.tick(++t, sink);
+  CHECK(horizontal_distance(zone.find_mob(m)->pos, before) < 0.01f);
+  CHECK(zone.find_mob(m)->patrol_at == walking_to);
+  // Then walks on.
+  for (int i = 0; i < 20 * 3; ++i) zone.tick(++t, sink);
+  CHECK(horizontal_distance(zone.find_mob(m)->pos, before) > 1.0f);
+  // Stunned, it notices nothing: no answer.
+  zone.find_mob(m)->stunned_until = t + 40;
+  const std::size_t now_said = says(sink, p).size();
+  zone.npc_talk(p, m, sink);
+  CHECK(says(sink, p).size() == now_said);
+  CHECK(sink.chat_count(p, "does not answer") == 1);
+  // Too far off to talk to, or a monster with nothing to say: told so, privately.
+  const EntityId shy = zone.add_player(at(15, 30, "Shy", 5));
+  zone.tick(++t, sink);
+  zone.npc_talk(shy, m, sink);
+  CHECK(sink.chat_count(shy, "too far away") == 1);
+  MobDef rat = *content().find_mob("ember_rat");
+  rat.wander_radius = 0.0f;
+  const EntityId r = zone.spawn_mob(rat, {15.0f, 0.0f, 6.0f});
+  zone.tick(++t, sink);
+  zone.npc_talk(p, r, sink);
+  CHECK(sink.chat_count(p, "has nothing to say to you") == 1);
+}
+
+TEST_CASE("Phase 37: a fight sends townsfolk running indoors crying for the watch, and the watch comes", "[zone][town]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_townsman", {0, 0, 12, 0}, false, true, SpawnHours::Day));
+  zd.spawns.push_back(MobSpawn{"emberhold_watchman", -20, 0, 1, 0.0f});
+  Zone zone(zd, content(), kDt, 40);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId witness = zone.add_player(at(0, 8, "Witness", 5));
+  const EntityId folk = mob_of(zone, "emberhold_townsman");
+  const EntityId guard = mob_of(zone, "emberhold_watchman");
+  REQUIRE(folk != 0);
+  REQUIRE(guard != 0);
+  // It is at the far end of its errands when a brigand jumps someone nearby.
+  run_until_cond(zone, sink, t, 20 * 120, [&] {
+    const MobEntity& e = *zone.find_mob(folk);
+    return e.state == AiState::Idle && e.pos.x > 10.0f;
+  });
+  REQUIRE(zone.find_mob(folk)->pos.x > 10.0f);
+  const EntityId brigand = place_brigand(zone, 14, -8);  // 35 m from the guard: beyond its own sight
+  const EntityId bait = zone.add_player(at(14, -14, "Bait", 5));
+  auto keep_alive = [&] {
+    if (PlayerEntity* b = zone.find(bait)) b->hp = b->stats.max_hp;
+  };
+  run_until_cond(zone, sink, t, 20 * 5, [&] {
+    keep_alive();
+    return zone.find_mob(folk)->frightened;
+  });
+  REQUIRE(zone.find_mob(folk)->frightened);
+  // It cries out, and the guard (out of sight of the fight, but within call) comes, answering the cry.
+  bool cried = false, answered = false;
+  for (const auto& [who, text] : says(sink, witness)) {
+    if (who == "an Emberhold townsman") cried = cried || one_of(bark_set("emberhold_folk").alarm, text);
+    if (who == "an Emberhold watchman") answered = answered || one_of(bark_set("emberhold_watch").alarm, text);
+  }
+  CHECK(cried);
+  CHECK(answered);
+  CHECK(zone.find_mob(guard)->threat.contains(brigand));
+  CHECK(zone.find_mob(guard)->state != AiState::Idle);
+  // It runs home (12 m in well under the time a walk would take) and goes indoors.
+  const int ran = run_until_cond(zone, sink, t, 20 * 10, [&] {
+    keep_alive();
+    return !zone.find_mob(folk)->alive();
+  });
+  CHECK(ran <= 20 * 7 / 2);
+  CHECK(zone.find_mob(folk)->away);
+  const std::uint32_t in_at = t;
+  // The watch puts the brigand down; once it has been indoors a while, it comes back out of its door.
+  run_until_cond(zone, sink, t, 20 * 60, [&] {
+    keep_alive();
+    const MobEntity* b = zone.find_mob(brigand);
+    return b == nullptr || !b->alive();
+  });
+  const int out = run_until_cond(zone, sink, t, 20 * 90, [&] { return mob_of(zone, "emberhold_townsman") != 0; });
+  REQUIRE(out < 20 * 90);
+  CHECK(t - in_at >= static_cast<std::uint32_t>(content().social.hide_min_seconds * 20.0f));
+  const MobEntity& back = *zone.find_mob(mob_of(zone, "emberhold_townsman"));
+  CHECK_FALSE(back.frightened);
+  CHECK(horizontal_distance(back.pos, {0, 0, 0}) < 0.6f);
+}
+
+TEST_CASE("Phase 37: a guard walking home off duty is not called into a fight by the watch on duty", "[zone][town]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_watchman", {0, 0, 10, 0, 10, 10, 0, 10}, true, false, SpawnHours::Night));
+  zd.spawns.push_back(MobSpawn{"emberhold_watchman", 25, 0, 1, 0.0f});  // on duty at all hours
+  Zone zone(zd, content(), kDt, 43);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  zone.set_night(true);
+  zone.tick(++t, sink);
+  EntityId night = 0, day = 0;
+  zone.for_each_mob([&](const MobEntity& e) {
+    if (e.alive()) (horizontal_distance(e.pos, {25, 0, 0}) < 1.0f ? day : night) = e.id;
+  });
+  REQUIRE(night != 0);
+  REQUIRE(day != 0);
+  // Out on its round, then dawn: it turns for home.
+  run_until_cond(zone, sink, t, 20 * 60, [&] { return horizontal_distance(zone.find_mob(night)->pos, {0, 0, 0}) > 6.0f; });
+  zone.set_night(false);
+  zone.tick(++t, sink);
+  REQUIRE(zone.find_mob(night) != nullptr);
+  // A brigand shows itself to the guard on duty (beyond the other's own sight); the one going home keeps going.
+  const EntityId brigand = place_brigand(zone, 50, 0);
+  const EntityId bait = zone.add_player(at(54, 0, "Bait", 5));  // (a guard takes on a monster that is fighting)
+  bool joined = false, engaged = false;
+  for (int i = 0; i < 20 * 5; ++i) {
+    if (PlayerEntity* b = zone.find(bait)) b->hp = b->stats.max_hp;
+    zone.tick(++t, sink);
+    engaged = engaged || zone.find_mob(day)->threat.contains(brigand);
+    const MobEntity* n = zone.find_mob(night);
+    if (n == nullptr || !n->alive()) continue;  // home and indoors
+    joined = joined || n->state == AiState::Chase || n->state == AiState::Aggro || n->threat.contains(brigand);
+  }
+  CHECK(engaged);
+  CHECK_FALSE(joined);
+}
+
+TEST_CASE("Phase 37: a guard walking home off duty leaves a fight it passes to the watch on duty", "[zone][town]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_watchman", {0, 0, 10, 0, 10, 10, 0, 10}, true, false, SpawnHours::Night));
+  Zone zone(zd, content(), kDt, 44);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  zone.set_night(true);
+  zone.tick(++t, sink);
+  const EntityId night = mob_of(zone, "emberhold_watchman");
+  REQUIRE(night != 0);
+  run_until_cond(zone, sink, t, 20 * 60, [&] { return horizontal_distance(zone.find_mob(night)->pos, {0, 0, 0}) > 6.0f; });
+  zone.set_night(false);
+  zone.tick(++t, sink);
+  REQUIRE(zone.find_mob(night) != nullptr);
+  // A brigand fights someone well within its sight, but it keeps walking home and goes indoors.
+  const EntityId brigand = place_brigand(zone, 14, 18);
+  const EntityId bait = zone.add_player(at(16, 20, "Bait", 5));
+  bool joined = false, fighting = false;
+  const int in = run_until_cond(zone, sink, t, 20 * 30, [&] {
+    if (PlayerEntity* b = zone.find(bait)) b->hp = b->stats.max_hp;
+    const MobEntity* g = zone.find_mob(brigand);
+    fighting = fighting || (g && (g->state == AiState::Chase || g->state == AiState::Aggro));
+    const MobEntity* n = zone.find_mob(night);
+    if (n == nullptr || !n->alive()) return true;
+    joined = joined || n->state == AiState::Chase || n->state == AiState::Aggro || n->threat.contains(brigand);
+    return false;
+  });
+  CHECK(fighting);
+  CHECK_FALSE(joined);
+  CHECK(in < 20 * 30);
+}
+
+TEST_CASE("Phase 37: the frightened stay indoors while the fight goes on by their door", "[zone][town]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_townsman", {0, 0, 4, 0}, false, true, SpawnHours::Day));
+  Zone zone(zd, content(), kDt, 41);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId folk = mob_of(zone, "emberhold_townsman");
+  REQUIRE(folk != 0);
+  place_brigand(zone, 8, 6);  // 10 m from its door
+  const EntityId bait = zone.add_player(at(8, 12, "Bait", 5));
+  auto keep_alive = [&] {
+    if (PlayerEntity* b = zone.find(bait)) b->hp = b->stats.max_hp;
+  };
+  run_until_cond(zone, sink, t, 20 * 10, [&] {
+    keep_alive();
+    const MobEntity* e = zone.find_mob(folk);
+    return e && !e->alive();
+  });
+  REQUIRE(zone.find_mob(folk)->away);
+  // Two minutes of fighting by its door, twice the longest it would otherwise hide: it stays in.
+  for (int i = 0; i < 20 * 120; ++i) {
+    keep_alive();
+    zone.tick(++t, sink);
+    REQUIRE(mob_of(zone, "emberhold_townsman") == 0);
+  }
+  // The fight ends (its foe gone, the brigand walks home): it comes back out once it has hidden a while after.
+  zone.remove_player(bait, sink);
+  const int out = run_until_cond(zone, sink, t, 20 * 90, [&] { return mob_of(zone, "emberhold_townsman") != 0; });
+  CHECK(out >= static_cast<int>(content().social.hide_min_seconds * 20.0f) - 20);  // counted from the fight's end
+  CHECK(out < 20 * 90);
+}
+
+TEST_CASE("Phase 37: a fright sat out overnight still keeps them in a while after a fight that ends at dawn", "[zone][town]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_townsman", {0, 0, 4, 0}, false, true, SpawnHours::Day));
+  Zone zone(zd, content(), kDt, 42);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId folk = mob_of(zone, "emberhold_townsman");
+  REQUIRE(folk != 0);
+  place_brigand(zone, 8, 6);  // 10 m from its door
+  const EntityId bait = zone.add_player(at(8, 12, "Bait", 5));
+  auto keep_alive = [&] {
+    if (PlayerEntity* b = zone.find(bait)) b->hp = b->stats.max_hp;
+  };
+  run_until_cond(zone, sink, t, 20 * 10, [&] {
+    keep_alive();
+    const MobEntity* e = zone.find_mob(folk);
+    return e && !e->alive();
+  });
+  REQUIRE(zone.find_mob(folk)->away);
+  // Night falls while the fight goes on by its door; the fight ends a second before dawn.
+  zone.set_night(true);
+  for (int i = 0; i < 20 * 120; ++i) {
+    keep_alive();
+    zone.tick(++t, sink);
+  }
+  zone.remove_player(bait, sink);
+  for (int i = 0; i < 20; ++i) zone.tick(++t, sink);
+  zone.set_night(false);
+  const int out = run_until_cond(zone, sink, t, 20 * 120, [&] { return mob_of(zone, "emberhold_townsman") != 0; });
+  CHECK(out >= static_cast<int>(content().social.hide_min_seconds * 20.0f) - 2 * 20);  // not the dawn stagger alone
+  CHECK(out < 20 * 120);
 }
