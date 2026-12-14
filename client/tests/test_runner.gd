@@ -1080,6 +1080,18 @@ func _test_icons_and_theme() -> void:
 		check(is_equal_approx(EnvironmentArt.density_scale, 1.0) and is_equal_approx(Effects.density, 1.0), "High restores them")
 		st.set("quality", before)
 		st.call("apply_quality")
+		# Phase 38: bubbles follow the saved choice, or a run-only override that is never written out.
+		var was: Array = [st.get("bubbles"), st.get("bubbles_forced")]
+		st.set("bubbles", false)
+		st.set("bubbles_forced", false)
+		check(not bool(st.call("bubbles_on")), "speech bubbles can be turned off")
+		st.set("bubbles_forced", true)
+		check(bool(st.call("bubbles_on")), "the autotest's override turns them on")
+		var cfg: ConfigFile = st.call("to_config") as ConfigFile
+		check(cfg.get_value("interface", "bubbles", true) == false and cfg.get_section_keys("interface") == PackedStringArray(["bubbles"]),
+			"saving keeps the player's own choice, not the override")
+		st.set("bubbles", was[0])
+		st.set("bubbles_forced", was[1])
 	var t: Theme = GameTheme.build()
 	check(t.has_stylebox("panel", "PanelContainer") and t.has_stylebox("normal", "Button"), "the UI theme builds panels and buttons")
 
@@ -3123,6 +3135,15 @@ func _test_speech_bubbles() -> void:
 		check(SpeechBubbles.COLORS[ch] == (channels["COLORS"] as Dictionary)[ch], "a bubble's colour is its channel's in the chat window")
 	check(SpeechBubbles.bubble_text(SpeechBubbles.CHANNEL_EMOTE, "Aldric", "waves.") == "Aldric waves.", "an emote reads as the whole sentence")
 	check(SpeechBubbles.bubble_text(SpeechBubbles.CHANNEL_SAY, "Aldric", "well met") == "well met", "a say line as the words")
+	check(SpeechBubbles.tidy("  hello   from\tA\n ") == "hello from A" and SpeechBubbles.tidy("a\u0007b") == "ab", "a line is tidied as the server echoes it")
+	check(SpeechBubbles.tidy("x".repeat(300)).length() == 256, "and kept to 256 bytes")
+	check(SpeechBubbles.typed_bubble(" hello  from A ", "Ysolde") == "hello from A", "a typed line shows as itself, tidied")
+	var wide: String = "é".repeat(125)  # 250 bytes
+	check(SpeechBubbles.typed_bubble(wide + "  hello", "Ysolde") == wide + " hell", "cut to the wire's 256 bytes before the server tidies it")
+	check(SpeechBubbles.typed_bubble("/me  waves.", "Ysolde") == "Ysolde waves." and SpeechBubbles.typed_bubble("/sh RUN", "Ysolde") == "RUN"
+		and SpeechBubbles.typed_bubble("/s hi", "Ysolde") == "hi", "emotes, shouts and /say lines show as their bubble")
+	check(SpeechBubbles.typed_bubble("/ooc hi", "Ysolde") == "" and SpeechBubbles.typed_bubble("/g pull", "Ysolde") == ""
+		and SpeechBubbles.typed_bubble("/who all", "Ysolde") == "" and SpeechBubbles.typed_bubble("/me", "Ysolde") == "", "other channels and commands make none")
 	check(near(SpeechBubbles.lifetime("hi"), 4.0) and near(SpeechBubbles.lifetime("x".repeat(256)), 10.0), "a line stays 4 to 10 seconds")
 	check(SpeechBubbles.lifetime("x".repeat(60)) > SpeechBubbles.lifetime("x".repeat(20)), "longer lines longer")
 	var holder: Node3D = Node3D.new()

@@ -46,6 +46,52 @@ static func bubble_text(channel: int, from_name: String, text: String) -> String
 	return text
 
 
+## A chat line as the server echoes it (auth::sanitize_chat): control characters dropped, each run of spaces,
+## tabs and line breaks made one space, the ends trimmed, at most 256 bytes. Its word filter may still change
+## a word.
+static func tidy(text: String) -> String:
+	var out: String = ""
+	var pending: bool = false
+	for ch: String in text:
+		var c: int = ch.unicode_at(0)
+		if c == 32 or c == 9 or c == 10 or c == 13:
+			pending = out != ""
+			continue
+		if c < 32 or c == 127:
+			continue
+		if pending:
+			out += " "
+			pending = false
+		out += ch
+	return cut(out)
+
+
+## A string cut to the 256 bytes a chat line's text carries on the wire (whole characters).
+static func cut(text: String) -> String:
+	var out: String = text.left(256)  # never more characters than bytes; then whole characters off the end
+	while out.to_utf8_buffer().size() > 256:
+		out = out.left(-1)
+	return out
+
+
+## The bubble a line typed into the chat box puts over the one who typed it ("" if it makes none): plain text
+## and /say, /shout and /emote lines; other channels and commands make no bubble.
+static func typed_bubble(typed: String, my_name: String) -> String:
+	var t: String = typed.strip_edges()
+	if not t.begins_with("/"):
+		return tidy(cut(t))  # cut as the client sends it, then tidied as the server echoes it
+	var parts: PackedStringArray = t.substr(1).split(" ", false, 1)
+	var word: String = parts[0].to_lower() if parts.size() > 0 else ""
+	var rest: String = tidy(cut(parts[1])) if parts.size() > 1 else ""
+	if rest == "":
+		return ""
+	if word in ["say", "s", "shout", "sh"]:
+		return rest
+	if word in ["emote", "em", "me"]:
+		return bubble_text(CHANNEL_EMOTE, my_name, rest)
+	return ""
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

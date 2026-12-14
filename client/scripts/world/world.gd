@@ -343,9 +343,9 @@ func _apply_raid_marks() -> void:
 func _process(delta: float) -> void:
 	_update_music(delta)
 	_footsteps()
-	if bubbles != null and bubbles.visible != Settings.bubbles:
-		bubbles.visible = Settings.bubbles  # turned off in the settings: the ones up go at once
-		if not Settings.bubbles:
+	if bubbles != null and bubbles.visible != Settings.bubbles_on():
+		bubbles.visible = Settings.bubbles_on()  # turned off in the settings: the ones up go at once
+		if not Settings.bubbles_on():
 			bubbles.clear()
 	var now: int = Time.get_ticks_usec()
 	if _last_usec != 0:
@@ -1005,7 +1005,7 @@ func _target_by_name(text: String) -> bool:
 ## Phase 38: a say, shout or emote line floats over who said it, if they are here to be seen (a speaker we
 ## are not shown, hidden or sneaking, gets none) and bubbles are on in the settings.
 func speech_bubble(channel: int, from_name: String, text: String, speaker: int) -> void:
-	if bubbles == null or speaker == 0 or not Settings.bubbles or not SpeechBubbles.bubbled(channel):
+	if bubbles == null or speaker == 0 or not Settings.bubbles_on() or not SpeechBubbles.bubbled(channel):
 		return
 	var who: Node3D = local_player if speaker == my_id else remotes.get(speaker, null) as Node3D
 	if who != null:

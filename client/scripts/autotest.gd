@@ -45,6 +45,7 @@
 extends Node
 
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
+const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
 
 var opts: Dictionary = {}
 var _state: String = "start"
@@ -98,8 +99,9 @@ func _ready() -> void:
 		Settings.quality = str(opts["quality"])
 		Settings.apply_quality()
 		_log("autotest: graphics quality %s" % Settings.quality)
-	# Phase 38: the run checks its own speech bubble, whatever this machine's saved settings say (not saved).
-	Settings.bubbles = true
+	# Phase 38: the run checks its own speech bubble, whatever this machine's saved settings say. A run-only
+	# override: the polish pass closes the settings window, which saves, and must not save this.
+	Settings.bubbles_forced = true
 	# --window WxH: test the UI at another size (it scales with the window: 1080p, 1440p, 4K).
 	var wsize: PackedStringArray = str(opts.get("window", "")).split("x")
 	if wsize.size() == 2 and wsize[0].is_valid_int() and wsize[1].is_valid_int():
@@ -321,9 +323,10 @@ func _process(delta: float) -> void:
 				_screen().get("chat").call("say", str(opts["say"]))
 			# Phase 38: look for our line over our head while it is up; one said late in a short walk may still be on
 			# its way back, so wait (a while) for it.
-			if _said and not _bubble_seen:
+			var wants_bubble: bool = _said and SpeechBubbles.typed_bubble(str(opts["say"]), "-") != ""
+			if wants_bubble and not _bubble_seen:
 				_bubble_seen = _own_bubble()
-			if _state_time >= walk and (not _said or _bubble_seen or _state_time >= walk + 10.0):
+			if _state_time >= walk and (not wants_bubble or _bubble_seen or _state_time >= walk + 10.0):
 				_screen().get("local_player").set("autopilot", false)
 				_capture_and_report()
 		"camped":
@@ -1000,21 +1003,21 @@ func _screenshot_now(path: String) -> void:
 	_log("autotest: screenshot %s (%s)" % [path, error_string(err)])
 
 
-## Phase 38: whether a line we said is up over our own head: the server named us as its speaker, and the bubble
-## layer holds it over our own character. Matched by the echo's own text, not --say's: the server tidies spaces
-## and filters words before it echoes a line.
+## Phase 38: whether the line --say typed is up over our own head: the server named us as its speaker, the bubble
+## layer holds it over our own character, on screen, and it reads as that line once the server has tidied it
+## (SpeechBubbles.typed_bubble; a word the server's filter changed would not match, and --say lines are plain).
 func _own_bubble() -> bool:
 	var world: Node = _screen()
 	var layer: Node = world.get("bubbles") as Node if world != null else null
 	if layer == null:
 		return false
 	var me: Node3D = world.get("local_player") as Node3D
-	if not bool(layer.call("showing", me)):  # placed on screen, not only held
+	var want: String = SpeechBubbles.typed_bubble(str(opts["say"]), str(me.get("display_name")))
+	if want == "" or not bool(layer.call("showing", me)) or not (layer.call("lines_of", me) as Array).has(want):
 		return false
-	var up: Array = layer.call("lines_of", me) as Array
 	var my_id: int = int(world.get("my_id"))
 	return (world.get("bubbles_seen") as Array).any(func(b: Variant) -> bool:
-		return int((b as Array)[2]) == my_id and up.has(str((b as Array)[1])))
+		return int((b as Array)[2]) == my_id and str((b as Array)[1]) == want)
 
 
 func _capture_and_report() -> void:
@@ -1057,7 +1060,7 @@ func _capture_and_report() -> void:
 	_result["combat_log_sample"] = combat_lines.slice(maxi(0, combat_lines.size() - 12))
 	var expected: int = int(opts["expect-peers"])
 	var ok: bool = seen.size() >= expected and int(_result["snapshots"]) > 0 and int(_result["last_ack"]) > 0
-	if _said:
+	if _said and SpeechBubbles.typed_bubble(str(opts["say"]), "-") != "":
 		ok = ok and _bubble_seen  # Phase 38: what we said floated over our own head too
 	if _kills_needed > 0:
 		ok = ok and int(_result["kills"]) >= _kills_needed and _looted_kills >= _kills_needed and int(_result["abilities_used"]) > 0
