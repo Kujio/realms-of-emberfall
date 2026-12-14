@@ -334,6 +334,7 @@ TEST_CASE("Phase 40: a guard orders off one its city threatens, and attacks only
   const EntityId g1 = zone.spawn_mob(mob("emberhold_watchman"), {0, 0, 0});
   const EntityId g2 = zone.spawn_mob(mob("emberhold_watchman"), {0, 0, -6});
   const EntityId p = zone.add_player(watch_standing(as_class(at(12, 0, "Outcast", 20), "warrior"), -850));
+  sink.say_off.insert(p);  // Say switched off: the warning is meant for them, and they hear it all the same
   run_for(zone, sink, t, 1.0f);
   // One warning for the city, from whichever guard saw them first, naming them; and how long they have.
   CHECK(warnings_heard(sink, p) == 1);
@@ -397,4 +398,21 @@ TEST_CASE("Phase 40: one the city scowls at gets no warning", "[factions][zone][
   CHECK(fights(zone, g, p));
   CHECK(warnings_heard(sink, p) == 0);
   CHECK(sink.chat_count(p, "orders you off") == 0);
+}
+
+TEST_CASE("Phase 40: an odd grace with no memory still ends in an attack, and the seconds told are the seconds given", "[factions][zone][guards][warn]") {
+  Content c = content();
+  c.social.warn_seconds = 2.25f;      // 45 ticks: the grace ends between two of a guard's looks
+  c.social.warn_forget_seconds = 0.0f;  // and nothing more is remembered
+  Zone zone(test_zone(), c, kDt, 4005);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId g = zone.spawn_mob(mob("emberhold_watchman"), {0, 0, 0});
+  const EntityId p = zone.add_player(watch_standing(as_class(at(12, 0, "Loiterer", 20), "warrior"), -850));
+  run_for(zone, sink, t, 1.0f);
+  REQUIRE(warnings_heard(sink, p) == 1);
+  CHECK(sink.chat_count(p, "You have 2 seconds to get out of the guards' sight.") == 1);  // (2.25 s: told 2, never 3)
+  run_for(zone, sink, t, 3.0f);
+  CHECK(fights(zone, g, p));
+  CHECK(warnings_heard(sink, p) == 1);  // not warned over again
 }

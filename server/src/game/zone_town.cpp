@@ -3,6 +3,7 @@
 // crying out for the watch, which comes.
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -167,24 +168,30 @@ void Zone::call_the_watch(const Vec3& at, EntityId fighter, ZoneSink& sink) {
 Zone::GuardStance Zone::guard_stance(const MobEntity& g, const PlayerEntity& p) {
   const BarkSet* b = barks_of(g);
   if (!b || b->warn.empty()) return GuardStance::Attack;  // a guard with no words for it attacks at once
-  std::erase_if(guard_warnings_, [&](const GuardWarning& w) { return tick_ >= w.forget; });
+  // (Compared as differences, so a deadline past the tick counter's wrap still lies ahead.)
+  const auto reached = [&](std::uint32_t deadline) { return static_cast<std::int32_t>(tick_ - deadline) >= 0; };
+  std::erase_if(guard_warnings_, [&](const GuardWarning& w) { return reached(w.forget); });
   for (const auto& w : guard_warnings_)
-    if (w.player == p.id && w.faction == g.def->faction) return tick_ < w.until ? GuardStance::Hold : GuardStance::Attack;
+    if (w.player == p.id && w.faction == g.def->faction) return reached(w.until) ? GuardStance::Attack : GuardStance::Hold;
   return GuardStance::Warn;
 }
 
 void Zone::guard_warn(const MobEntity& g, const PlayerEntity& p, ZoneSink& sink) {
   const BarkSet* b = barks_of(g);
   if (!b || b->warn.empty()) return;
-  const float grace = content_.social.warn_seconds;
-  const std::uint32_t until = tick_ + std::max<std::uint32_t>(1, ticks(grace));
-  guard_warnings_.push_back({p.id, g.def->faction, until, until + ticks(content_.social.warn_forget_seconds) + 1});
+  const std::uint32_t grace = std::max<std::uint32_t>(1, ticks(content_.social.warn_seconds));
+  const std::uint32_t until = tick_ + grace;
+  // Forgotten no sooner than every guard has scanned once after the grace (a guard looks only every few ticks: with
+  // no forget time at all, the record must not be gone before one of them could act on it).
+  const auto scan = static_cast<std::uint32_t>(std::max(1, rules_.mob_scaling.aggro_scan_ticks));
+  guard_warnings_.push_back({p.id, g.def->faction, until, until + std::max(ticks(content_.social.warn_forget_seconds), scan) + 1});
   std::string line = b->warn[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->warn.size()) - 1))];
   for (std::size_t at = line.find("{player}"); at != std::string::npos; at = line.find("{player}", at + p.name.size())) line.replace(at, 8, p.name);
   say_near(g, line, sink, p.id);  // (they hear it even with Say off: it is meant for them)
-  const int secs = static_cast<int>(std::lround(grace));
+  // The whole seconds they really have (2.5 s is told as 2, never as 3: no guard attacks before the time it gave).
+  const int secs = std::max(1, static_cast<int>(std::floor(static_cast<double>(grace) * static_cast<double>(dt_) + 1e-6)));
   send(sink, p, proto::ChatMessage{kChatSystem, "", capitalized(g.def->name) + " orders you off. You have " + std::to_string(secs) +
-                                                        " seconds to get out of the guards' sight."});
+                                                        (secs == 1 ? " second" : " seconds") + " to get out of the guards' sight."});
 }
 
 void Zone::hail_mob(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
