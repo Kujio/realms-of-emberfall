@@ -356,6 +356,12 @@ DUNGEONS = [
 ]
 
 
+# Phase 39: the zones' own peoples, who keep camps round a fire (tools/gen_world.py PEOPLES), and the bark set each
+# talks with there (social.json town.barks): wild rows only, not their dungeon kin.
+CAMP_BARKS = {"brigand": "brigand_camp", "archer": "brigand_camp", "skulk": "skulk_camp", "mirefolk": "mirefolk_camp",
+              "cultist": "cult_camp", "giant": "giant_camp"}
+
+
 def row(mid: str, name: str, fam: dict, level: int, **over) -> dict:
     aggro, assist, flee, wander, leash, respawn = BEHAVIOUR[fam["beh"]]
     r = {"id": mid, "name": name, "level": level, "model": fam["model"], "scale": fam["scale"], "hp_mult": fam["hp"], "damage_mult": fam["dmg"],
@@ -395,7 +401,7 @@ def main() -> int:
     rows: list[dict] = []
     for f in FAMILIES:
         for mid, name, lvl in f["tiers"]:
-            rows.append(row(mid, name, f, lvl))
+            rows.append(row(mid, name, f, lvl, **({"barks": CAMP_BARKS[f["key"]]} if f["key"] in CAMP_BARKS else {})))
     for d in DUNGEONS:
         did = d["id"]
         raid = d.get("raid", False)

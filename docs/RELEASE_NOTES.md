@@ -1,3 +1,39 @@
+# Realms of Emberfall 0.32.0
+
+Wild camps. The protocol is now v29: the world's camps moved trees and set up tents and fires that an older
+client does not have, so a 0.31.0 or older client is asked to update before it can log in to a 0.32.0 server.
+The database schema is unchanged (v13): a 0.32.0 server opens a v13 database as it is, and migrates an older one
+forward on startup as before.
+
+## Downloads
+
+- `EmberfallSetup-0.32.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.32.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Camps you can see from afar.** The camps of the wilds' own peoples (brigands, skulks, the mirefolk, the
+  Ashen Cult and the giant clans) now have a fire at their middle, bedrolls round it and a tent or two, in
+  64 camps across 13 zones. Camps of beasts and the dead are as they were.
+- **They sleep at night.** After dusk all but one member of such a camp turn in and sleep on their bedrolls
+  round the fire; the one left keeps watch. A sleeper notices you only when you come within 40% of the
+  distance it would spot you awake, so a careful player can slip past a sleeping camp. By day they are up and
+  about as before.
+- **They talk.** Each people has a voice of its own: walk near a camp (within 25 m) and you may hear them over
+  their fire, or, at night, the one on watch. Anyone who spots you cries out, and the whole camp is awake for
+  half a minute. T on one of them gets a glare, or "is asleep".
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- A camp's members keep to their camp by day as they always did; they do not go off hunting or foraging.
+- Camps close to a road or river keep their old look (no fire or tents) and do not sleep.
+
 # Realms of Emberfall 0.31.0
 
 Speech bubbles. The protocol is now v28: a 0.30.0 or older client is asked to update before it can log in to a

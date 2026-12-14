@@ -136,6 +136,7 @@ def check_social(c, doc, rules: dict) -> None:
     if isinstance(who, dict) and not 1 <= c.integer(who, "max_results", "social.who") <= 64:
         c.err("social.who.max_results must be 1..64")
     check_town(c, doc.get("town"))
+    check_camp(c, doc.get("camp"))
 
 
 def bark_line_problem(line: str, hail: bool) -> str:
@@ -229,6 +230,32 @@ def check_town(c, town) -> None:
                     c.err(wb + f"{name} line '{line[:40]}' {why}")
         if total == 0:
             c.err(wb + "has no lines")
+
+
+def check_camp(c, camp) -> None:
+    """Phase 39: wild camps (mirrors content_social.cpp)."""
+    if not isinstance(camp, dict):
+        c.err("social.camp: must be an object")
+        return
+    w = "social.camp"
+    for key, lo, hi in (("seat_radius", 1.5, 8), ("doze_aggro_mult", 0, 1), ("rouse_seconds", 0, 600)):
+        if not _sane(camp.get(key)):
+            c.err(f"{w}: '{key}' must be a finite number")
+        elif not lo <= float(camp[key]) <= hi:
+            c.err(f"{w}.{key} must be {lo}..{hi}")
+    for k in camp:
+        if k not in ("seat_radius", "doze_aggro_mult", "rouse_seconds", "_comment"):
+            c.err(f"{w}: unknown key '{k}'")
+
+
+def camp_seat_radius(content_dir: Path) -> float:
+    """social.camp.seat_radius, for the zones' camp seats (a malformed file is reported by check_social)."""
+    try:
+        doc = json.loads((content_dir / "social.json").read_text(encoding="utf-8"))
+        r = doc["camp"]["seat_radius"]
+        return float(r) if _sane(r) else 2.8
+    except (OSError, ValueError, KeyError, TypeError):
+        return 2.8
 
 
 def bark_ids(content_dir: Path) -> set[str]:

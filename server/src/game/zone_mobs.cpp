@@ -26,6 +26,7 @@ EntityId Zone::spawn_group_member(std::size_t g) {
     grp.rare_alive = true;
   }
   m.spawn_index = g;
+  m.camp_seat = free_camp_seat(g);  // Phase 39 (-1 unless a camp's)
   m.home = settle({std::clamp(grp.spawn.x + std::cos(ang) * r, b.min_x, b.max_x), 0.0f,
                    std::clamp(grp.spawn.z + std::sin(ang) * r, b.min_z, b.max_z)},
                   kMobBodyRadius);
@@ -186,6 +187,9 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
   const bool calm_before = old == AiState::Idle || old == AiState::Wander;
   const bool calm_now = s == AiState::Idle || s == AiState::Wander;
   if (calm_before && !calm_now && patrol_of(m)) m.home = m.pos;
+  // Phase 39: a camp's member set to fighting (by its own aggro, a blow, or an ally's call) cries out when it next
+  // thinks; recorded here, as it happens, so a fight that starts between two thoughts is not missed.
+  if (calm_before && (s == AiState::Chase || s == AiState::Aggro) && camp_of(m)) m.cry_pending = true;
   switch (s) {
     case AiState::Idle: {
       // Phase 35: a patrol rests a little at either end of its way (or where a fight left it), then walks on;
@@ -237,6 +241,12 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
       if (old == AiState::Idle || old == AiState::Wander) m.swing_ready_tick = std::max(m.swing_ready_tick, tick_ + ticks(0.5f));
       break;
     case AiState::Dead:
+      // Phase 39: struck down before it could cry out (the first blow killed it): its fall still wakes the camp.
+      if (m.cry_pending) {
+        m.cry_pending = false;
+        rouse_camp(m);
+      }
+      break;
     case AiState::Respawn:
       break;
   }
@@ -309,13 +319,22 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   // Stunned and mesmerized mobs do nothing at all (and notice nothing).
   const bool stunned = m.stunned_until > tick_ || (ctl & kControlMez) != 0;
   const bool calm = m.state == AiState::Idle || m.state == AiState::Wander;
+  // Phase 39: a camp's member that turned from calm to a fight since it last thought (it spotted someone, or was
+  // set on) cries out.
+  // Stunned or mesmerized, it cries out once it comes to (if it still has someone to fight then).
+  if (m.cry_pending && !stunned) {
+    m.cry_pending = false;
+    if (!calm && mob_target(m) != 0) camp_cry(m, sink);
+  }
+  if (!calm) stand_up(m);  // a fight gets a sleeper up, whatever it is doing (feared, it runs from here)
 
-  // Proximity aggro (staggered): the first living, non-trivial player in range.
-  if (calm && !stunned && m.def->aggro_radius > 0.0f && (tick_ + m.id) % static_cast<std::uint32_t>(sc.aggro_scan_ticks) == 0) {
+  // Proximity aggro (staggered): the first living, non-trivial player in range (Phase 39: nearer, asleep).
+  const float aggro = aggro_reach(m);
+  if (calm && !stunned && aggro > 0.0f && (tick_ + m.id) % static_cast<std::uint32_t>(sc.aggro_scan_ticks) == 0) {
     scratch_near_.clear();
-    grid_.query(m.pos.x, m.pos.z, m.def->aggro_radius, scratch_near_);
+    grid_.query(m.pos.x, m.pos.z, aggro, scratch_near_);
     PlayerEntity* pick = nullptr;
-    const float sneak_r = m.def->aggro_radius * rules_.stealth.sneak_aggro_mult;
+    const float sneak_r = aggro * rules_.stealth.sneak_aggro_mult;
     for (EntityId id : scratch_near_) {
       PlayerEntity* p = find(id);
       if (!p || p->dead || p->stealthed() || con_color(p->level, m.def->level, rules_.con) == Con::Grey) continue;
@@ -399,6 +418,10 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     }
     in.state = m.state;  // it may have just set off: the AI step below must see that, not the rest it left
   }
+  // Phase 39: a camp's member turns in at night (walks to its seat round the fire and sleeps there) and gets up
+  // at dawn; while turned in, its own wandering waits.
+  const bool turned_in = camp_evening(m);
+  in.state = m.state;
   in.distance_from_spawn = horizontal_distance(m.pos, m.home);
   in.state_seconds = static_cast<float>(tick_ - m.state_tick) * dt_;
   // Phase 18: reach counts only in sight: a foe behind a wall is neither hit nor treated as in melee (the
@@ -414,7 +437,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     if (!end) advance_patrol(m, *patrol);
   }
   in.at_destination = horizontal_distance(m.pos, m.dest) < 0.5f;
-  in.wander_due = (m.def->wander_radius > 0.0f || patrol || going_home) && tick_ >= m.next_wander_tick;
+  in.wander_due = (m.def->wander_radius > 0.0f || patrol || going_home) && tick_ >= m.next_wander_tick && !turned_in;
   in.fled_this_fight = m.fled;
   const AiParams params{r, m.def->leash_radius, m.def->flee_hp_pct, sc.flee_seconds, sc.chase_seconds, m.def->respawn_seconds};
   const AiState next = stunned ? m.state : next_ai_state(in, params);

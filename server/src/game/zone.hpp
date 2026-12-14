@@ -334,6 +334,15 @@ struct MobEntity {
   bool frightened = false;
   std::uint32_t next_bark_tick = 0;
   std::uint32_t pause_until = 0;  // Phase 37: hailed: stands a moment (keeping its walk) before going on
+  // Phase 39: a wild camp's member: its seat round the fire (-1 = not in a camp; seat 0 keeps watch at night),
+  // whether it has turned in for the night (walking to its seat or sitting on it), whether it sits there asleep,
+  // the tick it turns in or gets up once the hour has turned (0 = not yet chosen), and whether it went from calm to
+  // a fight since it last thought (it cries out then).
+  int camp_seat = -1;
+  bool bedded = false;
+  bool sitting = false;
+  std::uint32_t camp_turn_tick = 0;
+  bool cry_pending = false;
   std::vector<ActiveBuff> buffs;  // spell effects on the mob (debuffs, DoTs, crowd control)
   bool buffs_dirty = false;
   bool forgot = false;  // its foes vanished (feign death, evade): walks home without resetting
@@ -751,6 +760,7 @@ class Zone {
     // Phase 36: the patrol's points, settled on open ground once when the zone loads (a road stretch's points, or
     // the spawn's own route); empty = no patrol.
     std::vector<Vec3> route{};
+    std::uint32_t roused_until = 0;  // Phase 39: a camp that cried out stays up (nobody turns in) until this tick
   };
   // Phase 35: a patrolling mob's spawn group (nullptr when it does not patrol), and a point of its patrol.
   const SpawnGroup* patrol_of(const MobEntity& m) const;
@@ -776,6 +786,17 @@ class Zone {
   void townsfolk_watch(MobEntity& m, ZoneSink& sink);   // a calm townsperson notices a fight: flees and calls the watch
   void call_the_watch(const Vec3& at, EntityId fighter, ZoneSink& sink);
   void hail_mob(PlayerEntity& p, MobEntity& m, ZoneSink& sink);
+  // Phase 39 (zone_camps.cpp): wild camps. The camp a calm-or-not member belongs to (nullptr: none, or charmed
+  // away from it), the first seat none of its living members holds, where a seat is, and a member's evening:
+  // true while it has turned in (its walk to its seat, or asleep there), when the AI's own wandering waits.
+  const SpawnGroup* camp_of(const MobEntity& m) const;
+  int free_camp_seat(std::size_t group) const;
+  Vec3 camp_seat_point(const SpawnGroup& g, int seat) const;
+  bool camp_evening(MobEntity& m);
+  void stand_up(MobEntity& m);
+  void camp_cry(MobEntity& m, ZoneSink& sink);  // it spotted (or was set on by) someone: a cry, and the camp is up
+  void rouse_camp(const MobEntity& m);          // the camp is up (no line: a member struck down before it could cry)
+  float aggro_reach(const MobEntity& m) const;  // its aggro radius, shorter asleep
   std::uint32_t bark_quiet_until_ = 0;   // no bark in the zone before this tick (social.town.bark_gap_seconds)
   std::uint32_t alarm_quiet_until_ = 0;  // nor another alarm
   bool night_ = false;

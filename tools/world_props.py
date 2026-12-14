@@ -102,6 +102,14 @@ PROPS: dict[str, dict] = {
     "tent": {"mesh": [("prism", (4, 3, 5), (0, 1.5, 0), "canvas")], "collision": [("box", 4, 5, 0, 0, 0)]},
     "brazier": {"mesh": [("cyl", (0.8, 0.5, 1.2), (0, 0.6, 0), "darkstone"), ("sphere", (0.6, 0.8), (0, 1.4, 0), "ember", "glow")],
                 "collision": [("cyl", 0.8, 0, 0)], "light": (0, 2.0, 0, "ember", 2.0, 12.0)},
+    # Phase 39: a wild camp's fire (logs crossed on a ring of hearth stones, a low flame) and the bedrolls round it
+    # (no collision: the camp's sleepers lie on them; tools/gen_world.py lays them on the server's seats).
+    "campfire": {"mesh": [("cyl", (0.95, 1.05, 0.18), (0, 0.09, 0), "darkstone"), ("box", (1.6, 0.22, 0.22), (0, 0.24, 0), "bark"),
+                          ("box", (1.6, 0.22, 0.22), (0, 0.3, 0), "bark", "", 60), ("box", (1.6, 0.22, 0.22), (0, 0.36, 0), "bark", "", 120),
+                          ("sphere", (0.5, 0.36), (0, 0.32, 0), "ember", "glow"), ("cyl", (0.0, 0.4, 0.95), (0, 0.85, 0), "ember", "glow")],
+                 "collision": [("cyl", 0.9, 0, 0)], "light": (0, 1.0, 0, "ember", 2.2, 14.0)},
+    "bedroll": {"mesh": [("box", (0.9, 0.1, 2.0), (0, 0.05, 0), "canvas"), ("box", (0.9, 0.24, 0.4), (0, 0.12, 0.85), "plaster")],
+                "collision": []},
     # Phase 13: crafting stations. They are NPCs (role "station") drawn by these scenes, so they carry no
     # collision: the server never knew them as obstacles.
     "station_forge": {"mesh": [("box", (1.4, 0.7, 0.6), (0, 0.35, 0), "darkstone"), ("box", (1.8, 0.35, 0.7), (0, 0.85, 0), "darkstone"),

@@ -693,6 +693,7 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
     mobs = c.list_of(load(content_dir / "mobs.json", c), "mobs", "mobs.json")
     mob_ids = c.ids(mobs, "mob")
     bark_sets = social_check.bark_ids(content_dir)  # Phase 37
+    seat_radius = social_check.camp_seat_radius(content_dir)  # Phase 39
     for m in mobs:
         w = f"mob '{m.get('id')}'"
         if not 1 <= c.integer(m, "level", w) <= max_level:
@@ -799,6 +800,28 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
                     c.err(f"zone '{zid}': patrol of '{mob}' is at most 4 strong")
             if "hours" in sp and sp["hours"] not in ("any", "day", "night"):  # Phase 36: out by day, by night, or always
                 c.err(f"zone '{zid}': spawn for '{mob}': hours must be any, day or night")
+            # Phase 39: a camp sleeps round its fire (as content_world.cpp): outdoors, no patrol, out at every hour, at
+            # most eight, every seat (camp_seat there) open ground for a body inside the zone.
+            if "camp" in sp and not isinstance(sp["camp"], bool):
+                c.err(f"zone '{zid}': spawn for '{mob}': camp must be true or false")
+            elif sp.get("camp") is True:
+                wc = f"zone '{zid}': camp of '{mob}'"
+                if z.get("kind") == "dungeon" or "room" in sp:
+                    c.err(f"{wc} is outdoors only")
+                if "patrol" in sp:
+                    c.err(f"{wc} stays at its fire (no patrol)")
+                if sp.get("hours", "any") != "any":
+                    c.err(f"{wc} is out at every hour (hours any)")
+                n = sp.get("count", 1)
+                if isinstance(n, int) and not isinstance(n, bool) and n > 8:
+                    c.err(f"{wc} sleeps at most 8 round its fire")
+                elif isinstance(n, int) and not isinstance(n, bool) and n >= 1 and finite_numbers(sp, ("x", "z")):
+                    for i in range(n):
+                        sx, sz = camp_seat(sp["x"], sp["z"], i, n, seat_radius)
+                        if not (b and b.get("min_x", 0) <= sx <= b.get("max_x", 0) and b.get("min_z", 0) <= sz <= b.get("max_z", 0)) or \
+                                not route_leg_clear(z, sx, sz, sx, sz):
+                            c.err(f"{wc} seat {i} is outside the zone or inside a wall or obstacle")
+                            break
             if "room" in sp:  # placed in a dungeon room (world_check validates the room)
                 if not 1 <= sp.get("count", 1) <= 20:
                     c.err(f"zone '{zid}': spawn count for '{mob}' must be 1..20")
@@ -821,6 +844,13 @@ def finite_numbers(d: dict, keys: tuple[str, ...]) -> bool:
                    for k in keys)
     except OverflowError:
         return False
+
+
+def camp_seat(x: float, z: float, i: int, n: int, seat_radius: float) -> tuple[float, float]:
+    """Phase 39: where seat i of a camp of n sleeps (content.hpp camp_seat): seat_radius out from its fire at (x, z),
+    evenly spaced, seat 0 due east (+x), counted round toward +z. Single-precision, as the server reckons it."""
+    a = 6.28318530718 * i / max(n, 1)
+    return x + math.cos(a) * seat_radius, z + math.sin(a) * seat_radius
 
 
 def route_leg_clear(z: dict, ax: float, az: float, bx: float, bz: float, body: float = PATROL_BODY) -> bool:
@@ -1332,6 +1362,20 @@ SELF_TESTS = [
     ("social.json", lambda d: d["town"].__setitem__("hide_seconds", [30, 10**400]), "'hide_seconds' must be [min, max] seconds"),
     ("social.json", lambda d: d["town"].__setitem__("bark_radius", 10**400), "'bark_radius' must be a finite number"),
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("civilian")).__setitem__("barks", "nobody"), "unknown barks 'nobody'"),
+    # Phase 39: wild camps.
+    ("social.json", lambda d: d.pop("camp"), "social.camp: must be an object"),
+    ("social.json", lambda d: d["camp"].__setitem__("seat_radius", 0.5), "social.camp.seat_radius must be 1.5..8"),
+    ("social.json", lambda d: d["camp"].__setitem__("doze_aggro_mult", 2), "social.camp.doze_aggro_mult must be 0..1"),
+    ("social.json", lambda d: d["camp"].__setitem__("rouse_seconds", 10**400), "'rouse_seconds' must be a finite number"),
+    ("social.json", lambda d: d["camp"].__setitem__("snore", True), "social.camp: unknown key 'snore'"),
+    ("zones/saltmarsh_fens.json", lambda d: next(s for s in d["spawns"] if s.get("camp")).__setitem__("patrol", {"route": [[0, 0], [5, 0]]}),
+     "stays at its fire (no patrol)"),
+    ("zones/saltmarsh_fens.json", lambda d: next(s for s in d["spawns"] if s.get("camp")).__setitem__("hours", "night"),
+     "is out at every hour (hours any)"),
+    ("zones/saltmarsh_fens.json", lambda d: next(s for s in d["spawns"] if s.get("camp")).__setitem__("count", 9), "sleeps at most 8 round its fire"),
+    ("zones/saltmarsh_fens.json", lambda d: next(s for s in d["spawns"] if s.get("camp")).__setitem__("camp", "yes"), "camp must be true or false"),
+    ("zones/saltmarsh_fens.json", lambda d: (lambda s: d.setdefault("obstacles", []).append({"x": s["x"] + 2.8, "z": s["z"], "radius": 0.6}))(
+        next(s for s in d["spawns"] if s.get("camp"))), "seat 0 is outside the zone or inside a wall or obstacle"),
     ("social.json", lambda d: d["raid"].__setitem__("lockout_hours", 400), "social.raid.lockout_hours must be 0..336"),
     ("social.json", lambda d: d["raid"].__setitem__("evict_seconds", 1), "social.raid.evict_seconds must be 5..600"),
     ("quests.json", lambda d: next(q for q in d["quests"] if q["id"] == "letter_to_thornwood")["give"][0].__setitem__("count", 0),

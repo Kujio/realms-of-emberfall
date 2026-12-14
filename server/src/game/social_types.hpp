@@ -120,6 +120,13 @@ struct SocialRules {
   float hide_max_seconds = 60.0f;
   std::vector<BarkSet> barks;
   int find_barks(std::string_view id) const;  // index into barks, -1 = none
+  // Phase 39: wild camps (social.json camp). A camp's members sleep round its fire at night, each on a seat
+  // seat_radius metres out (seat 0 keeps watch, awake); asleep, they notice a player only within
+  // doze_aggro_mult of their aggro radius. A member who spots someone cries out, and the camp stays up
+  // rouse_seconds.
+  float camp_seat_radius = 2.8f;
+  float camp_doze_aggro_mult = 0.4f;
+  float camp_rouse_seconds = 30.0f;
 
   SocialRules();
 };
