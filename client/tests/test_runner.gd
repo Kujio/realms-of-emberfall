@@ -3174,23 +3174,23 @@ func _test_speech_bubbles() -> void:
 	check(not b.showing(folk), "not drawn while the speaker is not")
 	folk.visible = true
 	# Too far for a say line; a shout carries.
-	var far: Node3D = speaker.call(Vector3(0.0, 0.0, -70.0)) as Node3D
+	var far: Node3D = speaker.call(Vector3(0.0, 0.0, -60.0)) as Node3D
 	b.say(far, SpeechBubbles.CHANNEL_SAY, "Brenna", "can you hear me")
 	b.place(cam)
-	check(not b.showing(far), "a say line 80 m off is not drawn")
+	check(not b.showing(far), "a say line 70 m off is not drawn")
 	b.say(far, SpeechBubbles.CHANNEL_SHOUT, "Brenna", "CAN YOU HEAR ME")
 	b.place(cam)
 	check(b.showing(far), "a shout is")
 	var aside: SpeechBubbles = SpeechBubbles.new()  # its own layer's clock, so the lines above keep theirs
 	layer.add_child(aside)
-	var echo: Node3D = speaker.call(Vector3(2.0, 0.0, -70.0)) as Node3D
+	var echo: Node3D = speaker.call(Vector3(2.0, 0.0, -60.0)) as Node3D
 	aside.say(echo, SpeechBubbles.CHANNEL_SHOUT, "Dara", "WAIT")
 	aside.say(echo, SpeechBubbles.CHANNEL_SAY, "Dara", "I said wait for me, the road is long and I am slow")
 	aside.place(cam)
 	check(aside.showing(echo), "a shout carries the say line under it")
 	aside.step(SpeechBubbles.lifetime("WAIT") + 0.01)
 	aside.place(cam)
-	check(aside.lines_of(echo).size() == 1 and not aside.showing(echo), "once the shout is gone, a say line left 80 m off is not drawn")
+	check(aside.lines_of(echo).size() == 1 and not aside.showing(echo), "once the shout is gone, a say line left 70 m off is not drawn")
 	aside.queue_free()
 	echo.queue_free()
 	var behind: Node3D = speaker.call(Vector3(0.0, 0.0, 20.0)) as Node3D

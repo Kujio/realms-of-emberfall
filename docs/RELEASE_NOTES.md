@@ -1,7 +1,8 @@
 # Realms of Emberfall 0.31.0
 
 Speech bubbles. The protocol is now v28: a 0.30.0 or older client is asked to update before it can log in to a
-0.31.0 server. The database (schema v13) is unchanged, so a 0.31.0 server opens an older one as it is.
+0.31.0 server. The database schema is unchanged (v13): a 0.31.0 server opens a v13 database as it is, and
+migrates an older one forward on startup as before.
 
 ## Downloads
 
@@ -19,7 +20,8 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
   merchants, pets, and you. In a market full of townsfolk with the same name, you can now see which one
   spoke.
 - Up to three lines show over each speaker, the newest at the bottom, and fade out after 4-10 seconds
-  depending on length. A say or an emote shows within 45 m; a shout carries 120 m.
+  depending on length. A say shows within 45 m and a shout within 80 m; an emote is heard within 30 m, and its
+  bubble stays up while you are within 45 m.
 - Bubbles can be switched off under Settings, Video ("Speech bubbles").
 
 ## Known limitations

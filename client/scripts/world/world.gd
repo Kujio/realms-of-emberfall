@@ -60,7 +60,7 @@ var remotes: Dictionary = {}  # entity_id -> RemoteEntity
 var chat: ChatWindow
 var hud: Hud
 var bubbles: SpeechBubbles  # Phase 38: say, shout and emote lines over the speaker
-var bubbles_seen: Array = []  # [speaker name, line] of the last bubbles put up (for the autotest)
+var bubbles_seen: Array = []  # [speaker name, bubble text, entity id drawn over] of the last bubbles put up (for the autotest)
 ## Spell effects (Phase 9; content/effects.json) and the full-screen cues for our character.
 var fx: Effects
 ## Phase 16: the ring under the current target.
@@ -1010,7 +1010,7 @@ func speech_bubble(channel: int, from_name: String, text: String, speaker: int) 
 	var who: Node3D = local_player if speaker == my_id else remotes.get(speaker, null) as Node3D
 	if who != null:
 		bubbles.say(who, channel, from_name, text)
-		bubbles_seen.append([from_name, text])
+		bubbles_seen.append([from_name, SpeechBubbles.bubble_text(channel, from_name, text), speaker])
 		if bubbles_seen.size() > 20:
 			bubbles_seen.pop_front()
 

@@ -2676,7 +2676,8 @@ is another game's race name, and it was replaced.
   HUD's root, so every window draws over them. A speaker behind the camera, out of range, or not drawn (past
   the quality level's character distance) hides its bubbles; they keep ageing meanwhile.
 - **Ranges by channel.** Say and emote bubbles show within 45 m (under the 60 m say radius, where a line is
-  too small to read anyway); a shout within 120 m. A speaker's range is the longest of its lines up.
+  too small to read anyway); a shout within 80 m, a zone's default interest radius: past it the speaker is
+  not sent to us, so there is no one to draw over. A speaker's range is the longest of its lines up.
 - **Limits.** Three lines a speaker (a fourth pushes out the oldest), up 3 s + 0.06 s a character, held to
   4-10 s, fading over the last 0.6 s; 12 speakers at once (the one who spoke longest ago makes way). Lines
   wrap at 260 px.

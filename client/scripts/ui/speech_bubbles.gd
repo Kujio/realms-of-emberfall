@@ -16,8 +16,9 @@ const MAX_SPEAKERS: int = 12  # at once; a new speaker past this pushes out the 
 const MAX_WIDTH: float = 260.0  # pixels before a line wraps
 const FADE: float = 0.6  # seconds a line takes to fade out
 const FONT_SIZE: int = 15
-## How far off (metres) a channel's bubbles are drawn: a shout carries.
-const RANGES: Dictionary = {CHANNEL_SAY: 45.0, CHANNEL_EMOTE: 45.0, CHANNEL_SHOUT: 120.0}
+## How far off (metres) a channel's bubbles are drawn: a shout carries as far as others are sent to us at all
+## (a zone's interest radius, 80 m by default; the speaker must be here to draw over).
+const RANGES: Dictionary = {CHANNEL_SAY: 45.0, CHANNEL_EMOTE: 45.0, CHANNEL_SHOUT: 80.0}
 ## Each channel's text colour, as in the chat window.
 const COLORS: Dictionary = {CHANNEL_SAY: Color(0.95, 0.95, 0.95), CHANNEL_SHOUT: Color(1.0, 0.45, 0.4), CHANNEL_EMOTE: Color(0.85, 0.85, 0.65)}
 const BACKGROUND: Color = Color(0.07, 0.06, 0.05, 0.8)
