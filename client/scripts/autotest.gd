@@ -1003,9 +1003,10 @@ func _screenshot_now(path: String) -> void:
 	_log("autotest: screenshot %s (%s)" % [path, error_string(err)])
 
 
-## Phase 38: whether the line --say typed is up over our own head: the server named us as its speaker, the bubble
-## layer holds it over our own character, on screen, and it reads as that line once the server has tidied it
-## (SpeechBubbles.typed_bubble; a word the server's filter changed would not match, and --say lines are plain).
+## Phase 38: whether the line --say typed is up over our own head: the server named us as its speaker, the
+## bubble layer holds that echo over our own character, on screen, and the echo is the typed line as the server
+## sends it back (SpeechBubbles.typed_bubble: cut to the wire and tidied; SpeechBubbles.echoes: words its filter
+## masked allowed).
 func _own_bubble() -> bool:
 	var world: Node = _screen()
 	var layer: Node = world.get("bubbles") as Node if world != null else null
@@ -1013,11 +1014,13 @@ func _own_bubble() -> bool:
 		return false
 	var me: Node3D = world.get("local_player") as Node3D
 	var want: String = SpeechBubbles.typed_bubble(str(opts["say"]), str(me.get("display_name")))
-	if want == "" or not bool(layer.call("showing", me)) or not (layer.call("lines_of", me) as Array).has(want):
+	if want == "" or not bool(layer.call("showing", me)):
 		return false
+	var up: Array = layer.call("lines_of", me) as Array
 	var my_id: int = int(world.get("my_id"))
 	return (world.get("bubbles_seen") as Array).any(func(b: Variant) -> bool:
-		return int((b as Array)[2]) == my_id and str((b as Array)[1]) == want)
+		var echo: String = str((b as Array)[1])
+		return int((b as Array)[2]) == my_id and SpeechBubbles.echoes(echo, want) and up.has(echo))
 
 
 func _capture_and_report() -> void:

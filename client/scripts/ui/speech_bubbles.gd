@@ -92,6 +92,17 @@ static func typed_bubble(typed: String, my_name: String) -> String:
 	return ""
 
 
+## Whether `echo` is the line `want` as the server sent it back: the same, or with words its filter masked
+## (each masked character becomes a "*", so the length holds).
+static func echoes(echo: String, want: String) -> bool:
+	if echo.length() != want.length() or want == "":
+		return false
+	for i: int in echo.length():
+		if echo[i] != want[i] and echo[i] != "*":
+			return false
+	return true
+
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

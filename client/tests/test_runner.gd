@@ -3138,6 +3138,9 @@ func _test_speech_bubbles() -> void:
 	check(SpeechBubbles.tidy("  hello   from\tA\n ") == "hello from A" and SpeechBubbles.tidy("a\u0007b") == "ab", "a line is tidied as the server echoes it")
 	check(SpeechBubbles.tidy("x".repeat(300)).length() == 256, "and kept to 256 bytes")
 	check(SpeechBubbles.typed_bubble(" hello  from A ", "Ysolde") == "hello from A", "a typed line shows as itself, tidied")
+	check(SpeechBubbles.echoes("what the ****", "what the fuck") and SpeechBubbles.echoes("hello from A", "hello from A"), "an echo may have words masked by the filter")
+	check(not SpeechBubbles.echoes("hello from B", "hello from A") and not SpeechBubbles.echoes("hello", "hello from A") and not SpeechBubbles.echoes("", ""),
+		"but is otherwise the same line")
 	var wide: String = "é".repeat(125)  # 250 bytes
 	check(SpeechBubbles.typed_bubble(wide + "  hello", "Ysolde") == wide + " hell", "cut to the wire's 256 bytes before the server tidies it")
 	check(SpeechBubbles.typed_bubble("/me  waves.", "Ysolde") == "Ysolde waves." and SpeechBubbles.typed_bubble("/sh RUN", "Ysolde") == "RUN"

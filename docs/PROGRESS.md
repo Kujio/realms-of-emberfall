@@ -66,8 +66,11 @@ clients are asked to update; schema v13 is unchanged.
 - **Bubbles** (`client/scripts/ui/speech_bubbles.gd`): a 2D layer under the HUD's windows puts each line in a
   panel over the speaker's name tag, in its channel's colour (an emote as the whole sentence); up to three
   lines a speaker, newest at the bottom, each up 4-10 s by length and fading out; at most 12 speakers at once
-  (the one who spoke longest ago makes way). Not drawn behind the camera, past 45 m for say and emote (an emote is only heard within 30 m, its bubble kept to 45 m; 80 m
-  for a shout, as far as others are sent to us), or while the speaker is not drawn; nearer speakers draw over farther ones.
+  (the one who spoke longest ago makes way). Not drawn behind the camera, past the speaker's range, or while
+  the speaker is not drawn; nearer speakers draw over farther ones. Range: 45 m for say and emote, 80 m for a
+  shout; a speaker's box takes the longest range of its lines still up, so a shout keeps an emote under it in
+  view past 45 m. Delivery limits come first: an emote is heard within the server's emote radius (30 m by
+  default), and a speaker is only there to draw over within the zone's interest radius (60-80 m).
 - **Setting:** Settings, Video, "Speech bubbles" (saved in options.cfg, on by default); turned off, the ones up
   go at once.
 - **Tests:** server (players' lines name them, OOC and tells do not; barks, hail answers, refusals and trainers
