@@ -21,8 +21,10 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
   spoke.
 - Up to three lines show over each speaker, the newest at the bottom, and fade out after 4-10 seconds
   depending on length. A say shows within 45 m and a shout within 80 m; an emote is heard within the server's
-  emote radius (30 m by default), and its bubble stays up while you are within 45 m. Indoors, where fewer
-  others are sent to you (60 m), a far shout may reach the chat window with no bubble.
+  emote radius (30 m by default), and its bubble stays up while you are within 45 m. When someone has lines of
+  both kinds up, the farthest-reaching one sets the range for all of them: a shout keeps an emote under it in
+  view past 45 m. Indoors, where fewer others are sent to you (60 m), a far shout may reach the chat window
+  with no bubble.
 - Bubbles can be switched off under Settings, Video ("Speech bubbles").
 
 ## Known limitations

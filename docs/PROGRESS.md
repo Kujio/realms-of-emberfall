@@ -70,7 +70,7 @@ clients are asked to update; schema v13 is unchanged.
   the speaker is not drawn; nearer speakers draw over farther ones. Range: 45 m for say and emote, 80 m for a
   shout; a speaker's box takes the longest range of its lines still up, so a shout keeps an emote under it in
   view past 45 m. Delivery limits come first: an emote is heard within the server's emote radius (30 m by
-  default), and a speaker is there to draw over within the zone's interest radius (60-80 m; one already seen is kept a little past it).
+  default), and a speaker is there to draw over within the zone's interest radius (60-80 m in the shipped zones; one already seen is kept a little past it).
 - **Setting:** Settings, Video, "Speech bubbles" (saved in options.cfg, on by default); turned off, the ones up
   go at once.
 - **Tests:** server (players' lines name them, OOC and tells do not; barks, hail answers, refusals and trainers
