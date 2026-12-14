@@ -57,12 +57,13 @@ std::vector<const QuestDef*> Zone::active_quest_defs(const PlayerEntity& p) cons
   return out;
 }
 
-void Zone::quest_say(PlayerEntity& p, const NpcDef& n, const std::string& text, ZoneSink& sink) {
-  if (!text.empty()) send(sink, p, proto::ChatMessage{kChatSay, n.name, text});
+void Zone::quest_say(PlayerEntity& p, const NpcEntity& n, const std::string& text, ZoneSink& sink) {
+  if (!text.empty()) send(sink, p, proto::ChatMessage{kChatSay, n.def->name, text, n.id});
 }
 
 // Talk and delivery steps naming this NPC, and collect steps finished at it (the turn-in NPC).
-void Zone::advance_at_npc(PlayerEntity& p, const NpcDef& n, ZoneSink& sink) {
+void Zone::advance_at_npc(PlayerEntity& p, const NpcEntity& npc, ZoneSink& sink) {
+  const NpcDef& n = *npc.def;
   bool moved = true;
   for (int guard = 0; moved && guard < 32; ++guard) {
     moved = false;
@@ -74,7 +75,7 @@ void Zone::advance_at_npc(PlayerEntity& p, const NpcDef& n, ZoneSink& sink) {
         const bool has = s.item.empty() || carried(p, s.item) >= std::max(1, s.count);
         if (p.quests.try_talk(*q, n.id, has)) {
           if (!s.item.empty()) take_carried(p, s.item, std::max(1, s.count));
-          quest_say(p, n, s.say, sink);
+          quest_say(p, npc, s.say, sink);
           send(sink, p, proto::ChatMessage{kChatSystem, "", q->name + ": " + s.text + " - done."});
           p.journal_dirty = true;
           p.save_dirty = true;  // Phase 19 (audit, low): a talk step is progress to save
@@ -103,8 +104,8 @@ void Zone::npc_talk(EntityId player, EntityId npc, ZoneSink& sink) {
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "They have nothing to say to you."});
   const NpcEntity* n = npc_in_reach(p, npc, "questgiver");
   if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away to talk to " + it->second.def->name + "."});
-  if (npc_refuses(p, *n->def, sink)) return;
-  advance_at_npc(p, *n->def, sink);
+  if (npc_refuses(p, *n, sink)) return;
+  advance_at_npc(p, *n, sink);
   send_dialog(p, *n, n->def->greeting, sink);
 }
 
@@ -138,7 +139,7 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
   if (p.dead) return;
   const NpcEntity* n = npc_in_reach(p, npc, "questgiver");
   if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away."});
-  if (npc_refuses(p, *n->def, sink)) return;
+  if (npc_refuses(p, *n, sink)) return;
   const auto colon = key.find(':');
   const std::string_view verb = key.substr(0, colon);
   const std::string_view qid = colon == std::string_view::npos ? std::string_view{} : key.substr(colon + 1);
@@ -182,7 +183,7 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
     p.journal_dirty = true;
     p.save_dirty = true;
     send(sink, p, proto::ChatMessage{kChatSystem, "", "You have accepted the quest: " + q->name + "."});
-    advance_at_npc(p, *n->def, sink);  // a first step that is "talk to me" is already done
+    advance_at_npc(p, *n, sink);  // a first step that is "talk to me" is already done
     return back(q->accepted.empty() ? n->def->greeting : q->accepted);
   }
   if (verb == "status") {

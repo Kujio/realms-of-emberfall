@@ -32,6 +32,7 @@ const ProtoLib := preload("res://scripts/net/protocol.gd")
 const CraftUi := preload("res://scripts/ui/craft_ui.gd")
 const TargetReticle := preload("res://scripts/world/target_reticle.gd")
 const IconsLib := preload("res://scripts/ui/icons.gd")
+const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
 
 var _checks: int = 0
 var _failures: Array[String] = []
@@ -85,6 +86,7 @@ func _run() -> void:
 	_test_ranged_and_work()
 	_test_certificate_pinning()
 	await _test_chat_window()
+	await _test_speech_bubbles()
 	await _test_social_ui()
 	_test_keybinds()
 	_test_server_probe()
@@ -1078,6 +1080,18 @@ func _test_icons_and_theme() -> void:
 		check(is_equal_approx(EnvironmentArt.density_scale, 1.0) and is_equal_approx(Effects.density, 1.0), "High restores them")
 		st.set("quality", before)
 		st.call("apply_quality")
+		# Phase 38: bubbles follow the saved choice, or a run-only override that is never written out.
+		var was: Array = [st.get("bubbles"), st.get("bubbles_forced")]
+		st.set("bubbles", false)
+		st.set("bubbles_forced", false)
+		check(not bool(st.call("bubbles_on")), "speech bubbles can be turned off")
+		st.set("bubbles_forced", true)
+		check(bool(st.call("bubbles_on")), "the autotest's override turns them on")
+		var cfg: ConfigFile = st.call("to_config") as ConfigFile
+		check(cfg.get_value("interface", "bubbles", true) == false and cfg.get_section_keys("interface") == PackedStringArray(["bubbles"]),
+			"saving keeps the player's own choice, not the override")
+		st.set("bubbles", was[0])
+		st.set("bubbles_forced", was[1])
 	var t: Theme = GameTheme.build()
 	check(t.has_stylebox("panel", "PanelContainer") and t.has_stylebox("normal", "Button"), "the UI theme builds panels and buttons")
 
@@ -3104,6 +3118,137 @@ func _test_chat_window() -> void:
 	sent = chat.get("sent")
 	check(int(sent.back()["channel"]) == 11, "the raid tab speaks to the raid")
 	chat.queue_free()
+
+
+## Phase 38: say, shout and emote lines float over whoever said them.
+func _test_speech_bubbles() -> void:
+	section("speech bubbles")
+	check(SpeechBubbles.bubbled(SpeechBubbles.CHANNEL_SAY) and SpeechBubbles.bubbled(SpeechBubbles.CHANNEL_SHOUT) and SpeechBubbles.bubbled(SpeechBubbles.CHANNEL_EMOTE),
+		"say, shout and emote lines make bubbles")
+	var ChatWindow: GDScript = load("res://scripts/ui/chat_window.gd")  # loaded, not preloaded: it needs the network autoload
+	var channels: Dictionary = ChatWindow.get_script_constant_map()
+	check(int(channels["CHANNEL_SAY"]) == SpeechBubbles.CHANNEL_SAY and int(channels["CHANNEL_SHOUT"]) == SpeechBubbles.CHANNEL_SHOUT
+		and int(channels["CHANNEL_EMOTE"]) == SpeechBubbles.CHANNEL_EMOTE, "the bubbles' channel numbers are the chat window's")
+	check(["CHANNEL_OOC", "CHANNEL_TELL", "CHANNEL_GROUP", "CHANNEL_SYSTEM"].all(func(c: String) -> bool: return not SpeechBubbles.bubbled(int(channels[c]))),
+		"out of character, tells, group and system lines do not")
+	for ch: int in SpeechBubbles.COLORS:
+		check(SpeechBubbles.COLORS[ch] == (channels["COLORS"] as Dictionary)[ch], "a bubble's colour is its channel's in the chat window")
+	check(SpeechBubbles.bubble_text(SpeechBubbles.CHANNEL_EMOTE, "Aldric", "waves.") == "Aldric waves.", "an emote reads as the whole sentence")
+	check(SpeechBubbles.bubble_text(SpeechBubbles.CHANNEL_SAY, "Aldric", "well met") == "well met", "a say line as the words")
+	check(SpeechBubbles.tidy("  hello   from\tA\n ") == "hello from A" and SpeechBubbles.tidy("a\u0007b") == "ab", "a line is tidied as the server echoes it")
+	check(SpeechBubbles.tidy("x".repeat(300)).length() == 256, "and kept to 256 bytes")
+	check(SpeechBubbles.typed_bubble(" hello  from A ", "Ysolde") == "hello from A", "a typed line shows as itself, tidied")
+	check(SpeechBubbles.echoes("what the ****", "what the fuck") and SpeechBubbles.echoes("hello from A", "hello from A"), "an echo may have words masked by the filter")
+	check(not SpeechBubbles.echoes("hello from B", "hello from A") and not SpeechBubbles.echoes("hello", "hello from A") and not SpeechBubbles.echoes("", ""),
+		"but is otherwise the same line")
+	var wide: String = "é".repeat(125)  # 250 bytes
+	check(SpeechBubbles.typed_bubble(wide + "  hello", "Ysolde") == wide + " hell", "cut to the wire's 256 bytes before the server tidies it")
+	check(SpeechBubbles.typed_bubble("/me  waves.", "Ysolde") == "Ysolde waves." and SpeechBubbles.typed_bubble("/sh RUN", "Ysolde") == "RUN"
+		and SpeechBubbles.typed_bubble("/s hi", "Ysolde") == "hi", "emotes, shouts and /say lines show as their bubble")
+	check(SpeechBubbles.typed_bubble("/ooc hi", "Ysolde") == "" and SpeechBubbles.typed_bubble("/g pull", "Ysolde") == ""
+		and SpeechBubbles.typed_bubble("/who all", "Ysolde") == "" and SpeechBubbles.typed_bubble("/me", "Ysolde") == "", "other channels and commands make none")
+	check(near(SpeechBubbles.lifetime("hi"), 4.0) and near(SpeechBubbles.lifetime("x".repeat(256)), 10.0), "a line stays 4 to 10 seconds")
+	check(SpeechBubbles.lifetime("x".repeat(60)) > SpeechBubbles.lifetime("x".repeat(20)), "longer lines longer")
+	var holder: Node3D = Node3D.new()
+	root.add_child(holder)
+	var cam: Camera3D = Camera3D.new()
+	holder.add_child(cam)
+	cam.position = Vector3(0.0, 2.0, 10.0)
+	cam.current = true
+	var layer: CanvasLayer = CanvasLayer.new()
+	root.add_child(layer)
+	var b: SpeechBubbles = SpeechBubbles.new()
+	layer.add_child(b)
+	var stand_in: GDScript = GDScript.new()  # a speaker with nothing but a place over its head
+	stand_in.source_code = "extends Node3D\nvar seen: bool = true\nfunc bubble_point() -> Vector3:\n\treturn global_position + Vector3.UP * 2.0\nfunc bubble_visible() -> bool:\n\treturn seen\n"
+	stand_in.reload()
+	var speaker := func(at: Vector3) -> Node3D:
+		var n: Node3D = stand_in.new() as Node3D
+		holder.add_child(n)
+		n.position = at
+		return n
+	var folk_spawn: Dictionary = {"entity_id": 21, "kind": 1, "name": "an Emberhold townsman", "race": "human", "class_id": "", "level": 5,
+		"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0, "hp_pct": 100, "flags": 0, "scale": 1.0, "gender": 1, "flags2": RemoteEntity.FLAG2_CIVILIAN,
+		"model": "", "owner_id": 0}
+	var folk: RemoteEntity = RemoteEntity.new()
+	folk.setup(folk_spawn, 0.0)
+	holder.add_child(folk)
+	await process_frame
+	cam.look_at(Vector3(0.0, 1.5, 0.0))
+	var tag: Label3D = folk.get("_tag") as Label3D
+	check(folk.bubble_point().y > tag.global_position.y, "a bubble sits over the name tag")
+	b.say(folk, SpeechBubbles.CHANNEL_SAY, "an Emberhold townsman", "Fine day for it.")
+	b.place(cam)
+	check(str(b.lines_of(folk)) == str(["Fine day for it."]), "a line goes up over the speaker: %s" % str(b.lines_of(folk)))
+	check(b.showing(folk), "and shows")
+	var box: Control = b.get_child(0) as Control
+	var over: Vector2 = cam.unproject_position(tag.global_position)
+	check(box.position.y + box.size.y < over.y and absf(box.position.x + box.size.x * 0.5 - over.x) < 2.0, "above the name, centred on it")
+	b.say(folk, int(channels["CHANNEL_OOC"]), "an Emberhold townsman", "not over a head")
+	check(b.lines_of(folk).size() == 1, "an out-of-character line does not go up")
+	for line: String in ["Two.", "Three.", "Four."]:
+		b.say(folk, SpeechBubbles.CHANNEL_SAY, "an Emberhold townsman", line)
+	check(str(b.lines_of(folk)) == str(["Two.", "Three.", "Four."]), "three lines at most, the newest at the bottom: %s" % str(b.lines_of(folk)))
+	var long_line: String = "So many words that a single line of them would run right across the screen and past it."
+	b.say(folk, SpeechBubbles.CHANNEL_SAY, "an Emberhold townsman", long_line)
+	b.place(cam)
+	check(box.size.x <= SpeechBubbles.MAX_WIDTH + 40.0, "a long line wraps: %.0f px wide" % box.size.x)
+	folk.visible = false
+	b.place(cam)
+	check(not b.showing(folk), "not drawn while the speaker is not")
+	folk.visible = true
+	# Too far for a say line; a shout carries.
+	var far: Node3D = speaker.call(Vector3(0.0, 0.0, -60.0)) as Node3D
+	b.say(far, SpeechBubbles.CHANNEL_SAY, "Brenna", "can you hear me")
+	b.place(cam)
+	check(not b.showing(far), "a say line 70 m off is not drawn")
+	b.say(far, SpeechBubbles.CHANNEL_SHOUT, "Brenna", "CAN YOU HEAR ME")
+	b.place(cam)
+	check(b.showing(far), "a shout is")
+	var aside: SpeechBubbles = SpeechBubbles.new()  # its own layer's clock, so the lines above keep theirs
+	layer.add_child(aside)
+	var echo: Node3D = speaker.call(Vector3(2.0, 0.0, -60.0)) as Node3D
+	aside.say(echo, SpeechBubbles.CHANNEL_SHOUT, "Dara", "WAIT")
+	aside.say(echo, SpeechBubbles.CHANNEL_SAY, "Dara", "I said wait for me, the road is long and I am slow")
+	aside.place(cam)
+	check(aside.showing(echo), "a shout carries the say line under it")
+	aside.step(SpeechBubbles.lifetime("WAIT") + 0.01)
+	aside.place(cam)
+	check(aside.lines_of(echo).size() == 1 and not aside.showing(echo), "once the shout is gone, a say line left 70 m off is not drawn")
+	aside.queue_free()
+	echo.queue_free()
+	var behind: Node3D = speaker.call(Vector3(0.0, 0.0, 20.0)) as Node3D
+	b.say(behind, SpeechBubbles.CHANNEL_SAY, "Corvin", "over here")
+	b.place(cam)
+	check(not b.showing(behind), "nor one behind the camera")
+	check(b.get_child(b.get_child_count() - 1) == box, "the nearest speaker's bubbles draw on top")
+	# Lines fade, then go; a speaker with nothing left goes too.
+	var short_life: float = SpeechBubbles.lifetime("Two.")
+	check(str(b.lines_of(folk)) == str(["Three.", "Four.", long_line]), "the fourth line pushed out the oldest")
+	b.step(short_life - SpeechBubbles.FADE * 0.5)
+	var fading: Control = box.get_child(1) as Control  # after the tail: the oldest line
+	check(b.lines_of(folk).size() == 3 and fading.modulate.a < 0.75 and fading.modulate.a > 0.25, "fading out at the end: %.2f" % fading.modulate.a)
+	b.step(SpeechBubbles.FADE)
+	check(str(b.lines_of(folk)) == str([long_line]), "then gone when their time is up: %s" % str(b.lines_of(folk)))
+	b.step(SpeechBubbles.lifetime(long_line))
+	check(b.lines_of(folk).is_empty() and b.speaker_count() == 0, "all gone in time")
+	# A speaker who leaves takes their bubbles with them.
+	b.say(behind, SpeechBubbles.CHANNEL_SAY, "Corvin", "bye")
+	behind.free()
+	b.step(0.01)
+	check(b.speaker_count() == 0, "a speaker gone from the world takes their bubbles")
+	# Many speakers at once: the one who spoke longest ago makes way.
+	var crowd: Array[Node3D] = []
+	for i: int in SpeechBubbles.MAX_SPEAKERS + 1:
+		crowd.append(speaker.call(Vector3(float(i) - 6.0, 0.0, -5.0)) as Node3D)
+		b.say(crowd[i], SpeechBubbles.CHANNEL_SAY, "Crowd %d" % i, "line %d" % i)
+	check(b.speaker_count() == SpeechBubbles.MAX_SPEAKERS and b.lines_of(crowd[0]).is_empty() and b.lines_of(crowd[SpeechBubbles.MAX_SPEAKERS]).size() == 1,
+		"a crowd shows %d speakers, the quietest making way" % SpeechBubbles.MAX_SPEAKERS)
+	b.clear()
+	check(b.speaker_count() == 0, "cleared at once")
+	layer.queue_free()
+	holder.queue_free()
+	await process_frame
 
 
 func _test_social_ui() -> void:

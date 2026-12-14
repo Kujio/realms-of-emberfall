@@ -47,7 +47,7 @@ void Zone::say_near(const MobEntity& m, const std::string& text, ZoneSink& sink,
   const float radius = content_.social.bark_radius;
   scratch_near_.clear();
   grid_.query(m.pos.x, m.pos.z, radius, scratch_near_);
-  proto::encode_packet_into(proto::ChatMessage{kChatSay, clip(m.def->name, 32), clip(text, 256)}, send_buf_);
+  proto::encode_packet_into(proto::ChatMessage{kChatSay, clip(m.def->name, 32), clip(text, 256), m.id}, send_buf_);
   bool reached = false;
   for (EntityId id : scratch_near_) {
     const PlayerEntity* p = find(id);

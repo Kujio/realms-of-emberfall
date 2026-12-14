@@ -1,3 +1,45 @@
+# Realms of Emberfall 0.31.0
+
+Speech bubbles. The protocol is now v28: a 0.30.0 or older client is asked to update before it can log in to a
+0.31.0 server. The database schema is unchanged (v13): a 0.31.0 server opens a v13 database as it is, and
+migrates an older one forward on startup as before.
+
+## Downloads
+
+- `EmberfallSetup-0.31.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.31.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Words over heads.** What someone says, shouts or emotes floats over their head for a few seconds, as
+  well as going to the chat window: other players, townsfolk and the watch, quest givers, trainers and
+  merchants, pets, and you. In a market full of townsfolk with the same name, you can now see which one
+  spoke.
+- Up to three lines show over each speaker, the newest at the bottom, and fade out after 4-10 seconds
+  depending on length. A say shows within 45 m and a shout within 80 m; an emote is heard within the server's
+  emote radius (30 m by default), and its bubble stays up while you are within 45 m. When someone has lines of
+  both kinds up, the farthest-reaching one sets the range for all of them: a shout keeps an emote under it in
+  view past 45 m. Indoors, where fewer others are sent to you (60 m), a far shout may reach the chat window
+  with no bubble.
+- Bubbles can be switched off under Settings, Video ("Speech bubbles").
+
+## Fixed
+
+- 0.30.0's "barks show in the chat window only": townsfolk's and the watch's lines now float over whoever
+  said them too.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Out-of-character, tell, group, guild and raid lines show in the chat window only.
+- A speaker you cannot see (hidden, sneaking, or farther off than your graphics quality draws characters)
+  shows no bubble; the line is still in the chat window.
+
 # Realms of Emberfall 0.30.0
 
 Townsfolk barks. The protocol (v27) and the database (schema v13) are unchanged, so 0.29.0 clients connect to a

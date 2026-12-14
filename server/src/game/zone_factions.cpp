@@ -40,11 +40,12 @@ void Zone::faction_hits(PlayerEntity& p, const FactionDef& f, ZoneSink& sink) {
   for (const auto& [other, delta] : f.hits) adjust_faction(p.id, other, delta, sink);
 }
 
-bool Zone::npc_refuses(PlayerEntity& p, const NpcDef& n, ZoneSink& sink) {
-  if (n.faction.empty() || !content_.find_faction(n.faction)) return false;
-  const Regard r = regard(p, n.faction);
+bool Zone::npc_refuses(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink) {
+  const NpcDef& d = *n.def;
+  if (d.faction.empty() || !content_.find_faction(d.faction)) return false;
+  const Regard r = regard(p, d.faction);
   if (!refuses_service(r)) return false;
-  send(sink, p, proto::ChatMessage{kChatSay, n.name, attacks_on_sight(r) ? "Guards! Seize this villain!" : "I will not deal with the likes of you."});
+  send(sink, p, proto::ChatMessage{kChatSay, d.name, attacks_on_sight(r) ? "Guards! Seize this villain!" : "I will not deal with the likes of you.", n.id});
   return true;
 }
 

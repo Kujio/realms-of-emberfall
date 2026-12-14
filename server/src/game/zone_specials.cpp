@@ -17,7 +17,7 @@ std::uint32_t stun_ms(std::uint32_t ticks, float dt) { return static_cast<std::u
 
 void Zone::mob_say(const MobEntity& m, const std::string& text, ZoneSink& sink) {
   if (text.empty()) return;
-  broadcast(m.pos, proto::ChatMessage{kChatSay, m.def->name, text}, sink);
+  broadcast(m.pos, proto::ChatMessage{kChatSay, m.def->name, text, m.id}, sink);
 }
 
 void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink& sink) {

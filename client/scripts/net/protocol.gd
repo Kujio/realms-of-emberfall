@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 27
+const PROTOCOL_VERSION: int = 28
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -1502,6 +1502,7 @@ static func encode_chat_message(m: Dictionary = {}) -> PackedByteArray:
 	w.u8(int(m.get("channel", 0)))
 	w.text(str(m.get("from_name", "")), 32)
 	w.text(str(m.get("text", "")), 256)
+	w.u32(int(m.get("speaker", 0)))
 	return w.data()
 
 static func _dec_msg_51(r: Reader) -> Dictionary:
@@ -1509,6 +1510,7 @@ static func _dec_msg_51(r: Reader) -> Dictionary:
 	m["channel"] = r.u8()
 	m["from_name"] = r.text(32)
 	m["text"] = r.text(256)
+	m["speaker"] = r.u32()
 	return m
 
 static func encode_set_target(m: Dictionary = {}) -> PackedByteArray:

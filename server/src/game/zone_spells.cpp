@@ -1191,9 +1191,9 @@ void Zone::trainer_open(EntityId player, EntityId npc, ZoneSink& sink) {
   if (!n || !std::binary_search(p.known.begin(), p.known.end(), npc)) return tell("You don't see anyone to talk to.");
   if (p.dead) return tell("You are dead.");
   if (horizontal_distance(p.pos, n->pos) > rules_.combat.loot_range * 1.5f) return tell("You are too far away to talk to " + n->def->name + ".");
-  if (npc_refuses(p, *n->def, sink)) return;
+  if (npc_refuses(p, *n, sink)) return;
   const bool teaches = std::find(n->def->classes.begin(), n->def->classes.end(), p.class_id) != n->def->classes.end();
-  if (!teaches) return send(sink, p, proto::ChatMessage{kChatSay, n->def->name, "I have nothing to teach a " + p.class_def->name + ". Seek your own guild."});
+  if (!teaches) return send(sink, p, proto::ChatMessage{kChatSay, n->def->name, "I have nothing to teach a " + p.class_def->name + ". Seek your own guild.", n->id});
   proto::TrainerWindow w;
   w.npc_id = n->id;
   w.name = n->def->name;
@@ -1218,7 +1218,7 @@ void Zone::trainer_buy(EntityId player, EntityId npc, std::string_view item_id, 
   if (!n || !std::binary_search(p.known.begin(), p.known.end(), npc)) return tell("You don't see anyone to buy from.");
   if (p.dead) return tell("You are dead.");
   if (horizontal_distance(p.pos, n->pos) > rules_.combat.loot_range * 1.5f) return tell("You are too far away to trade with " + n->def->name + ".");
-  if (npc_refuses(p, *n->def, sink)) return;  // Phase 18: not only when the window opens
+  if (npc_refuses(p, *n, sink)) return;  // Phase 18: not only when the window opens
   if (p.trade != 0) return tell("You cannot do that while trading.");
   const bool sold = std::find(n->def->sells.begin(), n->def->sells.end(), item_id) != n->def->sells.end();
   const ItemDef* it = sold ? content_.find_item(item_id) : nullptr;

@@ -433,7 +433,7 @@ void Zone::pet_command(EntityId player, PetOrder order, EntityId target, ZoneSin
     return;
   }
   if (p.dead) return;
-  auto say = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSay, pet->def->name, text}); };
+  auto say = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSay, pet->def->name, text, pet->id}); };
   switch (order) {
     case PetOrder::Attack: {
       const EntityId tid = target != 0 ? target : p.target;

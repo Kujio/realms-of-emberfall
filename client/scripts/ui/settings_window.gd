@@ -11,6 +11,7 @@ var _mode: OptionButton
 var _res: OptionButton
 var _vsync: CheckBox
 var _quality: OptionButton
+var _bubbles: CheckBox
 var _sliders: Dictionary = {}
 var _mute: CheckBox
 var _bind_buttons: Dictionary = {}  # action -> Button
@@ -107,6 +108,12 @@ Draw distance and clutter take effect in the next zone."
 		Settings.apply_quality())
 	g.add_child(q)
 	_quality = q
+	_caption(g, "Speech bubbles")
+	_bubbles = CheckBox.new()
+	_bubbles.button_pressed = Settings.bubbles
+	_bubbles.tooltip_text = "Say, shout and emote lines float over whoever said them, as well as going to the chat window."
+	_bubbles.toggled.connect(func(on: bool) -> void: Settings.bubbles = on)
+	g.add_child(_bubbles)
 	return g
 
 

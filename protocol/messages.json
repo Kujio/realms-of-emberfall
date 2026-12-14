@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 27,
+  "version": 28,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -384,7 +384,8 @@
     {"id": 51, "name": "ChatMessage", "dir": "s2c", "channel": 0, "fields": [
       {"name": "channel", "type": "u8"},
       {"name": "from_name", "type": "string", "max": 32},
-      {"name": "text", "type": "string", "max": 256}
+      {"name": "text", "type": "string", "max": 256},
+      {"name": "speaker", "type": "u32", "_comment": "the entity that spoke, in the receiver's zone (0 = none to point at): the client floats say, shout and emote lines over it (v28)"}
     ]},
     {"id": 60, "name": "SetTarget", "dir": "c2s", "channel": 0, "fields": [
       {"name": "entity_id", "type": "u32"}

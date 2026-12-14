@@ -948,8 +948,8 @@ class Zone {
   // --- quests (zone_quests.cpp)
   bool take_carried(PlayerEntity& p, std::string_view item_id, int count);
   std::vector<const QuestDef*> active_quest_defs(const PlayerEntity& p) const;
-  void quest_say(PlayerEntity& p, const NpcDef& n, const std::string& text, ZoneSink& sink);
-  void advance_at_npc(PlayerEntity& p, const NpcDef& n, ZoneSink& sink);
+  void quest_say(PlayerEntity& p, const NpcEntity& n, const std::string& text, ZoneSink& sink);
+  void advance_at_npc(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
   void send_dialog(PlayerEntity& p, const NpcEntity& n, const std::string& text, ZoneSink& sink);
   void complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q, ZoneSink& sink);
   void quest_on_kill(PlayerEntity& p, const MobDef& m, ZoneSink& sink);
@@ -960,7 +960,7 @@ class Zone {
   // --- factions (zone_factions.cpp)
   void faction_hits(PlayerEntity& p, const FactionDef& f, ZoneSink& sink);
   // A service NPC of a faction that thinks too little of the player says so and refuses.
-  bool npc_refuses(PlayerEntity& p, const NpcDef& n, ZoneSink& sink);
+  bool npc_refuses(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
   void send_factions(PlayerEntity& p, ZoneSink& sink);
 
   // --- mob specials (zone_specials.cpp)

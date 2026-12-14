@@ -45,6 +45,7 @@
 extends Node
 
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
+const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
 
 var opts: Dictionary = {}
 var _state: String = "start"
@@ -53,6 +54,7 @@ var _total_time: float = 0.0
 var _tried_login: bool = false
 var _result: Dictionary = {"ok": false, "log": []}
 var _said: bool = false
+var _bubble_seen: bool = false  # Phase 38: our own line was seen over our own head (checked while it was up)
 var _done: bool = false
 var _world_start_ms: int = 0
 var _frame_ms: PackedFloat32Array = PackedFloat32Array()
@@ -97,6 +99,9 @@ func _ready() -> void:
 		Settings.quality = str(opts["quality"])
 		Settings.apply_quality()
 		_log("autotest: graphics quality %s" % Settings.quality)
+	# Phase 38: the run checks its own speech bubble, whatever this machine's saved settings say. A run-only
+	# override: the polish pass closes the settings window, which saves, and must not save this.
+	Settings.bubbles_forced = true
 	# --window WxH: test the UI at another size (it scales with the window: 1080p, 1440p, 4K).
 	var wsize: PackedStringArray = str(opts.get("window", "")).split("x")
 	if wsize.size() == 2 and wsize[0].is_valid_int() and wsize[1].is_valid_int():
@@ -316,7 +321,12 @@ func _process(delta: float) -> void:
 			if not _said and str(opts["say"]) != "" and _state_time > walk * 0.5:
 				_said = true
 				_screen().get("chat").call("say", str(opts["say"]))
-			if _state_time >= walk:
+			# Phase 38: look for our line over our head while it is up; one said late in a short walk may still be on
+			# its way back, so wait (a while) for it.
+			var wants_bubble: bool = _said and SpeechBubbles.typed_bubble(str(opts["say"]), "-") != ""
+			if wants_bubble and not _bubble_seen:
+				_bubble_seen = _own_bubble()
+			if _state_time >= walk and (not wants_bubble or _bubble_seen or _state_time >= walk + 10.0):
 				_screen().get("local_player").set("autopilot", false)
 				_capture_and_report()
 		"camped":
@@ -993,6 +1003,26 @@ func _screenshot_now(path: String) -> void:
 	_log("autotest: screenshot %s (%s)" % [path, error_string(err)])
 
 
+## Phase 38: whether the line --say typed is up over our own head: the server named us as its speaker, the
+## bubble layer holds that echo over our own character, on screen, and the echo is the typed line as the server
+## sends it back (SpeechBubbles.typed_bubble: cut to the wire and tidied; SpeechBubbles.echoes: words its filter
+## masked allowed).
+func _own_bubble() -> bool:
+	var world: Node = _screen()
+	var layer: Node = world.get("bubbles") as Node if world != null else null
+	if layer == null:
+		return false
+	var me: Node3D = world.get("local_player") as Node3D
+	var want: String = SpeechBubbles.typed_bubble(str(opts["say"]), str(me.get("display_name")))
+	if want == "" or not bool(layer.call("showing", me)):
+		return false
+	var up: Array = layer.call("lines_of", me) as Array
+	var my_id: int = int(world.get("my_id"))
+	return (world.get("bubbles_seen") as Array).any(func(b: Variant) -> bool:
+		var echo: String = str((b as Array)[1])
+		return int((b as Array)[2]) == my_id and SpeechBubbles.echoes(echo, want) and up.has(echo))
+
+
 func _capture_and_report() -> void:
 	_state = "reporting"
 	_polish_report()
@@ -1008,6 +1038,8 @@ func _capture_and_report() -> void:
 	_result["snapshots"] = world.get("snapshots_received")
 	_result["corrections"] = world.get("corrections_received")
 	_result["chat"] = chat_lines
+	_result["bubbles"] = world.get("bubbles_seen")
+	_result["own_bubble"] = _bubble_seen
 	_result["position"] = [lp.position.x, lp.position.z]
 	_result["inputs_sent"] = lp.get("seq")
 	_result["last_ack"] = lp.get("last_ack")
@@ -1031,6 +1063,8 @@ func _capture_and_report() -> void:
 	_result["combat_log_sample"] = combat_lines.slice(maxi(0, combat_lines.size() - 12))
 	var expected: int = int(opts["expect-peers"])
 	var ok: bool = seen.size() >= expected and int(_result["snapshots"]) > 0 and int(_result["last_ack"]) > 0
+	if _said and SpeechBubbles.typed_bubble(str(opts["say"]), "-") != "":
+		ok = ok and _bubble_seen  # Phase 38: what we said floated over our own head too
 	if _kills_needed > 0:
 		ok = ok and int(_result["kills"]) >= _kills_needed and _looted_kills >= _kills_needed and int(_result["abilities_used"]) > 0
 		# Phase 28: the menus played the login theme, and with --expect-voices the mobs we fought spoke.

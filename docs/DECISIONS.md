@@ -2660,3 +2660,31 @@ is another game's race name, and it was replaced.
   The first to come says one of its own alarm lines. This reaches farther than a guard's own sight (30 m):
   the townsfolk are the city's eyes.
 
+
+## Phase 38: Speech bubbles
+
+- **Scope: who said it.** Chosen from Phase 37's Next list. A protocol bump (v28) for one field; the rest is
+  client work. Schema v13 is unchanged.
+- **The speaker's entity id on ChatMessage, not a new message.** One u32 at the end of the existing message
+  (0 = no one to point at) keeps one path for every line; the chat window ignores it. Entity ids are per
+  zone, so only lines that stay in the speaker's zone carry one: say, shout and emote, and every line a mob
+  or NPC says (always to players in its zone). OOC, tells, group, guild and raid lines can cross zones, where
+  the same number could be someone else, and carry 0.
+- **A 2D overlay, not Label3D.** A Label3D has no background panel, wraps poorly and scales with distance; the
+  bubbles are Controls placed each frame from the camera's projection of a point just over the speaker's name
+  tag (each tag line, at the tag's distance scale, so a title or raid mark lifts it). They sit first in the
+  HUD's root, so every window draws over them. A speaker behind the camera, out of range, or not drawn (past
+  the quality level's character distance) hides its bubbles; they keep ageing meanwhile.
+- **Ranges by channel.** Say and emote bubbles show within 45 m (under the 60 m say radius, where a line is
+  too small to read anyway); a shout within 80 m, the default interest radius. The cap is separate from who
+  is sent to us: that follows each zone's interest radius (60 m in the dungeons, so a shout from 70 m there
+  reaches the chat window with no one to draw it over), and interest hysteresis can keep a speaker already
+  seen a little past it. A speaker's range is the longest of its lines still up, so a shout keeps an emote or
+  say line under it in view past 45 m until the shout goes.
+- **Limits.** Three lines a speaker (a fourth pushes out the oldest), up 3 s + 0.06 s a character, held to
+  4-10 s, fading over the last 0.6 s; 12 speakers at once (the one who spoke longest ago makes way). Lines
+  wrap at 260 px.
+- **No bubble for whom the client is not shown.** A hidden or sneaking speaker the server does not send us, or
+  one gone from the world, gets none: the client only draws over entities it has. The chat window still shows
+  the line, as before.
+- **A setting, on by default.** Settings, Video, "Speech bubbles", saved under `[interface]` in options.cfg.

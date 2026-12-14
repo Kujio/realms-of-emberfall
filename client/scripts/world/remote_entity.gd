@@ -422,6 +422,19 @@ func update_render(render_time: float) -> void:
 
 
 ## Animate: ground speed from how far we moved this frame (smoothed), then the visual's state machine.
+## Phase 38: where speech bubbles sit: just over the name tag (each of its lines, at its distance scale).
+func bubble_point() -> Vector3:
+	if _tag == null or not is_inside_tree():
+		return global_position + Vector3.UP * 2.2 if is_inside_tree() else position + Vector3.UP * 2.2
+	var lines: int = _tag.text.count("\n") + 1
+	return _tag.global_position + Vector3.UP * (0.08 + 0.11 * float(lines)) * _tag.scale.y
+
+
+## Phase 38: bubbles show while the entity is drawn (not past the quality level's distance).
+func bubble_visible() -> bool:
+	return is_inside_tree() and visible and (_tag == null or _tag.visible)
+
+
 ## Phase 16: a name tag's scale at `distance` metres from the camera.
 static func tag_scale(distance: float) -> float:
 	return clampf(distance / TAG_REF_DISTANCE, TAG_MIN_SCALE, TAG_MAX_SCALE)
