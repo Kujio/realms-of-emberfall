@@ -216,9 +216,8 @@ TEST_CASE("Phase 39: a camp talks in its own voice, but not in its sleep", "[zon
   const auto day = said_by(sink, p, "a bandit raider");
   CHECK(day.size() >= 3);
   for (const auto& line : day) CHECK(std::find(bark_set("brigand_camp").day.begin(), bark_set("brigand_camp").day.end(), line) != bark_set("brigand_camp").day.end());
-  // At night only the watch talks, of the night.
+  // At night only the watch talks, of the night (from dusk on: not the others on their way to bed either).
   zone.set_night(true);
-  run(zone, sink, t, 60.0f);
   const std::size_t before = sink.all<proto::ChatMessage>(p).size();
   std::set<EntityId> talkers;
   for (int i = 0; i < 20 * 900; ++i) {
@@ -254,8 +253,20 @@ TEST_CASE("Phase 39: a sleeper set on by someone it never noticed cries out too,
   const EntityId p = zone.add_player(at(s1.x - 1.5f, s1.z, "Bully", 60));
   run(zone, sink, t, 3.0f);
   CHECK(zone.find_mob(one)->sitting);  // still asleep: it would never notice them
+  // Stunned as it is set on, it cries out only once it comes to.
+  zone.find_mob(one)->stunned_until = t + 40;
   zone.set_target(p, one, sink);
   zone.set_auto_attack(p, true, sink);
+  const auto& giant_alarm = bark_set("giant_camp").alarm;
+  const auto cries_heard = [&] {
+    int n = 0;
+    for (const auto& line : said_by(sink, p, zone.find_mob(one)->def->name)) n += std::find(giant_alarm.begin(), giant_alarm.end(), line) != giant_alarm.end() ? 1 : 0;
+    return n;
+  };
+  run(zone, sink, t, 1.5f);
+  CHECK(zone.find_mob(one)->state != AiState::Idle);  // set on...
+  CHECK(cries_heard() == 0);                          // ...but out of it
+  CHECK(zone.find_mob(two)->sitting);                 // and the camp sleeps on
   run(zone, sink, t, 3.0f);
   const MobEntity& woke = *zone.find_mob(one);
   CHECK_FALSE(woke.sitting);
@@ -264,4 +275,31 @@ TEST_CASE("Phase 39: a sleeper set on by someone it never noticed cries out too,
   for (const auto& line : said_by(sink, p, woke.def->name)) cries += std::find(alarm.begin(), alarm.end(), line) != alarm.end() ? 1 : 0;
   CHECK(cries == 1);
   CHECK_FALSE(zone.find_mob(two)->sitting);  // the camp is up
+}
+
+TEST_CASE("Phase 39: a sleeper struck down by the first blow still wakes its camp", "[zone][camp]") {
+  Zone zone(camp_zone("redrock_ogre", 3), content(), kDt, 3907);
+  zone.set_night(true);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  run(zone, sink, t, 60.0f);
+  const EntityId one = seat_of(zone, 1);
+  const EntityId two = seat_of(zone, 2);
+  REQUIRE((one && two));
+  REQUIRE(zone.find_mob(two)->sitting);
+  // The first blow fells it (kept at 1 hit point while calm, below).
+  const Vec3 s1 = zone.find_mob(one)->pos;
+  const EntityId p = zone.add_player(at(s1.x - 1.5f, s1.z, "Assassin", 60));
+  run(zone, sink, t, 0.5f);  // (it sees them before it can pick one out)
+  zone.set_target(p, one, sink);
+  zone.set_auto_attack(p, true, sink);
+  bool dead = false;
+  for (int i = 0; i < 20 * 6 && !dead; ++i) {
+    if (MobEntity* o = zone.find_mob(one); o && o->alive() && o->state == AiState::Idle) o->hp = 1;  // (calm, it heals)
+    zone.tick(++t, sink);
+    dead = !zone.find_mob(one) || !zone.find_mob(one)->alive();
+  }
+  REQUIRE(dead);
+  run(zone, sink, t, 0.5f);
+  CHECK_FALSE(zone.find_mob(two)->sitting);  // the fall woke the camp
 }

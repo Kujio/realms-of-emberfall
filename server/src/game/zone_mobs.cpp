@@ -241,6 +241,12 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
       if (old == AiState::Idle || old == AiState::Wander) m.swing_ready_tick = std::max(m.swing_ready_tick, tick_ + ticks(0.5f));
       break;
     case AiState::Dead:
+      // Phase 39: struck down before it could cry out (the first blow killed it): its fall still wakes the camp.
+      if (m.cry_pending) {
+        m.cry_pending = false;
+        rouse_camp(m);
+      }
+      break;
     case AiState::Respawn:
       break;
   }
@@ -315,9 +321,10 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   const bool calm = m.state == AiState::Idle || m.state == AiState::Wander;
   // Phase 39: a camp's member that turned from calm to a fight since it last thought (it spotted someone, or was
   // set on) cries out.
-  if (m.cry_pending) {
+  // Stunned or mesmerized, it cries out once it comes to (if it still has someone to fight then).
+  if (m.cry_pending && !stunned) {
     m.cry_pending = false;
-    camp_cry(m, sink);
+    if (!calm && mob_target(m) != 0) camp_cry(m, sink);
   }
   if (!calm) stand_up(m);  // a fight gets a sleeper up, whatever it is doing (feared, it runs from here)
 

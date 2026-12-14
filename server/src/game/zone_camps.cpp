@@ -102,9 +102,15 @@ bool Zone::camp_evening(MobEntity& m) {
   return true;
 }
 
+void Zone::rouse_camp(const MobEntity& m) {
+  if (!camp_of(m)) return;
+  // (Past the next think even for a rouse of 0 s: a death lands after the mobs have thought this tick.)
+  groups_[m.spawn_index].roused_until = tick_ + 1 + std::max<std::uint32_t>(1, ticks(content_.social.camp_rouse_seconds));
+}
+
 void Zone::camp_cry(MobEntity& m, ZoneSink& sink) {
   if (!camp_of(m)) return;
-  groups_[m.spawn_index].roused_until = tick_ + std::max<std::uint32_t>(1, ticks(content_.social.camp_rouse_seconds));
+  rouse_camp(m);
   if (tick_ < alarm_quiet_until_) return;  // another cry a moment ago is enough
   const BarkSet* b = barks_of(m);
   if (!b || b->alarm.empty()) return;

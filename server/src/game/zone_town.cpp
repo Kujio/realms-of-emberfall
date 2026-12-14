@@ -72,6 +72,8 @@ void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
   const float wait = b->every_min + static_cast<float>(rng_.uniform()) * (b->every_max - b->every_min);
   m.next_bark_tick = tick_ + std::max<std::uint32_t>(1, ticks(wait));
   if (first || m.frightened || m.sitting || !calm_state(m.state)) return;  // (a fresh spawn waits a while; Phase 39: the asleep say nothing)
+  // Phase 39: at night only a camp's watch talks (the rest are asleep, on their way to bed, or up after a cry).
+  if (night_ && m.camp_seat > 0 && camp_of(m)) return;
   // Walking home at the end of its hours, it talks of that; otherwise of the day or the night.
   const std::vector<std::string>& lines = off_duty(m) ? b->homeward : (night_ ? b->night : b->day);
   if (lines.empty()) return;

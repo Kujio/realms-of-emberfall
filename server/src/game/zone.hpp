@@ -795,6 +795,7 @@ class Zone {
   bool camp_evening(MobEntity& m);
   void stand_up(MobEntity& m);
   void camp_cry(MobEntity& m, ZoneSink& sink);  // it spotted (or was set on by) someone: a cry, and the camp is up
+  void rouse_camp(const MobEntity& m);          // the camp is up (no line: a member struck down before it could cry)
   float aggro_reach(const MobEntity& m) const;  // its aggro radius, shorter asleep
   std::uint32_t bark_quiet_until_ = 0;   // no bark in the zone before this tick (social.town.bark_gap_seconds)
   std::uint32_t alarm_quiet_until_ = 0;  // nor another alarm

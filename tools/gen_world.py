@@ -598,7 +598,7 @@ def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) 
 PEOPLES = ("brigand", "archer", "skulk", "mirefolk", "cultist", "giant")
 CAMP_CLEAR = 12.0       # metres round the fire kept free of scattered props
 CAMP_ROAD_CLEAR = 18.0  # a dressed camp's fire is at least this far from a road's line (and a river's banks)
-CAMP_TENT_RING = 8.5    # tents stand this far out from the fire
+CAMP_TENT_RING = 8.5    # tents stand this far out from the fire (farther when the seats are: camp_life)
 
 
 def seat_radius() -> float:
@@ -618,8 +618,12 @@ def camp_life(zid: str, b: "ZoneBuild", scattered: int, camps: list[dict], mobs:
                and all(line_distance(s["x"], s["z"], r["points"]) >= reach(r) + CAMP_ROAD_CLEAR for r in rivers)]
     if not dressed:
         return
-    b.drop(scattered, lambda p: all(math.hypot(p["x"] - s["x"], p["z"] - s["z"]) >= CAMP_CLEAR for s in dressed))
     ring = seat_radius()
+    # Tents stand clear of every seat however far out social.camp puts them (a tent's box reaches 3.2 m from its
+    # middle, a body 0.5 m more), and the cleared ground takes in the tents.
+    tent_ring = max(CAMP_TENT_RING, ring + 4.0)
+    clear = max(CAMP_CLEAR, tent_ring + 3.5)
+    b.drop(scattered, lambda p: all(math.hypot(p["x"] - s["x"], p["z"] - s["z"]) >= clear for s in dressed))
     for k, s in enumerate(dressed):
         rng = random.Random(f"camp:{zid}:{k}")
         cx, cz = s["x"], s["z"]
@@ -633,9 +637,9 @@ def camp_life(zid: str, b: "ZoneBuild", scattered: int, camps: list[dict], mobs:
         start = rng.uniform(0.0, 2 * math.pi)
         for t in range(1 if n < 3 else 2):
             a = start + math.pi * t + math.pi / n
-            tx, tz = cx + math.cos(a) * CAMP_TENT_RING, cz + math.sin(a) * CAMP_TENT_RING
+            tx, tz = cx + math.cos(a) * tent_ring, cz + math.sin(a) * tent_ring
             b.place("tent", tx, tz, math.atan2(cx - tx, cz - tz))
-        b.clear.append((cx, cz, CAMP_CLEAR))
+        b.clear.append((cx, cz, clear))
         s["camp"] = True
 
 
