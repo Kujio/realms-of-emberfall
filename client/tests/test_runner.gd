@@ -1275,6 +1275,17 @@ func _test_entity_flags2() -> void:
 	await process_frame
 	check(not rat.can_hail(), "a monster has none")
 	rat.queue_free()
+	# Phase 39: the wild peoples talk too (a hail gets a glare, or "is asleep"), and a camp's sleeper sits by its fire.
+	var bandit_spawn: Dictionary = spawn.duplicate()
+	bandit_spawn.merge({"entity_id": 10, "kind": 1, "name": "a bandit raider", "race": "pf_forest_bandit", "class_id": "", "flags2": 0,
+		"flags": RemoteEntity.FLAG_SITTING}, true)
+	var bandit: RemoteEntity = RemoteEntity.new()
+	bandit.setup(bandit_spawn, 0.0)
+	root.add_child(bandit)
+	await process_frame
+	check(bandit.can_hail() and bandit.is_prey(), "a camp's people can be hailed, and fought")
+	check(bandit.visual != null and bool(bandit.visual.anim.get("sitting")), "a camp's sleeper is drawn sitting by its fire")
+	bandit.queue_free()
 	folk.queue_free()
 
 
@@ -1800,6 +1811,13 @@ func _test_routes() -> void:
 	check(ws.get_node_or_null("Light") is OmniLight3D and ws.get_node_or_null("Collision") is StaticBody3D and ws.get_node_or_null("V0/P0") != null,
 		"the waystone keeps its lamp and collision, drawn by its model")
 	ws.free()
+	# Phase 39: a wild camp's fire is lit and solid; its bedrolls are walked over.
+	var fire: Node3D = (load("res://zones/props/campfire.tscn") as PackedScene).instantiate() as Node3D
+	check(fire.get_node_or_null("Light") is OmniLight3D and fire.get_node_or_null("Collision") is StaticBody3D, "a campfire is lit and solid")
+	fire.free()
+	var roll: Node3D = (load("res://zones/props/bedroll.tscn") as PackedScene).instantiate() as Node3D
+	check(roll.get_node_or_null("Collision") == null, "a bedroll blocks nobody")
+	roll.free()
 
 
 ## Phase 33: roads speed walkers (the server's on_road and road bonus, line for line), mounts ride under their
@@ -1828,7 +1846,7 @@ func _test_roads_speed() -> void:
 	check(Routes.step_factor(roads, 20, 0, true, false, 25.0) == 1.0, "nor one in a fight or sneaking")
 	check(Routes.step_factor(roads, 20, 0, false, true, 25.0) == 1.0, "nor a fear's run")
 	# Zones with roads hash them; the server pins the same numbers (test_world.cpp "shipped roads").
-	var pinned: Dictionary = {"emberhold": 110630574, "thornwood": 2824704252, "cragmouth": 3644100463, "emberglade": 3697630304}
+	var pinned: Dictionary = {"emberhold": 110630574, "thornwood": 2824704252, "cragmouth": 3644100463, "emberglade": 1654745890}
 	for zid: String in pinned.keys():
 		var zz: ZoneData = ZoneData.new()
 		zz.load_file(zid)

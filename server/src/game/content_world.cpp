@@ -118,6 +118,7 @@ void parse_spawns(Parser& p, const json& j, const std::string& w, std::vector<Mo
       else if (h == "night") s.hours = SpawnHours::Night;
       else if (h != "any") p.error(ws + ": hours must be any, day or night");
     }
+    s.camp = p.boolean(sp[k], "camp", ws, false, false);  // Phase 39
     out.push_back(std::move(s));
   }
 }
@@ -737,6 +738,23 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
         }
         if (sp.count > 4) e.push_back(wp + "is at most 4 strong");
         if (z.is_dungeon() || !sp.room.empty()) e.push_back(wp + "is outdoors only");
+      }
+      // Phase 39: a camp sleeps round its fire: outdoors, staying put (no patrol), out at every hour, at most eight
+      // round one fire, and every seat open ground for a body inside the zone.
+      if (sp.camp) {
+        const std::string wc = w + "camp of '" + sp.mob + "' ";
+        if (z.is_dungeon() || !sp.room.empty()) e.push_back(wc + "is outdoors only");
+        if (sp.patrols()) e.push_back(wc + "stays at its fire (no patrol)");
+        if (sp.hours != SpawnHours::Any) e.push_back(wc + "is out at every hour (hours any)");
+        if (sp.count > 8) e.push_back(wc + "sleeps at most 8 round its fire");
+        else
+          for (int i = 0; i < sp.count; ++i) {
+            const auto [sx, sz] = camp_seat(sp, i, c.social.camp_seat_radius);
+            if (!inside(z, sx, sz) || !map_of(z).sweep_clear(sx, sz, sx, sz, kPatrolBody)) {
+              e.push_back(wc + "seat " + std::to_string(i) + " is outside the zone or inside a wall or obstacle");
+              break;
+            }
+          }
       }
     }
     std::set<std::string> ids;

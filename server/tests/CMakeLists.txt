@@ -9,6 +9,7 @@ add_executable(emberfall-tests
   test_config.cpp
   test_content.cpp
   test_zone.cpp
+  test_camps.cpp
   test_game_server.cpp
   test_tls.cpp
   test_proxy_protocol.cpp

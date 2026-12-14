@@ -2,6 +2,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <stdexcept>
@@ -141,8 +142,18 @@ struct MobSpawn {
   // Phase 36: when the group is out (day: dawn to dusk; night: dusk to dawn). Out of its hours a calm member
   // walks home (its first waypoint, or the spawn point) and goes indoors, and comes back when its hours begin.
   SpawnHours hours = SpawnHours::Any;
+  // Phase 39: a wild camp round a fire at (x, z): by day its members wander as usual; at night they sleep on
+  // seats round the fire (social.json camp), all but the first, who keeps watch.
+  bool camp = false;
   bool patrols() const { return road >= 0 || !route.empty(); }
 };
+
+// Phase 39: where seat i of a camp sleeps: on a ring seat_radius out from its fire, the seats evenly spaced
+// (one per member, seat 0 due east, +x) and counted round toward +z. tools/gen_world.py lays the bedrolls there.
+inline std::pair<float, float> camp_seat(const MobSpawn& s, int i, float seat_radius) {
+  const float a = 6.28318530718f * static_cast<float>(i) / static_cast<float>(s.count < 1 ? 1 : s.count);
+  return {s.x + std::cos(a) * seat_radius, s.z + std::sin(a) * seat_radius};
+}
 
 // A region that moves a player into another zone, arriving at one of that zone's entries.
 struct ZoneLineDef {

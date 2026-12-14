@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <set>
 #include <unistd.h>
 
 #include <nlohmann/json.hpp>
@@ -683,6 +684,77 @@ TEST_CASE("Phase 37: townsfolk and guards have things to say, and broken barks a
       if (m["id"] == "emberhold_townsman") m["barks"] = "nobody";
     CHECK(has(error_of(d), "unknown barks 'nobody'"));
   }
+}
+
+TEST_CASE("Phase 39: the wild peoples keep camps round their fires, and broken camps are refused", "[content][camp]") {
+  const Content c = load_content(EF_CONTENT_DIR);
+  int camps = 0;
+  std::set<std::string> peoples;
+  for (const auto& z : c.zones)
+    for (const auto& sp : z.spawns) {
+      if (!sp.camp) continue;
+      ++camps;
+      INFO(z.id << " camp of " << sp.mob);
+      CHECK(z.kind == "outdoor");
+      CHECK_FALSE(sp.patrols());
+      CHECK(sp.count >= 2);  // a watch and at least one sleeper
+      const MobDef* m = c.find_mob(sp.mob);
+      REQUIRE(m != nullptr);
+      REQUIRE(m->bark_set >= 0);  // each people talks in its own voice
+      const BarkSet& b = c.social.barks[static_cast<std::size_t>(m->bark_set)];
+      peoples.insert(b.id);
+      CHECK_FALSE(b.day.empty());
+      CHECK_FALSE(b.night.empty());  // the watch talks of the night
+      CHECK_FALSE(b.alarm.empty());  // and anyone who spots an intruder cries out
+      CHECK(m->aggro_radius > 0.0f);
+    }
+  CHECK(camps >= 40);
+  CHECK(peoples.size() == 5);  // brigands, skulks, mirefolk, the cult and the giant clans
+  CHECK(c.social.camp_doze_aggro_mult < 1.0f);
+
+  const auto has = [](const std::string& err, const char* what) {
+    INFO(err);
+    return err.find(what) != std::string::npos;
+  };
+  const auto with_camp = [&](const std::function<void(json&)>& change) {
+    auto d = shipped();
+    change(d.social["camp"]);
+    return error_of(d);
+  };
+  CHECK(with_camp([](json&) {}).empty());
+  CHECK(has(with_camp([](json& k) { k["seat_radius"] = 0.5; }), "social.camp.seat_radius must be 1.5..8"));
+  CHECK(has(with_camp([](json& k) { k["doze_aggro_mult"] = 2; }), "social.camp.doze_aggro_mult must be 0..1"));
+  CHECK(has(with_camp([](json& k) { k["rouse_seconds"] = -1; }), "social.camp.rouse_seconds must be 0..600"));
+  CHECK(has(with_camp([](json& k) { k["snore"] = true; }), "social.camp: unknown key 'snore'"));
+  // A camp out in the open ground of a zone, changed one way or another.
+  const auto camp = [&](const char* extra, const char* zone = "saltmarsh_fens") {
+    auto d = shipped();
+    for (auto& z : d.zones["zones"])
+      if (z["id"] == zone) {
+        json sp = {{"mob", "marsh_smuggler"}, {"x", 0}, {"z", 0}, {"count", 3}, {"radius", 10}, {"camp", true}};
+        if (extra) sp.update(json::parse(extra));
+        z["spawns"].push_back(sp);
+        z["obstacles"] = json::array();  // (nothing in the way but what a test puts there)
+        z["walls"] = json::array();
+      }
+    return error_of(d);
+  };
+  CHECK(camp(nullptr).empty());
+  CHECK(has(camp(R"({"patrol":{"route":[[0,0],[5,0]]}})"), "stays at its fire (no patrol)"));
+  CHECK(has(camp(R"({"hours":"night"})"), "is out at every hour (hours any)"));
+  CHECK(has(camp(R"({"count":9})"), "sleeps at most 8 round its fire"));
+  CHECK(has(camp(R"({"camp":"yes"})"), "'camp'"));
+  {
+    auto d = shipped();
+    for (auto& z : d.zones["zones"])
+      if (z["id"] == "saltmarsh_fens") {
+        z["obstacles"] = json::array({{{"x", 0.0}, {"z", 2.8}, {"radius", 0.6}}});  // on seat 1 of four (seat 0 is due east, seat 1 due +z)
+        z["walls"] = json::array();
+        z["spawns"].push_back({{"mob", "marsh_smuggler"}, {"x", 0}, {"z", 0}, {"count", 4}, {"radius", 10}, {"camp", true}});
+      }
+    CHECK(has(error_of(d), "seat 1 is outside the zone or inside a wall or obstacle"));
+  }
+  CHECK(has(camp(R"({"x":-449})"), "seat 1 is outside the zone"));  // (seat 0, due east, is inside)
 }
 
 TEST_CASE("mounts: the shipped mounts ride outdoors, and the rules hold a road bonus", "[content][mounts]") {

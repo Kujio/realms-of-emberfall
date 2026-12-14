@@ -71,7 +71,7 @@ void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
   }
   const float wait = b->every_min + static_cast<float>(rng_.uniform()) * (b->every_max - b->every_min);
   m.next_bark_tick = tick_ + std::max<std::uint32_t>(1, ticks(wait));
-  if (first || m.frightened || !calm_state(m.state)) return;  // (a fresh spawn waits a while)
+  if (first || m.frightened || m.sitting || !calm_state(m.state)) return;  // (a fresh spawn waits a while; Phase 39: the asleep say nothing)
   // Walking home at the end of its hours, it talks of that; otherwise of the day or the night.
   const std::vector<std::string>& lines = off_duty(m) ? b->homeward : (night_ ? b->night : b->day);
   if (lines.empty()) return;
@@ -175,6 +175,7 @@ void Zone::hail_mob(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
   if (!calm_state(m.state) || m.frightened) return send(sink, p, proto::ChatMessage{kChatSystem, "", who + " has no time to talk now."});
   if (m.stunned_until > tick_ || (control_bits(m.buffs) & kControlMez) != 0)  // stunned or mesmerized: notices nothing
     return send(sink, p, proto::ChatMessage{kChatSystem, "", who + " does not answer."});
+  if (m.sitting) return send(sink, p, proto::ChatMessage{kChatSystem, "", who + " is asleep."});  // Phase 39: by a camp's fire
   if (!m.def->faction.empty() && content_.find_faction(m.def->faction) && attacks_on_sight(regard(p, m.def->faction)))
     return send(sink, p, proto::ChatMessage{kChatSystem, "", who + " glares at you."});
   // It turns to them and stops a moment (a pause, not a rest: a patrol keeps the point it was walking to).

@@ -278,6 +278,17 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
       s.barks.push_back(std::move(set));
     }
   }
+  // Phase 39: wild camps. Optional here like town (tools/validate_content.py requires it in the shipped file).
+  if (doc.contains("camp")) {
+    const std::string w = "social.camp";
+    const json& cj = doc.at("camp");
+    if (!cj.is_object()) return p.error(w + ": must be an object");
+    s.camp_seat_radius = p.num(cj, "seat_radius", w, s.camp_seat_radius);
+    s.camp_doze_aggro_mult = p.num(cj, "doze_aggro_mult", w, s.camp_doze_aggro_mult);
+    s.camp_rouse_seconds = p.num(cj, "rouse_seconds", w, s.camp_rouse_seconds);
+    for (const auto& [k, v] : cj.items())
+      if (k != "seat_radius" && k != "doze_aggro_mult" && k != "rouse_seconds" && k != "_comment") p.error(w + ": unknown key '" + k + "'");
+  }
 }
 
 void validate_social(const Content& c, std::vector<std::string>& e) {
@@ -346,6 +357,10 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.hide_min_seconds < 1.0f || s.hide_max_seconds < s.hide_min_seconds || s.hide_max_seconds > 3600.0f)
     e.emplace_back("social.town.hide_seconds must be [min, max] with 1 <= min <= max <= 3600");
   if (s.barks.size() > 64) e.emplace_back("social.town.barks: at most 64 sets");
+  // Phase 39: wild camps.
+  if (s.camp_seat_radius < 1.5f || s.camp_seat_radius > 8.0f) e.emplace_back("social.camp.seat_radius must be 1.5..8");
+  if (s.camp_doze_aggro_mult < 0.0f || s.camp_doze_aggro_mult > 1.0f) e.emplace_back("social.camp.doze_aggro_mult must be 0..1");
+  if (s.camp_rouse_seconds < 0.0f || s.camp_rouse_seconds > 600.0f) e.emplace_back("social.camp.rouse_seconds must be 0..600");
   std::set<std::string> bark_ids;
   for (const auto& b : s.barks) {
     const std::string w = "social.town.barks '" + b.id + "': ";

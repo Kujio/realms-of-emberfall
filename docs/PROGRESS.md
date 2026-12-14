@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 39: Wild camps (the wilds' peoples keep camps with a fire, bedrolls and tents; at night all but a watch sleep round the fire and notice a player only close by; they talk in their own voice, and one who spots an intruder cries out and wakes the camp; version 0.32.0, protocol v29)
 - [x] Phase 38: Speech bubbles (say, shout and emote lines float over the speaker, players and townsfolk alike, as well as going to the chat window; a setting turns them off; version 0.31.0, protocol v28)
 - [x] Phase 37: Townsfolk barks (townsfolk and the watch say a line now and then when someone is near and answer a hail; a fight nearby sends townsfolk crying for the watch and running indoors, and calls the guards within reach; version 0.30.0, protocol v27)
 - [x] Phase 36: City life (the watch walks rounds of each starting city and a night watch comes out at dusk; townsfolk who are never fought run errands by day and go indoors at night; version 0.29.0, protocol v27)
@@ -49,6 +50,44 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 39: Wild camps (completed 2026-12-14, version 0.32.0)
+
+Chosen from Phase 38's Next list: the towns lived by the clock, but the wilds' camps were the same three mobs
+wandering in a circle day and night. Server rules, content and two generated props. Protocol v29 (no message
+changed: the camps change 13 zones' layouts, so 0.31.0 clients are asked to update rather than stutter near
+them); schema v13 is unchanged.
+
+**Done**
+- **Camps** (`tools/gen_world.py` `camp_life`): a camp of one of the peoples (brigands, skulks, mirefolk, the
+  Ashen Cult, the giant clans) at least 18 m from roads and rivers gets a campfire at its middle, a bedroll on
+  each seat and a tent or two between them, and `"camp": true`; scattered props within 12 m of its fire are
+  taken away. 64 camps in 13 zones. New primitive props `campfire` (lit) and `bedroll` (`tools/world_props.py`).
+- **Seats and checks** (`content.hpp` `camp_seat`, `content_world.cpp`, `validate_content.py`): seat i of n on a
+  ring `social.camp.seat_radius` out from the fire; a camp is outdoors, does not patrol, is out at every hour,
+  holds at most 8, and every seat is open ground inside the zone.
+- **Nights** (`zone_camps.cpp`): every member takes the lowest free seat when it spawns. At night all but seat 0
+  turn in (1-20 s after dusk, each on its own), walk to their seats and sleep there facing the fire, drawn
+  sitting (`kFlagSitting` on mobs' spawns and snapshots); seat 0 keeps watch. At dawn they get up the same way
+  and wander as before. Asleep, a member's aggro radius is `doze_aggro_mult` (0.4) of its own.
+- **Cries:** a member going from calm to a fight says one of its alarm lines and keeps the whole camp up
+  `rouse_seconds` (30): sleepers stand at once and turn in again once it is quiet.
+- **Voices** (`content/social.json` `*_camp` sets, `tools/gen_mobs.py` CAMP_BARKS): day lines from anyone, night
+  lines from the watch only, nothing from the asleep; a hail gets a glare, or "is asleep". The client shows them a
+  Talk button (they have hail lines).
+- **Tests:** server (seats, sleeping and waking by the hour, the doze range, the cry and the camp waking and
+  settling again, talk by day and night, a hail in its sleep, content checks and broken camps refused); validator
+  self-test cases; client (a camp's people can be hailed, a sleeper is drawn sitting, the campfire is lit and solid).
+
+**Stubbed / not done**
+- By day a camp only wanders round its fire; nobody goes off hunting, foraging or to fetch water.
+- Camps by a road or river are not dressed and do not sleep.
+- The sleepers sit; there is no lying-down pose.
+
+**Next**
+- Day errands for the camps: a forager or hunter walking a round out from camp and back.
+- A riding clip (upper body), and a mount's stride moving the rider.
+- Guards that warn a player off before a fight, and townsfolk who trade or give quests.
 
 ### Phase 38: Speech bubbles (completed 2026-12-13, version 0.31.0)
 

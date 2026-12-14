@@ -569,6 +569,7 @@ def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) 
     for s in spawns:
         for r in rivers:
             s["x"], s["z"] = out_of_river(s["x"], s["z"], r, reach(r) + 16.0)
+    camp_life(zid, b, scattered, spawns, mobs, roads, rivers)
     z["safe_spawn"] = {"x": entries[0]["x"], "y": 0.0, "z": entries[0]["z"], "yaw": entries[0]["yaw"]} if entries else \
         {"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0}
     z["theme"] = {"biome": spec["biome"], **spec["theme"]}
@@ -587,6 +588,55 @@ def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) 
     z["zone_lines"] = lines
     z["spawns"] = spawns + wardens + road_patrols(spec, roads, spawns, mobs)
     return z
+
+
+# Phase 39: wild camps. A camp of one of the zones' own peoples (not beasts) keeps house round a fire: a campfire at
+# its middle, a bedroll on each seat round it (where the server sends its sleepers at night, content.hpp camp_seat),
+# and a tent or two a little way out. Only camps clear of the roads and rivers are dressed (a tent across a road
+# would block it); the trees and rocks scattered over the ground the camp needs are taken away. Its own random
+# numbers, so the rest of the zone does not move.
+PEOPLES = ("brigand", "archer", "skulk", "mirefolk", "cultist", "giant")
+CAMP_CLEAR = 12.0       # metres round the fire kept free of scattered props
+CAMP_ROAD_CLEAR = 18.0  # a dressed camp's fire is at least this far from a road's line (and a river's banks)
+CAMP_TENT_RING = 8.5    # tents stand this far out from the fire
+
+
+def seat_radius() -> float:
+    return float(json.loads((CONTENT / "social.json").read_text(encoding="utf-8"))["camp"]["seat_radius"])
+
+
+def camp_seat(x: float, z: float, i: int, n: int, radius: float) -> tuple[float, float]:
+    """As content.hpp camp_seat: seat 0 due east (+x), the rest evenly round toward +z."""
+    a = 6.28318530718 * i / max(n, 1)
+    return x + math.cos(a) * radius, z + math.sin(a) * radius
+
+
+def camp_life(zid: str, b: "ZoneBuild", scattered: int, camps: list[dict], mobs: list[dict], roads: list[dict], rivers: list[dict]) -> None:
+    by_id = {m["id"]: m for m in mobs}
+    dressed = [s for s in camps if by_id[s["mob"]].get("family") in PEOPLES
+               and all(line_distance(s["x"], s["z"], rd["points"]) >= CAMP_ROAD_CLEAR for rd in roads)
+               and all(line_distance(s["x"], s["z"], r["points"]) >= reach(r) + CAMP_ROAD_CLEAR for r in rivers)]
+    if not dressed:
+        return
+    b.drop(scattered, lambda p: all(math.hypot(p["x"] - s["x"], p["z"] - s["z"]) >= CAMP_CLEAR for s in dressed))
+    ring = seat_radius()
+    for k, s in enumerate(dressed):
+        rng = random.Random(f"camp:{zid}:{k}")
+        cx, cz = s["x"], s["z"]
+        b.place("campfire", cx, cz, 0.0)
+        n = s["count"]
+        for i in range(n):
+            sx, sz = camp_seat(cx, cz, i, n, ring)
+            a = math.atan2(sz - cz, sx - cx)
+            b.place("bedroll", sx, sz, math.pi / 2 - a)  # lying out from the fire, the pillow away from it
+        # A tent or two between the seats (never on one), turned to face the fire.
+        start = rng.uniform(0.0, 2 * math.pi)
+        for t in range(1 if n < 3 else 2):
+            a = start + math.pi * t + math.pi / n
+            tx, tz = cx + math.cos(a) * CAMP_TENT_RING, cz + math.sin(a) * CAMP_TENT_RING
+            b.place("tent", tx, tz, math.atan2(cx - tx, cz - tz))
+        b.clear.append((cx, cz, CAMP_CLEAR))
+        s["camp"] = True
 
 
 # Phase 35: road patrols. Every zone past the starter band has a pair of raiders (or, where none of its land and level

@@ -577,7 +577,8 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
     const MobEntity& m = it->second;
     s = proto::EntitySpawn{m.id, static_cast<std::uint8_t>(EntityKind::Mob), m.def->name, m.def->model, "",
                            static_cast<std::uint8_t>(m.def->level), m.pos.x, m.pos.y, m.pos.z, m.yaw,
-                           pct(m.hp, m.stats.max_hp), 0, m.def->scale, 0, mob_flags2(m), "", m.owner, "", "", "", "", "", "", ""};
+                           pct(m.hp, m.stats.max_hp), m.sitting ? kFlagSitting : std::uint8_t{0}, m.def->scale, 0, mob_flags2(m), "", m.owner,
+                           "", "", "", "", "", "", ""};
     return true;
   }
   if (auto it = corpses_.find(id); it != corpses_.end()) {
@@ -677,6 +678,7 @@ const proto::EntityState& Zone::snapshot_state(MobEntity& m) {
     std::uint8_t flags = 0;
     if (m.state == AiState::Aggro || m.state == AiState::Chase) flags |= kFlagInCombat;
     if (m.state == AiState::Leash) flags |= kFlagEvading;
+    if (m.sitting) flags |= kFlagSitting;  // Phase 39: asleep by a camp's fire
     if (m.stunned_until > tick_) flags |= kFlagStunned;
     const std::uint8_t ctl = control_bits(m.buffs);
     if (m.state == AiState::Flee || (ctl & kControlFear) != 0) flags |= kFlagFleeing;
@@ -800,8 +802,12 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     if (!m.alive()) continue;
     tick_mob_effects(m, sink);
     if (!m.alive()) continue;
-    if (m.is_pet()) pet_think(m, sink);
-    else mob_think(m, sink);
+    if (m.is_pet()) {
+      stand_up(m);  // Phase 39: charmed in its sleep by a camp's fire, it gets up to follow its new master
+      pet_think(m, sink);
+    } else {
+      mob_think(m, sink);
+    }
     if (m.alive()) grid_.update(id, m.pos.x, m.pos.z);
   }
   indoors_at_once_ = false;  // Phase 36: only on the tick the zone learned the hour

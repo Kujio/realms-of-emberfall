@@ -2688,3 +2688,47 @@ is another game's race name, and it was replaced.
   one gone from the world, gets none: the client only draws over entities it has. The chat window still shows
   the line, as before.
 - **A setting, on by default.** Settings, Video, "Speech bubbles", saved under `[interface]` in options.cfg.
+
+## Phase 39: Wild camps
+
+- **Scope: the wilds' own peoples, not every camp.** Chosen from Phase 38's Next list. Camp life goes to the
+  camps of the families that are peoples (brigands and their archers, skulks, mirefolk, the Ashen Cult, the
+  giant clans: `tools/gen_world.py` PEOPLES). Beasts, vermin, the dead and elementals have no fires to sit by
+  and keep wandering as before.
+- **A camp is marked in the zone, not on the mob.** A spawn's `"camp": true` makes it one, so the same brigands
+  walking a road (Phase 35) never sit down by a fire that is not there. The server checks a camp at load: outdoors,
+  no patrol, hours any, at most eight members, and every seat inside the zone on open ground for a body
+  (`content_world.cpp`, mirrored in `validate_content.py`).
+- **Seats from a formula both sides share.** Seat i of n is on a ring `social.camp.seat_radius` (2.8 m) out from
+  the fire, evenly spaced, seat 0 due east (+x) and counting round toward +z (`content.hpp` `camp_seat`). The
+  generator lays a bedroll on each seat with the same formula, so nothing is sent on the wire for it.
+- **Who sleeps.** At night every member but seat 0 turns in: it walks to its seat, sits facing the fire and stays
+  there; seat 0 keeps watch and wanders as by day. A member takes the lowest seat no living member of its group
+  holds when it spawns, so a slain watch's replacement keeps watch. Each member turns in (or gets up at dawn)
+  1-20 s after the hour turns, so a camp settles over a few seconds rather than all on one tick.
+- **Sleeping is shown with the existing sitting flag.** A mob's snapshot and spawn now carry `kFlagSitting` while
+  it sleeps, and the client already draws any entity with that flag in its sit pose. No wire change for it.
+- **Dozing, not deaf.** Asleep, a member notices a player only within `doze_aggro_mult` (0.4) of its aggro
+  radius; sneaking still shortens that further. A hit or a nearby fight wakes it as before (any change out of a
+  calm state stands it up), and a mob that assists its allies still comes when one of them calls. The point is
+  that a careful player can pass a sleeping camp at night, not that a camp can be farmed in its sleep.
+- **A cry rouses the camp.** A camp member that goes from calm to fighting (it spotted someone, or was set on)
+  says one of its bark set's alarm lines (at most one alarm in a zone per `alarm_gap_seconds`, shared with the
+  towns) and keeps the whole camp up for `rouse_seconds` (30): sleepers stand at once, then turn in again once
+  the camp quiets. Giants, who do not assist, are woken this way even when they do not join the fight.
+- **Their talk reuses the towns' barks.** Five new bark sets in `social.json town.barks` (`*_camp`), named by
+  each people's wild mob rows (`tools/gen_mobs.py` CAMP_BARKS; their dungeon kin stay silent). Day lines by day
+  from any member, night lines from the watch only; the asleep say nothing. A hail is answered by "glares at
+  you" (they hate everyone) or, asleep, "is asleep". Since they now have hail lines, the client's Talk button
+  shows for them too.
+- **Dressing only away from roads and rivers.** A tent across a road would block it, so a camp gets its fire,
+  bedrolls and tents, and its camp flag, only when its middle is at least 18 m from every road's line and a
+  river's banks. Scattered trees and rocks within 12 m of a dressed camp's fire are taken away; the tents stand
+  8.5 m out, between the seats, facing the fire. The dressing draws its own random numbers, so the rest of each
+  zone stays where it was. 64 of the outdoor zones' camps qualify.
+- **Protocol v29 although no message changed.** The camps change 13 zones' layouts (new collision, trees taken
+  away). A 0.31.0 client would load its own copy, warn that it differs and stutter near camps; bumping the version
+  asks it to update cleanly instead. Schema v13 is unchanged.
+- **Primitive props.** The campfire (hearth stones, crossed logs, a glowing flame and a short-range light) and
+  the bedroll are built from primitives in `tools/world_props.py` like the other generated props; no new art
+  was downloaded.
