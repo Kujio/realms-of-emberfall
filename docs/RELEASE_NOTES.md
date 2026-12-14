@@ -27,6 +27,11 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
   with no bubble.
 - Bubbles can be switched off under Settings, Video ("Speech bubbles").
 
+## Fixed
+
+- 0.30.0's "barks show in the chat window only": townsfolk's and the watch's lines now float over whoever
+  said them too.
+
 ## Known limitations
 
 - The Known limitations of earlier releases still apply, except those a later release lists as fixed:
