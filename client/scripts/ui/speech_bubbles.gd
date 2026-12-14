@@ -1,0 +1,239 @@
+## Phase 38: speech bubbles. Say, shout and emote lines float over whoever said them (ChatMessage.speaker)
+## for a few seconds, as well as going to the chat window: up to three lines a speaker, the newest at the
+## bottom, each fading out when its time is up. A speaker behind the camera, too far off for the channel,
+## or not drawn (past the quality level's distance) shows none; nearer speakers draw over farther ones.
+## A speaker is any Node3D with bubble_point() -> Vector3 and bubble_visible() -> bool (the local player
+## and remote entities).
+extends Control
+
+## ChatMessage.channel values that make a bubble (chat_window.gd, server game/social_types.hpp ChatChannel);
+## not preloaded from the chat window, which needs the network autoload.
+const CHANNEL_SAY: int = 0
+const CHANNEL_SHOUT: int = 3
+const CHANNEL_EMOTE: int = 9
+const MAX_LINES: int = 3  # per speaker; a fourth pushes out the oldest
+const MAX_SPEAKERS: int = 12  # at once; a new speaker past this pushes out the one who spoke longest ago
+const MAX_WIDTH: float = 260.0  # pixels before a line wraps
+const FADE: float = 0.6  # seconds a line takes to fade out
+const FONT_SIZE: int = 15
+## How far off (metres) a channel's bubbles are drawn: a shout carries.
+const RANGES: Dictionary = {CHANNEL_SAY: 45.0, CHANNEL_EMOTE: 45.0, CHANNEL_SHOUT: 120.0}
+## Each channel's text colour, as in the chat window.
+const COLORS: Dictionary = {CHANNEL_SAY: Color(0.95, 0.95, 0.95), CHANNEL_SHOUT: Color(1.0, 0.45, 0.4), CHANNEL_EMOTE: Color(0.85, 0.85, 0.65)}
+const BACKGROUND: Color = Color(0.07, 0.06, 0.05, 0.8)
+
+## speaker (Node3D) -> {"box": VBoxContainer, "tail": Polygon2D, "lines": Array of {"panel", "text", "left", "range"},
+## "said": int (order of the last line)}
+var _speakers: Dictionary = {}
+var _said: int = 0
+
+
+## The channels that make a bubble.
+static func bubbled(channel: int) -> bool:
+	return RANGES.has(channel)
+
+
+## Seconds a line stays up: longer lines longer, within limits.
+static func lifetime(text: String) -> float:
+	return clampf(3.0 + 0.06 * float(text.length()), 4.0, 10.0)
+
+
+## What the bubble reads: an emote is the whole sentence; say and shout the words.
+static func bubble_text(channel: int, from_name: String, text: String) -> String:
+	if channel == CHANNEL_EMOTE:
+		return "%s %s" % [from_name, text]
+	return text
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## A line `from_name` said on `channel` floats over `speaker`.
+func say(speaker: Node3D, channel: int, from_name: String, text: String) -> void:
+	if speaker == null or not bubbled(channel) or text.strip_edges() == "":
+		return
+	var entry: Dictionary = _speakers.get(speaker, {}) as Dictionary
+	if entry.is_empty():
+		if _speakers.size() >= MAX_SPEAKERS:
+			_drop(_quietest())
+		entry = _new_entry()
+		_speakers[speaker] = entry
+	var lines: Array = entry["lines"] as Array
+	if lines.size() >= MAX_LINES:
+		_free_line(lines.pop_front() as Dictionary)
+	var shown: String = bubble_text(channel, from_name, text)
+	var line: Dictionary = {"panel": _panel(channel, shown), "text": shown, "left": lifetime(shown), "range": float(RANGES[channel])}
+	(entry["box"] as VBoxContainer).add_child(line["panel"] as Control)
+	lines.append(line)
+	_said += 1
+	entry["said"] = _said
+
+
+## Ages every line by `delta` seconds, fading the ending ones and dropping the finished ones (and speakers
+## gone from the world or left with nothing to say).
+func step(delta: float) -> void:
+	for speaker: Variant in _speakers.keys():
+		if not is_instance_valid(speaker):
+			_drop(speaker)
+			continue
+		var entry: Dictionary = _speakers[speaker] as Dictionary
+		var lines: Array = entry["lines"] as Array
+		for i: int in range(lines.size() - 1, -1, -1):
+			var line: Dictionary = lines[i] as Dictionary
+			line["left"] = float(line["left"]) - delta
+			if float(line["left"]) <= 0.0:
+				_free_line(line)
+				lines.remove_at(i)
+			else:
+				(line["panel"] as Control).modulate.a = clampf(float(line["left"]) / FADE, 0.0, 1.0)
+		if lines.is_empty():
+			_drop(speaker)
+
+
+func _process(delta: float) -> void:
+	step(delta)
+	place(get_viewport().get_camera_3d())
+
+
+## Puts each speaker's bubbles over their head as `cam` sees it, nearest drawn last (on top).
+func place(cam: Camera3D) -> void:
+	var by_distance: Array = []
+	for speaker: Variant in _speakers.keys():
+		var entry: Dictionary = _speakers[speaker] as Dictionary
+		var box: VBoxContainer = entry["box"] as VBoxContainer
+		var tail: Polygon2D = entry["tail"] as Polygon2D
+		if cam == null or not is_instance_valid(speaker):
+			box.visible = false
+			by_distance.append([INF, box])
+			continue
+		var who: Node3D = speaker as Node3D
+		var point: Vector3 = who.call("bubble_point") as Vector3
+		var far: float = cam.global_position.distance_to(point)
+		if not bool(who.call("bubble_visible")) or cam.is_position_behind(point) or far > reach(entry):
+			box.visible = false
+			by_distance.append([INF, box])
+			continue
+		box.visible = true
+		box.reset_size()
+		var at: Vector2 = cam.unproject_position(point)
+		box.position = Vector2(at.x - box.size.x * 0.5, at.y - box.size.y - 8.0).round()
+		tail.position = Vector2(box.size.x * 0.5, box.size.y)
+		var lines: Array = entry["lines"] as Array
+		var newest: Dictionary = lines.back() as Dictionary if not lines.is_empty() else {}
+		tail.modulate.a = (newest["panel"] as Control).modulate.a if not newest.is_empty() else 0.0
+		by_distance.append([far, box])
+	by_distance.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
+	for i: int in by_distance.size():
+		move_child(by_distance[i][1] as Control, i)
+
+
+## For tests and the end-to-end run: the lines over `speaker`, oldest first.
+func lines_of(speaker: Node3D) -> Array[String]:
+	var out: Array[String] = []
+	var entry: Dictionary = _speakers.get(speaker, {}) as Dictionary
+	for line: Dictionary in entry.get("lines", []) as Array:
+		out.append(str(line["text"]))
+	return out
+
+
+func speaker_count() -> int:
+	return _speakers.size()
+
+
+## Whether `speaker`'s bubbles are on screen now (after place()).
+func showing(speaker: Node3D) -> bool:
+	var entry: Dictionary = _speakers.get(speaker, {}) as Dictionary
+	return not entry.is_empty() and (entry["box"] as VBoxContainer).visible
+
+
+func clear() -> void:
+	for speaker: Variant in _speakers.keys():
+		_drop(speaker)
+
+
+func _new_entry() -> Dictionary:
+	var box: VBoxContainer = VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.alignment = BoxContainer.ALIGNMENT_END
+	box.add_theme_constant_override("separation", 3)
+	box.visible = false
+	add_child(box)
+	var tail: Polygon2D = Polygon2D.new()
+	tail.polygon = PackedVector2Array([Vector2(-7.0, -1.0), Vector2(7.0, -1.0), Vector2(0.0, 8.0)])
+	tail.color = BACKGROUND
+	box.add_child(tail)
+	return {"box": box, "tail": tail, "lines": [], "said": 0}
+
+
+## How far off a speaker's bubbles show: the farthest-carrying line still up (a shout's, until it goes).
+static func reach(entry: Dictionary) -> float:
+	var out: float = 0.0
+	for line: Dictionary in entry["lines"] as Array:
+		out = maxf(out, float(line["range"]))
+	return out
+
+
+func _panel(channel: int, text: String) -> PanelContainer:
+	var panel: PanelContainer = PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var colour: Color = COLORS.get(channel, Color.WHITE) as Color
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = BACKGROUND
+	style.border_color = colour.darkened(0.35)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(7)
+	style.content_margin_left = 9.0
+	style.content_margin_right = 9.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 5.0
+	panel.add_theme_stylebox_override("panel", style)
+	var label: Label = Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", FONT_SIZE)
+	label.add_theme_color_override("font_color", colour)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Short lines keep their own width; long ones wrap at MAX_WIDTH.
+	var font: Font = label.get_theme_font("font")
+	var measure: TextLine = TextLine.new()  # measured once and dropped (the font's own cache keeps every string it sizes)
+	measure.add_string(text, font, FONT_SIZE)
+	var width: float = measure.get_size().x + 2.0
+	if width > MAX_WIDTH:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size = Vector2(MAX_WIDTH, 0.0)
+	panel.add_child(label)
+	return panel
+
+
+func _free_line(line: Dictionary) -> void:
+	_discard(line["panel"] as Node)
+
+
+func _drop(speaker: Variant) -> void:
+	var entry: Dictionary = _speakers.get(speaker, {}) as Dictionary
+	_speakers.erase(speaker)
+	if not entry.is_empty():
+		_discard(entry["box"] as Node)
+
+
+## Out of the layout at once (so sizes and counts are right this frame), freed at the frame's end.
+func _discard(node: Node) -> void:
+	if not is_instance_valid(node):
+		return
+	if node.get_parent() != null:
+		node.get_parent().remove_child(node)
+	node.queue_free()
+
+
+## The speaker whose last line is oldest.
+func _quietest() -> Variant:
+	var pick: Variant = null
+	var oldest: int = 0
+	for speaker: Variant in _speakers.keys():
+		var said: int = int((_speakers[speaker] as Dictionary)["said"])
+		if pick == null or said < oldest:
+			pick = speaker
+			oldest = said
+	return pick

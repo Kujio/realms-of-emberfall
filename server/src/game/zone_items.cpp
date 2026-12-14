@@ -364,7 +364,7 @@ void Zone::vendor_open(EntityId player, EntityId npc, ZoneSink& sink) {
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "That is not a merchant."});
   const NpcEntity* n = npc_in_reach(p, npc, "vendor");
   if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away to trade with " + it->second.def->name + "."});
-  if (npc_refuses(p, *n->def, sink)) return;
+  if (npc_refuses(p, *n, sink)) return;
   p.vendor = npc;
   send_vendor_window(p, *n, sink);
 }
@@ -377,7 +377,7 @@ void Zone::vendor_buy(EntityId player, EntityId npc, std::string_view item_id, i
   const NpcEntity* n = npc_in_reach(p, npc, "vendor");
   auto say = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSystem, "", text}); };
   if (!n) return say("You are too far away from that merchant.");
-  if (npc_refuses(p, *n->def, sink)) return;  // Phase 18: not only when the window opens
+  if (npc_refuses(p, *n, sink)) return;  // Phase 18: not only when the window opens
   VendorState& v = vendor_state(*n);
   const ItemDef* d = content_.find_item(item_id);
   if (!d) return say("The merchant does not have that.");
@@ -436,7 +436,7 @@ void Zone::vendor_sell(EntityId player, EntityId npc, SlotCode slot, int count, 
   auto say = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSystem, "", text}); };
   const NpcEntity* n = npc_in_reach(p, npc, "vendor");
   if (!n) return say("You are too far away from that merchant.");
-  if (npc_refuses(p, *n->def, sink)) return;  // Phase 18
+  if (npc_refuses(p, *n, sink)) return;  // Phase 18
   const MoveContext ctx = move_context(p);
   ItemStackState* s = pack_slot(slot) && slot_valid(p.inv, slot, content_, ctx.bank_slots) ? p.inv.at(slot) : nullptr;
   if (!s || s->empty()) return say("Sell from your pack: take it off or out of the bank first.");
@@ -478,7 +478,7 @@ void Zone::bank_open(EntityId player, EntityId npc, ZoneSink& sink) {
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "That is not a banker."});
   const NpcEntity* n = npc_in_reach(p, npc, "banker");
   if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away from " + it->second.def->name + "."});
-  if (npc_refuses(p, *n->def, sink)) return;
+  if (npc_refuses(p, *n, sink)) return;
   p.banking = npc;
   send(sink, p, proto::BankWindow{n->id, n->def->name, static_cast<std::uint8_t>(std::clamp(rules_.economy.bank_slots, 1, 16))});
   p.inv_dirty = true;
@@ -528,7 +528,7 @@ bool Zone::at_auctioneer(EntityId player, EntityId npc, ZoneSink& sink) {
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "That is not an auctioneer."}), false;
   if (!npc_in_reach(p, npc, "auctioneer"))
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away from " + it->second.def->name + "."}), false;
-  if (npc_refuses(p, *it->second.def, sink)) return false;
+  if (npc_refuses(p, it->second, sink)) return false;
   return true;
 }
 

@@ -580,6 +580,7 @@ TEST_CASE("trainers sell scrolls; scribing learns them; memorizing takes a momen
 
   zone.trainer_open(p, clr_trainer, sink);
   CHECK(sink.chat_count(p, "I have nothing to teach a Wizard") == 1);
+  CHECK(sink.last<proto::ChatMessage>(p)->speaker == clr_trainer);  // Phase 38
   zone.trainer_open(p, wiz_trainer, sink);
   auto w = sink.last<proto::TrainerWindow>(p);
   REQUIRE(w);

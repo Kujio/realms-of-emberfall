@@ -238,7 +238,10 @@ void GameServer::chat(Session& s, ChatChannel ch, const std::string& target, std
   const PlayerEntity* me = player_of(s);
   if (!zone || !me) return;
 
-  const proto::ChatMessage msg{chat_id(ch), s.char_name, text};
+  // Say, shout and emote stay in the speaker's zone, where its entity id means something to the listener: the
+  // client floats those lines over the speaker (Phase 38). Other channels reach other zones and carry none.
+  const bool local = ch == ChatChannel::Say || ch == ChatChannel::Shout || ch == ChatChannel::Emote;
+  const proto::ChatMessage msg{chat_id(ch), s.char_name, text, local ? me->id : EntityId{0}};
   proto::encode_packet_into(msg, send_buf_);
   auto deliver = [&](const Session& to) {
     if (&to != &s && (to.social.ignores(s.char_name) || !to.social.hears(ch))) return;

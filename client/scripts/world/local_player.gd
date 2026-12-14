@@ -124,6 +124,17 @@ func _ready() -> void:
 	add_child(_tag)
 
 
+## Phase 38: where our own speech bubbles sit, just over our name tag.
+func bubble_point() -> Vector3:
+	if _tag == null or not is_inside_tree():
+		return global_position + Vector3.UP * 2.2 if is_inside_tree() else position + Vector3.UP * 2.2
+	return _tag.global_position + Vector3.UP * 0.2 * _tag.scale.y
+
+
+func bubble_visible() -> bool:
+	return is_inside_tree() and visible
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	var mb: InputEventMouseButton = event as InputEventMouseButton
 	if mb != null and mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:

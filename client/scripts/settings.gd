@@ -39,6 +39,8 @@ var quality: String = "medium"
 var volumes: Dictionary = {"Master": 0.8, "Music": 0.5, "Ambient": 0.6, "SFX": 0.8, "UI": 0.7}
 var muted: bool = false
 var binds: Dictionary = {}
+## Phase 38: say, shout and emote lines float over the speaker.
+var bubbles: bool = true
 
 
 func _ready() -> void:
@@ -75,6 +77,7 @@ func load_options() -> void:
 		for bus: String in volumes.keys():
 			volumes[bus] = clampf(float(cfg.get_value("audio", bus, volumes[bus])), 0.0, 1.0)
 		muted = bool(cfg.get_value("audio", "muted", false))
+		bubbles = bool(cfg.get_value("interface", "bubbles", true))
 		if cfg.has_section("keys"):
 			for action: String in cfg.get_section_keys("keys"):
 				saved[action] = cfg.get_value("keys", action, "")
@@ -90,6 +93,7 @@ func save() -> void:
 	for bus: String in volumes.keys():
 		cfg.set_value("audio", bus, volumes[bus])
 	cfg.set_value("audio", "muted", muted)
+	cfg.set_value("interface", "bubbles", bubbles)
 	var keys: Dictionary = Keybinds.to_config(binds)
 	for action: String in keys.keys():
 		cfg.set_value("keys", action, keys[action])

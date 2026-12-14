@@ -230,6 +230,7 @@ TEST_CASE("service NPCs refuse the disliked; an illusion of a liked race fools t
   zone.vendor_open(p, vendor, sink);
   CHECK_FALSE(sink.last<proto::VendorWindow>(p));
   CHECK(sink.chat_count(p, "I will not deal with the likes of you.") == 1);
+  CHECK(sink.last<proto::ChatMessage>(p)->speaker == vendor);  // Phase 38: said by the vendor, over their head
   // Disguised as a Vaelith (+300 with the wardens), the vendor serves.
   AbilityDef disguise;
   disguise.id = disguise.name = disguise.stack_group = "test_disguise";

@@ -723,7 +723,11 @@ TEST_CASE("Phase 37: townsfolk say a line now and then when someone is near, one
     const auto& pk = sink.packets[p];
     for (; seen < pk.size(); ++seen) {
       proto::ChatMessage msg;
-      if (proto::decode_packet(pk[seen], msg) && msg.channel == kChatSay) when.push_back(t);
+      if (!proto::decode_packet(pk[seen], msg) || msg.channel != kChatSay) continue;
+      when.push_back(t);
+      // Phase 38: each line names the townsperson who said it, for the bubble over their head.
+      const MobEntity* who = zone.find_mob(msg.speaker);
+      CHECK((who && who->def->name == msg.from_name));
     }
   }
   const auto lines = says(sink, p);
@@ -800,6 +804,7 @@ TEST_CASE("Phase 37: a hailed townsperson answers by name, stands a moment and w
   }
   CHECK(lines.back().first == "an Emberhold townsman");
   CHECK(one_of(answers, lines.back().second));
+  CHECK(sink.last<proto::ChatMessage>(p)->speaker == m);  // Phase 38: the answer comes from the one hailed
   CHECK(lines.back().second.find("{player}") == std::string::npos);
   const Vec3 me = zone.find(p)->pos;
   CHECK(zone.find_mob(m)->yaw == Approx(std::atan2(-(me.x - before.x), -(me.z - before.z))));  // it turns to them

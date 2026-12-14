@@ -24,6 +24,7 @@ const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
 const SettingsWindow := preload("res://scripts/ui/settings_window.gd")
 const TargetReticle := preload("res://scripts/world/target_reticle.gd")
+const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
 
 ## Remote entities are drawn this far behind the newest snapshot so there are always two to blend.
 const INTERP_DELAY: float = 0.1
@@ -58,6 +59,8 @@ var local_player: LocalPlayer
 var remotes: Dictionary = {}  # entity_id -> RemoteEntity
 var chat: ChatWindow
 var hud: Hud
+var bubbles: SpeechBubbles  # Phase 38: say, shout and emote lines over the speaker
+var bubbles_seen: Array = []  # [speaker name, line] of the last bubbles put up (for the autotest)
 ## Spell effects (Phase 9; content/effects.json) and the full-screen cues for our character.
 var fx: Effects
 ## Phase 16: the ring under the current target.
@@ -340,6 +343,10 @@ func _apply_raid_marks() -> void:
 func _process(delta: float) -> void:
 	_update_music(delta)
 	_footsteps()
+	if bubbles != null and bubbles.visible != Settings.bubbles:
+		bubbles.visible = Settings.bubbles  # turned off in the settings: the ones up go at once
+		if not Settings.bubbles:
+			bubbles.clear()
 	var now: int = Time.get_ticks_usec()
 	if _last_usec != 0:
 		_server_time += float(now - _last_usec) / 1000000.0
@@ -995,6 +1002,19 @@ func _target_by_name(text: String) -> bool:
 	return false
 
 
+## Phase 38: a say, shout or emote line floats over who said it, if they are here to be seen (a speaker we
+## are not shown, hidden or sneaking, gets none) and bubbles are on in the settings.
+func speech_bubble(channel: int, from_name: String, text: String, speaker: int) -> void:
+	if bubbles == null or speaker == 0 or not Settings.bubbles or not SpeechBubbles.bubbled(channel):
+		return
+	var who: Node3D = local_player if speaker == my_id else remotes.get(speaker, null) as Node3D
+	if who != null:
+		bubbles.say(who, channel, from_name, text)
+		bubbles_seen.append([from_name, text])
+		if bubbles_seen.size() > 20:
+			bubbles_seen.pop_front()
+
+
 # ------------------------------------------------------------------------------ server messages
 
 func _on_world_message(msg: Dictionary) -> void:
@@ -1051,6 +1071,7 @@ func _on_world_message(msg: Dictionary) -> void:
 			local_player.reconcile(int(msg["ack_seq"]), Vector3(float(msg["x"]), float(msg["y"]), float(msg["z"])), true)
 		Proto.CHAT_MESSAGE:
 			chat.add_message(int(msg["channel"]), str(msg["from_name"]), str(msg["text"]))
+			speech_bubble(int(msg["channel"]), str(msg["from_name"]), str(msg["text"]), int(msg["speaker"]))
 			if int(msg["channel"]) == ChatWindow.CHANNEL_TELL:
 				UI.sound("tell")
 		Proto.PLAYER_STATS:
@@ -1641,6 +1662,9 @@ func _build_hud() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
+	bubbles = SpeechBubbles.new()  # first, so every window draws over them
+	bubbles.name = "SpeechBubbles"
+	root.add_child(bubbles)
 
 	_hud_label = Label.new()
 	_hud_label.position = Vector2(12, 6)

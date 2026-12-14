@@ -316,7 +316,8 @@ func _process(delta: float) -> void:
 			if not _said and str(opts["say"]) != "" and _state_time > walk * 0.5:
 				_said = true
 				_screen().get("chat").call("say", str(opts["say"]))
-			if _state_time >= walk:
+			# Phase 38: a line said late in a short walk may still be on its way back; wait (a while) for its bubble.
+			if _state_time >= walk and (not _said or _own_bubble() or _state_time >= walk + 10.0):
 				_screen().get("local_player").set("autopilot", false)
 				_capture_and_report()
 		"camped":
@@ -993,6 +994,16 @@ func _screenshot_now(path: String) -> void:
 	_log("autotest: screenshot %s (%s)" % [path, error_string(err)])
 
 
+## Phase 38: whether the line we said went up over our own head.
+func _own_bubble() -> bool:
+	var world: Node = _screen()
+	if world == null:
+		return false
+	var mine: String = str((world.get("local_player") as Node).get("display_name"))
+	return (world.get("bubbles_seen") as Array).any(func(b: Variant) -> bool:
+		return str((b as Array)[0]) == mine and str((b as Array)[1]) == str(opts["say"]))
+
+
 func _capture_and_report() -> void:
 	_state = "reporting"
 	_polish_report()
@@ -1008,6 +1019,7 @@ func _capture_and_report() -> void:
 	_result["snapshots"] = world.get("snapshots_received")
 	_result["corrections"] = world.get("corrections_received")
 	_result["chat"] = chat_lines
+	_result["bubbles"] = world.get("bubbles_seen")
 	_result["position"] = [lp.position.x, lp.position.z]
 	_result["inputs_sent"] = lp.get("seq")
 	_result["last_ack"] = lp.get("last_ack")
@@ -1031,6 +1043,8 @@ func _capture_and_report() -> void:
 	_result["combat_log_sample"] = combat_lines.slice(maxi(0, combat_lines.size() - 12))
 	var expected: int = int(opts["expect-peers"])
 	var ok: bool = seen.size() >= expected and int(_result["snapshots"]) > 0 and int(_result["last_ack"]) > 0
+	if _said:
+		ok = ok and _own_bubble()  # Phase 38: what we said floats over our own head too
 	if _kills_needed > 0:
 		ok = ok and int(_result["kills"]) >= _kills_needed and _looted_kills >= _kills_needed and int(_result["abilities_used"]) > 0
 		# Phase 28: the menus played the login theme, and with --expect-voices the mobs we fought spoke.

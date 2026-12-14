@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 38: Speech bubbles (say, shout and emote lines float over the speaker, players and townsfolk alike, as well as going to the chat window; a setting turns them off; version 0.31.0, protocol v28)
 - [x] Phase 37: Townsfolk barks (townsfolk and the watch say a line now and then when someone is near and answer a hail; a fight nearby sends townsfolk crying for the watch and running indoors, and calls the guards within reach; version 0.30.0, protocol v27)
 - [x] Phase 36: City life (the watch walks rounds of each starting city and a night watch comes out at dusk; townsfolk who are never fought run errands by day and go indoors at night; version 0.29.0, protocol v27)
 - [x] Phase 35: Riding and travel forms (riders sit astride, and hop on and off; Druid and Shaman travel forms; four mounts found as rare boss drops and a quest's reward; monsters that patrol the roads; an out-of-date client is told where to get the new one; version 0.28.0, protocol v27)
@@ -48,6 +49,40 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 38: Speech bubbles (completed 2026-12-13, version 0.31.0)
+
+Chosen from Phase 37's Next list: barks and hails showed in the chat window only, and with several
+townsfolk of one name nobody could tell which had spoken. Protocol v28 (ChatMessage.speaker), so 0.30.0
+clients are asked to update; schema v13 is unchanged.
+
+**Done**
+- **The speaker on the wire** (`protocol/messages.json`): ChatMessage gains `speaker`, the entity that spoke
+  in the receiver's zone (0 = none). The server fills it for players' say, shout and emote lines
+  (`game_server_social.cpp`), and for every line a mob or NPC says: barks and hail answers
+  (`zone_town.cpp`), quest givers' talk steps, a faction's refusal, a trainer with nothing to teach, a pet's
+  answer and a mob's special-ability line. OOC, tells, group, guild and raid lines reach other zones,
+  where an id would point at someone else, and carry none.
+- **Bubbles** (`client/scripts/ui/speech_bubbles.gd`): a 2D layer under the HUD's windows puts each line in a
+  panel over the speaker's name tag, in its channel's colour (an emote as the whole sentence); up to three
+  lines a speaker, newest at the bottom, each up 4-10 s by length and fading out; at most 12 speakers at once
+  (the one who spoke longest ago makes way). Not drawn behind the camera, past 45 m for say and emote (120 m
+  for a shout), or while the speaker is not drawn; nearer speakers draw over farther ones.
+- **Setting:** Settings, Video, "Speech bubbles" (saved in options.cfg, on by default); turned off, the ones up
+  go at once.
+- **Tests:** server (players' lines name them, OOC and tells do not; barks, hail answers, refusals and trainers
+  name the NPC); client (channels, text, lifetime, placement over the tag, the line cap, range, behind the
+  camera, fading, a speaker leaving, the crowd cap); the end-to-end run requires each client's own line
+  over its own head.
+
+**Stubbed / not done**
+- No bubbles for OOC, tells, group, guild or raid chat (chat window only).
+- Bubbles do not dodge each other: two speakers side by side can overlap (the nearer draws on top).
+
+**Next**
+- Wild camps of the zones' own peoples going about their day the same way.
+- A riding clip (upper body), and a mount's stride moving the rider.
+- Guards that warn a player off before a fight, and townsfolk who trade or give quests.
 
 ### Phase 37: Townsfolk barks (completed 2026-12-13, version 0.30.0)
 

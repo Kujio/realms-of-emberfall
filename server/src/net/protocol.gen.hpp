@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 27;
+inline constexpr std::uint16_t kProtocolVersion = 28;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -1580,15 +1580,18 @@ struct ChatMessage {
   std::uint8_t channel{};
   std::string from_name;
   std::string text;
+  std::uint32_t speaker{};
   void encode(Writer& w) const {
     w.u8(channel);
     w.str(from_name, 32);
     w.str(text, 256);
+    w.u32(speaker);
   }
   bool decode(Reader& r) {
     if (!r.u8(channel)) return false;
     if (!r.str(from_name, 32)) return false;
     if (!r.str(text, 256)) return false;
+    if (!r.u32(speaker)) return false;
     return true;
   }
 };

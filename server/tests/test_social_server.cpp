@@ -128,6 +128,36 @@ TEST_CASE("chat channels: say, shout, ooc, tells and replies, emotes, ignore, ch
   CHECK_FALSE(h.transport.disconnecting.contains(a.peer));
 }
 
+TEST_CASE("Phase 38: say, shout and emote lines name who spoke; lines that cross zones do not", "[social][chat][server]") {
+  Harness h;
+  Client a(h);
+  Client b(h);
+  a.login_and_enter("alice", "Aldric");
+  b.login_and_enter("bobby", "Brenna");
+  h.tick(2);
+  const PlayerEntity* me = in_zone(h, "Aldric");
+  REQUIRE(me);
+  const EntityId aldric = me->id;
+  auto speaker = [&](const Client& to, ChatChannel ch, const std::string& needle) -> std::optional<EntityId> {
+    for (const auto& m : chats(h, to, ch))
+      if (m.text.find(needle) != std::string::npos) return m.speaker;
+    return std::nullopt;
+  };
+  a.send(proto::ChatSay{"over here"});
+  CHECK(speaker(b, ChatChannel::Say, "over here") == aldric);
+  CHECK(speaker(a, ChatChannel::Say, "over here") == aldric);  // their own line floats over them too
+  a.say_on(ChatChannel::Shout, "on my way");
+  CHECK(speaker(b, ChatChannel::Shout, "on my way") == aldric);
+  a.cmd("me waves.");
+  CHECK(speaker(b, ChatChannel::Emote, "waves.") == aldric);
+  // OOC and tells can reach other zones, where an entity id would point at someone else: none.
+  a.say_on(ChatChannel::Ooc, "anyone selling ore");
+  CHECK(speaker(b, ChatChannel::Ooc, "selling ore") == EntityId{0});
+  a.say_on(ChatChannel::Tell, "psst", "brenna");
+  CHECK(speaker(b, ChatChannel::Tell, "psst") == EntityId{0});
+  CHECK(speaker(a, ChatChannel::TellEcho, "psst") == EntityId{0});
+}
+
 TEST_CASE("groups over the wire: six join, the seventh is refused, leaders change, logging out keeps your place for a while", "[social][group][server]") {
   Harness h;
   std::vector<std::unique_ptr<Client>> cs;
