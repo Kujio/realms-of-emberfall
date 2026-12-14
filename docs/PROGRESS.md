@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 40: Guards warn off (a guard orders off a player its city threatens but does not yet scowl at, in its own words, and gives them 8 seconds to get out of sight; any guard of the city attacks one who stays, and one back within the minute gets no second warning; version 0.33.0, protocol v29)
 - [x] Phase 39: Wild camps (the wilds' peoples keep camps with a fire, bedrolls and tents; at night all but a watch sleep round the fire and notice a player only close by; they talk in their own voice, and one who spots an intruder cries out and wakes the camp; version 0.32.0, protocol v29)
 - [x] Phase 38: Speech bubbles (say, shout and emote lines float over the speaker, players and townsfolk alike, as well as going to the chat window; a setting turns them off; version 0.31.0, protocol v28)
 - [x] Phase 37: Townsfolk barks (townsfolk and the watch say a line now and then when someone is near and answer a hail; a fight nearby sends townsfolk crying for the watch and running indoors, and calls the guards within reach; version 0.30.0, protocol v27)
@@ -50,6 +51,40 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 40: Guards warn off (completed 2026-12-14, version 0.33.0)
+
+Chosen from Phase 39's Next list, where it had stood since Phase 37: a player a city merely threatened was cut
+down by the first guard in reach without a word, and could not tell why until they considered one. Server rules
+and content only: protocol v29 and schema v13 are unchanged, so 0.32.0 clients keep working.
+
+**Done**
+- **Warn lines** (`content/social.json` `town.barks`, `content_social.cpp`, `tools/social_check.py`): a bark set
+  may hold `warn` lines, which like hail lines may name the player (`{player}`); the three cities' guard sets
+  have three each, in their own voices. `town.warn_seconds` (8, 2..60) and `town.warn_forget_seconds` (60,
+  0..3600) are checked on both sides.
+- **The warning** (`Zone::guard_stance` and `guard_warn`, `zone_town.cpp`; from the aggro scan in `zone_mobs.cpp`, the line said after the scan): a
+  guard with warn lines that sees (in sight, after sneak and stealth) a player its faction regards as
+  Threatening says a warn line naming them, heard by them even with Say off, with a speech bubble, and tells
+  them "... orders you off. You have 8 seconds to get out of the guards' sight." It holds off while the grace
+  lasts; once it is over, any guard of that faction that still sees them attacks (and calls the others as
+  before). The warning is kept per player and faction for warn_forget_seconds after the grace, so a player who
+  comes back within the minute is attacked unwarned; after that they are warned afresh. Scowls (worse than
+  Threatening) are attacked at once as before. Warnings are dropped when the player leaves the zone.
+- **Tests**: server (`test_factions.cpp` `[warn]`): one warning for two guards, naming the player and the
+  seconds; no attack in the grace, an attack after it; leaving in time is let be, coming back within the minute
+  is attacked with no second warning, coming back after it is warned again; Scowls attacked at once with no
+  warning. Content (`test_content.cpp`): every guard's set has warn lines; warn lines may name the player but
+  hold no other placeholder; the two timings' ranges. Validator self-test: three new broken copies.
+
+**Stubbed / limitations**
+- Only guards warn; a city's traders and townsfolk never attack, and camps attack on sight as before.
+- The warning lives in the zone: leaving the zone and coming back starts afresh.
+
+**Next**
+- Day errands for the camps: a forager or hunter walking a round out from camp and back.
+- A riding clip (upper body), and a mount's stride moving the rider.
+- Townsfolk who trade or give quests.
 
 ### Phase 39: Wild camps (completed 2026-12-14, version 0.32.0)
 

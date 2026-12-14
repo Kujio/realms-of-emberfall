@@ -216,6 +216,7 @@ void Zone::remove_player(EntityId id, ZoneSink& sink) {
     if (MobEntity* pet = find_mob(p.pet)) release_pet(*pet, false, nullptr, sink);
   p.pet = 0;
   drop_from_threat(id);
+  std::erase_if(guard_warnings_, [&](const GuardWarning& w) { return w.player == id; });  // (Phase 40)
   players_.erase(it);
   grid_.remove(id);
   for (auto& [other_id, other] : players_) {

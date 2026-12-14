@@ -164,6 +164,29 @@ void Zone::call_the_watch(const Vec3& at, EntityId fighter, ZoneSink& sink) {
   }
 }
 
+Zone::GuardStance Zone::guard_stance(const MobEntity& g, const PlayerEntity& p) {
+  const BarkSet* b = barks_of(g);
+  if (!b || b->warn.empty()) return GuardStance::Attack;  // a guard with no words for it attacks at once
+  std::erase_if(guard_warnings_, [&](const GuardWarning& w) { return tick_ >= w.forget; });
+  for (const auto& w : guard_warnings_)
+    if (w.player == p.id && w.faction == g.def->faction) return tick_ < w.until ? GuardStance::Hold : GuardStance::Attack;
+  return GuardStance::Warn;
+}
+
+void Zone::guard_warn(const MobEntity& g, const PlayerEntity& p, ZoneSink& sink) {
+  const BarkSet* b = barks_of(g);
+  if (!b || b->warn.empty()) return;
+  const float grace = content_.social.warn_seconds;
+  const std::uint32_t until = tick_ + std::max<std::uint32_t>(1, ticks(grace));
+  guard_warnings_.push_back({p.id, g.def->faction, until, until + ticks(content_.social.warn_forget_seconds) + 1});
+  std::string line = b->warn[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->warn.size()) - 1))];
+  for (std::size_t at = line.find("{player}"); at != std::string::npos; at = line.find("{player}", at + p.name.size())) line.replace(at, 8, p.name);
+  say_near(g, line, sink, p.id);  // (they hear it even with Say off: it is meant for them)
+  const int secs = static_cast<int>(std::lround(grace));
+  send(sink, p, proto::ChatMessage{kChatSystem, "", capitalized(g.def->name) + " orders you off. You have " + std::to_string(secs) +
+                                                        " seconds to get out of the guards' sight."});
+}
+
 void Zone::hail_mob(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
   if (!m.alive() || m.away || !std::binary_search(p.known.begin(), p.known.end(), m.id))
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "They have nothing to say to you."});

@@ -28,7 +28,7 @@ bool bark_id_ok(const std::string& id) {
 }
 
 // A bark line goes out as one say line (ChatMessage text): printable, not too long, and "{player}" is the only
-// placeholder, in hail lines alone (the only time there is someone to name).
+// placeholder, in hail and (Phase 40) warn lines alone (the only times there is someone to name).
 std::string bark_line_problem(const std::string& line, bool hail) {
   if (line.empty() || line.size() > 200) return "must be 1-200 characters";
   for (char ch : line)
@@ -40,7 +40,7 @@ std::string bark_line_problem(const std::string& line, bool hail) {
       i += 7;
       continue;
     }
-    return hail ? "may hold no placeholder but {player}" : "may hold no placeholder (only hail lines name the player)";
+    return hail ? "may hold no placeholder but {player}" : "may hold no placeholder (only hail and warn lines name the player)";
   }
   return {};
 }
@@ -236,6 +236,8 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     s.fear_radius = p.num(t, "fear_radius", w, s.fear_radius);
     s.call_radius = p.num(t, "call_radius", w, s.call_radius);
     s.hail_seconds = p.num(t, "hail_seconds", w, s.hail_seconds);
+    s.warn_seconds = p.num(t, "warn_seconds", w, s.warn_seconds);
+    s.warn_forget_seconds = p.num(t, "warn_forget_seconds", w, s.warn_forget_seconds);
     // [min, max] seconds, both finite numbers within the parser's bounds.
     auto span = [&](const json& j, const char* key, const std::string& wj, float& lo, float& hi) {
       if (!j.contains(key) || !j.at(key).is_array() || j.at(key).size() != 2 || !j.at(key)[0].is_number() || !j.at(key)[1].is_number()) {
@@ -272,8 +274,10 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
       lines("night", set.night);
       lines("hail", set.hail);
       lines("alarm", set.alarm);
+      lines("warn", set.warn);
       for (const auto& [k, v] : b.items())
-        if (k != "id" && k != "every" && k != "day" && k != "homeward" && k != "night" && k != "hail" && k != "alarm" && k != "_comment")
+        if (k != "id" && k != "every" && k != "day" && k != "homeward" && k != "night" && k != "hail" && k != "alarm" && k != "warn" &&
+            k != "_comment")
           p.error(wb + ": unknown key '" + k + "'");
       s.barks.push_back(std::move(set));
     }
@@ -356,6 +360,8 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.hail_seconds < 0.5f || s.hail_seconds > 60.0f) e.emplace_back("social.town.hail_seconds must be 0.5..60");
   if (s.hide_min_seconds < 1.0f || s.hide_max_seconds < s.hide_min_seconds || s.hide_max_seconds > 3600.0f)
     e.emplace_back("social.town.hide_seconds must be [min, max] with 1 <= min <= max <= 3600");
+  if (s.warn_seconds < 2.0f || s.warn_seconds > 60.0f) e.emplace_back("social.town.warn_seconds must be 2..60");
+  if (s.warn_forget_seconds < 0.0f || s.warn_forget_seconds > 3600.0f) e.emplace_back("social.town.warn_forget_seconds must be 0..3600");
   if (s.barks.size() > 64) e.emplace_back("social.town.barks: at most 64 sets");
   // Phase 39: wild camps.
   if (s.camp_seat_radius < 1.5f || s.camp_seat_radius > 8.0f) e.emplace_back("social.camp.seat_radius must be 1.5..8");
@@ -368,13 +374,14 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
     if (!bark_ids.insert(b.id).second) e.push_back(w + "is listed twice");
     if (b.every_min < 10.0f || b.every_max < b.every_min || b.every_max > 3600.0f)
       e.push_back(w + "every must be [min, max] seconds with 10 <= min <= max <= 3600");
-    if (b.day.empty() && b.homeward.empty() && b.night.empty() && b.hail.empty() && b.alarm.empty()) e.push_back(w + "has no lines");
+    if (b.day.empty() && b.homeward.empty() && b.night.empty() && b.hail.empty() && b.alarm.empty() && b.warn.empty())
+      e.push_back(w + "has no lines");
     const std::pair<const char*, const std::vector<std::string>*> lists[] = {
-        {"day", &b.day}, {"homeward", &b.homeward}, {"night", &b.night}, {"hail", &b.hail}, {"alarm", &b.alarm}};
+        {"day", &b.day}, {"homeward", &b.homeward}, {"night", &b.night}, {"hail", &b.hail}, {"alarm", &b.alarm}, {"warn", &b.warn}};
     for (const auto& [name, list] : lists) {
       if (list->size() > 32) e.push_back(w + name + " holds at most 32 lines");
       for (const auto& line : *list)
-        if (const std::string why = bark_line_problem(line, list == &b.hail); !why.empty()) e.push_back(w + name + " line '" + line.substr(0, 40) + "' " + why);
+        if (const std::string why = bark_line_problem(line, list == &b.hail || list == &b.warn); !why.empty()) e.push_back(w + name + " line '" + line.substr(0, 40) + "' " + why);
     }
   }
 }

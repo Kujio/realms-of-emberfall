@@ -67,12 +67,12 @@ struct ChannelRate {
 // Phase 37: what a townsperson or guard says (social.json town.barks). Lines are picked at random from the list
 // that fits: day, homeward (walking home at the end of its hours), night, hail (a
 // player talked to it; "{player}" is their name) and alarm (a townsperson's cry as it runs from a fight, a
-// guard's as it answers).
+// guard's as it answers). Phase 40: warn (a guard ordering off a player its city threatens; "{player}" too).
 struct BarkSet {
   std::string id;
   float every_min = 60.0f;  // seconds between one mob's lines (when someone is there to hear)
   float every_max = 150.0f;
-  std::vector<std::string> day, homeward, night, hail, alarm;
+  std::vector<std::string> day, homeward, night, hail, alarm, warn;
 };
 
 struct SocialRules {
@@ -118,6 +118,11 @@ struct SocialRules {
   float hail_seconds = 3.0f;        // how often one player may hail
   float hide_min_seconds = 30.0f;   // how long the frightened stay indoors (after the last fight seen by their door)
   float hide_max_seconds = 60.0f;
+  // Phase 40: a guard with warn lines orders off a player its city threatens (not one it scowls at), who then has
+  // warn_seconds to get out of its sight; the warning holds warn_forget_seconds after that (a player back sooner is
+  // attacked unwarned).
+  float warn_seconds = 8.0f;
+  float warn_forget_seconds = 60.0f;
   std::vector<BarkSet> barks;
   int find_barks(std::string_view id) const;  // index into barks, -1 = none
   // Phase 39: wild camps (social.json camp). A camp's members sleep round its fire at night, each on a seat

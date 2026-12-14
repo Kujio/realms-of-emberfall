@@ -288,3 +288,113 @@ TEST_CASE("faction standing has no hidden reserve beyond the visible range", "[f
   zone.adjust_faction(p, faction, 10, sink);
   CHECK(zone.standing(*zone.find(p), faction) == kFactionMin + 10);
 }
+
+// Phase 40: guards warn off a player their city threatens (but does not yet scowl at) before they attack.
+namespace {
+
+// A player whose standing with the Emberhold Watch comes out at `standing` in all.
+ZonePlayerInit watch_standing(ZonePlayerInit i, int standing) {
+  const FactionDef* f = content().find_faction("emberhold_watch");
+  REQUIRE(f);
+  i.factions = {{"emberhold_watch", standing - f->standing_for(i.race, 0)}};
+  return i;
+}
+
+void run_for(Zone& zone, RecordingSink& sink, std::uint32_t& t, float seconds) {
+  for (int i = 0; i < static_cast<int>(seconds * 20.0f); ++i) zone.tick(++t, sink);
+}
+
+// The guards' warn lines `to` has heard.
+int warnings_heard(const RecordingSink& sink, EntityId to) {
+  const int set = content().social.find_barks("emberhold_watch");
+  REQUIRE(set >= 0);
+  const auto& warn = content().social.barks[static_cast<std::size_t>(set)].warn;
+  int n = 0;
+  for (const auto& m : sink.all<proto::ChatMessage>(to))
+    for (std::string line : warn) {
+      const auto at = line.find("{player}");
+      if (at != std::string::npos) line = line.substr(0, at);  // (the part before the name)
+      if (m.channel == kChatSay && m.from_name == "an Emberhold watchman" && m.text.rfind(line, 0) == 0) {
+        ++n;
+        break;
+      }
+    }
+  return n;
+}
+
+bool fights(Zone& zone, EntityId guard, EntityId p) { return zone.find_mob(guard)->threat.contains(p); }
+
+}  // namespace
+
+TEST_CASE("Phase 40: a guard orders off one its city threatens, and attacks only if they stay", "[factions][zone][guards][warn]") {
+  REQUIRE(regard_of(-850) == Regard::Threatening);
+  Zone zone(test_zone(), content(), kDt, 4001);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId g1 = zone.spawn_mob(mob("emberhold_watchman"), {0, 0, 0});
+  const EntityId g2 = zone.spawn_mob(mob("emberhold_watchman"), {0, 0, -6});
+  const EntityId p = zone.add_player(watch_standing(as_class(at(12, 0, "Outcast", 20), "warrior"), -850));
+  run_for(zone, sink, t, 1.0f);
+  // One warning for the city, from whichever guard saw them first, naming them; and how long they have.
+  CHECK(warnings_heard(sink, p) == 1);
+  CHECK(sink.chat_count(p, "Outcast") >= 1);
+  CHECK(sink.chat_count(p, "orders you off. You have 8 seconds to get out of the guards' sight.") == 1);
+  CHECK_FALSE(fights(zone, g1, p));
+  CHECK_FALSE(fights(zone, g2, p));
+  run_for(zone, sink, t, 6.0f);  // 7 s in: still their grace
+  CHECK_FALSE(fights(zone, g1, p));
+  CHECK_FALSE(fights(zone, g2, p));
+  CHECK(warnings_heard(sink, p) == 1);
+  run_for(zone, sink, t, 3.0f);  // 10 s in: they stayed
+  CHECK((fights(zone, g1, p) || fights(zone, g2, p)));
+  CHECK(warnings_heard(sink, p) == 1);
+}
+
+TEST_CASE("Phase 40: one who leaves in time is let be, and is not warned twice", "[factions][zone][guards][warn]") {
+  Zone zone(test_zone(), content(), kDt, 4002);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId g = zone.spawn_mob(mob("emberhold_watchman"), {0, 0, 0});
+  const EntityId p = zone.add_player(watch_standing(as_class(at(12, 0, "Drifter", 20), "warrior"), -850));
+  run_for(zone, sink, t, 1.0f);
+  REQUIRE(warnings_heard(sink, p) == 1);
+  zone.gm_move(p, {"test", {120, 0, 0}, 0.0f}, sink);  // they go
+  run_for(zone, sink, t, 12.0f);
+  CHECK_FALSE(fights(zone, g, p));
+  // Back within the minute: no second warning, and the guard attacks.
+  zone.gm_move(p, {"test", {12, 0, 0}, 0.0f}, sink);
+  run_for(zone, sink, t, 1.0f);
+  CHECK(fights(zone, g, p));
+  CHECK(warnings_heard(sink, p) == 1);
+
+}
+
+TEST_CASE("Phase 40: one back long after their warning is warned afresh", "[factions][zone][guards][warn]") {
+  Zone zone(test_zone(), content(), kDt, 4004);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId g = zone.spawn_mob(mob("emberhold_watchman"), {0, 0, 0});
+  const EntityId q = zone.add_player(watch_standing(as_class(at(-12, 0, "Wanderer", 20), "warrior"), -850));
+  run_for(zone, sink, t, 1.0f);
+  REQUIRE(warnings_heard(sink, q) == 1);
+  zone.gm_move(q, {"test", {-120, 0, 0}, 0.0f}, sink);
+  run_for(zone, sink, t, 75.0f);  // past warn_seconds + warn_forget_seconds
+  CHECK_FALSE(fights(zone, g, q));
+  zone.gm_move(q, {"test", {-12, 0, 0}, 0.0f}, sink);
+  run_for(zone, sink, t, 1.0f);
+  CHECK(warnings_heard(sink, q) == 2);
+  CHECK_FALSE(fights(zone, g, q));
+}
+
+TEST_CASE("Phase 40: one the city scowls at gets no warning", "[factions][zone][guards][warn]") {
+  REQUIRE(regard_of(-1200) == Regard::Scowls);
+  Zone zone(test_zone(), content(), kDt, 4003);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId g = zone.spawn_mob(mob("emberhold_watchman"), {0, 0, 0});
+  const EntityId p = zone.add_player(watch_standing(as_class(at(12, 0, "Renegade", 20), "warrior"), -1200));
+  run_for(zone, sink, t, 1.0f);
+  CHECK(fights(zone, g, p));
+  CHECK(warnings_heard(sink, p) == 0);
+  CHECK(sink.chat_count(p, "orders you off") == 0);
+}

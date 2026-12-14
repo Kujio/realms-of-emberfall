@@ -1,3 +1,35 @@
+# Realms of Emberfall 0.33.0
+
+Guards warn you off. Server rules and content only: the protocol stays v29 and the database schema v13, so a
+0.32.0 client connects to a 0.33.0 server as it is (and gets the warnings).
+
+## Downloads
+
+- `EmberfallSetup-0.33.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.33.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **A warning first.** A city's guards no longer cut down on sight someone the city merely threatens (who
+  "glares at you threateningly" when you consider them). The first guard to see you orders you off in its own
+  words, over its head and in your chat, and you are told how long you have: 8 seconds to get out of the
+  guards' sight. Leave, and nobody comes after you.
+- **One warning.** Stay, and any guard of that city who still sees you when the time is up attacks. The warning
+  holds for every guard of the city, and for a minute after: come back sooner and they attack without another
+  word. Someone the city scowls at (worse than threatening) is attacked at once, as before.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Only guards warn: a city's other members (its traders and townsfolk) never attack anyone, and the wild
+  peoples' camps attack on sight as before.
+- The warning is remembered per zone: leaving the zone and coming back starts afresh.
+
 # Realms of Emberfall 0.32.0
 
 Wild camps. The protocol is now v29: the world's camps moved trees and set up tents and fires that an older
