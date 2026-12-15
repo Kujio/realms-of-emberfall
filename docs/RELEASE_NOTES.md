@@ -1,3 +1,32 @@
+# Realms of Emberfall 0.35.0
+
+In the saddle. Client only: the protocol stays v29 and the database schema v13, so a 0.34.0 client and server work
+with 0.35.0 ones either way round.
+
+## Downloads
+
+- `EmberfallSetup-0.35.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.35.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Riding with the stride.** A rider now rises and falls with the mount under them, measured from the
+  mount's own back as it runs, instead of sitting still on a moving animal.
+- **Leaning in.** At speed, riders lean forward into the ride; when the mount stops, they sit up again.
+- **Hands on the reins.** Riders hold their hands in front of them over the mount's neck instead of resting
+  them on their lap.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- There are no reins or saddle drawn: the hands hold where the reins would be.
+- Rigs without the usual bone names (none of the playable races) keep the plain sitting pose.
+
 # Realms of Emberfall 0.34.0
 
 Camps go about their day. Server rules and content only: the protocol stays v29 and the database schema v13, so
