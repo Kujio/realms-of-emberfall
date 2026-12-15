@@ -278,8 +278,9 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
   the arms close round them, +Z away from the chest, X across the body. Bulky models (the troll-bodied
   giants, the bog fiend) name their own `carry` point further out, at their `back` point's scale; on these
   rigs Spine2's forward axis tilts down about a quarter, so a point pushed forward is raised to match.
-  `--lineup DIR --carry` photographs each camp people's models carrying their finds, standing and
-  walking (`carry_front.png`, `carry_side.png`, `carry_walk.png`). Their colours are written as picked
+  `--lineup DIR --carry` photographs every camp model carrying each of its camp's finds, standing and
+  walking (`carry_1_front.png`, `carry_1_side.png`, `carry_1_walk.png` with its first find, `carry_2_*.png`
+  with its second; the models and finds are listed in `lineup.gd`'s `CARRIERS`: update it with the camps). Their colours are written as picked
   (sRGB) and stored linear, as glTF colours are.
 
 ## 6. Mobs and NPCs

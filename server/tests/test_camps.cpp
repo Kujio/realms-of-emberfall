@@ -766,7 +766,7 @@ TEST_CASE("Phase 43: an errand-goer carries one of its camp's finds home and set
   CHECK(set_down);
 }
 
-TEST_CASE("Phase 43: a fight, or nightfall, makes an errand-goer drop what it carries", "[zone][camp][errand][carry]") {
+TEST_CASE("Phase 43: a fight, a fear, or nightfall, makes an errand-goer drop what it carries", "[zone][camp][errand][carry]") {
   const Content c = errand_content();
   SECTION("a fight") {
     // Ogres: no assist, so the fight out there is the carrier's alone.
@@ -789,6 +789,32 @@ TEST_CASE("Phase 43: a fight, or nightfall, makes an errand-goer drop what it ca
     zone.remove_player(p, sink);
     CHECK(run_until(zone, sink, t, 120.0f, [&] { return zone.find_mob(g)->errand == CampErrand::None; }));
     CHECK(zone.find_mob(g)->carry == -1);
+  }
+  SECTION("fear") {
+    // A fear drops it at once (fear runs a mob before its errand is thought about, PR #39 review).
+    Zone zone(fire_camp("redrock_ogre", 2), c, kDt, 4304);
+    zone.set_night(false);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId g = carrier(zone, sink, t, 200.0f);
+    REQUIRE(g != 0);
+    const Vec3 there = zone.find_mob(g)->pos;
+    const EntityId p = zone.add_player(at(there.x + 30.0f, there.z, "Scarer", 1));  // far off, and grey to it
+    run(zone, sink, t, 0.1f);
+    REQUIRE(zone.find_mob(g)->carry >= 0);
+    AbilityDef fear;
+    fear.id = fear.name = fear.stack_group = "test_fear";
+    fear.spell = true;
+    fear.target = TargetType::Enemy;
+    EffectDef e;
+    e.type = EffectType::Fear;
+    e.duration = 6.0f;
+    fear.effects.push_back(e);
+    zone.force_effect(g, fear, 60, sink, p);
+    run(zone, sink, t, 0.1f);
+    CHECK((control_bits(zone.find_mob(g)->buffs) & kControlFear) != 0);
+    CHECK(zone.find_mob(g)->carry == -1);
+    CHECK(carry_seen(sink, p, g) == std::optional<std::string>(""));
   }
   SECTION("nightfall") {
     Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4303);

@@ -70,8 +70,8 @@ nothing to show for it. Protocol v30 (a mob's spawn and EntityEquipment say what
 - **Meshes** (`tools/gen_models.py` `CARRIES`): six `carry_*.glb`, low-poly and our own: firewood, game, fish,
   sack, reeds, rock (`models.json` `item_visuals`, slot `carry`).
 - **Server** (`zone_camps.cpp`): when its lingering ends, the member picks one of its set's finds and walks home
-  carrying it (`MobEntity::carry`); home, it says one of that find's home lines and sets it down. A fight makes
-  it drop it (as the errand turns homeward), and nightfall, a walk given up or a charm end the errand and the
+  carrying it (`MobEntity::carry`); home, it says one of that find's home lines and sets it down. A fight or a
+  fear makes it drop it at once, and nightfall, a walk given up or a charm end the errand and the
   find with it. Players near it are told when that changes (`EntityEquipment.carry`, sent from the mob update
   once a tick at most, `send_carry`), and one who comes by sees it in the mob's `EntitySpawn.carry`.
 - **Client** (`character_visual.gd`, `remote_entity.gd`, `world.gd`, `visual_library.gd`): a mob's look carries
@@ -80,7 +80,7 @@ nothing to show for it. Protocol v30 (a mob's spawn and EntityEquipment say what
   is attached or detached in place (`set_carry`, no rebuild). The troll-bodied giants and the bog fiend name
   their own carry point further out. `--lineup DIR --carry` photographs them.
 - **Tests**: server: an errand-goer carries one of its camp's finds home (seen by those about and by one who
-  comes by), and sets it down saying one of that find's home lines; a fight or nightfall drops it; a set with no
+  comes by), and sets it down saying one of that find's home lines; a fight, a fear or nightfall drops it; a set with no
   finds walks home empty-handed; every camp set has finds of slot carry with home lines; the content checks
   catch a bad find (unknown or wrong-slot visual, no home lines, a `{player}`, twice, no errand lines, an unknown
   key, not an array), a worn item showing a carry visual, and an unknown visual slot. Client: a look carries a

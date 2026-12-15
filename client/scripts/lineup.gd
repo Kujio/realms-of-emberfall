@@ -537,17 +537,30 @@ func _mounts() -> void:
 	get_tree().quit(1 if _failed > 0 else 0)
 
 
-## Phase 43: --carry photographs each camp people's models carrying each of its finds home (content/social.json
-## finds), standing and walking: carry_front.png, carry_side.png, carry_walk.png.
+## Every camp model and its camp's two finds (content/mobs.json `barks` -> content/social.json bark sets' `finds`);
+## update it with them.
+const CARRIERS: Array = [
+	["pf_forest_bandit", ["carry_firewood", "carry_game"]], ["pf_crossbowman", ["carry_firewood", "carry_game"]],
+	["pf_rat_kobold", ["carry_sack", "carry_firewood"]], ["pf_bog_fiend", ["carry_fish", "carry_reeds"]],
+	["pf_undersea_priest", ["carry_fish", "carry_reeds"]], ["pf_fire_cultist", ["carry_firewood", "carry_sack"]],
+	["pf_hooded_cultist", ["carry_firewood", "carry_sack"]], ["pf_orc_brute", ["carry_rock", "carry_game"]],
+	["pf_ashen_troll", ["carry_rock", "carry_game"]], ["pf_frost_giant", ["carry_rock", "carry_game"]],
+	["pf_storm_giant", ["carry_rock", "carry_game"]],
+]
+
+## Phase 43: --carry photographs every camp model (CARRIERS) carrying each of its finds home, standing and walking:
+## carry_1_front.png, carry_1_side.png and carry_1_walk.png with its first find, carry_2_*.png with its second.
 func _carries() -> void:
-	var looks: Array = []
-	for c: Array in [["pf_forest_bandit", "carry_firewood"], ["pf_crossbowman", "carry_game"], ["pf_rat_kobold", "carry_sack"],
-			["pf_bog_fiend", "carry_fish"], ["pf_undersea_priest", "carry_reeds"], ["pf_fire_cultist", "carry_sack"],
-			["pf_orc_brute", "carry_rock"], ["pf_frost_giant", "carry_game"]]:
-		looks.append(["%s: %s" % [str(c[0]).trim_prefix("pf_"), str(c[1]).trim_prefix("carry_")], VisualLibrary.with_carry(VisualLibrary.mob_look(str(c[0])), str(c[1]))])
-	await _shot(looks, "carry_front.png", 1.8, Vector3(0.0, 1.3, -14.0))
-	await _shot(looks, "carry_side.png", 2.4, Vector3(15.0, 1.4, 0.0), true)
-	await _shot(looks, "carry_walk.png", 2.4, Vector3(15.0, 1.4, 0.0), true, 1.6)
+	for n: int in range(2):  # each camp model with its first find, then its second
+		var looks: Array = []
+		for c: Array in CARRIERS:
+			var model: String = str(c[0])
+			var find: String = str((c[1] as Array)[n])
+			looks.append(["%s: %s" % [model.trim_prefix("pf_"), find.trim_prefix("carry_")], VisualLibrary.with_carry(VisualLibrary.mob_look(model), find)])
+		var tag: String = "carry_%d" % (n + 1)
+		await _shot(looks, tag + "_front.png", 1.8, Vector3(0.0, 1.3, -19.0))
+		await _shot(looks, tag + "_side.png", 2.4, Vector3(19.0, 1.4, 0.0), true)
+		await _shot(looks, tag + "_walk.png", 2.4, Vector3(19.0, 1.4, 0.0), true, 1.6)
 	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
 	get_tree().quit(1 if _failed > 0 else 0)
 
