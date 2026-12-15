@@ -630,15 +630,20 @@ TEST_CASE("Phase 41: a walk out that takes too long is given up", "[zone][camp][
   zone.set_night(false);
   RecordingSink sink;
   std::uint32_t t = 0;
-  REQUIRE(run_until(zone, sink, t, 120.0f, [&] { return errand_goer(zone) != 0; }));
+  REQUIRE(run_until(zone, sink, t, 120.0f, [&] {  // well on its way out
+    const EntityId e = errand_goer(zone);
+    return e != 0 && zone.find_mob(e)->errand == CampErrand::Out && horizontal_distance(zone.find_mob(e)->pos, zone.find_mob(e)->errand_home) > 5.0f;
+  }));
   const EntityId g = errand_goer(zone);
   REQUIRE(zone.find_mob(g)->errand == CampErrand::Out);
   const Vec3 own_home = zone.find_mob(g)->errand_home;
   zone.find_mob(g)->errand_until = t + 1;  // (as if held up on its way far past its time)
-  run(zone, sink, t, 0.5f);
+  run(zone, sink, t, 0.25f);
   const MobEntity& m = *zone.find_mob(g);
   CHECK(m.errand == CampErrand::None);  // not lingering where it never got
   CHECK(horizontal_distance(m.home, own_home) < 1e-3f);
+  CHECK(m.state == AiState::Wander);  // on its way home
+  CHECK(horizontal_distance(m.dest, own_home) < 1e-3f);
   // The camp sends another (or the same) after a gap.
   CHECK(run_until(zone, sink, t, 60.0f, [&] { return errand_goer(zone) != 0; }));
 }
@@ -659,4 +664,34 @@ TEST_CASE("Phase 41: a very slow walker is given all the time its walk takes", "
   CHECK(deadline >= 2.0f * walk);         // all its walk takes, twice over
   CHECK(deadline <= 2.0f * walk + 31.0f);  // and the half minute more, not some fixed long wait (a tick's rounding)
   CHECK(2.0f * walk + 30.0f < 86400.0f);   // (within the day's cap)
+}
+
+TEST_CASE("Phase 41: a member that never wanders still walks home from a walk it gave up", "[zone][camp][errand]") {
+  Content c = errand_content();
+  for (auto& d : c.mobs)
+    if (d.id == "bandit_raider") d.wander_radius = 0.0f;
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4114);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  // Given up on the way out...
+  REQUIRE(run_until(zone, sink, t, 120.0f, [&] {
+    const EntityId g = errand_goer(zone);
+    return g != 0 && horizontal_distance(zone.find_mob(g)->pos, zone.find_mob(g)->errand_home) > 5.0f;
+  }));
+  const EntityId g = errand_goer(zone);
+  const Vec3 own_home = zone.find_mob(g)->errand_home;
+  zone.find_mob(g)->errand_until = t + 1;
+  CHECK(run_until(zone, sink, t, 60.0f, [&] { return horizontal_distance(zone.find_mob(g)->pos, own_home) < 0.6f; }));
+  CHECK(zone.find_mob(g)->errand == CampErrand::None);
+  // ...and on the way back.
+  REQUIRE(run_until(zone, sink, t, 120.0f, [&] {
+    const EntityId h = errand_goer(zone);
+    return h != 0 && zone.find_mob(h)->errand == CampErrand::Back && horizontal_distance(zone.find_mob(h)->pos, zone.find_mob(h)->errand_home) > 5.0f;
+  }));
+  const EntityId h = errand_goer(zone);
+  const Vec3 h_home = zone.find_mob(h)->errand_home;
+  zone.find_mob(h)->errand_until = t + 1;
+  CHECK(run_until(zone, sink, t, 60.0f, [&] { return horizontal_distance(zone.find_mob(h)->pos, h_home) < 0.6f; }));
+  CHECK(zone.find_mob(h)->errand == CampErrand::None);
 }

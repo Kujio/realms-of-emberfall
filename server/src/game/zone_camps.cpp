@@ -243,11 +243,16 @@ bool Zone::camp_errand(MobEntity& m, ZoneSink& sink) {
   const auto stand = [&] {
     if (m.state != AiState::Idle) set_mob_state(m, AiState::Idle);
   };
+  // A walk given up (out or back, past its time): the errand ends, and it heads straight home (its own wandering
+  // may never take it there: a member that does not wander).
+  const auto give_up = [&] {
+    end_errand(m);
+    walk_to(m.home);
+  };
   switch (m.errand) {
     case CampErrand::Out:
       if (tick_ >= m.errand_until && horizontal_distance(m.pos, m.errand_point) >= kArrived) {
-        end_errand(m);  // it never got there (held up, or no way through): it gives up, and wanders home
-        stand();
+        give_up();  // it never got there (held up, or no way through)
         return false;
       }
       if (horizontal_distance(m.pos, m.errand_point) < kArrived) {
@@ -270,9 +275,13 @@ bool Zone::camp_errand(MobEntity& m, ZoneSink& sink) {
       break;
     case CampErrand::Back:
       if (m.errand_until == 0) m.errand_until = tick_ + std::max<std::uint32_t>(1, ticks(errand_walk_seconds(m, m.errand_home)));
-      if (horizontal_distance(m.pos, m.errand_home) < kArrived || tick_ >= m.errand_until) {
+      if (horizontal_distance(m.pos, m.errand_home) < kArrived) {
         end_errand(m);
         stand();
+        return false;
+      }
+      if (tick_ >= m.errand_until) {
+        give_up();
         return false;
       }
       walk_to(m.errand_home);

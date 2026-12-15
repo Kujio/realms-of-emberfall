@@ -2772,8 +2772,8 @@ is another game's race name, and it was replaced.
 - **Called home by the camp and the night.** A roused camp (a cry) turns an errand into the walk home at once;
   nightfall ends it outright, and the evening's turn-in then walks it to its seat from wherever it is. A walk out
   or back that takes more than twice its straight time plus 30 s is given up (a stuck member is not left on an
-  errand forever); one that never got out does not linger where it stands, it simply wanders home. A charm ends the
-  errand at once (the camp may send another).
+  errand forever); one that never got out does not linger where it stands. Either way it heads straight home (a
+  member that never wanders would otherwise stay put). A charm ends the errand at once (the camp may send another).
 - **Not heard from far out.** An errand-goer set on beyond the nearest errand distance (18 m) from the fire cries
   out to whoever is near it, but its camp does not hear: the camp is not roused (it turns in at night as usual).
   Out there, a player can take one on without bringing the whole camp up.
