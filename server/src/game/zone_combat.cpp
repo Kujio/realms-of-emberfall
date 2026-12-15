@@ -126,7 +126,7 @@ void Zone::engage_id(MobEntity& m, EntityId id, double threat) {
     if (const PlayerEntity* p = find(id); p && group_of(*p)) {
       const float radius = std::max(m.def->aggro_radius, 30.0f);
       for (PlayerEntity* o : allies_here(*p, m.pos, radius, true))
-        if (o->id != id && !o->stealthed() && !m.threat.contains(o->id)) {
+        if (o->id != id && !o->stealthed() && !m.threat.contains(o->id) && !guard_spares(m, *o)) {
           m.threat.add(o->id, 0.01);
           mark_combat(*o);
         }

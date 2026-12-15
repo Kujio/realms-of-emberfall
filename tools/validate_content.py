@@ -1353,7 +1353,7 @@ SELF_TESTS = [
     ("social.json", lambda d: d["town"].__setitem__("hide_seconds", [60, 30]), "hide_seconds must be [min, max] with 1 <= min <= max"),
     ("social.json", lambda d: d["town"]["barks"][0].__setitem__("every", [5, 10]), "every must be [min, max] seconds with 10 <= min"),
     ("social.json", lambda d: d["town"]["barks"][0]["hail"].append("Hello, {name}."), "may hold no placeholder but {player}"),
-    ("social.json", lambda d: d["town"]["barks"][0]["day"].append("Hello, {player}."), "only hail lines name the player"),
+    ("social.json", lambda d: d["town"]["barks"][0]["day"].append("Hello, {player}."), "only hail and warn lines name the player"),
     ("social.json", lambda d: d["town"]["barks"][0]["day"].append("x" * 201), "must be 1-200 characters"),
     ("social.json", lambda d: d["town"]["barks"].append(dict(d["town"]["barks"][0])), "is listed twice"),
     ("social.json", lambda d: d["town"]["barks"][0].__setitem__("dusk", ["Evening."]), "unknown key 'dusk'"),
@@ -1362,6 +1362,10 @@ SELF_TESTS = [
     ("social.json", lambda d: d["town"].__setitem__("hide_seconds", [30, 10**400]), "'hide_seconds' must be [min, max] seconds"),
     ("social.json", lambda d: d["town"].__setitem__("bark_radius", 10**400), "'bark_radius' must be a finite number"),
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("civilian")).__setitem__("barks", "nobody"), "unknown barks 'nobody'"),
+    # Phase 40: guards warn off.
+    ("social.json", lambda d: d["town"].__setitem__("warn_seconds", 1), "social.town.warn_seconds must be 2..60"),
+    ("social.json", lambda d: d["town"].__setitem__("warn_forget_seconds", -1), "social.town.warn_forget_seconds must be 0..3600"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("warn"))["warn"].append("Go, {name}."), "may hold no placeholder but {player}"),
     # Phase 39: wild camps.
     ("social.json", lambda d: d.pop("camp"), "social.camp: must be an object"),
     ("social.json", lambda d: d["camp"].__setitem__("seat_radius", 0.5), "social.camp.seat_radius must be 1.5..8"),

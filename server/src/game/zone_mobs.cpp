@@ -334,19 +334,29 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     scratch_near_.clear();
     grid_.query(m.pos.x, m.pos.z, aggro, scratch_near_);
     PlayerEntity* pick = nullptr;
+    PlayerEntity* to_warn = nullptr;  // Phase 40: the first a guard orders off instead (warned after the loop)
     const float sneak_r = aggro * rules_.stealth.sneak_aggro_mult;
     for (EntityId id : scratch_near_) {
       PlayerEntity* p = find(id);
       if (!p || p->dead || p->stealthed() || con_color(p->level, m.def->level, rules_.con) == Con::Grey) continue;
       // Only foes: a faction that does not hate the player leaves them be (guards and the like).
-      if (!m.def->faction.empty() && content_.find_faction(m.def->faction) && !attacks_on_sight(regard(*p, m.def->faction))) continue;
+      const bool faction_member = !m.def->faction.empty() && content_.find_faction(m.def->faction);
+      const Regard r = faction_member ? regard(*p, m.def->faction) : Regard::Scowls;
+      if (faction_member && !attacks_on_sight(r)) continue;
       // Sneaking players have to come closer before they are noticed.
       if (p->sneaking && horizontal_distance(p->pos, m.pos) > sneak_r) continue;
       if (!collision_.segment_clear(m.pos, p->pos)) continue;  // Phase 18: noticed only in sight, not through a wall
+      // Phase 40: a guard orders off one its city only threatens, and gives them time to go.
+      if (faction_member && m.def->guard && r == Regard::Threatening) {
+        const GuardStance st = guard_stance(m, *p);
+        if (st == GuardStance::Warn && !to_warn) to_warn = p;
+        if (st != GuardStance::Attack) continue;
+      }
       pick = p;
       break;
     }
     if (pick) engage(m, *pick, 1.0, sink);  // after the loop: engage() reuses scratch_near_
+    else if (to_warn) guard_warn(m, *to_warn, sink);  // (and so does its say line)
     if (!pick && m.def->guard && !off_duty(m)) guard_scan(m, sink);  // (Phase 37: its watch over, it goes home)
   }
   // Phase 37: townsfolk keep an eye out for fights (staggered like aggro), and the talkative say a line now and then.

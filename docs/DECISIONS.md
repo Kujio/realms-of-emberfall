@@ -2732,3 +2732,25 @@ is another game's race name, and it was replaced.
 - **Primitive props.** The campfire (hearth stones, crossed logs, a glowing flame and a short-range light) and
   the bedroll are built from primitives in `tools/world_props.py` like the other generated props; no new art
   was downloaded.
+
+## Phase 40: Guards warn off
+
+- **Threatening is warned, Scowls is not.** The two attack-on-sight tiers get different treatment: a guard warns
+  a player its city regards as Threatening (-999..-750) and attacks one it Scowls at (-1000 and below) at once.
+  That gives a player who has slipped just past the line a way back without a fight, and keeps the hated as
+  hated. Only mobs flagged `guard` warn; a faction's other members (and every wild mob) are unchanged.
+- **One warning a faction, shared by its guards.** The warning is recorded per player and faction, not per
+  guard, so two guards in sight say one line between them, and a player cannot walk from one guard to the next
+  collecting fresh grace periods. After the grace (`warn_seconds`, 8) any guard of that faction that sees them
+  attacks.
+- **Remembered for a minute.** The record stays `warn_forget_seconds` (60) after the grace: a player who leaves
+  and comes straight back is attacked without another warning; one who comes back later is warned again. The
+  record lives in the zone and is dropped when the player leaves it (a zone change is a fresh start; keeping it
+  across zones would need it saved with the character, for little gain).
+- **Said where it is seen.** The warning comes only once the guard would otherwise have attacked: in its aggro
+  radius, in sight, after sneak and stealth. It goes out as the guard's say line (so the speech bubble shows
+  it), always to the player warned even with Say turned off, plus a system line giving the seconds left, so
+  nobody is cut down without knowing why.
+- **No client or wire change.** The warning travels as ordinary chat; protocol v29 and schema v13 stay, and
+  0.32.0 clients connect to a 0.33.0 server.
+

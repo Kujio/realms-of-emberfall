@@ -799,6 +799,25 @@ class Zone {
   float aggro_reach(const MobEntity& m) const;  // its aggro radius, shorter asleep
   std::uint32_t bark_quiet_until_ = 0;   // no bark in the zone before this tick (social.town.bark_gap_seconds)
   std::uint32_t alarm_quiet_until_ = 0;  // nor another alarm
+  // Phase 40: a guard orders off a player its city threatens (but does not yet scowl at) before it attacks: the
+  // player has social.town.warn_seconds to get out of the guards' sight. One warning a faction: every guard of the
+  // city keeps to it, and one who comes back before warn_forget_seconds more is not warned again.
+  struct GuardWarning {
+    EntityId player = 0;
+    std::string faction;
+    std::uint32_t until = 0;   // the grace ends (then any guard of the faction that sees them attacks)
+    std::uint32_t forget = 0;  // the warning is forgotten (a player seen after this is warned afresh)
+  };
+  std::vector<GuardWarning> guard_warnings_;
+  // What guard `g` does about `p`, whom its faction threatens: attacks (no warn lines, or their grace is over),
+  // holds off (warned, still in their grace) or warns them (not warned yet, or long ago). Says nothing itself.
+  enum class GuardStance : std::uint8_t { Attack, Hold, Warn };
+  GuardStance guard_stance(const MobEntity& g, const PlayerEntity& p);
+  // Whether guard `g` must leave `p` out of a fight for now: its city threatens them and they are in their grace or
+  // not yet warned (so a fight with a groupmate it hates outright does not pull them in early).
+  bool guard_spares(const MobEntity& g, const PlayerEntity& p);
+  // Warns `p` off (a warn line and how long they have) and starts their grace. Uses scratch_near_ (say_near).
+  void guard_warn(const MobEntity& g, const PlayerEntity& p, ZoneSink& sink);
   bool night_ = false;
   bool night_known_ = false;
   bool indoors_at_once_ = false;  // the zone just learned the hour: the off-duty go indoors without walking home

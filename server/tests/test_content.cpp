@@ -651,6 +651,7 @@ TEST_CASE("Phase 37: townsfolk and guards have things to say, and broken barks a
     CHECK_FALSE(b.alarm.empty());  // a townsperson cries out, a guard answers
     CHECK_FALSE(b.homeward.empty());
     if (m.guard) CHECK_FALSE(b.night.empty());  // the night watch talks too
+    if (m.guard) CHECK_FALSE(b.warn.empty());   // Phase 40: and orders off those its city threatens
   }
   CHECK(c.social.fear_radius < c.social.call_radius);  // the watch is called from farther off than the fight is seen
   CHECK(c.social.hide_min_seconds <= c.social.hide_max_seconds);
@@ -672,7 +673,12 @@ TEST_CASE("Phase 37: townsfolk and guards have things to say, and broken barks a
   CHECK(has(with_town([](json& t) { t["barks"][0]["hail"].push_back("Hello, {name}."); }), "may hold no placeholder but {player}"));
   CHECK(has(with_town([](json& t) { t["barks"][0]["hail"].push_back("Hi {pla{player}yer}."); }), "may hold no placeholder but {player}"));
   CHECK(with_town([](json& t) { t["barks"][0]["hail"].push_back("{player}, {player}!"); }).empty());
-  CHECK(has(with_town([](json& t) { t["barks"][0]["day"].push_back("Hello, {player}."); }), "only hail lines name the player"));
+  CHECK(has(with_town([](json& t) { t["barks"][0]["day"].push_back("Hello, {player}."); }), "only hail and warn lines name the player"));
+  // Phase 40: guards warn off.
+  CHECK(with_town([](json& t) { t["barks"][0]["warn"] = json::array({"Off with you, {player}."}); }).empty());
+  CHECK(has(with_town([](json& t) { t["barks"][0]["warn"] = json::array({"Off with you, {name}."}); }), "may hold no placeholder but {player}"));
+  CHECK(has(with_town([](json& t) { t["warn_seconds"] = 1; }), "social.town.warn_seconds must be 2..60"));
+  CHECK(has(with_town([](json& t) { t["warn_forget_seconds"] = 4000; }), "social.town.warn_forget_seconds must be 0..3600"));
   CHECK(has(with_town([](json& t) { t["barks"][0]["day"].push_back(std::string(201, 'x')); }), "must be 1-200 characters"));
   CHECK(has(with_town([](json& t) { t["barks"][0]["day"].push_back("tab\there"); }), "must not hold control characters"));
   CHECK(has(with_town([](json& t) { t["barks"].push_back(t["barks"][0]); }), "is listed twice"));
