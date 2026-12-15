@@ -1069,3 +1069,18 @@ TEST_CASE("Phase 44: what is left stays by the fire when the camp is struck down
   run(zone, sink, t, 1.1f);
   CHECK(stock_count(stock_seen(sink, p), finds[1].left) == 1);
 }
+
+TEST_CASE("Phase 44: one setting off across a zone line is still told of the piles (the crossing may be called off)", "[zone][camp][stock]") {
+  // (PR #40 review: a transfer called off clears `transferring` without telling it again.)
+  Zone zone(fire_camp("bandit_raider", 3), content(), kDt, 4409);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 0, "Birdwatcher", 60));
+  run(zone, sink, t, 1.1f);
+  const auto& left = bark_set("brigand_camp").finds[0].left;
+  zone.find(p)->transferring = true;
+  zone.leave_find(any_member(zone), 0);
+  for (int i = 0; i < 25; ++i) zone.tick(++t, sink);  // past the next once-a-second sweep
+  zone.find(p)->transferring = false;  // called off: it stays
+  CHECK(stock_count(stock_seen(sink, p), left) == 1);
+}

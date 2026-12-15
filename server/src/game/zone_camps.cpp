@@ -394,12 +394,14 @@ void Zone::tick_camp_stock(ZoneSink& sink) {
     if (!g.stock_dirty) continue;
     g.stock_dirty = false;
     proto::encode_packet_into(camp_stock_msg(gi), send_buf_);
+    // (One about to cross a zone line is told too: its transfer may yet be called off, PR #40 review, and the
+    // client's next zone starts bare anyway.)
     for (auto& [pid, p] : players_)
-      if (p.stock_known && !p.transferring) sink.zone_send(p, proto::CampStock::kChannel, send_buf_);
+      if (p.stock_known) sink.zone_send(p, proto::CampStock::kChannel, send_buf_);
   }
   // Newcomers (and a reconnect): every camp with anything by its fire.
   for (auto& [pid, p] : players_) {
-    if (p.stock_known || p.transferring) continue;
+    if (p.stock_known) continue;
     p.stock_known = true;
     for (std::size_t gi = 0; gi < groups_.size(); ++gi) {
       if (std::none_of(groups_[gi].stock.begin(), groups_[gi].stock.end(), [](const SpawnGroup::StockPile& s) { return s.left != nullptr; })) continue;

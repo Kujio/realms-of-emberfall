@@ -28,7 +28,7 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
   see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
 - The piles are only to look at: they cannot be looted or taken, and nothing walks round them (camp members and
   players pass through, as through the bedrolls).
-- A camp's piles start bare whenever the server starts.
+- A camp's piles start bare whenever the server starts, or when a zone nobody has been in for a while wakes up.
 
 # Realms of Emberfall 0.36.0
 

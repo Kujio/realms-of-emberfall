@@ -1407,6 +1407,8 @@ SELF_TESTS = [
     ("social.json", lambda d: d["camp"].__setitem__("stock_pile_max", 2.5), "'stock_pile_max' must be an integer"),
     ("social.json", lambda d: d["camp"].__setitem__("stock_radius", 3.5), "stock_radius must be at least seat_radius + 1.5"),
     ("social.json", lambda d: d["camp"].__setitem__("stock_radius", 25.0), "stock_radius must be at least seat_radius + 1.5"),
+    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "stock_rock").__setitem__("scale", [1, 2, 1]),
+     "a stock visual's scale must be a single number"),
     ("zones/saltmarsh_fens.json", lambda d: next(s for s in d["spawns"] if s.get("camp")).__setitem__("patrol", {"route": [[0, 0], [5, 0]]}),
      "stays at its fire (no patrol)"),
     ("zones/saltmarsh_fens.json", lambda d: next(s for s in d["spawns"] if s.get("camp")).__setitem__("hours", "night"),

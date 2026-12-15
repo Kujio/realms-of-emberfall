@@ -2832,4 +2832,6 @@ is another game's race name, and it was replaced.
   place taken takes the place of the pile that would be gone soonest. A busy camp's fire shows what it brought
   home lately.
 - **Not saved, no collision.** The piles are dressing, like the bedrolls: nothing walks round them, nothing can
-  take them, and a server restart leaves every fire bare (the camps fill them again within the hour).
+  take them, and a server restart leaves every fire bare (the camps fill them again within the hour). Nor do they
+  keep a zone loaded: an empty zone that unloads after `zone_idle_seconds` forgets its piles with its mobs and
+  camps (whose errands, wanderings and rousing reset too), and its fires start bare when it loads again.

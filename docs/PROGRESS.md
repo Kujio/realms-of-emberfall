@@ -97,7 +97,7 @@ where it vanished. Protocol v31 (a new CampStock message); schema v13 unchanged.
 
 **Stubbed / limitations**
 - The piles are only to look at: no collision, no looting (as the bedrolls).
-- They are not saved: a restart leaves every fire bare.
+- They are not saved: a restart, or an empty zone unloading after `zone_idle_seconds`, leaves its fires bare.
 
 **Next**
 - Townsfolk who trade or give quests.

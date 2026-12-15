@@ -817,7 +817,8 @@ def check_stock(name: str, boxes: list[Box]) -> None:
     """A pile's copies stand side by side: each must keep within its place (and stand on the ground)."""
     for b in boxes:
         (cx, cy, cz), (sx, sy, sz) = b.center, b.size
-        if abs(cx) + sx / 2.0 > STOCK_HALF_X + 1e-6 or abs(cz) + sz / 2.0 > STOCK_HALF_Z + 1e-6 or cy - sy / 2.0 < -1e-6:
+        wide = max(1.0, b.taper)  # a taper over 1 widens the box's top (Box.geometry; PR #40 review)
+        if abs(cx) + sx * wide / 2.0 > STOCK_HALF_X + 1e-6 or abs(cz) + sz * wide / 2.0 > STOCK_HALF_Z + 1e-6 or cy - sy / 2.0 < -1e-6:
             raise ValueError(f"stock {name} reaches past its place ({STOCK_HALF_X:g} x {STOCK_HALF_Z:g} m) or below the ground")
 
 
