@@ -30,7 +30,7 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
   see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
 - An errand is a walk out and back: the errand-goer carries nothing home, and lingering it simply stands.
 - A camp too far off to hear does not hear its errand-goer's cry: one set on out there fights alone (unless
-  its kin assist as before).
+  its kin assist as before), and the camp does not stay up for it.
 
 # Realms of Emberfall 0.33.0
 

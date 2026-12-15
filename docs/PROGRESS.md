@@ -72,19 +72,22 @@ unchanged, so 0.33.0 clients keep working.
   taking turns; the first errands after a zone loads are spread out. While it is out its leash is anchored where it
   walks (as a patrol's), so a fight is measured from where it began; after the fight it walks home. A cry from the
   camp (it was roused) sends it back at once; nightfall ends the errand and the evening takes it to its seat. A
-  walk that takes far too long (stuck) is given up. An errand-goer killed out there, or charmed (`make_charmed`
-  ends the errand), frees the camp to send another after a gap.
+  walk that takes far too long (stuck) is given up (one that never got out does not linger). A cry from far out is
+  not heard at the camp, which is not roused. An errand-goer killed out there, or charmed (`make_charmed` ends the
+  errand), frees the camp to send another after a gap.
 - **Tests**: server (`test_camps.cpp` `[errand]`): one at a time, never the watch, out the right distance, with an
   errand line, home again with its own home back; no errands in a camp of one or at night; nightfall sends one to
   its seat; a fight out there is anchored where it began and the member walks home after; a cry from the camp calls
   it back; nightfall mid-fight keeps the fight's anchor; nobody goes with nobody else about the fire; a stunned
-  member neither goes nor says it will; in two generated zones (fires, tents, nav grid) most camps send someone
-  out. Content (`test_content.cpp`): every camp people has errand lines; the three spans' ranges; an errand line
-  may not name the player. Validator self-test: four new broken copies.
+  member neither goes nor says it will; a fight far out does not rouse the camp; a walk out that takes too long is
+  given up; in two generated zones (fires, tents, nav grid) most camps send someone out. Content
+  (`test_content.cpp`): every camp people has errand lines; the three spans' ranges; an errand line may not name
+  the player. Validator self-test: four new broken copies.
 
 **Stubbed / limitations**
 - An errand is a walk out and back: nothing is carried, and lingering it simply stands (no gathering animation).
-- The camp hears nothing from an errand-goer set on far out (it fights alone, unless its kin assist as before).
+- The camp hears nothing from an errand-goer set on far out: it fights alone (unless its kin assist as before), and
+  the camp is not roused.
 
 **Next**
 - A riding clip (upper body), and a mount's stride moving the rider.

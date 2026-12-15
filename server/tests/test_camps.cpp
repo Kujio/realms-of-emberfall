@@ -368,7 +368,7 @@ TEST_CASE("Phase 41: by day one member at a time walks out on an errand, says so
         goer = id;
         own_home = m.errand_home;
       }
-      if (m.errand == CampErrand::Linger) {
+      if (m.errand == CampErrand::Linger && horizontal_distance(m.pos, m.errand_point) < 1.0f) {  // (got there)
         const float d = std::hypot(m.pos.x, m.pos.z);  // the fire is at the origin
         if (d >= rules.camp_errand_min_distance - 1.0f && d <= rules.camp_errand_max_distance + 1.0f) lingered_out_there = true;
       }
@@ -564,7 +564,9 @@ TEST_CASE("Phase 41: the generated camps, fires, tents and all, find somewhere t
     for (int i = 0; i < 20 * 150; ++i) {
       zone.tick(++t, sink);
       zone.for_each_mob([&](const MobEntity& m) {
-        if (m.errand == CampErrand::Linger && camps.count(m.spawn_index)) sent.insert(m.spawn_index);
+        // (Lingering where it meant to go: a walk out that timed out short of it lingers too, and does not count.)
+        if (m.errand == CampErrand::Linger && camps.count(m.spawn_index) && horizontal_distance(m.pos, m.errand_point) < 1.0f)
+          sent.insert(m.spawn_index);
       });
     }
     CHECK(sent.size() * 4 >= camps.size() * 3);  // most camps have had someone out there (a fight may hold one up)
@@ -588,5 +590,55 @@ TEST_CASE("Phase 41: a stunned member does not set out, nor say it will", "[zone
   for (const auto& line : said_by(sink, p, "a bandit raider")) CHECK(std::find(errand.begin(), errand.end(), line) == errand.end());
   // Come to, they go about their errands again.
   for (EntityId id : members(zone)) zone.find_mob(id)->stunned_until = 0;
+  CHECK(run_until(zone, sink, t, 60.0f, [&] { return errand_goer(zone) != 0; }));
+}
+
+TEST_CASE("Phase 41: a fight far out on an errand is not heard at camp", "[zone][camp][errand]") {
+  Content c = errand_content();
+  c.social.camp_rouse_seconds = 300.0f;  // (roused, nobody would turn in for five minutes)
+  Zone zone(fire_camp("redrock_ogre", 3), c, kDt, 4111);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  REQUIRE(run_until(zone, sink, t, 120.0f, [&] {
+    const EntityId g = errand_goer(zone);
+    return g != 0 && zone.find_mob(g)->errand == CampErrand::Linger && horizontal_distance(zone.find_mob(g)->pos, zone.find_mob(g)->errand_point) < 1.0f;
+  }));
+  const EntityId g = errand_goer(zone);
+  const Vec3 there = zone.find_mob(g)->pos;
+  const float d = std::hypot(there.x, there.z);
+  REQUIRE(d > c.social.camp_errand_min_distance);
+  const EntityId p = zone.add_player(at(there.x + there.x / d * 4.0f, there.z + there.z / d * 4.0f, "Ambusher", 25));
+  REQUIRE(run_until(zone, sink, t, 5.0f, [&] {
+    const AiState s = zone.find_mob(g)->state;
+    return s == AiState::Chase || s == AiState::Aggro;
+  }));
+  run(zone, sink, t, 1.0f);  // (it has cried out by now)
+  // Night falls: the one at home who sleeps turns in as usual, the camp never roused.
+  zone.set_night(true);
+  EntityId sleeper = 0;
+  for (EntityId id : members(zone))
+    if (id != g && zone.find_mob(id)->camp_seat > 0) sleeper = id;
+  REQUIRE(sleeper != 0);
+  CHECK(run_until(zone, sink, t, 60.0f, [&] { return zone.find_mob(sleeper)->sitting; }));
+  zone.remove_player(p, sink);
+}
+
+TEST_CASE("Phase 41: a walk out that takes too long is given up", "[zone][camp][errand]") {
+  const Content c = errand_content();
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4112);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  REQUIRE(run_until(zone, sink, t, 120.0f, [&] { return errand_goer(zone) != 0; }));
+  const EntityId g = errand_goer(zone);
+  REQUIRE(zone.find_mob(g)->errand == CampErrand::Out);
+  const Vec3 own_home = zone.find_mob(g)->errand_home;
+  zone.find_mob(g)->errand_until = t + 1;  // (as if held up on its way far past its time)
+  run(zone, sink, t, 0.5f);
+  const MobEntity& m = *zone.find_mob(g);
+  CHECK(m.errand == CampErrand::None);  // not lingering where it never got
+  CHECK(horizontal_distance(m.home, own_home) < 1e-3f);
+  // The camp sends another (or the same) after a gap.
   CHECK(run_until(zone, sink, t, 60.0f, [&] { return errand_goer(zone) != 0; }));
 }

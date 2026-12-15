@@ -107,7 +107,11 @@ bool Zone::camp_evening(MobEntity& m) {
 }
 
 void Zone::rouse_camp(const MobEntity& m) {
-  if (!camp_of(m)) return;
+  const SpawnGroup* g = camp_of(m);
+  if (!g) return;
+  // Phase 41: out on an errand beyond the camp, its cry (or its fall) is not heard there.
+  if (m.errand != CampErrand::None && horizontal_distance(m.pos, Vec3{g->spawn.x, 0.0f, g->spawn.z}) > content_.social.camp_errand_min_distance)
+    return;
   // (Past the next think even for a rouse of 0 s: a death lands after the mobs have thought this tick.)
   groups_[m.spawn_index].roused_until = tick_ + 1 + std::max<std::uint32_t>(1, ticks(content_.social.camp_rouse_seconds));
 }
@@ -127,7 +131,7 @@ void Zone::camp_cry(MobEntity& m, ZoneSink& sink) {
 float Zone::errand_walk_seconds(const MobEntity& m, const Vec3& to) const {
   // At its wandering pace (0.4 of its run, as mob_think walks it), twice over for the way round anything in the
   // road, and half a minute more.
-  const float pace = std::max(0.5f, m.def->run_speed * 0.4f);
+  const float pace = std::max(0.01f, m.def->run_speed * 0.4f);  // (a slow walker gets its full time)
   return 2.0f * horizontal_distance(m.pos, to) / pace + 30.0f;
 }
 
@@ -185,13 +189,18 @@ bool Zone::start_errand(MobEntity& m, SpawnGroup& g, ZoneSink& sink) {
   for (int attempt = 0; attempt < 8; ++attempt) {
     const float ang = static_cast<float>(rng_.uniform()) * 2.0f * kPi;
     const float d = c.camp_errand_min_distance + static_cast<float>(rng_.uniform()) * (c.camp_errand_max_distance - c.camp_errand_min_distance);
-    const Vec3 at{g.spawn.x + std::cos(ang) * d, 0.0f, g.spawn.z + std::sin(ang) * d};
+    const Vec3 aim{g.spawn.x + std::cos(ang) * d, 0.0f, g.spawn.z + std::sin(ang) * d};
+    if (aim.x < b.min_x || aim.x > b.max_x || aim.z < b.min_z || aim.z > b.max_z) continue;
+    // Where it would stand there (clear of anything solid): every check is of that point.
+    const Vec3 at = settle(aim, kMobBodyRadius);
+    const float out = horizontal_distance(at, fire);
+    if (out < c.camp_errand_min_distance || out > c.camp_errand_max_distance) continue;
     if (at.x < b.min_x || at.x > b.max_x || at.z < b.min_z || at.z > b.max_z) continue;
     if (!nav_.walkable(at.x, at.z) || !nav_.line_walkable(m.pos, at) || !nav_.line_walkable(m.home, at) || !collision_.segment_clear(m.pos, at) ||
         !collision_.segment_clear(m.home, at))
       continue;
     m.errand = CampErrand::Out;
-    m.errand_point = settle(at, kMobBodyRadius);
+    m.errand_point = at;
     m.errand_home = m.home;
     m.errand_until = tick_ + std::max<std::uint32_t>(1, ticks(errand_walk_seconds(m, m.errand_point)));
     g.errand_member = m.id;
@@ -234,7 +243,12 @@ bool Zone::camp_errand(MobEntity& m, ZoneSink& sink) {
   };
   switch (m.errand) {
     case CampErrand::Out:
-      if (horizontal_distance(m.pos, m.errand_point) < kArrived || tick_ >= m.errand_until) {
+      if (tick_ >= m.errand_until && horizontal_distance(m.pos, m.errand_point) >= kArrived) {
+        end_errand(m);  // it never got there (held up, or no way through): it gives up, and wanders home
+        stand();
+        return false;
+      }
+      if (horizontal_distance(m.pos, m.errand_point) < kArrived) {
         const auto& c = content_.social;
         m.errand = CampErrand::Linger;
         m.errand_until = tick_ + ticks(c.camp_errand_linger_min + static_cast<float>(rng_.uniform()) * (c.camp_errand_linger_max - c.camp_errand_linger_min));
