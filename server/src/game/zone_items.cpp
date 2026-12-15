@@ -109,7 +109,7 @@ void Zone::broadcast_equipment(PlayerEntity& p, ZoneSink& sink) {
   std::string sig = equipment_sig(p);
   if (sig == p.held_sig) return;
   p.held_sig = std::move(sig);
-  const proto::EntityEquipment msg{p.id, main, off, ranged, chest, head};
+  const proto::EntityEquipment msg{p.id, main, off, ranged, chest, head, ""};
   proto::encode_packet_into(msg, send_buf_);
   for (auto& [oid, o] : players_)
     if (oid == p.id || std::binary_search(o.known.begin(), o.known.end(), p.id)) sink.zone_send(o, proto::EntityEquipment::kChannel, send_buf_);

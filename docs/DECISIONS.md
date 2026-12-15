@@ -2793,3 +2793,19 @@ is another game's race name, and it was replaced.
   the pose left by last frame's lean (which would add up).
 - **Client only.** Riding was already on the wire (the mount on the spawn); this is how it is drawn. Protocol v29
   and schema v13 stay.
+
+## Phase 43: Brought home
+
+- **What it carries is on the wire.** The client cannot guess what an errand-goer found, and the server picks it
+  (so everyone sees the same thing), so a mob's `EntitySpawn` and `EntityEquipment` gained a `carry` field: an
+  item visual id. That is protocol v30; older clients are asked to update. EntityEquipment already told players
+  what others hold; for a mob it now tells what it carries (its other fields stay empty).
+- **Item visuals, not items.** A find is drawn, not owned: it is an item visual with a new `carry` slot, which no
+  item may show (a worn item in a carry slot would make no sense), so there is no loot or inventory to keep
+  in step. The camps' finds live in their bark sets beside the lines they say about them.
+- **Sent from the mob update.** The carry changes in several places (picked up, set down, dropped in a fight,
+  called home at night, a charm), some with no sink to send through, so the mob update compares what it carries
+  with what players were last told and sends EntityEquipment when they differ (at most once a tick).
+- **A default carry point.** Every camp model is a Mixamo-named rig, so rather than adding a carry point to
+  every model, the client hangs a find from Spine2 when a model names none (checked by the validator for every
+  mob whose camp brings finds home); the bulky bodies name their own.

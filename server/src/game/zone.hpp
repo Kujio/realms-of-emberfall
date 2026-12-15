@@ -352,6 +352,10 @@ struct MobEntity {
   Vec3 errand_point;
   Vec3 errand_home;
   std::uint32_t errand_until = 0;
+  // Phase 43: what it carries home from its errand (an index into its bark set's finds; -1 = nothing), and what the
+  // players near it were last told it carries (EntityEquipment.carry).
+  int carry = -1;
+  int carry_sent = -1;
   std::vector<ActiveBuff> buffs;  // spell effects on the mob (debuffs, DoTs, crowd control)
   bool buffs_dirty = false;
   bool forgot = false;  // its foes vanished (feign death, evade): walks home without resetting
@@ -818,6 +822,10 @@ class Zone {
   bool start_errand(MobEntity& m, SpawnGroup& g, ZoneSink& sink);
   void end_errand(MobEntity& m);
   float errand_walk_seconds(const MobEntity& m, const Vec3& to) const;  // how long it may take walking there
+  // Phase 43: what a camp member carries home (an item visual id, "" = nothing), and telling the players who know
+  // of it when that changes (EntityEquipment; once a tick at most, from the mob update).
+  std::string carry_visual(const MobEntity& m) const;
+  void send_carry(MobEntity& m, ZoneSink& sink);
   std::uint32_t bark_quiet_until_ = 0;   // no bark in the zone before this tick (social.town.bark_gap_seconds)
   std::uint32_t alarm_quiet_until_ = 0;  // nor another alarm
   // Phase 40: a guard orders off a player its city threatens (but does not yet scowl at) before it attacks: the

@@ -270,6 +270,17 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
 - An item names its visual in `items.json` (`"visual": "sword_basic"`).
 - If a model lacks the attachment point (or the bone), the item is skipped with a warning.
   Placeholders hold items at fixed points, so the pipeline is visible even without art.
+- Phase 43: a `carry` visual (`"slot": "carry"`, the `carry_*.glb` meshes from `tools/gen_models.py`) is
+  something a camp member carries home in both arms (`social.json` bark sets' `finds`); no item may show
+  one. It hangs from the model's `carry` attachment point, or, when the model names none, from
+  `Spine2` 0.3 m forward and a little down (`CharacterVisual.CARRY_DEFAULT`), and the arms go round it
+  (upper arms down and forward, forearms forward and in). Carry meshes are authored with the origin where
+  the arms close round them, +Z away from the chest, X across the body. Bulky models (the troll-bodied
+  giants, the bog fiend) name their own `carry` point further out, at their `back` point's scale; on these
+  rigs Spine2's forward axis tilts down about a quarter, so a point pushed forward is raised to match.
+  `--lineup DIR --carry` photographs each camp people's models carrying their finds, standing and
+  walking (`carry_front.png`, `carry_side.png`, `carry_walk.png`). Their colours are written as picked
+  (sRGB) and stored linear, as glTF colours are.
 
 ## 6. Mobs and NPCs
 

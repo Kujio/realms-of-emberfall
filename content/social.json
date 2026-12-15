@@ -230,7 +230,10 @@
         "Take them! Leave nothing!"],
        "errand": ["Going to check the snares. Don't touch my share.",
         "I'll fetch more wood. Somebody has to.",
-        "Off to watch the road a while. Shout if the stew's ready."]},
+        "Off to watch the road a while. Shout if the stew's ready."],
+       "finds": [
+        {"carry": "carry_firewood", "home": ["Wood's here. Don't all thank me at once.", "There. That'll keep the fire till morning."]},
+        {"carry": "carry_game", "home": ["Snares paid off. Somebody skin this.", "Meat tonight, lads. Fresh off the hill."]}]},
       {"id": "skulk_camp", "every": [45, 120],
        "day": ["Shiny! Mine! No, mine!",
         "Traps set. Traps always set.",
@@ -247,7 +250,10 @@
         "Wake up! Wake up! Thieves!"],
        "errand": ["Skulk goes to dig. Dig for shinies.",
         "Checking traps! Maybe trap has bread!",
-        "Find mushrooms. Good mushrooms. Not the purple ones."]},
+        "Find mushrooms. Good mushrooms. Not the purple ones."],
+       "finds": [
+        {"carry": "carry_sack", "home": ["Sack full! Nobody look in sack!", "Shinies! Skulk found shinies! ...Mostly rocks."]},
+        {"carry": "carry_firewood", "home": ["Sticks for fire. Skulk is good skulk.", "Brought sticks. Fire small, remember!"]}]},
       {"id": "mirefolk_camp", "every": [55, 140],
        "day": ["The water rises. The Coiled One is pleased.",
         "Mend the nets before the tide turns.",
@@ -264,7 +270,10 @@
         "Drown them in the mire!"],
        "errand": ["The eel-pots want emptying.",
         "I go for reeds. The roof leaks again.",
-        "Gone to the deep pool. Keep the smoke thick."]},
+        "Gone to the deep pool. Keep the smoke thick."],
+       "finds": [
+        {"carry": "carry_fish", "home": ["The pots were full. The Coiled One provides.", "Eels for the pot. Fat ones."]},
+        {"carry": "carry_reeds", "home": ["Reeds for the roof. Dry ones, this time.", "Cut fresh from the far bank."]}]},
       {"id": "cult_camp", "every": [60, 150],
        "day": ["The ash remembers every name.",
         "Feed the fire. It is always hungry.",
@@ -281,7 +290,10 @@
         "Rise! The fire calls!"],
        "errand": ["I go to gather kindling for the flame.",
         "The ashes must be scattered at the stones. I will return.",
-        "Keep the flame fed while I walk the bounds."]},
+        "Keep the flame fed while I walk the bounds."],
+       "finds": [
+        {"carry": "carry_firewood", "home": ["Kindling for the flame. It will not go hungry.", "The fire shall eat well tonight."]},
+        {"carry": "carry_sack", "home": ["The offerings are gathered, as the litany asks.", "Gifts for the flame, from the bounds."]}]},
       {"id": "giant_camp", "every": [70, 180],
        "day": ["Hungry. Always hungry.",
         "Little rocks for throwing. Big rocks for sitting.",
@@ -298,11 +310,14 @@
         "Grrraah! Crush it!"],
        "errand": ["Go find tree. Big tree. For fire.",
         "Hungry. Go catch something.",
-        "Go throw rocks at birds. Back soon."]}
+        "Go throw rocks at birds. Back soon."],
+       "finds": [
+        {"carry": "carry_rock", "home": ["Found good rock. Sitting rock.", "Big rock! Mine! Nobody sit."]},
+        {"carry": "carry_game", "home": ["Caught deer. Small deer. Still food.", "Meat! Who wants? Me want."]}]}
     ]
   },
   "camp": {
-    "_comment": "Phase 39: the wild camps of the zones' own peoples (a zone spawn marked camp, round a fire). At night all but the first member sleep on seats seat_radius metres out round the fire, evenly spaced; asleep, a member notices a player only within doze_aggro_mult of its aggro radius. A member who spots someone (or is set on) cries one of its bark set's alarm lines, and the whole camp stays up rouse_seconds. Their talk is in town.barks (the *_camp sets). Phase 41: by day, once errand_gap_seconds [min, max] have passed since the last came home, one member (not the first, who stays by the fire) walks out errand_distance [min, max] metres from the fire, saying one of its set's errand lines, lingers there errand_linger_seconds [min, max] and walks back; a fight, nightfall or a cry from the camp sends it home.",
+    "_comment": "Phase 39: the wild camps of the zones' own peoples (a zone spawn marked camp, round a fire). At night all but the first member sleep on seats seat_radius metres out round the fire, evenly spaced; asleep, a member notices a player only within doze_aggro_mult of its aggro radius. A member who spots someone (or is set on) cries one of its bark set's alarm lines, and the whole camp stays up rouse_seconds. Their talk is in town.barks (the *_camp sets). Phase 41: by day, once errand_gap_seconds [min, max] have passed since the last came home, one member (not the first, who stays by the fire) walks out errand_distance [min, max] metres from the fire, saying one of its set's errand lines, lingers there errand_linger_seconds [min, max] and walks back; a fight, nightfall or a cry from the camp sends it home. Phase 43: it walks back carrying one of its set's finds (an item visual whose slot is carry, held in both arms) and says one of that find's home lines as it sets it down; it drops it to fight, or if nightfall calls it in.",
     "seat_radius": 2.8,
     "doze_aggro_mult": 0.4,
     "rouse_seconds": 30,

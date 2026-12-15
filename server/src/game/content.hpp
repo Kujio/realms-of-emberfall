@@ -571,10 +571,11 @@ struct AnimationMapDef {
 // A mesh that attaches to a skeleton slot when an item is held (weapon, shield).
 struct ItemVisualDef {
   std::string id;
-  std::string slot;  // main_hand, off_hand, back, head
+  std::string slot;  // main_hand, off_hand, back, head; or carry (Phase 43)
 };
 
 inline constexpr std::array<const char*, 4> kAttachSlots{"main_hand", "off_hand", "back", "head"};
+inline constexpr const char* kCarrySlot = "carry";  // Phase 43: an item visual held in both arms (camp finds only)
 inline constexpr std::array<const char*, 2> kGenders{"female", "male"};  // index = wire gender
 
 // content/appearance.json: which model each race and gender uses, and what each class holds by default.

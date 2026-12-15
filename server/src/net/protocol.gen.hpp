@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 29;
+inline constexpr std::uint16_t kProtocolVersion = 30;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -1366,6 +1366,7 @@ struct EntitySpawn {
   std::string chest;
   std::string head;
   std::string mount;
+  std::string carry;
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.u8(kind);
@@ -1391,6 +1392,7 @@ struct EntitySpawn {
     w.str(chest, 32);
     w.str(head, 32);
     w.str(mount, 32);
+    w.str(carry, 32);
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -1417,6 +1419,7 @@ struct EntitySpawn {
     if (!r.str(chest, 32)) return false;
     if (!r.str(head, 32)) return false;
     if (!r.str(mount, 32)) return false;
+    if (!r.str(carry, 32)) return false;
     return true;
   }
 };
@@ -2618,6 +2621,7 @@ struct EntityEquipment {
   std::string ranged;
   std::string chest;
   std::string head;
+  std::string carry;
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.str(main_hand, 32);
@@ -2625,6 +2629,7 @@ struct EntityEquipment {
     w.str(ranged, 32);
     w.str(chest, 32);
     w.str(head, 32);
+    w.str(carry, 32);
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -2633,6 +2638,7 @@ struct EntityEquipment {
     if (!r.str(ranged, 32)) return false;
     if (!r.str(chest, 32)) return false;
     if (!r.str(head, 32)) return false;
+    if (!r.str(carry, 32)) return false;
     return true;
   }
 };

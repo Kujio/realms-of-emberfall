@@ -78,6 +78,7 @@ func _run() -> void:
 	_test_dungeon_ceilings()
 	_test_routes()
 	_test_roads_speed()
+	await _test_carried_finds()
 	await _test_sky_and_weather()
 	await _test_world_ui()
 	await _test_world_map()
@@ -2062,6 +2063,86 @@ func _test_roads_speed() -> void:
 	check(str(IconsLib.for_item(saddle)[0]) == "pet", "a mount's icon is the creature glyph")
 
 ## The world's surfaces (Phase 11): textures, the ground past a zone's edge, water, sky and dungeon blocks.
+## Phase 43: a camp member carrying a find home holds it in both arms against its chest; the server says what it
+## carries on the mob's spawn and in EntityEquipment.carry.
+func _test_carried_finds() -> void:
+	section("carried finds")
+	VisualLibrary.override_data(null)
+	var plain: Dictionary = VisualLibrary.mob_look("pf_forest_bandit")
+	var wood: Dictionary = VisualLibrary.with_carry(plain, "carry_firewood")
+	check(((wood.get("held", {}) as Dictionary).get("carry", {}) as Dictionary).get("slot", "") == "carry", "a look can carry a find in its arms")
+	check(not (plain.get("held", {}) as Dictionary).has("carry"), "without touching the look it came from")
+	check(VisualLibrary.with_carry(plain, "") == plain and VisualLibrary.with_carry(plain, "carry_anvil") == plain, "nothing, or an unknown find, carries nothing")
+	for f: String in ["carry_firewood", "carry_game", "carry_fish", "carry_sack", "carry_reeds", "carry_rock"]:
+		check(str(VisualLibrary.visual_by_id(f).get("slot", "")) == "carry", "the %s is carried in the arms" % f.trim_prefix("carry_"))
+	var cv: CharacterVisual = _add(wood)
+	await process_frame
+	check(not cv.is_placeholder and cv.attached.has("carry"), "a bandit holds its firewood (from Spine2, its model naming no carry point)")
+	var at: Callable = func(v: CharacterVisual, bone: String) -> Vector3:
+		var s3: Skeleton3D = v.skeleton()
+		return (v.global_transform.affine_inverse() * s3.global_transform) * s3.get_bone_global_pose(s3.find_bone(bone)).origin
+	for speed: float in [0.0, 1.6]:
+		for i: int in range(30):
+			cv.step(1.0 / 30.0, speed, false, 0.0)
+		await process_frame  # (the skeleton's update reaches the find's attachment before it is measured)
+		var what: String = "walking" if speed > 0.0 else "standing"
+		var grip: Node3D = cv.attached["carry"] as Node3D
+		if grip is BoneAttachment3D and grip.get_child_count() > 0:
+			grip = grip.get_child(0) as Node3D  # (the bone; the find hangs from it at the carry point's offset)
+		var held_at: Vector3 = cv.global_transform.affine_inverse() * grip.global_position
+		var chest: Vector3 = at.call(cv, "Spine2")
+		var hips: Vector3 = at.call(cv, "Hips")
+		var head: Vector3 = at.call(cv, "Head")
+		# (Characters face -Z: in front of the chest is toward -Z.)
+		check(held_at.z < chest.z - 0.15 and held_at.y > hips.y and held_at.y < head.y, "%s, it holds it in front of its chest (%s from the chest)" % [what, held_at - chest])
+		for side: String in ["Left", "Right"]:
+			var hand: Vector3 = at.call(cv, side + "Hand")
+			check(hand.z < chest.z - 0.1 and hand.y > hips.y - 0.1, "%s, its %s hand is out in front, under it (%s from the chest)" % [what, side.to_lower(), hand - chest])
+		check((at.call(cv, "LeftHand") as Vector3).distance_to(at.call(cv, "RightHand")) < (at.call(cv, "LeftArm") as Vector3).distance_to(at.call(cv, "RightArm")) + 0.1,
+			"%s, its arms close round it" % what)
+	# Set down and picked up again in place, without rebuilding the model.
+	var model_before: Node = cv.model_instance()
+	cv.set_carry({})
+	check(not cv.attached.has("carry") and not (cv.look.get("held", {}) as Dictionary).has("carry"), "set down, it carries nothing")
+	cv.set_carry(VisualLibrary.visual_by_id("carry_game"))
+	check(cv.attached.has("carry") and cv.model_instance() == model_before, "and picks up another in place (no rebuild)")
+	cv.queue_free()
+	# A placeholder holds one too, in front of it.
+	var data: Dictionary = (VisualLibrary.data() as Dictionary).duplicate(true)
+	(data["models"]["pf_forest_bandit"] as Dictionary)["scene"] = ""
+	VisualLibrary.override_data(data)
+	var ph: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look("pf_forest_bandit"), "carry_sack"))
+	check(ph.is_placeholder and ph.attached.has("carry") and (ph.attached["carry"] as Node3D).position.z < -0.2, "a placeholder holds its find in front of it")
+	ph.queue_free()
+	VisualLibrary.override_data(null)
+	# What the server says: the mob's spawn, then EntityEquipment as it picks something up and sets it down.
+	var sp: Dictionary = ProtoLib.decode(ProtoLib.encode_entity_spawn({"entity_id": 9, "kind": 1, "name": "a bandit raider", "race": "pf_forest_bandit",
+		"carry": "carry_game"}))
+	check(str(sp.get("carry", "")) == "carry_game", "EntitySpawn carries what a mob carries")
+	var eq: Dictionary = ProtoLib.decode(ProtoLib.encode_entity_equipment({"entity_id": 9, "carry": "carry_fish"}))
+	check(str(eq.get("carry", "")) == "carry_fish", "and so does EntityEquipment")
+	var spawn: Dictionary = {"entity_id": 9, "kind": 1, "name": "a bandit raider", "race": "pf_forest_bandit", "class_id": "", "level": 12, "x": 0.0,
+		"y": 0.0, "z": 0.0, "yaw": 0.0, "hp_pct": 100, "flags": 0, "scale": 1.0, "gender": 0, "flags2": 0, "model": "", "owner_id": 0, "carry": "carry_game"}
+	var r: RemoteEntity = RemoteEntity.new()
+	r.setup(spawn, 0.0)
+	root.add_child(r)
+	await process_frame
+	check(r.carry == "carry_game" and r.visual.attached.has("carry"), "a mob seen carrying something comes into view holding it")
+	var first: Node = r.visual
+	r.set_carry("")
+	check(not r.visual.attached.has("carry") and r.visual == first, "it sets it down without being rebuilt")
+	r.set_carry("carry_firewood")
+	check(r.visual.attached.has("carry") and r.look() == VisualLibrary.with_carry(VisualLibrary.mob_look("pf_forest_bandit"), "carry_firewood"),
+		"and its look carries what it picked up (kept through any rebuild)")
+	r.queue_free()
+	var player_spawn: Dictionary = spawn.duplicate()
+	player_spawn.merge({"entity_id": 10, "kind": 0, "race": "highlander", "class_id": "warrior", "carry": "carry_rock"}, true)
+	var pl: RemoteEntity = RemoteEntity.new()
+	pl.setup(player_spawn, 0.0)
+	check(pl.carry == "", "players carry nothing in their arms")
+	pl.free()
+
+
 func _test_surfaces() -> void:
 	section("surfaces")
 	var Surfaces := preload("res://scripts/world/surfaces.gd")

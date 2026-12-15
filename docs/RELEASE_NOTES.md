@@ -1,3 +1,33 @@
+# Realms of Emberfall 0.36.0
+
+Brought home. The protocol is now v30: a mob's spawn and EntityEquipment now say what it carries, so a 0.35.0 or
+older client is asked to update before it can log in to a 0.36.0 server. The database schema is unchanged (v13).
+
+## Downloads
+
+- `EmberfallSetup-0.36.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.36.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Errands bring something home.** A wild camp's member back from a day errand now carries what it went for
+  in both arms: an armful of firewood, a deer from the snares, a string of fish, a bundle of reeds, a full sack,
+  or, for the giants, a good sitting rock. Each camp people has its own finds.
+- **Set down with a word.** Back at the fire it sets its find down and says so in its own voice.
+- **Dropped when it matters.** A member set on while carrying drops its load to fight, and nightfall calls it
+  in empty-handed.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- A find set down by the fire is not left lying there; it is gone once put down.
+- Finds are only seen being carried; they cannot be looted or taken.
+
 # Realms of Emberfall 0.35.0
 
 In the saddle. Client only: the protocol stays v29 and the database schema v13, so a 0.34.0 client and server work

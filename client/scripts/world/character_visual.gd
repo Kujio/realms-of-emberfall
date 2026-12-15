@@ -14,8 +14,12 @@ const FACE_MAX_SPEED: float = 0.5  # m/s: above this, face the way we move, not 
 const PLACEHOLDER_POINTS: Dictionary = {
 	"main_hand": Vector3(-0.48, 0.95, -0.12), "off_hand": Vector3(0.5, 1.05, -0.05),
 	"off_hand_held": Vector3(0.48, 0.95, -0.12), "back": Vector3(0.0, 1.3, 0.42), "head": Vector3(0.0, 1.95, 0.0),
+	"carry": Vector3(0.0, 1.05, -0.42),
 }
-const LOW_PLACEHOLDER_POINTS: Dictionary = {"head": Vector3(0.0, 0.95, -0.7), "back": Vector3(0.0, 0.95, 0.0)}
+const LOW_PLACEHOLDER_POINTS: Dictionary = {"head": Vector3(0.0, 0.95, -0.7), "back": Vector3(0.0, 0.95, 0.0), "carry": Vector3(0.0, 0.95, 0.0)}
+## Phase 43: where a model holds something carried in both arms when it names no "carry" attachment point: against
+## the chest, from the Mixamo-named Spine2 bone (tools/visual_checks.py CARRY_BONE); the arms go round it.
+const CARRY_DEFAULT: Dictionary = {"bone": "Spine2", "position": [0.0, -0.08, 0.3]}
 
 ## Process-wide counters for the autotest report and the client tests.
 static var stats: Dictionary = {"models": 0, "placeholders": 0, "attachments": 0, "missing_clips": 0}
@@ -105,6 +109,9 @@ const RUN_SPEED: float = 6.0
 const LEAN_RUN: float = 0.22
 const REINS_ARM: Vector3 = Vector3(0.15, 0.35, 0.92)
 const REINS_FOREARM: Vector3 = Vector3(-0.5, 0.85, 0.2)
+## Phase 43: carrying something home in both arms: upper arms down and forward, forearms forward and in under it.
+const CARRY_ARM: Vector3 = Vector3(0.3, 0.45, 0.84)
+const CARRY_FOREARM: Vector3 = Vector3(-0.55, 0.8, -0.1)
 const ARM_BONES: Array = [["LeftArm", "LeftForeArm", "LeftHand"], ["RightArm", "RightForeArm", "RightHand"]]
 const SPINE_BONES: Array = ["Spine", "Spine1", "Spine2"]
 const BACK_BONES: Array = ["hips", "spine", "chest", "pelvis", "body", "root"]  # (a mount's bones, by part of the name)
@@ -372,6 +379,8 @@ func attach(slot: String, visual: Dictionary) -> bool:
 	if not is_placeholder:
 		var points: Dictionary = model_def.get("attachments", {}) as Dictionary
 		var spec: Variant = points.get(point)
+		if spec == null and point == "carry":
+			spec = CARRY_DEFAULT  # Phase 43
 		if spec is String:
 			spec = {"bone": spec}
 		if not spec is Dictionary or _skeleton == null or _skeleton.find_bone(str(spec["bone"])) < 0:
@@ -400,6 +409,18 @@ func attach(slot: String, visual: Dictionary) -> bool:
 		attached[slot] = holder
 	stats["attachments"] = int(stats["attachments"]) + 1
 	return true
+
+
+## Phase 43: what it carries in both arms (an item visual; {} = nothing), changed in place (no rebuild).
+func set_carry(visual: Dictionary) -> void:
+	var held: Dictionary = (look.get("held", {}) as Dictionary).duplicate()
+	if visual.is_empty():
+		held.erase("carry")
+		detach("carry")
+	else:
+		held["carry"] = visual
+		attach("carry", visual)
+	look["held"] = held
 
 
 func detach(slot: String) -> void:
@@ -447,6 +468,8 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 			_lean_in()
 			_hold_reins()
 			_fit_seat()
+		elif attached.has("carry") and state != "death" and state != "sit":
+			_hold_arms(CARRY_ARM, CARRY_FOREARM)  # Phase 43: both arms round what it carries home
 	_hop(delta)
 	_procedural(state, delta)
 	var desired: float = root_yaw
@@ -758,6 +781,12 @@ func _lean_in() -> void:
 ## Phase 42: the hands on the reins: each upper arm down and a little forward, each forearm forward and in, so the
 ## hands meet in front of the rider over the mount's neck.
 func _hold_reins() -> void:
+	_hold_arms(REINS_ARM, REINS_FOREARM)
+
+
+## Aims both arms in the model's own frame: each upper arm along `arm_dir` and each forearm along `fore_dir`, as
+## (outward, forward, down) shares (Phase 42's reins; Phase 43's arms round something carried).
+func _hold_arms(arm_dir: Vector3, fore_dir: Vector3) -> void:
 	if _skeleton == null or _arms.is_empty() or not _skeleton.is_inside_tree() or not _instance.is_inside_tree():
 		return
 	var to_skel: Basis = _skeleton.global_transform.basis.inverse() * _instance.global_transform.basis
@@ -772,8 +801,8 @@ func _hold_reins() -> void:
 		if out.length() < 0.001:
 			continue
 		out = out.normalized()
-		_aim_bone(upper, int(arm[1]), (out * REINS_ARM.x + fwd * REINS_ARM.y - up * REINS_ARM.z).normalized())
-		_aim_bone(int(arm[1]), int(arm[2]), (out * REINS_FOREARM.x + fwd * REINS_FOREARM.y - up * REINS_FOREARM.z).normalized())
+		_aim_bone(upper, int(arm[1]), (out * arm_dir.x + fwd * arm_dir.y - up * arm_dir.z).normalized())
+		_aim_bone(int(arm[1]), int(arm[2]), (out * fore_dir.x + fwd * fore_dir.y - up * fore_dir.z).normalized())
 
 
 ## Turns each leg astride: its thigh down and out along the mount's side, its shin hanging below. Directions are

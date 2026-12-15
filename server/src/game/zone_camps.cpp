@@ -137,7 +137,21 @@ float Zone::errand_walk_seconds(const MobEntity& m, const Vec3& to) const {
   return std::min(86400.0f, 2.0f * horizontal_distance(m.pos, to) / pace + 30.0f);
 }
 
+std::string Zone::carry_visual(const MobEntity& m) const {
+  const BarkSet* bs = m.carry >= 0 ? barks_of(m) : nullptr;
+  return bs && static_cast<std::size_t>(m.carry) < bs->finds.size() ? bs->finds[static_cast<std::size_t>(m.carry)].carry : std::string{};
+}
+
+void Zone::send_carry(MobEntity& m, ZoneSink& sink) {
+  m.carry_sent = m.carry;
+  const proto::EntityEquipment msg{m.id, "", "", "", "", "", carry_visual(m)};
+  proto::encode_packet_into(msg, send_buf_);
+  for (auto& [oid, o] : players_)
+    if (std::binary_search(o.known.begin(), o.known.end(), m.id)) sink.zone_send(o, proto::EntityEquipment::kChannel, send_buf_);
+}
+
 void Zone::end_errand(MobEntity& m) {
+  m.carry = -1;  // Phase 43: whatever it carried is set down (by the fire) or dropped (called away)
   if (m.errand == CampErrand::None) return;
   m.errand = CampErrand::None;
   m.errand_until = 0;
@@ -225,6 +239,7 @@ bool Zone::camp_errand(MobEntity& m, ZoneSink& sink) {
   if (!calm_state(m.state)) {  // a fight ends the errand; once it is over, it walks home (timed from there)
     m.errand = CampErrand::Back;
     m.errand_until = 0;
+    m.carry = -1;  // Phase 43: it drops what it carried to fight
     return false;  // (its leash stays anchored where the fight began, night or day)
   }
   if (night_) {  // nightfall calls it home: it turns in from wherever it is (camp_evening walks it to its seat)
@@ -266,6 +281,9 @@ bool Zone::camp_errand(MobEntity& m, ZoneSink& sink) {
       break;
     case CampErrand::Linger:
       if (tick_ >= m.errand_until) {
+        // Phase 43: it picks up what it came for (when its camp's set has anything to find) and carries it home.
+        if (const BarkSet* bs = barks_of(m); bs && !bs->finds.empty())
+          m.carry = rng_.range(0, static_cast<int>(bs->finds.size()) - 1);
         m.errand = CampErrand::Back;
         m.errand_until = tick_ + std::max<std::uint32_t>(1, ticks(errand_walk_seconds(m, m.errand_home)));
         walk_to(m.errand_home);
@@ -276,6 +294,11 @@ bool Zone::camp_errand(MobEntity& m, ZoneSink& sink) {
     case CampErrand::Back:
       if (m.errand_until == 0) m.errand_until = tick_ + std::max<std::uint32_t>(1, ticks(errand_walk_seconds(m, m.errand_home)));
       if (horizontal_distance(m.pos, m.errand_home) < kArrived) {
+        // Phase 43: home with what it found: it says so as it sets it down.
+        if (const BarkSet* bs = barks_of(m); bs && m.carry >= 0 && static_cast<std::size_t>(m.carry) < bs->finds.size()) {
+          const auto& home = bs->finds[static_cast<std::size_t>(m.carry)].home;
+          if (!home.empty()) say_near(m, home[static_cast<std::size_t>(rng_.range(0, static_cast<int>(home.size()) - 1))], sink);
+        }
         end_errand(m);
         stand();
         return false;

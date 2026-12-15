@@ -9,6 +9,7 @@ Output (committed): client/assets/models/emberfall_basic/
   humanoid_female.glb, humanoid_male.glb  skinned humanoid, 10 clips, swappable parts, 8 materials
   quadruped.glb                           skinned four-legged beast, 6 clips
   sword.glb shield.glb mace.glb staff.glb dagger.glb bow.glb   static held items (grip at the origin)
+  carry_*.glb                             Phase 43: things a camp member carries home in both arms
 
 Conventions (same as most glTF packs): Y up, the model faces +Z, 1 unit = 1 metre, feet at y = 0.
 The client turns +Z-facing models to its own -Z forward with the model's yaw_offset_deg (180).
@@ -654,6 +655,81 @@ ITEMS: dict[str, list[Box]] = {
 }
 
 
+# ----------------------------------------------------------------------------- carried things (Phase 43)
+# What a camp member brings back from a day errand, held in both arms against the chest: the origin is where the
+# arms close round it, +Z away from the chest, X across the body, Y up. About half a metre across (a giant's rock
+# more), so it sits between the hands of a man-sized model.
+
+def _srgb(r: float, g: float, b: float) -> tuple[float, float, float]:
+    """A colour as picked (sRGB) in the linear space glTF colours are in."""
+    return tuple(round(c ** 2.2, 4) for c in (r, g, b))  # type: ignore[return-value]
+
+
+CARRY_MATERIALS = {
+    "Bark": (_srgb(0.32, 0.21, 0.12), 0.0, 0.9),
+    "Cord": (_srgb(0.55, 0.47, 0.33), 0.0, 0.9),
+    "Hide": (_srgb(0.46, 0.33, 0.21), 0.0, 0.85),
+    "Fur": (_srgb(0.82, 0.76, 0.66), 0.0, 0.9),
+    "Scales": (_srgb(0.5, 0.58, 0.55), 0.35, 0.45),
+    "Sack": (_srgb(0.6, 0.53, 0.38), 0.0, 0.95),
+    "Reed": (_srgb(0.62, 0.6, 0.3), 0.0, 0.85),
+    "Rock": (_srgb(0.36, 0.35, 0.33), 0.0, 0.9),
+}
+
+
+def _firewood() -> list[Box]:
+    logs = [(-0.05, -0.06), (0.05, -0.06), (-0.1, 0.03), (0.0, 0.03), (0.1, 0.03), (0.0, 0.11)]
+    boxes = [Box("", (0.03 * (i % 3 - 1), y, z), (0.62 - 0.04 * (i % 2), 0.085, 0.085), "Bark") for i, (z, y) in enumerate(logs)]
+    boxes += [Box("", (x, 0.02, 0.0), (0.03, 0.27, 0.27), "Cord") for x in (-0.18, 0.18)]
+    return boxes
+
+
+def _game() -> list[Box]:
+    # A small deer slung across the arms: body along X, legs tied together and hanging, head lolling.
+    return [Box("", (0.0, 0.0, 0.0), (0.52, 0.2, 0.22), "Hide", taper=0.85),
+            Box("", (0.0, -0.06, 0.0), (0.4, 0.1, 0.16), "Fur"),
+            Box("", (-0.3, 0.02, 0.0), (0.1, 0.09, 0.08), "Hide"),
+            Box("", (-0.38, -0.02, 0.0), (0.12, 0.08, 0.07), "Hide", taper=0.7),
+            Box("", (0.24, -0.16, 0.03), (0.05, 0.26, 0.05), "Hide"),
+            Box("", (0.3, -0.16, -0.03), (0.05, 0.26, 0.05), "Hide"),
+            Box("", (0.27, -0.06, 0.0), (0.12, 0.03, 0.1), "Cord")]
+
+
+def _fish() -> list[Box]:
+    # A string of fish hanging from a cord held across the hands.
+    boxes = [Box("", (0.0, 0.05, 0.0), (0.5, 0.02, 0.02), "Cord")]
+    for i, x in enumerate((-0.16, 0.0, 0.16)):
+        length = 0.3 - 0.04 * (i % 2)
+        boxes.append(Box("", (x, 0.04 - length / 2.0, 0.0), (0.08, length, 0.04), "Scales", taper=1.3))
+        boxes.append(Box("", (x, 0.02 - length, 0.0), (0.1, 0.05, 0.015), "Scales", taper=1.6))
+    return boxes
+
+
+def _sack() -> list[Box]:
+    return [Box("", (0.0, -0.04, 0.0), (0.38, 0.34, 0.3), "Sack", taper=0.75),
+            Box("", (0.0, 0.16, 0.0), (0.16, 0.08, 0.13), "Sack", taper=0.5),
+            Box("", (0.0, 0.14, 0.0), (0.12, 0.03, 0.1), "Cord")]
+
+
+def _reeds() -> list[Box]:
+    boxes = []
+    for i in range(7):
+        y = 0.03 * (i % 3) - 0.03
+        z = 0.035 * (i - 3)
+        boxes.append(Box("", (0.02 * ((i * 5) % 3 - 1), y, z), (0.9 - 0.05 * (i % 3), 0.025, 0.025), "Reed"))
+    boxes += [Box("", (x, 0.0, 0.0), (0.03, 0.12, 0.28), "Cord") for x in (-0.22, 0.22)]
+    return boxes
+
+
+def _rock() -> list[Box]:
+    return [Box("", (0.0, 0.0, 0.0), (0.62, 0.5, 0.5), "Rock", taper=0.8),
+            Box("", (0.12, 0.2, 0.05), (0.34, 0.2, 0.32), "Rock", taper=0.6),
+            Box("", (-0.2, -0.12, 0.08), (0.28, 0.26, 0.36), "Rock")]
+
+
+CARRIES = {"firewood": _firewood, "game": _game, "fish": _fish, "sack": _sack, "reeds": _reeds, "rock": _rock}
+
+
 # ----------------------------------------------------------------------------- world props (Phase 25)
 
 # (rgb, metallic, roughness[, glow]), linear colours (glTF): the rune stone glows (the scene's light
@@ -761,6 +837,11 @@ def generate() -> dict[str, bytes]:
     for name, boxes in ITEMS.items():
         used = {b.material for b in boxes}
         out[f"{name}.glb"] = build_static(name.capitalize(), boxes, {k: v for k, v in ITEM_MATERIALS.items() if k in used})
+    for name, make in CARRIES.items():
+        boxes = make()
+        used = {b.material for b in boxes}
+        out[f"carry_{name}.glb"] = build_static("Carry" + name.capitalize(), boxes,
+                                                {k: v for k, v in CARRY_MATERIALS.items() if k in used})
     for name, make in PROPS.items():
         boxes = make()
         check_footprint(name, boxes)

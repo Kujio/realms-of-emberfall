@@ -890,10 +890,22 @@ void validate_visuals(const Content& c, std::vector<std::string>& e) {
     if (!m.animations.empty() && !find_by_id(c.animation_maps, m.animations))
       e.push_back(w + "unknown animation map '" + m.animations + "'");
   }
+  // Phase 43: a "carry" visual is held in both arms by a camp member bringing something home (no item shows one).
   for (const auto& v : c.item_visuals)
-    if (!valid_slot(v.slot)) e.push_back("item visual '" + v.id + "': slot must be main_hand, off_hand, back or head");
-  for (const auto& it : c.items)
-    if (!it.visual.empty() && !c.find_item_visual(it.visual)) e.push_back("item '" + it.id + "': unknown visual '" + it.visual + "'");
+    if (!valid_slot(v.slot) && v.slot != kCarrySlot)
+      e.push_back("item visual '" + v.id + "': slot must be main_hand, off_hand, back, head or carry");
+  for (const auto& it : c.items) {
+    if (it.visual.empty()) continue;
+    const ItemVisualDef* v = c.find_item_visual(it.visual);
+    if (!v) e.push_back("item '" + it.id + "': unknown visual '" + it.visual + "'");
+    else if (v->slot == kCarrySlot) e.push_back("item '" + it.id + "': visual '" + it.visual + "' is carried in the arms, not worn");
+  }
+  for (const auto& b : c.social.barks)
+    for (const auto& f : b.finds) {
+      const ItemVisualDef* v = c.find_item_visual(f.carry);
+      if (!v) e.push_back("social.town.barks '" + b.id + "': find '" + f.carry + "': unknown item visual");
+      else if (v->slot != kCarrySlot) e.push_back("social.town.barks '" + b.id + "': find '" + f.carry + "': its visual's slot must be carry");
+    }
   for (const auto& m : c.mobs)
     if (!c.find_model(m.model)) e.push_back("mob '" + m.id + "': unknown model '" + m.model + "'");
   for (const auto& n : c.npcs)

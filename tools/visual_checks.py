@@ -17,6 +17,10 @@ CLIENT = ROOT / "client"
 ID_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
 SLOTS = ("main_hand", "off_hand", "back", "head")
+CARRY_SLOT = "carry"  # Phase 43: held in both arms by a camp member bringing a find home (no item shows one)
+# Phase 43: where a model holds a carried find when it names no "carry" attachment point of its own: against the
+# chest, from the Mixamo-named Spine2 bone (mirrors CharacterVisual.CARRY_DEFAULT).
+CARRY_BONE = "Spine2"
 GENDERS = ("female", "male")
 ARMOR_TYPES = ("cloth", "leather", "chain", "plate")
 # Standard animation states the client asks for (client/scripts/world/anim_state.gd).
@@ -356,8 +360,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
         info = scene_info(c.string(v, "scene", w), w)
         if not v.get("scene"):
             c.err(f"{w}: scene is required")
-        if v.get("slot") not in SLOTS:
-            c.err(f"{w}: slot must be one of {', '.join(SLOTS)}")
+        if v.get("slot") not in SLOTS + (CARRY_SLOT,):
+            c.err(f"{w}: slot must be one of {', '.join(SLOTS + (CARRY_SLOT,))}")
         if "attach_point" in v and (not isinstance(v["attach_point"], str) or not ID_RE.match(v["attach_point"])):
             c.err(f"{w}: attach_point must be an attachment point name")
         if "position" in v:
@@ -377,6 +381,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                 c.err(f"item '{it.get('id')}': 'visual' must be an item visual id")
             elif vis not in visual_by:
                 c.err(f"item '{it.get('id')}': unknown visual '{vis}'")
+            elif visual_by[vis].get("slot") == CARRY_SLOT:
+                c.err(f"item '{it.get('id')}': visual '{vis}' is carried in the arms, not worn")
             elif isinstance(it.get("id"), str):
                 item_visual[it["id"]] = vis
     for f, key in (("mobs.json", "mobs"), ("npcs.json", "npcs")):
@@ -389,6 +395,33 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                 c.err(f"{key[:-1]} '{e.get('id')}': 'model' must be a model id")
             elif mdl not in model_by:
                 c.err(f"{key[:-1]} '{e.get('id')}': unknown model '{mdl}'")
+    # Phase 43: a camp's finds are carry visuals, and every mob that may bring one home can hold it (its model names
+    # a carry point, or has the Spine2 bone the default point hangs from; a placeholder holds it anyway).
+    sdoc = load(content_dir / "social.json", c)
+    town = sdoc.get("town") if isinstance(sdoc, dict) else None
+    sets = town.get("barks") if isinstance(town, dict) else None
+    finding: set[str] = set()
+    for b in sets if isinstance(sets, list) else []:
+        if not isinstance(b, dict) or not isinstance(b.get("finds"), list):
+            continue
+        for f in b["finds"]:
+            carry = f.get("carry") if isinstance(f, dict) else None
+            if not isinstance(carry, str):
+                continue  # (social_check reports the shape)
+            if carry not in visual_by:
+                c.err(f"social.town.barks '{b.get('id')}': find '{carry}': unknown item visual")
+            elif visual_by[carry].get("slot") != CARRY_SLOT:
+                c.err(f"social.town.barks '{b.get('id')}': find '{carry}': its visual's slot must be carry")
+        if b["finds"] and isinstance(b.get("id"), str):
+            finding.add(b["id"])
+    mobs = load(content_dir / "mobs.json", c).get("mobs", [])
+    for e in mobs if isinstance(mobs, list) else []:
+        if not isinstance(e, dict) or not isinstance(e.get("barks"), str) or e["barks"] not in finding:  # (validate_content reports a bad one)
+            continue
+        mdl = e.get("model", "humanoid")
+        info = model_info.get(mdl) if isinstance(mdl, str) else None
+        if info is not None and CARRY_SLOT not in model_attachments.get(mdl, {}) and CARRY_BONE not in info.joints:
+            c.err(f"mob '{e.get('id')}': its camp brings finds home, but model '{mdl}' has no carry point or {CARRY_BONE} bone")
     if "humanoid" not in model_by:
         c.err("models.json: a 'humanoid' model is required (restored player corpses use it)")
 

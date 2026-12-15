@@ -845,7 +845,7 @@ func roll_choice(roll_id: int, choice: int) -> void:
 
 
 ## Players and NPCs show what they wear: the server sends the worn primary/secondary/ranged items, and the
-## chest and head pieces that pick the outfit and helmet.
+## chest and head pieces that pick the outfit and helmet. Phase 43: for a mob, what it carries in its arms.
 func _on_equipment(msg: Dictionary) -> void:
 	var eid: int = int(msg["entity_id"])
 	var held: Dictionary = {"main_hand": str(msg["main_hand"]), "off_hand": str(msg["off_hand"]), "ranged": str(msg["ranged"]),
@@ -853,7 +853,11 @@ func _on_equipment(msg: Dictionary) -> void:
 	if eid == my_id:
 		local_player.set_equipment(held)
 	elif remotes.has(eid):
-		(remotes[eid] as RemoteEntity).set_equipment(held)
+		var r: RemoteEntity = remotes[eid] as RemoteEntity
+		if r.kind == RemoteEntity.KIND_MOB:
+			r.set_carry(str(msg.get("carry", "")))  # Phase 43: a camp member bringing something home
+		else:
+			r.set_equipment(held)
 
 
 func trainer_buy(npc_id: int, item_id: String) -> void:

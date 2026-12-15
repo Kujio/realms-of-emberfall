@@ -69,11 +69,19 @@ struct ChannelRate {
 // player talked to it; "{player}" is their name) and alarm (a townsperson's cry as it runs from a fight, a
 // guard's as it answers). Phase 40: warn (a guard ordering off a player its city threatens; "{player}" too).
 // Phase 41: errand (a camp's member setting out from its fire on a day errand).
+// Phase 43: something a camp member may bring home from a day errand: what it carries in its arms (an item visual
+// whose slot is "carry") and the lines it may say as it sets it down by the fire.
+struct CampFind {
+  std::string carry;
+  std::vector<std::string> home;
+};
+
 struct BarkSet {
   std::string id;
   float every_min = 60.0f;  // seconds between one mob's lines (when someone is there to hear)
   float every_max = 150.0f;
   std::vector<std::string> day, homeward, night, hail, alarm, warn, errand;
+  std::vector<CampFind> finds;  // Phase 43
 };
 
 struct SocialRules {

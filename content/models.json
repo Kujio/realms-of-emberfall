@@ -768,6 +768,7 @@
         "main_hand": {"bone": "RightHand", "position": [-0.08, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.38},
         "off_hand": {"bone": "LeftForeArm", "position": [0.14, 0.07, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.38},
         "off_hand_held": {"bone": "LeftHand", "position": [0.08, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.38},
+        "carry": {"bone": "Spine2", "position": [0.0, 0.16, 0.85], "scale": 1.38},
         "back": {"bone": "Spine2", "position": [0.0, 0.07, -0.22], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.38},
         "head": {"bone": "Head", "position": [0.0, 0.19, 0.0], "scale": 1.38}
       }
@@ -1028,6 +1029,7 @@
         "main_hand": {"bone": "RightHand", "position": [-0.09, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.57},
         "off_hand": {"bone": "LeftForeArm", "position": [0.16, 0.08, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.57},
         "off_hand_held": {"bone": "LeftHand", "position": [0.09, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.57},
+        "carry": {"bone": "Spine2", "position": [0.0, -0.12, 0.55], "scale": 1.57},
         "back": {"bone": "Spine2", "position": [0.0, 0.08, -0.25], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.57},
         "head": {"bone": "Head", "position": [0.0, 0.22, 0.0], "scale": 1.57}
       }
@@ -1449,6 +1451,7 @@
         "main_hand": {"bone": "RightHand", "position": [-0.08, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.38},
         "off_hand": {"bone": "LeftForeArm", "position": [0.14, 0.07, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.38},
         "off_hand_held": {"bone": "LeftHand", "position": [0.08, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.38},
+        "carry": {"bone": "Spine2", "position": [0.0, 0.16, 0.85], "scale": 1.38},
         "back": {"bone": "Spine2", "position": [0.0, 0.07, -0.22], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.38},
         "head": {"bone": "Head", "position": [0.0, 0.19, 0.0], "scale": 1.38}
       }
@@ -1470,6 +1473,7 @@
         "main_hand": {"bone": "RightHand", "position": [-0.08, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.38},
         "off_hand": {"bone": "LeftForeArm", "position": [0.14, 0.07, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.38},
         "off_hand_held": {"bone": "LeftHand", "position": [0.08, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.38},
+        "carry": {"bone": "Spine2", "position": [0.0, 0.16, 0.85], "scale": 1.38},
         "back": {"bone": "Spine2", "position": [0.0, 0.07, -0.22], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.38},
         "head": {"bone": "Head", "position": [0.0, 0.19, 0.0], "scale": 1.38}
       }
@@ -2023,6 +2027,12 @@
     {"id": "mace_basic", "scene": "res://assets/models/emberfall_basic/mace.glb", "slot": "main_hand"},
     {"id": "staff_basic", "scene": "res://assets/models/emberfall_basic/staff.glb", "slot": "main_hand", "position": [0.0, 0.0, 0.03]},
     {"id": "shield_round", "scene": "res://assets/models/emberfall_basic/shield.glb", "slot": "off_hand"},
-    {"id": "bow_on_back", "scene": "res://assets/models/emberfall_basic/bow.glb", "slot": "back"}
+    {"id": "bow_on_back", "scene": "res://assets/models/emberfall_basic/bow.glb", "slot": "back"},
+    {"id": "carry_firewood", "scene": "res://assets/models/emberfall_basic/carry_firewood.glb", "slot": "carry"},
+    {"id": "carry_game", "scene": "res://assets/models/emberfall_basic/carry_game.glb", "slot": "carry"},
+    {"id": "carry_fish", "scene": "res://assets/models/emberfall_basic/carry_fish.glb", "slot": "carry"},
+    {"id": "carry_sack", "scene": "res://assets/models/emberfall_basic/carry_sack.glb", "slot": "carry"},
+    {"id": "carry_reeds", "scene": "res://assets/models/emberfall_basic/carry_reeds.glb", "slot": "carry"},
+    {"id": "carry_rock", "scene": "res://assets/models/emberfall_basic/carry_rock.glb", "slot": "carry"}
   ]
 }

@@ -6,7 +6,8 @@
 ## With --zones (and optionally --zone ID) it instead builds every zone offline and photographs it;
 ## with --effects it photographs the spell effects (effects.json) on a row of casters and targets;
 ## with --worldmap it draws the world map window (Phase 12); with --screens the login, character select
-## and loading screens and the settings window, over the drawn backdrop (Phase 26).
+## and loading screens and the settings window, over the drawn backdrop (Phase 26); with --carry camp folk
+## carrying their finds home (Phase 43).
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z (--eye M: M metres), looking at TX,TZ;
 ## --arch-views (Phase 29, dungeons) adds eye-level shots of a doorway's arch and along a corridor (Phase 32: and
 ## with --fps times the follow views with and without the ceiling); --fps prints
@@ -98,6 +99,9 @@ func _run() -> void:
 		return
 	if OS.get_cmdline_user_args().has("--mounts"):
 		await _mounts()
+		return
+	if OS.get_cmdline_user_args().has("--carry"):
+		await _carries()
 		return
 	if OS.get_cmdline_user_args().has("--screens"):
 		await _screens()
@@ -529,6 +533,21 @@ func _mounts() -> void:
 	var one: Array = [["wolf", VisualLibrary.with_mount(VisualLibrary.player_look("vaelith", 0, "druid"), "pf_wolf")]]
 	await _shot(one, "rider_front.png", 2.4, Vector3(0.0, 1.8, -4.2))
 	await _shot(one, "rider_side.png", 2.4, Vector3(4.6, 1.8, 0.0), true, 0.0)
+	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## Phase 43: --carry photographs each camp people's models carrying each of its finds home (content/social.json
+## finds), standing and walking: carry_front.png, carry_side.png, carry_walk.png.
+func _carries() -> void:
+	var looks: Array = []
+	for c: Array in [["pf_forest_bandit", "carry_firewood"], ["pf_crossbowman", "carry_game"], ["pf_rat_kobold", "carry_sack"],
+			["pf_bog_fiend", "carry_fish"], ["pf_undersea_priest", "carry_reeds"], ["pf_fire_cultist", "carry_sack"],
+			["pf_orc_brute", "carry_rock"], ["pf_frost_giant", "carry_game"]]:
+		looks.append(["%s: %s" % [str(c[0]).trim_prefix("pf_"), str(c[1]).trim_prefix("carry_")], VisualLibrary.with_carry(VisualLibrary.mob_look(str(c[0])), str(c[1]))])
+	await _shot(looks, "carry_front.png", 1.8, Vector3(0.0, 1.3, -14.0))
+	await _shot(looks, "carry_side.png", 2.4, Vector3(15.0, 1.4, 0.0), true)
+	await _shot(looks, "carry_walk.png", 2.4, Vector3(15.0, 1.4, 0.0), true, 1.6)
 	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
 	get_tree().quit(1 if _failed > 0 else 0)
 

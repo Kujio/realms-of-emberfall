@@ -75,6 +75,18 @@ static func visual_by_id(visual_id: String) -> Dictionary:
 	return v if v is Dictionary else {}
 
 
+## Phase 43: `look` carrying an item visual in both arms (held["carry"]); "" (or an unknown id) carries nothing.
+static func with_carry(look: Dictionary, visual_id: String) -> Dictionary:
+	var v: Dictionary = visual_by_id(visual_id) if visual_id != "" else {}
+	if v.is_empty():
+		return look
+	var out: Dictionary = look.duplicate()
+	var held: Dictionary = (out.get("held", {}) as Dictionary).duplicate()
+	held["carry"] = v
+	out["held"] = held
+	return out
+
+
 static func gender_name(gender: int) -> String:
 	return GENDERS[clampi(gender, 0, GENDERS.size() - 1)]
 
