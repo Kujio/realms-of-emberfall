@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -248,10 +249,14 @@ TEST_CASE("Phase 39: a camp talks in its own voice, but not in its sleep", "[zon
   run(zone, sink, t, 600.0f);
   const auto day = said_by(sink, p, "a bandit raider");
   CHECK(day.size() >= 3);
-  // (Phase 41: or an errand line, from one setting out.)
+  // (Phase 41: or an errand line, from one setting out; Phase 43: or a home line, from one setting a find down.)
   const auto& bs = bark_set("brigand_camp");
+  const auto home_line = [&](const std::string& line) {
+    return std::any_of(bs.finds.begin(), bs.finds.end(), [&](const CampFind& f) { return std::find(f.home.begin(), f.home.end(), line) != f.home.end(); });
+  };
   for (const auto& line : day)
-    CHECK((std::find(bs.day.begin(), bs.day.end(), line) != bs.day.end() || std::find(bs.errand.begin(), bs.errand.end(), line) != bs.errand.end()));
+    CHECK((std::find(bs.day.begin(), bs.day.end(), line) != bs.day.end() || std::find(bs.errand.begin(), bs.errand.end(), line) != bs.errand.end() ||
+           home_line(line)));
   // At night only the watch talks, of the night (from dusk on: not the others on their way to bed either).
   zone.set_night(true);
   const std::size_t before = sink.all<proto::ChatMessage>(p).size();
@@ -694,4 +699,158 @@ TEST_CASE("Phase 41: a member that never wanders still walks home from a walk it
   zone.find_mob(h)->errand_until = t + 1;
   CHECK(run_until(zone, sink, t, 60.0f, [&] { return horizontal_distance(zone.find_mob(h)->pos, h_home) < 0.6f; }));
   CHECK(zone.find_mob(h)->errand == CampErrand::None);
+}
+
+namespace {
+
+// Phase 43: what `to` was last told `who` carries ("" = nothing; nullopt = never told), from its EntitySpawn and the
+// EntityEquipment after it.
+std::optional<std::string> carry_seen(const RecordingSink& sink, EntityId to, EntityId who) {
+  std::optional<std::string> carry;
+  const auto it = sink.packets.find(to);
+  if (it == sink.packets.end()) return carry;
+  for (const auto& pk : it->second) {
+    proto::EntitySpawn sp;
+    proto::EntityEquipment eq;
+    if (proto::decode_packet(pk, sp)) {
+      if (sp.entity_id == who) carry = sp.carry;
+    } else if (proto::decode_packet(pk, eq)) {
+      if (eq.entity_id == who) carry = eq.carry;
+    }
+  }
+  return carry;
+}
+
+// Runs until an errand-goer is on its way home carrying something (its id; 0 = none within `seconds`).
+EntityId carrier(Zone& zone, RecordingSink& sink, std::uint32_t& t, float seconds) {
+  EntityId g = 0;
+  run_until(zone, sink, t, seconds, [&] {
+    g = errand_goer(zone);
+    return g != 0 && zone.find_mob(g)->errand == CampErrand::Back && zone.find_mob(g)->carry >= 0;
+  });
+  return g != 0 && zone.find_mob(g)->carry >= 0 ? g : 0;
+}
+
+}  // namespace
+
+TEST_CASE("Phase 43: an errand-goer carries one of its camp's finds home and sets it down with a word", "[zone][camp][errand][carry]") {
+  const Content c = errand_content();
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4301);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 0, "Birdwatcher", 60));  // by the fire, far above them
+  const EntityId g = carrier(zone, sink, t, 200.0f);
+  REQUIRE(g != 0);
+  const auto& finds = bark_set("brigand_camp").finds;
+  const int k = zone.find_mob(g)->carry;
+  REQUIRE(k >= 0);
+  REQUIRE(static_cast<std::size_t>(k) < finds.size());
+  const std::string& visual = finds[static_cast<std::size_t>(k)].carry;
+  const auto& home = finds[static_cast<std::size_t>(k)].home;
+  // Those about see it carried (told once it picked it up)...
+  CHECK(carry_seen(sink, p, g) == std::optional<std::string>(visual));
+  // ...and so does someone who comes by while it is on its way (in what it looks like when it comes into view).
+  const EntityId late = zone.add_player(at(1, 0, "Latecomer", 60));
+  run(zone, sink, t, 0.5f);
+  if (zone.find_mob(g)->carry == k) CHECK(carry_seen(sink, late, g) == std::optional<std::string>(visual));
+  // Home: it sets it down, saying one of that find's home lines.
+  const std::size_t heard = said_by(sink, p, "a bandit raider").size();
+  REQUIRE(run_until(zone, sink, t, 120.0f, [&] { return zone.find_mob(g)->errand == CampErrand::None; }));
+  run(zone, sink, t, 0.1f);
+  CHECK(zone.find_mob(g)->carry == -1);
+  CHECK(carry_seen(sink, p, g) == std::optional<std::string>(""));
+  const auto said = said_by(sink, p, "a bandit raider");
+  bool set_down = false;
+  for (std::size_t i = heard; i < said.size(); ++i) set_down = set_down || std::find(home.begin(), home.end(), said[i]) != home.end();
+  CHECK(set_down);
+}
+
+TEST_CASE("Phase 43: a fight, a fear, or nightfall, makes an errand-goer drop what it carries", "[zone][camp][errand][carry]") {
+  const Content c = errand_content();
+  SECTION("a fight") {
+    // Ogres: no assist, so the fight out there is the carrier's alone.
+    Zone zone(fire_camp("redrock_ogre", 2), c, kDt, 4302);
+    zone.set_night(false);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId g = carrier(zone, sink, t, 200.0f);
+    REQUIRE(g != 0);
+    const Vec3 there = zone.find_mob(g)->pos;
+    const EntityId p = zone.add_player(at(there.x + 3.0f, there.z, "Wanderer", zone.find_mob(g)->def->level));
+    REQUIRE(run_until(zone, sink, t, 5.0f, [&] {
+      const AiState s = zone.find_mob(g)->state;
+      return s == AiState::Chase || s == AiState::Aggro;
+    }));
+    run(zone, sink, t, 0.1f);
+    CHECK(zone.find_mob(g)->carry == -1);
+    CHECK(carry_seen(sink, p, g) == std::optional<std::string>(""));
+    // Once the fight is over it walks home empty-handed, with nothing to say of it.
+    zone.remove_player(p, sink);
+    CHECK(run_until(zone, sink, t, 120.0f, [&] { return zone.find_mob(g)->errand == CampErrand::None; }));
+    CHECK(zone.find_mob(g)->carry == -1);
+  }
+  SECTION("fear") {
+    // A fear drops it at once (fear runs a mob before its errand is thought about, PR #39 review).
+    Zone zone(fire_camp("redrock_ogre", 2), c, kDt, 4304);
+    zone.set_night(false);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId g = carrier(zone, sink, t, 200.0f);
+    REQUIRE(g != 0);
+    const Vec3 there = zone.find_mob(g)->pos;
+    const EntityId p = zone.add_player(at(there.x + 30.0f, there.z, "Scarer", 1));  // far off, and grey to it
+    run(zone, sink, t, 0.1f);
+    REQUIRE(zone.find_mob(g)->carry >= 0);
+    AbilityDef fear;
+    fear.id = fear.name = fear.stack_group = "test_fear";
+    fear.spell = true;
+    fear.target = TargetType::Enemy;
+    EffectDef e;
+    e.type = EffectType::Fear;
+    e.duration = 6.0f;
+    fear.effects.push_back(e);
+    zone.force_effect(g, fear, 60, sink, p);
+    run(zone, sink, t, 0.1f);
+    CHECK((control_bits(zone.find_mob(g)->buffs) & kControlFear) != 0);
+    CHECK(zone.find_mob(g)->carry == -1);
+    CHECK(carry_seen(sink, p, g) == std::optional<std::string>(""));
+  }
+  SECTION("nightfall") {
+    Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4303);
+    zone.set_night(false);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId p = zone.add_player(at(0, 0, "Birdwatcher", 60));
+    const EntityId g = carrier(zone, sink, t, 200.0f);
+    REQUIRE(g != 0);
+    zone.set_night(true);
+    run(zone, sink, t, 0.2f);
+    CHECK(zone.find_mob(g)->errand == CampErrand::None);
+    CHECK(zone.find_mob(g)->carry == -1);
+    CHECK(carry_seen(sink, p, g) == std::optional<std::string>(""));
+  }
+}
+
+TEST_CASE("Phase 43: a camp whose set has no finds walks home empty-handed, saying nothing of it", "[zone][camp][errand][carry]") {
+  Content c = errand_content();
+  const int i = c.social.find_barks("brigand_camp");
+  REQUIRE(i >= 0);
+  c.social.barks[static_cast<std::size_t>(i)].finds.clear();
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4304);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 0, "Birdwatcher", 60));
+  bool carried = false;
+  int back = 0;
+  run_until(zone, sink, t, 300.0f, [&] {
+    for (EntityId id : members(zone)) carried = carried || zone.find_mob(id)->carry >= 0;
+    const EntityId g = errand_goer(zone);
+    if (g != 0 && zone.find_mob(g)->errand == CampErrand::Back) ++back;
+    return false;
+  });
+  CHECK(back > 0);
+  CHECK_FALSE(carried);
+  for (EntityId id : members(zone)) CHECK(carry_seen(sink, p, id).value_or("") == "");
 }

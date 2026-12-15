@@ -713,6 +713,14 @@ TEST_CASE("Phase 39: the wild peoples keep camps round their fires, and broken c
       CHECK_FALSE(b.night.empty());  // the watch talks of the night
       CHECK_FALSE(b.alarm.empty());  // and anyone who spots an intruder cries out
       CHECK_FALSE(b.errand.empty());  // Phase 41: and one setting out on an errand says so
+      // Phase 43: and comes home with something, held in both arms.
+      CHECK(b.finds.size() >= 2);
+      for (const auto& f : b.finds) {
+        const ItemVisualDef* v = c.find_item_visual(f.carry);
+        REQUIRE(v != nullptr);
+        CHECK(v->slot == "carry");
+        CHECK_FALSE(f.home.empty());
+      }
       CHECK(m->aggro_radius > 0.0f);
     }
   CHECK(camps >= 40);
@@ -746,6 +754,34 @@ TEST_CASE("Phase 39: the wild peoples keep camps round their fires, and broken c
     for (auto& b : d.social["town"]["barks"])
       if (b["id"] == "brigand_camp") b["errand"].push_back("Off to rob {player}.");
     CHECK(has(error_of(d), "only hail and warn lines name the player"));
+  }
+  // Phase 43: what an errand-goer brings home.
+  const auto with_brigands = [&](const std::function<void(json&)>& change) {
+    auto d = shipped();
+    for (auto& b : d.social["town"]["barks"])
+      if (b["id"] == "brigand_camp") change(b);
+    return error_of(d);
+  };
+  CHECK(has(with_brigands([](json& b) { b["finds"][0]["carry"] = "carry_anvil"; }), "find 'carry_anvil': unknown item visual"));
+  CHECK(has(with_brigands([](json& b) { b["finds"][0]["carry"] = "sword_basic"; }), "find 'sword_basic': its visual's slot must be carry"));
+  CHECK(has(with_brigands([](json& b) { b["finds"][0]["home"] = json::array(); }), "needs at least one home line"));
+  CHECK(has(with_brigands([](json& b) { b["finds"][1]["home"].push_back("For you, {player}."); }), "only hail and warn lines name the player"));
+  CHECK(has(with_brigands([](json& b) { b["finds"].push_back(b["finds"][0]); }), "is listed twice"));
+  CHECK(has(with_brigands([](json& b) { b.erase("errand"); }), "has finds but no errand lines"));
+  CHECK(has(with_brigands([](json& b) { b["finds"][0]["weight"] = 3; }), "unknown key 'weight'"));
+  CHECK(has(with_brigands([](json& b) { b["finds"] = "firewood"; }), "finds: must be an array"));
+  {
+    auto d = shipped();
+    for (auto& v : d.models["item_visuals"])
+      if (v["id"] == "carry_rock") v["slot"] = "arms";
+    CHECK(has(error_of(d), "item visual 'carry_rock': slot must be main_hand, off_hand, back, head or carry"));
+    auto d2 = shipped();
+    for (auto& it : d2.items["items"])
+      if (it.contains("visual")) {
+        it["visual"] = "carry_sack";
+        break;
+      }
+    CHECK(has(error_of(d2), "is carried in the arms, not worn"));
   }
   // A camp out in the open ground of a zone, changed one way or another.
   const auto camp = [&](const char* extra, const char* zone = "saltmarsh_fens") {

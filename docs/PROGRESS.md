@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 43: Brought home (a camp member back from a day errand carries one of its people's finds home in both arms, and sets it down by the fire with a word; it drops it to fight, and nightfall calls it in empty-handed; version 0.36.0, protocol v30)
 - [x] Phase 42: In the saddle (riders rise and fall with the mount's stride, measured from its back, lean into the ride with speed and hold the reins; client only; version 0.35.0, protocol v29)
 - [x] Phase 41: Camp day errands (by day one member of a wild camp at a time walks out from the fire on an errand, saying so in its own voice, lingers and walks back; a fight out there is measured from where it began, and a cry from the camp or nightfall calls it home; version 0.34.0, protocol v29)
 - [x] Phase 40: Guards warn off (a guard orders off a player its city threatens but does not yet scowl at, in its own words, and gives them 8 seconds to get out of sight; any guard of the city attacks one who stays, and one back within the minute gets no second warning; version 0.33.0, protocol v29)
@@ -53,6 +54,48 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 43: Brought home (completed 2026-12-15, version 0.36.0)
+
+Chosen from Phase 42's Next list: since Phase 41 a camp's errand-goer walked out, lingered and walked back with
+nothing to show for it. Protocol v30 (a mob's spawn and EntityEquipment say what it carries); schema v13 unchanged.
+
+**Done**
+- **Finds** (`content/social.json` bark sets' `finds`, `content_social.cpp`, `tools/social_check.py`): each camp
+  people's set lists what an errand-goer may bring home, `[{carry, home}]`: an item visual whose slot is `carry`
+  and the lines said on setting it down. Brigands: firewood, game; skulks: a sack, firewood; mirefolk: fish,
+  reeds; the cult: firewood, a sack of offerings; the giants: a rock, game. Checked: at most 16, each carried
+  once, each with 1-32 home lines (no `{player}`), and only in a set with errand lines; the carry ids are item
+  visuals of slot `carry` (`content.cpp`, `tools/visual_checks.py`), which no item may show.
+- **Meshes** (`tools/gen_models.py` `CARRIES`): six `carry_*.glb`, low-poly and our own: firewood, game, fish,
+  sack, reeds, rock (`models.json` `item_visuals`, slot `carry`).
+- **Server** (`zone_camps.cpp`): when its lingering ends, the member picks one of its set's finds and walks home
+  carrying it (`MobEntity::carry`); home, it says one of that find's home lines and sets it down. A fight or a
+  fear makes it drop it at once, and nightfall, a walk given up or a charm end the errand and the
+  find with it. Players near it are told when that changes (`EntityEquipment.carry`, sent from the mob update
+  once a tick at most, `send_carry`), and one who comes by sees it in the mob's `EntitySpawn.carry`.
+- **Client** (`character_visual.gd`, `remote_entity.gd`, `world.gd`, `visual_library.gd`): a mob's look carries
+  its find (`VisualLibrary.with_carry`); it hangs from the model's `carry` attachment point, or `Spine2` 0.3 m
+  forward when the model names none, and the arms go round it (`_hold_arms`, shared with the reins); a change
+  is attached or detached in place (`set_carry`, no rebuild). The troll-bodied giants and the bog fiend name
+  their own carry point further out. `--lineup DIR --carry` photographs them.
+- **Tests**: server: an errand-goer carries one of its camp's finds home (seen by those about and by one who
+  comes by), and sets it down saying one of that find's home lines; a fight, a fear or nightfall drops it; a set with no
+  finds walks home empty-handed; every camp set has finds of slot carry with home lines; the content checks
+  catch a bad find (unknown or wrong-slot visual, no home lines, a `{player}`, twice, no errand lines, an unknown
+  key, not an array), a worn item showing a carry visual, and an unknown visual slot. Client: a look carries a
+  find; standing and walking, a bandit holds it in front of its chest with both hands out under it; it is set
+  down and picked up in place; a placeholder holds one; the protocol carries it; a remote mob comes into view
+  carrying and sets it down without a rebuild; players carry nothing. Validator self-test: 7 more broken copies.
+
+**Stubbed / limitations**
+- A find set down is gone at once (not left lying by the fire for a while).
+- Finds are only seen; they cannot be looted.
+
+**Next**
+- Finds left by the fire for a while (a woodpile that grows, game on a spit).
+- Townsfolk who trade or give quests.
+- A saddle and reins drawn on the mounts.
 
 ### Phase 42: In the saddle (completed 2026-12-15, version 0.35.0)
 

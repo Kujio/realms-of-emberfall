@@ -6,7 +6,8 @@
 ## With --zones (and optionally --zone ID) it instead builds every zone offline and photographs it;
 ## with --effects it photographs the spell effects (effects.json) on a row of casters and targets;
 ## with --worldmap it draws the world map window (Phase 12); with --screens the login, character select
-## and loading screens and the settings window, over the drawn backdrop (Phase 26).
+## and loading screens and the settings window, over the drawn backdrop (Phase 26); with --carry camp folk
+## carrying their finds home (Phase 43).
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z (--eye M: M metres), looking at TX,TZ;
 ## --arch-views (Phase 29, dungeons) adds eye-level shots of a doorway's arch and along a corridor (Phase 32: and
 ## with --fps times the follow views with and without the ceiling); --fps prints
@@ -98,6 +99,9 @@ func _run() -> void:
 		return
 	if OS.get_cmdline_user_args().has("--mounts"):
 		await _mounts()
+		return
+	if OS.get_cmdline_user_args().has("--carry"):
+		await _carries()
 		return
 	if OS.get_cmdline_user_args().has("--screens"):
 		await _screens()
@@ -529,6 +533,34 @@ func _mounts() -> void:
 	var one: Array = [["wolf", VisualLibrary.with_mount(VisualLibrary.player_look("vaelith", 0, "druid"), "pf_wolf")]]
 	await _shot(one, "rider_front.png", 2.4, Vector3(0.0, 1.8, -4.2))
 	await _shot(one, "rider_side.png", 2.4, Vector3(4.6, 1.8, 0.0), true, 0.0)
+	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## Every camp model and its camp's two finds (content/mobs.json `barks` -> content/social.json bark sets' `finds`);
+## update it with them.
+const CARRIERS: Array = [
+	["pf_forest_bandit", ["carry_firewood", "carry_game"]], ["pf_crossbowman", ["carry_firewood", "carry_game"]],
+	["pf_rat_kobold", ["carry_sack", "carry_firewood"]], ["pf_bog_fiend", ["carry_fish", "carry_reeds"]],
+	["pf_undersea_priest", ["carry_fish", "carry_reeds"]], ["pf_fire_cultist", ["carry_firewood", "carry_sack"]],
+	["pf_hooded_cultist", ["carry_firewood", "carry_sack"]], ["pf_orc_brute", ["carry_rock", "carry_game"]],
+	["pf_ashen_troll", ["carry_rock", "carry_game"]], ["pf_frost_giant", ["carry_rock", "carry_game"]],
+	["pf_storm_giant", ["carry_rock", "carry_game"]],
+]
+
+## Phase 43: --carry photographs every camp model (CARRIERS) carrying each of its finds home, standing and walking:
+## carry_1_front.png, carry_1_side.png and carry_1_walk.png with its first find, carry_2_*.png with its second.
+func _carries() -> void:
+	for n: int in range(2):  # each camp model with its first find, then its second
+		var looks: Array = []
+		for c: Array in CARRIERS:
+			var model: String = str(c[0])
+			var find: String = str((c[1] as Array)[n])
+			looks.append(["%s: %s" % [model.trim_prefix("pf_"), find.trim_prefix("carry_")], VisualLibrary.with_carry(VisualLibrary.mob_look(model), find)])
+		var tag: String = "carry_%d" % (n + 1)
+		await _shot(looks, tag + "_front.png", 1.8, Vector3(0.0, 1.3, -19.0))
+		await _shot(looks, tag + "_side.png", 2.4, Vector3(19.0, 1.4, 0.0), true)
+		await _shot(looks, tag + "_walk.png", 2.4, Vector3(19.0, 1.4, 0.0), true, 1.6)
 	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
 	get_tree().quit(1 if _failed > 0 else 0)
 

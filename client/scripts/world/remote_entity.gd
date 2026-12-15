@@ -58,6 +58,7 @@ var flags2: int = 0
 ## Players under an illusion of a creature: the model to draw instead (a race illusion arrives as `model`).
 var illusion_model: String = ""
 var mount_model: String = ""  # Phase 33: players: the mount ridden ("" = on foot)
+var carry: String = ""  # Phase 43: mobs: the item visual carried home in its arms ("" = nothing)
 ## Pets: the owning player's entity id (0 = wild).
 var owner_id: int = 0
 var equipment: Variant = null  # players: {main_hand, off_hand, ranged} item ids worn (Phase 5)
@@ -99,6 +100,7 @@ func _apply_spawn(spawn: Dictionary) -> void:
 	flags2 = int(spawn.get("flags2", 0))
 	illusion_model = str(spawn.get("model", ""))
 	mount_model = str(spawn.get("mount", "")) if kind == KIND_PLAYER else ""
+	carry = str(spawn.get("carry", "")) if kind == KIND_MOB else ""  # Phase 43
 	owner_id = int(spawn.get("owner_id", 0))
 	scale_factor = clampf(float(spawn["scale"]), 0.1, 10.0)
 	guild = str(spawn.get("guild", ""))
@@ -146,7 +148,16 @@ func look() -> Dictionary:
 	if is_player_look:
 		return VisualLibrary.with_mount(VisualLibrary.player_look(model, gender, class_id, equipment if kind == KIND_PLAYER else null),
 			mount_model)
-	return VisualLibrary.mob_look(model)
+	return VisualLibrary.with_carry(VisualLibrary.mob_look(model), carry)
+
+
+## Phase 43: what a mob carries home in its arms changed (EntityEquipment.carry, an item visual id; "" = nothing).
+func set_carry(visual_id: String) -> void:
+	if visual_id == carry:
+		return
+	carry = visual_id
+	if visual != null:
+		visual.set_carry(VisualLibrary.visual_by_id(carry) if carry != "" else {})
 
 
 ## What the player wears changed (EntityEquipment): redraw what it holds.

@@ -276,9 +276,31 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
       lines("alarm", set.alarm);
       lines("warn", set.warn);
       lines("errand", set.errand);
+      // Phase 43: what a camp's errand-goer may bring home: [{carry: item visual id, home: [lines]}].
+      if (b.contains("finds")) {
+        const json& fl = b.at("finds");
+        if (!fl.is_array()) {
+          p.error(wb + ".finds: must be an array");
+        } else {
+          for (std::size_t f = 0; f < fl.size(); ++f) {
+            const std::string wf = wb + ".finds[" + std::to_string(f) + "]";
+            const json& fj = fl[f];
+            if (!fj.is_object()) {
+              p.error(wf + ": must be an object");
+              continue;
+            }
+            CampFind find;
+            find.carry = p.str(fj, "carry", wf);
+            find.home = p.str_list(fj, "home", wf);
+            for (const auto& [k, v] : fj.items())
+              if (k != "carry" && k != "home" && k != "_comment") p.error(wf + ": unknown key '" + k + "'");
+            set.finds.push_back(std::move(find));
+          }
+        }
+      }
       for (const auto& [k, v] : b.items())
         if (k != "id" && k != "every" && k != "day" && k != "homeward" && k != "night" && k != "hail" && k != "alarm" && k != "warn" && k != "errand" &&
-            k != "_comment")
+            k != "finds" && k != "_comment")
           p.error(wb + ": unknown key '" + k + "'");
       s.barks.push_back(std::move(set));
     }
@@ -395,6 +417,19 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
       if (list->size() > 32) e.push_back(w + name + " holds at most 32 lines");
       for (const auto& line : *list)
         if (const std::string why = bark_line_problem(line, list == &b.hail || list == &b.warn); !why.empty()) e.push_back(w + name + " line '" + line.substr(0, 40) + "' " + why);
+    }
+    // Phase 43: finds come home only from errands (which take errand lines to set out), and say a home line.
+    if (b.finds.size() > 16) e.push_back(w + "finds holds at most 16");
+    if (!b.finds.empty() && b.errand.empty()) e.push_back(w + "has finds but no errand lines (only an errand brings one home)");
+    std::set<std::string> carried;
+    for (const auto& f : b.finds) {
+      const std::string wf = w + "find '" + f.carry + "': ";
+      if (f.carry.empty() || f.carry.size() > 32) e.push_back(wf + "carry must be an item visual id of 1-32 characters");
+      if (!carried.insert(f.carry).second) e.push_back(wf + "is listed twice");
+      if (f.home.empty()) e.push_back(wf + "needs at least one home line");
+      if (f.home.size() > 32) e.push_back(wf + "home holds at most 32 lines");
+      for (const auto& line : f.home)
+        if (const std::string why = bark_line_problem(line, false); !why.empty()) e.push_back(wf + "home line '" + line.substr(0, 40) + "' " + why);
     }
   }
 }

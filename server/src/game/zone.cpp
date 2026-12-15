@@ -571,7 +571,7 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
                            static_cast<std::uint8_t>(o.level), o.pos.x, o.pos.y, o.pos.z, o.yaw,
                            pct(o.hp, o.stats.max_hp), flags, 1.0f, o.gender, player_flags2(o), model, 0,
                            held_item(o, EquipSlot::Primary), held_item(o, EquipSlot::Secondary), held_item(o, EquipSlot::Ranged), o.guild_tag,
-                           held_item(o, EquipSlot::Chest), held_item(o, EquipSlot::Head), mount_name(o.buffs)};
+                           held_item(o, EquipSlot::Chest), held_item(o, EquipSlot::Head), mount_name(o.buffs), ""};
     return true;
   }
   if (auto it = mobs_.find(id); it != mobs_.end() && it->second.alive()) {
@@ -579,14 +579,14 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
     s = proto::EntitySpawn{m.id, static_cast<std::uint8_t>(EntityKind::Mob), m.def->name, m.def->model, "",
                            static_cast<std::uint8_t>(m.def->level), m.pos.x, m.pos.y, m.pos.z, m.yaw,
                            pct(m.hp, m.stats.max_hp), m.sitting ? kFlagSitting : std::uint8_t{0}, m.def->scale, 0, mob_flags2(m), "", m.owner,
-                           "", "", "", "", "", "", ""};
+                           "", "", "", "", "", "", "", carry_visual(m)};
     return true;
   }
   if (auto it = corpses_.find(id); it != corpses_.end()) {
     const CorpseEntity& c = it->second;
     s = proto::EntitySpawn{c.id, static_cast<std::uint8_t>(EntityKind::Corpse), c.name, c.model, c.class_id,
                            static_cast<std::uint8_t>(std::clamp(c.level, 1, 255)), c.pos.x, c.pos.y, c.pos.z, c.yaw, 0,
-                           kFlagDead, c.scale, c.gender, 0, "", 0, "", "", "", "", "", "", ""};
+                           kFlagDead, c.scale, c.gender, 0, "", 0, "", "", "", "", "", "", "", ""};
     return true;
   }
   if (auto it = npcs_.find(id); it != npcs_.end()) {
@@ -594,7 +594,7 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
     // race carries the model, class_id the role (the client shows "trainer").
     s = proto::EntitySpawn{n.id, static_cast<std::uint8_t>(EntityKind::Npc), n.def->name, n.def->model, n.def->role,
                            static_cast<std::uint8_t>(std::clamp(n.def->level, 1, 255)), n.pos.x, n.pos.y, n.pos.z, n.yaw, 100,
-                           0, 1.0f, 0, 0, "", 0, "", "", "", "", "", "", ""};
+                           0, 1.0f, 0, 0, "", 0, "", "", "", "", "", "", "", ""};
     return true;
   }
   return false;
@@ -809,6 +809,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     } else {
       mob_think(m, sink);
     }
+    if (m.alive() && m.carry != m.carry_sent) send_carry(m, sink);  // Phase 43: what it carries changed
     if (m.alive()) grid_.update(id, m.pos.x, m.pos.z);
   }
   indoors_at_once_ = false;  // Phase 36: only on the tick the zone learned the hour

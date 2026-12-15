@@ -215,8 +215,9 @@ def check_town(c, town) -> None:
         if every and not 10 <= every[0] <= every[1] <= 3600:
             c.err(wb + "every must be [min, max] seconds with 10 <= min <= max <= 3600")
         for k in b:
-            if k not in ("id", "every", "_comment") + BARK_LISTS:
+            if k not in ("id", "every", "finds", "_comment") + BARK_LISTS:
                 c.err(f"{w}.barks[{i}]: unknown key '{k}'")
+        _check_finds(c, b, wb, f"{w}.barks[{i}]")
         total = 0
         for name in BARK_LISTS:
             if name not in b:
@@ -231,6 +232,45 @@ def check_town(c, town) -> None:
                     c.err(wb + f"{name} line '{line[:40]}' {why}")
         if total == 0:
             c.err(wb + "has no lines")
+
+
+def _check_finds(c, b: dict, wb: str, where: str) -> None:
+    """Phase 43: what a camp's errand-goer may bring home (mirrors content_social.cpp; visual_checks checks the ids)."""
+    if "finds" not in b:
+        return
+    finds = b["finds"]
+    if not isinstance(finds, list):
+        c.err(f"{where}.finds: must be an array")
+        return
+    if len(finds) > 16:
+        c.err(wb + "finds holds at most 16")
+    if finds and not b.get("errand"):
+        c.err(wb + "has finds but no errand lines (only an errand brings one home)")
+    carried: set[str] = set()
+    for j, f in enumerate(finds):
+        wf = f"{where}.finds[{j}]"
+        if not isinstance(f, dict):
+            c.err(f"{wf}: must be an object")
+            continue
+        for k in f:
+            if k not in ("carry", "home", "_comment"):
+                c.err(f"{wf}: unknown key '{k}'")
+        carry = c.string(f, "carry", wf)
+        wc = wb + f"find '{carry}': "
+        if not 1 <= len(carry) <= 32:
+            c.err(wc + "carry must be an item visual id of 1-32 characters")
+        if carry in carried:
+            c.err(wc + "is listed twice")
+        carried.add(carry)
+        home = c.str_list(f, "home", wf)
+        if not home:
+            c.err(wc + "needs at least one home line")
+        if len(home) > 32:
+            c.err(wc + "home holds at most 32 lines")
+        for line in home:
+            why = bark_line_problem(line, False)
+            if why:
+                c.err(wc + f"home line '{line[:40]}' {why}")
 
 
 def check_camp(c, camp) -> None:

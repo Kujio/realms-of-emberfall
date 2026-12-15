@@ -328,6 +328,9 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     if (!calm && mob_target(m) != 0) camp_cry(m, sink);
   }
   if (!calm) stand_up(m);  // a fight gets a sleeper up, whatever it is doing (feared, it runs from here)
+  // Phase 43: an errand-goer drops what it carries to fight, or to run in fear (which returns before its errand
+  // is thought about, PR #39 review).
+  if (!calm || (ctl & kControlFear) != 0) m.carry = -1;
 
   // Proximity aggro (staggered): the first living, non-trivial player in range (Phase 39: nearer, asleep).
   const float aggro = aggro_reach(m);
