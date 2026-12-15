@@ -2,6 +2,8 @@
 // round a fire (a spawn group marked "camp"). By day they wander about it as before; at night all but one turn in
 // and sleep on their seats round the fire (social.json camp), noticing a player only close by, while the first
 // keeps watch. A member who spots someone (or is set on) cries out, and the camp stays up a while.
+// Phase 41: by day, now and then one member (never the watch) walks out from the fire on an errand, lingers a while
+// and walks back.
 #include <algorithm>
 #include <cmath>
 
@@ -14,6 +16,8 @@ namespace {
 float facing(float dx, float dz) { return std::atan2(-dx, -dz); }  // as zone_mobs.cpp's yaw_toward: forward is -Z at yaw 0
 
 bool calm_state(AiState s) { return s == AiState::Idle || s == AiState::Wander; }
+
+constexpr float kArrived = 0.5f;  // as the AI's own at_destination
 
 }  // namespace
 
@@ -103,7 +107,11 @@ bool Zone::camp_evening(MobEntity& m) {
 }
 
 void Zone::rouse_camp(const MobEntity& m) {
-  if (!camp_of(m)) return;
+  const SpawnGroup* g = camp_of(m);
+  if (!g) return;
+  // Phase 41: out on an errand beyond the camp, its cry (or its fall) is not heard there.
+  if (m.errand != CampErrand::None && horizontal_distance(m.pos, Vec3{g->spawn.x, 0.0f, g->spawn.z}) > content_.social.camp_errand_min_distance)
+    return;
   // (Past the next think even for a rouse of 0 s: a death lands after the mobs have thought this tick.)
   groups_[m.spawn_index].roused_until = tick_ + 1 + std::max<std::uint32_t>(1, ticks(content_.social.camp_rouse_seconds));
 }
@@ -116,6 +124,172 @@ void Zone::camp_cry(MobEntity& m, ZoneSink& sink) {
   if (!b || b->alarm.empty()) return;
   say_near(m, b->alarm[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->alarm.size()) - 1))], sink);
   alarm_quiet_until_ = tick_ + ticks(content_.social.alarm_gap_seconds);
+}
+
+// ------------------------------------------------------------------ Phase 41: day errands
+
+float Zone::errand_walk_seconds(const MobEntity& m, const Vec3& to) const {
+  // At its wandering pace (0.4 of its run, as mob_think walks it), twice over for the way round anything in the
+  // road, and half a minute more.
+  // Its own pace however slow (content allows a run of 0.01 m/s); capped at a day, which keeps the tick count in
+  // range (nightfall ends an errand long before).
+  const float pace = std::max(1e-4f, m.def->run_speed * 0.4f);
+  return std::min(86400.0f, 2.0f * horizontal_distance(m.pos, to) / pace + 30.0f);
+}
+
+void Zone::end_errand(MobEntity& m) {
+  if (m.errand == CampErrand::None) return;
+  m.errand = CampErrand::None;
+  m.errand_until = 0;
+  m.home = m.errand_home;  // its own again (where it wanders about, and leashes to)
+  if (m.spawn_index < groups_.size()) {
+    SpawnGroup& g = groups_[m.spawn_index];
+    if (g.errand_member == m.id) {
+      g.errand_member = 0;
+      const auto& c = content_.social;
+      g.next_errand_tick = tick_ + std::max<std::uint32_t>(1, ticks(c.camp_errand_gap_min + static_cast<float>(rng_.uniform()) * (c.camp_errand_gap_max - c.camp_errand_gap_min)));
+    }
+  }
+}
+
+bool Zone::start_errand(MobEntity& m, SpawnGroup& g, ZoneSink& sink) {
+  const auto& c = content_.social;
+  const auto next_try = [&] {
+    g.next_errand_tick = tick_ + std::max<std::uint32_t>(1, ticks(c.camp_errand_gap_min + static_cast<float>(rng_.uniform()) * (c.camp_errand_gap_max - c.camp_errand_gap_min)));
+  };
+  // The camp's last errand-goer died or was charmed away out there: the camp waits a while before sending another.
+  if (g.errand_member != 0) {
+    const MobEntity* o = find_mob(g.errand_member);
+    if (o && o->alive() && o->errand != CampErrand::None) return false;
+    g.errand_member = 0;
+    next_try();
+    return false;
+  }
+  if (g.next_errand_tick == 0) {  // just loaded: the first errands are spread out, not all at once
+    next_try();
+    return false;
+  }
+  if (tick_ < g.next_errand_tick) return false;
+  // Who goes: one up and about by day (never the watch), with someone left by the fire, the camp not roused.
+  if (night_ || m.camp_seat <= 0 || m.bedded || m.sitting || m.state != AiState::Idle || tick_ < g.roused_until || g.alive < 2) return false;
+  if (m.stunned_until > tick_ || (control_bits(m.buffs) & kControlMez) != 0) return false;  // (and says nothing)
+  // Someone else of the camp is about the fire, calm (not off after someone, nor charmed away); and members take
+  // turns: the one who went last waits while another (not the watch, not charmed) could go instead.
+  const Vec3 fire{g.spawn.x, 0.0f, g.spawn.z};
+  const float near_fire = c.camp_errand_min_distance;  // (nearer than any errand takes one)
+  bool kept = false;
+  bool another_could_go = false;
+  for (const auto& [oid, o] : mobs_) {
+    if (oid == m.id || o.spawn_index != m.spawn_index || !o.alive() || o.owner != 0) continue;
+    if (o.camp_seat > 0) another_could_go = true;
+    if (calm_state(o.state) && o.errand == CampErrand::None && horizontal_distance(o.pos, fire) <= near_fire) kept = true;
+  }
+  if (!kept || (m.id == g.last_errand_member && another_could_go)) return false;
+  // Where: out on open ground, a straight walk from where it stands and back to its home (never round a wall).
+  // (Not measured from the fire itself: the campfire is solid.)
+  const Bounds b = bounds();
+  for (int attempt = 0; attempt < 8; ++attempt) {
+    const float ang = static_cast<float>(rng_.uniform()) * 2.0f * kPi;
+    const float d = c.camp_errand_min_distance + static_cast<float>(rng_.uniform()) * (c.camp_errand_max_distance - c.camp_errand_min_distance);
+    const Vec3 aim{g.spawn.x + std::cos(ang) * d, 0.0f, g.spawn.z + std::sin(ang) * d};
+    if (aim.x < b.min_x || aim.x > b.max_x || aim.z < b.min_z || aim.z > b.max_z) continue;
+    // Where it would stand there (clear of anything solid): every check is of that point.
+    const Vec3 at = settle(aim, kMobBodyRadius);
+    const float out = horizontal_distance(at, fire);
+    if (out < c.camp_errand_min_distance || out > c.camp_errand_max_distance) continue;
+    if (at.x < b.min_x || at.x > b.max_x || at.z < b.min_z || at.z > b.max_z) continue;
+    if (!nav_.walkable(at.x, at.z) || !nav_.line_walkable(m.pos, at) || !nav_.line_walkable(m.home, at) || !collision_.segment_clear(m.pos, at) ||
+        !collision_.segment_clear(m.home, at))
+      continue;
+    m.errand = CampErrand::Out;
+    m.errand_point = at;
+    m.errand_home = m.home;
+    m.errand_until = tick_ + std::max<std::uint32_t>(1, ticks(errand_walk_seconds(m, m.errand_point)));
+    g.errand_member = m.id;
+    g.last_errand_member = m.id;
+    if (const BarkSet* bs = barks_of(m); bs && !bs->errand.empty())
+      say_near(m, bs->errand[static_cast<std::size_t>(rng_.range(0, static_cast<int>(bs->errand.size()) - 1))], sink);
+    return true;
+  }
+  next_try();  // nowhere open this time
+  return false;
+}
+
+bool Zone::camp_errand(MobEntity& m, ZoneSink& sink) {
+  const SpawnGroup* cg = camp_of(m);
+  if (!cg) {  // charmed away from its camp
+    end_errand(m);
+    return false;
+  }
+  if (m.errand == CampErrand::None && !start_errand(m, groups_[m.spawn_index], sink)) return false;
+  if (!calm_state(m.state)) {  // a fight ends the errand; once it is over, it walks home (timed from there)
+    m.errand = CampErrand::Back;
+    m.errand_until = 0;
+    return false;  // (its leash stays anchored where the fight began, night or day)
+  }
+  if (night_) {  // nightfall calls it home: it turns in from wherever it is (camp_evening walks it to its seat)
+    end_errand(m);
+    return false;
+  }
+  if (tick_ < cg->roused_until && m.errand != CampErrand::Back) {  // the camp cried out: back to it
+    m.errand = CampErrand::Back;
+    m.errand_until = tick_ + std::max<std::uint32_t>(1, ticks(errand_walk_seconds(m, m.errand_home)));
+  }
+  m.home = m.pos;  // a fight out here is measured from where it began (as a patrol's)
+  const auto walk_to = [&](const Vec3& to) {
+    if (m.state != AiState::Wander) set_mob_state(m, AiState::Wander);
+    m.dest = to;  // (set_mob_state picked a wander point of its own)
+  };
+  const auto stand = [&] {
+    if (m.state != AiState::Idle) set_mob_state(m, AiState::Idle);
+  };
+  // A walk given up (out or back, past its time): the errand ends, and it heads straight home (its own wandering
+  // may never take it there: a member that does not wander).
+  const auto give_up = [&] {
+    end_errand(m);
+    walk_to(m.home);
+  };
+  switch (m.errand) {
+    case CampErrand::Out:
+      if (tick_ >= m.errand_until && horizontal_distance(m.pos, m.errand_point) >= kArrived) {
+        give_up();  // it never got there (held up, or no way through)
+        return false;
+      }
+      if (horizontal_distance(m.pos, m.errand_point) < kArrived) {
+        const auto& c = content_.social;
+        m.errand = CampErrand::Linger;
+        m.errand_until = tick_ + ticks(c.camp_errand_linger_min + static_cast<float>(rng_.uniform()) * (c.camp_errand_linger_max - c.camp_errand_linger_min));
+        stand();
+      } else {
+        walk_to(m.errand_point);
+      }
+      break;
+    case CampErrand::Linger:
+      if (tick_ >= m.errand_until) {
+        m.errand = CampErrand::Back;
+        m.errand_until = tick_ + std::max<std::uint32_t>(1, ticks(errand_walk_seconds(m, m.errand_home)));
+        walk_to(m.errand_home);
+      } else {
+        stand();
+      }
+      break;
+    case CampErrand::Back:
+      if (m.errand_until == 0) m.errand_until = tick_ + std::max<std::uint32_t>(1, ticks(errand_walk_seconds(m, m.errand_home)));
+      if (horizontal_distance(m.pos, m.errand_home) < kArrived) {
+        end_errand(m);
+        stand();
+        return false;
+      }
+      if (tick_ >= m.errand_until) {
+        give_up();
+        return false;
+      }
+      walk_to(m.errand_home);
+      break;
+    case CampErrand::None:
+      return false;
+  }
+  return true;
 }
 
 }  // namespace ef::game

@@ -221,6 +221,16 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     s.max_ignored = p.integer(*f, "max_ignored", "social.friends", s.max_ignored);
   }
   if (const json* who = object(doc, "who", "social.json")) s.who_max_results = p.integer(*who, "max_results", "social.who", s.who_max_results);
+  // [min, max] (seconds or metres, `unit`), both finite numbers within the parser's bounds.
+  auto span = [&](const json& j, const char* key, const std::string& wj, float& lo, float& hi, const char* unit = "seconds") {
+    if (!j.contains(key) || !j.at(key).is_array() || j.at(key).size() != 2 || !j.at(key)[0].is_number() || !j.at(key)[1].is_number()) {
+      p.error(wj + ": '" + key + "' must be [min, max] " + unit);
+      return;
+    }
+    const json pair = {{"min", j.at(key)[0]}, {"max", j.at(key)[1]}};
+    lo = p.num(pair, "min", wj + "." + key, lo);
+    hi = p.num(pair, "max", wj + "." + key, hi);
+  };
   // Phase 37: the towns' barks and alarms. Optional here (partial test content keeps the defaults);
   // tools/validate_content.py requires it in the shipped file.
   if (doc.contains("town")) {
@@ -238,16 +248,6 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     s.hail_seconds = p.num(t, "hail_seconds", w, s.hail_seconds);
     s.warn_seconds = p.num(t, "warn_seconds", w, s.warn_seconds);
     s.warn_forget_seconds = p.num(t, "warn_forget_seconds", w, s.warn_forget_seconds);
-    // [min, max] seconds, both finite numbers within the parser's bounds.
-    auto span = [&](const json& j, const char* key, const std::string& wj, float& lo, float& hi) {
-      if (!j.contains(key) || !j.at(key).is_array() || j.at(key).size() != 2 || !j.at(key)[0].is_number() || !j.at(key)[1].is_number()) {
-        p.error(wj + ": '" + key + "' must be [min, max] seconds");
-        return;
-      }
-      const json pair = {{"min", j.at(key)[0]}, {"max", j.at(key)[1]}};
-      lo = p.num(pair, "min", wj + "." + key, lo);
-      hi = p.num(pair, "max", wj + "." + key, hi);
-    };
     span(t, "hide_seconds", w, s.hide_min_seconds, s.hide_max_seconds);
     if (!t.contains("barks") || !t.at("barks").is_array()) {
       p.error(w + ": 'barks' must be an array");
@@ -275,8 +275,9 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
       lines("hail", set.hail);
       lines("alarm", set.alarm);
       lines("warn", set.warn);
+      lines("errand", set.errand);
       for (const auto& [k, v] : b.items())
-        if (k != "id" && k != "every" && k != "day" && k != "homeward" && k != "night" && k != "hail" && k != "alarm" && k != "warn" &&
+        if (k != "id" && k != "every" && k != "day" && k != "homeward" && k != "night" && k != "hail" && k != "alarm" && k != "warn" && k != "errand" &&
             k != "_comment")
           p.error(wb + ": unknown key '" + k + "'");
       s.barks.push_back(std::move(set));
@@ -290,8 +291,14 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     s.camp_seat_radius = p.num(cj, "seat_radius", w, s.camp_seat_radius);
     s.camp_doze_aggro_mult = p.num(cj, "doze_aggro_mult", w, s.camp_doze_aggro_mult);
     s.camp_rouse_seconds = p.num(cj, "rouse_seconds", w, s.camp_rouse_seconds);
+    // Phase 41: day errands.
+    span(cj, "errand_gap_seconds", w, s.camp_errand_gap_min, s.camp_errand_gap_max);
+    span(cj, "errand_distance", w, s.camp_errand_min_distance, s.camp_errand_max_distance, "metres");
+    span(cj, "errand_linger_seconds", w, s.camp_errand_linger_min, s.camp_errand_linger_max);
     for (const auto& [k, v] : cj.items())
-      if (k != "seat_radius" && k != "doze_aggro_mult" && k != "rouse_seconds" && k != "_comment") p.error(w + ": unknown key '" + k + "'");
+      if (k != "seat_radius" && k != "doze_aggro_mult" && k != "rouse_seconds" && k != "errand_gap_seconds" && k != "errand_distance" &&
+          k != "errand_linger_seconds" && k != "_comment")
+        p.error(w + ": unknown key '" + k + "'");
   }
 }
 
@@ -367,6 +374,12 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.camp_seat_radius < 1.5f || s.camp_seat_radius > 8.0f) e.emplace_back("social.camp.seat_radius must be 1.5..8");
   if (s.camp_doze_aggro_mult < 0.0f || s.camp_doze_aggro_mult > 1.0f) e.emplace_back("social.camp.doze_aggro_mult must be 0..1");
   if (s.camp_rouse_seconds < 0.0f || s.camp_rouse_seconds > 600.0f) e.emplace_back("social.camp.rouse_seconds must be 0..600");
+  if (s.camp_errand_gap_min < 10.0f || s.camp_errand_gap_max < s.camp_errand_gap_min || s.camp_errand_gap_max > 3600.0f)
+    e.emplace_back("social.camp.errand_gap_seconds must be [min, max] with 10 <= min <= max <= 3600");
+  if (s.camp_errand_min_distance < 8.0f || s.camp_errand_max_distance < s.camp_errand_min_distance || s.camp_errand_max_distance > 60.0f)
+    e.emplace_back("social.camp.errand_distance must be [min, max] with 8 <= min <= max <= 60");
+  if (s.camp_errand_linger_min < 0.0f || s.camp_errand_linger_max < s.camp_errand_linger_min || s.camp_errand_linger_max > 300.0f)
+    e.emplace_back("social.camp.errand_linger_seconds must be [min, max] with 0 <= min <= max <= 300");
   std::set<std::string> bark_ids;
   for (const auto& b : s.barks) {
     const std::string w = "social.town.barks '" + b.id + "': ";
@@ -374,10 +387,10 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
     if (!bark_ids.insert(b.id).second) e.push_back(w + "is listed twice");
     if (b.every_min < 10.0f || b.every_max < b.every_min || b.every_max > 3600.0f)
       e.push_back(w + "every must be [min, max] seconds with 10 <= min <= max <= 3600");
-    if (b.day.empty() && b.homeward.empty() && b.night.empty() && b.hail.empty() && b.alarm.empty() && b.warn.empty())
+    if (b.day.empty() && b.homeward.empty() && b.night.empty() && b.hail.empty() && b.alarm.empty() && b.warn.empty() && b.errand.empty())
       e.push_back(w + "has no lines");
     const std::pair<const char*, const std::vector<std::string>*> lists[] = {
-        {"day", &b.day}, {"homeward", &b.homeward}, {"night", &b.night}, {"hail", &b.hail}, {"alarm", &b.alarm}, {"warn", &b.warn}};
+        {"day", &b.day}, {"homeward", &b.homeward}, {"night", &b.night}, {"hail", &b.hail}, {"alarm", &b.alarm}, {"warn", &b.warn}, {"errand", &b.errand}};
     for (const auto& [name, list] : lists) {
       if (list->size() > 32) e.push_back(w + name + " holds at most 32 lines");
       for (const auto& line : *list)

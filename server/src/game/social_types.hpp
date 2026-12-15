@@ -68,11 +68,12 @@ struct ChannelRate {
 // that fits: day, homeward (walking home at the end of its hours), night, hail (a
 // player talked to it; "{player}" is their name) and alarm (a townsperson's cry as it runs from a fight, a
 // guard's as it answers). Phase 40: warn (a guard ordering off a player its city threatens; "{player}" too).
+// Phase 41: errand (a camp's member setting out from its fire on a day errand).
 struct BarkSet {
   std::string id;
   float every_min = 60.0f;  // seconds between one mob's lines (when someone is there to hear)
   float every_max = 150.0f;
-  std::vector<std::string> day, homeward, night, hail, alarm, warn;
+  std::vector<std::string> day, homeward, night, hail, alarm, warn, errand;
 };
 
 struct SocialRules {
@@ -132,6 +133,15 @@ struct SocialRules {
   float camp_seat_radius = 2.8f;
   float camp_doze_aggro_mult = 0.4f;
   float camp_rouse_seconds = 30.0f;
+  // Phase 41: by day, now and then (errand_gap_seconds [min, max] after the last came home) one member of a camp
+  // walks out errand_distance [min, max] metres from the fire, lingers there errand_linger_seconds [min, max], and
+  // walks back, saying one of its bark set's errand lines as it sets out.
+  float camp_errand_gap_min = 60.0f;
+  float camp_errand_gap_max = 150.0f;
+  float camp_errand_min_distance = 18.0f;
+  float camp_errand_max_distance = 32.0f;
+  float camp_errand_linger_min = 8.0f;
+  float camp_errand_linger_max = 20.0f;
 
   SocialRules();
 };
