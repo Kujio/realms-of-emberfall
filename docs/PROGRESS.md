@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 42: In the saddle (riders rise and fall with the mount's stride, measured from its back, lean into the ride with speed and hold the reins; client only; version 0.35.0, protocol v29)
 - [x] Phase 41: Camp day errands (by day one member of a wild camp at a time walks out from the fire on an errand, saying so in its own voice, lingers and walks back; a fight out there is measured from where it began, and a cry from the camp or nightfall calls it home; version 0.34.0, protocol v29)
 - [x] Phase 40: Guards warn off (a guard orders off a player its city threatens but does not yet scowl at, in its own words, and gives them 8 seconds to get out of sight; any guard of the city attacks one who stays, and one back within the minute gets no second warning; version 0.33.0, protocol v29)
 - [x] Phase 39: Wild camps (the wilds' peoples keep camps with a fire, bedrolls and tents; at night all but a watch sleep round the fire and notice a player only close by; they talk in their own voice, and one who spots an intruder cries out and wakes the camp; version 0.32.0, protocol v29)
@@ -52,6 +53,38 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 42: In the saddle (completed 2026-12-15, version 0.35.0)
+
+Chosen from Phase 41's Next list, where it had stood since Phase 35: riders sat astride, but stock-still on a
+running animal, their hands in their lap. Client only: protocol v29 and schema v13 are unchanged.
+
+**Done**
+- **The mount's stride** (`character_visual.gd` `_stride`, `_find_back_bone`): the mount's body bone nearest the
+  seat (by name: hips, spine, chest, pelvis, body or root) is found once and measured each frame in the rider's
+  space; its rise and fall about a running mean (1.5 s to follow) lifts the rider with it, so the rider moves
+  with the mount's own run clip. Getting on or off, the mean is reset (no stride while the mount grows in). A
+  mount with no skeleton (a placeholder) is followed the same way through its body, which bobs as it runs, so the
+  rider never sinks into it or lifts off it (review: a separate sine gait had drifted out of step with that bob).
+- **Leaning in** (`_lean_in`): up to 0.22 rad at 6 m/s and over, eased in and out, shared by `Spine`, `Spine1`
+  and `Spine2` about the model's side axis. The sitting clip does not key the spine, so each frame leans from the
+  clip's own pose (kept aside), never from last frame's leaned one. A placeholder rider tips its body instead.
+- **The reins** (`_hold_reins`): each upper arm aimed down and a little forward, each forearm forward and in
+  (like the legs astride, worked out in the model's own axes for any rig with Mixamo arm names).
+- **Tests** (client, "roads and mounts"): the arms and spine are found; the wolf's back is measured; at a run
+  the rider rises and falls more than standing, in step with the wolf's back (the gap between seat and back
+  moves far less than the seat); the head is farther forward at a run; each hand is in front of the chest and
+  below its shoulder, the hands closer together than the shoulders; a placeholder mount's rider rises and falls
+  with its body at a run, in step with it (the gap barely moves), and sits still once it stops.
+
+**Stubbed / limitations**
+- No reins or saddle are drawn; the hands hold where the reins would be.
+- The mount's back is followed for its rise and fall only (no pitch or roll of the rider with it).
+
+**Next**
+- Townsfolk who trade or give quests.
+- Errand-goers who bring something back (a hunter with game, a forager with a bundle) as a carried prop.
+- A saddle and reins drawn on the mounts.
 
 ### Phase 41: Camp day errands (completed 2026-12-15, version 0.34.0)
 

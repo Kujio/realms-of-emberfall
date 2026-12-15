@@ -2779,3 +2779,17 @@ is another game's race name, and it was replaced.
   Out there, a player can take one on without bringing the whole camp up.
 - **No client or wire change.** Errand-goers are ordinary mob movement and say lines; protocol v29 and schema v13
   stay, and 0.33.0 clients connect to a 0.34.0 server.
+
+## Phase 42: In the saddle
+
+- **Measured, not made up.** The rider's rise and fall comes from the mount's own back as its run clip moves it
+  (the body bone nearest the seat), so it is in step with the legs under it for every mount and gait, with no
+  per-mount stride tables. Only the oscillation is kept (the bone height less its running mean): the seat height
+  fitted in Phase 35 stays as it was, and a clip whose idle sits lower than its bind pose does not sink the rider.
+  A mount with no skeleton is followed through its body, which bobs as it runs (a placeholder), not given a
+  gait of its own: two separate rhythms drift apart, and the rider would sink in and lift off.
+- **Absolute poses only.** The legs and arms are aimed at a direction each frame. The lean is a turn, and the
+  sitting clip does not key the spine, so the lean is applied to the clip's own spine pose, kept aside, never to
+  the pose left by last frame's lean (which would add up).
+- **Client only.** Riding was already on the wire (the mount on the spawn); this is how it is drawn. Protocol v29
+  and schema v13 stay.
