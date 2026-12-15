@@ -131,8 +131,10 @@ void Zone::camp_cry(MobEntity& m, ZoneSink& sink) {
 float Zone::errand_walk_seconds(const MobEntity& m, const Vec3& to) const {
   // At its wandering pace (0.4 of its run, as mob_think walks it), twice over for the way round anything in the
   // road, and half a minute more.
-  const float pace = std::max(0.01f, m.def->run_speed * 0.4f);  // (a slow walker gets its full time)
-  return 2.0f * horizontal_distance(m.pos, to) / pace + 30.0f;
+  // Its own pace however slow (content allows a run of 0.01 m/s); capped at a day, which keeps the tick count in
+  // range (nightfall ends an errand long before).
+  const float pace = std::max(1e-4f, m.def->run_speed * 0.4f);
+  return std::min(86400.0f, 2.0f * horizontal_distance(m.pos, to) / pace + 30.0f);
 }
 
 void Zone::end_errand(MobEntity& m) {

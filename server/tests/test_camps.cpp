@@ -642,3 +642,21 @@ TEST_CASE("Phase 41: a walk out that takes too long is given up", "[zone][camp][
   // The camp sends another (or the same) after a gap.
   CHECK(run_until(zone, sink, t, 60.0f, [&] { return errand_goer(zone) != 0; }));
 }
+
+TEST_CASE("Phase 41: a very slow walker is given all the time its walk takes", "[zone][camp][errand]") {
+  Content c = errand_content();
+  for (auto& d : c.mobs)
+    if (d.id == "bandit_raider") d.run_speed = 0.01f;  // the slowest content allows: 0.004 m/s at its wandering pace
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4113);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  REQUIRE(run_until(zone, sink, t, 120.0f, [&] { return errand_goer(zone) != 0; }));
+  const MobEntity& m = *zone.find_mob(errand_goer(zone));
+  REQUIRE(m.errand == CampErrand::Out);
+  const float walk = horizontal_distance(m.pos, m.errand_point) / (0.01f * 0.4f);  // seconds, straight there
+  const float deadline = static_cast<float>(m.errand_until - t) * kDt;
+  CHECK(deadline >= 2.0f * walk);         // all its walk takes, twice over
+  CHECK(deadline <= 2.0f * walk + 31.0f);  // and the half minute more, not some fixed long wait (a tick's rounding)
+  CHECK(2.0f * walk + 30.0f < 86400.0f);   // (within the day's cap)
+}
