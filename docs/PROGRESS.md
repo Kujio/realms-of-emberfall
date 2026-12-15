@@ -64,7 +64,8 @@ running animal, their hands in their lap. Client only: protocol v29 and schema v
   seat (by name: hips, spine, chest, pelvis, body or root) is found once and measured each frame in the rider's
   space; its rise and fall about a running mean (1.5 s to follow) lifts the rider with it, so the rider moves
   with the mount's own run clip. Getting on or off, the mean is reset (no stride while the mount grows in). A
-  mount with no skeleton (a placeholder) gets a gait bob instead: 3% of its height at a run, one each 2.6 m.
+  mount with no skeleton (a placeholder) is followed the same way through its body, which bobs as it runs, so the
+  rider never sinks into it or lifts off it (review: a separate sine gait had drifted out of step with that bob).
 - **Leaning in** (`_lean_in`): up to 0.22 rad at 6 m/s and over, eased in and out, shared by `Spine`, `Spine1`
   and `Spine2` about the model's side axis. The sitting clip does not key the spine, so each frame leans from the
   clip's own pose (kept aside), never from last frame's leaned one. A placeholder rider tips its body instead.
@@ -73,8 +74,8 @@ running animal, their hands in their lap. Client only: protocol v29 and schema v
 - **Tests** (client, "roads and mounts"): the arms and spine are found; the wolf's back is measured; at a run
   the rider rises and falls more than standing, in step with the wolf's back (the gap between seat and back
   moves far less than the seat); the head is farther forward at a run; each hand is in front of the chest and
-  below its shoulder, the hands closer together than the shoulders; a placeholder mount bobs at a run and stands
-  still when stopped.
+  below its shoulder, the hands closer together than the shoulders; a placeholder mount's rider rises and falls
+  with its body at a run, in step with it (the gap barely moves), and sits still once it stops.
 
 **Stubbed / limitations**
 - No reins or saddle are drawn; the hands hold where the reins would be.

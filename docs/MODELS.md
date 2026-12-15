@@ -246,8 +246,8 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
   found mounts, every race on a mount and a close-up rider (`found_*.png`, `races_*.png`, `rider_*.png`).
 - Phase 42: in the saddle. The mount's stride moves the rider: the mount's body bone nearest the seat (a
   bone whose name holds hips, spine, chest, pelvis, body or root) is measured each frame, and its rise and
-  fall about its running mean lifts the rider. A mount with no such bone (or no skeleton) gets a gait bob
-  instead. The rider leans into the ride with speed through `Spine`, `Spine1` and `Spine2`, and holds the
+  fall about its running mean lifts the rider. A mount with no such bone (or no skeleton) is followed the
+  same way through its body, which bobs as it runs when it is a placeholder. The rider leans into the ride with speed through `Spine`, `Spine1` and `Spine2`, and holds the
   reins: `LeftArm`/`LeftForeArm`/`LeftHand` (and the right side) are aimed down and forward, the hands
   in front of the chest. Rigs without these bones keep the `sit` clip's upper body.
 

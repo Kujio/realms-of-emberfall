@@ -96,13 +96,11 @@ var _leaving: Node3D = null  # the mount being got off, shrinking away
 var _leaving_from: float = 1.0  # its size when it started to go (it may not have finished growing in)
 ## Phase 42: in the saddle. The mount's stride moves the rider: each frame the mount's back (its body bone nearest
 ## the seat) is measured, and its rise and fall about its running mean (BACK_SETTLE seconds to follow) lifts the
-## rider with it. A mount with no skeleton gets a gait instead: a rise and fall of BOB_SHARE of its height at a run,
-## one each STRIDE metres. The rider leans into the ride with speed (LEAN_RUN radians at RUN_SPEED and over, shared
+## rider with it. A mount with no skeleton (a placeholder) is followed the same way through its body, which bobs as it
+## runs. The rider leans into the ride with speed (LEAN_RUN radians at RUN_SPEED and over, shared
 ## by the spine bones) and holds the reins: each upper arm hangs down and a little forward, each forearm reaches
 ## forward and in (REINS_ARM / REINS_FOREARM: outward, forward and down shares, as ASTRIDE_THIGH's).
 const BACK_SETTLE: float = 1.5
-const BOB_SHARE: float = 0.03
-const STRIDE: float = 2.6
 const RUN_SPEED: float = 6.0
 const LEAN_RUN: float = 0.22
 const REINS_ARM: Vector3 = Vector3(0.15, 0.35, 0.92)
@@ -116,7 +114,6 @@ var _back_bone: int = -2  # the mount's bone under the seat (-2: not looked for 
 var _back_y: float = NAN  # its height now, and its running mean (this entity's space)
 var _back_mean: float = NAN
 var _ride_bob: float = 0.0
-var _gait: float = 0.0
 var _lean: float = 0.0
 ## The spine's own pose before the lean (bone -> Quaternion), and what the lean last set it to: a clip that does not
 ## key the spine leaves the leaned pose in place, so each frame leans from the clip's pose, never from last frame's.
@@ -433,6 +430,12 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 		mount.call("step", delta, speed, backward, root_yaw)
 		mount.rotation.y = 0.0  # it turns with us
 		_stride(delta, speed)
+	elif mount != null:
+		# Dead (feigning) in the saddle: no stride under us and no lean, the death pose as it is on foot. The
+		# stride is picked up afresh when we sit up again.
+		_ride_bob = 0.0
+		_back_mean = NAN
+		_lean = 0.0
 	states_seen[state] = true
 	if is_placeholder:
 		playing = state
@@ -573,7 +576,7 @@ func _procedural(state: String, delta: float) -> void:
 		var k2: float = smoothstep(0.0, 1.0, _sit_t)
 		scl.y *= lerpf(1.0, 0.55, k2)
 	pos.y += ride_lift()
-	if mount != null and not hopping():
+	if mount != null and state == "sit" and not hopping():
 		pos.y += _ride_bob  # Phase 42: the mount's stride
 		if is_placeholder:
 			rot.x -= _lean * cos(_base_yaw)  # (a rig leans through its spine)
@@ -670,26 +673,29 @@ func _hop(delta: float) -> void:
 			_leaving.scale = Vector3.ONE * lerpf(_leaving_from, 0.2, k)
 
 
-## Phase 42: the mount's stride under the rider (its back measured, or a gait for a mount with no skeleton), and how
-## far the rider leans into the ride.
+## Phase 42: the mount's stride under the rider (its back bone measured, or its body for a mount with no skeleton), and
+## how far the rider leans into the ride.
 func _stride(delta: float, speed: float) -> void:
 	var skel: Variant = mount.get("_skeleton")
 	if _back_bone == -2:
 		_back_bone = _find_back_bone(skel as Skeleton3D) if skel is Skeleton3D else -1
 	var run: float = clampf(speed / RUN_SPEED, 0.0, 1.0)
 	_lean = lerpf(_lean, LEAN_RUN * run, 1.0 - exp(-4.0 * delta))
+	var body: Variant = mount.get("_body")
 	if _back_bone >= 0 and (skel as Skeleton3D).is_inside_tree() and is_inside_tree():
 		var sk: Skeleton3D = skel as Skeleton3D
 		_back_y = ((global_transform.affine_inverse() * sk.global_transform) * sk.get_bone_global_pose(_back_bone).origin).y
-		if is_nan(_back_mean) or hopping():
-			_back_mean = _back_y  # (the mount growing in or going: no stride to follow)
-		_back_mean = lerpf(_back_mean, _back_y, 1.0 - exp(-delta / BACK_SETTLE))
-		_ride_bob = clampf(_back_y - _back_mean, -0.25, 0.25)
+	elif _back_bone == -1 and body is Node3D:
+		_back_y = (mount.transform * (body as Node3D).position).y  # (a placeholder's body rises and falls as it runs)
+	else:
+		_back_y = NAN
+		_back_mean = NAN
+		_ride_bob = 0.0
 		return
-	_back_y = NAN
-	if speed > 0.1:
-		_gait = fmod(_gait + delta * speed / STRIDE * TAU, TAU)
-	_ride_bob = sin(_gait) * BOB_SHARE * MOUNT_HEIGHT * run
+	if is_nan(_back_mean) or hopping():
+		_back_mean = _back_y  # (the mount growing in or going: no stride to follow)
+	_back_mean = lerpf(_back_mean, _back_y, 1.0 - exp(-delta / BACK_SETTLE))
+	_ride_bob = clampf(_back_y - _back_mean, -0.25, 0.25)
 
 
 ## The mount's body bone (by name) nearest where the rider sits on it, or -1.
@@ -718,7 +724,8 @@ func _find_back_bone(sk: Skeleton3D) -> int:
 	return best
 
 
-## Phase 42: the mount's back height (this entity's space) as last measured, NAN with none; for tests.
+## Phase 42: the mount's back height (this entity's space) as last measured (its body's, with no skeleton), NAN with
+## none; for tests.
 func mount_back_height() -> float:
 	return _back_y
 

@@ -2786,7 +2786,8 @@ is another game's race name, and it was replaced.
   (the body bone nearest the seat), so it is in step with the legs under it for every mount and gait, with no
   per-mount stride tables. Only the oscillation is kept (the bone height less its running mean): the seat height
   fitted in Phase 35 stays as it was, and a clip whose idle sits lower than its bind pose does not sink the rider.
-  A mount with no skeleton gets a plain sine gait instead.
+  A mount with no skeleton is followed through its body, which bobs as it runs (a placeholder), not given a
+  gait of its own: two separate rhythms drift apart, and the rider would sink in and lift off.
 - **Absolute poses only.** The legs and arms are aimed at a direction each frame. The lean is a turn, and the
   sitting clip does not key the spine, so the lean is applied to the clip's own spine pose, kept aside, never to
   the pose left by last frame's lean (which would add up).

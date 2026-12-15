@@ -1945,7 +1945,7 @@ func _test_roads_speed() -> void:
 	var rs: Vector3 = bone_at.call(gal, "RightArm")
 	check(lh.distance_to(rh) < ls.distance_to(rs), "the hands come in together, closer than the shoulders")
 	gal.queue_free()
-	# A mount with no skeleton: a gait bob all the same, and none standing.
+	# A mount with no skeleton: the rider follows its body, which bobs as it runs, and sits still once it stops.
 	var flat: Dictionary = VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), "pf_wolf")
 	var flat_mount: Dictionary = (flat["mount"] as Dictionary).duplicate(true)
 	var fm: Dictionary = (flat_mount.get("model", {}) as Dictionary).duplicate(true)
@@ -1956,15 +1956,51 @@ func _test_roads_speed() -> void:
 	check(plain.mount != null and bool(plain.mount.get("is_placeholder")), "a mount whose model is missing is drawn as a placeholder")
 	var p_lo: float = INF
 	var p_hi: float = -INF
-	for i: int in range(90):
+	var pg_lo: float = INF
+	var pg_hi: float = -INF
+	for i: int in range(150):
 		plain.step(1.0 / 30.0, 9.0, false, 0.0)
-		p_lo = minf(p_lo, float(plain.get("_ride_bob")))
-		p_hi = maxf(p_hi, float(plain.get("_ride_bob")))
-	check(is_nan(plain.mount_back_height()) and p_hi - p_lo > 0.05, "it rises and falls with a gait at a run (%.3f m)" % (p_hi - p_lo))
+		if i < 60:
+			continue
+		var py: float = plain.seat_position().y
+		p_lo = minf(p_lo, py)
+		p_hi = maxf(p_hi, py)
+		var pgap: float = py - plain.mount_back_height()
+		pg_lo = minf(pg_lo, pgap)
+		pg_hi = maxf(pg_hi, pgap)
+	check(not is_nan(plain.mount_back_height()) and p_hi - p_lo > 0.02, "it rises and falls at a run with its body (%.3f m)" % (p_hi - p_lo))
+	check(pg_hi - pg_lo < 0.5 * (p_hi - p_lo), "in step with it, never sinking in or lifting off (the gap moves %.3f m)" % (pg_hi - pg_lo))
+	for i: int in range(150):
+		plain.step(1.0 / 30.0, 0.0, false, 0.0)
+	var s_lo: float = INF
+	var s_hi: float = -INF
 	for i: int in range(30):
 		plain.step(1.0 / 30.0, 0.0, false, 0.0)
-	check(absf(float(plain.get("_ride_bob"))) < 0.001, "and stands still when it stops")
+		s_lo = minf(s_lo, plain.seat_position().y)
+		s_hi = maxf(s_hi, plain.seat_position().y)
+	check(s_hi - s_lo < 0.005, "and sits still once it stops (%.4f m)" % (s_hi - s_lo))
 	plain.queue_free()
+	# A placeholder rider leans into the ride by tipping its body; feigning death in the saddle lies flat all the
+	# same, the lean and the stride left off.
+	var ph_look: Dictionary = VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), "pf_wolf")
+	var ph_model: Dictionary = (ph_look.get("model", {}) as Dictionary).duplicate(true)
+	ph_model["scene"] = ""
+	ph_look["model"] = ph_model
+	var ph: CharacterVisual = _add(ph_look)
+	for i: int in range(90):
+		ph.step(1.0 / 30.0, 9.0, false, 0.0)
+	var ph_body: Node3D = ph.get_node("Body") as Node3D
+	check(ph.is_placeholder and ph.mount != null and absf(ph_body.rotation.x) > 0.1, "a placeholder rider leans into the ride (%.2f rad)" % ph_body.rotation.x)
+	ph.anim.set_dead(true, false)
+	for i: int in range(30):
+		ph.step(1.0 / 30.0, 0.0, false, 0.0)
+	check(absf(ph_body.rotation.x + PI / 2.0) < 0.01, "and lies flat feigning death in the saddle (%.2f rad)" % ph_body.rotation.x)
+	check(is_zero_approx(float(ph.get("_ride_bob"))) and is_zero_approx(float(ph.get("_lean"))), "with no stride or lean left over")
+	ph.anim.set_dead(false, false)
+	for i: int in range(60):
+		ph.step(1.0 / 30.0, 9.0, false, 0.0)
+	check(absf(ph_body.rotation.x) > 0.1, "and leans in again once back up and running")
+	ph.queue_free()
 	# Getting on: a hop up into the saddle as the mount grows into place; getting off: a hop down as it shrinks away.
 	var on: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), "pf_wolf"))
 	on.carry_state_from(foot)
