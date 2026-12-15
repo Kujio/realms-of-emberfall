@@ -176,6 +176,11 @@ Zone::GuardStance Zone::guard_stance(const MobEntity& g, const PlayerEntity& p) 
   return GuardStance::Warn;
 }
 
+bool Zone::guard_spares(const MobEntity& g, const PlayerEntity& p) {
+  if (!g.def->guard || g.def->faction.empty() || !content_.find_faction(g.def->faction)) return false;
+  return regard(p, g.def->faction) == Regard::Threatening && guard_stance(g, p) != GuardStance::Attack;
+}
+
 void Zone::guard_warn(const MobEntity& g, const PlayerEntity& p, ZoneSink& sink) {
   const BarkSet* b = barks_of(g);
   if (!b || b->warn.empty()) return;

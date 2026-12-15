@@ -813,6 +813,9 @@ class Zone {
   // holds off (warned, still in their grace) or warns them (not warned yet, or long ago). Says nothing itself.
   enum class GuardStance : std::uint8_t { Attack, Hold, Warn };
   GuardStance guard_stance(const MobEntity& g, const PlayerEntity& p);
+  // Whether guard `g` must leave `p` out of a fight for now: its city threatens them and they are in their grace or
+  // not yet warned (so a fight with a groupmate it hates outright does not pull them in early).
+  bool guard_spares(const MobEntity& g, const PlayerEntity& p);
   // Warns `p` off (a warn line and how long they have) and starts their grace. Uses scratch_near_ (say_near).
   void guard_warn(const MobEntity& g, const PlayerEntity& p, ZoneSink& sink);
   bool night_ = false;

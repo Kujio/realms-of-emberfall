@@ -416,3 +416,19 @@ TEST_CASE("Phase 40: an odd grace with no memory still ends in an attack, and th
   CHECK(fights(zone, g, p));
   CHECK(warnings_heard(sink, p) == 1);  // not warned over again
 }
+
+TEST_CASE("Phase 40: a fight with a hated groupmate does not pull in one the guard has not finished warning", "[factions][zone][guards][warn]") {
+  Zone zone(test_zone(), content(), kDt, 4006);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId g = zone.spawn_mob(mob("emberhold_watchman"), {0, 0, 0});
+  const EntityId villain = zone.add_player(watch_standing(as_class(at(12, 0, "Villain", 20), "warrior"), -1200));
+  const EntityId mate = zone.add_player(watch_standing(as_class(at(13, 1, "Hanger", 20), "warrior"), -850));
+  GroupRegistry reg;
+  REQUIRE(reg.invite(zone.find(villain)->char_id, "Villain", zone.find(mate)->char_id, 1e9).ok());
+  REQUIRE(reg.accept(zone.find(mate)->char_id, "Hanger").ok());
+  zone.set_groups(&reg);
+  run_for(zone, sink, t, 1.0f);
+  REQUIRE(fights(zone, g, villain));  // hated outright: attacked at once
+  CHECK_FALSE(fights(zone, g, mate));  // threatened only: not pulled into it unwarned
+}
