@@ -1,5 +1,6 @@
 // Phase 39: wild camps. A camp's members sleep round its fire at night, all but the one keeping watch; asleep they
 // notice a player only close by; one who spots someone cries out and the whole camp is up a while.
+// Phase 41: by day one member at a time walks out on an errand, lingers, and walks back.
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -19,6 +20,13 @@ ZoneDef camp_zone(const char* mob, int count) {
   MobSpawn sp{mob, 0, 0, count, 10.0f};
   sp.camp = true;
   zd.spawns.push_back(sp);
+  return zd;
+}
+
+// Phase 41: a camp with its fire solid in the middle, as the generated camps have (tools/world_props.py campfire).
+ZoneDef fire_camp(const char* mob, int count) {
+  ZoneDef zd = camp_zone(mob, count);
+  zd.obstacles.push_back(Obstacle{0.0f, 0.0f, 0.9f});
   return zd;
 }
 
@@ -68,6 +76,31 @@ std::vector<std::string> said_by(const RecordingSink& sink, EntityId to, const s
   for (const auto& m : sink.all<proto::ChatMessage>(to))
     if (m.channel == kChatSay && m.from_name == who) out.push_back(m.text);
   return out;
+}
+
+// Phase 41: the shipped content with errands due often (every 10-12 s after the last came home).
+Content errand_content() {
+  Content c = content();
+  c.social.camp_errand_gap_min = 10.0f;
+  c.social.camp_errand_gap_max = 12.0f;
+  return c;
+}
+
+// Runs the zone until `done` holds (true) or `seconds` pass (false).
+template <class F>
+bool run_until(Zone& zone, RecordingSink& sink, std::uint32_t& t, float seconds, F done) {
+  for (int i = 0; i < static_cast<int>(seconds * 20.0f); ++i) {
+    zone.tick(++t, sink);
+    if (done()) return true;
+  }
+  return false;
+}
+
+// The member out on an errand (0 = none).
+EntityId errand_goer(Zone& zone) {
+  for (EntityId id : members(zone))
+    if (zone.find_mob(id)->errand != CampErrand::None) return id;
+  return 0;
 }
 
 const BarkSet& bark_set(const char* id) {
@@ -215,7 +248,10 @@ TEST_CASE("Phase 39: a camp talks in its own voice, but not in its sleep", "[zon
   run(zone, sink, t, 600.0f);
   const auto day = said_by(sink, p, "a bandit raider");
   CHECK(day.size() >= 3);
-  for (const auto& line : day) CHECK(std::find(bark_set("brigand_camp").day.begin(), bark_set("brigand_camp").day.end(), line) != bark_set("brigand_camp").day.end());
+  // (Phase 41: or an errand line, from one setting out.)
+  const auto& bs = bark_set("brigand_camp");
+  for (const auto& line : day)
+    CHECK((std::find(bs.day.begin(), bs.day.end(), line) != bs.day.end() || std::find(bs.errand.begin(), bs.errand.end(), line) != bs.errand.end()));
   // At night only the watch talks, of the night (from dusk on: not the others on their way to bed either).
   zone.set_night(true);
   const std::size_t before = sink.all<proto::ChatMessage>(p).size();
@@ -302,4 +338,255 @@ TEST_CASE("Phase 39: a sleeper struck down by the first blow still wakes its cam
   REQUIRE(dead);
   run(zone, sink, t, 0.5f);
   CHECK_FALSE(zone.find_mob(two)->sitting);  // the fall woke the camp
+}
+
+TEST_CASE("Phase 41: by day one member at a time walks out on an errand, says so, lingers and walks back", "[zone][camp][errand]") {
+  const Content c = errand_content();
+  const auto& rules = c.social;
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4101);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 0, "Birdwatcher", 60));  // by the fire (in earshot of all who set out), far above them
+  std::set<EntityId> went;
+  int max_out = 0;
+  int completed = 0;
+  bool lingered_out_there = false;
+  bool watch_went = false;
+  EntityId goer = 0;
+  Vec3 own_home;
+  for (int i = 0; i < 20 * 400; ++i) {
+    zone.tick(++t, sink);
+    int out = 0;
+    for (EntityId id : members(zone)) {
+      const MobEntity& m = *zone.find_mob(id);
+      if (m.errand == CampErrand::None) continue;
+      ++out;
+      went.insert(id);
+      if (m.camp_seat == 0) watch_went = true;
+      if (goer != id) {
+        goer = id;
+        own_home = m.errand_home;
+      }
+      if (m.errand == CampErrand::Linger) {
+        const float d = std::hypot(m.pos.x, m.pos.z);  // the fire is at the origin
+        if (d >= rules.camp_errand_min_distance - 1.0f && d <= rules.camp_errand_max_distance + 1.0f) lingered_out_there = true;
+      }
+    }
+    max_out = std::max(max_out, out);
+    if (goer != 0 && out == 0) {  // just came home: its own home is its own again, and it stands there
+      const MobEntity& m = *zone.find_mob(goer);
+      CHECK(horizontal_distance(m.home, own_home) < 1e-3f);
+      CHECK(horizontal_distance(m.pos, own_home) < 1.0f);
+      ++completed;
+      goer = 0;
+    }
+  }
+  CHECK(max_out == 1);  // one at a time
+  CHECK_FALSE(watch_went);  // the watch stays by the fire
+  CHECK(lingered_out_there);
+  CHECK(completed >= 3);
+  CHECK(went.size() == 2);  // both who may go have gone, over a few errands
+  // Each set out with one of its camp's errand lines.
+  const auto& errand = bark_set("brigand_camp").errand;
+  int said = 0;
+  for (const auto& line : said_by(sink, p, "a bandit raider")) said += std::find(errand.begin(), errand.end(), line) != errand.end() ? 1 : 0;
+  CHECK(said >= completed);
+}
+
+TEST_CASE("Phase 41: a camp of one, or a camp at night, sends nobody out", "[zone][camp][errand]") {
+  const Content c = errand_content();
+  Zone lone(fire_camp("bandit_raider", 1), c, kDt, 4102);
+  lone.set_night(false);
+  Zone dark(fire_camp("bandit_raider", 3), c, kDt, 4103);
+  dark.set_night(true);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  for (int i = 0; i < 20 * 120; ++i) {
+    ++t;
+    lone.tick(t, sink);
+    dark.tick(t, sink);
+    REQUIRE(errand_goer(lone) == 0);
+    REQUIRE(errand_goer(dark) == 0);
+  }
+}
+
+TEST_CASE("Phase 41: nightfall calls an errand-goer home to its seat", "[zone][camp][errand]") {
+  const Content c = errand_content();
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4104);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  REQUIRE(run_until(zone, sink, t, 120.0f, [&] {
+    const EntityId g = errand_goer(zone);
+    return g != 0 && zone.find_mob(g)->errand == CampErrand::Linger;
+  }));
+  const EntityId g = errand_goer(zone);
+  const Vec3 own_home = zone.find_mob(g)->errand_home;
+  zone.set_night(true);
+  run(zone, sink, t, 1.0f);
+  CHECK(zone.find_mob(g)->errand == CampErrand::None);
+  CHECK(horizontal_distance(zone.find_mob(g)->home, own_home) < 1e-3f);
+  // It turns in from out there: walks back to its seat and sleeps.
+  CHECK(run_until(zone, sink, t, 90.0f, [&] { return zone.find_mob(g)->sitting; }));
+  CHECK(horizontal_distance(zone.find_mob(g)->pos, seat_point(zone.find_mob(g)->camp_seat, 3)) < 0.6f);
+}
+
+TEST_CASE("Phase 41: a fight out on an errand leashes to where it began, then the member walks home", "[zone][camp][errand]") {
+  const Content c = errand_content();
+  // Ogres: no assist, so the fight out there is the errand-goer's alone.
+  Zone zone(fire_camp("redrock_ogre", 2), c, kDt, 4105);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  REQUIRE(run_until(zone, sink, t, 120.0f, [&] {
+    const EntityId g = errand_goer(zone);
+    return g != 0 && zone.find_mob(g)->errand == CampErrand::Linger;
+  }));
+  const EntityId g = errand_goer(zone);
+  const Vec3 own_home = zone.find_mob(g)->errand_home;
+  const Vec3 there = zone.find_mob(g)->pos;
+  REQUIRE(std::hypot(there.x, there.z) >= c.social.camp_errand_min_distance - 1.0f);
+  // Someone it takes on comes by, from the far side (away from the fire).
+  const float d = std::hypot(there.x, there.z);
+  const Vec3 out{there.x / d, 0, there.z / d};
+  const EntityId p = zone.add_player(at(there.x + out.x * 4.0f, there.z + out.z * 4.0f, "Wanderer", zone.find_mob(g)->def->level));
+  REQUIRE(run_until(zone, sink, t, 5.0f, [&] {
+    const AiState s = zone.find_mob(g)->state;
+    return s == AiState::Chase || s == AiState::Aggro;
+  }));
+  CHECK(zone.find_mob(g)->errand == CampErrand::Back);
+  // Measured from where the fight began, out there (not from its home by the fire).
+  CHECK(horizontal_distance(zone.find_mob(g)->home, there) < 2.0f);
+  // They go; it walks back to where the fight began, then home.
+  zone.remove_player(p, sink);
+  CHECK(run_until(zone, sink, t, 120.0f, [&] { return zone.find_mob(g)->errand == CampErrand::None; }));
+  const MobEntity& m = *zone.find_mob(g);
+  CHECK(horizontal_distance(m.home, own_home) < 1e-3f);
+  CHECK(horizontal_distance(m.pos, own_home) < 1.0f);
+  CHECK(m.hp == m.stats.max_hp);
+}
+
+TEST_CASE("Phase 41: a cry from the camp calls its errand-goer home", "[zone][camp][errand]") {
+  const Content c = errand_content();
+  Zone zone(fire_camp("redrock_ogre", 3), c, kDt, 4106);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  REQUIRE(run_until(zone, sink, t, 120.0f, [&] {
+    const EntityId g = errand_goer(zone);
+    return g != 0 && zone.find_mob(g)->errand == CampErrand::Linger;
+  }));
+  const EntityId g = errand_goer(zone);
+  const Vec3 there = zone.find_mob(g)->pos;
+  // Someone walks into camp on the far side of the fire from it.
+  const float d = std::hypot(there.x, there.z);
+  const EntityId p = zone.add_player(at(-there.x / d * 5.0f, -there.z / d * 5.0f, "Intruder", 25));
+  REQUIRE(run_until(zone, sink, t, 5.0f, [&] {
+    for (EntityId id : members(zone))
+      if (zone.find_mob(id)->state == AiState::Chase || zone.find_mob(id)->state == AiState::Aggro) return true;
+    return false;
+  }));
+  run(zone, sink, t, 1.0f);
+  CHECK(zone.find_mob(g)->errand == CampErrand::Back);
+  CHECK(zone.find_mob(g)->state == AiState::Wander);  // on its way, not waiting out its lingering
+  zone.remove_player(p, sink);
+}
+
+TEST_CASE("Phase 41: nightfall mid-fight out on an errand keeps the fight's anchor, then the member turns in", "[zone][camp][errand]") {
+  const Content c = errand_content();
+  Zone zone(fire_camp("redrock_ogre", 2), c, kDt, 4107);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  REQUIRE(run_until(zone, sink, t, 120.0f, [&] {
+    const EntityId g = errand_goer(zone);
+    return g != 0 && zone.find_mob(g)->errand == CampErrand::Linger;
+  }));
+  const EntityId g = errand_goer(zone);
+  const Vec3 own_home = zone.find_mob(g)->errand_home;
+  const Vec3 there = zone.find_mob(g)->pos;
+  const float d = std::hypot(there.x, there.z);
+  const EntityId p = zone.add_player(at(there.x + there.x / d * 4.0f, there.z + there.z / d * 4.0f, "Latecomer", zone.find_mob(g)->def->level));
+  REQUIRE(run_until(zone, sink, t, 5.0f, [&] {
+    const AiState s = zone.find_mob(g)->state;
+    return s == AiState::Chase || s == AiState::Aggro;
+  }));
+  zone.set_night(true);
+  run(zone, sink, t, 1.0f);
+  CHECK(horizontal_distance(zone.find_mob(g)->home, there) < 2.0f);  // still measured from out there
+  zone.remove_player(p, sink);
+  // The fight over, the errand ends (its own home back) and it turns in at its seat.
+  CHECK(run_until(zone, sink, t, 120.0f, [&] { return zone.find_mob(g)->sitting; }));
+  CHECK(zone.find_mob(g)->errand == CampErrand::None);
+  CHECK(horizontal_distance(zone.find_mob(g)->home, own_home) < 1e-3f);
+}
+
+TEST_CASE("Phase 41: nobody sets out with nobody else about the fire", "[zone][camp][errand]") {
+  const Content c = errand_content();
+  Zone zone(fire_camp("redrock_ogre", 2), c, kDt, 4108);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId watch = seat_of(zone, 0);
+  REQUIRE(watch != 0);
+  // The watch is off well away from the fire (as after chasing someone off): the other stays put.
+  const Vec3 away{c.social.camp_errand_max_distance + 20.0f, 0, 0};
+  const auto keep_away = [&] {
+    MobEntity& w = *zone.find_mob(watch);
+    w.pos = w.home = w.dest = away;
+  };
+  for (int i = 0; i < 20 * 90; ++i) {
+    keep_away();
+    zone.tick(++t, sink);
+    REQUIRE(errand_goer(zone) == 0);
+  }
+  // Back by the fire, and the other goes.
+  zone.find_mob(watch)->pos = zone.find_mob(watch)->home = zone.find_mob(watch)->dest = Vec3{2, 0, 0};
+  CHECK(run_until(zone, sink, t, 60.0f, [&] { return errand_goer(zone) != 0; }));
+}
+
+TEST_CASE("Phase 41: the generated camps, fires, tents and all, find somewhere to go", "[zone][camp][errand]") {
+  const Content c = errand_content();
+  for (const char* id : {"saltmarsh_fens", "redrock_badlands"}) {
+    INFO(id);
+    const ZoneDef* zd = c.find_zone(id);
+    REQUIRE(zd != nullptr);
+    std::set<std::size_t> camps;
+    for (std::size_t i = 0; i < zd->spawns.size(); ++i)
+      if (zd->spawns[i].camp) camps.insert(i);
+    REQUIRE(camps.size() >= 4);
+    Zone zone(*zd, c, kDt, 4109);
+    zone.set_night(false);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    std::set<std::size_t> sent;
+    for (int i = 0; i < 20 * 150; ++i) {
+      zone.tick(++t, sink);
+      zone.for_each_mob([&](const MobEntity& m) {
+        if (m.errand == CampErrand::Linger && camps.count(m.spawn_index)) sent.insert(m.spawn_index);
+      });
+    }
+    CHECK(sent.size() * 4 >= camps.size() * 3);  // most camps have had someone out there (a fight may hold one up)
+  }
+}
+
+TEST_CASE("Phase 41: a stunned member does not set out, nor say it will", "[zone][camp][errand]") {
+  const Content c = errand_content();
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4110);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 3, "Onlooker", 60));
+  for (EntityId id : members(zone))
+    if (zone.find_mob(id)->camp_seat > 0) zone.find_mob(id)->stunned_until = ~0u;
+  for (int i = 0; i < 20 * 90; ++i) {
+    zone.tick(++t, sink);
+    REQUIRE(errand_goer(zone) == 0);
+  }
+  const auto& errand = bark_set("brigand_camp").errand;
+  for (const auto& line : said_by(sink, p, "a bandit raider")) CHECK(std::find(errand.begin(), errand.end(), line) == errand.end());
+  // Come to, they go about their errands again.
+  for (EntityId id : members(zone)) zone.find_mob(id)->stunned_until = 0;
+  CHECK(run_until(zone, sink, t, 60.0f, [&] { return errand_goer(zone) != 0; }));
 }

@@ -712,6 +712,7 @@ TEST_CASE("Phase 39: the wild peoples keep camps round their fires, and broken c
       CHECK_FALSE(b.day.empty());
       CHECK_FALSE(b.night.empty());  // the watch talks of the night
       CHECK_FALSE(b.alarm.empty());  // and anyone who spots an intruder cries out
+      CHECK_FALSE(b.errand.empty());  // Phase 41: and one setting out on an errand says so
       CHECK(m->aggro_radius > 0.0f);
     }
   CHECK(camps >= 40);
@@ -732,6 +733,20 @@ TEST_CASE("Phase 39: the wild peoples keep camps round their fires, and broken c
   CHECK(has(with_camp([](json& k) { k["doze_aggro_mult"] = 2; }), "social.camp.doze_aggro_mult must be 0..1"));
   CHECK(has(with_camp([](json& k) { k["rouse_seconds"] = -1; }), "social.camp.rouse_seconds must be 0..600"));
   CHECK(has(with_camp([](json& k) { k["snore"] = true; }), "social.camp: unknown key 'snore'"));
+  // Phase 41: day errands.
+  CHECK(c.social.camp_errand_min_distance > c.social.camp_seat_radius + 10.0f);  // out of the camp, not round it
+  CHECK(has(with_camp([](json& k) { k["errand_gap_seconds"] = json::array({5, 60}); }), "social.camp.errand_gap_seconds must be [min, max] with 10"));
+  CHECK(has(with_camp([](json& k) { k["errand_gap_seconds"] = 60; }), "'errand_gap_seconds' must be [min, max] seconds"));
+  CHECK(has(with_camp([](json& k) { k["errand_distance"] = json::array({30, 20}); }), "social.camp.errand_distance must be [min, max] with 8"));
+  CHECK(has(with_camp([](json& k) { k["errand_distance"] = json::array({20, 70}); }), "social.camp.errand_distance must be [min, max] with 8"));
+  CHECK(has(with_camp([](json& k) { k.erase("errand_distance"); }), "'errand_distance' must be [min, max] metres"));
+  CHECK(has(with_camp([](json& k) { k["errand_linger_seconds"] = json::array({-1, 5}); }), "social.camp.errand_linger_seconds must be [min, max] with 0"));
+  {
+    auto d = shipped();
+    for (auto& b : d.social["town"]["barks"])
+      if (b["id"] == "brigand_camp") b["errand"].push_back("Off to rob {player}.");
+    CHECK(has(error_of(d), "only hail and warn lines name the player"));
+  }
   // A camp out in the open ground of a zone, changed one way or another.
   const auto camp = [&](const char* extra, const char* zone = "saltmarsh_fens") {
     auto d = shipped();

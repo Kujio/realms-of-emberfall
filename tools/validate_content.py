@@ -1372,6 +1372,12 @@ SELF_TESTS = [
     ("social.json", lambda d: d["camp"].__setitem__("doze_aggro_mult", 2), "social.camp.doze_aggro_mult must be 0..1"),
     ("social.json", lambda d: d["camp"].__setitem__("rouse_seconds", 10**400), "'rouse_seconds' must be a finite number"),
     ("social.json", lambda d: d["camp"].__setitem__("snore", True), "social.camp: unknown key 'snore'"),
+    # Phase 41: day errands.
+    ("social.json", lambda d: d["camp"].__setitem__("errand_gap_seconds", [5, 60]), "social.camp.errand_gap_seconds must be [min, max] with 10"),
+    ("social.json", lambda d: d["camp"].__setitem__("errand_distance", [30, 20]), "social.camp.errand_distance must be [min, max] with 8"),
+    ("social.json", lambda d: d["camp"].pop("errand_linger_seconds"), "'errand_linger_seconds' must be [min, max] seconds"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("errand"))["errand"].append("Off to rob {player}."),
+     "only hail and warn lines name the player"),
     ("zones/saltmarsh_fens.json", lambda d: next(s for s in d["spawns"] if s.get("camp")).__setitem__("patrol", {"route": [[0, 0], [5, 0]]}),
      "stays at its fire (no patrol)"),
     ("zones/saltmarsh_fens.json", lambda d: next(s for s in d["spawns"] if s.get("camp")).__setitem__("hours", "night"),

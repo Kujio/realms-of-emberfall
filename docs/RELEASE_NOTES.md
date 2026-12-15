@@ -1,3 +1,37 @@
+# Realms of Emberfall 0.34.0
+
+Camps go about their day. Server rules and content only: the protocol stays v29 and the database schema v13, so
+a 0.33.0 (or 0.32.0) client connects to a 0.34.0 server as it is.
+
+## Downloads
+
+- `EmberfallSetup-0.34.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.34.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Errands by day.** Every minute or two, one member of a wild camp (brigands, skulks, mirefolk, the Ashen Cult
+  or the giant clans) sets out from the fire, saying where it is going in its own voice: to check the snares,
+  fetch wood, empty the eel-pots, gather kindling, catch something to eat. It walks 18 to 32 metres out, lingers
+  there a while and walks back. The one keeping watch never goes, and someone always stays by the fire.
+- **A chance to catch one alone.** Out there, the errand-goer is on its own: pull it away from the camp, and the
+  fight is measured from where it began, so it does not run back to the fire mid-fight. Once the fight is over it
+  walks home.
+- **Called home.** A cry from the camp sends an errand-goer straight back, and at nightfall it heads home and
+  turns in at its seat round the fire.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- An errand is a walk out and back: the errand-goer carries nothing home, and lingering it simply stands.
+- A camp too far off to hear does not hear its errand-goer's cry: one set on out there fights alone (unless
+  its kin assist as before).
+
 # Realms of Emberfall 0.33.0
 
 Guards warn you off. Server rules and content only: the protocol stays v29 and the database schema v13, so a

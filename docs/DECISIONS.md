@@ -2754,3 +2754,23 @@ is another game's race name, and it was replaced.
 - **No client or wire change.** The warning travels as ordinary chat; protocol v29 and schema v13 stay, and
   0.32.0 clients connect to a 0.33.0 server.
 
+## Phase 41: Camp day errands
+
+- **One at a time, never the watch.** A camp sends out at most one member at a time, never seat 0 (the one who
+  keeps watch at night), and only while another member is calm and nearer the fire than any errand goes (18 m),
+  not off chasing someone. So a camp always looks lived-in, and a player who finds one member out has a fair
+  fight, not a wandering half-camp.
+- **Out on open ground the straight way.** The errand point is 18-32 m out from the fire, within the zone, on
+  walkable ground, with a walkable, unobstructed straight line to it from where the member stands and from its
+  home (not from the fire, which is solid). That keeps the walk out and back free of wall-hugging paths; when
+  eight tries find nothing, the camp tries again after a gap. Members take turns: the one who went last waits
+  for another to go, when the camp has another besides the watch.
+- **Leash anchored where it walks.** While out, the member's leash home is where it stands (as a road patrol's),
+  so pulling it is measured from where the fight began; afterwards it walks back. Its own home is kept and
+  restored when it is back (or the errand ends some other way), so its day wandering stays round the fire.
+- **Called home by the camp and the night.** A roused camp (a cry) turns an errand into the walk home at once;
+  nightfall ends it outright, and the evening's turn-in then walks it to its seat from wherever it is. A walk out
+  or back that takes more than twice its straight time plus 30 s is given up (a stuck member is not left on an
+  errand forever). A charm ends the errand at once (the camp may send another).
+- **No client or wire change.** Errand-goers are ordinary mob movement and say lines; protocol v29 and schema
+  v13 stay, and 0.33.0 clients connect to a 0.34.0 server.

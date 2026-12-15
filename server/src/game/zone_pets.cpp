@@ -73,6 +73,7 @@ bool Zone::make_charmed(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
     o.threat.remove(m.id);
     if (o.is_pet() && o.pet_target == m.id) o.pet_target = 0;
   }
+  end_errand(m);  // Phase 41: charmed away from a camp's errand (its camp may send another)
   m.owner = p.id;
   m.owner_char = p.char_id;
   m.charmed = true;

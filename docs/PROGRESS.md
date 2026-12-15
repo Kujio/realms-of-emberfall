@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 41: Camp day errands (by day one member of a wild camp at a time walks out from the fire on an errand, saying so in its own voice, lingers and walks back; a fight out there is measured from where it began, and a cry from the camp or nightfall calls it home; version 0.34.0, protocol v29)
 - [x] Phase 40: Guards warn off (a guard orders off a player its city threatens but does not yet scowl at, in its own words, and gives them 8 seconds to get out of sight; any guard of the city attacks one who stays, and one back within the minute gets no second warning; version 0.33.0, protocol v29)
 - [x] Phase 39: Wild camps (the wilds' peoples keep camps with a fire, bedrolls and tents; at night all but a watch sleep round the fire and notice a player only close by; they talk in their own voice, and one who spots an intruder cries out and wakes the camp; version 0.32.0, protocol v29)
 - [x] Phase 38: Speech bubbles (say, shout and emote lines float over the speaker, players and townsfolk alike, as well as going to the chat window; a setting turns them off; version 0.31.0, protocol v28)
@@ -51,6 +52,44 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 41: Camp day errands (completed 2026-12-15, version 0.34.0)
+
+Chosen from Phase 40's Next list: by night the wild camps slept round their fires, but by day their members only
+milled about within a few metres of it. Server rules and content only: protocol v29 and schema v13 are
+unchanged, so 0.33.0 clients keep working.
+
+**Done**
+- **Settings** (`content/social.json` `camp`, `content_social.cpp`, `tools/social_check.py`):
+  `errand_gap_seconds` ([60, 150], 10..3600), `errand_distance` ([18, 32] metres, 8..60) and
+  `errand_linger_seconds` ([8, 20], 0..300), checked on both sides. A bark set may hold `errand` lines (no
+  placeholder); each of the five camp peoples has three, in its own voice.
+- **Errands** (`Zone::camp_errand`, `start_errand`, `end_errand`, `zone_camps.cpp`; called from `mob_think` before
+  the camp's evening): by day, once the camp's gap is up, a calm member standing about (never the watch, seat 0;
+  not stunned or mesmerized; only while another member is about the fire, calm; not while the camp is roused) picks
+  a point out on open ground a straight walk from where it stands and from its home (the fire is solid), says an
+  errand line, walks there at its wandering pace, lingers, and walks back to its own home. One at a time per camp,
+  taking turns; the first errands after a zone loads are spread out. While it is out its leash is anchored where it
+  walks (as a patrol's), so a fight is measured from where it began; after the fight it walks home. A cry from the
+  camp (it was roused) sends it back at once; nightfall ends the errand and the evening takes it to its seat. A
+  walk that takes far too long (stuck) is given up. An errand-goer killed out there, or charmed (`make_charmed`
+  ends the errand), frees the camp to send another after a gap.
+- **Tests**: server (`test_camps.cpp` `[errand]`): one at a time, never the watch, out the right distance, with an
+  errand line, home again with its own home back; no errands in a camp of one or at night; nightfall sends one to
+  its seat; a fight out there is anchored where it began and the member walks home after; a cry from the camp calls
+  it back; nightfall mid-fight keeps the fight's anchor; nobody goes with nobody else about the fire; a stunned
+  member neither goes nor says it will; in two generated zones (fires, tents, nav grid) most camps send someone
+  out. Content (`test_content.cpp`): every camp people has errand lines; the three spans' ranges; an errand line
+  may not name the player. Validator self-test: four new broken copies.
+
+**Stubbed / limitations**
+- An errand is a walk out and back: nothing is carried, and lingering it simply stands (no gathering animation).
+- The camp hears nothing from an errand-goer set on far out (it fights alone, unless its kin assist as before).
+
+**Next**
+- A riding clip (upper body), and a mount's stride moving the rider.
+- Townsfolk who trade or give quests.
+- Errand-goers who bring something back (a hunter with game, a forager with a bundle) as a carried prop.
 
 ### Phase 40: Guards warn off (completed 2026-12-14, version 0.33.0)
 

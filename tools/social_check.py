@@ -11,7 +11,7 @@ from pathlib import Path
 
 CHANNELS = ("say", "shout", "ooc", "tell", "group", "guild", "emote", "raid")
 PERMISSIONS = {"invite", "remove", "promote", "demote", "motd", "speak", "disband"}
-BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn")  # Phase 37 (warn: Phase 40)
+BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand")  # Phase 37 (warn: Phase 40; errand: Phase 41)
 NAMING_LISTS = ("hail", "warn")  # the lists whose lines may name the player
 BARK_ID = re.compile(r"[a-z0-9_]{1,32}")
 
@@ -170,10 +170,10 @@ def _sane(v) -> bool:
         return False
 
 
-def _span(c, d: dict, key: str, where: str) -> tuple[float, float] | None:
+def _span(c, d: dict, key: str, where: str, unit: str = "seconds") -> tuple[float, float] | None:
     v = d.get(key)
     if not (isinstance(v, list) and len(v) == 2 and all(_sane(x) for x in v)):
-        c.err(f"{where}: '{key}' must be [min, max] seconds")
+        c.err(f"{where}: '{key}' must be [min, max] {unit}")
         return None
     return float(v[0]), float(v[1])
 
@@ -244,8 +244,19 @@ def check_camp(c, camp) -> None:
             c.err(f"{w}: '{key}' must be a finite number")
         elif not lo <= float(camp[key]) <= hi:
             c.err(f"{w}.{key} must be {lo}..{hi}")
+    # Phase 41: day errands.
+    gap = _span(c, camp, "errand_gap_seconds", w)
+    if gap and not 10 <= gap[0] <= gap[1] <= 3600:
+        c.err(f"{w}.errand_gap_seconds must be [min, max] with 10 <= min <= max <= 3600")
+    dist = _span(c, camp, "errand_distance", w, "metres")
+    if dist and not 8 <= dist[0] <= dist[1] <= 60:
+        c.err(f"{w}.errand_distance must be [min, max] with 8 <= min <= max <= 60")
+    linger = _span(c, camp, "errand_linger_seconds", w)
+    if linger and not 0 <= linger[0] <= linger[1] <= 300:
+        c.err(f"{w}.errand_linger_seconds must be [min, max] with 0 <= min <= max <= 300")
     for k in camp:
-        if k not in ("seat_radius", "doze_aggro_mult", "rouse_seconds", "_comment"):
+        if k not in ("seat_radius", "doze_aggro_mult", "rouse_seconds", "errand_gap_seconds", "errand_distance", "errand_linger_seconds",
+                     "_comment"):
             c.err(f"{w}: unknown key '{k}'")
 
 

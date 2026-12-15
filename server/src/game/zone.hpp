@@ -296,6 +296,8 @@ struct PlayerEntity {
   bool stealthed() const;
 };
 
+enum class CampErrand : std::uint8_t { None, Out, Linger, Back };  // Phase 41
+
 struct MobEntity {
   EntityId id = 0;
   const MobDef* def = nullptr;
@@ -343,6 +345,13 @@ struct MobEntity {
   bool sitting = false;
   std::uint32_t camp_turn_tick = 0;
   bool cry_pending = false;
+  // Phase 41: a camp member's day errand: walking out to errand_point, lingering there, or walking back to
+  // errand_home (its own home, which it takes up again once back; meanwhile its leash is anchored where it walks).
+  // errand_until: when the lingering ends (Linger), or when it gives up the walk (Out, Back).
+  CampErrand errand = CampErrand::None;
+  Vec3 errand_point;
+  Vec3 errand_home;
+  std::uint32_t errand_until = 0;
   std::vector<ActiveBuff> buffs;  // spell effects on the mob (debuffs, DoTs, crowd control)
   bool buffs_dirty = false;
   bool forgot = false;  // its foes vanished (feign death, evade): walks home without resetting
@@ -761,6 +770,11 @@ class Zone {
     // the spawn's own route); empty = no patrol.
     std::vector<Vec3> route{};
     std::uint32_t roused_until = 0;  // Phase 39: a camp that cried out stays up (nobody turns in) until this tick
+    // Phase 41: a camp's day errands: the member out on one (0 = none) and when the next may set out (0 = not yet
+    // chosen).
+    EntityId errand_member = 0;
+    EntityId last_errand_member = 0;  // who went last (another goes next, if the camp has another to send)
+    std::uint32_t next_errand_tick = 0;
   };
   // Phase 35: a patrolling mob's spawn group (nullptr when it does not patrol), and a point of its patrol.
   const SpawnGroup* patrol_of(const MobEntity& m) const;
@@ -797,6 +811,13 @@ class Zone {
   void camp_cry(MobEntity& m, ZoneSink& sink);  // it spotted (or was set on by) someone: a cry, and the camp is up
   void rouse_camp(const MobEntity& m);          // the camp is up (no line: a member struck down before it could cry)
   float aggro_reach(const MobEntity& m) const;  // its aggro radius, shorter asleep
+  // Phase 41 (zone_camps.cpp): a camp member's day errand. camp_errand sends one out when its camp is due one and
+  // walks it there, lingers and back: true while it is out (the AI's own wandering waits). end_errand: home again
+  // (or called home by nightfall, or charmed away), its own home taken up again and the camp's next errand timed.
+  bool camp_errand(MobEntity& m, ZoneSink& sink);
+  bool start_errand(MobEntity& m, SpawnGroup& g, ZoneSink& sink);
+  void end_errand(MobEntity& m);
+  float errand_walk_seconds(const MobEntity& m, const Vec3& to) const;  // how long it may take walking there
   std::uint32_t bark_quiet_until_ = 0;   // no bark in the zone before this tick (social.town.bark_gap_seconds)
   std::uint32_t alarm_quiet_until_ = 0;  // nor another alarm
   // Phase 40: a guard orders off a player its city threatens (but does not yet scowl at) before it attacks: the

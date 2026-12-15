@@ -186,7 +186,8 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
   // hit, an assist call), so the leash never pulls it back to where it stood before its last step.
   const bool calm_before = old == AiState::Idle || old == AiState::Wander;
   const bool calm_now = s == AiState::Idle || s == AiState::Wander;
-  if (calm_before && !calm_now && patrol_of(m)) m.home = m.pos;
+  // Phase 41: so is a camp member's out on an errand.
+  if (calm_before && !calm_now && (patrol_of(m) || m.errand != CampErrand::None)) m.home = m.pos;
   // Phase 39: a camp's member set to fighting (by its own aggro, a blow, or an ally's call) cries out when it next
   // thinks; recorded here, as it happens, so a fight that starts between two thoughts is not missed.
   if (calm_before && (s == AiState::Chase || s == AiState::Aggro) && camp_of(m)) m.cry_pending = true;
@@ -430,6 +431,9 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   }
   // Phase 39: a camp's member turns in at night (walks to its seat round the fire and sleeps there) and gets up
   // at dawn; while turned in, its own wandering waits.
+  // Phase 41: by day, a camp's member out on an errand (walking out, lingering, walking back): its own wandering
+  // waits too. (First: nightfall ends an errand, and the evening then takes it to its seat.)
+  const bool on_errand = camp_errand(m, sink);
   const bool turned_in = camp_evening(m);
   in.state = m.state;
   in.distance_from_spawn = horizontal_distance(m.pos, m.home);
@@ -447,7 +451,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     if (!end) advance_patrol(m, *patrol);
   }
   in.at_destination = horizontal_distance(m.pos, m.dest) < 0.5f;
-  in.wander_due = (m.def->wander_radius > 0.0f || patrol || going_home) && tick_ >= m.next_wander_tick && !turned_in;
+  in.wander_due = (m.def->wander_radius > 0.0f || patrol || going_home) && tick_ >= m.next_wander_tick && !turned_in && !on_errand;
   in.fled_this_fight = m.fled;
   const AiParams params{r, m.def->leash_radius, m.def->flee_hp_pct, sc.flee_seconds, sc.chase_seconds, m.def->respawn_seconds};
   const AiState next = stunned ? m.state : next_ai_state(in, params);
