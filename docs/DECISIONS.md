@@ -2809,3 +2809,27 @@ is another game's race name, and it was replaced.
 - **A default carry point.** Every camp model is a Mixamo-named rig, so rather than adding a carry point to
   every model, the client hangs a find from Spine2 when a model names none (checked by the validator for every
   mob whose camp brings finds home); the bulky bodies name their own.
+
+## Phase 44: Left by the fire
+
+- **A message of its own, zone-wide.** The piles are not entities: they have no health, name or target, and a
+  camp of three kinds would be nine. So a camp's piles travel in one small `CampStock` message (protocol v31),
+  sent to everyone in the zone when they change (a few times a minute in a whole zone at most) and to a
+  newcomer for every camp that has any, rather than through the per-player interest radius. The client draws
+  them out to 140 m, so a far camp's piles cost nothing but a few bytes.
+- **The server places them.** Where each pile stands (its place on the ring, its facing) is worked out by the
+  server from the camp's fire and `social.json`, and sent: the client keeps no copy of the camp settings or of
+  which fire is whose, and the piles stand in the same place for everyone.
+- **A ring past the bedrolls.** The bedrolls lie radially from the seats, reaching about a metre past them, and
+  the tents stand at least 8.5 m out; a ring at 4.5 m, with the copies of a pile standing side by side along it,
+  clears both at any angle, so the places need not dodge the seats however many members a camp has. Content
+  checks keep the ring past the bedrolls, and the world generator stands the tents at least 4 m past the ring
+  (as it already did past the seats), so a wider ring moves the tents out rather than being refused.
+- **Piles keyed by what they look like.** A camp's piles hold the find's `left` visual, not an index into a bark
+  set: a camp's rare member may speak from another set, and a camp struck down has no member to ask. Two
+  finds that leave the same thing share a pile.
+- **Make room, never refuse.** A find always lands: a full pile drops its oldest, and a new kind with every
+  place taken takes the place of the pile that would be gone soonest. A busy camp's fire shows what it brought
+  home lately.
+- **Not saved, no collision.** The piles are dressing, like the bedrolls: nothing walks round them, nothing can
+  take them, and a server restart leaves every fire bare (the camps fill them again within the hour).

@@ -7,7 +7,7 @@
 ## with --effects it photographs the spell effects (effects.json) on a row of casters and targets;
 ## with --worldmap it draws the world map window (Phase 12); with --screens the login, character select
 ## and loading screens and the settings window, over the drawn backdrop (Phase 26); with --carry camp folk
-## carrying their finds home (Phase 43).
+## carrying their finds home (Phase 43); with --stock what each people's camp leaves by its fire (Phase 44).
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z (--eye M: M metres), looking at TX,TZ;
 ## --arch-views (Phase 29, dungeons) adds eye-level shots of a doorway's arch and along a corridor (Phase 32: and
 ## with --fps times the follow views with and without the ceiling); --fps prints
@@ -27,6 +27,7 @@ const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const CameraRig := preload("res://scripts/world/camera_rig.gd")
+const CampStock := preload("res://scripts/world/camp_stock.gd")
 const TIMEOUT_S: float = 120.0
 const ZONES_TIMEOUT_S: float = 900.0
 const OUTFITS: Array = [["cloth", "wizard"], ["leather", "druid"], ["chain", "ranger"], ["plate", "warrior"]]
@@ -61,8 +62,8 @@ func _ready() -> void:
 	_camera = Camera3D.new()
 	_camera.fov = 40.0
 	add_child(_camera)
-	if OS.get_cmdline_user_args().has("--zones"):
-		_run.call_deferred()  # each zone brings its own sky, light and ground
+	if OS.get_cmdline_user_args().has("--zones") or OS.get_cmdline_user_args().has("--stock"):
+		_run.call_deferred()  # each zone brings its own sky, light and ground (--stock builds one too)
 		return
 	var env: WorldEnvironment = WorldEnvironment.new()
 	env.environment = Environment.new()
@@ -102,6 +103,9 @@ func _run() -> void:
 		return
 	if OS.get_cmdline_user_args().has("--carry"):
 		await _carries()
+		return
+	if OS.get_cmdline_user_args().has("--stock"):
+		await _stocks()
 		return
 	if OS.get_cmdline_user_args().has("--screens"):
 		await _screens()
@@ -563,6 +567,73 @@ func _carries() -> void:
 		await _shot(looks, tag + "_walk.png", 2.4, Vector3(19.0, 1.4, 0.0), true, 1.6)
 	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
 	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## Phase 44: each people's finds as its camp leaves them by the fire (social.json town.barks finds' left visuals),
+## the first kind three to a pile and the second two, and then all three of the ring's places taken.
+const STOCK_SETS: Array = [
+	["brigand", ["stock_woodpile", "stock_game"]],
+	["skulk", ["stock_sack", "stock_woodpile"]],
+	["mirefolk", ["stock_fish", "stock_reeds"]],
+	["cult", ["stock_woodpile", "stock_sack"]],
+	["giant", ["stock_rock", "stock_game_large"]],
+	["full", ["stock_woodpile", "stock_fish", "stock_reeds"]],
+]
+const STOCK_RADIUS: float = 4.5  # social.json camp.stock_radius
+const STOCK_PLACES: int = 3  # social.json camp.stock_piles
+
+
+## Phase 44 `--stock`: the first camp of the Redrock Badlands (its fire, bedrolls and tents, as the zone is built)
+## with each of STOCK_SETS by its fire where the server puts the piles, from above (stock_<set>_above.png) and from
+## a player's height across the fire (stock_<set>_eye.png).
+func _stocks() -> void:
+	var z: ZoneData = ZoneData.new()
+	if not z.load_file("redrock_badlands"):
+		printerr("lineup: cannot load zone redrock_badlands")
+		get_tree().quit(1)
+		return
+	var root: Node3D = Node3D.new()
+	add_child(root)
+	ZoneBuilder.build(root, z)
+	var fire: Vector3 = Vector3.INF
+	for pr: Variant in z.doc.get("props", []) as Array:
+		if pr is Dictionary and str((pr as Dictionary).get("prop", "")) == "campfire":
+			fire = Vector3(float(pr["x"]), 0.0, float(pr["z"]))
+			break
+	if fire == Vector3.INF:
+		printerr("lineup: the Redrock Badlands have no campfire")
+		get_tree().quit(1)
+		return
+	fire.y = Surfaces.ground_height(z, fire.x, fire.z)
+	var cs: CampStock = CampStock.new()
+	cs.zone = z
+	root.add_child(cs)
+	_camera.fov = 60.0
+	_camera.far = 400.0
+	for s: Array in STOCK_SETS:
+		var kinds: Array = s[1]
+		var piles: Array = []
+		for k: int in range(kinds.size()):
+			var a: float = TAU * (float(k) + 0.5) / float(STOCK_PLACES)  # as Zone::camp_stock_msg places them
+			var x: float = fire.x + cos(a) * STOCK_RADIUS
+			var zz: float = fire.z + sin(a) * STOCK_RADIUS
+			piles.append({"visual": kinds[k], "x": x, "z": zz, "yaw": atan2(fire.x - x, fire.z - zz), "count": 3 - k})
+		cs.apply({"camp": 0, "piles": piles})
+		_camera.position = fire + Vector3(0.0, 12.0, 8.0)
+		_camera.look_at(fire)
+		await _settle(6)
+		await _save("stock_%s_above.png" % str(s[0]))
+		# From across the fire, at a player's eye, looking at the first two places (+z side of the ring).
+		_camera.position = fire + Vector3(0.0, 1.7, -8.0)
+		_camera.look_at(fire + Vector3(0.0, 0.4, 3.0))
+		await _settle(6)
+		await _save("stock_%s_eye.png" % str(s[0]))
+	root.queue_free()
+	if _failed > 0:
+		get_tree().quit(1)
+		return
+	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
+	get_tree().quit()
 
 
 func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool = false, speed: float = 0.0) -> void:

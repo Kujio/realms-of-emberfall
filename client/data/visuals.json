@@ -992,6 +992,43 @@
    "scene": "res://assets/models/emberfall_basic/staff.glb",
    "slot": "main_hand"
   },
+  "stock_fish": {
+   "id": "stock_fish",
+   "scene": "res://assets/models/emberfall_basic/stock_fish.glb",
+   "slot": "stock"
+  },
+  "stock_game": {
+   "id": "stock_game",
+   "scene": "res://assets/models/emberfall_basic/stock_game.glb",
+   "slot": "stock"
+  },
+  "stock_game_large": {
+   "id": "stock_game_large",
+   "scale": 1.45,
+   "scene": "res://assets/models/emberfall_basic/stock_game.glb",
+   "slot": "stock"
+  },
+  "stock_reeds": {
+   "id": "stock_reeds",
+   "scene": "res://assets/models/emberfall_basic/stock_reeds.glb",
+   "slot": "stock"
+  },
+  "stock_rock": {
+   "id": "stock_rock",
+   "scale": 1.45,
+   "scene": "res://assets/models/emberfall_basic/stock_rock.glb",
+   "slot": "stock"
+  },
+  "stock_sack": {
+   "id": "stock_sack",
+   "scene": "res://assets/models/emberfall_basic/stock_sack.glb",
+   "slot": "stock"
+  },
+  "stock_woodpile": {
+   "id": "stock_woodpile",
+   "scene": "res://assets/models/emberfall_basic/stock_woodpile.glb",
+   "slot": "stock"
+  },
   "sword_basic": {
    "id": "sword_basic",
    "scene": "res://assets/models/emberfall_basic/sword.glb",

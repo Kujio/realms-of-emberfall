@@ -2033,6 +2033,13 @@
     {"id": "carry_fish", "scene": "res://assets/models/emberfall_basic/carry_fish.glb", "slot": "carry"},
     {"id": "carry_sack", "scene": "res://assets/models/emberfall_basic/carry_sack.glb", "slot": "carry"},
     {"id": "carry_reeds", "scene": "res://assets/models/emberfall_basic/carry_reeds.glb", "slot": "carry"},
-    {"id": "carry_rock", "scene": "res://assets/models/emberfall_basic/carry_rock.glb", "slot": "carry"}
+    {"id": "carry_rock", "scene": "res://assets/models/emberfall_basic/carry_rock.glb", "slot": "carry"},
+    {"id": "stock_woodpile", "scene": "res://assets/models/emberfall_basic/stock_woodpile.glb", "slot": "stock"},
+    {"id": "stock_game", "scene": "res://assets/models/emberfall_basic/stock_game.glb", "slot": "stock"},
+    {"id": "stock_game_large", "scene": "res://assets/models/emberfall_basic/stock_game.glb", "slot": "stock", "scale": 1.45},
+    {"id": "stock_fish", "scene": "res://assets/models/emberfall_basic/stock_fish.glb", "slot": "stock"},
+    {"id": "stock_sack", "scene": "res://assets/models/emberfall_basic/stock_sack.glb", "slot": "stock"},
+    {"id": "stock_reeds", "scene": "res://assets/models/emberfall_basic/stock_reeds.glb", "slot": "stock"},
+    {"id": "stock_rock", "scene": "res://assets/models/emberfall_basic/stock_rock.glb", "slot": "stock", "scale": 1.45}
   ]
 }

@@ -1,3 +1,35 @@
+# Realms of Emberfall 0.37.0
+
+Left by the fire. The protocol is now v31: a new CampStock message says what lies by a camp's fire, so a 0.36.0 or
+older client is asked to update before it can log in to a 0.37.0 server. The database schema is unchanged (v13).
+
+## Downloads
+
+- `EmberfallSetup-0.37.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.37.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **What is brought home stays a while.** A find set down by a camp's fire is now left there: a woodpile, a deer
+  hung on a frame to cure, a rack of drying fish, a full sack, a sheaf of reeds stood on end, or, by the giants'
+  fire, a rock rolled up to sit on (and their deer hung larger).
+- **Piles that grow.** Each kind of find has its own pile on a ring just past the bedrolls; a second armful of
+  firewood lengthens the woodpile, up to three of a kind. Up to three kinds lie by a fire at once.
+- **And go in time.** Each find lies there for eight to fifteen minutes (used up, eaten, burnt), so a busy camp's
+  piles come and go through the day. They stay through the night, and even after the camp is struck down.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- The piles are only to look at: they cannot be looted or taken, and nothing walks round them (camp members and
+  players pass through, as through the bedrolls).
+- A camp's piles start bare whenever the server starts.
+
 # Realms of Emberfall 0.36.0
 
 Brought home. The protocol is now v30: a mob's spawn and EntityEquipment now say what it carries, so a 0.35.0 or
@@ -25,7 +57,7 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 
 - The Known limitations of earlier releases still apply, except those a later release lists as fixed:
   see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
-- A find set down by the fire is not left lying there; it is gone once put down.
+- A find set down by the fire is not left lying there; it is gone once put down (fixed in 0.37.0).
 - Finds are only seen being carried; they cannot be looted or taken.
 
 # Realms of Emberfall 0.35.0

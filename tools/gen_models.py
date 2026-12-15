@@ -730,6 +730,97 @@ def _rock() -> list[Box]:
 CARRIES = {"firewood": _firewood, "game": _game, "fish": _fish, "sack": _sack, "reeds": _reeds, "rock": _rock}
 
 
+# ----------------------------------------------------------------------------- left by the fire (Phase 44)
+# What a camp leaves by its fire from its day errands, standing on the ground: the origin is the middle of its foot
+# on the ground, +Z toward the fire. The client stands copies of one side by side along X (STOCK_SPACING apart, the
+# visual's scale with it), so each stays within STOCK_HALF_X of its middle across and STOCK_HALF_Z along: a woodpile
+# grows into a longer one. (social.json camp.stock_radius keeps a pile's ring clear of the bedrolls and tents.)
+STOCK_HALF_X = 0.34
+STOCK_HALF_Z = 0.4
+STOCK_FRAME = "Bark"  # the poles of the drying frames
+
+
+def _stock_woodpile() -> list[Box]:
+    # Split logs stacked three, two and one, their ends toward the next copy so a longer pile reads as one.
+    rows = [(0.055, (-0.12, 0.0, 0.12)), (0.15, (-0.06, 0.06)), (0.245, (0.0,))]
+    boxes = []
+    for r, (y, zs) in enumerate(rows):
+        for i, z in enumerate(zs):
+            boxes.append(Box("", (0.02 * ((i + r) % 3 - 1), y, z), (0.62 - 0.03 * ((i + r) % 2), 0.11, 0.11), "Bark"))
+    return boxes
+
+
+def _frame(height: float) -> list[Box]:
+    """Two forked poles and a bar across them, the bar at `height`."""
+    boxes = []
+    for x in (-0.3, 0.3):
+        boxes.append(Box("", (x, height / 2.0, 0.0), (0.05, height, 0.05), STOCK_FRAME))
+        boxes.append(Box("", (x, height + 0.04, 0.0), (0.07, 0.06, 0.03), STOCK_FRAME))  # the fork
+    boxes.append(Box("", (0.0, height + 0.02, 0.0), (0.66, 0.04, 0.04), STOCK_FRAME))
+    return boxes
+
+
+def _stock_game() -> list[Box]:
+    # A small deer hung from a frame by its tied hind legs to cure, head down, its pale belly to the fire.
+    return _frame(0.92) + [
+        Box("", (0.0, 0.86, 0.0), (0.12, 0.05, 0.08), "Cord"),
+        Box("", (-0.04, 0.76, 0.0), (0.05, 0.18, 0.05), "Hide"),
+        Box("", (0.04, 0.76, 0.0), (0.05, 0.18, 0.05), "Hide"),
+        Box("", (0.0, 0.47, 0.0), (0.22, 0.42, 0.24), "Hide", taper=1.15),
+        Box("", (0.0, 0.48, 0.11), (0.16, 0.34, 0.04), "Fur"),
+        Box("", (0.0, 0.22, 0.0), (0.09, 0.12, 0.09), "Hide"),
+        Box("", (0.0, 0.12, 0.02), (0.1, 0.1, 0.14), "Hide", taper=0.7),
+    ]
+
+
+def _stock_fish() -> list[Box]:
+    # A drying rack: fish hung by their gills from the bar, tails down.
+    boxes = _frame(0.8)
+    for i, x in enumerate((-0.2, -0.07, 0.07, 0.2)):
+        length = 0.28 - 0.04 * (i % 2)
+        boxes.append(Box("", (x, 0.77, 0.0), (0.015, 0.05, 0.015), "Cord"))
+        boxes.append(Box("", (x, 0.745 - length / 2.0, 0.0), (0.08, length, 0.04), "Scales", taper=0.75))
+        boxes.append(Box("", (x, 0.72 - length, 0.0), (0.1, 0.05, 0.015), "Scales", taper=1.6))
+    return boxes
+
+
+def _stock_sack() -> list[Box]:
+    # A full sack standing, tied at the neck.
+    return [Box("", (0.0, 0.2, 0.0), (0.4, 0.4, 0.34), "Sack", taper=0.8),
+            Box("", (0.0, 0.44, 0.0), (0.16, 0.1, 0.13), "Sack", taper=0.5),
+            Box("", (0.0, 0.42, 0.0), (0.13, 0.03, 0.11), "Cord")]
+
+
+def _stock_reeds() -> list[Box]:
+    # A sheaf of reeds stood on end to dry, tied twice.
+    boxes = []
+    for i in range(9):
+        x, z = 0.045 * (i % 3 - 1), 0.045 * (i // 3 - 1)
+        h = 1.05 - 0.06 * ((i * 4) % 3)
+        boxes.append(Box("", (x, h / 2.0, z), (0.028, h, 0.028), "Reed"))
+    boxes += [Box("", (0.0, y, 0.0), (0.17, 0.04, 0.17), "Cord") for y in (0.32, 0.62)]
+    return boxes
+
+
+def _stock_rock() -> list[Box]:
+    # A rock rolled up to sit on, a smaller one by it.
+    return [Box("", (0.0, 0.22, 0.0), (0.6, 0.44, 0.5), "Rock", taper=0.8),
+            Box("", (0.1, 0.48, 0.04), (0.34, 0.12, 0.3), "Rock", taper=0.6),
+            Box("", (-0.2, 0.11, 0.24), (0.26, 0.22, 0.22), "Rock", taper=0.7)]
+
+
+STOCKS = {"woodpile": _stock_woodpile, "game": _stock_game, "fish": _stock_fish, "sack": _stock_sack, "reeds": _stock_reeds,
+          "rock": _stock_rock}
+
+
+def check_stock(name: str, boxes: list[Box]) -> None:
+    """A pile's copies stand side by side: each must keep within its place (and stand on the ground)."""
+    for b in boxes:
+        (cx, cy, cz), (sx, sy, sz) = b.center, b.size
+        if abs(cx) + sx / 2.0 > STOCK_HALF_X + 1e-6 or abs(cz) + sz / 2.0 > STOCK_HALF_Z + 1e-6 or cy - sy / 2.0 < -1e-6:
+            raise ValueError(f"stock {name} reaches past its place ({STOCK_HALF_X:g} x {STOCK_HALF_Z:g} m) or below the ground")
+
+
 # ----------------------------------------------------------------------------- world props (Phase 25)
 
 # (rgb, metallic, roughness[, glow]), linear colours (glTF): the rune stone glows (the scene's light
@@ -841,6 +932,12 @@ def generate() -> dict[str, bytes]:
         boxes = make()
         used = {b.material for b in boxes}
         out[f"carry_{name}.glb"] = build_static("Carry" + name.capitalize(), boxes,
+                                                {k: v for k, v in CARRY_MATERIALS.items() if k in used})
+    for name, make in STOCKS.items():
+        boxes = make()
+        check_stock(name, boxes)
+        used = {b.material for b in boxes}
+        out[f"stock_{name}.glb"] = build_static("Stock" + name.capitalize(), boxes,
                                                 {k: v for k, v in CARRY_MATERIALS.items() if k in used})
     for name, make in PROPS.items():
         boxes = make()

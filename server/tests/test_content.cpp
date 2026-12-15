@@ -774,7 +774,7 @@ TEST_CASE("Phase 39: the wild peoples keep camps round their fires, and broken c
     auto d = shipped();
     for (auto& v : d.models["item_visuals"])
       if (v["id"] == "carry_rock") v["slot"] = "arms";
-    CHECK(has(error_of(d), "item visual 'carry_rock': slot must be main_hand, off_hand, back, head or carry"));
+    CHECK(has(error_of(d), "item visual 'carry_rock': slot must be main_hand, off_hand, back, head, carry or stock"));
     auto d2 = shipped();
     for (auto& it : d2.items["items"])
       if (it.contains("visual")) {
@@ -783,6 +783,25 @@ TEST_CASE("Phase 39: the wild peoples keep camps round their fires, and broken c
       }
     CHECK(has(error_of(d2), "is carried in the arms, not worn"));
   }
+  // Phase 44: what a find leaves by the fire, and where.
+  CHECK(has(with_brigands([](json& b) { b["finds"][0]["left"] = "stock_anvil"; }), "find 'carry_firewood': unknown left visual 'stock_anvil'"));
+  CHECK(has(with_brigands([](json& b) { b["finds"][0]["left"] = "carry_sack"; }), "find 'carry_firewood': its left visual's slot must be stock"));
+  CHECK(with_brigands([](json& b) { b["finds"][0].erase("left"); }).empty());  // (it leaves nothing)
+  {
+    auto d = shipped();
+    for (auto& it : d.items["items"])
+      if (it.contains("visual")) {
+        it["visual"] = "stock_sack";
+        break;
+      }
+    CHECK(has(error_of(d), "is left by a camp's fire, not worn"));
+  }
+  CHECK(c.social.camp_stock_radius >= c.social.camp_seat_radius + 1.5f);
+  CHECK(c.social.camp_stock_piles >= 2);
+  CHECK(has(with_camp([](json& k) { k["stock_seconds"] = json::array({900, 480}); }), "social.camp.stock_seconds must be [min, max] with 10"));
+  CHECK(has(with_camp([](json& k) { k["stock_piles"] = 9; }), "social.camp.stock_piles must be 0..8"));
+  CHECK(has(with_camp([](json& k) { k["stock_pile_max"] = 0; }), "social.camp.stock_pile_max must be 1..5"));
+  CHECK(has(with_camp([](json& k) { k["stock_radius"] = 3.5; }), "social.camp.stock_radius must be at least seat_radius + 1.5"));
   // A camp out in the open ground of a zone, changed one way or another.
   const auto camp = [&](const char* extra, const char* zone = "saltmarsh_fens") {
     auto d = shipped();

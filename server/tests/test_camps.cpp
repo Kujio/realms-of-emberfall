@@ -854,3 +854,218 @@ TEST_CASE("Phase 43: a camp whose set has no finds walks home empty-handed, sayi
   CHECK_FALSE(carried);
   for (EntityId id : members(zone)) CHECK(carry_seen(sink, p, id).value_or("") == "");
 }
+
+namespace {
+
+// Phase 44: what `to` was last told lies by camp `camp`'s fire (nullopt = never told).
+std::optional<std::vector<proto::CampPile>> stock_seen(const RecordingSink& sink, EntityId to, int camp = 0) {
+  std::optional<std::vector<proto::CampPile>> piles;
+  for (const auto& m : sink.all<proto::CampStock>(to))
+    if (m.camp == camp) piles = m.piles;
+  return piles;
+}
+
+int stock_count(const std::optional<std::vector<proto::CampPile>>& piles, const std::string& visual) {
+  int n = 0;
+  if (piles)
+    for (const auto& p : *piles)
+      if (p.visual == visual) n += p.count;
+  return n;
+}
+
+// The camp's first member (any will do to leave a find).
+EntityId any_member(Zone& zone) {
+  const auto ids = members(zone);
+  return ids.empty() ? 0 : ids.front();
+}
+
+}  // namespace
+
+TEST_CASE("Phase 44: what an errand-goer sets down is left by the fire, in a pile on the ring, and goes in time", "[zone][camp][errand][stock]") {
+  Content c = errand_content();
+  c.social.camp_stock_min = c.social.camp_stock_max = 40.0f;
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4401);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 0, "Birdwatcher", 60));
+  run(zone, sink, t, 1.1f);
+  CHECK_FALSE(stock_seen(sink, p).has_value());  // nothing by the fire yet: nothing said
+  const EntityId g = carrier(zone, sink, t, 200.0f);
+  REQUIRE(g != 0);
+  const auto& find = bark_set("brigand_camp").finds[static_cast<std::size_t>(zone.find_mob(g)->carry)];
+  REQUIRE_FALSE(find.left.empty());
+  REQUIRE(run_until(zone, sink, t, 120.0f, [&] { return zone.find_mob(g)->errand == CampErrand::None; }));
+  run(zone, sink, t, 1.1f);
+  const auto piles = stock_seen(sink, p);
+  REQUIRE(piles.has_value());
+  REQUIRE(piles->size() == 1);
+  const proto::CampPile& pile = piles->front();
+  CHECK(pile.visual == find.left);
+  CHECK(pile.count == 1);
+  // On the ring round the fire, facing it (+Z toward the fire).
+  CHECK(std::abs(std::hypot(pile.x, pile.z) - c.social.camp_stock_radius) < 1e-3f);
+  CHECK(std::abs(std::sin(pile.yaw) * pile.x + std::cos(pile.yaw) * pile.z + c.social.camp_stock_radius) < 1e-3f);
+  // It lies there through the night (when no more errands come home), and in time it is gone, the ground bare again.
+  zone.set_night(true);
+  run(zone, sink, t, 30.0f);
+  CHECK(stock_count(stock_seen(sink, p), find.left) == 1);
+  run(zone, sink, t, 11.0f);
+  const auto later = stock_seen(sink, p);
+  REQUIRE(later.has_value());
+  CHECK(stock_count(later, find.left) == 0);
+}
+
+TEST_CASE("Phase 44: a newcomer is told what lies by every fire, and so is a reconnect", "[zone][camp][stock]") {
+  ZoneDef zd = fire_camp("bandit_raider", 3);
+  MobSpawn far{"bandit_raider", 150, 150, 2, 6.0f};
+  far.camp = true;
+  zd.spawns.push_back(far);
+  zd.obstacles.push_back(Obstacle{150.0f, 150.0f, 0.9f});
+  Zone zone(zd, content(), kDt, 4402);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  run(zone, sink, t, 0.1f);
+  const auto& finds = bark_set("brigand_camp").finds;
+  EntityId far_member = 0;
+  for (EntityId id : members(zone))
+    if (zone.find_mob(id)->spawn_index == 1) far_member = id;
+  REQUIRE(far_member != 0);
+  zone.leave_find(far_member, 0);  // only the far camp has anything by its fire
+  run(zone, sink, t, 1.1f);
+  const EntityId p = zone.add_player(at(-100, -100, "Newcomer", 60));  // far from both
+  run(zone, sink, t, 1.1f);
+  CHECK(stock_count(stock_seen(sink, p, 1), finds[0].left) == 1);
+  CHECK_FALSE(stock_seen(sink, p, 0).has_value());  // a bare fire is not mentioned
+  // A reconnect is told again.
+  sink.packets.clear();
+  zone.reset_interest(p);
+  run(zone, sink, t, 1.1f);
+  CHECK(stock_count(stock_seen(sink, p, 1), finds[0].left) == 1);
+}
+
+TEST_CASE("Phase 44: a pile grows to its most, then its oldest makes room; a new kind takes the place soonest bare", "[zone][camp][stock]") {
+  Content c = content();
+  c.social.camp_stock_piles = 1;
+  c.social.camp_stock_pile_max = 2;
+  c.social.camp_stock_min = 100.0f;
+  c.social.camp_stock_max = 100.0f;
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4403);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 0, "Birdwatcher", 60));
+  run(zone, sink, t, 0.1f);
+  const auto& finds = bark_set("brigand_camp").finds;
+  REQUIRE(finds.size() >= 2);
+  REQUIRE(finds[0].left != finds[1].left);
+  const EntityId m = any_member(zone);
+  zone.leave_find(m, 0);
+  run(zone, sink, t, 1.1f);
+  CHECK(stock_count(stock_seen(sink, p), finds[0].left) == 1);
+  run(zone, sink, t, 10.0f);
+  zone.leave_find(m, 0);
+  zone.leave_find(m, 0);  // the pile is full: the first one left makes room
+  run(zone, sink, t, 1.1f);
+  CHECK(stock_count(stock_seen(sink, p), finds[0].left) == 2);
+  // The oldest went to make room: the pile lasts until the newer two go, not one fewer from the first's time.
+  run(zone, sink, t, 92.0f);  // past the first's time (about 101 s after it was left), short of the others'
+  CHECK(stock_count(stock_seen(sink, p), finds[0].left) == 2);
+  // Another kind, with the one place taken: it takes it.
+  zone.leave_find(m, 1);
+  run(zone, sink, t, 1.1f);
+  const auto piles = stock_seen(sink, p);
+  CHECK(stock_count(piles, finds[0].left) == 0);
+  CHECK(stock_count(piles, finds[1].left) == 1);
+}
+
+TEST_CASE("Phase 44: a full pile makes room by its oldest find, however long the others last", "[zone][camp][stock]") {
+  // (Local CodeRabbit review: the first left goes, not the one that would go soonest.)
+  Content c = content();
+  c.social.camp_stock_piles = 1;
+  c.social.camp_stock_pile_max = 2;
+  c.social.camp_stock_min = c.social.camp_stock_max = 200.0f;
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4407);  // (holds `c` by reference: its times change below)
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 0, "Birdwatcher", 60));
+  run(zone, sink, t, 0.1f);
+  const auto& left = bark_set("brigand_camp").finds[0].left;
+  const EntityId m = any_member(zone);
+  zone.leave_find(m, 0);  // the oldest, lasting long
+  c.social.camp_stock_min = c.social.camp_stock_max = 20.0f;
+  run(zone, sink, t, 1.0f);
+  zone.leave_find(m, 0);
+  zone.leave_find(m, 0);  // full: the long-lasting first one makes room
+  run(zone, sink, t, 1.1f);
+  CHECK(stock_count(stock_seen(sink, p), left) == 2);
+  run(zone, sink, t, 21.0f);
+  CHECK(stock_count(stock_seen(sink, p), left) == 0);  // both short ones gone, and nothing left of the first
+}
+
+TEST_CASE("Phase 44: a find whose time is up makes room before the oldest still there", "[zone][camp][stock]") {
+  // (Local CodeRabbit review: one gone since the last once-a-second sweep must not push out one still there.)
+  Content c = content();
+  c.social.camp_stock_piles = 1;
+  c.social.camp_stock_pile_max = 2;
+  c.social.camp_stock_min = c.social.camp_stock_max = 200.0f;
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4408);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 0, "Birdwatcher", 60));
+  run(zone, sink, t, 0.1f);
+  const auto& left = bark_set("brigand_camp").finds[0].left;
+  const EntityId m = any_member(zone);
+  // Past a sweep (once a second, on ticks a multiple of 20), so the next sweep is a second away.
+  while (t % 20 != 0) zone.tick(++t, sink);
+  zone.leave_find(m, 0);  // A: lasts long
+  c.social.camp_stock_min = c.social.camp_stock_max = 0.5f;  // (shorter than any content allows: between sweeps)
+  zone.leave_find(m, 0);  // B: gone in half a second
+  zone.tick(++t, sink);
+  for (int i = 0; i < 12; ++i) zone.tick(++t, sink);  // B's time is up, the next sweep not yet come
+  c.social.camp_stock_min = c.social.camp_stock_max = 200.0f;
+  zone.leave_find(m, 0);  // C (lasting long too): B makes room, not A
+  run(zone, sink, t, 1.1f);
+  CHECK(stock_count(stock_seen(sink, p), left) == 2);
+}
+
+TEST_CASE("Phase 44: nothing is left by the fire of a find that leaves nothing, nor with no places for piles", "[zone][camp][stock]") {
+  SECTION("a find with no left visual") {
+    Content c = content();
+    const int i = c.social.find_barks("brigand_camp");
+    REQUIRE(i >= 0);
+    for (auto& f : c.social.barks[static_cast<std::size_t>(i)].finds) f.left.clear();
+    Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4404);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId p = zone.add_player(at(0, 0, "Birdwatcher", 60));
+    run(zone, sink, t, 0.1f);
+    zone.leave_find(any_member(zone), 0);
+    run(zone, sink, t, 1.1f);
+    CHECK_FALSE(stock_seen(sink, p).has_value());
+  }
+  SECTION("no piles") {
+    Content c = content();
+    c.social.camp_stock_piles = 0;
+    Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4405);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId p = zone.add_player(at(0, 0, "Birdwatcher", 60));
+    run(zone, sink, t, 0.1f);
+    zone.leave_find(any_member(zone), 0);
+    run(zone, sink, t, 1.1f);
+    CHECK_FALSE(stock_seen(sink, p).has_value());
+  }
+}
+
+TEST_CASE("Phase 44: what is left stays by the fire when the camp is struck down", "[zone][camp][stock]") {
+  Zone zone(fire_camp("bandit_raider", 2), content(), kDt, 4406);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  run(zone, sink, t, 0.1f);
+  const auto& finds = bark_set("brigand_camp").finds;
+  zone.leave_find(any_member(zone), 1);
+  for (EntityId id : members(zone)) zone.gm_kill_mob(id, sink);
+  const EntityId p = zone.add_player(at(40, 0, "Scavenger", 60));
+  run(zone, sink, t, 1.1f);
+  CHECK(stock_count(stock_seen(sink, p), finds[1].left) == 1);
+}

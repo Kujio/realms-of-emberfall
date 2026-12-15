@@ -292,8 +292,9 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
             CampFind find;
             find.carry = p.str(fj, "carry", wf);
             find.home = p.str_list(fj, "home", wf);
+            if (fj.contains("left")) find.left = p.str(fj, "left", wf);  // Phase 44: optional
             for (const auto& [k, v] : fj.items())
-              if (k != "carry" && k != "home" && k != "_comment") p.error(wf + ": unknown key '" + k + "'");
+              if (k != "carry" && k != "home" && k != "left" && k != "_comment") p.error(wf + ": unknown key '" + k + "'");
             set.finds.push_back(std::move(find));
           }
         }
@@ -317,9 +318,15 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     span(cj, "errand_gap_seconds", w, s.camp_errand_gap_min, s.camp_errand_gap_max);
     span(cj, "errand_distance", w, s.camp_errand_min_distance, s.camp_errand_max_distance, "metres");
     span(cj, "errand_linger_seconds", w, s.camp_errand_linger_min, s.camp_errand_linger_max);
+    // Phase 44: what is left by the fire.
+    span(cj, "stock_seconds", w, s.camp_stock_min, s.camp_stock_max);
+    s.camp_stock_piles = p.integer(cj, "stock_piles", w, s.camp_stock_piles);
+    s.camp_stock_pile_max = p.integer(cj, "stock_pile_max", w, s.camp_stock_pile_max);
+    s.camp_stock_radius = p.num(cj, "stock_radius", w, s.camp_stock_radius);
     for (const auto& [k, v] : cj.items())
       if (k != "seat_radius" && k != "doze_aggro_mult" && k != "rouse_seconds" && k != "errand_gap_seconds" && k != "errand_distance" &&
-          k != "errand_linger_seconds" && k != "_comment")
+          k != "errand_linger_seconds" && k != "stock_seconds" && k != "stock_piles" && k != "stock_pile_max" && k != "stock_radius" &&
+          k != "_comment")
         p.error(w + ": unknown key '" + k + "'");
   }
 }
@@ -402,6 +409,14 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
     e.emplace_back("social.camp.errand_distance must be [min, max] with 8 <= min <= max <= 60");
   if (s.camp_errand_linger_min < 0.0f || s.camp_errand_linger_max < s.camp_errand_linger_min || s.camp_errand_linger_max > 300.0f)
     e.emplace_back("social.camp.errand_linger_seconds must be [min, max] with 0 <= min <= max <= 300");
+  // Phase 44: the piles by the fire (CampStock carries at most 8 piles). Their ring is past the bedrolls (which
+  // reach a metre past the seats); tools/gen_world.py stands the tents out past it.
+  if (s.camp_stock_min < 10.0f || s.camp_stock_max < s.camp_stock_min || s.camp_stock_max > 86400.0f)
+    e.emplace_back("social.camp.stock_seconds must be [min, max] with 10 <= min <= max <= 86400");
+  if (s.camp_stock_piles < 0 || s.camp_stock_piles > 8) e.emplace_back("social.camp.stock_piles must be 0..8");
+  if (s.camp_stock_pile_max < 1 || s.camp_stock_pile_max > 5) e.emplace_back("social.camp.stock_pile_max must be 1..5");
+  if (s.camp_stock_radius < s.camp_seat_radius + 1.5f || s.camp_stock_radius > 20.0f)
+    e.emplace_back("social.camp.stock_radius must be at least seat_radius + 1.5 (past the bedrolls) and at most 20");
   std::set<std::string> bark_ids;
   for (const auto& b : s.barks) {
     const std::string w = "social.town.barks '" + b.id + "': ";
@@ -428,6 +443,7 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
       if (!carried.insert(f.carry).second) e.push_back(wf + "is listed twice");
       if (f.home.empty()) e.push_back(wf + "needs at least one home line");
       if (f.home.size() > 32) e.push_back(wf + "home holds at most 32 lines");
+      if (f.left.size() > 32) e.push_back(wf + "left must be an item visual id of at most 32 characters");
       for (const auto& line : f.home)
         if (const std::string why = bark_line_problem(line, false); !why.empty()) e.push_back(wf + "home line '" + line.substr(0, 40) + "' " + why);
     }

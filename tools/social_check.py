@@ -253,7 +253,7 @@ def _check_finds(c, b: dict, wb: str, where: str) -> None:
             c.err(f"{wf}: must be an object")
             continue
         for k in f:
-            if k not in ("carry", "home", "_comment"):
+            if k not in ("carry", "home", "left", "_comment"):
                 c.err(f"{wf}: unknown key '{k}'")
         carry = c.string(f, "carry", wf)
         wc = wb + f"find '{carry}': "
@@ -271,6 +271,10 @@ def _check_finds(c, b: dict, wb: str, where: str) -> None:
             why = bark_line_problem(line, False)
             if why:
                 c.err(wc + f"home line '{line[:40]}' {why}")
+        if "left" in f:  # Phase 44: what it leaves by the fire (optional)
+            left = c.string(f, "left", wf)
+            if len(left) > 32:
+                c.err(wc + "left must be an item visual id of at most 32 characters")
 
 
 def check_camp(c, camp) -> None:
@@ -294,9 +298,28 @@ def check_camp(c, camp) -> None:
     linger = _span(c, camp, "errand_linger_seconds", w)
     if linger and not 0 <= linger[0] <= linger[1] <= 300:
         c.err(f"{w}.errand_linger_seconds must be [min, max] with 0 <= min <= max <= 300")
+    # Phase 44: the piles by the fire. Their ring is past the bedrolls (a metre past the seats); tools/gen_world.py
+    # stands the tents far enough out past it.
+    stock = _span(c, camp, "stock_seconds", w)
+    if stock and not 10 <= stock[0] <= stock[1] <= 86400:
+        c.err(f"{w}.stock_seconds must be [min, max] with 10 <= min <= max <= 86400")
+    for key, lo, hi in (("stock_piles", 0, 8), ("stock_pile_max", 1, 5)):
+        v = camp.get(key)
+        if not isinstance(v, int) or isinstance(v, bool):
+            c.err(f"{w}: '{key}' must be an integer")
+        elif not lo <= v <= hi:
+            c.err(f"{w}.{key} must be {lo}..{hi}")
+    seat = camp.get("seat_radius")
+    radius = camp.get("stock_radius")
+    if not _sane(radius):
+        c.err(f"{w}: 'stock_radius' must be a finite number")
+    elif _sane(seat):
+        r, s = float(radius), float(seat)
+        if r < s + 1.5 or r > 20:
+            c.err(f"{w}.stock_radius must be at least seat_radius + 1.5 (past the bedrolls) and at most 20")
     for k in camp:
         if k not in ("seat_radius", "doze_aggro_mult", "rouse_seconds", "errand_gap_seconds", "errand_distance", "errand_linger_seconds",
-                     "_comment"):
+                     "stock_seconds", "stock_piles", "stock_pile_max", "stock_radius", "_comment"):
             c.err(f"{w}: unknown key '{k}'")
 
 

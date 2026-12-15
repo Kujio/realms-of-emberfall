@@ -18,6 +18,7 @@ ID_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
 SLOTS = ("main_hand", "off_hand", "back", "head")
 CARRY_SLOT = "carry"  # Phase 43: held in both arms by a camp member bringing a find home (no item shows one)
+STOCK_SLOT = "stock"  # Phase 44: a camp find left by the fire (no item shows one)
 # Phase 43: where a model holds a carried find when it names no "carry" attachment point of its own: against the
 # chest, from the Mixamo-named Spine2 bone (mirrors CharacterVisual.CARRY_DEFAULT).
 CARRY_BONE = "Spine2"
@@ -360,8 +361,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
         info = scene_info(c.string(v, "scene", w), w)
         if not v.get("scene"):
             c.err(f"{w}: scene is required")
-        if v.get("slot") not in SLOTS + (CARRY_SLOT,):
-            c.err(f"{w}: slot must be one of {', '.join(SLOTS + (CARRY_SLOT,))}")
+        if v.get("slot") not in SLOTS + (CARRY_SLOT, STOCK_SLOT):
+            c.err(f"{w}: slot must be one of {', '.join(SLOTS + (CARRY_SLOT, STOCK_SLOT))}")
         if "attach_point" in v and (not isinstance(v["attach_point"], str) or not ID_RE.match(v["attach_point"])):
             c.err(f"{w}: attach_point must be an attachment point name")
         if "position" in v:
@@ -383,6 +384,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                 c.err(f"item '{it.get('id')}': unknown visual '{vis}'")
             elif visual_by[vis].get("slot") == CARRY_SLOT:
                 c.err(f"item '{it.get('id')}': visual '{vis}' is carried in the arms, not worn")
+            elif visual_by[vis].get("slot") == STOCK_SLOT:
+                c.err(f"item '{it.get('id')}': visual '{vis}' is left by a camp's fire, not worn")
             elif isinstance(it.get("id"), str):
                 item_visual[it["id"]] = vis
     for f, key in (("mobs.json", "mobs"), ("npcs.json", "npcs")):
@@ -412,6 +415,13 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                 c.err(f"social.town.barks '{b.get('id')}': find '{carry}': unknown item visual")
             elif visual_by[carry].get("slot") != CARRY_SLOT:
                 c.err(f"social.town.barks '{b.get('id')}': find '{carry}': its visual's slot must be carry")
+            left = f.get("left") if isinstance(f, dict) else None  # Phase 44: what it leaves by the fire
+            if not isinstance(left, str) or left == "":
+                continue
+            if left not in visual_by:
+                c.err(f"social.town.barks '{b.get('id')}': find '{carry}': unknown left visual '{left}'")
+            elif visual_by[left].get("slot") != STOCK_SLOT:
+                c.err(f"social.town.barks '{b.get('id')}': find '{carry}': its left visual's slot must be stock")
         if b["finds"] and isinstance(b.get("id"), str):
             finding.add(b["id"])
     mobs = load(content_dir / "mobs.json", c).get("mobs", [])

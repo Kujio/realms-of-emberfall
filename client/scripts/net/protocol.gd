@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 30
+const PROTOCOL_VERSION: int = 31
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -125,6 +125,7 @@ const LOOT_GIVE: int = 152
 const RAID_STATE: int = 153
 const CRAFT_STARTED: int = 154
 const WORLD_TIME: int = 155
+const CAMP_STOCK: int = 156
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -244,6 +245,7 @@ const NAMES: Dictionary = {
 	153: "RaidState",
 	154: "CraftStarted",
 	155: "WorldTime",
+	156: "CampStock",
 }
 
 const CHANNELS: Dictionary = {
@@ -364,6 +366,7 @@ const CHANNELS: Dictionary = {
 	153: 0,
 	154: 0,
 	155: 0,
+	156: 0,
 }
 
 
@@ -561,6 +564,22 @@ static func _dec_MoveStep(r: Reader) -> Dictionary:
 	m["move_x"] = r.f32()
 	m["move_z"] = r.f32()
 	m["yaw"] = r.f32()
+	return m
+
+static func _enc_CampPile(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("visual", "")), 32)
+	w.f32(float(m.get("x", 0.0)))
+	w.f32(float(m.get("z", 0.0)))
+	w.f32(float(m.get("yaw", 0.0)))
+	w.u8(int(m.get("count", 0)))
+
+static func _dec_CampPile(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["visual"] = r.text(32)
+	m["x"] = r.f32()
+	m["z"] = r.f32()
+	m["yaw"] = r.f32()
+	m["count"] = r.u8()
 	return m
 
 static func _enc_EntityState(w: Writer, m: Dictionary) -> void:
@@ -3276,6 +3295,31 @@ static func _dec_msg_155(r: Reader) -> Dictionary:
 	m["fade"] = r.boolean()
 	return m
 
+static func encode_camp_stock(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(156)
+	w.u16(int(m.get("camp", 0)))
+	var arr_piles: Array = m.get("piles", [])
+	var cnt_piles: int = mini(arr_piles.size(), 8)
+	w.u16(cnt_piles)
+	for i in range(cnt_piles):
+		_enc_CampPile(w, arr_piles[i])
+	return w.data()
+
+static func _dec_msg_156(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["camp"] = r.u16()
+	var cnt_piles: int = r.u16()
+	if cnt_piles > 8:
+		r.ok = false
+	var arr_piles: Array = []
+	for _i in range(cnt_piles if r.ok else 0):
+		arr_piles.append(_dec_CampPile(r))
+		if not r.ok:
+			break
+	m["piles"] = arr_piles
+	return m
+
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
 ## fields plus "_id" (int) and "_name" (String).
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -3519,6 +3563,8 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_154(r)
 		155:
 			m = _dec_msg_155(r)
+		156:
+			m = _dec_msg_156(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

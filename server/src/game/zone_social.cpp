@@ -274,6 +274,7 @@ void Zone::reset_interest(EntityId player) {
   if (PlayerEntity* p = find(player)) {
     p->known.clear();
     p->known_ref.clear();
+    p->stock_known = false;  // Phase 44: and the piles by the camps' fires
   }
 }
 

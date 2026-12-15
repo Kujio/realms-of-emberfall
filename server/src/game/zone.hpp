@@ -285,6 +285,7 @@ struct PlayerEntity {
   std::uint32_t stats_sent_tick = 0;
   std::vector<EntityId> known;      // sorted ids this player has spawned on its client
   std::vector<KnownRef> known_ref;  // parallel to `known`
+  bool stock_known = false;         // Phase 44: sent the piles by every camp's fire (CampStock) since entering
   proto::EntityState snap_state;        // this tick's snapshot entry, built once for every watcher
   std::uint32_t snap_state_tick = 0;    // tick snap_state was built (0 = never)
 
@@ -761,6 +762,8 @@ class Zone {
   void reset_interest(EntityId player);
   // GM/test hook: kills a mob outright, with no experience or loot credit for anyone.
   void gm_kill_mob(EntityId mob, ZoneSink& sink);
+  // Phase 44 test hook: a camp member sets find `find` (of its bark set) down by its fire, as if home from an errand.
+  void leave_find(EntityId member, int find);
 
  private:
   TickPhases phases_{};
@@ -779,6 +782,15 @@ class Zone {
     EntityId errand_member = 0;
     EntityId last_errand_member = 0;  // who went last (another goes next, if the camp has another to send)
     std::uint32_t next_errand_tick = 0;
+    // Phase 44: the piles by the fire, one per kind of find left there (its stock visual, in the content; nullptr =
+    // an empty place), each find in it going at its own tick (oldest left first); changed since the zone's
+    // players were told.
+    struct StockPile {
+      const std::string* left = nullptr;
+      std::vector<std::uint32_t> until{};
+    };
+    std::vector<StockPile> stock{};
+    bool stock_dirty = false;
   };
   // Phase 35: a patrolling mob's spawn group (nullptr when it does not patrol), and a point of its patrol.
   const SpawnGroup* patrol_of(const MobEntity& m) const;
@@ -826,6 +838,13 @@ class Zone {
   // of it when that changes (EntityEquipment; once a tick at most, from the mob update).
   std::string carry_visual(const MobEntity& m) const;
   void send_carry(MobEntity& m, ZoneSink& sink);
+  // Phase 44 (zone_camps.cpp): a find set down by the fire joins its camp's piles (when it leaves anything); the
+  // piles' finds go in time. tick_camp_stock (once a second) clears what has gone and tells the zone's players of a
+  // camp whose piles changed, and a newcomer of every camp's that has any; camp_stock_msg is what they are sent.
+  void leave_by_fire(SpawnGroup& g, const MobEntity& m);
+  void prune_stock(SpawnGroup& g);  // drops the finds whose time is up (marking the camp changed)
+  void tick_camp_stock(ZoneSink& sink);
+  proto::CampStock camp_stock_msg(std::size_t group) const;
   std::uint32_t bark_quiet_until_ = 0;   // no bark in the zone before this tick (social.town.bark_gap_seconds)
   std::uint32_t alarm_quiet_until_ = 0;  // nor another alarm
   // Phase 40: a guard orders off a player its city threatens (but does not yet scowl at) before it attacks: the

@@ -16,6 +16,8 @@ const ZoneGeom := preload("res://scripts/world/zone_geom.gd")
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
+const CampStock := preload("res://scripts/world/camp_stock.gd")
+const Surfaces := preload("res://scripts/world/surfaces.gd")
 const ZoneBuilder := preload("res://scripts/world/zone_builder.gd")
 const CameraRig := preload("res://scripts/world/camera_rig.gd")
 const KeybindsLib := preload("res://scripts/keybinds.gd")
@@ -79,6 +81,7 @@ func _run() -> void:
 	_test_routes()
 	_test_roads_speed()
 	await _test_carried_finds()
+	_test_camp_stock()
 	await _test_sky_and_weather()
 	await _test_world_ui()
 	await _test_world_map()
@@ -2065,6 +2068,58 @@ func _test_roads_speed() -> void:
 ## The world's surfaces (Phase 11): textures, the ground past a zone's edge, water, sky and dungeon blocks.
 ## Phase 43: a camp member carrying a find home holds it in both arms against its chest; the server says what it
 ## carries on the mob's spawn and in EntityEquipment.carry.
+func _test_camp_stock() -> void:
+	section("left by the fire")
+	VisualLibrary.override_data(null)
+	for f: String in ["stock_woodpile", "stock_game", "stock_game_large", "stock_fish", "stock_sack", "stock_reeds", "stock_rock"]:
+		var v: Dictionary = VisualLibrary.visual_by_id(f)
+		check(str(v.get("slot", "")) == "stock" and VisualLibrary.load_scene(str(v.get("scene", ""))) != null, "%s is left by the fire, and loads" % f)
+	var z: ZoneData = ZoneData.new()
+	z.load_file("redrock_badlands")
+	var cs: CampStock = CampStock.new()
+	cs.zone = z
+	root.add_child(cs)
+	# Two piles round a fire at (40, 30): firewood three long to the east, a giant's deer to the west.
+	var fire: Vector3 = Vector3(40.0, 0.0, 30.0)
+	var east: Vector3 = fire + Vector3(4.5, 0.0, 0.0)
+	var west: Vector3 = fire - Vector3(4.5, 0.0, 0.0)
+	cs.apply({"camp": 3, "piles": [
+		{"visual": "stock_woodpile", "x": east.x, "z": east.z, "yaw": atan2(fire.x - east.x, fire.z - east.z), "count": 3},
+		{"visual": "stock_game_large", "x": west.x, "z": west.z, "yaw": atan2(fire.x - west.x, fire.z - west.z), "count": 1}]})
+	check(cs.copies(3) == 4 and cs.copies(3, "stock_woodpile") == 3 and cs.copies(3, "stock_game_large") == 1, "a camp's piles stand by its fire, each as many as lie there")
+	var wood: Array[Node3D] = []
+	for c: Node3D in cs.copy_nodes(3):
+		if str(c.get_meta("visual")) == "stock_woodpile":
+			wood.append(c)
+		var mesh_count: int = c.find_children("*", "MeshInstance3D", true, false).size()
+		check(mesh_count > 0 and not (c.get_child(0) is MeshInstance3D and (c.get_child(0) as MeshInstance3D).mesh is BoxMesh), "%s is drawn from its model" % c.name)
+		check(absf(c.position.y - Surfaces.ground_height(z, c.position.x, c.position.z)) < 0.001, "%s stands on the ground" % c.name)
+	wood.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.position.z < b.position.z)
+	check(wood.size() == 3 and Vector2(wood[1].position.x, wood[1].position.z).distance_to(Vector2(east.x, east.z)) < 0.001, "the middle of a pile is where the server put it")
+	if wood.size() == 3:
+		check(absf(wood[0].position.distance_to(wood[1].position) - CampStock.SPACING) < 0.05 and absf(wood[0].position.x - east.x) < 0.001,
+			"its copies stand side by side across the way to the fire (%s)" % [wood.map(func(n: Node3D) -> Vector3: return n.position)])
+		var to_fire: Vector3 = (fire - wood[1].position) * Vector3(1, 0, 1)
+		check(wood[1].global_transform.basis.z.normalized().dot(to_fire.normalized()) > 0.99, "each faces the fire (+Z toward it)")
+	for c: Node3D in cs.copy_nodes(3):
+		if str(c.get_meta("visual")) == "stock_game_large":
+			check(absf(c.scale.x - 1.45) < 0.001, "a giant's deer is hung larger (its visual's scale)")
+	# Told again: the camp's piles are what it was last told, not more.
+	cs.apply({"camp": 3, "piles": [{"visual": "stock_woodpile", "x": east.x, "z": east.z, "yaw": 0.0, "count": 1}]})
+	check(cs.copies(3) == 1, "told again, a camp's piles are rebuilt to what lies there now")
+	cs.apply({"camp": 5, "piles": [{"visual": "stock_sack", "x": 0.0, "z": 0.0, "yaw": 0.0, "count": 2}]})
+	check(cs.copies(5) == 2 and cs.copies(3) == 1, "camps keep their own piles")
+	cs.apply({"camp": 3, "piles": []})
+	check(cs.copies(3) == 0 and cs.copies(5) == 2, "a bare fire has nothing by it")
+	# Whatever it is told, it draws something sane.
+	cs.apply({"camp": 6, "piles": [{"visual": "stock_anvil", "x": 1.0, "z": 1.0, "yaw": NAN, "count": 200}]})
+	check(cs.copies(6) == CampStock.MAX_COPIES, "an unknown visual stands as a placeholder, as many as it may be")
+	for c: Node3D in cs.copy_nodes(6):
+		check(is_finite(c.rotation.y), "with a turn it can draw")
+		break
+	cs.queue_free()
+
+
 func _test_carried_finds() -> void:
 	section("carried finds")
 	VisualLibrary.override_data(null)

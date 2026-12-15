@@ -71,9 +71,11 @@ struct ChannelRate {
 // Phase 41: errand (a camp's member setting out from its fire on a day errand).
 // Phase 43: something a camp member may bring home from a day errand: what it carries in its arms (an item visual
 // whose slot is "carry") and the lines it may say as it sets it down by the fire.
+// Phase 44: and what it leaves by the fire for a while (an item visual whose slot is "stock"; "" = nothing).
 struct CampFind {
   std::string carry;
   std::vector<std::string> home;
+  std::string left;
 };
 
 struct BarkSet {
@@ -150,6 +152,15 @@ struct SocialRules {
   float camp_errand_max_distance = 32.0f;
   float camp_errand_linger_min = 8.0f;
   float camp_errand_linger_max = 20.0f;
+  // Phase 44: what errand-goers bring home is left by the fire, each find for stock_seconds [min, max], in up to
+  // stock_piles piles (one per kind of find) of up to stock_pile_max each, on a ring stock_radius metres out from
+  // the fire (past the bedrolls, short of the tents). A find of a kind whose pile is full takes the place of its
+  // oldest; a new kind with every pile taken, the place of the pile that would go soonest.
+  float camp_stock_min = 480.0f;
+  float camp_stock_max = 900.0f;
+  int camp_stock_piles = 3;
+  int camp_stock_pile_max = 3;
+  float camp_stock_radius = 4.5f;
 
   SocialRules();
 };
