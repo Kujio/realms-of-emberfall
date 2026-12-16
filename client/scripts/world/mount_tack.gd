@@ -24,6 +24,7 @@ const BAND_WIDTH: float = 0.045
 const REIN_THICK: float = 0.016
 const REIN_PIECES: int = 5  # straight pieces each rein is drawn in
 const RIDER_HEIGHT: float = 2.0  # (nameplate height) the rider the saddle is made for; others get one to their size
+const NO_SHADOW: StringName = &"no_shadow"  # meta on a mesh that never casts a shadow (CharacterVisual.set_distance)
 const DRAW_DISTANCE: float = 60.0
 const REIN_DISTANCE: float = 35.0  # (thin, and many pieces: not drawn as far)
 
@@ -57,7 +58,7 @@ func _build(id: String, t: Dictionary, seat: Vector2, rider_height: float) -> vo
 	add_child(back)
 	for mi: MeshInstance3D in [_add_mesh(back, "Cloth", made.get("cloth") as Mesh), _add_mesh(back, "Girth", made.get("girth") as Mesh)]:
 		if mi != null:  # (against the mount's own body, which casts the same shadow: theirs would only streak them)
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_cast_none(mi)
 	for r: Variant in t.get("rings", []) as Array:
 		for p: Variant in (r as Dictionary).get("at", []) as Array:
 			_half = maxf(_half, float(p[0]))
@@ -90,7 +91,7 @@ func _build(id: String, t: Dictionary, seat: Vector2, rider_height: float) -> vo
 		var mi: MeshInstance3D = _add_mesh(reins, "Rein%d" % i, box)
 		mi.material_override = _material(LEATHER)
 		mi.visibility_range_end = REIN_DISTANCE
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_cast_none(mi)
 		_pieces.append(mi)
 
 
@@ -153,6 +154,11 @@ func _add_mesh(parent: Node3D, n: String, mesh: Mesh) -> MeshInstance3D:
 	mi.visibility_range_end = DRAW_DISTANCE
 	parent.add_child(mi)
 	return mi
+
+
+static func _cast_none(mi: MeshInstance3D) -> void:
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta(NO_SHADOW, true)
 
 
 static func _vec(v: Variant) -> Vector3:

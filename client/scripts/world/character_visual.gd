@@ -528,6 +528,8 @@ func set_distance(d: float) -> bool:
 	if shadows != _casting:
 		_casting = shadows
 		for n: Node in find_children("*", "GeometryInstance3D", true, false):
+			if n.has_meta(MountTack.NO_SHADOW):
+				continue  # (one that never casts, near or far: PR #41 review)
 			(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return shown
 
@@ -730,16 +732,13 @@ func _stride(delta: float, speed: float) -> void:
 	var body: Variant = mount.get("_body")
 	var at: Vector3 = Vector3(0.0, _seat.y, _seat.x)
 	var moved: Vector3 = Vector3.ZERO
+	var back: Transform3D = Transform3D.IDENTITY
 	if _back_bone >= 0 and (skel as Skeleton3D).is_inside_tree() and mount.is_inside_tree():
-		var back: Transform3D = _bone_moved(skel as Skeleton3D, _back_bone)
+		back = _bone_moved(skel as Skeleton3D, _back_bone)
 		moved = back * at - at
-		if _tack != null:
-			if _head_bone == -2:
-				var bridle: Variant = (_tack_def().get("bridle"))
-				_head_bone = (skel as Skeleton3D).find_bone(str((bridle as Dictionary).get("bone", ""))) if bridle is Dictionary else -1
-			_tack.call("pose", back, _bone_moved(skel as Skeleton3D, _head_bone) if _head_bone >= 0 else back)
 	elif _back_bone == -1 and body is Node3D:
 		moved = Vector3(0.0, (body as Node3D).position.y, 0.0)  # (a placeholder's body rises and falls as it runs)
+		back.origin = moved
 	else:
 		_back_y = NAN
 		_ride_bob = 0.0
@@ -748,6 +747,19 @@ func _stride(delta: float, speed: float) -> void:
 	_ride_bob = clampf(moved.y, -0.4, 0.4)
 	_ride_slide = clampf(moved.z, -0.3, 0.3)
 	_back_y = _seat.y + _ride_bob
+	_pose_tack(skel as Skeleton3D if skel is Skeleton3D else null, back)
+
+
+## Phase 45: the tack goes with the mount's back, its bridle with the bone it names (whatever the mount's other bones
+## are called: PR #41 review), or with the back when it has no such bone.
+func _pose_tack(sk: Skeleton3D, back: Transform3D) -> void:
+	if _tack == null:
+		return
+	if _head_bone == -2:
+		var bridle: Variant = _tack_def().get("bridle")
+		_head_bone = sk.find_bone(str((bridle as Dictionary).get("bone", ""))) if sk != null and bridle is Dictionary else -1
+	var on_bone: bool = sk != null and _head_bone >= 0 and sk.is_inside_tree() and mount.is_inside_tree()
+	_tack.call("pose", back, _bone_moved(sk, _head_bone) if on_bone else back)
 
 
 func _tack_def() -> Dictionary:

@@ -79,7 +79,7 @@ back. Client and content only: protocol v31 and schema v13 are unchanged.
 - **Legs over a broad back**: the thighs go out, and the shins hang farther out, the broader the saddle cloth
   (0.28 m to 0.5 m half width), so they no longer pass down through a boar or a beetle.
 - **Checks**: `tools/visual_checks.py` `check_tack` (outlines, order, colour, and that the bridle's bone is in the
-  model); 10 more broken copies in the validator's self-test. Client tests: each mount has its saddle and cloth;
+  model); 10 more broken copies in the validator's self-test. Client tests: each mount with tack has its saddle and cloth;
   standing and at a run the rider and the saddle are on the place worked out from the mount's bone (within 3 cm and
   1 cm) and each rein ends in its hand; the reins are let go feigning death, hopping on and getting off; a wild wolf
   and a mount with no tack have none; the knees are wider apart on a beetle than on a wolf. `--lineup DIR --mounts`

@@ -1949,13 +1949,14 @@ func _test_roads_speed() -> void:
 	var rs: Vector3 = bone_at.call(gal, "RightArm")
 	check(lh.distance_to(rh) < ls.distance_to(rs), "the hands come in together, closer than the shoulders")
 	gal.queue_free()
-	# Phase 45: every mount there is has its tack, and at a run its rider stays on its back, saddle and all.
+	# Phase 45: every mount given tack wears it, and at a run its rider stays on its back, saddle and all. (A mount may
+	# have none, and is ridden bareback: below.)
 	var ridden: Dictionary = {}
 	var all_models: Dictionary = VisualLibrary.data().get("models", {}) as Dictionary
 	for id: String in all_models.keys():
-		if (all_models[id] as Dictionary).has("seat"):
+		if (all_models[id] as Dictionary).has("seat") and (all_models[id] as Dictionary).has("tack"):
 			ridden[id] = all_models[id]
-	check(ridden.size() >= 8, "eight creatures can be ridden (%d)" % ridden.size())
+	check(not ridden.is_empty(), "there are mounts with tack (%d)" % ridden.size())
 	for id: String in ridden.keys():
 		var tr: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), id))
 		var tack: Node3D = tr.mount.get_node_or_null("Tack") as Node3D if tr.mount != null else null
@@ -1994,6 +1995,28 @@ func _test_roads_speed() -> void:
 		tr.step(1.0 / 30.0, 0.0, false, 0.0)
 		check(not (tack.get_node("Reins") as Node3D).visible, "%s: feigning death lets go of the reins" % id)
 		tr.queue_free()
+	# A mount whose body bones have names we do not know still has its bridle on the bone its tack names.
+	var odd: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), "pf_wolf"))
+	odd.set("_back_bone", -1)
+	for i: int in range(20):
+		odd.step(0.05, 9.0, false, 0.0)
+	var odd_reins: Node3D = odd.mount.get_node_or_null("Tack/Reins") as Node3D
+	var odd_head: Node3D = odd.mount.get_node_or_null("Tack/Head") as Node3D
+	check(odd_reins != null and odd_reins.visible and odd_head != null and not odd_head.transform.is_equal_approx(Transform3D.IDENTITY),
+		"with no back bone known, the bridle still goes with the head and the reins are held")
+	odd.queue_free()
+	# Riding off and back into view, the saddle casts its shadow again and the cloth and reins still cast none.
+	var far: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), "pf_wolf"))
+	var casts: Callable = func(path: String) -> bool:
+		var n: Node = far.mount.get_node_or_null("Tack/" + path)
+		var g: GeometryInstance3D = n as GeometryInstance3D if n is GeometryInstance3D else n.find_children("*", "GeometryInstance3D", true, false)[0] as GeometryInstance3D
+		return g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	far.set_distance(CharacterVisual.lod_full * 3.0)
+	check(not casts.call("Back/Saddle"), "far off a saddle casts no shadow")
+	far.set_distance(1.0)
+	check(casts.call("Back/Saddle") and not casts.call("Back/Cloth") and not casts.call("Back/Girth") and not casts.call("Reins/Rein0"),
+		"near again the saddle does, its cloth, girth and reins still do not")
+	far.queue_free()
 	# On a broad back the knees go out over it, not down inside it.
 	var knees: Dictionary = {}
 	for id: String in ["pf_wolf", "pf_stag_beetle"]:
