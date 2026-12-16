@@ -86,6 +86,13 @@ var _seat: Vector2 = SEAT
 ## other keeps the sitting clip). ASTRIDE_THIGH/SHIN: outward, forward and down shares of each bone's direction.
 const ASTRIDE_THIGH: Vector3 = Vector3(0.55, 0.45, 0.70)
 const ASTRIDE_SHIN: Vector3 = Vector3(0.12, -0.12, 1.0)
+## Phase 45: on a broad back the legs go out over it rather than down through it: these shares on a mount as broad as
+## BROAD_HALF (the widest half width of its saddle cloth, metres), the ones above at NARROW_HALF and under.
+const BROAD_THIGH: Vector3 = Vector3(1.0, 0.3, 0.15)
+const BROAD_SHIN: Vector3 = Vector3(0.25, -0.08, 1.0)
+const NARROW_HALF: float = 0.28
+const BROAD_HALF: float = 0.5
+var _broad: float = 0.0  # 0 a narrow back .. 1 a broad one
 const LEG_BONES: Array = [["LeftUpLeg", "LeftLeg", "LeftFoot"], ["RightUpLeg", "RightLeg", "RightFoot"]]
 var _legs: Array = []  # [thigh, shin, foot] bone indices per leg
 var _hips: int = -1
@@ -98,13 +105,12 @@ var _hop_down: bool = false
 var _hop_from: float = 0.0
 var _leaving: Node3D = null  # the mount being got off, shrinking away
 var _leaving_from: float = 1.0  # its size when it started to go (it may not have finished growing in)
-## Phase 42: in the saddle. The mount's stride moves the rider: each frame the mount's back (its body bone nearest
-## the seat) is measured, and its rise and fall about its running mean (BACK_SETTLE seconds to follow) lifts the
-## rider with it. A mount with no skeleton (a placeholder) is followed the same way through its body, which bobs as it
-## runs. The rider leans into the ride with speed (LEAN_RUN radians at RUN_SPEED and over, shared
+## Phase 42: in the saddle. The mount's stride moves the rider: each frame the place on its back where they sit is
+## measured (how far its body bone nearest the seat has moved from the bind pose the seat was measured in, Phase 45),
+## and the rider goes with it. A mount with no skeleton (a placeholder) is followed the same way through its body, which
+## bobs as it runs. The rider leans into the ride with speed (LEAN_RUN radians at RUN_SPEED and over, shared
 ## by the spine bones) and holds the reins: each upper arm hangs down and a little forward, each forearm reaches
 ## forward and in (REINS_ARM / REINS_FOREARM: outward, forward and down shares, as ASTRIDE_THIGH's).
-const BACK_SETTLE: float = 1.5
 const RUN_SPEED: float = 6.0
 const LEAN_RUN: float = 0.22
 const REINS_ARM: Vector3 = Vector3(0.15, 0.35, 0.92)
@@ -118,9 +124,13 @@ const BACK_BONES: Array = ["hips", "spine", "chest", "pelvis", "body", "root"]  
 var _arms: Array = []  # [upper arm, forearm, hand] bone indices per arm
 var _spine: Array[int] = []
 var _back_bone: int = -2  # the mount's bone under the seat (-2: not looked for yet, -1: none)
-var _back_y: float = NAN  # its height now, and its running mean (this entity's space)
-var _back_mean: float = NAN
-var _ride_bob: float = 0.0
+var _back_y: float = NAN  # the height of its back under the rider now (this entity's space)
+var _ride_bob: float = 0.0  # how far that place has moved from where the seat was measured: up, and along the mount
+var _ride_slide: float = 0.0
+## Phase 45: the saddle, girth, bridle and reins on the mount (MountTack; null without one).
+const MountTack := preload("res://scripts/world/mount_tack.gd")
+var _tack: Node3D = null
+var _head_bone: int = -2  # the mount's bone its bridle is on
 var _lean: float = 0.0
 ## The spine's own pose before the lean (bone -> Quaternion), and what the lean last set it to: a clip that does not
 ## key the spine leaves the leaned pose in place, so each frame leans from the clip's pose, never from last frame's.
@@ -175,6 +185,11 @@ func _build_mount(ride: Dictionary) -> void:
 	var seat: Variant = md.get("seat")
 	if seat is Array and (seat as Array).size() == 2:
 		_seat = Vector2(clampf(float(seat[0]), -1.5, 1.5), clampf(float(seat[1]), 0.2, 2.6))
+	if not bool(m.get("is_placeholder")):
+		_tack = MountTack.make(md, _seat, _rider_height())  # Phase 45
+		if _tack != null:
+			m.add_child(_tack)
+			_broad = clampf(inverse_lerp(NARROW_HALF, BROAD_HALF, float(_tack.call("half_width"))), 0.0, 1.0)
 	# Until the first pose is measured: a seated body's hips stand about a quarter of its height above its feet.
 	_ride_lift = _seat.y + (SEAT_DEPTH - 0.26) * _rider_height()
 
@@ -452,11 +467,13 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 		mount.rotation.y = 0.0  # it turns with us
 		_stride(delta, speed)
 	elif mount != null:
-		# Dead (feigning) in the saddle: no stride under us and no lean, the death pose as it is on foot. The
-		# stride is picked up afresh when we sit up again.
+		# Dead (feigning) in the saddle: no stride under us and no lean, the death pose as it is on foot, the reins
+		# let go. The stride is picked up afresh when we sit up again.
 		_ride_bob = 0.0
-		_back_mean = NAN
+		_ride_slide = 0.0
 		_lean = 0.0
+		if _tack != null:
+			_tack.call("drop")
 	states_seen[state] = true
 	if is_placeholder:
 		playing = state
@@ -472,6 +489,8 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 			_hold_arms(CARRY_ARM, CARRY_FOREARM)  # Phase 43: both arms round what it carries home
 	_hop(delta)
 	_procedural(state, delta)
+	if _tack != null and state == "sit":
+		_draw_reins()  # (now the body is where it is drawn this frame, its hands with it)
 	var desired: float = root_yaw
 	if not is_nan(face_yaw) and speed < FACE_MAX_SPEED and not anim.dead and not anim.sitting:
 		desired = face_yaw
@@ -634,7 +653,7 @@ func _fit_seat() -> void:
 		return
 	var hip: Vector3 = (global_transform.affine_inverse() * _skeleton.global_transform) * _skeleton.get_bone_global_pose(_hips).origin
 	_ride_lift = _seat.y + SEAT_DEPTH * _rider_height() - (hip.y - _body.position.y)
-	mount.position = Vector3(hip.x - _body.position.x, 0.0, hip.z - _body.position.z - _seat.x)
+	mount.position = Vector3(hip.x - _body.position.x, 0.0, hip.z - _body.position.z - _seat.x - _ride_slide)
 
 
 ## Where the rider's seat is now, in this entity's own space (the hips, less the seat's depth); for the lineup and tests.
@@ -662,6 +681,9 @@ func _carry_ride_from(old: Node3D) -> void:
 		add_child(m)
 		_leaving = m
 		_leaving_from = m.scale.x
+		var tack: Variant = old.get("_tack")
+		if tack is Node3D and is_instance_valid(tack):
+			(tack as Node3D).call("drop")  # (the reins are let go)
 	elif old.has_method("hopping") and bool(old.call("hopping")):
 		# The same on or off as before (an outfit change mid-hop rebuilds the look): finish the hop under way.
 		_hop_t = float(old.get("_hop_t"))
@@ -696,8 +718,9 @@ func _hop(delta: float) -> void:
 			_leaving.scale = Vector3.ONE * lerpf(_leaving_from, 0.2, k)
 
 
-## Phase 42: the mount's stride under the rider (its back bone measured, or its body for a mount with no skeleton), and
-## how far the rider leans into the ride.
+## Phase 42: the mount's stride under the rider, and how far the rider leans into the ride. Phase 45: the place on its
+## back where they sit is followed itself (not its back bone's rise and fall about a running mean, which left the rider
+## hanging over a mount whose back sinks at a run, as a beetle's does), and its tack goes with it.
 func _stride(delta: float, speed: float) -> void:
 	var skel: Variant = mount.get("_skeleton")
 	if _back_bone == -2:
@@ -705,20 +728,53 @@ func _stride(delta: float, speed: float) -> void:
 	var run: float = clampf(speed / RUN_SPEED, 0.0, 1.0)
 	_lean = lerpf(_lean, LEAN_RUN * run, 1.0 - exp(-4.0 * delta))
 	var body: Variant = mount.get("_body")
-	if _back_bone >= 0 and (skel as Skeleton3D).is_inside_tree() and is_inside_tree():
-		var sk: Skeleton3D = skel as Skeleton3D
-		_back_y = ((global_transform.affine_inverse() * sk.global_transform) * sk.get_bone_global_pose(_back_bone).origin).y
+	var at: Vector3 = Vector3(0.0, _seat.y, _seat.x)
+	var moved: Vector3 = Vector3.ZERO
+	if _back_bone >= 0 and (skel as Skeleton3D).is_inside_tree() and mount.is_inside_tree():
+		var back: Transform3D = _bone_moved(skel as Skeleton3D, _back_bone)
+		moved = back * at - at
+		if _tack != null:
+			if _head_bone == -2:
+				var bridle: Variant = (_tack_def().get("bridle"))
+				_head_bone = (skel as Skeleton3D).find_bone(str((bridle as Dictionary).get("bone", ""))) if bridle is Dictionary else -1
+			_tack.call("pose", back, _bone_moved(skel as Skeleton3D, _head_bone) if _head_bone >= 0 else back)
 	elif _back_bone == -1 and body is Node3D:
-		_back_y = (mount.transform * (body as Node3D).position).y  # (a placeholder's body rises and falls as it runs)
+		moved = Vector3(0.0, (body as Node3D).position.y, 0.0)  # (a placeholder's body rises and falls as it runs)
 	else:
 		_back_y = NAN
-		_back_mean = NAN
 		_ride_bob = 0.0
+		_ride_slide = 0.0
 		return
-	if is_nan(_back_mean) or hopping():
-		_back_mean = _back_y  # (the mount growing in or going: no stride to follow)
-	_back_mean = lerpf(_back_mean, _back_y, 1.0 - exp(-delta / BACK_SETTLE))
-	_ride_bob = clampf(_back_y - _back_mean, -0.25, 0.25)
+	_ride_bob = clampf(moved.y, -0.4, 0.4)
+	_ride_slide = clampf(moved.z, -0.3, 0.3)
+	_back_y = _seat.y + _ride_bob
+
+
+func _tack_def() -> Dictionary:
+	var md: Variant = mount.get("model_def") if mount != null else null
+	var t: Variant = (md as Dictionary).get("tack") if md is Dictionary else null
+	return t as Dictionary if t is Dictionary else {}
+
+
+## How far one of the mount's bones has moved from its rest pose, in the mount's own space (metres as drawn, whatever
+## size it has been given or is growing through): puts a point fixed to the body in the bind pose where it is now.
+func _bone_moved(sk: Skeleton3D, bone: int) -> Transform3D:
+	var to_mount: Transform3D = mount.global_transform.affine_inverse() * sk.global_transform
+	return ((to_mount * sk.get_bone_global_pose(bone)) * (to_mount * sk.get_bone_global_rest(bone)).affine_inverse()).orthonormalized()
+
+
+## Phase 45: the reins, from the mount's bit to the hands, once in the saddle.
+func _draw_reins() -> void:
+	if _tack == null:
+		return
+	if hopping() or _arms.size() < 2 or _head_bone < 0 or not mount.is_inside_tree() or not _skeleton.is_inside_tree():
+		_tack.call("drop")
+		return
+	var to_mount: Transform3D = mount.global_transform.affine_inverse() * _skeleton.global_transform
+	var l: Vector3 = to_mount * _skeleton.get_bone_global_pose(int((_arms[0] as Array)[2])).origin
+	var r: Vector3 = to_mount * _skeleton.get_bone_global_pose(int((_arms[1] as Array)[2])).origin
+	# (Each rein to the hand on its side.)
+	_tack.call("hold", l if l.x <= r.x else r, r if l.x <= r.x else l)
 
 
 ## The mount's body bone (by name) nearest where the rider sits on it, or -1.
@@ -747,8 +803,8 @@ func _find_back_bone(sk: Skeleton3D) -> int:
 	return best
 
 
-## Phase 42: the mount's back height (this entity's space) as last measured (its body's, with no skeleton), NAN with
-## none; for tests.
+## Phase 42: the height of the mount's back where the rider sits (this entity's space) as last measured, NAN with none;
+## for tests.
 func mount_back_height() -> float:
 	return _back_y
 
@@ -815,6 +871,8 @@ func _astride() -> void:
 	var up: Vector3 = (to_skel * Vector3.UP).normalized()
 	var fwd: Vector3 = (to_skel * Vector3.BACK).normalized()  # glTF models face +Z
 	var centre: Vector3 = _skeleton.get_bone_global_pose(_hips).origin if _hips >= 0 else Vector3.ZERO
+	var thigh_to: Vector3 = ASTRIDE_THIGH.lerp(BROAD_THIGH, _broad)
+	var shin_to: Vector3 = ASTRIDE_SHIN.lerp(BROAD_SHIN, _broad)
 	for leg: Array in _legs:
 		var thigh: int = int(leg[0])
 		var out: Vector3 = _skeleton.get_bone_global_pose(thigh).origin - centre
@@ -823,8 +881,8 @@ func _astride() -> void:
 		if out.length() < 0.001:
 			continue
 		out = out.normalized()
-		_aim_bone(thigh, int(leg[1]), (out * ASTRIDE_THIGH.x + fwd * ASTRIDE_THIGH.y - up * ASTRIDE_THIGH.z).normalized())
-		_aim_bone(int(leg[1]), int(leg[2]), (out * ASTRIDE_SHIN.x + fwd * ASTRIDE_SHIN.y - up * ASTRIDE_SHIN.z).normalized())
+		_aim_bone(thigh, int(leg[1]), (out * thigh_to.x + fwd * thigh_to.y - up * thigh_to.z).normalized())
+		_aim_bone(int(leg[1]), int(leg[2]), (out * shin_to.x + fwd * shin_to.y - up * shin_to.z).normalized())
 
 
 ## Turns `bone` (the least turn) so that its child `tip` lies along `want` (skeleton space) from it.

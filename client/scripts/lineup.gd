@@ -537,6 +537,12 @@ func _mounts() -> void:
 	var one: Array = [["wolf", VisualLibrary.with_mount(VisualLibrary.player_look("vaelith", 0, "druid"), "pf_wolf")]]
 	await _shot(one, "rider_front.png", 2.4, Vector3(0.0, 1.8, -4.2))
 	await _shot(one, "rider_side.png", 2.4, Vector3(4.6, 1.8, 0.0), true, 0.0)
+	# Phase 45: each mount's tack close up, standing from the front and at a run from the side.
+	for m: String in ["pf_thorn_boar", "pf_wolf", "pf_frost_wolf", "pf_stag_beetle", "pf_ember_hound", "pf_dragonling", "pf_tarantula", "pf_obsidian_beetle"]:
+		var tag: String = m.trim_prefix("pf_")
+		var tacked: Array = [[tag, VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), m)]]
+		await _shot(tacked, "tack_%s_front.png" % tag, 2.4, Vector3(2.6, 1.3, -3.6))
+		await _shot(tacked, "tack_%s_side.png" % tag, 2.4, Vector3(4.6, 1.7, 0.0), true, 9.0)
 	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
 	get_tree().quit(1 if _failed > 0 else 0)
 
