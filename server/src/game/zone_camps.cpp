@@ -3,7 +3,7 @@
 // and sleep on their seats round the fire (social.json camp), noticing a player only close by, while the first
 // keeps watch. A member who spots someone (or is set on) cries out, and the camp stays up a while.
 // Phase 41: by day, now and then one member (never the watch) walks out from the fire on an errand, lingers a while
-// and walks back.
+// and walks back. Phase 43: carrying something home. Phase 44: which is left by the fire a while, in piles.
 #include <algorithm>
 #include <cmath>
 
@@ -298,6 +298,7 @@ bool Zone::camp_errand(MobEntity& m, ZoneSink& sink) {
         if (const BarkSet* bs = barks_of(m); bs && m.carry >= 0 && static_cast<std::size_t>(m.carry) < bs->finds.size()) {
           const auto& home = bs->finds[static_cast<std::size_t>(m.carry)].home;
           if (!home.empty()) say_near(m, home[static_cast<std::size_t>(rng_.range(0, static_cast<int>(home.size()) - 1))], sink);
+          leave_by_fire(groups_[m.spawn_index], m);  // Phase 44
         }
         end_errand(m);
         stand();
@@ -313,6 +314,101 @@ bool Zone::camp_errand(MobEntity& m, ZoneSink& sink) {
       return false;
   }
   return true;
+}
+
+// ------------------------------------------------------------------ Phase 44: left by the fire
+
+void Zone::leave_by_fire(SpawnGroup& g, const MobEntity& m) {
+  const BarkSet* bs = barks_of(m);
+  if (!bs || m.carry < 0 || static_cast<std::size_t>(m.carry) >= bs->finds.size()) return;
+  const std::string& left = bs->finds[static_cast<std::size_t>(m.carry)].left;
+  if (left.empty()) return;  // nothing of it stays
+  const auto& c = content_.social;
+  if (c.camp_stock_piles <= 0) return;
+  if (g.stock.size() != static_cast<std::size_t>(c.camp_stock_piles)) g.stock.resize(static_cast<std::size_t>(c.camp_stock_piles));
+  prune_stock(g);  // what has gone (since the last once-a-second sweep) neither fills a pile nor holds a place
+  const std::uint32_t until = tick_ + std::max<std::uint32_t>(1, ticks(c.camp_stock_min + static_cast<float>(rng_.uniform()) * (c.camp_stock_max - c.camp_stock_min)));
+  // Its own kind's pile; else an empty place; else the place of the pile that would be gone soonest.
+  using Pile = SpawnGroup::StockPile;
+  auto pile = std::find_if(g.stock.begin(), g.stock.end(), [&](const Pile& s) { return s.left && *s.left == left; });
+  if (pile == g.stock.end()) pile = std::find_if(g.stock.begin(), g.stock.end(), [](const Pile& s) { return !s.left; });
+  if (pile == g.stock.end()) {
+    const auto last = [](const Pile& s) { return s.until.empty() ? 0u : *std::max_element(s.until.begin(), s.until.end()); };
+    pile = std::min_element(g.stock.begin(), g.stock.end(), [&](const Pile& a, const Pile& b) { return last(a) < last(b); });
+    pile->until.clear();
+  }
+  pile->left = &left;
+  // The oldest makes room (`until` is in the order they were left: finds are only ever added at the end, and
+  // tick_camp_stock's erase_if keeps the order of the rest).
+  if (pile->until.size() >= static_cast<std::size_t>(c.camp_stock_pile_max)) pile->until.erase(pile->until.begin());
+  pile->until.push_back(until);
+  g.stock_dirty = true;
+}
+
+void Zone::leave_find(EntityId member, int find) {
+  MobEntity* m = find_mob(member);
+  if (!m || !camp_of(*m)) return;
+  const int carried = m->carry;
+  m->carry = find;
+  leave_by_fire(groups_[m->spawn_index], *m);
+  m->carry = carried;
+}
+
+proto::CampStock Zone::camp_stock_msg(std::size_t group) const {
+  proto::CampStock msg;
+  msg.camp = static_cast<std::uint16_t>(group);
+  const SpawnGroup& g = groups_[group];
+  const float radius = content_.social.camp_stock_radius;
+  const std::size_t places = g.stock.size();
+  for (std::size_t k = 0; k < places; ++k) {
+    const SpawnGroup::StockPile& s = g.stock[k];
+    if (!s.left || s.until.empty()) continue;
+    // Its place on the ring: evenly round the fire, the first a half step on from due east (+x, seat 0's way).
+    const float a = 2.0f * kPi * (static_cast<float>(k) + 0.5f) / static_cast<float>(places);
+    proto::CampPile p;
+    p.visual = *s.left;
+    p.x = g.spawn.x + std::cos(a) * radius;
+    p.z = g.spawn.z + std::sin(a) * radius;
+    p.yaw = std::atan2(g.spawn.x - p.x, g.spawn.z - p.z);  // its +Z toward the fire
+    p.count = static_cast<std::uint8_t>(std::min<std::size_t>(s.until.size(), 255));
+    msg.piles.push_back(std::move(p));
+  }
+  return msg;
+}
+
+void Zone::prune_stock(SpawnGroup& g) {
+  for (auto& s : g.stock) {
+    if (!s.left) continue;
+    const auto before = s.until.size();
+    std::erase_if(s.until, [&](std::uint32_t t) { return t <= tick_; });  // (keeps the rest in the order left)
+    if (s.until.size() != before) g.stock_dirty = true;
+    if (s.until.empty()) s.left = nullptr;
+  }
+}
+
+void Zone::tick_camp_stock(ZoneSink& sink) {
+  if (tick_ % 20 != 0) return;  // once a second is soon enough
+  for (std::size_t gi = 0; gi < groups_.size(); ++gi) {
+    SpawnGroup& g = groups_[gi];
+    prune_stock(g);
+    if (!g.stock_dirty) continue;
+    g.stock_dirty = false;
+    proto::encode_packet_into(camp_stock_msg(gi), send_buf_);
+    // (One about to cross a zone line is told too: its transfer may yet be called off, PR #40 review, and the
+    // client's next zone starts bare anyway.)
+    for (auto& [pid, p] : players_)
+      if (p.stock_known) sink.zone_send(p, proto::CampStock::kChannel, send_buf_);
+  }
+  // Newcomers (and a reconnect): every camp with anything by its fire.
+  for (auto& [pid, p] : players_) {
+    if (p.stock_known) continue;
+    p.stock_known = true;
+    for (std::size_t gi = 0; gi < groups_.size(); ++gi) {
+      if (std::none_of(groups_[gi].stock.begin(), groups_[gi].stock.end(), [](const SpawnGroup::StockPile& s) { return s.left != nullptr; })) continue;
+      proto::encode_packet_into(camp_stock_msg(gi), send_buf_);
+      sink.zone_send(p, proto::CampStock::kChannel, send_buf_);
+    }
+  }
 }
 
 }  // namespace ef::game

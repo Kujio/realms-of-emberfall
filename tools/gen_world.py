@@ -605,6 +605,11 @@ def seat_radius() -> float:
     return float(json.loads((CONTENT / "social.json").read_text(encoding="utf-8"))["camp"]["seat_radius"])
 
 
+def stock_radius() -> float:
+    """Phase 44: the ring the piles left by the fire stand on (social.json camp.stock_radius)."""
+    return float(json.loads((CONTENT / "social.json").read_text(encoding="utf-8"))["camp"]["stock_radius"])
+
+
 def camp_seat(x: float, z: float, i: int, n: int, radius: float) -> tuple[float, float]:
     """As content.hpp camp_seat: seat 0 due east (+x), the rest evenly round toward +z."""
     a = 6.28318530718 * i / max(n, 1)
@@ -613,15 +618,19 @@ def camp_seat(x: float, z: float, i: int, n: int, radius: float) -> tuple[float,
 
 def camp_life(zid: str, b: "ZoneBuild", scattered: int, camps: list[dict], mobs: list[dict], roads: list[dict], rivers: list[dict]) -> None:
     by_id = {m["id"]: m for m in mobs}
-    dressed = [s for s in camps if by_id[s["mob"]].get("family") in PEOPLES
-               and all(line_distance(s["x"], s["z"], rd["points"]) >= CAMP_ROAD_CLEAR for rd in roads)
-               and all(line_distance(s["x"], s["z"], r["points"]) >= reach(r) + CAMP_ROAD_CLEAR for r in rivers)]
-    if not dressed:
-        return
     ring = seat_radius()
     # Tents stand clear of every seat however far out social.camp puts them (a tent's box reaches 3.2 m from its
-    # middle, a body 0.5 m more), and the cleared ground takes in the tents.
-    tent_ring = max(CAMP_TENT_RING, ring + 4.0)
+    # middle, a body 0.5 m more), and of the piles left by the fire (Phase 44: a pile reaches about 0.6 m from its
+    # ring, a giant's drawn larger), and the cleared ground takes in the tents.
+    tent_ring = max(CAMP_TENT_RING, ring + 4.0, stock_radius() + 4.0)
+    # A dressed camp's fire is far enough from a road or river that its tents stay off it (a tent reaches 3.2 m from
+    # its middle, a road 2.5 m from its line; PR #40 review): CAMP_ROAD_CLEAR, or more when the tents stand further out.
+    road_clear = max(CAMP_ROAD_CLEAR, tent_ring + 3.2 + 2.5 + 1.0)
+    dressed = [s for s in camps if by_id[s["mob"]].get("family") in PEOPLES
+               and all(line_distance(s["x"], s["z"], rd["points"]) >= road_clear for rd in roads)
+               and all(line_distance(s["x"], s["z"], r["points"]) >= reach(r) + road_clear for r in rivers)]
+    if not dressed:
+        return
     clear = max(CAMP_CLEAR, tent_ring + 3.5)
     b.drop(scattered, lambda p: all(math.hypot(p["x"] - s["x"], p["z"] - s["z"]) >= clear for s in dressed))
     for k, s in enumerate(dressed):

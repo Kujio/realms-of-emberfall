@@ -842,6 +842,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
   }
   lap(3);
   for (auto& [id, p] : players_) update_interest(p, sink);
+  tick_camp_stock(sink);  // Phase 44: the piles by the camps' fires
   lap(4);
   flush_buff_lists(sink);
   send_snapshots(sink);

@@ -282,6 +282,14 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
   walking (`carry_1_front.png`, `carry_1_side.png`, `carry_1_walk.png` with its first find, `carry_2_*.png`
   with its second; the models and finds are listed in `lineup.gd`'s `CARRIERS`: update it with the camps). Their colours are written as picked
   (sRGB) and stored linear, as glTF colours are.
+- Phase 44: a `stock` visual (`"slot": "stock"`, the `stock_*.glb` meshes from `tools/gen_models.py`
+  `STOCKS`) is what a camp leaves by its fire (a find's `left` in `social.json`); no item may show one. It
+  stands on the ground with its origin at the middle of its foot and +Z toward the fire; the client stands
+  `count` copies side by side along X, 0.68 m apart times the visual's `scale` (`camp_stock.gd` `SPACING`), so
+  each mesh keeps within 0.34 m of its middle across and 0.4 m along (`check_stock` fails the build
+  otherwise). A visual's `scale` draws one larger (the giants' `stock_game_large` shares `stock_game.glb`).
+  `--lineup DIR --stock` photographs each people's piles (`lineup.gd` `STOCK_SETS`) round the Redrock
+  Badlands' first camp: `stock_<people>_above.png` and `stock_<people>_eye.png`.
 
 ## 6. Mobs and NPCs
 

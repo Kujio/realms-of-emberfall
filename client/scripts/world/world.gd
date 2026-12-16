@@ -25,6 +25,7 @@ const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
 const SettingsWindow := preload("res://scripts/ui/settings_window.gd")
 const TargetReticle := preload("res://scripts/world/target_reticle.gd")
 const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
+const CampStock := preload("res://scripts/world/camp_stock.gd")
 
 ## Remote entities are drawn this far behind the newest snapshot so there are always two to blend.
 const INTERP_DELAY: float = 0.1
@@ -65,6 +66,7 @@ var bubbles_seen: Array = []  # [speaker name, bubble text, entity id drawn over
 var fx: Effects
 ## Phase 16: the ring under the current target.
 var reticle: TargetReticle
+var camp_stock: CampStock  # Phase 44: what lies by the wild camps' fires
 var cues: ScreenCues
 var _credits: Control
 var snapshots_received: int = 0
@@ -189,6 +191,10 @@ func _ready() -> void:
 	reticle = TargetReticle.new()
 	reticle.name = "TargetReticle"
 	add_child(reticle)
+	camp_stock = CampStock.new()
+	camp_stock.name = "CampStock"
+	camp_stock.zone = zone
+	add_child(camp_stock)
 
 	_camera_rig = CameraRig.new()
 	_camera_rig.target = local_player
@@ -1264,6 +1270,8 @@ func _on_world_message(msg: Dictionary) -> void:
 			hud.items.call("show_auction_results", msg)
 		Proto.WORLD_TIME:
 			_apply_world_time(msg)
+		Proto.CAMP_STOCK:
+			camp_stock.apply(msg)
 		Proto.RAID_STATE:
 			raid_state = msg
 			hud.social.call("set_raid", msg)

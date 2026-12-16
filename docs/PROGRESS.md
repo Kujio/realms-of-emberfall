@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 44: Left by the fire (what a camp's errand-goers bring home is left by its fire a while, in a pile to each kind on a ring past the bedrolls: woodpiles that grow, deer hung to cure, fish racks, sacks, reed sheaves, a giant's sitting rock; each find goes after 8-15 minutes; version 0.37.0, protocol v31)
 - [x] Phase 43: Brought home (a camp member back from a day errand carries one of its people's finds home in both arms, and sets it down by the fire with a word; it drops it to fight, and nightfall calls it in empty-handed; version 0.36.0, protocol v30)
 - [x] Phase 42: In the saddle (riders rise and fall with the mount's stride, measured from its back, lean into the ride with speed and hold the reins; client only; version 0.35.0, protocol v29)
 - [x] Phase 41: Camp day errands (by day one member of a wild camp at a time walks out from the fire on an errand, saying so in its own voice, lingers and walks back; a fight out there is measured from where it began, and a cry from the camp or nightfall calls it home; version 0.34.0, protocol v29)
@@ -54,6 +55,54 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 44: Left by the fire (completed 2026-12-15, version 0.37.0)
+
+Chosen from Phase 43's Next list: since Phase 43 an errand-goer carried a find home and set it down by the fire,
+where it vanished. Protocol v31 (a new CampStock message); schema v13 unchanged.
+
+**Done**
+- **What is left** (`content/social.json` finds' `left`, `content_social.cpp`, `tools/social_check.py`): each find
+  may name what it leaves by the fire, an item visual whose slot is `stock` (`content.cpp`,
+  `tools/visual_checks.py`), which no item may show. Brigands: a woodpile, hung game; skulks: a sack, a woodpile;
+  mirefolk: a fish rack, a reed sheaf; the cult: a woodpile, a sack; the giants: a sitting rock and hung game,
+  both drawn 1.45 times as large (`stock_game_large` shares `stock_game`'s mesh).
+- **Where and how long** (`social.json` `camp`): `stock_seconds` [480, 900] each find lies there; up to
+  `stock_piles` (3) piles, one to each kind, of up to `stock_pile_max` (3) each; on a ring `stock_radius` (4.5 m)
+  out from the fire, the places evenly round it. The ring is checked to be past the bedrolls (seat radius + 1.5),
+  and `tools/gen_world.py` stands a camp's tents at least 4 m past it (as it does past the seats).
+- **Meshes** (`tools/gen_models.py` `STOCKS`): six `stock_*.glb`, low-poly and our own, standing on the ground
+  with +Z toward the fire: split logs stacked three, two, one; a deer hung head down from a forked frame; fish
+  hung from a rack; a standing sack; a sheaf of reeds; a rock with a smaller one by it. `check_stock` keeps each
+  within 0.34 x 0.4 m of its middle, so copies stand side by side without overlapping.
+- **Server** (`zone_camps.cpp`): home, an errand-goer's find joins its camp's piles (`leave_by_fire`): its own
+  kind's pile, else an empty place, else the place of the pile that would be gone soonest; a full pile's oldest
+  makes room. `tick_camp_stock` (once a second) drops what has gone and sends a changed camp's piles to the whole
+  zone (`CampStock`: the camp's number and each pile's visual, place, facing and count; none = bare), and to a
+  newcomer (or a reconnect) every camp that has any. The piles are held per spawn group, so they stay when the
+  camp is struck down; they are not saved.
+- **Client** (`camp_stock.gd`, `world.gd`): each pile is its visual's model `count` times, side by side along the
+  pile's X (0.68 m apart at scale 1, a little turn on every other), on the ground, faded out past 140 m; a camp's
+  piles are rebuilt whenever it is told of them. `--lineup DIR --stock` photographs each people's piles round a
+  real camp of the Redrock Badlands, from above and at eye height.
+- **Tests**: server: a find set down is left in a pile on the ring, facing the fire, lasting through the night
+  and gone in time; a newcomer and a reconnect are told of every camp's piles (and not of a bare fire); a pile
+  grows to its most, its oldest making room, and a new kind takes the place soonest bare; nothing is left of a
+  find that leaves nothing, nor with no places; the piles stay when the camp is struck down; the content checks
+  catch a bad left visual (unknown, wrong slot), a worn item showing a stock visual, and bad stock settings.
+  Client: every stock visual loads; the piles stand on the ground where the server put them, copies side by side
+  across the way to the fire and facing it, a giant's larger; told again, a camp's piles are rebuilt; camps keep
+  their own; a bare fire has none; an unknown visual or a bad turn or count still draws something sane.
+  Validator self-test: 9 more broken copies.
+
+**Stubbed / limitations**
+- The piles are only to look at: no collision, no looting (as the bedrolls).
+- They are not saved: a restart, or an empty zone unloading after `zone_idle_seconds`, leaves its fires bare.
+
+**Next**
+- Townsfolk who trade or give quests.
+- A saddle and reins drawn on the mounts.
+- Camp members who use what lies by the fire (feed the fire from the woodpile, sit on the giants' rock).
 
 ### Phase 43: Brought home (completed 2026-12-15, version 0.36.0)
 

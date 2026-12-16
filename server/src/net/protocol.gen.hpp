@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 30;
+inline constexpr std::uint16_t kProtocolVersion = 31;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -144,6 +144,7 @@ enum class MsgId : std::uint16_t {
   RaidState = 153,
   CraftStarted = 154,
   WorldTime = 155,
+  CampStock = 156,
 };
 
 struct CharSummary {
@@ -259,6 +260,29 @@ struct MoveStep {
     if (!r.f32(move_x)) return false;
     if (!r.f32(move_z)) return false;
     if (!r.f32(yaw)) return false;
+    return true;
+  }
+};
+
+struct CampPile {
+  std::string visual;
+  float x{};
+  float z{};
+  float yaw{};
+  std::uint8_t count{};
+  void encode(Writer& w) const {
+    w.str(visual, 32);
+    w.f32(x);
+    w.f32(z);
+    w.f32(yaw);
+    w.u8(count);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(visual, 32)) return false;
+    if (!r.f32(x)) return false;
+    if (!r.f32(z)) return false;
+    if (!r.f32(yaw)) return false;
+    if (!r.u8(count)) return false;
     return true;
   }
 };
@@ -3987,6 +4011,38 @@ struct WorldTime {
   }
 };
 
+struct CampStock {
+  static constexpr MsgId kId = MsgId::CampStock;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "CampStock";
+  std::uint16_t camp{};
+  std::vector<CampPile> piles;
+  void encode(Writer& w) const {
+    w.u16(camp);
+    { const std::size_t count = std::min<std::size_t>(piles.size(), 8);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        piles[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.u16(camp)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 8) return r.fail();
+      piles.clear();
+      piles.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        CampPile v;
+        if (!v.decode(r)) return false;
+        piles.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -4106,6 +4162,7 @@ inline const char* msg_name(std::uint16_t id) {
     case 153: return "RaidState";
     case 154: return "CraftStarted";
     case 155: return "WorldTime";
+    case 156: return "CampStock";
     default: return "Unknown";
   }
 }
@@ -4230,6 +4287,7 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 153: dir = Direction::ServerToClient; channel = 0; return true;
     case 154: dir = Direction::ServerToClient; channel = 0; return true;
     case 155: dir = Direction::ServerToClient; channel = 0; return true;
+    case 156: dir = Direction::ServerToClient; channel = 0; return true;
     default: return false;
   }
 }
@@ -4393,6 +4451,7 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 153: { RaidState m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 154: { CraftStarted m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 155: { WorldTime m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 156: { CampStock m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

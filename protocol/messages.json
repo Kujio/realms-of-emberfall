@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 30,
+  "version": 31,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -35,6 +35,13 @@
       {"name": "move_x", "type": "f32"},
       {"name": "move_z", "type": "f32"},
       {"name": "yaw", "type": "f32"}
+    ],
+    "CampPile": [
+      {"name": "visual", "type": "string", "max": 32, "_comment": "an item visual whose slot is stock (content/models.json)"},
+      {"name": "x", "type": "f32"},
+      {"name": "z", "type": "f32", "_comment": "where the pile stands (world metres; the client puts it on the ground)"},
+      {"name": "yaw", "type": "f32", "_comment": "radians about +Y: the visual's +Z faces the fire, and copies stand side by side along its X"},
+      {"name": "count", "type": "u8", "_comment": "how many lie there, 1.."}
     ],
     "EntityState": [
       {"name": "entity_id", "type": "u32"},
@@ -874,6 +881,10 @@
       {"name": "weather", "type": "string", "max": 16, "_comment": "the zone's weather kind (rules.json world.weather_kinds); empty = none (indoors)"},
       {"name": "strength", "type": "u8", "_comment": "how strong the weather is, 0..100"},
       {"name": "fade", "type": "bool", "_comment": "true when the weather changed while you were here (fade to it); false on entry or a resync"}
+    ]},
+    {"id": 156, "name": "CampStock", "dir": "s2c", "channel": 0, "_comment": "Phase 44: what lies by a wild camp's fire, brought home from its day errands. Sent to everyone in the zone when a camp's piles change, and to a newcomer for every camp that has any. No piles = the ground by that fire is bare.", "fields": [
+      {"name": "camp", "type": "u16", "_comment": "which camp (the zone's own numbering, steady while you are in it)"},
+      {"name": "piles", "type": "array", "of": "CampPile", "max": 8}
     ]}
   ]
 }
