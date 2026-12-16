@@ -1450,6 +1450,8 @@ SELF_TESTS = [
     ("quests.json", lambda d: _rounds(d)["steps"][0].__setitem__("npc", "emberhold_auctioneer_mirabel"), "must have role questgiver, vendor, banker or binder"),
     ("quests.json", lambda d: _rounds(d).__setitem__("giver", "emberhold_peddler"), "must have role questgiver"),
     ("quests.json", lambda d: _rounds(d)["steps"][0].__setitem__("item", "small_sack"), "a quest cannot ask for a bag ('small_sack')"),
+    ([("quests.json", lambda d: _rounds(d)["steps"][0].__setitem__("item", "small_sack")),
+      ("items.json", lambda d: next(i for i in d["items"] if i["id"] == "small_sack").__setitem__("bag_slots", None))], None, "bag"),
     ("social.json", lambda d: d["town"].__setitem__("deal_seconds", 0), "deal_seconds"),
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("hawk"))["hawk"].append("Buy it, {player}!"), "may hold no placeholder but {ware}"),
     ("social.json", lambda d: d["town"]["barks"][0]["day"].append("Buy {ware}!"), "may hold no placeholder (only"),

@@ -130,7 +130,7 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
             c.err(f"{w}: {what} '{nid}' must have role questgiver")
 
     def no_bag(w: str, it) -> None:  # handing one over would take what is in it too, or leave that nowhere
-        if it is not None and it.get("bag_slots", 0) > 0:
+        if it is not None and it.get("kind") == "bag":
             c.err(f"{w}: a quest cannot ask for a bag ('{it.get('id')}')")
 
     def talk_npc(w: str, nid) -> None:  # Phase 46: a merchant, banker or soulbinder will do too
