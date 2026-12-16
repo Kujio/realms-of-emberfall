@@ -84,6 +84,7 @@ struct BarkSet {
   float every_max = 150.0f;
   std::vector<std::string> day, homeward, night, hail, alarm, warn, errand;
   std::vector<CampFind> finds;  // Phase 43
+  std::vector<std::string> hawk;  // Phase 46: said by day by one with a tray of wares; "{ware}" is one of today's
 };
 
 struct SocialRules {
@@ -127,6 +128,7 @@ struct SocialRules {
   float fear_radius = 18.0f;        // a fight this near (and in sight) sends townsfolk running indoors
   float call_radius = 40.0f;        // guards this near a frightened townsperson come to the fight
   float hail_seconds = 3.0f;        // how often one player may hail
+  float deal_seconds = 45.0f;       // Phase 46: how long a hawker or porter on its rounds stands for someone dealing with it
   float hide_min_seconds = 30.0f;   // how long the frightened stay indoors (after the last fight seen by their door)
   float hide_max_seconds = 60.0f;
   // Phase 40: a guard with warn lines orders off a player its city threatens (not one it scowls at), who then has

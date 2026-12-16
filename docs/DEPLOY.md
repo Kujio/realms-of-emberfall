@@ -231,6 +231,8 @@ belong to it, not to the backup. Players lose what happened after the backup was
 A restart sends every player a "server is shutting down; your character has been saved" message,
 saves everyone and exits within a couple of seconds. The database schema migrates itself forward on the
 first start of the new version (it is never migrated backwards: keep the backup until you are happy).
+To go back to an older version, restore the backup taken before the update as well: an older server does not know
+the items newer content added, and a character it saves loses them.
 A new version that changes the network protocol tells old clients to update when they connect; publish
 the new client at the same time.
 

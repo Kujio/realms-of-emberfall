@@ -2851,3 +2851,23 @@ is another game's race name, and it was replaced.
 - **No girth on the tarantula.** Its legs spring from its sides right under the seat; a strap would pass through them.
 - **Leg splay from the cloth's width.** The saddle cloth already says how broad a mount is where it is ridden, so the
   legs use that rather than one more setting per mount.
+
+## Phase 46: Wares and errands
+
+- **The townsperson is the NPC, not a second figure.** A walking vendor could have been an NPC that moves, but NPCs
+  stand still everywhere (trainers, banks, the map), while townsfolk already have rounds, hours, fright and barks.
+  So `npcs.json` names the townsperson its NPC is, and the zone asks one function who an entity is. Exactly one spawn of that mob
+  per zone, or a window could belong to two people.
+- **No protocol change.** `class_id` was empty for every mob, so it can carry the role as it does for NPCs. An old
+  client's Talk key already sends NpcTalk to townsfolk; a hawker answers with the merchant window, which every client knows.
+- **The tray is worked out from the day, not stored.** The same day always gives the same tray, so a zone that slept
+  or a restarted server needs no memory of it. Dealing from a shuffled pack, rather than rolling each day, shows
+  every ware once in each fixed round of three days (twelve wares, four a day). The pack is shuffled again for each
+  round, so someone who starts looking partway through one may wait up to five days for a given ware.
+- **Wares that no shop sells.** The hawkers are for the odd find: recipe books, materials that otherwise only drop,
+  and a few uncommon pieces. Cheap raw materials (ores and herbs of the lowest tiers) are left out: bought here and
+  crafted they would sell at a profit.
+- **A customer holds them 45 seconds at a time.** Long enough to read a tray or a quest; each purchase starts it
+  again. Someone who opens the window and walks away does not keep a hawker from everybody else.
+- **They do not work at night.** Townsfolk go in at dusk (30 minutes of the 72-minute day). A porter at their door by
+  night would need a second place to stand; the journal says when to come back instead.

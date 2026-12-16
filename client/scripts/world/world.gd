@@ -702,7 +702,8 @@ func interact() -> void:
 		trade_request()
 		return
 	if r.kind == RemoteEntity.KIND_MOB:
-		# The server answers: a line in say chat, or that they have nothing to say.
+		# The server answers: a line in say chat, or that they have nothing to say; or (Phase 46) a hawker's tray or a
+		# porter's errands.
 		Net.send(Proto.encode_npc_talk({"npc_id": target_id}))
 		return
 	if r.kind != RemoteEntity.KIND_NPC:
@@ -734,6 +735,11 @@ func quest_abandon(quest_id: String) -> void:
 	Net.send(Proto.encode_quest_abandon({"quest_id": quest_id}))
 
 
+## An NPC's dot on the maps: quest givers gold, the rest green.
+static func npc_dot(role: String) -> Color:
+	return Color(1.0, 0.85, 0.3) if role == "questgiver" else Color(0.45, 0.95, 0.45)
+
+
 ## What the minimap and map draw: you, the zone's shapes and exits, and everything nearby.
 func map_snapshot() -> Dictionary:
 	if zone == null or local_player == null:
@@ -745,14 +751,14 @@ func map_snapshot() -> Dictionary:
 			RemoteEntity.KIND_PLAYER:
 				c = Color(0.4, 0.7, 1.0)
 			RemoteEntity.KIND_NPC:
-				c = Color(1.0, 0.85, 0.3) if r.class_id == "questgiver" else Color(0.45, 0.95, 0.45)
+				c = npc_dot(r.class_id)
 			RemoteEntity.KIND_CORPSE:
 				c = Color(0.55, 0.55, 0.55)
 			_:
 				if r.is_pet():
 					c = Color(0.5, 0.8, 1.0)
-				elif r.is_civilian():
-					c = RemoteEntity.CIVILIAN_COLOR
+				elif r.is_civilian():  # Phase 46: one who trades or gives quests shows as an NPC does
+					c = npc_dot(r.class_id) if r.service_role() != "" else RemoteEntity.CIVILIAN_COLOR
 		dots.append([r.position, c])
 	var lines: Array = []
 	for l: Variant in zone.zone_lines():

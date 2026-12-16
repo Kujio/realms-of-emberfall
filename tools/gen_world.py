@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from npc_order import render as render_npcs  # noqa: E402
 from gen_crafts import SUPPLIER_NAMES, SUPPLIER_TEMPLATE, stations, supplier_spot  # noqa: E402
 from gen_items import STABLEMASTER_TEMPLATE  # noqa: E402
+from town_roster import HAWKER_GREETINGS, NAMES, tray  # noqa: E402
 from world_props import PROPS  # noqa: E402
 from world_routes import PATH_WIDTH, STREET_WIDTH, bridges, catmull_rom, clear_of_rivers, line_distance, make_river, out_of_river, reach, road  # noqa: E402
 from zone_format import format_zone  # noqa: E402
@@ -799,6 +800,12 @@ def hub_npcs(spec: dict) -> list[dict]:
     out.append({"id": f"{hid}_soulbinder", "name": SOULBINDERS[hid], "role": "binder", "model": "humanoid", "level": 60, "zone": hid,
                 "x": 0.0, "z": 0.0, "yaw": 0.0, "greeting": "The city remembers every soul it shelters. Shall it remember yours?",
                 "travel": [{"dest": "bind"}], "faction": HUB_FACTION[hid]})
+    # Phase 46: the city's hawker, out on their rounds by day (the NPC is the townsperson it `walks`; its place here is
+    # their door), with a tray of goods no shop has, new every day.
+    hx, hz = HUB_TOWNSFOLK[hid]["hawker"][0]
+    out.append({"id": f"{hid}_peddler", "name": NAMES[hid]["hawker"], "role": "vendor", "model": "pf_street_vendor", "level": 5, "zone": hid,
+                "x": float(hx), "z": float(hz), "yaw": 0.0, "classes": [], "greeting": HAWKER_GREETINGS[hid], "walks": f"{hid}_hawker",
+                "tray": tray(hid), "origin": WORLD_TAG, "faction": HUB_FACTION[hid]})
     others = [h["id"] for h in HUBS if h["id"] != hid]
     out.append({"id": f"{hid}_stonewarden", "name": WAYSTONES[hid], "role": "teleporter", "model": "humanoid", "level": 60, "zone": hid,
                 "x": 0.0, "z": 0.0, "yaw": 0.0, "greeting": "The waystones remember their sisters. For a little silver, so will you.",

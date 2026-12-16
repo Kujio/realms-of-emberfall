@@ -137,6 +137,12 @@ std::uint64_t vendor_buy_price(int value, int cha, const EconomyRules& r);
 std::uint64_t vendor_sell_price(int value, int cha, const EconomyRules& r);
 std::uint64_t auction_fee(std::uint64_t price, const EconomyRules& r);
 
+// Phase 46: which of a hawker's `wares` (their indices, ascending) are on its tray of `lines` on game day `day`. The
+// days are dealt from a shuffle of all the wares, a new one once every ware has been out, so each comes round in turn
+// (the last day of a round is filled up from its first). A pure function of its arguments: it needs no saving, and
+// every restart agrees on it.
+std::vector<std::size_t> tray_picks(std::size_t wares, int lines, std::string_view npc_id, std::int64_t day);
+
 // ---------------------------------------------------------------- placing and moving
 
 // How many of `item_id` the inventory holds anywhere (lore checks).

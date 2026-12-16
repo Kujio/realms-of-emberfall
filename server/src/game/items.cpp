@@ -255,6 +255,31 @@ std::uint64_t auction_fee(std::uint64_t price, const EconomyRules& r) {
   return std::max<std::uint64_t>(fee, static_cast<std::uint64_t>(std::max(0, r.auction_min_fee)));
 }
 
+std::vector<std::size_t> tray_picks(std::size_t wares, int lines, std::string_view npc_id, std::int64_t day) {
+  std::vector<std::size_t> out;
+  if (wares == 0 || lines <= 0) return out;
+  const std::size_t n = std::min(wares, static_cast<std::size_t>(lines));
+  const auto round_days = static_cast<std::int64_t>((wares + n - 1) / n);
+  day = std::max<std::int64_t>(0, day);
+  // FNV-1a over the hawker's id, then splitmix64 from there and the round: the same on every platform.
+  std::uint64_t state = 14695981039346656037ull;
+  for (const char ch : npc_id) state = (state ^ static_cast<unsigned char>(ch)) * 1099511628211ull;
+  state += static_cast<std::uint64_t>(day / round_days) * 0xD6E8FEB86659FD93ull;
+  auto next = [&state] {
+    std::uint64_t z = (state += 0x9E3779B97F4A7C15ull);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+    return z ^ (z >> 31);
+  };
+  std::vector<std::size_t> deck(wares);
+  for (std::size_t i = 0; i < wares; ++i) deck[i] = i;
+  for (std::size_t i = wares - 1; i > 0; --i) std::swap(deck[i], deck[static_cast<std::size_t>(next() % (i + 1))]);
+  const std::size_t from = static_cast<std::size_t>(day % round_days) * n;
+  for (std::size_t i = 0; i < n; ++i) out.push_back(deck[(from + i) % wares]);
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
 // ---------------------------------------------------------------- placing
 
 int count_item(const Inventory& inv, const std::string& item_id) {

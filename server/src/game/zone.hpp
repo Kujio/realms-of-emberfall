@@ -299,6 +299,13 @@ struct PlayerEntity {
 
 enum class CampErrand : std::uint8_t { None, Out, Linger, Back };  // Phase 41
 
+struct NpcEntity {
+  EntityId id = 0;
+  const NpcDef* def = nullptr;
+  Vec3 pos;
+  float yaw = 0.0f;
+};
+
 struct MobEntity {
   EntityId id = 0;
   const MobDef* def = nullptr;
@@ -357,6 +364,9 @@ struct MobEntity {
   // players near it were last told it carries (EntityEquipment.carry).
   int carry = -1;
   int carry_sent = -1;
+  // Phase 46: the vendor or quest giver this townsperson is (def null = neither), under this mob's entity id and
+  // kept where the mob is.
+  NpcEntity service;
   std::vector<ActiveBuff> buffs;  // spell effects on the mob (debuffs, DoTs, crowd control)
   bool buffs_dirty = false;
   bool forgot = false;  // its foes vanished (feign death, evade): walks home without resetting
@@ -391,13 +401,6 @@ struct MobEntity {
   bool npc_kill = false;
   bool alive() const { return state != AiState::Dead && state != AiState::Respawn; }
   bool is_pet() const { return owner != 0; }
-};
-
-struct NpcEntity {
-  EntityId id = 0;
-  const NpcDef* def = nullptr;
-  Vec3 pos;
-  float yaw = 0.0f;
 };
 
 // One stack on a corpse. Player corpses remember where each item was (looting it back re-equips);
@@ -734,6 +737,8 @@ class Zone {
   // just loaded, sends anyone out of their hours indoors at once instead of walking home.
   void set_night(bool night);
   bool night() const { return night_; }
+  // Phase 46: which day of the world it is (told along with the hour): a new day's goods are on the hawkers' trays.
+  void set_day(std::int64_t day);
   // Phase 18: a zone loaded while the server runs starts on the server's tick, so the deadlines of what is
   // restored into it before its first tick (corpses, buffs, recast timers) are not measured from 0.
   void set_tick(std::uint32_t server_tick) { tick_ = server_tick; }
@@ -816,6 +821,17 @@ class Zone {
   void townsfolk_watch(MobEntity& m, ZoneSink& sink);   // a calm townsperson notices a fight: flees and calls the watch
   void call_the_watch(const Vec3& at, EntityId fighter, ZoneSink& sink);
   void hail_mob(PlayerEntity& p, MobEntity& m, ZoneSink& sink);
+  // Phase 46: whether hailed `m` will talk to `p` at all (not in a fight or frightened, stunned, asleep or their foe);
+  // if not, tells `p` why.
+  bool mob_listens(PlayerEntity& p, const MobEntity& m, ZoneSink& sink);
+  // It turns to `p` and stands `seconds` (not on its way home: then it only turns).
+  void mob_attend(MobEntity& m, const PlayerEntity& p, float seconds);
+  // The NPC under this entity id: one standing at its place, or a townsperson out on its rounds (nullptr = neither).
+  const NpcEntity* service_npc(EntityId id) const;
+  // Whether a townsperson who is an NPC has time for `p` now (anyone else always has); if not, tells `p` why.
+  bool walker_receives(PlayerEntity& p, EntityId npc, ZoneSink& sink);
+  // Someone deals with this NPC: a townsperson stands for them deal_seconds more.
+  void walker_attend(EntityId npc, const PlayerEntity& p);
   // Phase 39 (zone_camps.cpp): wild camps. The camp a calm-or-not member belongs to (nullptr: none, or charmed
   // away from it), the first seat none of its living members holds, where a seat is, and a member's evening:
   // true while it has turned in (its walk to its seat, or asleep there), when the AI's own wandering waits.
@@ -868,6 +884,7 @@ class Zone {
   void guard_warn(const MobEntity& g, const PlayerEntity& p, ZoneSink& sink);
   bool night_ = false;
   bool night_known_ = false;
+  std::int64_t day_ = 0;  // Phase 46: the day of the world (the hawkers' trays)
   bool indoors_at_once_ = false;  // the zone just learned the hour: the off-duty go indoors without walking home
 
   // --- movement and interest (zone.cpp)
@@ -1087,8 +1104,10 @@ class Zone {
     int max = -1;
     std::uint32_t restock_ticks = 0;
     std::uint32_t next_restock = 0;
+    bool tray = false;  // Phase 46: one of a hawker's goods of the day
   };
   struct VendorState {
+    const NpcDef* def = nullptr;
     std::vector<VendorStockState> stock;
     std::vector<ItemStackState> buyback;  // newest last
   };
@@ -1120,6 +1139,7 @@ class Zone {
   std::string held_item(const PlayerEntity& p, EquipSlot slot) const;
   const NpcEntity* npc_in_reach(const PlayerEntity& p, EntityId npc, const char* role) const;
   VendorState& vendor_state(const NpcEntity& n);
+  void lay_tray(VendorState& v);  // Phase 46: the tray's goods of day_ in place of the old
   void restock_vendors();
   void send_vendor_window(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
   bool items_locked(PlayerEntity& p, ZoneSink& sink);  // trading or dead: answers and returns true
@@ -1199,7 +1219,7 @@ class Zone {
   std::map<EntityId, MobEntity> mobs_;  // ordered: deterministic AI iteration under test
   std::map<EntityId, CorpseEntity> corpses_;
   std::map<EntityId, NpcEntity> npcs_;
-  std::map<EntityId, VendorState> vendors_;
+  std::map<std::string, VendorState, std::less<>> vendors_;  // by NPC id (a hawker is a new entity each morning)
   std::map<std::uint32_t, TradeSession> trades_;
   std::uint32_t next_trade_ = 1;
   std::map<std::uint32_t, LootRollState> rolls_;

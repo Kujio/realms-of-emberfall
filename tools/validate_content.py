@@ -205,6 +205,7 @@ def validate(content_dir: Path) -> list[str]:
     ml = rules.get("max_level") if rules else None
     max_level = ml if isinstance(ml, int) and not isinstance(ml, bool) and 1 <= ml <= 255 else 60
     world_check.validate_world(c, zones, cities, npcs, travel, max_level)
+    check_walkers(c, npcs, c.list_of(load(content_dir / "mobs.json", c), "mobs", "mobs.json"), zones)  # Phase 46
     # Phase 25: roads, rivers, bridges and gateways.
     route_check.validate_routes(c, zones, npcs, travel, cities)
     # Phase 6g: bands and the 1-60 path, factions and mob specials, quests.
@@ -1035,6 +1036,56 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
                 c.err(f"class '{cid}': no abilities in levels {lo}-{hi}")
 
 
+def _tray(c: Checker, n: dict, w: str) -> tuple[list, int]:
+    """Phase 46: a hawker's tray: (its wares, how many lines of them it shows a day)."""
+    if "tray" not in n:
+        return [], 0
+    tray = n["tray"]
+    if not isinstance(tray, dict) or not isinstance(tray.get("wares"), list):
+        c.err(f"{w}: tray must be an object with 'lines' and 'wares'")
+        return [], 0
+    wares, lines = tray["wares"], tray.get("lines")
+    if isinstance(lines, bool) or not isinstance(lines, int) or not 1 <= lines <= 16 or not lines <= len(wares) <= 64:
+        c.err(f"{w}: a tray shows 1..16 lines of its wares, of which there are at least that many and at most 64")
+        return wares, 0
+    return wares, lines
+
+
+def check_walkers(c: Checker, npcs: list[dict], mobs: list[dict], zones: list[dict]) -> None:
+    """Phase 46: an NPC that `walks` is that townsperson, of whom its zone has exactly one (mirrors content.cpp)."""
+    mob_by_id = {m.get("id"): m for m in mobs if isinstance(m, dict) and isinstance(m.get("id"), str)}
+    spawns = {z.get("id"): [s for s in z.get("spawns") or [] if isinstance(s, dict)] for z in zones if isinstance(z, dict)}
+    # A scene's placement decides which zone an NPC is in, as on the server.
+    placed = {p.get("id"): z.get("id") for z in zones if isinstance(z, dict) for p in z.get("_npc_placements", [])}
+    taken: set[tuple] = set()
+    for n in npcs:
+        if not isinstance(n, dict) or "walks" not in n:
+            continue
+        w, walks = f"npc '{n.get('id')}'", n["walks"]
+        if not isinstance(walks, str) or not walks:
+            c.err(f"{w}: walks must be the id of a townsperson (mobs.json)")
+            continue
+        if n.get("role") not in ("vendor", "questgiver"):
+            c.err(f"{w}: only vendors and quest givers walk a townsperson's rounds")
+        m = mob_by_id.get(walks)
+        if m is None:
+            c.err(f"{w}: walks as unknown mob '{walks}'")
+            continue
+        if m.get("civilian") is not True:
+            c.err(f"{w}: walks as '{walks}', which is not a townsperson (civilian)")
+        elif m.get("name") != n.get("name"):
+            c.err(f"{w}: must have the name of '{walks}', the townsperson it is")
+        zone = placed.get(n.get("id"), n.get("zone"))
+        zone = zone if isinstance(zone, str) else None
+        # (A dungeon's `room: "all"` is one spawn in every room.)
+        counts = [0 if s.get("room") == "all" else s.get("count", 1) for s in spawns.get(zone, []) if s.get("mob") == walks]
+        if counts != [1]:
+            c.err(f"{w}: its zone must have exactly one '{walks}'")
+        if (zone, walks) in taken:
+            c.err(f"{w}: '{walks}' is already another NPC of its zone")
+        taken.add((zone, walks))
+
+
 def validate_items(c: Checker, content_dir: Path, rules: dict, classes: list[dict], races: list[dict], items: list[dict], loot: list[dict],
                    max_level: int) -> None:
     """Phase 5: the item schema, item effects, loot pools, vendor stock, and starting kits (ids and references)."""
@@ -1165,13 +1216,17 @@ def validate_items(c: Checker, content_dir: Path, rules: dict, classes: list[dic
         if n.get("role") != "vendor":
             if n.get("stock"):
                 c.err(f"npc '{n.get('id')}': only vendors have stock")
+            if "tray" in n:
+                c.err(f"npc '{n.get('id')}': only vendors carry a tray")
             continue
         w = f"npc '{n.get('id')}'"
-        stock = n.get("stock")
-        if not isinstance(stock, list) or not 1 <= len(stock) <= 128:
+        stock = n.get("stock", [] if "tray" in n else None)
+        wares, shown = _tray(c, n, w)
+        if not isinstance(stock, list) or not 1 <= len(stock) + shown <= 128:
             c.err(f"{w}: a vendor needs 1..128 stock lines")
             continue
-        for line in stock:
+        seen: set[str] = set()
+        for line in stock + wares:
             ref = line.get("item") if isinstance(line, dict) else None
             it = by_id.get(ref) if isinstance(ref, str) else None  # a non-string id is unknown, not a crash
             if it is None:
@@ -1179,6 +1234,9 @@ def validate_items(c: Checker, content_dir: Path, rules: dict, classes: list[dic
                 continue
             if it.get("summoned") or not it.get("value"):
                 c.err(f"{w}: cannot stock '{it.get('id')}' (summoned or worthless)")
+            if it["id"] in seen:
+                c.err(f"{w}: stocks '{it['id']}' twice")
+            seen.add(it["id"])
             count = line.get("count", -1)
             if isinstance(count, bool) or not isinstance(count, int) or not (count == -1 or 1 <= count <= 1000):
                 c.err(f"{w}: stock count for '{it.get('id')}' must be -1 (unlimited) or 1..1000")
@@ -1247,6 +1305,14 @@ def _fx(d: dict, eid: str) -> dict:
 
 def _tack(d: dict) -> dict:
     return next(m for m in d["models"] if m["id"] == "pf_wolf")["tack"]
+
+
+def _npc(d: dict, nid: str) -> dict:
+    return next(n for n in d["npcs"] if n["id"] == nid)
+
+
+def _rounds(d: dict) -> dict:
+    return next(q for q in d["quests"] if q["id"] == "emberhold_rounds")
 
 
 SELF_TESTS = [
@@ -1366,6 +1432,29 @@ SELF_TESTS = [
     ("social.json", lambda d: d["town"].__setitem__("hide_seconds", [30, 10**400]), "'hide_seconds' must be [min, max] seconds"),
     ("social.json", lambda d: d["town"].__setitem__("bark_radius", 10**400), "'bark_radius' must be a finite number"),
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("civilian")).__setitem__("barks", "nobody"), "unknown barks 'nobody'"),
+    # Phase 46: hawkers, porters and who a quest may send you to talk to.
+    ("npcs.json", lambda d: _npc(d, "emberhold_peddler").__setitem__("walks", "nobody"), "walks as unknown mob 'nobody'"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_peddler").__setitem__("walks", 7), "walks must be the id of a townsperson"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_peddler").__setitem__("walks", "emberhold_watchman"), "which is not a townsperson"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_peddler").__setitem__("name", "Somebody Else"), "must have the name of 'emberhold_hawker'"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_peddler").__setitem__("zone", "thornwood"), "must have exactly one 'emberhold_hawker'"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_banker_odell").__setitem__("walks", "emberhold_merchant"), "only vendors and quest givers walk"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_carrier").update(walks="emberhold_hawker", name="Jory Pepperday"), "is already another NPC of its zone"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_peddler")["tray"].__setitem__("lines", 13), "a tray shows 1..16 lines"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_peddler").__setitem__("tray", 4), "tray must be an object"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_peddler")["tray"]["wares"][0].__setitem__("item", "no_such"), "no_such"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_peddler")["tray"]["wares"][0].__setitem__("restock", 0), "restock"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_peddler")["tray"]["wares"].__setitem__(1, _npc(d, "emberhold_peddler")["tray"]["wares"][0]), "twice"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_peddler").pop("tray"), "a vendor needs 1..128 stock lines"),
+    ("npcs.json", lambda d: _npc(d, "captain_brack").__setitem__("tray", _npc(d, "emberhold_peddler")["tray"]), "only vendors carry a tray"),
+    ("quests.json", lambda d: _rounds(d)["steps"][0].__setitem__("npc", "emberhold_auctioneer_mirabel"), "must have role questgiver, vendor, banker or binder"),
+    ("quests.json", lambda d: _rounds(d).__setitem__("giver", "emberhold_peddler"), "must have role questgiver"),
+    ("quests.json", lambda d: _rounds(d)["steps"][0].__setitem__("item", "small_sack"), "a quest cannot ask for a bag ('small_sack')"),
+    ([("quests.json", lambda d: _rounds(d)["steps"][0].__setitem__("item", "small_sack")),
+      ("items.json", lambda d: next(i for i in d["items"] if i["id"] == "small_sack").__setitem__("bag_slots", None))], None, "bag"),
+    ("social.json", lambda d: d["town"].__setitem__("deal_seconds", 0), "deal_seconds"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("hawk"))["hawk"].append("Buy it, {player}!"), "may hold no placeholder but {ware}"),
+    ("social.json", lambda d: d["town"]["barks"][0]["day"].append("Buy {ware}!"), "may hold no placeholder (only"),
     # Phase 40: guards warn off.
     ("social.json", lambda d: d["town"].__setitem__("warn_seconds", 1), "social.town.warn_seconds must be 2..60"),
     ("social.json", lambda d: d["town"].__setitem__("warn_forget_seconds", -1), "social.town.warn_forget_seconds must be 0..3600"),

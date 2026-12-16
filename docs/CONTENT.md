@@ -177,7 +177,8 @@ its own tradeskill.
 
 Step types: `kill` (any of `mobs`, `count` times; a named boss is a kill step of one), `collect`
 (items, from trade loot or a quest drop that only falls while the quest needs it), `talk` /
-`deliver` (to an NPC, optionally handing items over), and (Phase 16) `craft` (`recipe`, `count`
+`deliver` (to an NPC, optionally handing items over; a quest giver or, since Phase 46, a vendor, banker or
+soulbinder, whose window opens as usual), and (Phase 16) `craft` (`recipe`, `count`
 successful combines of it: made, not bought). `rewards.xp` is a fraction of a level at the
 quest's level (0.35 = a third of a level); rewards can also give `items`, `coin` and `faction`. Chains
 list the quests that must be done first in `prereqs`.
@@ -186,6 +187,14 @@ list the quests that must be done first in `prereqs`.
 steps resolve to the mobs of that family that actually spawn in the zone, so quests always point at
 real camps. The generator also writes the giver into `npcs.json`. Class epics are a separate table in
 the same file, and so are the crafting chains (`CRAFT_CHAINS`).
+
+## Hawkers and porters (Phase 46)
+
+A vendor or quest giver in `npcs.json` with `"walks": "<mob id>"` is that townsperson: the one civilian mob of that
+id in the zone, with the same name, met on their rounds by day instead of at a fixed place (`x`/`z` are only their
+door). A vendor may also carry a `tray`: `lines` of its `wares` (`item`, `count`, `restock` seconds, like a `stock`
+line) are for sale each game day, and every ware comes round in turn. The cities' hawkers and porters, with their
+names and wares, are listed in `tools/town_roster.py`; a trade's `hawk` lines in `social.json` cry a ware (`{ware}`).
 
 ## Tuning
 

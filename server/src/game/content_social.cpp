@@ -27,20 +27,22 @@ bool bark_id_ok(const std::string& id) {
   return !id.empty() && id.size() <= 32 && std::all_of(id.begin(), id.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
 }
 
-// A bark line goes out as one say line (ChatMessage text): printable, not too long, and "{player}" is the only
-// placeholder, in hail and (Phase 40) warn lines alone (the only times there is someone to name).
-std::string bark_line_problem(const std::string& line, bool hail) {
+// A bark line goes out as one say line (ChatMessage text): printable, not too long, and holding no placeholder but its
+// list's own: "{player}" in hail and (Phase 40) warn lines, the only times there is someone to name, and (Phase 46)
+// "{ware}" in hawk lines. `names` is that word ("" = none).
+std::string bark_line_problem(const std::string& line, const std::string& names) {
   if (line.empty() || line.size() > 200) return "must be 1-200 characters";
   for (char ch : line)
     if (static_cast<unsigned char>(ch) < 0x20 || ch == 0x7F) return "must not hold control characters";
-  // Every brace must belong to a "{player}" as written (scanned in place, so "{pla{player}yer}" is refused).
+  // Every brace must belong to the placeholder as written (scanned in place, so "{pla{player}yer}" is refused).
+  const std::string hole = names.empty() ? std::string() : "{" + names + "}";
   for (std::size_t i = 0; i < line.size(); ++i) {
     if (line[i] != '{' && line[i] != '}') continue;
-    if (hail && line.compare(i, 8, "{player}") == 0) {
-      i += 7;
+    if (!hole.empty() && line.compare(i, hole.size(), hole) == 0) {
+      i += hole.size() - 1;
       continue;
     }
-    return hail ? "may hold no placeholder but {player}" : "may hold no placeholder (only hail and warn lines name the player)";
+    return hole.empty() ? "may hold no placeholder (only hail and warn lines name the player, and hawk lines a ware)" : "may hold no placeholder but " + hole;
   }
   return {};
 }
@@ -246,6 +248,7 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     s.fear_radius = p.num(t, "fear_radius", w, s.fear_radius);
     s.call_radius = p.num(t, "call_radius", w, s.call_radius);
     s.hail_seconds = p.num(t, "hail_seconds", w, s.hail_seconds);
+    s.deal_seconds = p.num(t, "deal_seconds", w, s.deal_seconds);
     s.warn_seconds = p.num(t, "warn_seconds", w, s.warn_seconds);
     s.warn_forget_seconds = p.num(t, "warn_forget_seconds", w, s.warn_forget_seconds);
     span(t, "hide_seconds", w, s.hide_min_seconds, s.hide_max_seconds);
@@ -276,6 +279,7 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
       lines("alarm", set.alarm);
       lines("warn", set.warn);
       lines("errand", set.errand);
+      lines("hawk", set.hawk);
       // Phase 43: what a camp's errand-goer may bring home: [{carry: item visual id, home: [lines]}].
       if (b.contains("finds")) {
         const json& fl = b.at("finds");
@@ -301,7 +305,7 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
       }
       for (const auto& [k, v] : b.items())
         if (k != "id" && k != "every" && k != "day" && k != "homeward" && k != "night" && k != "hail" && k != "alarm" && k != "warn" && k != "errand" &&
-            k != "finds" && k != "_comment")
+            k != "hawk" && k != "finds" && k != "_comment")
           p.error(wb + ": unknown key '" + k + "'");
       s.barks.push_back(std::move(set));
     }
@@ -394,6 +398,7 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.fear_radius < 1.0f || s.fear_radius > 100.0f) e.emplace_back("social.town.fear_radius must be 1..100");
   if (s.call_radius < 1.0f || s.call_radius > 200.0f) e.emplace_back("social.town.call_radius must be 1..200");
   if (s.hail_seconds < 0.5f || s.hail_seconds > 60.0f) e.emplace_back("social.town.hail_seconds must be 0.5..60");
+  if (s.deal_seconds < 1.0f || s.deal_seconds > 300.0f) e.emplace_back("social.town.deal_seconds must be 1..300");
   if (s.hide_min_seconds < 1.0f || s.hide_max_seconds < s.hide_min_seconds || s.hide_max_seconds > 3600.0f)
     e.emplace_back("social.town.hide_seconds must be [min, max] with 1 <= min <= max <= 3600");
   if (s.warn_seconds < 2.0f || s.warn_seconds > 60.0f) e.emplace_back("social.town.warn_seconds must be 2..60");
@@ -424,14 +429,15 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
     if (!bark_ids.insert(b.id).second) e.push_back(w + "is listed twice");
     if (b.every_min < 10.0f || b.every_max < b.every_min || b.every_max > 3600.0f)
       e.push_back(w + "every must be [min, max] seconds with 10 <= min <= max <= 3600");
-    if (b.day.empty() && b.homeward.empty() && b.night.empty() && b.hail.empty() && b.alarm.empty() && b.warn.empty() && b.errand.empty())
+    if (b.day.empty() && b.homeward.empty() && b.night.empty() && b.hail.empty() && b.alarm.empty() && b.warn.empty() && b.errand.empty() && b.hawk.empty())
       e.push_back(w + "has no lines");
     const std::pair<const char*, const std::vector<std::string>*> lists[] = {
-        {"day", &b.day}, {"homeward", &b.homeward}, {"night", &b.night}, {"hail", &b.hail}, {"alarm", &b.alarm}, {"warn", &b.warn}, {"errand", &b.errand}};
+        {"day", &b.day}, {"homeward", &b.homeward}, {"night", &b.night}, {"hail", &b.hail}, {"alarm", &b.alarm}, {"warn", &b.warn}, {"errand", &b.errand}, {"hawk", &b.hawk}};
     for (const auto& [name, list] : lists) {
+      const std::string names = list == &b.hail || list == &b.warn ? "player" : list == &b.hawk ? "ware" : "";
       if (list->size() > 32) e.push_back(w + name + " holds at most 32 lines");
       for (const auto& line : *list)
-        if (const std::string why = bark_line_problem(line, list == &b.hail || list == &b.warn); !why.empty()) e.push_back(w + name + " line '" + line.substr(0, 40) + "' " + why);
+        if (const std::string why = bark_line_problem(line, names); !why.empty()) e.push_back(w + name + " line '" + line.substr(0, 40) + "' " + why);
     }
     // Phase 43: finds come home only from errands (which take errand lines to set out), and say a home line.
     if (b.finds.size() > 16) e.push_back(w + "finds holds at most 16");
@@ -445,7 +451,7 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
       if (f.home.size() > 32) e.push_back(wf + "home holds at most 32 lines");
       if (f.left.size() > 32) e.push_back(wf + "left must be an item visual id of at most 32 characters");
       for (const auto& line : f.home)
-        if (const std::string why = bark_line_problem(line, false); !why.empty()) e.push_back(wf + "home line '" + line.substr(0, 40) + "' " + why);
+        if (const std::string why = bark_line_problem(line, ""); !why.empty()) e.push_back(wf + "home line '" + line.substr(0, 40) + "' " + why);
     }
   }
 }

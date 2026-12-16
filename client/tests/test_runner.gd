@@ -1263,6 +1263,21 @@ func _test_entity_flags2() -> void:
 	check(folk.is_civilian() and not folk.is_pet() and not folk.is_prey(), "townsfolk are not prey")
 	check(folk._tag_color().is_equal_approx(RemoteEntity.CIVILIAN_COLOR), "and wear a townsperson's name colour")
 	check(folk.can_hail(), "a townsperson can be hailed (Phase 37)")
+	check(folk.service_role() == "" and folk._tag_text() == "an Emberhold townsman", "who is nobody in particular")
+	# Phase 46: a hawker and a porter are townsfolk who trade and give quests: the server says so in class_id.
+	for who: Array in [["vendor", "Jory Pepperday", "Hawker"], ["questgiver", "Bram Tolliver", "Questgiver"]]:
+		var walker_spawn: Dictionary = folk_spawn.duplicate()
+		walker_spawn.merge({"entity_id": 11, "name": who[1], "class_id": who[0]}, true)
+		var walker: RemoteEntity = RemoteEntity.new()
+		walker.setup(walker_spawn, 0.0)
+		root.add_child(walker)
+		await process_frame
+		check(walker.service_role() == str(who[0]) and walker.can_hail() and not walker.is_prey(), "%s can be dealt with" % who[1])
+		check(walker._tag_text() == "%s\n<%s>" % [who[1], who[2]], "and wears a title: %s" % walker._tag_text())
+		check(walker._tag_color().is_equal_approx(RemoteEntity.NPC_COLOR), "and an NPC's name colour")
+		walker.queue_free()
+	var world_script: GDScript = load("res://scripts/world/world.gd")
+	check(world_script.call("npc_dot", "questgiver") != world_script.call("npc_dot", "vendor"), "quest givers have a map dot of their own")
 	var guard_spawn: Dictionary = spawn.duplicate()
 	guard_spawn.merge({"entity_id": 8, "kind": 1, "name": "an Emberhold watchman", "race": "human", "class_id": "", "flags2": 0}, true)
 	var guard: RemoteEntity = RemoteEntity.new()

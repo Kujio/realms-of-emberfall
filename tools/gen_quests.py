@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from npc_order import render as render_npcs  # noqa: E402
+from town_roster import NAMES  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
@@ -39,6 +40,7 @@ QUEST_ITEMS = [
     ("sealed_writ", "Sealed Writ", "A guildmaster's writ, to be shown only to the one it names."),
     ("ancient_shard", "Ancient Shard", "A fragment of a power older than the realm. It hums in your hand."),
     ("drakeling_egg", "Drakeling Egg", "A warm, speckled egg from a steppe drake's clutch. Something inside is kicking."),  # Phase 35
+    ("lost_parcel", "Lost Parcel", "A parcel in brown paper, the string cut and tied again by clumsy hands. The label says where it should be."),  # Phase 46
 ]
 
 # Epic weapons: class -> (id, name, weapon type, delay, slots, visual, proc school, stats emphasis). Level 46, epic, lore, no trade.
@@ -97,6 +99,13 @@ GIVERS = [
     ("artisan_dunmar", "Master Artisan Dunmar Flintgrip", "cragmouth", 6.0, 4.0, 0.0, "cragmouth_guard",
      "A good brew and a well-cut stone: the two finest things under the mountain. I can teach you either."),
 ]
+# Phase 46: each city's porter (tools/town_roster.py), out on their rounds by day: (hub, npc id, greeting). Their place here
+# is their door (the first point of tools/gen_world.py HUB_TOWNSFOLK's route); the townsperson they are walks the rounds.
+PORTERS = [
+    ("emberhold", "emberhold_carrier", "Mind your back! Oh, it's you. I've two hands and work for four. Want some of it?"),
+    ("thornwood", "thornwood_carrier", "Good day to you. The paths are long and so is my list. Would you carry a little of it?"),
+    ("cragmouth", "cragmouth_carrier", "Up the stairs, down the stairs. If you have legs to spare, I have errands for them."),
+]
 # Epic guildmasters: class -> (npc id, name, hub, x, z)
 EPIC_GIVERS = {
     "warrior": ("epic_warlord_hagen", "Warlord Hagen of the Unbowed", "emberhold", -70.0, 25.0),
@@ -140,6 +149,7 @@ EPIC_TRIALS = {
 Q = []
 
 
+# kind rounds (Phase 46): arg = [(npc id, journal text, what they say)], talked to in turn.
 # kind craft (Phase 16): (recipe id), count = successful combines of it.
 def quest(qid, name, giver, level, zone, kind, arg, count=1, xp=0.35, coin=None, faction=None, prereqs=None, items=None,
           offer="", done="", step_text="", say="", min_level=None):
@@ -168,6 +178,50 @@ quest("the_three_seals", "The Three Seals", "marshal_durga", 5, "emberhold", "de
       prereqs=["reply_from_thornwood"], offer="Bring Cragmouth's seal back to Scholar Wenlow in Emberhold. Three cities, one accord.",
       say="All three seals! The accord is renewed. You have done the realm a quiet service.", done="", step_text="Bring the stone seal to Scholar Wenlow",
       xp=0.8, faction={"emberhold_watch": 40, "thornwood_wardens": 40, "cragmouth_guard": 40})
+# Phase 46: the porters' errands: a walk round each city's services for a newcomer, and parcels lost on the road outside.
+quest("emberhold_rounds", "Bram's Morning Round", "emberhold_carrier", 1, "emberhold", "rounds", [
+          ("emberhold_provisioner_brannigan", "Ask Provisioner Dunmore what he is short of",
+           "Bram sent you? Tell him flour and lamp oil. If you leave the gate, take food, water and bandages. I sell all three."),
+          ("emberhold_banker_odell", "Ask Banker Hollis Marr for the day's letters",
+           "No letters today. New here? What you put in the bank is safe, whatever becomes of you outside the walls."),
+          ("emberhold_soulbinder", "Ask Soulbinder Hathra if anything needs carrying",
+           "Nothing for Bram. But for you, perhaps: bind your soul here, and it is here you will wake if you fall.")],
+      xp=0.5, coin=15, faction={"emberhold_watch": 10}, items=[("linen_bandage", 5), ("trail_rations", 5)],
+      offer="Three calls to make before noon, and one pair of legs. See Dunmore the provisioner, Marr at the bank and Hathra the soulbinder for me? "
+            "You'll know your way round by the end of it.",
+      done="Flour, lamp oil, no letters, nothing from Hathra. That's my morning back. Here, for the road.")
+quest("emberhold_parcels", "Lost on the Glade Road", "emberhold_carrier", 4, "emberglade", "gather", ("lost_parcel", ["skulk", "brigand"]), 4,
+      prereqs=["emberhold_rounds"], faction={"emberhold_watch": 20}, items=[("small_sack", 1)],
+      offer="A whole cart of parcels, gone on the glade road! Skulks and brigands, they take anything with string on it. Find four and I can look folk in the eye again.",
+      done="That's the miller's, that's the widow Harn's... all four. You've saved my good name. Have a sack, I've plenty.")
+quest("thornwood_rounds", "Osric's Long List", "thornwood_carrier", 1, "thornwood", "rounds", [
+          ("thornwood_provisioner_brannigan", "Ask Forager Penrith what came in this morning",
+           "Tell Osric: berries, and not many. You should carry food and water under the trees. It is a poor thing to be hungry and lost."),
+          ("thornwood_banker_odell", "Ask Vaultkeeper Elowen for the sealed box",
+           "The box is not ready. While you are here: the roots keep whatever you leave with me, for as long as you like."),
+          ("thornwood_soulbinder", "Ask Soulbinder Ilyra for her answer",
+           "My answer to Osric is still no. To you: let me bind your soul here, and the Heartwood will call you back if you fall.")],
+      xp=0.5, coin=15, faction={"thornwood_wardens": 10}, items=[("linen_bandage", 5), ("trail_rations", 5)],
+      offer="Penrith the forager, Elowen at the vault, Ilyra the soulbinder. Three calls, and they are never near each other. Would you make them for me?",
+      done="No box, few berries, and Ilyra says no. Well, I asked. Thank you, that was kindly done.")
+quest("thornwood_parcels", "Parcels in the Briar", "thornwood_carrier", 4, "briarwatch_wood", "gather", ("lost_parcel", ["skulk", "brigand"]), 4,
+      prereqs=["thornwood_rounds"], faction={"thornwood_wardens": 20}, items=[("small_sack", 1)],
+      offer="I was robbed in Briarwatch Wood, in daylight. Four parcels, none of them mine to lose. The brigands and the skulks will have them.",
+      done="All four, and hardly torn. Folk will have their letters after all. Take this sack; it has been lucky for me, mostly.")
+quest("cragmouth_rounds", "Greta's Stairs", "cragmouth_carrier", 1, "cragmouth", "rounds", [
+          ("cragmouth_provisioner_brannigan", "Ask Quartermaster Dorga how many barrels",
+           "Six barrels, tell her. And you: nobody goes out of the jaw without food, water and bandages. Not twice, anyway."),
+          ("cragmouth_banker_odell", "Ask Coffermaster Grond if the strongbox is mended",
+           "Mended, and heavier than before. Keep what you treasure here. The mountain has never been robbed."),
+          ("cragmouth_soulbinder", "Ask Soulbinder Thane Morrow about the lamps",
+           "The lamps can wait. Can you? Bind your soul here, and if the hills kill you, you will wake by my fire.")],
+      xp=0.5, coin=15, faction={"cragmouth_guard": 10}, items=[("linen_bandage", 5), ("trail_rations", 5)],
+      offer="My knees have done these stairs for thirty years. Do three calls for me: Dorga the quartermaster, Grond the coffermaster, Morrow the soulbinder.",
+      done="Six barrels, a heavy box and lamps that can wait. My knees thank you, and so do I.")
+quest("cragmouth_parcels", "The Pass Parcels", "cragmouth_carrier", 4, "cragfoot_hills", "gather", ("lost_parcel", ["skulk", "brigand"]), 4,
+      prereqs=["cragmouth_rounds"], faction={"cragmouth_guard": 20}, items=[("small_sack", 1)],
+      offer="My mule came home from the Cragfoot Hills without its load. Skulks, by the smell. Bring me back four parcels and I will forgive the mule.",
+      done="Four! The mule is forgiven. So are you, whatever it was. Here, this sack is better than it looks.")
 quest("warren_bones", "Bones Beneath the Glade", "captain_brack", 8, "rattlebone_warren", "kill", ["skeleton"], 8, faction={"emberhold_watch": 30},
       offer="Something is digging up the old battlefield. The Rattlebone Warren, in the east of the glade. Break eight of the dead.",
       done="Eight fewer. But something commands them.")
@@ -348,6 +402,8 @@ def build(zones: dict, mobs: dict) -> list[dict]:
             qd["steps"] = [{"type": "kill", "mobs": ids, "count": count, "text": q["step_text"] or f"Slay {count} in {zname}"}]
         elif kind == "craft":  # Phase 16
             qd["steps"] = [{"type": "craft", "recipe": arg, "count": count, "text": q["step_text"]}]
+        elif kind == "rounds":  # Phase 46
+            qd["steps"] = [{"type": "talk", "npc": npc, "text": text, "say": say} for npc, text, say in arg]
         elif kind == "collect":
             qd["steps"] = [{"type": "collect", "item": arg, "count": count, "text": q["step_text"] or f"Collect {count} {arg.replace('_', ' ')}s"}]
         elif kind == "gather":
@@ -420,6 +476,11 @@ def givers() -> list[dict]:
         if faction:
             row["faction"] = faction
         out.append(row)
+    from gen_world import HUB_TOWNSFOLK  # (here: gen_world reads this module's neighbours, not this one)
+    for hub, gid, greet in PORTERS:
+        x, z = HUB_TOWNSFOLK[hub]["porter"][0]
+        out.append({"id": gid, "name": NAMES[hub]["porter"], "role": "questgiver", "model": "pf_tradesman", "level": 5, "zone": hub, "x": float(x), "z": float(z),
+                    "yaw": 0.0, "greeting": greet, "walks": f"{hub}_porter", "faction": HUB_FACTION[hub]})
     for cid, (gid, name, hub, x, z) in EPIC_GIVERS.items():
         out.append({"id": gid, "name": name, "role": "questgiver", "model": "humanoid", "level": 60, "zone": hub, "x": x, "z": z, "yaw": 0.0,
                     "greeting": "Few come to me. Fewer leave unchanged.", "faction": HUB_FACTION[hub]})

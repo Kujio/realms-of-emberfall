@@ -84,7 +84,7 @@ Zone::Zone(const ZoneDef& def, const Content& content, float dt, std::uint64_t s
   for (std::size_t g = 0; g < groups_.size(); ++g)
     for (int i = 0; i < groups_[g].spawn.count; ++i) spawn_group_member(g);
   for (const auto& n : content_.npcs) {
-    if (n.zone != def_.id) continue;
+    if (n.zone != def_.id || !n.walks.empty()) continue;  // (Phase 46: a walker comes with its townsperson)
     NpcEntity e;
     e.id = new_id();
     e.def = &n;
@@ -576,7 +576,8 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
   }
   if (auto it = mobs_.find(id); it != mobs_.end() && it->second.alive()) {
     const MobEntity& m = it->second;
-    s = proto::EntitySpawn{m.id, static_cast<std::uint8_t>(EntityKind::Mob), m.def->name, m.def->model, "",
+    // Phase 46: class_id carries the role of a townsperson who trades or gives quests, as an NPC's does.
+    s = proto::EntitySpawn{m.id, static_cast<std::uint8_t>(EntityKind::Mob), m.def->name, m.def->model, m.service.def ? m.service.def->role : "",
                            static_cast<std::uint8_t>(m.def->level), m.pos.x, m.pos.y, m.pos.z, m.yaw,
                            pct(m.hp, m.stats.max_hp), m.sitting ? kFlagSitting : std::uint8_t{0}, m.def->scale, 0, mob_flags2(m), "", m.owner,
                            "", "", "", "", "", "", "", carry_visual(m)};
@@ -811,6 +812,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     }
     if (m.alive() && m.carry != m.carry_sent) send_carry(m, sink);  // Phase 43: what it carries changed
     if (m.alive()) grid_.update(id, m.pos.x, m.pos.z);
+    if (m.service.def) m.service.pos = m.pos;
   }
   indoors_at_once_ = false;  // Phase 36: only on the tick the zone learned the hour
   lap(1);

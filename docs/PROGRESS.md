@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 46: Wares and errands (a named hawker in each starting city walks its streets by day with a tray of goods no shop stocks, new every game day, and cries them; a named porter hands out errands on their rounds; quest talk steps at merchants, bankers and soulbinders; version 0.39.0, protocol v31)
 - [x] Phase 45: Saddle and reins (every mount wears a saddle on a cloth fitted to its back, a girth, and reins from its head to the rider's hands; riders keep their seat on a back that sinks at a run, and their legs go out over a broad one; a tool that fits the tack to a new mount; version 0.38.0, protocol v31)
 - [x] Phase 44: Left by the fire (what a camp's errand-goers bring home is left by its fire a while, in a pile to each kind on a ring past the bedrolls: woodpiles that grow, deer hung to cure, fish racks, sacks, reed sheaves, a giant's sitting rock; each find goes after 8-15 minutes; version 0.37.0, protocol v31)
 - [x] Phase 43: Brought home (a camp member back from a day errand carries one of its people's finds home in both arms, and sets it down by the fire with a word; it drops it to fight, and nightfall calls it in empty-handed; version 0.36.0, protocol v30)
@@ -56,6 +57,49 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 46: Wares and errands (completed 2026-12-16, version 0.39.0)
+
+Chosen from Phase 45's Next list, where "townsfolk who trade or give quests" had stood since Phase 37. Protocol v31
+and schema v13 are unchanged.
+
+**Done**
+- **An NPC who walks** (`content/npcs.json` `walks`): a vendor or quest giver may be one of their city's townsfolk: the
+  mob with that id, of which the zone has exactly one and whose name they share. They are not placed at a spot; they
+  live as that townsperson does (Phase 36: rounds by day, indoors at night), and the spawn message's `class_id` says
+  their role. `Zone::service_npc` is the one place that turns an entity into the NPC it is, for both kinds.
+- **Dealing with one** (`zone_town.cpp` `mob_attend`): they turn to the customer and stand `deal_seconds` (45) from
+  the last thing done, then walk on; the window closes when they are out of reach. They refuse while on the way home, frightened,
+  fighting, stunned, or when their faction scowls, as for a hail.
+- **The tray** (`npcs.json` `tray`, `items.cpp` `tray_picks`): `lines` of the `wares` each game day, dealt from a
+  shuffled pack so that every ware comes round once before any comes again. A new day fills the tray afresh; what the
+  hawker bought from players is kept for buying back, also overnight. Four of twelve wares a day, a few of each
+  (`tools/town_roster.py`): recipe books, materials, travel food, potions, bags and jewellery that no shop sells.
+  `tools/craft_check.py` counts them in its buy-craft-sell check: none can be crafted and sold back at a profit.
+- **Crying the wares** (`social.json` `hawk`, with `{ware}`): every other daytime bark of one with a tray names
+  something on it that is not sold out.
+- **The people**: Jory Pepperday and Bram Tolliver (Emberhold), Linnet Hazelwick and Osric Barrowby (Thornwood), Tibb
+  Hobnail and Greta Stonehaul (Cragmouth), instead of a nameless hawker and porter each.
+- **Quests** (101, six new): each porter sends a newcomer round the provisioner, the bank and the soulbinder (level 1;
+  a new "rounds" kind in `tools/gen_quests.py`), then after four stolen parcels outside the gate (level 4). A
+  talk step may name a vendor, banker or binder as well as a quest giver; opening their window is the talk. The
+  journal adds "(Out and about by day.)" to the return step when the giver walks.
+- **Client**: titles under their names (`<Hawker>`, `<Questgiver>`), an NPC's name colour and map dot. The Talk button and
+  key already reached townsfolk (Phase 37), and the windows work by entity id as before.
+- **Checks**: 9 server test cases (574): the tray's dealing; a hawker's shop, its stand and its leaving; a new day's
+  tray; every refusal; the cries; a porter's errand from offer to reward; the cities' people; broken content. 21 more
+  broken copies in the validator's self-test (255). Client tests for the titles. A new `--walkers` run of the real client, also in
+  `client_e2e.sh`, finds the hawker and the porter and opens both windows; run in all three cities and looked at.
+
+**Stubbed / limitations**
+- The tray is not drawn in the hawker's hands.
+- A porter's quest can only be handed in by day.
+- What a hawker has left is forgotten when the server restarts, as for shops.
+
+**Next**
+- A tray in the hawker's hands, and a load on the porter's back.
+- Camp members who use what lies by the fire (feed the fire from the woodpile, sit on the giants' rock).
+- Stirrups, and tack that shows how a mount was come by (a plain one bought, a fine one won).
 
 ### Phase 45: Saddle and reins (completed 2026-12-16, version 0.38.0)
 

@@ -31,8 +31,15 @@ def _key(v):
 
 
 def _stock_lines(npcs: list[dict]) -> list[dict]:
-    """Every vendor stock line that is an object (the vendor checks report the rest)."""
-    return [s for n in npcs if isinstance(n, dict) and isinstance(n.get("stock"), list) for s in n["stock"] if isinstance(s, dict)]
+    """Every vendor stock line that is an object, and every ware a hawker may carry (the vendor checks report the rest)."""
+    out = []
+    for n in npcs:
+        if not isinstance(n, dict):
+            continue
+        tray = n.get("tray")
+        for lines in (n.get("stock"), tray.get("wares") if isinstance(tray, dict) else None):
+            out += [s for s in lines if isinstance(s, dict)] if isinstance(lines, list) else []
+    return out
 
 
 def check_crafts(c, doc, items: dict, npcs: list[dict], skill_ids: set, zones: list[dict], loot: list[dict], game_rules: dict,

@@ -32,6 +32,7 @@ void Zone::travel_open(EntityId player, EntityId npc, ZoneSink& sink) {
   const NpcEntity* n = npc_in_reach(p, npc, nullptr);
   if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away from " + it->second.def->name + "."});
   if (npc_refuses(p, *n, sink)) return;
+  advance_at_npc(p, *n, sink);  // Phase 46: a quest may send them to a soulbinder
   proto::TravelOptions o;
   o.npc_id = npc;
   o.title = n->def->name;

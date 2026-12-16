@@ -11,8 +11,8 @@ from pathlib import Path
 
 CHANNELS = ("say", "shout", "ooc", "tell", "group", "guild", "emote", "raid")
 PERMISSIONS = {"invite", "remove", "promote", "demote", "motd", "speak", "disband"}
-BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand")  # Phase 37 (warn: Phase 40; errand: Phase 41)
-NAMING_LISTS = ("hail", "warn")  # the lists whose lines may name the player
+BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand", "hawk")  # Phase 37 (warn: Phase 40; errand: 41; hawk: 46)
+PLACEHOLDERS = {"hail": "player", "warn": "player", "hawk": "ware"}  # the one placeholder a list's lines may hold (the rest: none)
 BARK_ID = re.compile(r"[a-z0-9_]{1,32}")
 
 
@@ -140,9 +140,10 @@ def check_social(c, doc, rules: dict) -> None:
     check_camp(c, doc.get("camp"))
 
 
-def bark_line_problem(line: str, hail: bool) -> str:
+def bark_line_problem(line: str, names: str) -> str:
     """A bark goes out as one say line: printable, 1-200 characters (UTF-8 bytes, as the server counts), and
-    "{player}" is the only placeholder, in hail and (Phase 40) warn lines alone."""
+    holding no placeholder but its list's own (PLACEHOLDERS; `names` is that word, "" = none)."""
+    hole = "{" + names + "}" if names else ""
     try:
         size = len(line.encode("utf-8"))
     except UnicodeEncodeError:  # a lone surrogate ("\ud800"): not text the server can load
@@ -154,10 +155,10 @@ def bark_line_problem(line: str, hail: bool) -> str:
     i = 0
     while i < len(line):  # every brace belongs to a "{player}" as written ("{pla{player}yer}" is refused)
         if line[i] in "{}":
-            if hail and line.startswith("{player}", i):
-                i += 8
+            if hole and line.startswith(hole, i):
+                i += len(hole)
                 continue
-            return "may hold no placeholder but {player}" if hail else "may hold no placeholder (only hail and warn lines name the player)"
+            return f"may hold no placeholder but {hole}" if hole else "may hold no placeholder (only hail and warn lines name the player, and hawk lines a ware)"
         i += 1
     return ""
 
@@ -185,7 +186,7 @@ def check_town(c, town) -> None:
         return
     w = "social.town"
     for key, lo, hi in (("bark_radius", 5, 100), ("bark_gap_seconds", 0, 600), ("alarm_gap_seconds", 0, 600), ("fear_radius", 1, 100),
-                        ("call_radius", 1, 200), ("hail_seconds", 0.5, 60), ("warn_seconds", 2, 60), ("warn_forget_seconds", 0, 3600)):
+                        ("call_radius", 1, 200), ("hail_seconds", 0.5, 60), ("deal_seconds", 1, 300), ("warn_seconds", 2, 60), ("warn_forget_seconds", 0, 3600)):
         if not _sane(town.get(key)):
             c.err(f"{w}: '{key}' must be a finite number")
         elif not lo <= float(town[key]) <= hi:
@@ -227,7 +228,7 @@ def check_town(c, town) -> None:
             if len(lines) > 32:
                 c.err(wb + f"{name} holds at most 32 lines")
             for line in lines:
-                why = bark_line_problem(line, name in NAMING_LISTS)
+                why = bark_line_problem(line, PLACEHOLDERS.get(name, ""))
                 if why:
                     c.err(wb + f"{name} line '{line[:40]}' {why}")
         if total == 0:
@@ -268,7 +269,7 @@ def _check_finds(c, b: dict, wb: str, where: str) -> None:
         if len(home) > 32:
             c.err(wc + "home holds at most 32 lines")
         for line in home:
-            why = bark_line_problem(line, False)
+            why = bark_line_problem(line, "")
             if why:
                 c.err(wc + f"home line '{line[:40]}' {why}")
         if "left" in f:  # Phase 44: what it leaves by the fire (optional)

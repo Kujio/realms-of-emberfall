@@ -625,6 +625,12 @@ struct NpcDef {
   std::vector<TravelOptionDef> travel;  // teleporters, ferries, binders
   std::string faction;  // whose standing decides whether it serves you ("" = serves everyone)
   std::string station;  // stations (Phase 13): the station kind a tradeskill works at (content/crafts.json)
+  // Phase 46: the townsperson (a civilian mob's id) this vendor or quest giver is, out and about in its zone on
+  // that mob's route and hours ("" = stands at its place).
+  std::string walks;
+  // Phase 46: a hawker's tray: each game day it holds tray_lines of its wares (items.hpp tray_picks), besides `stock`.
+  int tray_lines = 0;
+  std::vector<VendorStock> wares;
   int band_min = 0;  // vendors: the level band they serve (display)
   int band_max = 0;
 };
@@ -895,6 +901,10 @@ struct Content {
   const MobDef* find_mob(std::string_view id) const;
   const AbilityDef* find_spell(std::string_view id) const;
   const NpcDef* find_npc(std::string_view id) const;
+  // Phase 46: the vendor or quest giver this zone's townsperson `mob` is (nullptr = just a townsperson).
+  const NpcDef* walking_npc(std::string_view zone, std::string_view mob) const;
+  // The hours an NPC is about: its townsperson's spawn's (any, for one who stands at its place).
+  SpawnHours npc_hours(const NpcDef& n) const;
   const PetDef* find_pet(std::string_view id) const;
   const ModelDef* find_model(std::string_view id) const;
   const ItemVisualDef* find_item_visual(std::string_view id) const;

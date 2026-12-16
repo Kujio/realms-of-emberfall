@@ -129,6 +129,17 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
         elif n.get("role") != "questgiver":
             c.err(f"{w}: {what} '{nid}' must have role questgiver")
 
+    def no_bag(w: str, it) -> None:  # handing one over would take what is in it too, or leave that nowhere
+        if it is not None and it.get("kind") == "bag":
+            c.err(f"{w}: a quest cannot ask for a bag ('{it.get('id')}')")
+
+    def talk_npc(w: str, nid) -> None:  # Phase 46: a merchant, banker or soulbinder will do too
+        n = npcs.get(nid) if isinstance(nid, str) else None
+        if n is None:
+            c.err(f"{w}: talk step npc '{nid}' is not an NPC")
+        elif n.get("role") not in ("questgiver", "vendor", "banker", "binder"):
+            c.err(f"{w}: talk step npc '{nid}' must have role questgiver, vendor, banker or binder")
+
     for q in quests:
         qid = q.get("id")
         w = f"quest '{qid}'"
@@ -167,6 +178,7 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
                 it = items.get(s.get("item", ""))
                 if it is None:
                     c.err(f"{w}: collect step names unknown item '{s.get('item')}'")
+                no_bag(w, it)
                 for m in s.get("drops_from", []):
                     if m not in mobs:
                         c.err(f"{w}: drops_from names unknown mob '{m}'")
@@ -175,9 +187,10 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
                 if not s.get("drops_from") and it is not None and it.get("kind") == "quest":
                     c.err(f"{w}: quest item '{s.get('item')}' has no 'drops_from', so nothing ever drops it")
             elif t in ("talk", "deliver"):
-                qnpc(w, s.get("npc"), "talk step npc")
+                talk_npc(w, s.get("npc"))
                 if s.get("item") and s["item"] not in items:
                     c.err(f"{w}: delivery names unknown item '{s['item']}'")
+                no_bag(w, items.get(s.get("item") or ""))
             elif t == "craft":  # Phase 16: successful combines of a recipe
                 rec = s.get("recipe")
                 if not isinstance(rec, str):
