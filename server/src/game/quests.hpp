@@ -5,7 +5,7 @@
 //   kill     slay `count` of the listed mobs (anyone in the kill's loot party counts it)
 //   collect  carry `count` of `item` (counted from the pack; handed over when the step completes, at the
 //            quest's next NPC). A quest item with `drops_from` falls only while you are on the step.
-//   talk     speak to `npc` (deliver: also hand over `item`)
+//   talk     speak to `npc` (deliver: also hand over `item`); Phase 46: a merchant, banker or soulbinder will do too
 // After the last step the quest is turned in at `turn_in` (default: the giver) for its rewards.
 #pragma once
 
@@ -19,6 +19,9 @@ namespace ef::game {
 
 // Phase 16: Craft counts successful combines of a recipe (made, not bought).
 enum class QuestStepType : std::uint8_t { Kill, Collect, Talk, Craft };
+
+// Phase 46: the NPC roles a talk or delivery step may name (speaking to one opens its window as ever).
+inline bool quest_talk_role(std::string_view role) { return role == "questgiver" || role == "vendor" || role == "banker" || role == "binder"; }
 
 struct QuestStepDef {
   QuestStepType type = QuestStepType::Kill;

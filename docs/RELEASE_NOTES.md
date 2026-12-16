@@ -1,3 +1,37 @@
+# Realms of Emberfall 0.39.0
+
+Wares and errands. The protocol stays v31 and the database schema v13, so a 0.38.0 client works with a 0.39.0 server;
+it just shows the new townsfolk without their titles.
+
+## Downloads
+
+- `EmberfallSetup-0.39.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.39.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Hawkers.** Each starting city has a hawker who walks the streets by day with a tray of goods no shop sells: Jory
+  Pepperday in Emberhold, Linnet Hazelwick in Thornwood and Tibb Hobnail in Cragmouth. Talk to them (T) to see the
+  tray. There are four things on it, a few of each, and different ones every game day (a day is 72 minutes). They
+  stand still while you deal, call out what they have, and buy what you sell.
+- **Porters.** Bram Tolliver, Osric Barrowby and Greta Stonehaul carry things about their cities by day and have work
+  to share: a round of the city's provisioner, bank and soulbinder for a brand-new character, and then parcels
+  stolen on the road outside (level 4). Six new quests.
+- **Errands to people with jobs.** A quest can now send you to a merchant, a banker or a soulbinder. Talk to them as
+  usual: they say their piece and open their window.
+- **Easy to spot.** Hawkers and porters have a title under their name and show on the maps as other NPCs do.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Hawkers and porters are indoors from dusk to dawn, so a porter's quest can only be handed in by day (the journal
+  says so). A hawker's tray is not drawn in their hands.
+
 # Realms of Emberfall 0.38.0
 
 Saddle and reins. Client only: the protocol stays v31 and the database schema v13, so a 0.37.0 client and server work

@@ -32,6 +32,9 @@
 ## --craft: Phase 13 tradeskills through the real UI: buy a sack of flour from the city's supplier (a new
 ## character's coin covers one; the starting kit has water), walk to the oven, open it (T), choose bread dough and
 ## combine; passes when the result comes back.
+## --walkers: Phase 46 through the real UI: find the city's hawker on their rounds, talk (T) and see the tray in the
+## merchant window; then the porter, and see their errand in the dialogue window. With --screenshot PATH each window is
+## also saved (PATH_hawker.png, PATH_porter.png). At night both are indoors: the run says so and passes.
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
 ## --raid NAME --partner NAME: Phase 14. Group with --partner, then invite the leader of another group (NAME) to
@@ -46,6 +49,7 @@ extends Node
 
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
 const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
+const RemoteEntity := preload("res://scripts/world/remote_entity.gd")
 
 var opts: Dictionary = {}
 var _state: String = "start"
@@ -134,7 +138,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false",
+		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -195,6 +199,11 @@ func _goto(state: String) -> void:
 				_phase = "quest"
 				_items_goto("settle")
 				_log("autotest: quest run: talk, accept, journal, map, abandon")
+				return
+			if str(opts["walkers"]) == "true":
+				_phase = "walkers"
+				_items_goto("settle")
+				_log("autotest: walkers run: the hawker's tray, the porter's errand")
 				return
 			if str(opts["craft"]) == "true":
 				_phase = "craft"
@@ -373,6 +382,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "quest":
 		_quest_run(world, lp)
+		return
+	if _phase == "walkers":
+		_walkers_run(world, lp)
 		return
 	if _phase == "craft":
 		_craft_run(world, lp)
@@ -825,6 +837,82 @@ func _quest_run(world: Node, lp: Node3D) -> void:
 				_capture_and_report()
 
 
+# ------------------------------------------------------------------------------ hawkers and porters (Phase 46)
+
+## The townsperson of this role (each city has one of each), caught up with and talked to; true once the server has answered.
+func _walker_met(world: Node, lp: Node3D, role: String, answer: Dictionary) -> bool:
+	var id: int = 0  # (World.nearest looks for prey only, and they are not)
+	for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+		if r.service_role() == role:
+			id = r.entity_id
+	if id == 0:
+		_go(lp, Vector3.ZERO, 2.0)
+		return false
+	var who: RemoteEntity = (world.get("remotes") as Dictionary)[id]
+	if int(answer.get("npc_id", 0)) == id:
+		lp.set("goto_active", false)
+		return true
+	if who.position.distance_to(lp.position) > 4.0:
+		_go(lp, who.position, 2.5)
+	elif _state_time >= _next_kick:
+		_next_kick = _state_time + 1.5
+		lp.set("goto_active", false)
+		world.call("set_target", id)
+		world.call_deferred("interact")
+	return false
+
+
+func _walkers_run(world: Node, lp: Node3D) -> void:
+	var hud: Node = world.get("hud")
+	var since: float = _state_time - _items_t
+	var base: String = str(opts["screenshot"]).get_basename()
+	if since > 75.0:
+		_finish(false, "walkers run stuck at step '%s'" % _items_step)
+		return
+	match _items_step:
+		"settle":
+			if since > 2.0:
+				if bool((world.get("sky") as Node).get("is_night")):
+					_result["walkers"] = "indoors (night)"
+					_phase = "report"
+					_capture_and_report()
+					return
+				_items_goto("hawker")
+		"hawker":
+			var tray: Dictionary = world.get("last_vendor")
+			if _walker_met(world, lp, "vendor", tray):
+				_result["hawker"] = [str(tray["name"]), (tray["entries"] as Array).size()]
+				if (tray["entries"] as Array).is_empty():
+					_finish(false, "the hawker's tray is empty")
+					return
+				_items_goto("tray")
+		"tray":
+			if since > 1.5:
+				if base != "":
+					_screenshot_now(base + "_hawker.png")
+				_items_goto("porter")
+		"porter":
+			if since > 0.5:
+				_items_ui(world).call("close_windows")
+			var said: Dictionary = world.get("last_dialog")
+			if _walker_met(world, lp, "questgiver", said):
+				var wui: Node = hud.get("world_ui") as Node
+				_result["porter"] = [str(said["name"]), (wui.call("dialog_options") as Array).size()]
+				if (wui.call("dialog_options") as Array).is_empty() or not bool(wui.call("dialog_visible")):
+					_finish(false, "the porter offers nothing")
+					return
+				_items_goto("errand")
+		"errand":
+			if since > 1.5:
+				if base != "":
+					_screenshot_now(base + "_porter.png")
+				_items_goto("done")
+		"done":
+			if since > 0.5:
+				_phase = "report"
+				_capture_and_report()
+
+
 # ------------------------------------------------------------------------------ tradeskills (Phase 13)
 
 ## Each city zone's supplier (tools/gen_crafts.py SUPPLIER_NAMES): a word of the name is enough to find them.
@@ -1087,6 +1175,8 @@ func _capture_and_report() -> void:
 		ok = ok and _result.has("quest_offered") and _result.has("quest_accepted") and bool(_result.get("journal_shown", false)) \
 			and bool(_result.get("map_shown", false)) and bool(_result.get("minimap", false)) and int(_result.get("tracker_lines", 0)) >= 1 \
 			and bool(_result.get("windows_on_screen", false)) and _result.has("quest_abandoned")
+	if str(opts["walkers"]) == "true":
+		ok = ok and (_result.has("walkers") or (_result.has("hawker") and _result.has("porter")))
 	if str(opts["craft"]) == "true":
 		ok = ok and _result.has("supplier") and _result.has("bought") and str(_result.get("station", "")) == "cooking" \
 			and int(_result.get("combines", 0)) >= 1

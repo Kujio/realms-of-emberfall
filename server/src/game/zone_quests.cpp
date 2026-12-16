@@ -98,13 +98,16 @@ void Zone::npc_talk(EntityId player, EntityId npc, ZoneSink& sink) {
   if (!pp) return;
   PlayerEntity& p = *pp;
   if (p.dead) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are dead."});
-  if (MobEntity* m = find_mob(npc)) return hail_mob(p, *m, sink);  // Phase 37: townsfolk and guards answer a hail
-  auto it = npcs_.find(npc);
-  if (it == npcs_.end() || it->second.def->role != "questgiver" || !std::binary_search(p.known.begin(), p.known.end(), npc))
+  const NpcEntity* who = service_npc(npc);
+  if (MobEntity* m = who ? nullptr : find_mob(npc)) return hail_mob(p, *m, sink);  // Phase 37: townsfolk and guards answer a hail
+  // Phase 46: a hawker hailed shows its tray (a client's Talk on any townsperson is this message).
+  if (who && who->def->role == "vendor" && !npcs_.contains(npc)) return vendor_open(player, npc, sink);
+  if (!who || who->def->role != "questgiver" || !std::binary_search(p.known.begin(), p.known.end(), npc))
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "They have nothing to say to you."});
   const NpcEntity* n = npc_in_reach(p, npc, "questgiver");
-  if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away to talk to " + it->second.def->name + "."});
-  if (npc_refuses(p, *n, sink)) return;
+  if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away to talk to " + who->def->name + "."});
+  if (!walker_receives(p, npc, sink) || npc_refuses(p, *n, sink)) return;
+  walker_attend(npc, p);
   advance_at_npc(p, *n, sink);
   send_dialog(p, *n, n->def->greeting, sink);
 }
@@ -139,7 +142,8 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
   if (p.dead) return;
   const NpcEntity* n = npc_in_reach(p, npc, "questgiver");
   if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away."});
-  if (npc_refuses(p, *n, sink)) return;
+  if (!walker_receives(p, npc, sink) || npc_refuses(p, *n, sink)) return;
+  walker_attend(npc, p);
   const auto colon = key.find(':');
   const std::string_view verb = key.substr(0, colon);
   const std::string_view qid = colon == std::string_view::npos ? std::string_view{} : key.substr(colon + 1);
@@ -326,7 +330,9 @@ void Zone::send_journal(PlayerEntity& p, ZoneSink& sink) {
     const NpcDef* ti = content_.find_npc(q->turn_in_npc());
     e.turn_in = ti ? cut(ti->name, 64) : "";
     if (e.ready) {
-      e.text = cut("Return to " + e.turn_in + ".", 128);
+      // Phase 46: one on a townsperson's rounds is not about at every hour.
+      const SpawnHours hours = ti ? content_.npc_hours(*ti) : SpawnHours::Any;
+      e.text = cut("Return to " + e.turn_in + "." + (hours == SpawnHours::Day ? " (Out and about by day.)" : hours == SpawnHours::Night ? " (Out and about by night.)" : ""), 128);
     } else {
       const QuestStepDef& s = q->steps[static_cast<std::size_t>(a.step)];
       e.text = cut(s.text, 128);

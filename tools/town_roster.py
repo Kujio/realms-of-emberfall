@@ -1,0 +1,44 @@
+"""Phase 46: the townsfolk of each starting city who are somebody: a hawker who trades and a porter who gives quests, both
+out on their rounds by day. Shared by the generators: tools/gen_mobs.py names the townsperson (content/mobs.json),
+tools/gen_world.py writes the hawker's NPC row and tools/gen_quests.py the porter's (content/npcs.json, whose `walks` is
+that townsperson). Their routes are tools/gen_world.py HUB_TOWNSFOLK."""
+from __future__ import annotations
+
+# The townsfolk kinds (gen_mobs.py TOWNSFOLK) who have a name of their own, by city.
+NAMES: dict[str, dict[str, str]] = {
+    "emberhold": {"hawker": "Jory Pepperday", "porter": "Bram Tolliver"},
+    "thornwood": {"hawker": "Linnet Hazelwick", "porter": "Osric Barrowby"},
+    "cragmouth": {"hawker": "Tibb Hobnail", "porter": "Greta Stonehaul"},
+}
+
+# A hawker sells what no shop of any city does: each game day TRAY_LINES of these are on the tray, few of each, and all
+# of them come round in turn (server game/items.cpp tray_picks). (item id, how many a day).
+TRAY_LINES = 4
+WARES: dict[str, list[tuple[str, int]]] = {
+    "emberhold": [("tailoring_book_3", 1), ("fletching_book_3", 1), ("brewing_book_3", 1), ("duskiron_ore", 10), ("rough_garnet", 10),
+                  ("heavy_hide", 10), ("feather_bundle", 20), ("superior_draught", 5), ("runeweave_bandage", 10), ("sturdy_backpack", 1),
+                  ("mystic_neck_t5", 1), ("martial_back_t5", 1)],
+    "thornwood": [("smithing_book_3", 1), ("jewelcraft_book_3", 1), ("cooking_book_3", 1), ("rough_sapphire", 10), ("yew_shafts", 20),
+                  ("storm_feather", 10), ("runed_arrows", 100), ("superior_tonic", 5), ("moonwell_water", 10), ("reinforced_haversack", 1),
+                  ("martial_neck_t5", 1), ("mystic_back_t5", 1)],
+    "cragmouth": [("tailoring_book_3", 1), ("fletching_book_3", 1), ("cooking_book_3", 1), ("cut_garnet", 10), ("ember_shard", 10),
+                  ("heavy_hide", 10), ("runed_arrows", 100), ("superior_draught", 5), ("feast_loaf", 10), ("sturdy_backpack", 1),
+                  ("mystic_finger_t5", 1), ("martial_finger_t5", 1)],
+}
+# Sold out, a line fills up by one this often (seconds). A game day is 72 minutes, so a single copy of something is
+# the only one for most of it.
+RESTOCK_SECONDS = 3600.0
+
+HAWKER_GREETINGS = {
+    "emberhold": "Here today, gone tomorrow! Look quick, I never carry the same tray two days running.",
+    "thornwood": "Little things from far places. What I carry today, I won't carry tomorrow.",
+    "cragmouth": "Odds, ends and the odd marvel. New tray every morning, no refunds.",
+}
+
+
+def tray(city: str) -> dict:
+    return {"lines": TRAY_LINES, "wares": [{"item": i, "count": n, "restock": RESTOCK_SECONDS} for i, n in WARES[city]]}
+
+
+def all_wares() -> set[str]:
+    return {i for wares in WARES.values() for i, _ in wares}

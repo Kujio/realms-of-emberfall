@@ -17,6 +17,9 @@ const KIND_NPC: int = 3
 ## NPC role -> the title under its name.
 const ROLE_TITLES: Dictionary = {"binder": "Soulbinder", "teleporter": "Waystone Keeper", "ferry": "Ferry Master", "auctioneer": "Trade Board",
 	"station": "Crafting Station"}
+## Phase 46: a townsperson who trades does so from a tray, out on their rounds.
+const WALKER_TITLES: Dictionary = {"vendor": "Hawker"}
+const NPC_COLOR := Color(0.6, 1.0, 0.7)
 
 const FLAG_DEAD: int = 1
 const FLAG_IN_COMBAT: int = 2
@@ -209,6 +212,8 @@ func _tag_text() -> String:
 		return "%s\n<%s>" % [display_name, str(ROLE_TITLES.get(class_id, class_id.capitalize()))]
 	if kind == KIND_MOB and (flags2 & FLAG2_CHARMED) != 0:
 		return "%s\n<charmed>" % display_name
+	if service_role() != "":
+		return "%s\n<%s>" % [display_name, str(WALKER_TITLES.get(class_id, class_id.capitalize()))]
 	if kind == KIND_PLAYER and guild != "":
 		return "%s\n<%s>" % [display_name, guild]
 	return display_name
@@ -222,12 +227,12 @@ func _tag_color() -> Color:
 			if (flags2 & FLAG2_PET) != 0:
 				return Color(0.6, 1.0, 0.85)
 			if (flags2 & FLAG2_CIVILIAN) != 0:
-				return CIVILIAN_COLOR
+				return NPC_COLOR if service_role() != "" else CIVILIAN_COLOR
 			return Color(1.0, 0.75, 0.6)
 		KIND_CORPSE:
 			return Color(0.7, 0.7, 0.7)
 		KIND_NPC:
-			return Color(0.6, 1.0, 0.7)
+			return NPC_COLOR
 	return Color(0.85, 0.92, 1.0)
 
 
@@ -266,6 +271,12 @@ func is_pet() -> bool:
 ## Phase 36: townsfolk going about their day: never a foe, so Tab and the autotest pass them by.
 func is_civilian() -> bool:
 	return kind == KIND_MOB and (flags2 & FLAG2_CIVILIAN) != 0
+
+
+## Phase 46: what a townsperson does for players ("vendor", "questgiver"; "" = just passes the time of day, or not a
+## townsperson). The server says so in the spawn's class_id, as for an NPC.
+func service_role() -> String:
+	return class_id if is_civilian() else ""
 
 
 ## Phase 37: the names of the mobs that answer a hail (world.json's "talkers", from their bark sets), read once.

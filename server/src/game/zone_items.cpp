@@ -68,12 +68,11 @@ bool Zone::items_locked(PlayerEntity& p, ZoneSink& sink) {
 }
 
 const NpcEntity* Zone::npc_in_reach(const PlayerEntity& p, EntityId npc, const char* role) const {
-  auto it = npcs_.find(npc);
-  if (it == npcs_.end()) return nullptr;
-  if (role && it->second.def->role != role) return nullptr;
+  const NpcEntity* n = service_npc(npc);
+  if (!n || (role && n->def->role != role)) return nullptr;
   if (!std::binary_search(p.known.begin(), p.known.end(), npc)) return nullptr;
-  if (horizontal_distance(p.pos, it->second.pos) > rules_.economy.npc_range) return nullptr;
-  return &it->second;
+  if (horizontal_distance(p.pos, n->pos) > rules_.economy.npc_range) return nullptr;
+  return n;
 }
 
 std::string Zone::held_item(const PlayerEntity& p, EquipSlot slot) const {
@@ -304,15 +303,32 @@ bool Zone::give(EntityId player, const std::string& item_id, int count, ZoneSink
 // ---------------------------------------------------------------- vendors
 
 Zone::VendorState& Zone::vendor_state(const NpcEntity& n) {
-  auto it = vendors_.find(n.id);
+  auto it = vendors_.find(n.def->id);
   if (it != vendors_.end()) return it->second;
   VendorState v;
+  v.def = n.def;
   for (const auto& st : n.def->stock) {
     const ItemDef* d = content_.find_item(st.item);
     if (!d) continue;
-    v.stock.push_back({d, st.count, st.count, ticks(st.restock), 0});
+    v.stock.push_back({d, st.count, st.count, ticks(st.restock), 0, false});
   }
-  return vendors_.emplace(n.id, std::move(v)).first->second;
+  lay_tray(v);
+  return vendors_.emplace(n.def->id, std::move(v)).first->second;
+}
+
+void Zone::lay_tray(VendorState& v) {
+  std::erase_if(v.stock, [](const VendorStockState& s) { return s.tray; });
+  for (const std::size_t i : tray_picks(v.def->wares.size(), v.def->tray_lines, v.def->id, day_)) {
+    const VendorStock& st = v.def->wares[i];
+    if (const ItemDef* d = content_.find_item(st.item)) v.stock.push_back({d, st.count, st.count, ticks(st.restock), 0, true});
+  }
+}
+
+void Zone::set_day(std::int64_t day) {
+  if (day == day_) return;
+  day_ = day;
+  for (auto& [id, v] : vendors_)
+    if (v.def->tray_lines > 0) lay_tray(v);
 }
 
 void Zone::restock_vendors() {
@@ -359,12 +375,14 @@ void Zone::vendor_open(EntityId player, EntityId npc, ZoneSink& sink) {
   if (!pp) return;
   PlayerEntity& p = *pp;
   if (items_locked(p, sink)) return;
-  auto it = npcs_.find(npc);
-  if (it == npcs_.end() || it->second.def->role != "vendor" || !std::binary_search(p.known.begin(), p.known.end(), npc))
+  const NpcEntity* who = service_npc(npc);
+  if (!who || who->def->role != "vendor" || !std::binary_search(p.known.begin(), p.known.end(), npc))
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "That is not a merchant."});
   const NpcEntity* n = npc_in_reach(p, npc, "vendor");
-  if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away to trade with " + it->second.def->name + "."});
-  if (npc_refuses(p, *n, sink)) return;
+  if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away to trade with " + who->def->name + "."});
+  if (!walker_receives(p, npc, sink) || npc_refuses(p, *n, sink)) return;
+  walker_attend(npc, p);
+  advance_at_npc(p, *n, sink);  // Phase 46: a quest may send them here
   p.vendor = npc;
   send_vendor_window(p, *n, sink);
 }
@@ -377,7 +395,7 @@ void Zone::vendor_buy(EntityId player, EntityId npc, std::string_view item_id, i
   const NpcEntity* n = npc_in_reach(p, npc, "vendor");
   auto say = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSystem, "", text}); };
   if (!n) return say("You are too far away from that merchant.");
-  if (npc_refuses(p, *n, sink)) return;  // Phase 18: not only when the window opens
+  if (!walker_receives(p, npc, sink) || npc_refuses(p, *n, sink)) return;  // Phase 18: not only when the window opens
   VendorState& v = vendor_state(*n);
   const ItemDef* d = content_.find_item(item_id);
   if (!d) return say("The merchant does not have that.");
@@ -422,6 +440,7 @@ void Zone::vendor_buy(EntityId player, EntityId npc, std::string_view item_id, i
     *available -= count;
     if (line && was_full) line->next_restock = tick_ + std::max<std::uint32_t>(1, line->restock_ticks);
   }
+  walker_attend(npc, p);
   say("You buy " + (count > 1 ? std::to_string(count) + " x " : std::string()) + d->name + " for " + format_coin(total) + ".");
   mark_inventory(p);
   p.vendor = npc;
@@ -436,7 +455,7 @@ void Zone::vendor_sell(EntityId player, EntityId npc, SlotCode slot, int count, 
   auto say = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSystem, "", text}); };
   const NpcEntity* n = npc_in_reach(p, npc, "vendor");
   if (!n) return say("You are too far away from that merchant.");
-  if (npc_refuses(p, *n, sink)) return;  // Phase 18
+  if (!walker_receives(p, npc, sink) || npc_refuses(p, *n, sink)) return;  // Phase 18
   const MoveContext ctx = move_context(p);
   ItemStackState* s = pack_slot(slot) && slot_valid(p.inv, slot, content_, ctx.bank_slots) ? p.inv.at(slot) : nullptr;
   if (!s || s->empty()) return say("Sell from your pack: take it off or out of the bank first.");
@@ -460,6 +479,7 @@ void Zone::vendor_sell(EntityId player, EntityId npc, SlotCode slot, int count, 
       v.buyback.push_back({d->id, n_sold, 0});
     while (static_cast<int>(v.buyback.size()) > rules_.economy.buyback_slots) v.buyback.erase(v.buyback.begin());
   }
+  walker_attend(npc, p);
   say("You sell " + (n_sold > 1 ? std::to_string(n_sold) + " x " : std::string()) + d->name + " for " + format_coin(total) + ".");
   mark_inventory(p);
   p.vendor = npc;
@@ -479,6 +499,7 @@ void Zone::bank_open(EntityId player, EntityId npc, ZoneSink& sink) {
   const NpcEntity* n = npc_in_reach(p, npc, "banker");
   if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away from " + it->second.def->name + "."});
   if (npc_refuses(p, *n, sink)) return;
+  advance_at_npc(p, *n, sink);  // Phase 46: a quest may send them here
   p.banking = npc;
   send(sink, p, proto::BankWindow{n->id, n->def->name, static_cast<std::uint8_t>(std::clamp(rules_.economy.bank_slots, 1, 16))});
   p.inv_dirty = true;

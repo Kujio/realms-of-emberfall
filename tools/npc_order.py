@@ -14,7 +14,8 @@ def ordered(npcs: list[dict]) -> list[dict]:
 
 COMMENT = ("Non-combat NPCs (generated: trainers and lockboxes by tools/gen_classes.py; vendors, bankers and auctioneers by "
            "tools/gen_items.py; soulbinders, teleporters and ferries by tools/gen_world.py). Each generator keeps the others' rows. "
-           "A zone scene's npc markers override x/z/yaw (content/zones/scenes).")
+           "A zone scene's npc markers override x/z/yaw (content/zones/scenes). 'walks' (Phase 46) is the townsperson (mobs.json) an NPC is, "
+           "out on that mob's route and hours; 'tray' a hawker's goods of the day ('lines' of its 'wares', tools/town_roster.py).")
 
 
 def render(npcs: list[dict]) -> str:

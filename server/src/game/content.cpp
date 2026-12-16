@@ -690,6 +690,17 @@ const SkillDef* Content::find_skill(std::string_view id) const { return find_by_
 const AbilityDef* Content::find_ability(std::string_view id) const { return find_by_id(abilities, id); }
 const AbilityDef* Content::find_spell(std::string_view id) const { return find_by_id(spells, id); }
 const NpcDef* Content::find_npc(std::string_view id) const { return find_by_id(npcs, id); }
+const NpcDef* Content::walking_npc(std::string_view zone, std::string_view mob) const {
+  for (const auto& n : npcs)
+    if (!n.walks.empty() && n.walks == mob && n.zone == zone) return &n;
+  return nullptr;
+}
+SpawnHours Content::npc_hours(const NpcDef& n) const {
+  if (const ZoneDef* z = n.walks.empty() ? nullptr : find_zone(n.zone))
+    for (const auto& sp : z->spawns)
+      if (sp.mob == n.walks) return sp.hours;
+  return SpawnHours::Any;
+}
 const PetDef* Content::find_pet(std::string_view id) const { return find_by_id(pets, id); }
 const ModelDef* Content::find_model(std::string_view id) const { return find_by_id(models, id); }
 const ItemVisualDef* Content::find_item_visual(std::string_view id) const { return find_by_id(item_visuals, id); }
@@ -1295,16 +1306,26 @@ Content parse_content(const ContentDocs& docs) {
           n.travel.push_back(std::move(t));
         }
       }
-      if (j.is_object() && j.contains("stock")) {
-        const auto& st = j.at("stock");
-        if (!st.is_array()) errors.push_back(w + ": stock must be an array");
-        for (std::size_t k = 0; st.is_array() && k < st.size(); ++k) {
-          const std::string ws = w + ".stock[" + std::to_string(k) + "]";
+      auto goods = [&](const json& lines, const std::string& wl, std::vector<VendorStock>& out) {
+        if (!lines.is_array()) errors.push_back(wl + " must be an array");
+        for (std::size_t k = 0; lines.is_array() && k < lines.size(); ++k) {
+          const std::string ws = wl + "[" + std::to_string(k) + "]";
           VendorStock v;
-          v.item = p.str(st[k], "item", ws);
-          v.count = p.integer(st[k], "count", ws, -1, false);
-          v.restock = p.opt(st[k], "restock", ws, 0.0f);
-          n.stock.push_back(std::move(v));
+          v.item = p.str(lines[k], "item", ws);
+          v.count = p.integer(lines[k], "count", ws, -1, false);
+          v.restock = p.opt(lines[k], "restock", ws, 0.0f);
+          out.push_back(std::move(v));
+        }
+      };
+      if (j.is_object() && j.contains("stock")) goods(j.at("stock"), w + ".stock", n.stock);
+      n.walks = p.str(j, "walks", w, false);  // Phase 46
+      if (j.is_object() && j.contains("tray")) {
+        const auto& tray = j.at("tray");
+        if (!tray.is_object() || !tray.contains("wares")) {
+          errors.push_back(w + ".tray must be an object with 'lines' and 'wares'");
+        } else {
+          n.tray_lines = p.integer(tray, "lines", w + ".tray", 0);
+          goods(tray.at("wares"), w + ".tray.wares", n.wares);
         }
       }
       c.npcs.push_back(std::move(n));
@@ -1547,6 +1568,21 @@ void validate_npcs(const Content& c, std::vector<std::string>& e) {
     const ZoneDef* z = c.find_zone(n.zone);
     if (!z) e.push_back(w + "unknown zone '" + n.zone + "'");
     else if (n.x < z->min_x || n.x > z->max_x || n.z < z->min_z || n.z > z->max_z) e.push_back(w + "position is outside the zone");
+    // Phase 46: one out on a townsperson's rounds is that townsperson, of whom its zone has exactly one.
+    if (!n.walks.empty()) {
+      if (n.role != "vendor" && n.role != "questgiver") e.push_back(w + "only vendors and quest givers walk a townsperson's rounds");
+      const MobDef* m = c.find_mob(n.walks);
+      if (!m) e.push_back(cat({w, "walks as unknown mob '", n.walks, "'"}));
+      else if (!m->civilian) e.push_back(cat({w, "walks as '", n.walks, "', which is not a townsperson (civilian)"}));
+      else if (m->name != n.name) e.push_back(cat({w, "must have the name of '", n.walks, "', the townsperson it is"}));
+      int about = 0;
+      if (z)
+        for (const auto& sp : z->spawns)
+          if (sp.mob == n.walks) about += sp.count;
+      if (m && z && about != 1) e.push_back(cat({w, "its zone must have exactly one '", n.walks, "'"}));
+      if (c.walking_npc(n.zone, n.walks) != &n) e.push_back(cat({w, "'", n.walks, "' is already another NPC of its zone"}));
+    }
+    if (n.role != "vendor" && (n.tray_lines != 0 || !n.wares.empty())) e.push_back(w + "only vendors carry a tray");
     if (n.role == "questgiver" || n.role == "station") continue;  // content_quests.cpp and content_crafts.cpp check these
     const bool travels = n.role == "teleporter" || n.role == "ferry" || n.role == "binder";
     if (!travels && !n.travel.empty()) e.push_back(w + "only teleporters, ferries and binders offer travel");
@@ -1581,9 +1617,16 @@ void validate_npcs(const Content& c, std::vector<std::string>& e) {
     }
     if (n.role == "vendor") {
       if (!n.sells.empty() || !n.classes.empty()) e.push_back(w + "vendors list their goods in 'stock' and teach nothing");
-      if (n.stock.empty() || n.stock.size() > 128) e.push_back(w + "a vendor needs 1..128 stock lines");
+      // Phase 46: a tray's day's goods are stock lines too.
+      const bool tray = n.tray_lines != 0 || !n.wares.empty();
+      if (tray && (n.tray_lines < 1 || n.tray_lines > 16 || n.wares.size() > 64 || static_cast<std::size_t>(std::max(0, n.tray_lines)) > n.wares.size()))
+        e.push_back(w + "a tray shows 1..16 lines of its wares, of which there are at least that many and at most 64");
+      if ((n.stock.empty() && !tray) || n.stock.size() + static_cast<std::size_t>(std::clamp(n.tray_lines, 0, 128)) > 128)
+        e.push_back(w + "a vendor needs 1..128 stock lines");
       std::set<std::string> seen;
-      for (const auto& st : n.stock) {
+      std::vector<VendorStock> goods = n.stock;
+      goods.insert(goods.end(), n.wares.begin(), n.wares.end());
+      for (const auto& st : goods) {
         const ItemDef* it = c.find_item(st.item);
         if (!it) e.push_back(cat({w, "stocks unknown item '", st.item, "'"}));
         else if (it->summoned) e.push_back(cat({w, "cannot stock summoned item '", st.item, "'"}));

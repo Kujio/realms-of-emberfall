@@ -38,6 +38,7 @@ EntityId Zone::spawn_group_member(std::size_t g) {
   m.pos = m.home;
   m.dest = m.home;
   m.yaw = static_cast<float>(rng_.uniform()) * 2.0f * kPi - kPi;
+  if (m.def->civilian) m.service = {m.id, content_.walking_npc(def_.id, m.def->id), m.pos, m.yaw};  // Phase 46
   m.stats = mob_stats(*m.def, rules_.mob_scaling);
   m.hp = m.stats.max_hp;
   m.state_tick = tick_;
@@ -585,7 +586,7 @@ void Zone::process_respawns() {
       it = mobs_.erase(it);
       const EntityId nid = spawn_group_member(g);
       if (MobEntity* back = was_away ? find_mob(nid) : nullptr) {  // Phase 36: out of its own door, setting off
-        back->home = back->pos = back->dest = home_point(g);
+        back->home = back->pos = back->dest = back->service.pos = home_point(g);
         if (back->patrol_at >= 0) back->patrol_at = 0;
         if (back->patrol_dir < 0) back->patrol_dir = 1;
         grid_.update(nid, back->pos.x, back->pos.z);

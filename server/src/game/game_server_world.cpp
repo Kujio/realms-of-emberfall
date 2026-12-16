@@ -85,6 +85,7 @@ void GameServer::world_time_tick() {
   const bool night = is_night(minute_of_day(total), content_.rules.world);
   for (const auto& [id, zone] : zones_) {
     zone->set_night(night);  // Phase 36: townsfolk go indoors at dusk, the night watch comes out
+    zone->set_day(day_of(total));  // Phase 46: the hawkers' goods of the day
     const Weather now = zone_weather(zone->def(), total);
     const auto it = zone_weather_.find(id);
     if (it == zone_weather_.end()) {

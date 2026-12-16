@@ -65,6 +65,8 @@ sleep 1
 timeout 300 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2ewalker --pass password123 --char Wendolin --class warrior --zone-walk --timeout 280 --reset-pins --result "$W/zw.json" > "$W/zw.json.log" 2>&1 || { echo "FAIL: zone walk client"; fail=1; }
 # ... and a quest through the dialogue window, the journal and the map.
 timeout 120 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2equester --pass password123 --char Questra --class paladin --quest --timeout 100 --reset-pins --result "$W/qs.json" > "$W/qs.json.log" 2>&1 || { echo "FAIL: quest client"; fail=1; }
+# Phase 46: ... and the city's hawker and porter, met on their rounds (by day; at night the run says they are indoors).
+timeout 200 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2eerrand --pass password123 --char Errandra --class warrior --walkers --timeout 180 --reset-pins --result "$W/wk.json" > "$W/wk.json.log" 2>&1 || { echo "FAIL: walkers client"; fail=1; }
 # Phase 7 through the real UI: two players find each other with /who, group (the invitation popup), found
 # a guild and join it, and hear each other on the group and guild channels; then the guild is disbanded.
 timeout 150 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2elead --pass password123 --char Leora --class cleric --social lead --partner Joryn --guild "Emberfall Testers" --timeout 130 --reset-pins --result "$W/sl.json" > "$W/sl.json.log" 2>&1 &
@@ -103,7 +105,7 @@ kill -TERM $SP
 wait $SP || fail=1
 SP=""
 
-for f in "$W/a.json" "$W/b.json" "$W/c.json" "$W/w.json" "$W/cl.json" "$W/mg.json" "$W/bd.json" "$W/it.json" "$W/iw.json" "$W/zw.json" "$W/qs.json" "$W/sl.json" "$W/sj.json" "$W/pin.json" "$W/rd.json"; do
+for f in "$W/a.json" "$W/b.json" "$W/c.json" "$W/w.json" "$W/cl.json" "$W/mg.json" "$W/bd.json" "$W/it.json" "$W/iw.json" "$W/zw.json" "$W/qs.json" "$W/wk.json" "$W/sl.json" "$W/sj.json" "$W/pin.json" "$W/rd.json"; do
   echo "== $f"; cat "$f" 2>/dev/null || { echo "(missing)"; fail=1; }; echo
 done
 grep -h "SCRIPT ERROR" "$W"/*.log && fail=1

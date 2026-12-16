@@ -90,7 +90,19 @@ void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
     m.next_bark_tick = tick_ + ticks(1.0f);  // ...and look again in a second, not in a minute or two
     return;
   }
-  say_near(m, lines[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines.size()) - 1))], sink);
+  std::string line = lines[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines.size()) - 1))];
+  // Phase 46: a hawker at work cries one of the goods on its tray (that it still has) every other time.
+  if (&lines == &b->day && m.service.def && m.service.def->tray_lines > 0 && !b->hawk.empty() && rng_.chance(0.5)) {
+    std::vector<const ItemDef*> out;
+    for (const auto& s : vendor_state(m.service).stock)
+      if (s.tray && s.count != 0) out.push_back(s.item);
+    if (!out.empty()) {
+      line = b->hawk[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->hawk.size()) - 1))];
+      const std::string& ware = out[static_cast<std::size_t>(rng_.range(0, static_cast<int>(out.size()) - 1))]->name;
+      for (std::size_t at = line.find("{ware}"); at != std::string::npos; at = line.find("{ware}", at + ware.size())) line.replace(at, 6, ware);
+    }
+  }
+  say_near(m, line, sink);
   bark_quiet_until_ = tick_ + ticks(content_.social.bark_gap_seconds);
 }
 
@@ -209,21 +221,53 @@ void Zone::hail_mob(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away to talk to " + m.def->name + "."});
   if (tick_ < p.next_hail_tick) return;  // (hailing over and over would fill everyone's chat)
   p.next_hail_tick = tick_ + std::max<std::uint32_t>(1, ticks(content_.social.hail_seconds));
-  if (!calm_state(m.state) || m.frightened) return send(sink, p, proto::ChatMessage{kChatSystem, "", who + " has no time to talk now."});
-  if (m.stunned_until > tick_ || (control_bits(m.buffs) & kControlMez) != 0)  // stunned or mesmerized: notices nothing
-    return send(sink, p, proto::ChatMessage{kChatSystem, "", who + " does not answer."});
-  if (m.sitting) return send(sink, p, proto::ChatMessage{kChatSystem, "", who + " is asleep."});  // Phase 39: by a camp's fire
-  if (!m.def->faction.empty() && content_.find_faction(m.def->faction) && attacks_on_sight(regard(p, m.def->faction)))
-    return send(sink, p, proto::ChatMessage{kChatSystem, "", who + " glares at you."});
+  if (!mob_listens(p, m, sink)) return;
+  mob_attend(m, p, 4.0f);
+  std::string line = b->hail[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->hail.size()) - 1))];
+  for (std::size_t at = line.find("{player}"); at != std::string::npos; at = line.find("{player}", at + p.name.size())) line.replace(at, 8, p.name);
+  say_near(m, line, sink, p.id);
+}
+
+bool Zone::mob_listens(PlayerEntity& p, const MobEntity& m, ZoneSink& sink) {
+  const std::string who = capitalized(m.def->name);
+  auto no = [&](const char* why) {
+    send(sink, p, proto::ChatMessage{kChatSystem, "", who + why});
+    return false;
+  };
+  if (!calm_state(m.state) || m.frightened) return no(" has no time to talk now.");
+  if (m.stunned_until > tick_ || (control_bits(m.buffs) & kControlMez) != 0) return no(" does not answer.");  // stunned or mesmerized: notices nothing
+  if (m.sitting) return no(" is asleep.");  // Phase 39: by a camp's fire
+  if (!m.def->faction.empty() && content_.find_faction(m.def->faction) && attacks_on_sight(regard(p, m.def->faction))) return no(" glares at you.");
+  return true;
+}
+
+void Zone::mob_attend(MobEntity& m, const PlayerEntity& p, float seconds) {
   // It turns to them and stops a moment (a pause, not a rest: a patrol keeps the point it was walking to).
   const float dx = p.pos.x - m.pos.x;
   const float dz = p.pos.z - m.pos.z;
   if (dx * dx + dz * dz > 1e-6f) m.yaw = facing(dx, dz);
-  if (!off_duty(m)) m.pause_until = tick_ + ticks(4.0f);
+  if (!off_duty(m)) m.pause_until = tick_ + ticks(seconds);
   m.changed_tick = tick_;
-  std::string line = b->hail[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->hail.size()) - 1))];
-  for (std::size_t at = line.find("{player}"); at != std::string::npos; at = line.find("{player}", at + p.name.size())) line.replace(at, 8, p.name);
-  say_near(m, line, sink, p.id);
+}
+
+const NpcEntity* Zone::service_npc(EntityId id) const {
+  if (const auto it = npcs_.find(id); it != npcs_.end()) return &it->second;
+  const auto it = mobs_.find(id);
+  return it != mobs_.end() && it->second.service.def && it->second.alive() && !it->second.away ? &it->second.service : nullptr;
+}
+
+bool Zone::walker_receives(PlayerEntity& p, EntityId npc, ZoneSink& sink) {
+  const MobEntity* m = find_mob(npc);
+  if (!m) return true;
+  if (!mob_listens(p, *m, sink)) return false;
+  if (!off_duty(*m)) return true;
+  const auto& g = groups_[m->spawn_index];
+  send(sink, p, proto::ChatMessage{kChatSystem, "", capitalized(m->def->name) + " is on the way home. Come back by " + (g.spawn.hours == SpawnHours::Night ? "night." : "day.")});
+  return false;
+}
+
+void Zone::walker_attend(EntityId npc, const PlayerEntity& p) {
+  if (MobEntity* m = find_mob(npc)) mob_attend(*m, p, content_.social.deal_seconds);
 }
 
 }  // namespace ef::game

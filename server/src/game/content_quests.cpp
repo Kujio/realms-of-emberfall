@@ -108,6 +108,12 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
     if (!n) e.push_back(w + what + " '" + id + "' is not an NPC");
     else if (n->role != "questgiver") e.push_back(w + what + " '" + id + "' must have role questgiver");
   };
+  // Phase 46: a talk or delivery step may also be at a city's merchant, banker or soulbinder.
+  auto talk_npc = [&](const std::string& id, const std::string& w) {
+    const NpcDef* n = c.find_npc(id);
+    if (!n) e.push_back(w + "talk step npc '" + id + "' is not an NPC");
+    else if (!quest_talk_role(n->role)) e.push_back(w + "talk step npc '" + id + "' must have role questgiver, vendor, banker or binder");
+  };
   for (const auto& q : c.quests) {
     const std::string w = "quest '" + q.id + "': ";
     if (!ids.insert(q.id).second) e.push_back(w + "defined twice");
@@ -147,7 +153,7 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
           if (!c.crafts.find_recipe(s.recipe)) e.push_back(w + "craft step names unknown recipe '" + s.recipe + "'");
           break;
         case QuestStepType::Talk:
-          quest_npc(s.npc, w, "talk step npc");
+          talk_npc(s.npc, w);
           if (!s.item.empty() && !c.find_item(s.item)) e.push_back(w + "delivery names unknown item '" + s.item + "'");
           break;
       }
@@ -198,7 +204,7 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
       break;
     }
   for (const auto& n : c.npcs)
-    if (n.role == "questgiver" && (!n.classes.empty() || !n.sells.empty() || !n.stock.empty() || !n.travel.empty()))
+    if (n.role == "questgiver" && (!n.classes.empty() || !n.sells.empty() || !n.stock.empty() || !n.wares.empty() || !n.travel.empty()))
       e.push_back("npc '" + n.id + "': quest givers teach, sell and carry no one");
 }
 
