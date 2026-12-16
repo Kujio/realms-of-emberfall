@@ -12,8 +12,6 @@ using nlohmann::json;
 
 namespace {
 
-constexpr float kDt = 0.05f;
-
 const ZoneDef& emberhold() { return *content().find_zone("emberhold"); }
 
 // The living townsperson of this mob id (0 = indoors).
@@ -295,6 +293,47 @@ TEST_CASE("Phase 46: a hawker cries what is on its tray; nobody else does", "[zo
   CHECK(other > 0);  // and its trade's other lines as before
 }
 
+TEST_CASE("Phase 46: a hawker with nothing but cries still cries, until it is sold out", "[zone][town]") {
+  ContentDocs docs = read_content_docs(EF_CONTENT_DIR);
+  for (auto& b : docs.social["town"]["barks"])
+    if (b["id"] == "emberhold_traders") b = {{"id", "emberhold_traders"}, {"every", {10, 11}}, {"hawk", {"Buy {ware}!"}}};
+  const Content c = parse_content(docs);
+  Zone zone(*c.find_zone("emberhold"), c, kDt, 46);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  zone.set_night(false);
+  zone.set_day(7);
+  const EntityId p = zone.add_player(at(0, 15, "Caller", 5));
+  zone.tick(++t, sink);
+  const EntityId h = about(zone, "emberhold_hawker");
+  REQUIRE(h != 0);
+  auto cries = [&](int seconds) {
+    int n = 0;
+    for (int i = 0; i < seconds; ++i) {
+      zone.find(p)->pos = zone.find_mob(h)->pos;
+      for (int k = 0; k < 20; ++k) zone.tick(++t, sink);
+      for (const auto& m : sink.all<proto::ChatMessage>(p)) n += m.from_name == "Jory Pepperday" && m.text.starts_with("Buy ") ? 1 : 0;
+      sink.clear();
+    }
+    return n;
+  };
+  CHECK(cries(120) > 3);
+  zone.find(p)->coin = 100000000;
+  zone.find(p)->pos = zone.find_mob(h)->pos;
+  zone.tick(++t, sink);
+  zone.vendor_open(p, h, sink);
+  const auto w = sink.last<proto::VendorWindow>(p);
+  REQUIRE(w);
+  for (const auto& e : w->entries)
+    for (int i = 0; i < e.stock; ++i) zone.vendor_buy(p, h, e.item_id, 1, false, sink);
+  zone.vendor_open(p, h, sink);
+  const auto sold_out = sink.last<proto::VendorWindow>(p);
+  REQUIRE(sold_out);
+  for (const auto& e : sold_out->entries) REQUIRE(e.stock == 0);
+  sink.clear();
+  CHECK(cries(120) == 0);
+}
+
 TEST_CASE("Phase 46: a porter's errand, from the street round the city's merchant, banker and soulbinder and back", "[quests][zone][town]") {
   Town town;
   const EntityId porter = town.catch_up("emberhold_porter");
@@ -431,6 +470,13 @@ TEST_CASE("Phase 46: broken walkers, trays and talk steps are refused", "[conten
   auto talk = [&](const char* npc) { return with([&](ContentDocs& d) { row(d.quests["quests"], "emberhold_rounds")["steps"][0]["npc"] = npc; }); };
   CHECK(talk("captain_brack").empty());
   CHECK(has(talk("emberhold_auctioneer_mirabel"), "must have role questgiver, vendor, banker or binder"));
+  for (const char* bag : {"small_sack", "cloth_pouch"})  // what is in it would be lost
+    CHECK(has(with([&](ContentDocs& d) { row(d.quests["quests"], "emberhold_rounds")["steps"][0]["item"] = bag; }), "a quest cannot ask for a bag"));
+  CHECK(has(with([](ContentDocs& d) {
+              json& s = row(d.quests["quests"], "emberhold_rounds")["steps"][0];
+              s = {{"type", "collect"}, {"item", "small_sack"}, {"count", 1}, {"text", "Bring a sack"}};
+            }),
+            "a quest cannot ask for a bag"));
   CHECK(has(talk("nobody"), "talk step npc 'nobody' is not an NPC"));
   CHECK(has(with([](ContentDocs& d) { row(d.quests["quests"], "emberhold_rounds")["giver"] = "emberhold_peddler"; }), "must have role questgiver"));
   auto town = [&](const std::function<void(json&)>& change) { return with([&](ContentDocs& d) { change(d.social["town"]); }); };

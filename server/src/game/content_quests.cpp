@@ -114,6 +114,10 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
     if (!n) e.push_back(w + "talk step npc '" + id + "' is not an NPC");
     else if (!quest_talk_role(n->role)) e.push_back(w + "talk step npc '" + id + "' must have role questgiver, vendor, banker or binder");
   };
+  // Handing one over would take what is in it too, or leave that nowhere.
+  auto no_bag = [](const ItemDef* it, const std::string& w, std::vector<std::string>& out) {
+    if (it && it->bag_slots > 0) out.push_back(w + "a quest cannot ask for a bag ('" + it->id + "')");
+  };
   for (const auto& q : c.quests) {
     const std::string w = "quest '" + q.id + "': ";
     if (!ids.insert(q.id).second) e.push_back(w + "defined twice");
@@ -143,6 +147,7 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
           const ItemDef* it = c.find_item(s.item);
           if (!it) e.push_back(w + "collect step names unknown item '" + s.item + "'");
           else if (static_cast<long long>(s.count) > static_cast<long long>(it->stack) * 8) e.push_back(w + "collect count cannot fit in a pack");  // (64-bit: no overflow)
+          no_bag(it, w, e);
           for (const auto& m : s.drops_from)
             if (!c.find_mob(m)) e.push_back(w + "drops_from names unknown mob '" + m + "'");
           if (!s.drops_from.empty() && it && it->kind != "quest") e.push_back(w + "only quest items drop from 'drops_from' (kind quest)");
@@ -155,6 +160,7 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
         case QuestStepType::Talk:
           talk_npc(s.npc, w);
           if (!s.item.empty() && !c.find_item(s.item)) e.push_back(w + "delivery names unknown item '" + s.item + "'");
+          no_bag(c.find_item(s.item), w, e);
           break;
       }
     }

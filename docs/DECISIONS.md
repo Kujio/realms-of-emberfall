@@ -2861,11 +2861,12 @@ is another game's race name, and it was replaced.
 - **No protocol change.** `class_id` was empty for every mob, so it can carry the role as it does for NPCs. An old
   client's Talk key already sends NpcTalk to townsfolk; a hawker answers with the merchant window, which every client knows.
 - **The tray is worked out from the day, not stored.** The same day always gives the same tray, so a zone that slept
-  or a restarted server needs no memory of it. Dealing from a shuffled pack, rather than rolling each day, promises
-  that a player who looks every day sees everything within three.
-- **Wares that no shop sells, but nothing a monster's trophy is.** The hawkers are for the odd find: recipe
-  books, materials that otherwise only drop, and a few uncommon pieces. Cheap raw materials (ores and herbs of the lowest tiers) are left out: bought
-  here and crafted they would sell at a profit.
+  or a restarted server needs no memory of it. Dealing from a shuffled pack, rather than rolling each day, shows
+  every ware once in each fixed round of three days (twelve wares, four a day). The pack is shuffled again for each
+  round, so someone who starts looking partway through one may wait up to five days for a given ware.
+- **Wares that no shop sells.** The hawkers are for the odd find: recipe books, materials that otherwise only drop,
+  and a few uncommon pieces. Cheap raw materials (ores and herbs of the lowest tiers) are left out: bought here and
+  crafted they would sell at a profit.
 - **A customer holds them 45 seconds at a time.** Long enough to read a tray or a quest; each purchase starts it
   again. Someone who opens the window and walks away does not keep a hawker from everybody else.
 - **They do not work at night.** Townsfolk go in at dusk (30 minutes of the 72-minute day). A porter at their door by

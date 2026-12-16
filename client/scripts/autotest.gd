@@ -869,14 +869,16 @@ func _walkers_run(world: Node, lp: Node3D) -> void:
 	if since > 75.0:
 		_finish(false, "walkers run stuck at step '%s'" % _items_step)
 		return
+	# At night, or from dusk on before we have met them both, they are on their way indoors.
+	if _items_step in ["hawker", "porter"] and bool((world.get("sky") as Node).get("is_night")):
+		_result["walkers"] = "indoors (night)"
+		lp.set("goto_active", false)
+		_phase = "report"
+		_capture_and_report()
+		return
 	match _items_step:
 		"settle":
 			if since > 2.0:
-				if bool((world.get("sky") as Node).get("is_night")):
-					_result["walkers"] = "indoors (night)"
-					_phase = "report"
-					_capture_and_report()
-					return
 				_items_goto("hawker")
 		"hawker":
 			var tray: Dictionary = world.get("last_vendor")

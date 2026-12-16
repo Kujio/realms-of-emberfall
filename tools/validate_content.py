@@ -1055,6 +1055,8 @@ def check_walkers(c: Checker, npcs: list[dict], mobs: list[dict], zones: list[di
     """Phase 46: an NPC that `walks` is that townsperson, of whom its zone has exactly one (mirrors content.cpp)."""
     mob_by_id = {m.get("id"): m for m in mobs if isinstance(m, dict) and isinstance(m.get("id"), str)}
     spawns = {z.get("id"): [s for s in z.get("spawns") or [] if isinstance(s, dict)] for z in zones if isinstance(z, dict)}
+    # A scene's placement decides which zone an NPC is in, as on the server.
+    placed = {p.get("id"): z.get("id") for z in zones if isinstance(z, dict) for p in z.get("_npc_placements", [])}
     taken: set[tuple] = set()
     for n in npcs:
         if not isinstance(n, dict) or "walks" not in n:
@@ -1073,7 +1075,8 @@ def check_walkers(c: Checker, npcs: list[dict], mobs: list[dict], zones: list[di
             c.err(f"{w}: walks as '{walks}', which is not a townsperson (civilian)")
         elif m.get("name") != n.get("name"):
             c.err(f"{w}: must have the name of '{walks}', the townsperson it is")
-        zone = n.get("zone") if isinstance(n.get("zone"), str) else None
+        zone = placed.get(n.get("id"), n.get("zone"))
+        zone = zone if isinstance(zone, str) else None
         # (A dungeon's `room: "all"` is one spawn in every room.)
         counts = [0 if s.get("room") == "all" else s.get("count", 1) for s in spawns.get(zone, []) if s.get("mob") == walks]
         if counts != [1]:
@@ -1446,6 +1449,7 @@ SELF_TESTS = [
     ("npcs.json", lambda d: _npc(d, "captain_brack").__setitem__("tray", _npc(d, "emberhold_peddler")["tray"]), "only vendors carry a tray"),
     ("quests.json", lambda d: _rounds(d)["steps"][0].__setitem__("npc", "emberhold_auctioneer_mirabel"), "must have role questgiver, vendor, banker or binder"),
     ("quests.json", lambda d: _rounds(d).__setitem__("giver", "emberhold_peddler"), "must have role questgiver"),
+    ("quests.json", lambda d: _rounds(d)["steps"][0].__setitem__("item", "small_sack"), "a quest cannot ask for a bag ('small_sack')"),
     ("social.json", lambda d: d["town"].__setitem__("deal_seconds", 0), "deal_seconds"),
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("hawk"))["hawk"].append("Buy it, {player}!"), "may hold no placeholder but {ware}"),
     ("social.json", lambda d: d["town"]["barks"][0]["day"].append("Buy {ware}!"), "may hold no placeholder (only"),

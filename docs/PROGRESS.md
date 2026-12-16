@@ -86,9 +86,9 @@ and schema v13 are unchanged.
   journal adds "(Out and about by day.)" to the return step when the giver walks.
 - **Client**: titles under their names (`<Hawker>`, `<Questgiver>`), an NPC's name colour and map dot. The Talk button and
   key already reached townsfolk (Phase 37), and the windows work by entity id as before.
-- **Checks**: 8 server test cases (573): the tray's dealing; a hawker's shop, its stand and its leaving; a new day's
-  tray; every refusal; the cries; a porter's errand from offer to reward; the cities' people; broken content. 19 more
-  broken copies in the validator's self-test (253). Client tests for the titles. A new `--walkers` run of the real client, also in
+- **Checks**: 9 server test cases (574): the tray's dealing; a hawker's shop, its stand and its leaving; a new day's
+  tray; every refusal; the cries; a porter's errand from offer to reward; the cities' people; broken content. 20 more
+  broken copies in the validator's self-test (254). Client tests for the titles. A new `--walkers` run of the real client, also in
   `client_e2e.sh`, finds the hawker and the porter and opens both windows; run in all three cities and looked at.
 
 **Stubbed / limitations**

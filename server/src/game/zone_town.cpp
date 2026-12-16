@@ -77,7 +77,9 @@ void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
   if (night_ && m.camp_seat > 0 && camp_of(m)) return;
   // Walking home at the end of its hours, it talks of that; otherwise of the day or the night.
   const std::vector<std::string>& lines = off_duty(m) ? b->homeward : (night_ ? b->night : b->day);
-  if (lines.empty()) return;
+  // Phase 46: a hawker at work may cry its wares.
+  const bool hawks = &lines == &b->day && m.service.def && m.service.def->tray_lines > 0 && !b->hawk.empty();
+  if (lines.empty() && !hawks) return;
   // Only with someone near enough to hear it.
   const float radius = content_.social.bark_radius;
   scratch_near_.clear();
@@ -90,9 +92,9 @@ void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
     m.next_bark_tick = tick_ + ticks(1.0f);  // ...and look again in a second, not in a minute or two
     return;
   }
-  std::string line = lines[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines.size()) - 1))];
-  // Phase 46: a hawker at work cries one of the goods on its tray (that it still has) every other time.
-  if (&lines == &b->day && m.service.def && m.service.def->tray_lines > 0 && !b->hawk.empty() && rng_.chance(0.5)) {
+  std::string line;
+  // One of the goods on its tray (that it still has), every other time, or always if it has no other lines.
+  if (hawks && (lines.empty() || rng_.chance(0.5))) {
     std::vector<const ItemDef*> out;
     for (const auto& s : vendor_state(m.service).stock)
       if (s.tray && s.count != 0) out.push_back(s.item);
@@ -101,6 +103,10 @@ void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
       const std::string& ware = out[static_cast<std::size_t>(rng_.range(0, static_cast<int>(out.size()) - 1))]->name;
       for (std::size_t at = line.find("{ware}"); at != std::string::npos; at = line.find("{ware}", at + ware.size())) line.replace(at, 6, ware);
     }
+  }
+  if (line.empty()) {
+    if (lines.empty()) return;  // (all sold out, and nothing else to say)
+    line = lines[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines.size()) - 1))];
   }
   say_near(m, line, sink);
   bark_quiet_until_ = tick_ + ticks(content_.social.bark_gap_seconds);
