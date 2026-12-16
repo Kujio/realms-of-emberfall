@@ -1,3 +1,34 @@
+# Realms of Emberfall 0.38.0
+
+Saddle and reins. Client only: the protocol stays v31 and the database schema v13, so a 0.37.0 client and server work
+with 0.38.0 ones.
+
+## Downloads
+
+- `EmberfallSetup-0.38.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.38.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Saddled up.** Every mount now wears a saddle on a hemmed cloth of its own colour, cut to its back, and (all but
+  the tarantula, whose legs leave no room for one) a girth round its body. A small rider gets a small saddle.
+- **Reins in hand.** Reins run from a noseband (or, on a beetle or a tarantula, from the sides of its head) past the
+  neck to the rider's hands, and follow both as the mount runs. They are let go when you get off or feign death.
+- **Firmly seated.** At a run, riders hovered up to a hand's breadth over a beetle's back, and a little over an ember
+  hound's, a dragonling's and a tarantula's. They now stay in the saddle on every mount.
+- **Legs over a broad back.** On a boar or a beetle the rider's legs now go out over its sides, instead of down inside it.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- There are no stirrups. A thorn boar's bristles stick out through its saddle cloth, and a mount's cloth does not bend
+  with its body, so a hip may show through it for a moment at a run.
+
 # Realms of Emberfall 0.37.0
 
 Left by the fire. The protocol is now v31: a new CampStock message says what lies by a camp's fire, so a 0.36.0 or
@@ -86,7 +117,7 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 
 - The Known limitations of earlier releases still apply, except those a later release lists as fixed:
   see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
-- There are no reins or saddle drawn: the hands hold where the reins would be.
+- There are no reins or saddle drawn: the hands hold where the reins would be (fixed in 0.38.0).
 - Rigs without the usual bone names (none of the playable races) keep the plain sitting pose.
 
 # Realms of Emberfall 0.34.0

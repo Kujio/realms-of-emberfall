@@ -249,7 +249,27 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
   fall about its running mean lifts the rider. A mount with no such bone (or no skeleton) is followed the
   same way through its body, which bobs as it runs when it is a placeholder. The rider leans into the ride with speed through `Spine`, `Spine1` and `Spine2`, and holds the
   reins: `LeftArm`/`LeftForeArm`/`LeftHand` (and the right side) are aimed down and forward, the hands
-  in front of the chest. Rigs without these bones keep the `sit` clip's upper body.
+  in front of the chest. Rigs without these bones keep the `sit` clip's upper body. Since Phase 45 the rider goes
+  with the place on the back itself, by how far that bone has moved from the bind pose, not about a running mean.
+- Phase 45: tack. A model with a `seat` may have `tack`, drawn only when it is ridden (`mount_tack.gd`), in metres
+  as drawn under a rider, the mount facing -z, in the mesh's bind pose:
+
+  ```json
+  "tack": {
+    "cloth": "#2f4a6b",
+    "rings": [{"z": -0.09, "at": [[0.0, 1.16], [0.11, 1.16], [0.2, 1.1]]}, {"z": 0.39, "at": [[0.0, 1.15], [0.11, 1.13], [0.2, 1.08]]}],
+    "girth": {"z": 0.15, "at": [[0.0, 1.16], [0.24, 0.86], [0.0, 0.64]]},
+    "bridle": {"bone": "Head", "bit": [0.1, 1.17, -0.85], "noseband": [1.08, 1.3], "past": [0.26, 1.2, -0.5]}
+  }
+  ```
+
+  `rings` are the saddle cloth's outline, front to back, each `[half width, height]` from the top down one side (the
+  content check wants as many points in each); `girth` (optional) goes on round to the belly. `bridle`: the reins run from `bit`
+  (`[half width, height, z]`, on the named bone) past the neck at `past` to the hands; `noseband` (`[low, high]`,
+  optional) rings the muzzle at the bit. Fit a new mount after an import with
+  `godot --headless --path client --script ../tools/godot_convert/fit_tack.gd -- MODEL_ID [HALF_LENGTH [DROP_DEG [GIRTH_Z]]]`:
+  it prints `rings` and `girth` to paste in, and slices of the front to pick the bridle from. Then check
+  `tack_*.png` from `--lineup DIR --mounts`.
 
 ## 5. Held items and attachment points
 

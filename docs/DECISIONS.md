@@ -2835,3 +2835,19 @@ is another game's race name, and it was replaced.
   take them, and a server restart leaves every fire bare (the camps fill them again within the hour). Nor do they
   keep a zone loaded: an empty zone that unloads after `zone_idle_seconds` forgets its piles with its mobs and
   camps (whose errands, wanderings and rousing reset too), and its fires start bare when it loads again.
+
+## Phase 45: Saddle and reins
+
+- **Fitted by numbers, not by hand-made meshes.** The eight mounts differ too much for one saddle cloth (a hound's back
+  is 0.2 m to a side, a beetle's 0.55 m), and a mesh for each would need a modelling step for every new mount. So the
+  cloth and girth are outlines in `content/models.json`, measured off the mount's mesh by a tool, and the client
+  builds them. A new mount needs only data; one with none is still ridden, bareback.
+- **Measured in the bind pose, moved by a bone.** The tack is rigid: it goes with the one bone nearest the seat (and
+  the bridle with the head), by how far that bone has moved from its rest pose. Skinning the cloth to the mount
+  would bend it with the body, but needs weights for every mount; the backs barely bend at the seat.
+- **The rider follows the same place as the saddle.** Phase 42's running mean was there to ignore where the bone stood
+  and take only its stride. With the seat measured against the bind pose the bone's whole movement can be used, so
+  rider, saddle and back stay together on any clip.
+- **No girth on the tarantula.** Its legs spring from its sides right under the seat; a strap would pass through them.
+- **Leg splay from the cloth's width.** The saddle cloth already says how broad a mount is where it is ridden, so the
+  legs use that rather than one more setting per mount.

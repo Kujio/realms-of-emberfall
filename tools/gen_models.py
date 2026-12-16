@@ -9,6 +9,7 @@ Output (committed): client/assets/models/emberfall_basic/
   humanoid_female.glb, humanoid_male.glb  skinned humanoid, 10 clips, swappable parts, 8 materials
   quadruped.glb                           skinned four-legged beast, 6 clips
   sword.glb shield.glb mace.glb staff.glb dagger.glb bow.glb   static held items (grip at the origin)
+  saddle.glb                              Phase 45: the saddle on every mount (the rider's seat at the origin)
   carry_*.glb                             Phase 43: things a camp member carries home in both arms
 
 Conventions (same as most glTF packs): Y up, the model faces +Z, 1 unit = 1 metre, feet at y = 0.
@@ -633,6 +634,7 @@ ITEM_MATERIALS = {
     "Metal": ((0.72, 0.73, 0.76), 0.85, 0.3),
     "Wood": ((0.45, 0.3, 0.17), 0.0, 0.85),
     "Leather": ((0.3, 0.2, 0.12), 0.0, 0.85),
+    "Tack": ((0.09, 0.042, 0.02), 0.0, 0.85),  # Phase 45: as dark as the straps (mount_tack.gd LEATHER)
     "Trim": ((0.8, 0.65, 0.28), 0.5, 0.45),
     "Gem": ((0.3, 0.55, 0.95), 0.1, 0.2),
 }
@@ -652,6 +654,12 @@ ITEMS: dict[str, list[Box]] = {
             Box("", (0, 0.65, -0.015), (0.025, 0.03, 0.13), "Wood"), Box("", (0, -0.65, -0.015), (0.025, 0.03, 0.13), "Wood")],
     "shield": [Box("", (0.03, 0, 0), (0.04, 0.5, 0.42), "Wood"), Box("", (0.055, 0, 0), (0.015, 0.54, 0.46), "Metal"),
                Box("", (0.07, 0, 0), (0.03, 0.12, 0.12), "Trim")],
+    # Phase 45: a saddle, its origin where the rider sits, +Z toward the mount's head (client mount_tack.gd).
+    "saddle": [Box("", (0, -0.015, 0), (0.24, 0.05, 0.36), "Tack"), Box("", (0, 0.015, 0.14), (0.18, 0.05, 0.09), "Tack"),
+               Box("", (0, 0.07, 0.195), (0.16, 0.13, 0.05), "Tack", taper=0.6), Box("", (0, 0.145, 0.195), (0.07, 0.035, 0.07), "Trim"),
+               Box("", (0, 0.05, -0.185), (0.26, 0.14, 0.05), "Tack"), Box("", (0, 0.13, -0.19), (0.2, 0.03, 0.06), "Tack"),
+               Box("", (0.135, -0.05, 0.02), (0.05, 0.06, 0.28), "Tack"), Box("", (-0.135, -0.05, 0.02), (0.05, 0.06, 0.28), "Tack"),
+               Box("", (0.17, -0.11, 0.02), (0.04, 0.1, 0.24), "Tack"), Box("", (-0.17, -0.11, 0.02), (0.04, 0.1, 0.24), "Tack")],
 }
 
 

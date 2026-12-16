@@ -1245,6 +1245,10 @@ def _fx(d: dict, eid: str) -> dict:
     return next(e for e in d["effects"] if e.get("id") == eid)
 
 
+def _tack(d: dict) -> dict:
+    return next(m for m in d["models"] if m["id"] == "pf_wolf")["tack"]
+
+
 SELF_TESTS = [
     # (file, mutation on the parsed JSON, an error message the validator must report)
     ("zones/emberglade.json", lambda d: d["zone_lines"].__setitem__(0, {**d["zone_lines"][0], "to": "nowhere"}), "leads to unknown zone 'nowhere'"),
@@ -1521,6 +1525,16 @@ SELF_TESTS = [
     ("item_effects.json", lambda d: _fx(d, "fx_bristleback_saddle").pop("outdoors"), "an outdoors ability"),
     ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_wolf").__setitem__("seat", [0.0, 9.0]), "seat must be [z, y]"),
     ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_wolf").__setitem__("saddle", 0.5), "saddle is replaced by seat"),
+    ("models.json", lambda d: _tack(d).pop("rings"), "tack.rings must be 2 to 6"),
+    ("models.json", lambda d: _tack(d)["rings"].reverse(), "must run from the front"),
+    ("models.json", lambda d: _tack(d)["rings"][0]["at"].pop(), "must all have as many points"),
+    ("models.json", lambda d: _tack(d).__setitem__("cloth", "blue"), "tack.cloth must be #rrggbb"),
+    ("models.json", lambda d: _tack(d)["girth"].__setitem__("at", [[0, "x"]] * 3), "tack.girth must be"),
+    ("models.json", lambda d: _tack(d)["bridle"].pop("bone"), "must name the bone"),
+    ("models.json", lambda d: _tack(d)["bridle"].__setitem__("bone", "Snout"), "has no bone 'Snout'"),
+    ("models.json", lambda d: _tack(d)["bridle"].__setitem__("bit", [0.1, 1.0]), "bridle.bit must be"),
+    ("models.json", lambda d: _tack(d)["bridle"].__setitem__("noseband", [1.3, 1.0]), "bridle.noseband must be"),
+    ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_wolf").pop("seat"), "only a model with a seat"),
     ("zones/hollowmere_crypts.json", lambda d: d.__setitem__("climate", "temperate"), "a dungeon has no weather"),
     ("zones/emberglade.json", lambda d: d.__setitem__("climate", "monsoon"), "unknown climate 'monsoon'"),
     ("environments.json", lambda d: d["weather"].pop("blizzard"), "no look for 'blizzard'"),

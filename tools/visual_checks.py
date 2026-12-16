@@ -188,6 +188,60 @@ def load(path: Path, c):
     return doc if isinstance(doc, dict) else {}
 
 
+def _tack_line(v: object, least: int) -> bool:
+    """A side's outline: [half width, height] points in metres."""
+    return (isinstance(v, list) and least <= len(v) <= 16
+            and all(isinstance(p, list) and len(p) == 2 and all(type(n) in (int, float) for n in p)
+                    and 0 <= p[0] <= 2 and 0 <= p[1] <= 4 for p in v))
+
+
+def check_tack(c, m: dict, w: str) -> None:
+    """Phase 45: a mount's tack (docs/MODELS.md; client mount_tack.gd): where its cloth, girth and bridle lie."""
+    w = f"{w}.tack"
+    t = m["tack"]
+    if not isinstance(t, dict):
+        c.err(f"{w}: must be an object")
+        return
+    if "seat" not in m:
+        c.err(f"{w}: only a model with a seat (a mount) has tack")
+    for key in t:
+        if key not in ("cloth", "rings", "girth", "bridle"):
+            c.err(f"{w}: unknown key '{key}'")
+    if not isinstance(t.get("cloth"), str) or not COLOR_RE.match(t["cloth"]):
+        c.err(f"{w}.cloth must be #rrggbb")
+
+    def z_ok(v: object) -> bool:
+        return type(v) in (int, float) and -3 <= v <= 3
+
+    rings = t.get("rings")
+    if not (isinstance(rings, list) and 2 <= len(rings) <= 6
+            and all(isinstance(r, dict) and z_ok(r.get("z")) and _tack_line(r.get("at"), 3) for r in rings)):
+        c.err(f"{w}.rings must be 2 to 6 of {{z, at: [[half width, height], ...]}} (metres)")
+    else:
+        if len({len(r["at"]) for r in rings}) != 1:
+            c.err(f"{w}.rings must all have as many points")
+        if any(a["z"] >= b["z"] for a, b in zip(rings, rings[1:])):
+            c.err(f"{w}.rings must run from the front (least z) to the back")
+    g = t.get("girth")
+    if g is not None and not (isinstance(g, dict) and z_ok(g.get("z")) and _tack_line(g.get("at"), 3)):
+        c.err(f"{w}.girth must be {{z, at: [[half width, height], ...]}} (metres)")
+    b = t.get("bridle")
+    if b is None:
+        return
+    if not isinstance(b, dict) or not isinstance(b.get("bone"), str) or not b["bone"]:
+        c.err(f"{w}.bridle must name the bone it is on")
+        return
+    for key in ("bit", "past"):
+        v = b.get(key)
+        if not (isinstance(v, list) and len(v) == 3 and all(type(n) in (int, float) for n in v)
+                and 0 < v[0] <= 2 and 0 <= v[1] <= 4 and z_ok(v[2])):
+            c.err(f"{w}.bridle.{key} must be [half width, height, z] (metres)")
+    nb = b.get("noseband")
+    if nb is not None and not (isinstance(nb, list) and len(nb) == 2 and all(type(n) in (int, float) for n in nb)
+                               and 0 <= nb[0] < nb[1] <= 4):
+        c.err(f"{w}.bridle.noseband must be [low, high] (metres)")
+
+
 def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict]) -> None:
     mdoc = load(content_dir / "models.json", c)
     adoc = load(content_dir / "appearance.json", c)
@@ -269,6 +323,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
             if not (isinstance(st, list) and len(st) == 2 and all(type(v) in (int, float) for v in st)
                     and -1.5 <= st[0] <= 1.5 and 0.2 <= st[1] <= 2.6):
                 c.err(f"{w}: seat must be [z, y] with z -1.5..1.5 and y 0.2..2.6 (metres)")
+        if "tack" in m:  # Phase 45: the saddle cloth, girth and bridle drawn on it when ridden
+            check_tack(c, m, w)
         if "mount_scale" in m and not 0.5 <= c.number(m, "mount_scale", w) <= 4:
             c.err(f"{w}: mount_scale must be 0.5..4")
         if m.get("static") is True:
@@ -296,6 +352,9 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
             c.err(f"{w}: static must be true or false")
         info = scene_info(scene, w)
         model_info[mid] = info
+        bridle = m["tack"].get("bridle") if isinstance(m.get("tack"), dict) else None
+        if info is not None and isinstance(bridle, dict) and isinstance(bridle.get("bone"), str) and bridle["bone"] not in info.joints:
+            c.err(f"{w}.tack.bridle: the model has no bone '{bridle['bone']}'")
         for key, lo, hi in (("scale", 0.05, 20), ("nameplate_height", 0.2, 30), ("collision_radius", 0.05, 15)):
             if key == "scale" and key not in m:
                 continue

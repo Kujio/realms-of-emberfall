@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 45: Saddle and reins (every mount wears a saddle on a cloth fitted to its back, a girth, and reins from its head to the rider's hands; riders keep their seat on a back that sinks at a run, and their legs go out over a broad one; a tool that fits the tack to a new mount; version 0.38.0, protocol v31)
 - [x] Phase 44: Left by the fire (what a camp's errand-goers bring home is left by its fire a while, in a pile to each kind on a ring past the bedrolls: woodpiles that grow, deer hung to cure, fish racks, sacks, reed sheaves, a giant's sitting rock; each find goes after 8-15 minutes; version 0.37.0, protocol v31)
 - [x] Phase 43: Brought home (a camp member back from a day errand carries one of its people's finds home in both arms, and sets it down by the fire with a word; it drops it to fight, and nightfall calls it in empty-handed; version 0.36.0, protocol v30)
 - [x] Phase 42: In the saddle (riders rise and fall with the mount's stride, measured from its back, lean into the ride with speed and hold the reins; client only; version 0.35.0, protocol v29)
@@ -55,6 +56,42 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 45: Saddle and reins (completed 2026-12-16, version 0.38.0)
+
+Chosen from Phase 44's Next list, where it had stood since Phase 42: riders held reins nobody could see, on a bare
+back. Client and content only: protocol v31 and schema v13 are unchanged.
+
+**Done**
+- **The tack** (`client/scripts/world/mount_tack.gd`): a ridden model's `tack` in `content/models.json` gives a saddle
+  cloth (three outlines of the back, front to rear, and a colour), a girth, and a bridle (the bone it is on, the bit,
+  an optional noseband, and a place beside the neck the reins pass). The cloth, girth and noseband are built as
+  meshes once per model and shared; the saddle is `saddle.glb` (`tools/gen_models.py`), sized to the rider. Each rein
+  is five straight pieces along a curve from the bit, past the neck, to the hand, placed afresh each animated frame.
+  Reins are held only in the saddle: not while hopping on or off, nor feigning death. Drawn to 60 m (the reins to 35 m). All eight mounts have tack; a
+  model without any is ridden bareback, and a placeholder has none.
+- **Fitting** (`tools/godot_convert/fit_tack.gd`): cuts a mount's mesh across in its bind pose (limbs left out) and
+  prints its `rings` and `girth`, with slices of the front to pick the bridle from.
+- **Keeping the seat** (`character_visual.gd` `_stride`, `_bone_moved`): the rider and the saddle follow the place on
+  the mount's back itself: how far its back bone has moved from the bind pose the seat was measured in. Phase 42
+  followed the bone's rise and fall about a running mean, which hid any lasting drop: at a run the rider hung 0.17 m
+  over the beetles' backs, 0.07 m over the ember hound's and 0.05 m over the dragonling's and tarantula's.
+- **Legs over a broad back**: the thighs go out, and the shins hang farther out, the broader the saddle cloth
+  (0.28 m to 0.5 m half width), so they no longer pass down through a boar or a beetle.
+- **Checks**: `tools/visual_checks.py` `check_tack` (outlines, order, colour, and that the bridle's bone is in the
+  model); 10 more broken copies in the validator's self-test. Client tests: each mount with tack has its saddle and cloth;
+  standing and at a run the rider and the saddle are on the place worked out from the mount's bone (within 3 cm and
+  1 cm) and each rein ends in its hand; the reins are let go feigning death, hopping on and getting off; a wild wolf
+  and a mount with no tack have none; the knees are wider apart on a beetle than on a wolf. `--lineup DIR --mounts`
+  adds each mount's tack close up (`tack_*.png`).
+
+**Stubbed / limitations**
+- No stirrups; the cloth is stiff (it goes with the back but does not bend), and a boar's bristles stick through it.
+
+**Next**
+- Townsfolk who trade or give quests.
+- Camp members who use what lies by the fire (feed the fire from the woodpile, sit on the giants' rock).
+- Stirrups, and tack that shows how a mount was come by (a plain one bought, a fine one won).
 
 ### Phase 44: Left by the fire (completed 2026-12-15, version 0.37.0)
 
