@@ -233,8 +233,8 @@ saves everyone and exits within a couple of seconds. The database schema migrate
 first start of the new version (it is never migrated backwards: keep the backup until you are happy).
 To go back to an older version, restore the backup taken before the update as well: an older server does not know
 the items newer content added, and a character it saves loses them. With systemd, put that version's own `content/`
-back together with its binary: a server refuses to start on content with keys it does not know (a Docker image always
-holds the matching pair). Then check that it runs: `systemctl status emberfall`, or the health endpoint below.
+back together with its binary (a Docker image always holds the matching pair): some newer content (`social.json`)
+keeps an older server from starting, and the rest (`mobs.json`) it would read without what it does not know. Then check that it runs: `systemctl status emberfall`, or the health endpoint below.
 A new version that changes the network protocol tells old clients to update when they connect; publish
 the new client at the same time.
 
