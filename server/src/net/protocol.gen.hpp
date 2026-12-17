@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 31;
+inline constexpr std::uint16_t kProtocolVersion = 32;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -4018,6 +4018,9 @@ struct CampStock {
   static constexpr const char* kName = "CampStock";
   std::uint16_t camp{};
   std::vector<CampPile> piles;
+  float fire_x{};
+  float fire_z{};
+  bool fire_high{};
   void encode(Writer& w) const {
     w.u16(camp);
     { const std::size_t count = std::min<std::size_t>(piles.size(), 8);
@@ -4026,6 +4029,9 @@ struct CampStock {
         piles[i].encode(w);
       }
     }
+    w.f32(fire_x);
+    w.f32(fire_z);
+    w.boolean(fire_high);
   }
   bool decode(Reader& r) {
     if (!r.u16(camp)) return false;
@@ -4039,6 +4045,9 @@ struct CampStock {
         piles.push_back(std::move(v));
       }
     }
+    if (!r.f32(fire_x)) return false;
+    if (!r.f32(fire_z)) return false;
+    if (!r.boolean(fire_high)) return false;
     return true;
   }
 };

@@ -839,7 +839,7 @@ static func _glow_tinted(c: Color) -> StandardMaterial3D:
 
 ## Phase 23: draws particles `p` with `sprite`: a camera-facing quad that plays the sprite's frames once over
 ## each particle's life, tinted `c` (or passing through `ramp`), turned at random unless it stands upright.
-func _dress(p: CPUParticles3D, sprite: String, size: float, c: Color, ramp: Array[Color]) -> void:
+static func _dress(p: CPUParticles3D, sprite: String, size: float, c: Color, ramp: Array[Color]) -> void:
 	var sp: Dictionary = sprites()[sprite] as Dictionary
 	var qm: QuadMesh = QuadMesh.new()
 	qm.size = Vector2.ONE * size * 2.0 * float(sp.get("scale", 3.0))
@@ -864,6 +864,34 @@ func _dress(p: CPUParticles3D, sprite: String, size: float, c: Color, ramp: Arra
 	else:
 		p.color = Color(1, 1, 1, c.a)
 		_ramp_onto(p, ramp)
+
+
+## Phase 48: flames that keep burning (a camp's fire fed high): the flame flipbook in the fire school's colours, rising
+## `height` metres from a base `radius` wide. Starts already alight.
+static func flames(radius: float, height: float) -> CPUParticles3D:
+	var p: CPUParticles3D = CPUParticles3D.new()
+	p.amount = 22
+	p.lifetime = 0.85
+	p.preprocess = 0.85
+	p.randomness = 0.5
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = radius
+	p.direction = Vector3.UP
+	p.spread = 6.0
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_min = height * 0.7
+	p.initial_velocity_max = height * 1.1
+	var ramp: Array[Color] = ramp_for({"ramp": "school"}, 2)
+	if sprites().get("flame") is Dictionary:
+		_dress(p, "flame", height * 0.14, Color.WHITE, ramp)
+	else:  # (as any effect without its sprite)
+		p.mesh = _spark(height * 0.1, Color(1.0, 0.6, 0.25))
+	var shrink: Curve = Curve.new()
+	shrink.add_point(Vector2(0.0, 0.8))
+	shrink.add_point(Vector2(0.35, 1.0))
+	shrink.add_point(Vector2(1.0, 0.35))
+	p.scale_amount_curve = shrink
+	return p
 
 
 ## Plain sparks (no sprite) for particles `p`: in colour `c`, or white and tinted by `ramp` when it has one.

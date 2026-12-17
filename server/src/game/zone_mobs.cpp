@@ -333,7 +333,10 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   if (!calm) stand_up(m);  // a fight gets a sleeper up, whatever it is doing (feared, it runs from here)
   // Phase 43: an errand-goer drops what it carries to fight, or to run in fear (which returns before its errand
   // is thought about, PR #39 review).
-  if ((!calm || (ctl & kControlFear) != 0) && !m.def->keeps_load) m.carry = -1;
+  if (!calm || (ctl & kControlFear) != 0) {
+    if (!m.def->keeps_load) m.carry = -1;
+    end_chore(m);  // Phase 48: nor does it go on with what it was at by the fire
+  }
 
   // Proximity aggro (staggered): the first living, non-trivial player in range (Phase 39: nearer, asleep).
   const float aggro = aggro_reach(m);
@@ -441,6 +444,9 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   // waits too. (First: nightfall ends an errand, and the evening then takes it to its seat.)
   const bool on_errand = camp_errand(m, sink);
   const bool turned_in = camp_evening(m);
+  // Phase 48: or putting what lies by the fire to use (an errand, or bed, comes first).
+  if ((on_errand || turned_in) && m.chore != CampChore::None) end_chore(m);
+  const bool busy = !on_errand && !turned_in && camp_chore(m, sink);
   in.state = m.state;
   in.distance_from_spawn = horizontal_distance(m.pos, m.home);
   in.state_seconds = static_cast<float>(tick_ - m.state_tick) * dt_;
@@ -457,7 +463,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     if (!end) advance_patrol(m, *patrol);
   }
   in.at_destination = horizontal_distance(m.pos, m.dest) < 0.5f;
-  in.wander_due = (m.def->wander_radius > 0.0f || patrol || going_home) && tick_ >= m.next_wander_tick && !turned_in && !on_errand;
+  in.wander_due = (m.def->wander_radius > 0.0f || patrol || going_home) && tick_ >= m.next_wander_tick && !turned_in && !on_errand && !busy;
   in.fled_this_fight = m.fled;
   const AiParams params{r, m.def->leash_radius, m.def->flee_hp_pct, sc.flee_seconds, sc.chase_seconds, m.def->respawn_seconds};
   const AiState next = stunned ? m.state : next_ai_state(in, params);

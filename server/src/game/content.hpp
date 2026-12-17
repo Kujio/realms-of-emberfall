@@ -576,11 +576,14 @@ struct AnimationMapDef {
 struct ItemVisualDef {
   std::string id;
   std::string slot;  // main_hand, off_hand, back, head; or carry (Phase 43), or stock (Phase 44)
+  float scale = 1.0f;  // Phase 48: how large it is drawn (read for a stock visual only: where each copy in a pile stands)
+  float seat = 0.0f;   // Phase 48: a stock visual one may sit on: how high its top is, at scale 1 (0 = not a seat)
 };
 
 inline constexpr std::array<const char*, 4> kAttachSlots{"main_hand", "off_hand", "back", "head"};
 inline constexpr const char* kCarrySlot = "carry";  // Phase 43: an item visual held in both arms (camp finds only)
 inline constexpr const char* kStockSlot = "stock";  // Phase 44: a camp find left on the ground by the fire
+inline constexpr float kStockSpacing = 0.68f;  // Phase 48: metres between a pile's copies at scale 1 (client camp_stock.gd SPACING)
 inline constexpr std::array<const char*, 2> kGenders{"female", "male"};  // index = wire gender
 
 // content/appearance.json: which model each race and gender uses, and what each class holds by default.

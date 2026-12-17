@@ -2129,6 +2129,6 @@
     {"id": "stock_fish", "scene": "res://assets/models/emberfall_basic/stock_fish.glb", "slot": "stock"},
     {"id": "stock_sack", "scene": "res://assets/models/emberfall_basic/stock_sack.glb", "slot": "stock"},
     {"id": "stock_reeds", "scene": "res://assets/models/emberfall_basic/stock_reeds.glb", "slot": "stock"},
-    {"id": "stock_rock", "scene": "res://assets/models/emberfall_basic/stock_rock.glb", "slot": "stock", "scale": 1.45}
+    {"id": "stock_rock", "scene": "res://assets/models/emberfall_basic/stock_rock.glb", "slot": "stock", "scale": 1.45, "seat": 0.52}
   ]
 }

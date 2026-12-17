@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 48: Put to use (camp members put what lies by their fire to use: they feed the fire from the woodpile and it burns high a while, work at game, fish, reeds and sacks and use them up, and giants sit on their rocks; what townsfolk set down lies at the stop until they take it up again or its time is up; version 0.41.0, protocol v32)
 - [x] Phase 47: Trays and loads (hawkers hold their tray of goods out in front of them; porters and the other townsfolk take up loads at one stop of their rounds and set them down at the next, now and then with a word; a fight makes them drop what they carry; version 0.40.0, protocol v31)
 - [x] Phase 46: Wares and errands (a named hawker in each starting city walks its streets by day with a tray of goods no shop stocks, new every game day, and cries them; a named porter hands out errands on their rounds; quest talk steps at merchants, bankers and soulbinders; version 0.39.0, protocol v31)
 - [x] Phase 45: Saddle and reins (every mount wears a saddle on a cloth fitted to its back, a girth, and reins from its head to the rider's hands; riders keep their seat on a back that sinks at a run, and their legs go out over a broad one; a tool that fits the tack to a new mount; version 0.38.0, protocol v31)
@@ -58,6 +59,40 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 48: Put to use (completed 2026-12-17, version 0.41.0)
+
+Chosen from Phase 47's Next list. Protocol v32: `CampStock` gains the fire's place and whether it burns high, and also
+carries the loads lying in the cities. Schema v13 is unchanged.
+
+**Done**
+- **Chores** (`Zone::camp_chore`, `zone_camps.cpp`): once `use_gap_seconds` have passed since the last, someone awake by
+  the fire, with nothing else on, picks one of the camp's piles and puts it to use, with one of the find's `say`
+  lines. One at a time per camp. By night the watch may do it. A fight, fear, charm or a cry from the camp ends it.
+- **Three uses** (`social.json`, each find's `use`): `feed` carries one to the fire, which burns high for
+  `fire_high_seconds`; `work` is busy over the pile for `use_seconds` and uses one up; `sit` sits on it for as long and
+  leaves it there (its `left` visual needs a `seat` height).
+- **Loads that lie there** (`Zone::lay_load`, `take_up_load`, `zone_town.cpp`): a townsperson sets its load down beside
+  the stop, off every route, clear of walls, people and other loads: at most 2 at a stop and 3 to a route, for the town's
+  `load_seconds`. On a later visit it takes one up again (85 times in 100). One dropped in a fright lies where it fell.
+- **Awake and asleep**: a camp member who sits by day is not asleep (`dozing`), so it notices and answers as usual.
+- **Client**: high flames and a second light over the campfire, fading in and out; members bend to their work with both
+  hands moving; a giant is lifted on to its rock, thighs out and shins down; loads, modelled to be held, stand on the
+  ground on their lowest point.
+- **Checks**: 12 server test cases (589): each use by each people, the watch at night, a fight in the middle of it, the fire
+  burning down, newcomers told, loads laid, taken up, expired and dropped. 12 more broken copies in the validator's
+  self-test (282). Client tests for the flames, every laid load's foot, every giant's seat and every worker's hands.
+  `--lineup DIR --stock` also photographs all of it, `--walkers` reports the loads lying about, and `--camp-watch` (for a
+  game master's account) stands off from a camp and photographs each use as it happens.
+
+**Stubbed / limitations**
+- Piles and laid loads are only to be seen: nobody can take them, and players walk through them.
+- The goods drawn on a hawker's tray are always the same, not the day's wares.
+
+**Next**
+- Stirrups, and tack that shows how a mount was come by (a plain one bought, a fine one won).
+- The day's wares drawn on the hawker's tray.
+- Campfires that light up at dusk and burn low by day.
 
 ### Phase 47: Trays and loads (completed 2026-12-16, version 0.40.0)
 

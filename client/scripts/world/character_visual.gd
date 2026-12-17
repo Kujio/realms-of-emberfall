@@ -122,6 +122,29 @@ const CARRY_FOREARM: Vector3 = Vector3(-0.55, 0.8, -0.1)
 const TRAY_ARM: Vector3 = Vector3(0.42, 0.12, 0.9)
 const TRAY_FOREARM: Vector3 = Vector3(0.0, 0.97, 0.2)
 const ARM_BONES: Array = [["LeftArm", "LeftForeArm", "LeftHand"], ["RightArm", "RightForeArm", "RightHand"]]
+## Phase 48: sitting on something (`perch`: how high its top is above this entity; NAN = on the ground): thighs out in
+## front, shins down to the ground, hands on the knees. The body is lifted, and moved, so the seat is on the middle of it
+## (SEAT_BACK behind), over PERCH_SECONDS. A rig without these bones sits up there as it does on the ground.
+const PERCH_THIGH: Vector3 = Vector3(0.3, 0.95, 0.12)
+const PERCH_SHIN: Vector3 = Vector3(0.05, -0.1, 1.0)
+const PERCH_ARM: Vector3 = Vector3(0.28, 0.4, 0.87)
+const PERCH_FOREARM: Vector3 = Vector3(-0.08, 0.86, 0.5)
+const PERCH_SECONDS: float = 0.35
+const SEAT_BACK: float = 0.06
+var perch: float = NAN
+## Phase 48: `busy`: a camp's member at work on what lies before it: bent over it, both hands down at it and never
+## still. (can_be_busy: the rig has the arms for it.) It bends and straightens over BUSY_SECONDS.
+const BUSY_ARM: Vector3 = Vector3(0.12, 0.62, 0.78)
+const BUSY_FOREARM: Vector3 = Vector3(-0.3, 0.75, 0.6)
+const BUSY_LEAN: float = 0.42
+const BUSY_SECONDS: float = 0.4
+const BUSY_REACH: float = 0.28  # how far each hand moves, up and down by turns
+const BUSY_RATE: float = 5.5  # radians a second
+var busy: bool = false
+var _busy_t: float = 0.0
+var _perch_t: float = 0.0
+var _perch_lift: float = 0.0
+var _perch_shift: Vector3 = Vector3.ZERO
 const SPINE_BONES: Array = ["Spine", "Spine1", "Spine2"]
 const BACK_BONES: Array = ["hips", "spine", "chest", "pelvis", "body", "root"]  # (a mount's bones, by part of the name)
 var _arms: Array = []  # [upper arm, forearm, hand] bone indices per arm
@@ -500,18 +523,27 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 	else:
 		_play(state)
 		_advance(delta)
+		if mount != null or perched(state) or attached.has("carry"):
+			_work(delta, false)  # straightens up from its work, whatever it does next
 		if mount != null and state == "sit":
 			_astride()
 			_lean_in()
 			_hold_reins()
 			_fit_seat()
+		elif perched(state):
+			_sit_up_there()
 		elif attached.has("carry") and state != "death" and state != "sit":
 			if _grip_sides:
 				_hold_arms(TRAY_ARM, TRAY_FOREARM)  # Phase 47
 				_level_carry()
 			else:
 				_hold_arms(CARRY_ARM, CARRY_FOREARM)  # Phase 43: both arms round what it carries home
+		elif mount == null:
+			_work(delta, state == "idle")
 	_hop(delta)
+	_perch_t = move_toward(_perch_t, 1.0 if perched(state) else 0.0, delta / PERCH_SECONDS)
+	if is_placeholder and perched(state):
+		_perch_lift = perch
 	_procedural(state, delta)
 	if _tack != null and state == "sit":
 		_draw_reins()  # (now the body is where it is drawn this frame, its hands with it)
@@ -644,6 +676,8 @@ func _procedural(state: String, delta: float) -> void:
 		var k2: float = smoothstep(0.0, 1.0, _sit_t)
 		scl.y *= lerpf(1.0, 0.55, k2)
 	pos.y += ride_lift()
+	if _perch_t > 0.0:
+		pos += (Vector3(0.0, _perch_lift, 0.0) + _perch_shift) * smoothstep(0.0, 1.0, _perch_t)
 	if mount != null and state == "sit" and not hopping():
 		pos.y += _ride_bob  # Phase 42: the mount's stride
 		if is_placeholder:
@@ -680,6 +714,24 @@ func _fit_seat() -> void:
 	var hip: Vector3 = (global_transform.affine_inverse() * _skeleton.global_transform) * _skeleton.get_bone_global_pose(_hips).origin
 	_ride_lift = _seat.y + SEAT_DEPTH * _rider_height() - (hip.y - _body.position.y)
 	mount.position = Vector3(hip.x - _body.position.x, 0.0, hip.z - _body.position.z - _seat.x - _ride_slide)
+
+
+## Phase 48: whether it sits on something, not on the ground (nor in a saddle).
+func perched(state: String) -> bool:
+	return state == "sit" and mount == null and is_finite(perch) and perch > 0.0
+
+
+func _sit_up_there() -> void:
+	if _skeleton == null or _hips < 0:
+		_perch_lift = perch
+		return
+	if not _skeleton.is_inside_tree() or not is_inside_tree():
+		return
+	_aim_legs(PERCH_THIGH, PERCH_SHIN)
+	_hold_arms(PERCH_ARM, PERCH_FOREARM)
+	var hip: Vector3 = (global_transform.affine_inverse() * _skeleton.global_transform) * _skeleton.get_bone_global_pose(_hips).origin - _body.position
+	_perch_lift = perch + SEAT_DEPTH * _rider_height() - hip.y
+	_perch_shift = Vector3(-hip.x, 0.0, SEAT_BACK - hip.z)  # (characters face -Z)
 
 
 ## Where the rider's seat is now, in this entity's own space (the hips, less the seat's depth); for the lineup and tests.
@@ -870,6 +922,23 @@ func _lean_in() -> void:
 		_spine_set[b] = set_to
 
 
+## Phase 48: bent over its work (`busy`), or straightening up from it; only where it stands (`still`).
+func _work(delta: float, still: bool) -> void:
+	var at_it: bool = busy and still
+	if not at_it and _busy_t <= 0.0:
+		return
+	_busy_t = move_toward(_busy_t, 1.0 if at_it else 0.0, delta / BUSY_SECONDS)
+	_lean = BUSY_LEAN * smoothstep(0.0, 1.0, _busy_t)
+	_lean_in()
+	if at_it:
+		var beat: float = sin(_time * BUSY_RATE) * BUSY_REACH
+		_hold_arms(BUSY_ARM, BUSY_FOREARM, beat)
+
+
+func can_be_busy() -> bool:
+	return not is_placeholder and not _arms.is_empty()
+
+
 ## Phase 42: the hands on the reins: each upper arm down and a little forward, each forearm forward and in, so the
 ## hands meet in front of the rider over the mount's neck.
 func _hold_reins() -> void:
@@ -878,13 +947,15 @@ func _hold_reins() -> void:
 
 ## Aims both arms in the model's own frame: each upper arm along `arm_dir` and each forearm along `fore_dir`, as
 ## (outward, forward, down) shares (Phase 42's reins; Phase 43's arms round something carried).
-func _hold_arms(arm_dir: Vector3, fore_dir: Vector3) -> void:
+## `apart`: how much lower the first forearm is held than it says, and the second higher (Phase 48's work).
+func _hold_arms(arm_dir: Vector3, fore_dir: Vector3, apart: float = 0.0) -> void:
 	if _skeleton == null or _arms.is_empty() or not _skeleton.is_inside_tree() or not _instance.is_inside_tree():
 		return
 	var to_skel: Basis = _skeleton.global_transform.basis.inverse() * _instance.global_transform.basis
 	var up: Vector3 = (to_skel * Vector3.UP).normalized()
 	var fwd: Vector3 = (to_skel * Vector3.BACK).normalized()
 	var centre: Vector3 = _skeleton.get_bone_global_pose(_spine[_spine.size() - 1]).origin if not _spine.is_empty() else Vector3.ZERO
+	var lower: float = apart
 	for arm: Array in _arms:
 		var upper: int = int(arm[0])
 		var out: Vector3 = _skeleton.get_bone_global_pose(upper).origin - centre
@@ -894,7 +965,8 @@ func _hold_arms(arm_dir: Vector3, fore_dir: Vector3) -> void:
 			continue
 		out = out.normalized()
 		_aim_bone(upper, int(arm[1]), (out * arm_dir.x + fwd * arm_dir.y - up * arm_dir.z).normalized())
-		_aim_bone(int(arm[1]), int(arm[2]), (out * fore_dir.x + fwd * fore_dir.y - up * fore_dir.z).normalized())
+		_aim_bone(int(arm[1]), int(arm[2]), (out * fore_dir.x + fwd * fore_dir.y - up * (fore_dir.z + lower)).normalized())
+		lower = -apart
 
 
 ## Phase 47: keeps what is held by its sides level and square to the chest, however far the body leans (a hawker runs
@@ -920,14 +992,17 @@ func _level_carry() -> void:
 ## worked out in the model's own frame (up, forward, and out from the hips to that leg) and turned into the
 ## skeleton's, so it suits any rig with these bone names whatever its axes.
 func _astride() -> void:
+	_aim_legs(ASTRIDE_THIGH.lerp(BROAD_THIGH, _broad), ASTRIDE_SHIN.lerp(BROAD_SHIN, _broad))
+
+
+## Aims both legs in the model's own frame, as (outward, forward, down) shares (Phase 48: or sitting on a rock).
+func _aim_legs(thigh_to: Vector3, shin_to: Vector3) -> void:
 	if _skeleton == null or _legs.is_empty() or not _skeleton.is_inside_tree() or not _instance.is_inside_tree():
 		return
 	var to_skel: Basis = _skeleton.global_transform.basis.inverse() * _instance.global_transform.basis
 	var up: Vector3 = (to_skel * Vector3.UP).normalized()
 	var fwd: Vector3 = (to_skel * Vector3.BACK).normalized()  # glTF models face +Z
 	var centre: Vector3 = _skeleton.get_bone_global_pose(_hips).origin if _hips >= 0 else Vector3.ZERO
-	var thigh_to: Vector3 = ASTRIDE_THIGH.lerp(BROAD_THIGH, _broad)
-	var shin_to: Vector3 = ASTRIDE_SHIN.lerp(BROAD_SHIN, _broad)
 	for leg: Array in _legs:
 		var thigh: int = int(leg[0])
 		var out: Vector3 = _skeleton.get_bone_global_pose(thigh).origin - centre

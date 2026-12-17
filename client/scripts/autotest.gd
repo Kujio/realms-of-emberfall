@@ -38,6 +38,12 @@
 ## Phase 47: the hawker must hold their tray (PATH_tray.png shows them with it), and the run then follows the porter
 ## until they set off with a load (PATH_load.png). They stand 45 seconds after a talk and may then go empty-handed: the run
 ## gives that under two minutes, and its `load` then says "none seen" (not a failure).
+## Phase 48: `laid` says which loads townsfolk have set down in the city just then. With --screenshot the run waits for one
+## (under two minutes) and walks up to it (PATH_laid.png).
+## --camp-watch ZONE,X,Z[,HOUR]: Phase 48, for a game master's account: go to the camp whose fire is at X,Z (it is 10 in the
+## morning there unless HOUR says otherwise), stand off from it, and watch what its people do with what lies by the fire until each of
+## feeding it, working at something and sitting on something has been seen or the time is up. With --screenshot PATH each
+## is saved as it is first seen (PATH_feed.png, PATH_high.png, PATH_work.png, PATH_sit.png). Its `camp_uses` lists them.
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
 ## --raid NAME --partner NAME: Phase 14. Group with --partner, then invite the leader of another group (NAME) to
@@ -141,7 +147,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false",
+		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -207,6 +213,10 @@ func _goto(state: String) -> void:
 				_phase = "walkers"
 				_items_goto("settle")
 				_log("autotest: walkers run: the hawker's tray, the porter's errand")
+				return
+			if str(opts["camp-watch"]) != "":
+				_phase = "camp"
+				_items_goto("settle")
 				return
 			if str(opts["craft"]) == "true":
 				_phase = "craft"
@@ -388,6 +398,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "walkers":
 		_walkers_run(world, lp)
+		return
+	if _phase == "camp":
+		_camp_watch(world, lp)
 		return
 	if _phase == "craft":
 		_craft_run(world, lp)
@@ -874,7 +887,7 @@ func _walkers_run(world: Node, lp: Node3D) -> void:
 	var hud: Node = world.get("hud")
 	var since: float = _state_time - _items_t
 	var base: String = str(opts["screenshot"]).get_basename()
-	if since > 75.0 and _items_step != "load":  # (which has its own limit)
+	if since > 75.0 and _items_step not in ["load", "laid"]:  # (which have their own limits)
 		_finish(false, "walkers run stuck at step '%s'" % _items_step)
 		return
 	# At night, or from dusk on before we have met them both, they are on their way indoors.
@@ -953,11 +966,91 @@ func _walkers_run(world: Node, lp: Node3D) -> void:
 			if since > 1.0:
 				if base != "":
 					_screenshot_now(base + "_load.png")
+				_items_goto("laid")
+		"laid":
+			var lying: Array = (world.get("camp_stock") as Node).call("laid_loads")
+			lying.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.position.distance_to(lp.position) < b.position.distance_to(lp.position))
+			if since < 0.5:
+				return
+			_result["laid"] = lying.map(func(n: Node3D) -> String: return str(n.get_meta("visual")))
+			if base == "" or since > 110.0 or _total_time > float(opts["timeout"]) - float(opts["linger"]) - 10.0:
+				lp.set("goto_active", false)
+				_items_goto("done")
+			elif not lying.is_empty() and (lying[0] as Node3D).position.distance_to(lp.position) > 3.2:
+				_go(lp, (lying[0] as Node3D).position, 2.5)
+			elif not lying.is_empty():
+				lp.set("goto_active", false)
+				_log("autotest: set down in the city: %s, the nearest at %s" % [_result["laid"], (lying[0] as Node3D).position])
+				var to: Vector3 = (lying[0] as Node3D).position - lp.position
+				lp.set("yaw", atan2(-to.x, -to.z) + 0.6)  # (to one side of us in the picture, not behind us)
+				_items_goto("laid_seen")
+		"laid_seen":
+			if since > 1.0:
+				_screenshot_now(base + "_laid.png")
 				_items_goto("done")
 		"done":
 			if since > 0.5:
 				_phase = "report"
 				_capture_and_report()
+
+
+# ------------------------------------------------------------------------------ a camp's fireside (Phase 48)
+
+var _camp_sent: int = 0
+var _camp_uses: Array[String] = []
+var _camp_seen_at: float = 0.0
+
+
+func _camp_watch(world: Node, lp: Node3D) -> void:
+	var where: PackedStringArray = str(opts["camp-watch"]).split(",")
+	if where.size() < 3:
+		_finish(false, "--camp-watch wants ZONE,X,Z[,HOUR]")
+		return
+	var since: float = _state_time - _items_t
+	var fire: Vector2 = Vector2(float(where[1]), float(where[2]))
+	var orders: Array[String] = ["/gm setlevel 60", "/gm time %s" % (where[3] if where.size() > 3 else "10"),
+		"/gm tp %s %.1f %.1f" % [where[0], fire.x, fire.y - 10.0]]
+	if _camp_sent < orders.size():
+		if since > 1.5 * float(_camp_sent + 1):
+			(world.get("chat") as Node).call("say", orders[_camp_sent])
+			_camp_sent += 1
+		return
+	if str((world.get("info") as Dictionary).get("zone_id", "")) != where[0] or since < 4.0:
+		if _total_time > float(opts["timeout"]) - 10.0:
+			_finish(false, "never got to %s (is the account a game master's?)" % where[0])
+		return
+	lp.set("yaw", PI)  # toward the fire (+Z)
+	var stock: Node = world.get("camp_stock") as Node
+	var now: Dictionary = {}
+	for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+		if r.kind != RemoteEntity.KIND_MOB or Vector2(r.position.x, r.position.z).distance_to(fire) > 9.0:
+			continue
+		if r.carry == "carry_firewood" and Vector2(r.position.x, r.position.z).distance_to(fire) < 3.5:
+			now["feed"] = r
+		if r.is_working():
+			now["work"] = r
+		if r.visual.perched("sit") and r.visual.anim.sitting:
+			now["sit"] = r
+	for n: Node in stock.find_children("Fire_*", "Node3D", false, false):
+		if Vector2((n as Node3D).position.x, (n as Node3D).position.z).distance_to(fire) < 2.0:
+			now["high"] = n
+	for what: String in now:
+		if _camp_uses.has(what):
+			continue
+		_camp_uses.append(what)
+		_camp_seen_at = _state_time
+		_log("autotest: by the fire at %.0f s: %s (%s)" % [_total_time, what, (now[what] as Node).get("display_name") if what != "high" else "the fire"])
+		if str(opts["screenshot"]) != "":
+			_screenshot_soon(str(opts["screenshot"]).get_basename() + "_%s.png" % what, 0.8)
+	_result["camp_uses"] = _camp_uses
+	if _total_time > float(opts["timeout"]) - float(opts["linger"]) - 20.0 or (_camp_uses.size() >= 4 and _state_time - _camp_seen_at > 3.0):  # (its picture is taken by then)
+		_phase = "report"
+		_capture_and_report()
+
+
+func _screenshot_soon(path: String, after: float) -> void:
+	await get_tree().create_timer(after).timeout
+	_screenshot_now(path)
 
 
 # ------------------------------------------------------------------------------ tradeskills (Phase 13)

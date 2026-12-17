@@ -72,10 +72,16 @@ struct ChannelRate {
 // Phase 43: something a camp member may bring home from a day errand: what it carries in its arms (an item visual
 // whose slot is "carry") and the lines it may say as it sets it down by the fire.
 // Phase 44: and what it leaves by the fire for a while (an item visual whose slot is "stock"; "" = nothing).
+// Phase 48: and what the camp does with it there: feed (one is carried to the fire, which burns high a while), work
+// (someone busies itself over it, and it is used up) or sit (someone sits on it), with the lines said then.
+enum class CampUse : std::uint8_t { None, Feed, Work, Sit };
+
 struct CampFind {
   std::string carry;
   std::vector<std::string> home;
   std::string left;
+  CampUse use = CampUse::None;
+  std::vector<std::string> say;  // Phase 48: lines said as it is used
 };
 
 struct BarkSet {
@@ -132,6 +138,8 @@ struct SocialRules {
   float deal_seconds = 45.0f;       // Phase 46: how long a hawker or porter on its rounds stands for someone dealing with it
   float hide_min_seconds = 30.0f;   // how long the frightened stay indoors (after the last fight seen by their door)
   float hide_max_seconds = 60.0f;
+  float load_min_seconds = 240.0f;  // Phase 48: how long a load a townsperson has set down lies there
+  float load_max_seconds = 540.0f;
   // Phase 40: a guard with warn lines orders off a player its city threatens (not one it scowls at), who then has
   // warn_seconds to get out of its sight; the warning holds warn_forget_seconds after that (a player back sooner is
   // attacked unwarned).
@@ -164,6 +172,14 @@ struct SocialRules {
   int camp_stock_piles = 3;
   int camp_stock_pile_max = 3;
   float camp_stock_radius = 4.5f;
+  // Phase 48: now and then (use_gap_seconds [min, max] after the last) someone awake by the fire puts one of the piles
+  // to use (CampFind::use), busy over it, or sitting on it, for use_seconds [min, max]; a fed fire burns high
+  // fire_high_seconds.
+  float camp_use_gap_min = 60.0f;
+  float camp_use_gap_max = 150.0f;
+  float camp_use_min = 12.0f;
+  float camp_use_max = 25.0f;
+  float camp_fire_high = 120.0f;
 
   SocialRules();
 };

@@ -2227,6 +2227,102 @@ func _test_camp_stock() -> void:
 	for c: Node3D in cs.copy_nodes(6):
 		check(is_finite(c.rotation.y), "with a turn it can draw")
 		break
+	# Phase 48: a fed fire burns high till it is told otherwise, whatever lies by it.
+	check(not cs.fire_high(7), "a fire burns low until it is fed")
+	var told: Dictionary = {"camp": 7, "piles": [], "fire_x": fire.x, "fire_z": fire.z, "fire_high": true}
+	cs.apply(told)
+	var high: Node3D = cs.get_node_or_null("Fire_7") as Node3D
+	check(cs.fire_high(7) and high != null and (high.get_node("Flames") as CPUParticles3D).emitting, "fed, it burns high over a bare camp too")
+	check(high != null and Vector2(high.position.x - fire.x, high.position.z - fire.z).length() < 0.001
+		and absf(high.position.y - Surfaces.ground_height(z, fire.x, fire.z)) < 0.001, "where the camp's fire is")
+	cs.apply(told)
+	check(cs.get_node_or_null("Fire_7") == high and cs.find_children("Fire_*", "Node3D", false, false).size() == 1, "told again, it is the same fire")
+	told["fire_high"] = false
+	cs.apply(told)
+	check(not cs.fire_high(7) and not (high.get_node("Flames") as CPUParticles3D).emitting, "and then it burns down")
+	cs.apply({"camp": 8, "piles": [], "fire_x": NAN, "fire_z": 0.0, "fire_high": true})
+	check(not cs.fire_high(8), "a fire nowhere is not lit")
+	# The loads townsfolk set down stand on the ground too (they are modelled round where the arms hold them).
+	var loads: Array = []
+	var kinds: Array = ["carry_crate", "carry_keg", "carry_sack", "carry_parcels", "carry_basket", "carry_pot", "carry_reeds", "carry_firewood"]
+	for k: int in range(kinds.size()):
+		loads.append({"visual": kinds[k], "x": 10.0 + 2.0 * float(k), "z": 20.0, "yaw": 0.4, "count": 1})
+	cs.apply({"camp": 9, "piles": loads})
+	check(cs.copies(9) == kinds.size(), "a townsperson's loads lie where they were set down")
+	check(cs.laid_loads().size() == kinds.size(), "and are told from what a camp has by its fire")
+	for c: Node3D in cs.copy_nodes(9):
+		var low: float = INF
+		for n: Node in c.find_children("*", "MeshInstance3D", true, false):
+			low = minf(low, (cs.global_transform.affine_inverse() * (n as MeshInstance3D).global_transform * (n as MeshInstance3D).get_aabb()).position.y)
+		check(absf(low - Surfaces.ground_height(z, c.position.x, c.position.z)) < 0.01, "the %s stands on the ground" % str(c.get_meta("visual")).trim_prefix("carry_"))
+	# Someone sitting on a rock is told how high its top is; nobody sits on a woodpile, nor beside the rock.
+	cs.apply({"camp": 3, "piles": [{"visual": "stock_rock", "x": east.x, "z": east.z, "yaw": 0.0, "count": 2}]})
+	var rock: Node3D = cs.copy_nodes(3)[0]
+	var top: float = cs.seat_at(Vector3(rock.position.x, rock.position.y, rock.position.z))
+	check(is_finite(top) and absf(top - 0.52 * 1.45) < 0.01, "a rock's top is a seat (%.2f m)" % top)
+	check(is_nan(cs.seat_at(rock.position + Vector3(0.0, 0.0, 1.2))), "beside it is the ground")
+	cs.apply({"camp": 3, "piles": [{"visual": "stock_woodpile", "x": east.x, "z": east.z, "yaw": 0.0, "count": 1}]})
+	check(is_nan(cs.seat_at(cs.copy_nodes(3)[0].position)), "and nobody sits on a woodpile")
+	# Every giant that sits there has its seat on the top, its knees out in front and its feet below them.
+	for model: String in ["pf_orc_brute", "pf_ashen_troll", "pf_frost_giant", "pf_storm_giant"]:
+		var giant: CharacterVisual = CharacterVisual.new()
+		giant.build(VisualLibrary.mob_look(model), 1.3)
+		root.add_child(giant)
+		giant.anim.sitting = true
+		for i: int in range(30):
+			giant.step(1.0 / 30.0, 0.0, false, 0.0)
+		var on_ground: float = giant.seat_position().y
+		giant.perch = top
+		for i: int in range(30):
+			giant.step(1.0 / 30.0, 0.0, false, 0.0)
+		var sits: Vector3 = giant.seat_position()
+		check(absf(sits.y - top) < 0.03 and absf(sits.x) < 0.03, "%s sits on the rock (%s, %.2f m on the ground)" % [model.trim_prefix("pf_"), sits, on_ground])
+		var sk: Skeleton3D = giant.skeleton()
+		var bone: Callable = func(b: String) -> Vector3:
+			return (giant.global_transform.affine_inverse() * sk.global_transform) * sk.get_bone_global_pose(sk.find_bone(b)).origin
+		var knee: Vector3 = bone.call("LeftLeg")
+		var foot: Vector3 = bone.call("LeftFoot")
+		check(knee.z < sits.z - 0.2 and foot.y < knee.y - 0.2 and foot.y > -0.25, "%s's knees are out in front, its feet down by the ground (knee %s, foot %s)" % [model.trim_prefix("pf_"), knee, foot])
+		giant.anim.sitting = false
+		giant.perch = NAN
+		for i: int in range(30):
+			giant.step(1.0 / 30.0, 0.0, false, 0.0)
+		check(absf(giant.model_instance().get_parent_node_3d().position.y) < 0.01, "and stands on the ground again after")
+		giant.queue_free()
+	# Each of the peoples that works at what its camp has brought home bends to it, its hands down before it.
+	for model: String in ["pf_forest_bandit", "pf_crossbowman", "pf_rat_kobold", "pf_bog_fiend", "pf_undersea_priest", "pf_fire_cultist",
+			"pf_hooded_cultist", "pf_orc_brute", "pf_ashen_troll", "pf_frost_giant", "pf_storm_giant"]:
+		var hand: CharacterVisual = CharacterVisual.new()
+		hand.build(VisualLibrary.mob_look(model), 1.0)
+		root.add_child(hand)
+		var bones: Skeleton3D = hand.skeleton()
+		var where: Callable = func(b: String) -> Vector3:
+			return (hand.global_transform.affine_inverse() * bones.global_transform) * bones.get_bone_global_pose(bones.find_bone(b)).origin
+		for i: int in range(30):
+			hand.step(1.0 / 30.0, 0.0, false, 0.0)
+		var upright: Vector3 = where.call("Head")
+		check(hand.can_be_busy(), "%s has the arms to work with" % model.trim_prefix("pf_"))
+		hand.busy = true
+		var least: float = INF
+		var most: float = -INF
+		for i: int in range(60):
+			hand.step(1.0 / 30.0, 0.0, false, 0.0)
+			if i >= 20:
+				var l: Vector3 = where.call("LeftHand")
+				least = minf(least, l.y)
+				most = maxf(most, l.y)
+		var bent: Vector3 = where.call("Head")
+		var chest: Vector3 = where.call("Spine2")
+		check(bent.z < upright.z - 0.05 and bent.y < upright.y, "%s bends to its work (its head %s, was %s)" % [model.trim_prefix("pf_"), bent, upright])
+		for side: String in ["LeftHand", "RightHand"]:
+			var h: Vector3 = where.call(side)
+			check(h.z < chest.z - 0.1 and h.y < chest.y, "its %s is down before it (%s from the chest)" % [side, h - chest])
+		check(most - least > 0.04, "and never still (%.2f m)" % (most - least))
+		hand.busy = false
+		for i: int in range(60):
+			hand.step(1.0 / 30.0, 0.0, false, 0.0)
+		check((where.call("Head") as Vector3).distance_to(upright) < 0.12, "then it straightens up")
+		hand.queue_free()
 	cs.queue_free()
 
 

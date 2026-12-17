@@ -191,6 +191,9 @@ def check_town(c, town) -> None:
             c.err(f"{w}: '{key}' must be a finite number")
         elif not lo <= float(town[key]) <= hi:
             c.err(f"{w}.{key} must be {lo}..{hi}")
+    load = _span(c, town, "load_seconds", w)  # Phase 48
+    if load and not 10 <= load[0] <= load[1] <= 86400:
+        c.err(f"{w}.load_seconds must be [min, max] with 10 <= min <= max <= 86400")
     hide = _span(c, town, "hide_seconds", w)
     if hide and not 1 <= hide[0] <= hide[1] <= 3600:
         c.err(f"{w}.hide_seconds must be [min, max] with 1 <= min <= max <= 3600")
@@ -254,7 +257,7 @@ def _check_finds(c, b: dict, wb: str, where: str) -> None:
             c.err(f"{wf}: must be an object")
             continue
         for k in f:
-            if k not in ("carry", "home", "left", "_comment"):
+            if k not in ("carry", "home", "left", "use", "say", "_comment"):
                 c.err(f"{wf}: unknown key '{k}'")
         carry = c.string(f, "carry", wf)
         wc = wb + f"find '{carry}': "
@@ -276,6 +279,22 @@ def _check_finds(c, b: dict, wb: str, where: str) -> None:
             left = c.string(f, "left", wf)
             if len(left) > 32:
                 c.err(wc + "left must be an item visual id of at most 32 characters")
+        # Phase 48: what the camp does with it there, and the lines said then (both optional).
+        if "use" in f:
+            if f["use"] not in ("feed", "work", "sit"):
+                c.err(f"{wf}: use must be feed, work or sit")
+            elif not f.get("left"):
+                c.err(wc + "use needs a left visual (only what lies by the fire is used)")
+        if "say" in f:
+            say = c.str_list(f, "say", wf)
+            if say and "use" not in f:
+                c.err(wc + "say needs a use")
+            if len(say) > 32:
+                c.err(wc + "say holds at most 32 lines")
+            for line in say:
+                why = bark_line_problem(line, "")
+                if why:
+                    c.err(wc + f"say line '{line[:40]}' {why}")
 
 
 def check_camp(c, camp) -> None:
@@ -318,8 +337,19 @@ def check_camp(c, camp) -> None:
         r, s = float(radius), float(seat)
         if r < s + 1.5 or r > 20:
             c.err(f"{w}.stock_radius must be at least seat_radius + 1.5 (past the bedrolls) and at most 20")
+    # Phase 48: the piles put to use.
+    gap = _span(c, camp, "use_gap_seconds", w)
+    if gap and not 5 <= gap[0] <= gap[1] <= 3600:
+        c.err(f"{w}.use_gap_seconds must be [min, max] with 5 <= min <= max <= 3600")
+    busy = _span(c, camp, "use_seconds", w)
+    if busy and not 1 <= busy[0] <= busy[1] <= 600:
+        c.err(f"{w}.use_seconds must be [min, max] with 1 <= min <= max <= 600")
+    if not _sane(camp.get("fire_high_seconds")):
+        c.err(f"{w}: 'fire_high_seconds' must be a finite number")
+    elif not 1 <= float(camp["fire_high_seconds"]) <= 3600:
+        c.err(f"{w}.fire_high_seconds must be 1..3600")
     for k in camp:
-        if k not in ("seat_radius", "doze_aggro_mult", "rouse_seconds", "errand_gap_seconds", "errand_distance", "errand_linger_seconds",
+        if k not in ("use_gap_seconds", "use_seconds", "fire_high_seconds", "seat_radius", "doze_aggro_mult", "rouse_seconds", "errand_gap_seconds", "errand_distance", "errand_linger_seconds",
                      "stock_seconds", "stock_piles", "stock_pile_max", "stock_radius", "_comment"):
             c.err(f"{w}: unknown key '{k}'")
 
