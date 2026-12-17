@@ -2445,23 +2445,39 @@ func _test_carried_finds() -> void:
 	check(not VisualLibrary.visual_by_id("carry_tray").has("wares"), "the shared tray's data is untouched")
 	var places: Array = VisualLibrary.visual_by_id("carry_tray").get("places", []) as Array
 	check(places.size() == 4, "a tray has four places")
-	var ware_count: int = 0
+	# Every ware, four to a tray, as it is laid there: in its own place, on the board and within its quarter of the tray.
+	var ware_ids: Array = []
 	var all_visuals: Dictionary = VisualLibrary.data().get("item_visuals", {}) as Dictionary
 	for id: String in all_visuals.keys():
-		if str((all_visuals[id] as Dictionary).get("slot", "")) != "ware":
-			continue
-		ware_count += 1
-		var ps: PackedScene = VisualLibrary.load_scene(str((all_visuals[id] as Dictionary)["scene"]))
-		var w: Node3D = ps.instantiate() as Node3D if ps != null else null
-		if w == null:
-			check(false, "%s loads" % id)
-			continue
-		var box: AABB = AABB()
-		for n: Node in w.find_children("*", "MeshInstance3D", true, false):
-			box = box.merge((n as MeshInstance3D).mesh.get_aabb())
-		w.free()
-		check(box.position.y > -0.002 and box.end.y > 0.04 and box.end.y < 0.23 and maxf(-box.position.x, box.end.x) < 0.15 and maxf(-box.position.z, box.end.z) < 0.085,
-			"%s stands within its quarter of the tray (%s)" % [id, box])
+		if str((all_visuals[id] as Dictionary).get("slot", "")) == "ware":
+			ware_ids.append(id)
+	var ware_count: int = 0
+	for first: int in range(0, ware_ids.size(), 4):
+		var full: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look("pf_street_vendor"), "carry_tray", ware_ids.slice(first, first + 4)))
+		for n: Node in (full.attached["carry"] as Node).find_children("Ware*", "Node3D", true, false):
+			if not n.has_meta("ware"):
+				continue
+			ware_count += 1
+			var at_place: Array = places[int(str(n.name).trim_prefix("Ware"))] as Array
+			var to_tray: Transform3D = (n.get_parent() as Node3D).global_transform.affine_inverse()
+			var box: AABB = AABB()
+			for mi: Node in ([n] if n is MeshInstance3D else []) + n.find_children("*", "MeshInstance3D", true, false):
+				var part: AABB = (to_tray * (mi as MeshInstance3D).global_transform) * (mi as MeshInstance3D).mesh.get_aabb()
+				box = part if box.size == Vector3.ZERO else box.merge(part)
+			box.position -= Vector3(float(at_place[0]), float(at_place[1]), float(at_place[2]))
+			check(box.position.y > -0.002 and box.end.y > 0.04 and box.end.y < 0.23 and maxf(-box.position.x, box.end.x) < 0.15 and maxf(-box.position.z, box.end.z) < 0.085,
+				"%s lies within its quarter of the tray (%s)" % [n.get_meta("ware"), box])
+		full.queue_free()
+	check(ware_count == ware_ids.size(), "every ware is drawn (%d of %d)" % [ware_count, ware_ids.size()])
+	# A ware visual's own size and offset count, as any item visual's do.
+	var sized: Dictionary = (VisualLibrary.data() as Dictionary).duplicate(true)
+	(sized["item_visuals"]["ware_loaf"] as Dictionary).merge({"scale": 0.5, "position": [0.0, 0.1, 0.0]}, true)
+	VisualLibrary.override_data(sized)
+	var small: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look("pf_street_vendor"), "carry_tray", ["ware_loaf"]))
+	var loaf: Node3D = (small.attached["carry"] as Node).find_children("Ware0", "Node3D", true, false)[0] as Node3D
+	check(loaf.scale.is_equal_approx(Vector3.ONE * 0.5) and is_equal_approx(loaf.position.y, float(places[0][1]) + 0.1), "a ware's own scale and position are used")
+	small.queue_free()
+	VisualLibrary.override_data(null)
 	check(ware_count >= 24, "there are wares to show (%d)" % ware_count)
 	# A placeholder holds one too, in front of it.
 	var data: Dictionary = (VisualLibrary.data() as Dictionary).duplicate(true)

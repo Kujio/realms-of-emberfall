@@ -413,10 +413,7 @@ func attach(slot: String, visual: Dictionary) -> bool:
 	var item: Node3D = ps.instantiate() as Node3D
 	if item == null:
 		return false
-	item.position = _vec3(visual.get("position"), Vector3.ZERO)
-	item.rotation_degrees = _vec3(visual.get("rotation_deg"), Vector3.ZERO)
-	var s: Variant = visual.get("scale", 1.0)
-	item.scale = _vec3(s, Vector3.ONE) if s is Array else Vector3.ONE * clampf(float(s), 0.05, 20.0)
+	_place_item(item, visual)
 	var holder: Node3D = Node3D.new()
 	holder.name = "Held_" + slot
 	holder.add_child(item)
@@ -459,6 +456,14 @@ func attach(slot: String, visual: Dictionary) -> bool:
 	return true
 
 
+## Puts an item visual's own position, rotation and size on its node.
+static func _place_item(item: Node3D, visual: Dictionary) -> void:
+	item.position = _vec3(visual.get("position"), Vector3.ZERO)
+	item.rotation_degrees = _vec3(visual.get("rotation_deg"), Vector3.ZERO)
+	var s: Variant = visual.get("scale", 1.0)
+	item.scale = _vec3(s, Vector3.ONE) if s is Array else Vector3.ONE * clampf(float(s), 0.05, 20.0)
+
+
 ## Phase 49: the goods on a hawker's tray: each of the visual's "wares" (VisualLibrary.with_carry; "" = sold out, a bare
 ## place) in the place of the same number (the visual's "places", in the tray's own space).
 func _lay_wares(tray: Node3D, visual: Dictionary) -> void:
@@ -471,7 +476,8 @@ func _lay_wares(tray: Node3D, visual: Dictionary) -> void:
 			continue
 		var n: Node3D = ps.instantiate() as Node3D
 		n.name = "Ware%d" % i
-		n.position = _vec3(places[i], Vector3.ZERO)
+		_place_item(n, ware)
+		n.position += _vec3(places[i], Vector3.ZERO)
 		n.set_meta("ware", str(wares[i]))
 		for mi: Node in n.find_children("*", "MeshInstance3D", true, false):  # (small: not drawn far off)
 			(mi as MeshInstance3D).visibility_range_end = WARE_DISTANCE
