@@ -11,7 +11,7 @@ from pathlib import Path
 
 CHANNELS = ("say", "shout", "ooc", "tell", "group", "guild", "emote", "raid")
 PERMISSIONS = {"invite", "remove", "promote", "demote", "motd", "speak", "disband"}
-BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand", "hawk", "set_down")  # Phase 37 (warn: 40; errand: 41; hawk: 46; set_down: 47)
+BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand", "hawk", "set_down", "stoke")  # Phase 37 (warn: 40; errand: 41; hawk: 46; set_down: 47; stoke: 50)
 PLACEHOLDERS = {"hail": "player", "warn": "player", "hawk": "ware"}  # the one placeholder a list's lines may hold (the rest: none)
 BARK_ID = re.compile(r"[a-z0-9_]{1,32}")
 
@@ -236,6 +236,8 @@ def check_town(c, town) -> None:
                     c.err(wb + f"{name} line '{line[:40]}' {why}")
         if total == 0:
             c.err(wb + "has no lines")
+        if b.get("errand") and not b.get("stoke"):  # Phase 50: its watch says one as it builds the fire up at dusk
+            c.err(wb + "a camp's set (one with errand lines) needs stoke lines")
 
 
 def _check_finds(c, b: dict, wb: str, where: str) -> None:

@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 50: At the rail, by the fire (the mounts a stablemaster sells stand saddled at a rail beside them, and say what they are and cost; campfires burn low and smoke by day and are built up at dusk, by the watch, with a word; version 0.43.0, protocol v33)
 - [x] Phase 49: Tack and trays (stirrups under every rider's feet; a mount that was won wears fine tack, one that was bought plain; the day's goods lie on a hawker's tray, a sold-out one's place bare; version 0.42.0, protocol v33)
 - [x] Phase 48: Put to use (camp members put what lies by their fire to use: they feed the fire from the woodpile and it burns high a while, work at game, fish, reeds and sacks and use them up, and giants sit on their rocks; what townsfolk set down lies at the stop until they take it up again or its time is up; version 0.41.0, protocol v32)
 - [x] Phase 47: Trays and loads (hawkers hold their tray of goods out in front of them; porters and the other townsfolk take up loads at one stop of their rounds and set them down at the next, now and then with a word; a fight makes them drop what they carry; version 0.40.0, protocol v31)
@@ -60,6 +61,41 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 50: At the rail, by the fire (completed 2026-12-17, version 0.43.0)
+
+Chosen from Phase 49's Next list: its first two lines. Nothing changes on the wire (protocol v33) or in the database
+(schema v13).
+
+**Done**
+- **Mounts for sale at the rail**: beside the stablemaster in each starting city is a pen (`mount_pen`, solid), and in it
+  stands each mount they sell, with its own tack on, stirrups hanging and its reins over the rail, at the size it is ridden.
+  They are NPCs of a new role `mount` (`npcs.json`, `offers` the item, `keeper` the vendor), placed by
+  `tools/gen_world.py` `penned_mounts` from the stablemaster's stock. Target one and press T: the server
+  (`Zone::mount_look`) says how fast it is, what level it wants and what its keeper asks of you, and opens the keeper's
+  goods if they are in reach.
+- **The stablemasters face the road.** They had stood with their backs to it since Phase 33.
+- **Campfires through the day** (`camp_fire.gd`, `environments.json` `daylight` keys' `fires`): a camp's fire is embers, a
+  small flame and a thread of smoke by day, is built up from dusk, and burns high and bright, without smoke, all night.
+  A fire fed from the woodpile (Phase 48) still stands taller than either.
+- **Somebody builds it up** (`Zone::start_stoking`): within 20 seconds of nightfall the one on watch goes to the fire,
+  says one of its people's new `stoke` lines (`social.json`, three for each of the five peoples), and it burns high for the first two minutes of the
+  night. It takes nothing from the piles. A camp first loaded at night has its fire going already.
+- **Checks**: 5 more server test cases (597) and 13 more broken copies in the validator's self-test (306). The content
+  check wants each mount at the rail to look like the one its item calls, its keeper to sell it and stand within reach of
+  a buyer, and a pen's rail in front of it; a camp's people must have `stoke` lines. Client tests: tack, size, reins
+  that run from the bit to the rail, and the fire by the hour. `--lineup DIR --rail` photographs the pens and a fire at
+  four hours; the autotest's `--rail ZONE,X,Z` looks a mount over in the real client.
+
+**Stubbed / limitations**
+- A mount at the rail stays there whoever buys one like it; the stablemasters have plenty.
+- The fire's height is the client's own clock, and the watch's walk the server's: a fire is high by 20:24 even if the
+  watch was busy with somebody.
+
+**Next**
+- Townsfolk who stop at a hawker's tray and buy.
+- Stablemasters who see to their animals: a bucket to the trough, a brush.
+- Cooking fires: a camp that eats what it brought home, at dusk.
 
 ### Phase 49: Tack and trays (completed 2026-12-17, version 0.42.0)
 

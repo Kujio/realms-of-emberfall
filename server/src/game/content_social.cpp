@@ -280,6 +280,7 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
       lines("alarm", set.alarm);
       lines("warn", set.warn);
       lines("errand", set.errand);
+      lines("stoke", set.stoke);
       lines("hawk", set.hawk);
       lines("set_down", set.set_down);
       // Phase 43: what a camp's errand-goer may bring home: [{carry: item visual id, home: [lines]}].
@@ -314,7 +315,7 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
         }
       }
       for (const auto& [k, v] : b.items())
-        if (k != "id" && k != "every" && k != "day" && k != "homeward" && k != "night" && k != "hail" && k != "alarm" && k != "warn" && k != "errand" &&
+        if (k != "id" && k != "every" && k != "day" && k != "homeward" && k != "night" && k != "hail" && k != "alarm" && k != "warn" && k != "errand" && k != "stoke" &&
             k != "hawk" && k != "set_down" && k != "finds" && k != "_comment")
           p.error(wb + ": unknown key '" + k + "'");
       s.barks.push_back(std::move(set));
@@ -452,11 +453,11 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
     if (b.every_min < 10.0f || b.every_max < b.every_min || b.every_max > 3600.0f)
       e.push_back(w + "every must be [min, max] seconds with 10 <= min <= max <= 3600");
     if (b.day.empty() && b.homeward.empty() && b.night.empty() && b.hail.empty() && b.alarm.empty() && b.warn.empty() && b.errand.empty() && b.hawk.empty() &&
-        b.set_down.empty())
+        b.set_down.empty() && b.stoke.empty())
       e.push_back(w + "has no lines");
     const std::pair<const char*, const std::vector<std::string>*> lists[] = {
         {"day", &b.day}, {"homeward", &b.homeward}, {"night", &b.night}, {"hail", &b.hail}, {"alarm", &b.alarm}, {"warn", &b.warn}, {"errand", &b.errand}, {"hawk", &b.hawk},
-        {"set_down", &b.set_down}};
+        {"set_down", &b.set_down}, {"stoke", &b.stoke}};
     for (const auto& [name, list] : lists) {
       const std::string names = list == &b.hail || list == &b.warn ? "player" : list == &b.hawk ? "ware" : "";
       if (list->size() > 32) e.push_back(w + name + " holds at most 32 lines");

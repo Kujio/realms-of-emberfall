@@ -40,6 +40,8 @@ const STRAP_THICK: float = 0.012
 const STRAP_FROM: Vector3 = Vector3(0.175, -0.1, 0.0)  # where a stirrup's strap leaves the saddle, from the seat (to its scale)
 const BOW_HIGH: float = 0.17  # the top of a stirrup over its tread, where the strap holds it (gen_models.py _stirrup)
 const HANG: float = 0.5  # how far below the seat an empty stirrup hangs (to the saddle's scale)
+const TIE_APART: float = 0.05  # (half) how far apart the two reins are tied, and how far they sag
+const TIE_SAG: float = 0.1
 const RIDER_HEIGHT: float = 2.0  # (nameplate height) the rider the saddle is made for; others get one to their size
 const NO_SHADOW: StringName = &"no_shadow"  # meta on a mesh that never casts a shadow (CharacterVisual.set_distance)
 const DRAW_DISTANCE: float = 60.0
@@ -249,6 +251,18 @@ func hold(left: Vector3, right: Vector3) -> void:
 	_rein(REIN_PIECES, 1.0, right)
 
 
+## Phase 50: no rider: tied by the reins to `at` (the rail in front of it), the stirrups hanging. The reins sag on the way.
+func tie(at: Vector3) -> void:
+	hang_loose()
+	if _pieces.is_empty():
+		return
+	reins.visible = true
+	for side: float in [-1.0, 1.0]:
+		var end: Vector3 = at + Vector3(TIE_APART * side, 0.0, 0.0)
+		var by: Vector3 = (bit_at(side) + end) * 0.5 + Vector3.DOWN * TIE_SAG
+		_curve(0 if side < 0.0 else REIN_PIECES, bit_at(side), by, end)
+
+
 func let_go() -> void:
 	if reins != null:
 		reins.visible = false
@@ -267,8 +281,10 @@ func bit_at(side: float) -> Vector3:
 
 ## One rein: a curve from the bit to the hand that passes `past` (beside the neck) half way.
 func _rein(first: int, side: float, hand: Vector3) -> void:
-	var a: Vector3 = bit_at(side)
-	var by: Vector3 = back.transform * Vector3(_past.x * side, _past.y, _past.z)
+	_curve(first, bit_at(side), back.transform * Vector3(_past.x * side, _past.y, _past.z), hand)
+
+
+func _curve(first: int, a: Vector3, by: Vector3, hand: Vector3) -> void:
 	var mid: Vector3 = by * 2.0 - (a + hand) * 0.5
 	var from: Vector3 = a
 	for i: int in range(REIN_PIECES):

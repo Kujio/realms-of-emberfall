@@ -619,7 +619,7 @@ struct TravelOptionDef {
 struct NpcDef {
   std::string id;
   std::string name;
-  std::string role;  // trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station
+  std::string role;  // trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount
   std::string model = "humanoid";
   int level = 50;
   std::string zone;
@@ -640,6 +640,10 @@ struct NpcDef {
   // Phase 46: a hawker's tray: each game day it holds tray_lines of its wares (items.hpp tray_picks), besides `stock`.
   int tray_lines = 0;
   std::vector<VendorStock> wares;
+  // Phase 50: a mount for sale, tacked up at the rail (role "mount"): the item that calls it, and the vendor of its zone
+  // who sells that item.
+  std::string offers;
+  std::string keeper;
   int band_min = 0;  // vendors: the level band they serve (display)
   int band_max = 0;
 };

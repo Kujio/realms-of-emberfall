@@ -2932,3 +2932,25 @@ is another game's race name, and it was replaced.
   a sack for everything would have said no more than the old tray did.
 - **The tray is told with what the hawker carries.** Its goods change seldom, and `EntityEquipment`
   already goes to everyone who sees the hawker when the hands change; a message of its own would need the same list.
+
+## Phase 50: At the rail, by the fire
+
+- **A mount for sale is an NPC, not a prop.** A buyer wants to point at it and ask. As an NPC it has a name over it, a
+  target panel and T already, and needs nothing new on the wire: its `class_id` is `mount`, its `race` the model.
+- **It is not a merchant.** Asked, it opens its keeper's window, so there is one stock, one set of prices and one face to
+  dislike you. The price it quotes is the one that window has for you.
+- **The client tacks it up itself.** Which tack a model wears is in the client's copy of `models.json` (Phase 45). Anything of role
+  `mount` is drawn at its ridden size, saddled.
+- **The whole pen is solid,** in one box. Posts and rails of their own would let a player squeeze in among the animals
+  and stand inside one, and the server's movement check would have 20 more walls a city.
+- **The rail's place is content, checked against the scene.** `gen_world.py` puts the mounts 1.75 m behind the rail and
+  the content check looks for the pen's wall there in the exported scene, so moving one without the other fails.
+- **No new protocol version.** The messages are the same; only the cities' layouts changed. The layout hash already tells an
+  old client in a city that its copy differs and to update, as it did for the dungeons in 0.23.0, and it plays on elsewhere.
+- **The fire follows the sky, the watch follows the fire.** The level comes from the same table as the lamps and the
+  sun, so a newcomer sees the right fire at once and nothing is sent. The watch's walk to it uses Phase 48's "burns
+  high", which is already told to everyone and to newcomers.
+- **The watch takes no log from the pile at dusk.** A camp with a bare woodpile would otherwise let its fire go out, and
+  the piles are the errand-goers' to spend by day.
+- **Fires are no longer lamps.** A lamp's light is scaled from what the scene was built with. A campfire's flames, smoke
+  and light change together, so one script owns all three.

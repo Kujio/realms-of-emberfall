@@ -102,6 +102,7 @@ void Zone::npc_talk(EntityId player, EntityId npc, ZoneSink& sink) {
   if (MobEntity* m = who ? nullptr : find_mob(npc)) return hail_mob(p, *m, sink);  // Phase 37: townsfolk and guards answer a hail
   // Phase 46: a hawker hailed shows its tray (a client's Talk on any townsperson is this message).
   if (who && who->def->role == "vendor" && !npcs_.contains(npc)) return vendor_open(player, npc, sink);
+  if (who && who->def->role == "mount") return mount_look(p, *who, sink);  // Phase 50
   if (!who || who->def->role != "questgiver" || !std::binary_search(p.known.begin(), p.known.end(), npc))
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "They have nothing to say to you."});
   const NpcEntity* n = npc_in_reach(p, npc, "questgiver");

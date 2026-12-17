@@ -405,6 +405,22 @@ void Zone::vendor_open(EntityId player, EntityId npc, ZoneSink& sink) {
   send_vendor_window(p, *n, sink);
 }
 
+void Zone::mount_look(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink) {
+  auto say = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSystem, "", text}); };
+  if (!npc_in_reach(p, n.id, "mount")) return say("You are too far away to look " + n.def->name + " over.");
+  const ItemDef* d = content_.find_item(n.def->offers);
+  const AbilityDef* fx = d ? content_.find_item_effect(d->click.effect) : nullptr;
+  const auto keeper = std::find_if(npcs_.begin(), npcs_.end(), [&](const auto& e) { return e.second.def->id == n.def->keeper; });
+  if (!fx || keeper == npcs_.end()) return say(n.def->name + " is not for sale.");  // (content validation has seen to both)
+  float speed = 0.0f;
+  for (const auto& e : fx->effects)
+    if (e.type == EffectType::Mount) speed = std::max(speed, e.value);
+  const std::uint64_t price = vendor_buy_price(d->value, p.stats.stats.cha, rules_.economy);
+  say(n.def->name + ": +" + std::to_string(std::lround(speed)) + "% run speed, for riders of level " + std::to_string(std::max(1, d->req_level)) + " and up. " +
+      keeper->second.def->name + " asks " + format_coin(price) + " for the " + d->name + ".");
+  if (npc_in_reach(p, keeper->first, "vendor")) vendor_open(p.id, keeper->first, sink);
+}
+
 void Zone::vendor_buy(EntityId player, EntityId npc, std::string_view item_id, int count, bool buyback, ZoneSink& sink) {
   PlayerEntity* pp = find(player);
   if (!pp) return;

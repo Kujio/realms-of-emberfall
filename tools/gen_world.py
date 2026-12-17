@@ -27,7 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from npc_order import render as render_npcs  # noqa: E402
 from gen_crafts import SUPPLIER_NAMES, SUPPLIER_TEMPLATE, stations, supplier_spot  # noqa: E402
-from gen_items import STABLEMASTER_TEMPLATE  # noqa: E402
+from gen_items import MOUNTS, STABLEMASTER_TEMPLATE  # noqa: E402
 from town_roster import HAWKER_GREETINGS, NAMES, tray  # noqa: E402
 from world_props import PROPS  # noqa: E402
 from world_routes import PATH_WIDTH, STREET_WIDTH, bridges, catmull_rom, clear_of_rivers, line_distance, make_river, out_of_river, reach, road  # noqa: E402
@@ -769,7 +769,15 @@ HUB_STREETS = {
 PLAZA_WIDTH = 40.0
 # Phase 33: each city's stablemaster, beside the road outside the gate (clear of the scene's walls and props).
 STABLEMASTERS = {"emberhold": "Stablemaster Doran Pike", "thornwood": "Stablemistress Ysolde Fern", "cragmouth": "Stablemaster Hulgar Flint"}
-STABLES = {"emberhold": (158.0, 6.0, 3.1416), "thornwood": (6.0, -166.0, -1.5708), "cragmouth": (6.0, 158.0, -1.5708)}
+STABLES = {"emberhold": (158.0, 6.0, 0.0), "thornwood": (6.0, -166.0, 1.5708), "cragmouth": (6.0, 158.0, 1.5708)}  # (facing the road)
+# Phase 50: the mounts they sell stand tied to the rail of a pen beside them (prop mount_pen, placed in the city's scene
+# where pen_spot says: tools/validate_content.py check_rail_mount checks it), facing the road too. Which side of the stablemaster it is on (1 = their right).
+PEN_SIDE = {"emberhold": 1, "thornwood": 1, "cragmouth": -1}
+PEN_BESIDE = 6.4      # metres from the stablemaster to the middle of the rail, along the road
+PEN_BACK = 1.0        # and back from it
+PEN_PLACES = (-3.45, -1.15, 1.15, 3.45)  # along the rail, between its posts
+RAIL_AHEAD = 1.75     # the rail is this far in front of a mount's middle (client character_visual.gd RAIL_AHEAD: the reins are tied there)
+MOUNT_NAMES = {"bristleback_saddle": "Bristleback", "duskrunner_harness": "Duskrunner", "frostmane_harness": "Frostmane", "stagshell_bridle": "Stagshell"}
 HUB_FACTION = {"emberhold": "emberhold_watch", "thornwood": "thornwood_wardens", "cragmouth": "cragmouth_guard"}
 
 
@@ -785,6 +793,24 @@ def hub(spec: dict) -> dict:
                        "points": [list(p) for p in catmull_rom(pts, 10.0)]} for pts in HUB_STREETS[spec["id"]]]}
 
 
+def pen_spot(hid: str) -> tuple[float, float, float]:
+    """The middle of the rail, and the way the pen faces."""
+    x, z, yaw = STABLES[hid]
+    side = PEN_SIDE[hid] * PEN_BESIDE
+    return (x + math.cos(yaw) * side + math.sin(yaw) * PEN_BACK, z - math.sin(yaw) * side + math.cos(yaw) * PEN_BACK, yaw)
+
+
+def penned_mounts(hid: str) -> list[dict]:
+    """Phase 50: each mount the stablemaster sells, tied to the rail with its tack on."""
+    px, pz, yaw = pen_spot(hid)
+    out = []
+    for (item, _, model, level, *_), along in zip(MOUNTS, PEN_PLACES, strict=True):
+        out.append({"id": f"{hid}_{MOUNT_NAMES[item].lower()}", "name": MOUNT_NAMES[item], "role": "mount", "model": model, "level": level, "zone": hid,
+                    "x": round(px + math.cos(yaw) * along + math.sin(yaw) * RAIL_AHEAD, 2), "z": round(pz - math.sin(yaw) * along + math.cos(yaw) * RAIL_AHEAD, 2),
+                    "yaw": yaw, "offers": item, "keeper": f"{hid}_{STABLEMASTER_TEMPLATE}", "origin": WORLD_TAG})
+    return out
+
+
 def hub_npcs(spec: dict) -> list[dict]:
     hid = spec["id"]
     out = []
@@ -797,6 +823,7 @@ def hub_npcs(spec: dict) -> list[dict]:
     # Phase 33: a stablemaster by the road outside each city's gate (no scene marker), facing the road.
     bx, bz, byaw = STABLES[hid]
     out.append({**clone(STABLEMASTER_TEMPLATE, f"{hid}_{STABLEMASTER_TEMPLATE}", STABLEMASTERS[hid], hid, bx, bz, byaw), "faction": HUB_FACTION[hid]})
+    out += penned_mounts(hid)  # Phase 50
     out.append({"id": f"{hid}_soulbinder", "name": SOULBINDERS[hid], "role": "binder", "model": "humanoid", "level": 60, "zone": hid,
                 "x": 0.0, "z": 0.0, "yaw": 0.0, "greeting": "The city remembers every soul it shelters. Shall it remember yours?",
                 "travel": [{"dest": "bind"}], "faction": HUB_FACTION[hid]})

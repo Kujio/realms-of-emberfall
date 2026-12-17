@@ -1347,6 +1347,8 @@ Content parse_content(const ContentDocs& docs) {
       };
       if (j.is_object() && j.contains("stock")) goods(j.at("stock"), w + ".stock", n.stock);
       n.walks = p.str(j, "walks", w, false);  // Phase 46
+      n.offers = p.str(j, "offers", w, false);  // Phase 50
+      n.keeper = p.str(j, "keeper", w, false);
       if (j.is_object() && j.contains("tray")) {
         const auto& tray = j.at("tray");
         if (!tray.is_object() || !tray.contains("wares")) {
@@ -1585,11 +1587,11 @@ void validate_loot(const Content& c, std::vector<std::string>& e) {
 
 void validate_npcs(const Content& c, std::vector<std::string>& e) {
   static const std::set<std::string, std::less<>> kRoles{"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver",
-                                                         "station"};
+                                                         "station", "mount"};
   for (const auto& n : c.npcs) {
     const std::string w = "npc '" + n.id + "': ";
     if (!kRoles.contains(n.role))
-      e.push_back(w + "role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, or station");
+      e.push_back(w + "role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, or mount");
     if (n.role != "station" && !n.station.empty()) e.push_back(w + "only stations name a station kind");
     if (n.level < 1 || n.level > 255) e.push_back(w + "level must be 1..255");
     if (n.greeting.size() > 256) e.push_back(w + "greeting must be at most 256 chars");
@@ -1611,6 +1613,24 @@ void validate_npcs(const Content& c, std::vector<std::string>& e) {
       if (c.walking_npc(n.zone, n.walks) != &n) e.push_back(cat({w, "'", n.walks, "' is already another NPC of its zone"}));
     }
     if (n.role != "vendor" && (n.tray_lines != 0 || !n.wares.empty())) e.push_back(w + "only vendors carry a tray");
+    if (n.role != "mount" && (!n.offers.empty() || !n.keeper.empty())) e.push_back(w + "only a mount for sale names what it offers and its keeper");
+    if (n.role == "mount") {  // Phase 50: what it looks like is what one gets, from someone near enough to pay
+      if (!n.classes.empty() || !n.sells.empty() || !n.stock.empty() || !n.travel.empty()) e.push_back(w + "a mount teaches, sells and offers travel to nothing");
+      const ItemDef* it = c.find_item(n.offers);
+      const AbilityDef* fx = it && it->kind == "mount" ? c.find_item_effect(it->click.effect) : nullptr;
+      if (!fx) {
+        e.push_back(cat({w, "offers '", n.offers, "', which is not a mount's item"}));
+      } else if (std::any_of(fx->effects.begin(), fx->effects.end(), [&](const EffectDef& ef) { return ef.type == EffectType::Mount && ef.ref != n.model; }) ||
+                 std::none_of(fx->effects.begin(), fx->effects.end(), [](const EffectDef& ef) { return ef.type == EffectType::Mount; })) {
+        e.push_back(cat({w, "must have the model of the mount '", n.offers, "' calls"}));
+      }
+      const auto k = std::find_if(c.npcs.begin(), c.npcs.end(), [&](const NpcDef& o) { return o.id == n.keeper; });
+      if (k == c.npcs.end() || k->role != "vendor" || k->zone != n.zone || !k->walks.empty())
+        e.push_back(cat({w, "its keeper '", n.keeper, "' must be a vendor who stands in its zone"}));
+      else if (std::none_of(k->stock.begin(), k->stock.end(), [&](const VendorStock& s) { return s.item == n.offers; }))
+        e.push_back(cat({w, "its keeper '", n.keeper, "' does not sell '", n.offers, "'"}));
+      continue;
+    }
     if (n.role == "questgiver" || n.role == "station") continue;  // content_quests.cpp and content_crafts.cpp check these
     const bool travels = n.role == "teleporter" || n.role == "ferry" || n.role == "binder";
     if (!travels && !n.travel.empty()) e.push_back(w + "only teleporters, ferries and binders offer travel");

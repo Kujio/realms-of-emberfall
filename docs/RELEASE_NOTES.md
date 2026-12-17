@@ -1,3 +1,33 @@
+# Realms of Emberfall 0.43.0
+
+At the rail, by the fire. The protocol (v33) and the database schema (v13) are unchanged, but the three starting cities'
+layouts are not: a 0.42.0 client still connects to a 0.43.0 server, but in those cities it says its copy differs and asks
+to be updated. Until it is, it does not draw the pens, stutters against them, and shows the mounts in them without tack.
+
+## Downloads
+
+- `EmberfallSetup-0.43.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.43.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **See a mount before you buy it.** Beside the stablemaster outside each starting city is a pen with the four mounts they sell,
+  saddled and tied to the rail. Target one and press T to hear how fast it runs, what level it wants and what it
+  costs you, and to see the stablemaster's goods.
+- **Campfires keep the hours.** By day a camp's fire is embers and a thread of smoke. At dusk whoever has the watch
+  builds it up, with a word about it, and it burns bright till morning: look for the smoke by day and the glow by night.
+- **Stablemasters face the road.** They had their backs to their customers.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- The mounts at the rail are there to be seen: buying one does not take it from the pen.
+
 # Realms of Emberfall 0.42.0
 
 Tack and trays. The protocol is now v33: what a hawker has for sale is told with the hawker, so a 0.41.0 or older client

@@ -197,6 +197,13 @@ static func with_mount(look: Dictionary, mount_id: String) -> Dictionary:
 	return look
 
 
+## Phase 50: a mount for sale, tied to the rail with its tack on.
+static func rail_look(model_id: String) -> Dictionary:
+	var look: Dictionary = mob_look(model_id)
+	look["at_rail"] = true
+	return look
+
+
 static func mob_look(model_id: String) -> Dictionary:
 	var m: Dictionary = model(model_id)
 	var look: Dictionary = {"model": m, "scale": Vector3.ONE, "tints": {}, "parts": {}, "held": {}}

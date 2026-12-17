@@ -712,7 +712,7 @@ func interact() -> void:
 	match r.class_id:
 		"teleporter", "ferry", "binder":
 			Net.send(Proto.encode_travel_open({"npc_id": target_id}))
-		"questgiver":
+		"questgiver", "mount":  # (Phase 50: a mount at the rail: the server says what it is, and opens its keeper's goods)
 			Net.send(Proto.encode_npc_talk({"npc_id": target_id}))
 		"vendor":
 			Net.send(Proto.encode_vendor_open({"npc_id": target_id}))
@@ -751,6 +751,8 @@ func map_snapshot() -> Dictionary:
 			RemoteEntity.KIND_PLAYER:
 				c = Color(0.4, 0.7, 1.0)
 			RemoteEntity.KIND_NPC:
+				if r.class_id == "mount":
+					continue  # (the stablemaster beside it has a dot)
 				c = npc_dot(r.class_id)
 			RemoteEntity.KIND_CORPSE:
 				c = Color(0.55, 0.55, 0.55)
@@ -1326,10 +1328,12 @@ func _on_target_info(msg: Dictionary) -> void:
 	target_faction = str(msg.get("faction", ""))
 	var kind: int = 0
 	var talker: bool = false
+	var for_sale: bool = false
 	if remotes.has(eid):
 		kind = (remotes[eid] as RemoteEntity).kind
+		for_sale = kind == RemoteEntity.KIND_NPC and (remotes[eid] as RemoteEntity).class_id == "mount"
 		talker = (remotes[eid] as RemoteEntity).can_hail()
-	hud.set_target(_cap(str(msg["name"])), int(msg["level"]), target_con, int(msg["hp_pct"]), kind, talker)
+	hud.set_target(_cap(str(msg["name"])), int(msg["level"]), target_con, int(msg["hp_pct"]), kind, talker, for_sale)
 	reticle.set_color(TargetReticle.color_for(kind, target_con, Hud.CON_COLORS))
 
 

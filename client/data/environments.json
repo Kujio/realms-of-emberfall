@@ -949,6 +949,7 @@
    {
     "ambient": 0.5,
     "clouds": "#2a3046",
+    "fires": 1.0,
     "fog": "#28304a",
     "horizon": "#2c3654",
     "hour": 0.0,
@@ -961,6 +962,7 @@
    {
     "ambient": 0.5,
     "clouds": "#2a3046",
+    "fires": 1.0,
     "fog": "#28304a",
     "horizon": "#2c3654",
     "hour": 4.6,
@@ -973,6 +975,7 @@
    {
     "ambient": 0.62,
     "clouds": "#8a7a8a",
+    "fires": 0.8,
     "fog": "#8a7480",
     "horizon": "#c88a7a",
     "hour": 5.6,
@@ -985,6 +988,7 @@
    {
     "ambient": 0.82,
     "clouds": "#ffd0b0",
+    "fires": 0.35,
     "fog": "#e8b8a0",
     "horizon": "#ffb88a",
     "hour": 6.6,
@@ -997,6 +1001,7 @@
    {
     "ambient": 1.0,
     "clouds": "#ffffff",
+    "fires": 0.12,
     "fog": "#ffffff",
     "horizon": "#ffffff",
     "hour": 8.6,
@@ -1009,6 +1014,7 @@
    {
     "ambient": 1.0,
     "clouds": "#ffffff",
+    "fires": 0.12,
     "fog": "#ffffff",
     "horizon": "#ffffff",
     "hour": 17.4,
@@ -1021,6 +1027,7 @@
    {
     "ambient": 0.8,
     "clouds": "#ffb890",
+    "fires": 0.3,
     "fog": "#e8a890",
     "horizon": "#ff9a6a",
     "hour": 19.2,
@@ -1033,6 +1040,7 @@
    {
     "ambient": 0.6,
     "clouds": "#6a5a70",
+    "fires": 1.0,
     "fog": "#6a5a70",
     "horizon": "#a86a78",
     "hour": 20.4,
@@ -1045,6 +1053,7 @@
    {
     "ambient": 0.5,
     "clouds": "#2a3046",
+    "fires": 1.0,
     "fog": "#28304a",
     "horizon": "#2c3654",
     "hour": 21.6,

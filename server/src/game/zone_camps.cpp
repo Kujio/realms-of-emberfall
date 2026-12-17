@@ -19,6 +19,7 @@ float facing(float dx, float dz) { return std::atan2(-dx, -dz); }  // as zone_mo
 bool calm_state(AiState s) { return s == AiState::Idle || s == AiState::Wander; }
 
 constexpr float kArrived = 0.5f;  // as the AI's own at_destination
+constexpr float kAtFire = 1.75f;  // where one stands to feed the fire (the campfire is solid, 0.9 m round)
 
 }  // namespace
 
@@ -468,6 +469,28 @@ void Zone::end_chore(MobEntity& m) {
   g.next_chore_tick = tick_ + std::max<std::uint32_t>(1, ticks(c.camp_use_gap_min + static_cast<float>(rng_.uniform()) * (c.camp_use_gap_max - c.camp_use_gap_min)));
 }
 
+bool Zone::start_stoking(MobEntity& m, SpawnGroup& g) {
+  if (g.stoke_tick == 0 || tick_ < g.stoke_tick || !night_ || m.camp_seat != 0) return false;
+  if (m.errand != CampErrand::None || m.bedded || m.state != AiState::Idle || tick_ < g.roused_until) return false;
+  if (g.chore_member != 0 && g.chore_member != m.id) {  // (whoever else was at something has been called to bed)
+    const MobEntity* o = find_mob(g.chore_member);
+    if (o && o->alive() && o->chore != CampChore::None) return false;
+  }
+  // From where it stands to the nearest side of the fire.
+  const float dx = m.pos.x - g.spawn.x;
+  const float dz = m.pos.z - g.spawn.z;
+  const float d = std::sqrt(dx * dx + dz * dz);
+  const Vec3 at = d > 0.01f ? Vec3{g.spawn.x + dx / d * kAtFire, 0.0f, g.spawn.z + dz / d * kAtFire} : Vec3{g.spawn.x + kAtFire, 0.0f, g.spawn.z};
+  g.stoke_tick = 0;
+  stand_up(m);
+  m.chore = CampChore::ToFire;
+  m.chore_find = -1;  // (nothing from the piles: there is always wood enough for the night's first fire)
+  m.chore_at = at;
+  m.chore_until = tick_ + std::max<std::uint32_t>(1, ticks(errand_walk_seconds(m, at)));
+  g.chore_member = m.id;
+  return true;
+}
+
 bool Zone::start_chore(MobEntity& m, SpawnGroup& g) {
   const auto& c = content_.social;
   const auto next_try = [&](float lo, float hi) {
@@ -547,17 +570,22 @@ bool Zone::camp_chore(MobEntity& m, ZoneSink& sink) {
     return false;
   }
   SpawnGroup& g = groups_[m.spawn_index];
+  const bool dawned = m.chore != CampChore::None && m.chore_find < 0 && !night_;  // Phase 50: too late to build the fire up
+  if (dawned) end_chore(m);
   if (m.stunned_until > tick_ || (control_bits(m.buffs) & kControlMez) != 0) return m.chore != CampChore::None;  // (it goes on after)
-  if (m.chore == CampChore::None && !start_chore(m, g)) return false;
+  if (m.chore == CampChore::None && !start_stoking(m, g) && !start_chore(m, g)) return false;
   const BarkSet* bs = barks_of(m);
   // A fight, or a cry from the camp, ends it.
-  if (!calm_state(m.state) || tick_ < g.roused_until || !bs || static_cast<std::size_t>(m.chore_find) >= bs->finds.size()) {
+  const bool stoking = m.chore_find < 0;  // Phase 50: at dusk, with nothing from the piles
+  if (!calm_state(m.state) || tick_ < g.roused_until || !bs || (!stoking && static_cast<std::size_t>(m.chore_find) >= bs->finds.size())) {
     end_chore(m);
     return false;
   }
-  const CampFind& find = bs->finds[static_cast<std::size_t>(m.chore_find)];
+  static const CampFind kNoFind{};
+  const CampFind& find = stoking ? kNoFind : bs->finds[static_cast<std::size_t>(m.chore_find)];
   const auto say = [&] {
-    if (!find.say.empty()) say_near(m, find.say[static_cast<std::size_t>(rng_.range(0, static_cast<int>(find.say.size()) - 1))], sink);
+    const auto& lines = stoking ? bs->stoke : find.say;
+    if (!lines.empty()) say_near(m, lines[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines.size()) - 1))], sink);
   };
   const auto stand = [&] {
     if (m.state != AiState::Idle) set_mob_state(m, AiState::Idle);
@@ -631,7 +659,6 @@ bool Zone::camp_chore(MobEntity& m, ZoneSink& sink) {
       m.carry = m.chore_find;
       m.chore = CampChore::ToFire;
       {
-        constexpr float kAtFire = 1.75f;  // (the campfire is solid, 0.9 m round)
         const Vec3 pile = pile_point(g, m.chore_place);
         const float d = std::max(0.001f, horizontal_distance(pile, fire));
         m.chore_at = {fire.x + (pile.x - fire.x) / d * kAtFire, 0.0f, fire.z + (pile.z - fire.z) / d * kAtFire};

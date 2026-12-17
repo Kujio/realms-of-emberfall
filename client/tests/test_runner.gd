@@ -1004,6 +1004,10 @@ func _test_hud_art() -> void:
 	check(not talk.visible, "a monster has no Talk button")
 	hud.call("set_target", "an Emberhold townsman", 5, 3, 100, 1, true)
 	check(talk.visible, "a townsperson has one: a hail (Phase 37)")
+	hud.call("set_target", "Duskrunner", 25, 3, 100, Hud.KIND_NPC, false, true)
+	check(talk.visible and talk.text == "Look it over (T)", "a mount for sale is looked over (Phase 50)")
+	hud.call("set_target", "Stablemaster Doran Pike", 30, 3, 100, Hud.KIND_NPC)
+	check(talk.visible and talk.text == "Talk (T)", "its keeper is talked to")
 	hud.call("set_target", "an ember rat", 3, 5, 40, 1)
 	var tray: PanelContainer = hud.get("_hotbar_tray") as PanelContainer
 	check(tray.get_theme_stylebox("panel") is StyleBoxTexture, "the hotbar sits in a drawn tray")
@@ -1605,6 +1609,27 @@ func _test_sky_and_weather() -> void:
 		return
 	check(cycle.lamp_count() > 0, "the hub's lamps and braziers are found")
 	check(float(cycle.base["fog_density"]) > 0.0, "the hub has fog for the weather to thicken")
+	# Phase 50: a campfire burns low by day, smoking, and is built up at dusk; its light is its own, not a lamp's.
+	var hearth: Node3D = (load("res://zones/props/campfire.tscn") as PackedScene).instantiate() as Node3D
+	root3.add_child(hearth)
+	var lamps_before: int = cycle.lamp_count()
+	var first_lamp: OmniLight3D = root3.find_children("Light", "OmniLight3D", true, false).filter(func(n: Node) -> bool: return n.has_meta("base_energy"))[0] as OmniLight3D
+	var as_built: float = float(first_lamp.get_meta("base_energy"))
+	cycle.collect_lamps(root3)
+	cycle.collect_lamps(root3)
+	check(cycle.lamp_count() == lamps_before and cycle.fires().size() == 1 and hearth.find_children("Fire*", "", false, false).size() == 1, "a campfire is lit once, and is no lamp")
+	check(is_equal_approx(float(first_lamp.get_meta("base_energy")), as_built), "looking for the lamps again does not dim them")
+	var blaze: Node3D = cycle.fires()[0]
+	var hearth_light: OmniLight3D = hearth.get_node("Light") as OmniLight3D
+	var seen_at: Dictionary = {}
+	for at_hour: float in [12.0, 19.0, 20.5, 23.0, 5.0, 9.0]:
+		cycle.set_clock(at_hour * 60.0, 0.0)
+		cycle.apply()
+		seen_at[at_hour] = [float(blaze.call("height")), hearth_light.light_energy, (blaze.get("smoke") as CPUParticles3D).emitting]
+	check(float(seen_at[12.0][0]) < 0.8 and bool(seen_at[12.0][2]), "at noon it burns low and smokes (%s)" % [seen_at[12.0]])
+	check(float(seen_at[23.0][0]) > float(seen_at[12.0][0]) * 2.0 and float(seen_at[23.0][1]) > float(seen_at[12.0][1]) * 4.0 and not bool(seen_at[23.0][2]),
+		"by night it burns high and clear (%s)" % [seen_at[23.0]])
+	check(float(seen_at[19.0][0]) < float(seen_at[20.5][0]) and float(seen_at[9.0][0]) < float(seen_at[5.0][0]), "it is built up at dusk and left to burn down in the morning")
 	var nights: Array[bool] = []
 	cycle.night_changed.connect(func(n: bool) -> void: nights.append(n))
 	cycle.set_clock(13.0 * 60.0, 0.0)
@@ -1835,6 +1860,12 @@ func _test_routes() -> void:
 	var fire: Node3D = (load("res://zones/props/campfire.tscn") as PackedScene).instantiate() as Node3D
 	check(fire.get_node_or_null("Light") is OmniLight3D and fire.get_node_or_null("Collision") is StaticBody3D, "a campfire is lit and solid")
 	fire.free()
+	# Phase 50: the pen beside the stablemasters is solid, and its rail is where the mounts' reins are tied.
+	var pen: Node3D = (load("res://zones/props/mount_pen.tscn") as PackedScene).instantiate() as Node3D
+	var rail: MeshInstance3D = pen.get_node_or_null("Mesh0") as MeshInstance3D
+	check(pen.get_node_or_null("Collision") is StaticBody3D and rail != null and absf(rail.position.y - CharacterVisual.RAIL_HIGH) < 0.01 and absf(rail.position.z) < 0.01,
+		"a mount pen is solid, its rail at the height the reins are tied")
+	pen.free()
 	var roll: Node3D = (load("res://zones/props/bedroll.tscn") as PackedScene).instantiate() as Node3D
 	check(roll.get_node_or_null("Collision") == null, "a bedroll blocks nobody")
 	roll.free()
@@ -1866,7 +1897,7 @@ func _test_roads_speed() -> void:
 	check(Routes.step_factor(roads, 20, 0, true, false, 25.0) == 1.0, "nor one in a fight or sneaking")
 	check(Routes.step_factor(roads, 20, 0, false, true, 25.0) == 1.0, "nor a fear's run")
 	# Zones with roads hash them; the server pins the same numbers (test_world.cpp "shipped roads").
-	var pinned: Dictionary = {"emberhold": 110630574, "thornwood": 2824704252, "cragmouth": 3644100463, "emberglade": 1654745890}
+	var pinned: Dictionary = {"emberhold": 1156409084, "thornwood": 3449044811, "cragmouth": 3295116718, "emberglade": 1654745890}
 	for zid: String in pinned.keys():
 		var zz: ZoneData = ZoneData.new()
 		zz.load_file(zid)
@@ -2036,6 +2067,31 @@ func _test_roads_speed() -> void:
 		var loose: Node3D = tack.get_node("Stirrups/Left") as Node3D
 		check(loose.position.y < float(st[1]) - 0.2 and absf(loose.position.z - float(st[0])) < 0.4, "%s: and the stirrups hang loose at its sides" % id)
 		tr.queue_free()
+	# Phase 50: for sale at the rail: the size it is ridden at, its tack on, stirrups hanging, tied to the rail.
+	for id: String in ["pf_thorn_boar", "pf_wolf", "pf_frost_wolf", "pf_stag_beetle"]:
+		var sale: CharacterVisual = _add(VisualLibrary.rail_look(id))
+		for i: int in range(20):
+			sale.step(0.05, 0.0, false, 0.0)
+		var on: Node3D = sale.get_node_or_null("Tack") as Node3D
+		check(on != null and sale.mount == null and on.get_node_or_null("Back/Saddle") != null, "%s stands saddled, with no rider" % id)
+		var under: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), id))
+		check(is_equal_approx(sale.entity_scale, float(under.mount.get("entity_scale"))), "%s is the size it is ridden at" % id)
+		under.queue_free()
+		if on != null:
+			var knot: Vector3 = Vector3(0.0, CharacterVisual.RAIL_HIGH, -CharacterVisual.RAIL_AHEAD)
+			var tied: Vector3 = (on.get_node("Reins/Rein4") as Node3D).transform * Vector3(0.0, 0.0, -0.5)
+			var bitten: Vector3 = (on.get_node("Reins/Rein0") as Node3D).transform * Vector3(0.0, 0.0, 0.5)
+			check((on.get_node("Reins") as Node3D).visible and tied.distance_to(knot) < 0.1 and bitten.distance_to(on.call("bit_at", -1.0) as Vector3) < 0.03,
+				"%s: its reins run from the bit to the rail (%.3f m, %.3f m off)" % [id, bitten.distance_to(on.call("bit_at", -1.0) as Vector3), tied.distance_to(knot)])
+			check((on.get_node("Stirrups/Left") as Node3D).position.y < float(((ridden[id] as Dictionary)["seat"] as Array)[1]) - 0.2, "%s: its stirrups hang" % id)
+			check((on.call("bit_at", 1.0) as Vector3).z > -CharacterVisual.RAIL_AHEAD, "%s: its head is behind the rail" % id)
+		sale.queue_free()
+	var seller: Dictionary = {"entity_id": 5, "kind": 3, "name": "Bristleback", "race": "pf_thorn_boar", "class_id": "mount", "level": 10, "x": 0.0, "y": 0.0, "z": 0.0,
+		"yaw": 0.0, "hp_pct": 100, "flags": 0, "scale": 1.0}
+	var tied_up: RemoteEntity = RemoteEntity.new()
+	tied_up.setup(seller, 0.0)
+	check(bool(tied_up.look().get("at_rail", false)) and tied_up.call("_tag_text") == "Bristleback\n<For Sale>", "a mount the server has for sale is drawn so, and says so")
+	tied_up.free()
 	# A mount whose body bones have names we do not know still has its bridle on the bone its tack names.
 	var odd: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), "pf_wolf"))
 	odd.set("_back_bone", -1)

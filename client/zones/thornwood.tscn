@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="PackedScene" path="res://zones/props/bank_hall.tscn" id="1"]
 [ext_resource type="PackedScene" path="res://zones/props/boat.tscn" id="2"]
@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" path="res://zones/props/tree_pine.tscn" id="11"]
 [ext_resource type="PackedScene" path="res://zones/props/waystone.tscn" id="12"]
 [ext_resource type="PackedScene" path="res://zones/props/well.tscn" id="13"]
+[ext_resource type="PackedScene" path="res://zones/props/mount_pen.tscn" id="14"]
 
 [sub_resource type="BoxShape3D" id="line0"]
 size = Vector3(40, 6, 12)
@@ -432,6 +433,10 @@ position = Vector3(12, 0, -130)
 
 [node name="fence_2" parent="Props" instance=ExtResource("4")]
 position = Vector3(-12, 0, -130)
+
+[node name="mount_pen" parent="Props" instance=ExtResource("14")]
+position = Vector3(7, 0, -172.4)
+rotation = Vector3(0, 1.5708, 0)
 
 [node name="Markers" type="Node3D" parent="."]
 

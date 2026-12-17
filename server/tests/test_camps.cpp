@@ -270,6 +270,7 @@ TEST_CASE("Phase 39: a camp talks in its own voice, but not in its sleep", "[zon
     if (all[i].channel != kChatSay) continue;
     talkers.insert(all[i].speaker);
     CHECK((std::find(bark_set("brigand_camp").night.begin(), bark_set("brigand_camp").night.end(), all[i].text) != bark_set("brigand_camp").night.end() ||
+           std::find(bs.stoke.begin(), bs.stoke.end(), all[i].text) != bs.stoke.end() ||  // (Phase 50: the watch builds the fire up at dusk)
            home_line(all[i].text)));  // (Phase 48: the watch may feed the fire)
   }
   CHECK(talkers == std::set<EntityId>{seat_of(zone, 0)});
@@ -1381,6 +1382,91 @@ TEST_CASE("Phase 48: nightfall sends one busy by the fire to bed, and one struck
   REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return zone.find_mob(who)->bedded && zone.find_mob(who)->sitting && zone.find_mob(who)->state == AiState::Idle; }));
   CHECK(zone.find_mob(who)->chore == CampChore::None);
   CHECK(horizontal_distance(zone.find_mob(who)->pos, seat_point(zone.find_mob(who)->camp_seat, 3)) < 0.6f);
+}
+
+// ------------------------------------------------------------------ Phase 50: the fire built up at dusk
+
+TEST_CASE("Phase 50: at dusk the watch builds the fire up, with a word and nothing from the piles", "[zone][camp][chore]") {
+  const Content c = chore_content();
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 5001);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+  run(zone, sink, t, 0.1f);
+  const int wood = find_of("brigand_camp", CampUse::Feed);
+  const std::string& pile = bark_set("brigand_camp").finds[static_cast<std::size_t>(wood)].left;
+  zone.leave_find(any_member(zone), wood);
+  run(zone, sink, t, 30.0f);
+  CHECK(busy_one(zone) == 0);  // not by day
+  zone.set_night(true);
+  REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return busy_one(zone) != 0; }));
+  const EntityId who = busy_one(zone);
+  CHECK(zone.find_mob(who)->camp_seat == 0);
+  REQUIRE(run_until(zone, sink, t, 30.0f, [&] { return zone.find_mob(who)->chore == CampChore::None; }));
+  const MobEntity& m = *zone.find_mob(who);
+  CHECK(std::hypot(m.pos.x, m.pos.z) < 2.4f);
+  CHECK(std::hypot(m.pos.x, m.pos.z) > 1.0f);  // beside it, not in it
+  CHECK(std::sin(m.yaw) * m.pos.x + std::cos(m.yaw) * m.pos.z > 1.0f);  // facing it
+  run(zone, sink, t, 1.1f);
+  REQUIRE(stock_msg(sink, p));
+  CHECK(stock_msg(sink, p)->fire_high);
+  CHECK(says_one_of(sink, p, m.def->name, bark_set("brigand_camp").stoke));
+  CHECK(stock_count(stock_seen(sink, p), pile) == 1);  // the woodpile is as it was
+  // Once a night: it burns down, and is not built up again till the next dusk.
+  run(zone, sink, t, 21.0f);
+  CHECK_FALSE(stock_msg(sink, p)->fire_high);
+  run(zone, sink, t, 60.0f);
+  CHECK(busy_one(zone) == 0);
+  CHECK_FALSE(stock_msg(sink, p)->fire_high);
+  zone.set_night(false);
+  run(zone, sink, t, 30.0f);
+  zone.set_night(true);
+  REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return busy_one(zone) != 0; }));
+}
+
+TEST_CASE("Phase 50: a camp loaded by night has its fire going; dawn, or a fight, calls the watch off", "[zone][camp][chore]") {
+  const Content c = chore_content();
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  Zone dark(fire_camp("bandit_raider", 3), c, kDt, 5002);
+  dark.set_night(true);
+  CHECK_FALSE(run_until(dark, sink, t, 40.0f, [&] { return busy_one(dark) != 0; }));
+
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 5003);
+  zone.set_night(false);
+  t = 0;
+  run(zone, sink, t, 0.1f);
+  zone.set_night(true);
+  zone.set_night(false);  // (the hour turned back before it got round to it)
+  CHECK_FALSE(run_until(zone, sink, t, 40.0f, [&] { return busy_one(zone) != 0; }));
+  zone.set_night(true);
+  REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return busy_one(zone) != 0; }));
+  zone.set_night(false);  // (or once it had set off)
+  zone.tick(++t, sink);
+  CHECK(busy_one(zone) == 0);
+  CHECK_FALSE(run_until(zone, sink, t, 40.0f, [&] { return busy_one(zone) != 0; }));
+  zone.set_night(true);
+  REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return busy_one(zone) != 0; }));
+  const EntityId who = busy_one(zone);
+  zone.add_player(at(zone.find_mob(who)->pos.x + 2.0f, zone.find_mob(who)->pos.z, "Intruder", 5));
+  REQUIRE(run_until(zone, sink, t, 3.0f, [&] { return zone.find_mob(who)->chore == CampChore::None; }));
+  CHECK(zone.find_mob(who)->state != AiState::Idle);
+  CHECK(zone.find_mob(who)->state != AiState::Wander);
+}
+
+TEST_CASE("Phase 50: every camp's people have a word for building up the fire", "[content][camp][chore]") {
+  int camps = 0;
+  for (const auto& z : content().zones)
+    for (const auto& sp : z.spawns) {
+      if (!sp.camp) continue;
+      const MobDef* m = content().find_mob(sp.mob);
+      REQUIRE(m != nullptr);
+      INFO(z.id << " " << sp.mob);
+      CHECK_FALSE(bark_set(m->barks.c_str()).stoke.empty());
+      ++camps;
+    }
+  CHECK(camps > 0);
 }
 
 TEST_CASE("Phase 48: every find the camps leave by their fires has a use, with something said", "[content][camp][chore]") {
