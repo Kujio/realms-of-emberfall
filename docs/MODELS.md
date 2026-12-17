@@ -271,6 +271,11 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
   `godot --headless --path client --script ../tools/godot_convert/fit_tack.gd -- MODEL_ID [HALF_LENGTH [DROP_DEG [GIRTH_Z]]]`:
   it prints `rings` and `girth` to paste in, and slices of the front to pick the bridle from. Then check
   `tack_*.png` from `--lineup DIR --mounts`.
+- Phase 49: `"fine": true` in a `tack` gives dark leather, `saddle_fine.glb`, gilt stirrups and bit, and a gold hem, band
+  and fringe. A mount whose item has a `source` (won) must have it, and one sold by a stablemaster must not
+  (`tools/validate_content.py` `check_mount_tack`). Stirrups need no data: their straps follow the ring nearest the
+  seat. They hold the feet of rigs with `LeftFoot`/`LeftToeBase` (and right) bones, taking the rest pose's y = 0 as the sole, and
+  hang loose for any other.
 
 ## 5. Held items and attachment points
 
@@ -307,6 +312,12 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
   tray) is held with a hand at each side, forearms straight out, instead of both arms closed round it, and is
   kept level whatever the body does. `--lineup DIR --carry` also writes `carry_town_<model>_front.png` and
   `_side.png` for each kind (`lineup.gd`'s `TOWN_CARRIERS`: update it with `town_roster.py`'s `LOADS`).
+- Phase 49: a `ware` visual (`"slot": "ware"`, the `ware_*.glb` meshes from `tools/gen_models.py` `WARES`) is one of a
+  hawker's goods (a ware's `shows` in `npcs.json`); no item may show one. It lies on the tray at one of the `carry`
+  visual's `places` (`[x, y, z]` in the tray's own space), origin at the middle of its foot, +Z away from the chest,
+  within 0.145 m across, 0.078 m along and 0.22 m tall (`check_ware` fails the build otherwise). A tray needs a place
+  for every line it shows a day. `--lineup DIR --tray` writes `tray_<n>_close.png` (all of them, four to a tray) and
+  `tray_street.png`.
 - Phase 44: a `stock` visual (`"slot": "stock"`, the `stock_*.glb` meshes from `tools/gen_models.py`
   `STOCKS`) is what a camp leaves by its fire (a find's `left` in `social.json`); no item may show one. It
   stands on the ground with its origin at the middle of its foot and +Z toward the fire; the client stands

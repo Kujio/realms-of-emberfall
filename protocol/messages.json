@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 32,
+  "version": 33,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -356,7 +356,8 @@
       {"name": "chest", "type": "string", "max": 32, "_comment": "players: item ids worn in the chest and head slots, which pick the outfit and helmet drawn (v14)"},
       {"name": "head", "type": "string", "max": 32},
       {"name": "mount", "type": "string", "max": 32, "_comment": "players: the model id of the mount ridden (\"\" = on foot) (v27)"},
-      {"name": "carry", "type": "string", "max": 32, "_comment": "mobs: the item visual id of what it carries home in its arms (\"\" = nothing) (v30)"}
+      {"name": "carry", "type": "string", "max": 32, "_comment": "mobs: the item visual id of what it carries home in its arms (\"\" = nothing) (v30)"},
+      {"name": "wares", "type": "array", "of": "string", "max": 16, "max_len": 32, "_comment": "mobs: a hawker's goods of the day as they lie on the tray it carries: an item visual id for each place, \"\" where one is sold out (v33)"}
     ]},
     {"id": 41, "name": "EntityDespawn", "dir": "s2c", "channel": 0, "fields": [
       {"name": "entity_id", "type": "u32"}
@@ -619,7 +620,8 @@
       {"name": "ranged", "type": "string", "max": 32},
       {"name": "chest", "type": "string", "max": 32},
       {"name": "head", "type": "string", "max": 32},
-      {"name": "carry", "type": "string", "max": 32, "_comment": "mobs: what it carries in its arms, an item visual id (players: always \"\") (v30)"}
+      {"name": "carry", "type": "string", "max": 32, "_comment": "mobs: what it carries in its arms, an item visual id (players: always \"\") (v30)"},
+      {"name": "wares", "type": "array", "of": "string", "max": 16, "max_len": 32, "_comment": "mobs: what lies on the tray it carries, as in EntitySpawn (v33)"}
     ]},
     {"id": 105, "name": "VendorOpen", "dir": "c2s", "channel": 0, "fields": [
       {"name": "npc_id", "type": "u32"}

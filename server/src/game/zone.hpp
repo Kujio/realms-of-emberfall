@@ -1150,11 +1150,13 @@ class Zone {
     std::uint32_t restock_ticks = 0;
     std::uint32_t next_restock = 0;
     bool tray = false;  // Phase 46: one of a hawker's goods of the day
+    const std::string* shows = nullptr;  // Phase 49: its item visual on the tray
   };
   struct VendorState {
     const NpcDef* def = nullptr;
     std::vector<VendorStockState> stock;
     std::vector<ItemStackState> buyback;  // newest last
+    bool tray_changed = false;  // Phase 49: what lies on the tray is not what was last told
   };
   struct LootRollState {
     std::uint32_t id = 0;
@@ -1185,6 +1187,10 @@ class Zone {
   const NpcEntity* npc_in_reach(const PlayerEntity& p, EntityId npc, const char* role) const;
   VendorState& vendor_state(const NpcEntity& n);
   void lay_tray(VendorState& v);  // Phase 46: the tray's goods of day_ in place of the old
+  // Phase 49: what lies on the tray a hawker carries, a place for each of the day's goods ("" = sold out); none for
+  // anyone else. (Its VendorState is made as it spawns.)
+  std::vector<std::string> tray_wares(const MobEntity& m) const;
+  bool tray_changed(const MobEntity& m) const;  // since it was last told (send_carry)
   void restock_vendors();
   void send_vendor_window(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
   bool items_locked(PlayerEntity& p, ZoneSink& sink);  // trading or dead: answers and returns true

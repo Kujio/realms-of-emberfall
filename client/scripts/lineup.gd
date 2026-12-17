@@ -99,6 +99,9 @@ func _run() -> void:
 	if OS.get_cmdline_user_args().has("--worldmap"):
 		await _worldmap()
 		return
+	if OS.get_cmdline_user_args().has("--tray"):
+		await _trays()
+		return
 	if OS.get_cmdline_user_args().has("--mounts"):
 		await _mounts()
 		return
@@ -593,6 +596,32 @@ func _carries() -> void:
 	get_tree().quit(1 if _failed > 0 else 0)
 
 
+## Phase 49 `--tray`: every ware a hawker may sell (models.json item visuals whose slot is ware), four to a tray as they
+## are carried: tray_<n>_close.png, three hawkers at a time from the front and above, and tray_street.png, the first
+## three from across a street. The last tray has bare places (sold out).
+func _trays() -> void:
+	var ids: Array = []
+	var visuals: Dictionary = VisualLibrary.data().get("item_visuals", {}) as Dictionary
+	for id: String in visuals.keys():
+		if str((visuals[id] as Dictionary).get("slot", "")) == "ware":
+			ids.append(id)
+	ids.sort()
+	var looks: Array = []
+	for i: int in range(0, ids.size(), 4):
+		var on_it: Array = ids.slice(i, i + 4)
+		var names: PackedStringArray = []
+		for w: String in on_it:
+			names.append(w.trim_prefix("ware_"))
+		while on_it.size() < 4:
+			on_it.append("")
+		looks.append(["\n".join(names), VisualLibrary.with_carry(VisualLibrary.mob_look("pf_street_vendor"), "carry_tray", on_it)])
+	for i: int in range(0, looks.size(), 3):
+		await _shot(looks.slice(i, i + 3), "tray_%d_close.png" % (i / 3), 1.1, Vector3(0.0, 2.1, -2.6), false, 0.0, 1.0)
+	await _shot(looks.slice(0, 3), "tray_street.png", 1.6, Vector3(0.0, 1.8, -7.0), false, 0.0, 1.1)
+	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
 ## Phase 44: each people's finds as its camp leaves them by the fire (social.json town.barks finds' left visuals),
 ## the first kind three to a pile and the second two, and then all three of the ring's places taken.
 const STOCK_SETS: Array = [
@@ -742,7 +771,7 @@ func _pose(cv: CharacterVisual, yaw: float = 0.0) -> void:
 		await get_tree().process_frame
 
 
-func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool = false, speed: float = 0.0) -> void:
+func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool = false, speed: float = 0.0, look_y: float = NAN) -> void:
 	if _row != null:
 		_row.queue_free()
 	_row = Node3D.new()
@@ -774,7 +803,7 @@ func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool 
 		_camera.fov = 60.0
 	else:
 		_camera.position = cam
-		_camera.look_at(Vector3(0.0, cam.y - 0.1, 0.0))
+		_camera.look_at(Vector3(0.0, cam.y - 0.1 if is_nan(look_y) else look_y, 0.0))
 		_camera.fov = 40.0
 	for f: int in range(30):
 		for cv: CharacterVisual in visuals:

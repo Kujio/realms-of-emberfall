@@ -905,8 +905,8 @@ void validate_visuals(const Content& c, std::vector<std::string>& e) {
   }
   // Phase 43: a "carry" visual is held in both arms by a camp member bringing something home (no item shows one).
   for (const auto& v : c.item_visuals)
-    if (!valid_slot(v.slot) && v.slot != kCarrySlot && v.slot != kStockSlot)
-      e.push_back("item visual '" + v.id + "': slot must be main_hand, off_hand, back, head, carry or stock");
+    if (!valid_slot(v.slot) && v.slot != kCarrySlot && v.slot != kStockSlot && v.slot != kWareSlot)
+      e.push_back("item visual '" + v.id + "': slot must be main_hand, off_hand, back, head, carry, stock or ware");
   for (const auto& v : c.item_visuals) {  // Phase 48
     if (v.seat != 0.0f && v.slot != kStockSlot) e.push_back("item visual '" + v.id + "': only a stock visual has a seat");
     if (v.seat < 0.0f || v.seat > 3.0f) e.push_back("item visual '" + v.id + "': seat must be 0..3");
@@ -918,6 +918,7 @@ void validate_visuals(const Content& c, std::vector<std::string>& e) {
     if (!v) e.push_back("item '" + it.id + "': unknown visual '" + it.visual + "'");
     else if (v->slot == kCarrySlot) e.push_back("item '" + it.id + "': visual '" + it.visual + "' is carried in the arms, not worn");
     else if (v->slot == kStockSlot) e.push_back("item '" + it.id + "': visual '" + it.visual + "' is left by a camp's fire, not worn");
+    else if (v->slot == kWareSlot) e.push_back("item '" + it.id + "': visual '" + it.visual + "' lies on a hawker's tray, it is not worn");
   }
   for (const auto& b : c.social.barks)
     for (const auto& f : b.finds) {
@@ -940,8 +941,16 @@ void validate_visuals(const Content& c, std::vector<std::string>& e) {
       else if (v->slot != kCarrySlot) e.push_back("mob '" + m.id + "': load '" + id + "': its visual's slot must be carry");
     }
   }
-  for (const auto& n : c.npcs)
+  for (const auto& n : c.npcs) {
     if (!c.find_model(n.model)) e.push_back("npc '" + n.id + "': unknown model '" + n.model + "'");
+    for (const auto& ware : n.wares) {  // Phase 49: every ware shows on the tray
+      const std::string w = "npc '" + n.id + "': ware '" + ware.item + "': ";
+      const ItemVisualDef* v = ware.shows.empty() || ware.shows.size() > 32 ? nullptr : c.find_item_visual(ware.shows);
+      if (ware.shows.empty() || ware.shows.size() > 32) e.push_back(w + "shows must be an item visual id of 1-32 characters");
+      else if (!v) e.push_back(w + "shows unknown item visual '" + ware.shows + "'");
+      else if (v->slot != kWareSlot) e.push_back(w + "shows '" + ware.shows + "', whose slot is not ware");
+    }
+  }
   // Corpses restored from the database use the generic humanoid model.
   if (!c.find_model("humanoid")) e.emplace_back("models.json: a 'humanoid' model is required (restored player corpses use it)");
   std::set<std::string> seen;
@@ -1332,6 +1341,7 @@ Content parse_content(const ContentDocs& docs) {
           v.item = p.str(lines[k], "item", ws);
           v.count = p.integer(lines[k], "count", ws, -1, false);
           v.restock = p.opt(lines[k], "restock", ws, 0.0f);
+          v.shows = p.str(lines[k], "shows", ws, false);
           out.push_back(std::move(v));
         }
       };

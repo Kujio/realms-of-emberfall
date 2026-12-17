@@ -867,7 +867,7 @@ func _on_equipment(msg: Dictionary) -> void:
 	elif remotes.has(eid):
 		var r: RemoteEntity = remotes[eid] as RemoteEntity
 		if r.kind == RemoteEntity.KIND_MOB:
-			r.set_carry(str(msg.get("carry", "")))  # Phase 43: a camp member bringing something home
+			r.set_carry(str(msg.get("carry", "")), msg.get("wares", []) as Array)  # Phase 43: a camp member bringing something home
 		else:
 			r.set_equipment(held)
 

@@ -180,6 +180,71 @@ TEST_CASE("Phase 46: a hawker on its rounds shows its tray, stands for a custome
   CHECK(town.sink.chat_count(town.p, "too far away") == 1);
 }
 
+TEST_CASE("Phase 49: the day's goods lie on the tray for all to see, and what is sold out is gone from it", "[zone][town][vendor][tray]") {
+  Town town(5000000);
+  const NpcDef& def = *content().find_npc("emberhold_peddler");
+  EntityId h = town.catch_up("emberhold_hawker");
+  auto shown = [&](std::int64_t day) {
+    std::vector<std::string> out;
+    for (const std::size_t i : tray_picks(def.wares.size(), def.tray_lines, def.id, day)) out.push_back(def.wares[i].shows);
+    return out;
+  };
+  auto told = [&] {  // what the last word about the hawker said lies on the tray (and that it still has the tray)
+    const auto all = town.sink.all<proto::EntityEquipment>(town.p);
+    const auto it = std::find_if(all.rbegin(), all.rend(), [&](const auto& e) { return e.entity_id == h; });
+    if (it == all.rend()) return std::vector<std::string>{"untold"};
+    CHECK(it->carry == "carry_tray");
+    return it->wares;
+  };
+  // It comes into view with the goods on the tray, a place for each; nobody else has any.
+  bool seen = false;
+  for (const auto& s : town.sink.all<proto::EntitySpawn>(town.p)) {
+    if (s.entity_id != h) {
+      CHECK(s.wares.empty());
+      continue;
+    }
+    seen = true;
+    CHECK(s.wares == shown(7));
+  }
+  CHECK(seen);
+  town.sink.clear();
+  town.tick(20 * 5);
+  CHECK(told() == std::vector<std::string>{"untold"});  // (nothing changed: nothing said)
+  // Bought down to the last one, its place is bare; one bought of many changes nothing.
+  town.zone.npc_talk(town.p, h, town.sink);
+  const proto::VendorEntry line = town.wares().front();
+  auto after = shown(7);
+  for (const auto& w : def.wares)
+    if (w.item == line.item_id) std::replace(after.begin(), after.end(), w.shows, std::string{});
+  for (int i = 0; i < line.stock; ++i) {
+    CHECK(told() == std::vector<std::string>{"untold"});
+    town.zone.vendor_buy(town.p, h, line.item_id, 1, false, town.sink);
+    town.tick(1);
+  }
+  CHECK(told() == after);
+  // Someone who comes by now sees it so too.
+  const Vec3 here = town.zone.find(town.p)->pos;
+  town.zone.find(town.p)->pos = {0.0f, 0.0f, here.z > 0.0f ? -115.0f : 115.0f};
+  town.tick(20);
+  town.sink.clear();
+  town.zone.find(town.p)->pos = town.zone.find_mob(h)->pos;
+  town.tick(5);
+  std::vector<std::string> met{"unseen"};
+  for (const auto& s : town.sink.all<proto::EntitySpawn>(town.p))
+    if (s.entity_id == h) met = s.wares;
+  CHECK(met == after);
+  // Restocked, it is back.
+  town.sink.clear();
+  town.tick(20 * 3601);
+  CHECK(told() == shown(7));
+  // A new day while it is out: new goods.
+  town.sink.clear();
+  town.zone.set_day(8);
+  town.tick(1);
+  CHECK(shown(8) != shown(7));
+  CHECK(told() == shown(8));
+}
+
 TEST_CASE("Phase 46: a new day puts new goods on the tray, and what it bought stays to be bought back", "[zone][town][vendor]") {
   Town town(5000000);
   const NpcDef& def = *content().find_npc("emberhold_peddler");
@@ -464,6 +529,11 @@ TEST_CASE("Phase 46: broken walkers, trays and talk steps are refused", "[conten
   CHECK(has(hawker([](json& n) { n["tray"] = 4; }), "tray must be an object with 'lines' and 'wares'"));
   CHECK(has(hawker([](json& n) { n["tray"]["wares"] = 4; }), "tray.wares must be an array"));
   CHECK(has(hawker([](json& n) { n["tray"]["wares"][0]["item"] = "no_such"; }), "stocks unknown item 'no_such'"));
+  // Phase 49: what each shows on the tray.
+  CHECK(has(hawker([](json& n) { n["tray"]["wares"][0].erase("shows"); }), "shows must be an item visual id"));
+  CHECK(has(hawker([](json& n) { n["tray"]["wares"][0]["shows"] = "ware_anvil"; }), "shows unknown item visual 'ware_anvil'"));
+  CHECK(has(hawker([](json& n) { n["tray"]["wares"][0]["shows"] = "carry_tray"; }), "shows 'carry_tray', whose slot is not ware"));
+  CHECK(has(hawker([](json& n) { n["tray"]["wares"][0]["shows"] = 4; }), "shows"));
   CHECK(has(hawker([](json& n) { n["tray"]["wares"][1] = n["tray"]["wares"][0]; }), "twice"));
   CHECK(has(hawker([](json& n) { n["stock"] = json::array({n["tray"]["wares"][0]}); }), "twice"));
   CHECK(has(hawker([](json& n) { n["tray"]["wares"][0]["restock"] = 0; }), "limited stock needs a restock time"));

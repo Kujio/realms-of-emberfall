@@ -774,7 +774,7 @@ TEST_CASE("Phase 39: the wild peoples keep camps round their fires, and broken c
     auto d = shipped();
     for (auto& v : d.models["item_visuals"])
       if (v["id"] == "carry_rock") v["slot"] = "arms";
-    CHECK(has(error_of(d), "item visual 'carry_rock': slot must be main_hand, off_hand, back, head, carry or stock"));
+    CHECK(has(error_of(d), "item visual 'carry_rock': slot must be main_hand, off_hand, back, head, carry, stock or ware"));
     auto d2 = shipped();
     for (auto& it : d2.items["items"])
       if (it.contains("visual")) {

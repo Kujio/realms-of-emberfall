@@ -2911,3 +2911,24 @@ is another game's race name, and it was replaced.
   be putting a crate down and taking it up. With only that lying there they mostly go on empty-handed.
 - **Players cannot take any of it.** Everything there is for show: an item to loot would need an owner, a value and a
   respawn rule, and would be a reason to stand in a city waiting for a porter.
+
+## Phase 49: Tack and trays
+
+- **Fine tack hangs on the model, not on the item.** The client is told only which model a player rides, and each of the
+  eight is had in one way. A flag in the model's tack needs nothing on the wire; the content check keeps it true to the
+  item's `source`, and says so if a model should ever be both sold and won.
+- **The plain tack got plainer.** Every cloth had a gold hem and every saddle a gilt horn since Phase 45, which left
+  nothing for the fine one to have. Bought tack is now leather, cord and iron throughout.
+- **The strap is drawn tight over the cloth, not round the leg.** A straight line from the saddle to the foot runs through
+  a beetle, and one hung from the knee looks like a puppet's. The cloth's outline is already there for each mount, so
+  the strap takes the shortest way outside it.
+- **Feet stay where Phase 45 put them; the stirrups come to the feet.** Moving the legs to a fixed stirrup would mean
+  solving the knee for eight races on eight mounts, and for the stride.
+- **The tray says what it shows, not what is sold.** The wire carries item visuals, as it does for loads and piles, so
+  the client needs no table of which item looks like what, and new wares are content only.
+- **A place for each line, empty when sold out.** Closing up the gap would make the goods jump about, and a bare place is
+  the news: someone was here first.
+- **One mesh for each ware.** Phase 47 put this off for the cost of a mesh each. With boxes it is a few lines a ware, and
+  a sack for everything would have said no more than the old tray did.
+- **The tray is told with what the hawker carries.** Its goods change seldom, and `EntityEquipment`
+  already goes to everyone who sees the hawker when the hands change; a message of its own would need the same list.

@@ -38,6 +38,17 @@ WARES: dict[str, list[tuple[str, int]]] = {
                   ("heavy_hide", 10), ("runed_arrows", 100), ("superior_draught", 5), ("feast_loaf", 10), ("sturdy_backpack", 1),
                   ("mystic_finger_t5", 1), ("martial_finger_t5", 1)],
 }
+# Phase 49: what lies on the tray for each ware: a models.json item visual whose slot is "ware" (tools/gen_models.py WARES).
+SHOWS: dict[str, str] = {
+    "tailoring_book_3": "ware_book_blue", "fletching_book_3": "ware_book_green", "brewing_book_3": "ware_book_brown",
+    "smithing_book_3": "ware_book_black", "jewelcraft_book_3": "ware_book_violet", "cooking_book_3": "ware_book_red",
+    "duskiron_ore": "ware_ore", "rough_garnet": "ware_garnets", "cut_garnet": "ware_cut_garnets", "rough_sapphire": "ware_sapphires",
+    "ember_shard": "ware_shards", "heavy_hide": "ware_hides", "feather_bundle": "ware_feathers", "storm_feather": "ware_storm_feathers",
+    "yew_shafts": "ware_shafts", "runed_arrows": "ware_arrows", "superior_draught": "ware_draughts", "superior_tonic": "ware_tonics",
+    "moonwell_water": "ware_water", "runeweave_bandage": "ware_bandages", "feast_loaf": "ware_loaf", "sturdy_backpack": "ware_pack",
+    "reinforced_haversack": "ware_haversack", "mystic_neck_t5": "ware_pendant", "martial_neck_t5": "ware_torc",
+    "martial_back_t5": "ware_cloak", "mystic_back_t5": "ware_shawl", "mystic_finger_t5": "ware_ring", "martial_finger_t5": "ware_band",
+}
 # Sold out, a line fills up by one this often (seconds). A game day is 72 minutes, so a single copy of something is
 # the only one for most of it.
 RESTOCK_SECONDS = 3600.0
@@ -50,7 +61,7 @@ HAWKER_GREETINGS = {
 
 
 def tray(city: str) -> dict:
-    return {"lines": TRAY_LINES, "wares": [{"item": i, "count": n, "restock": RESTOCK_SECONDS} for i, n in WARES[city]]}
+    return {"lines": TRAY_LINES, "wares": [{"item": i, "count": n, "restock": RESTOCK_SECONDS, "shows": SHOWS[i]} for i, n in WARES[city]]}
 
 
 def all_wares() -> set[str]:
