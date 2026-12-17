@@ -11,7 +11,7 @@ from pathlib import Path
 
 CHANNELS = ("say", "shout", "ooc", "tell", "group", "guild", "emote", "raid")
 PERMISSIONS = {"invite", "remove", "promote", "demote", "motd", "speak", "disband"}
-BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand", "hawk")  # Phase 37 (warn: Phase 40; errand: 41; hawk: 46)
+BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand", "hawk", "set_down")  # Phase 37 (warn: 40; errand: 41; hawk: 46; set_down: 47)
 PLACEHOLDERS = {"hail": "player", "warn": "player", "hawk": "ware"}  # the one placeholder a list's lines may hold (the rest: none)
 BARK_ID = re.compile(r"[a-z0-9_]{1,32}")
 

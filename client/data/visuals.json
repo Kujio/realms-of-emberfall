@@ -931,6 +931,16 @@
    "scene": "res://assets/models/emberfall_basic/bow.glb",
    "slot": "back"
   },
+  "carry_basket": {
+   "id": "carry_basket",
+   "scene": "res://assets/models/emberfall_basic/carry_basket.glb",
+   "slot": "carry"
+  },
+  "carry_crate": {
+   "id": "carry_crate",
+   "scene": "res://assets/models/emberfall_basic/carry_crate.glb",
+   "slot": "carry"
+  },
   "carry_firewood": {
    "id": "carry_firewood",
    "scene": "res://assets/models/emberfall_basic/carry_firewood.glb",
@@ -946,6 +956,21 @@
    "scene": "res://assets/models/emberfall_basic/carry_game.glb",
    "slot": "carry"
   },
+  "carry_keg": {
+   "id": "carry_keg",
+   "scene": "res://assets/models/emberfall_basic/carry_keg.glb",
+   "slot": "carry"
+  },
+  "carry_parcels": {
+   "id": "carry_parcels",
+   "scene": "res://assets/models/emberfall_basic/carry_parcels.glb",
+   "slot": "carry"
+  },
+  "carry_pot": {
+   "id": "carry_pot",
+   "scene": "res://assets/models/emberfall_basic/carry_pot.glb",
+   "slot": "carry"
+  },
   "carry_reeds": {
    "id": "carry_reeds",
    "scene": "res://assets/models/emberfall_basic/carry_reeds.glb",
@@ -959,6 +984,17 @@
   "carry_sack": {
    "id": "carry_sack",
    "scene": "res://assets/models/emberfall_basic/carry_sack.glb",
+   "slot": "carry"
+  },
+  "carry_tray": {
+   "grip": "sides",
+   "id": "carry_tray",
+   "position": [
+    0.0,
+    0.03,
+    0.0
+   ],
+   "scene": "res://assets/models/emberfall_basic/carry_tray.glb",
    "slot": "carry"
   },
   "dagger_basic": {
@@ -2880,6 +2916,9 @@
    "class_style": false,
    "collision_radius": 0.45,
    "id": "pf_farmer",
+   "in_hands": [
+    "attach-righthand-mesh"
+   ],
    "nameplate_height": 1.7,
    "placeholder": {
     "color": "#8a7a6a",
@@ -4024,6 +4063,9 @@
    "class_style": false,
    "collision_radius": 0.45,
    "id": "pf_merchant",
+   "in_hands": [
+    "attach-righthand-mesh"
+   ],
    "nameplate_height": 1.98,
    "placeholder": {
     "color": "#8a7a6a",
@@ -5802,6 +5844,9 @@
    "class_style": false,
    "collision_radius": 0.45,
    "id": "pf_street_vendor",
+   "in_hands": [
+    "attach-righthand-mesh"
+   ],
    "nameplate_height": 1.98,
    "placeholder": {
     "color": "#8a7a6a",
@@ -6752,6 +6797,10 @@
    "class_style": false,
    "collision_radius": 0.45,
    "id": "pf_village_gardener",
+   "in_hands": [
+    "attach-lefthand-mesh",
+    "attach-righthand-mesh"
+   ],
    "nameplate_height": 1.98,
    "placeholder": {
     "color": "#8a7a6a",

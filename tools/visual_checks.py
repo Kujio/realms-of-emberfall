@@ -392,6 +392,16 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                     if n not in info.meshes:
                         c.err(f"{w}: part '{n}' (group '{g}') is not a mesh node in {scene}")
         parts_ok(c, m.get("default_parts", {}), f"{w}.default_parts", groups)
+        # Phase 47: what the model itself holds, hidden while it carries something.
+        in_hands = m.get("in_hands", [])
+        if not isinstance(in_hands, list) or not all(isinstance(n, str) for n in in_hands):
+            c.err(f"{w}: in_hands must be an array of node names")
+        elif info is not None:
+            for n in in_hands:
+                if n not in info.meshes:
+                    c.err(f"{w}: in_hands node '{n}' is not a mesh node in {scene}")
+                if any(isinstance(ps, list) and n in ps for ps in (groups.values() if isinstance(groups, dict) else [])):
+                    c.err(f"{w}: in_hands node '{n}' is also one of its parts")
         if "tints" in m:
             tints_ok(c, m["tints"], w, info)
         att = m.get("attachments", {})
@@ -424,6 +434,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
             c.err(f"{w}: slot must be one of {', '.join(SLOTS + (CARRY_SLOT, STOCK_SLOT))}")
         if "attach_point" in v and (not isinstance(v["attach_point"], str) or not ID_RE.match(v["attach_point"])):
             c.err(f"{w}: attach_point must be an attachment point name")
+        if "grip" in v and (v["grip"] != "sides" or v.get("slot") != CARRY_SLOT):  # Phase 47
+            c.err(f"{w}: grip may only be 'sides', on a carry visual")
         if "position" in v:
             vec3(c, v["position"], f"{w}.position", -10, 10)
         if "rotation_deg" in v:
@@ -495,6 +507,26 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
         info = model_info.get(mdl) if isinstance(mdl, str) else None
         if info is not None and CARRY_SLOT not in model_attachments.get(mdl, {}) and CARRY_BONE not in info.joints:
             c.err(f"mob '{e.get('id')}': its camp brings finds home, but model '{mdl}' has no carry point or {CARRY_BONE} bone")
+    # Phase 47: so are a townsperson's loads, and its model can hold them.
+    for e in mobs if isinstance(mobs, list) else []:
+        loads = e.get("loads") if isinstance(e, dict) else None
+        if not isinstance(loads, list) or not loads:
+            continue
+        if isinstance(e.get("barks"), str) and e["barks"] in finding:
+            c.err(f"mob '{e.get('id')}': has loads, and barks '{e['barks']}' with a camp's finds: it may carry only one kind")
+        for load_id in loads:
+            if not isinstance(load_id, str):
+                continue  # (validate_content reports the shape)
+            if not 1 <= len(load_id) <= 32:
+                c.err(f"mob '{e.get('id')}': a load must be an item visual id of 1-32 characters")
+            if load_id not in visual_by:
+                c.err(f"mob '{e.get('id')}': load '{load_id}': unknown item visual")
+            elif visual_by[load_id].get("slot") != CARRY_SLOT:
+                c.err(f"mob '{e.get('id')}': load '{load_id}': its visual's slot must be carry")
+        mdl = e.get("model", "humanoid")
+        info = model_info.get(mdl) if isinstance(mdl, str) else None
+        if info is not None and CARRY_SLOT not in model_attachments.get(mdl, {}) and CARRY_BONE not in info.joints:
+            c.err(f"mob '{e.get('id')}': carries loads about, but model '{mdl}' has no carry point or {CARRY_BONE} bone")
     if "humanoid" not in model_by:
         c.err("models.json: a 'humanoid' model is required (restored player corpses use it)")
 

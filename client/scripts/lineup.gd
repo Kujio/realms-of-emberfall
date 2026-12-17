@@ -7,7 +7,7 @@
 ## with --effects it photographs the spell effects (effects.json) on a row of casters and targets;
 ## with --worldmap it draws the world map window (Phase 12); with --screens the login, character select
 ## and loading screens and the settings window, over the drawn backdrop (Phase 26); with --carry camp folk
-## carrying their finds home (Phase 43); with --stock what each people's camp leaves by its fire (Phase 44).
+## carrying their finds home (Phase 43) and townsfolk their loads (Phase 47); with --stock what each people's camp leaves by its fire (Phase 44).
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z (--eye M: M metres), looking at TX,TZ;
 ## --arch-views (Phase 29, dungeons) adds eye-level shots of a doorway's arch and along a corridor (Phase 32: and
 ## with --fps times the follow views with and without the ceiling); --fps prints
@@ -558,6 +558,14 @@ const CARRIERS: Array = [
 	["pf_storm_giant", ["carry_rock", "carry_game"]],
 ]
 
+## Phase 47: each kind of townsfolk and what it carries about the city (tools/town_roster.py LOADS; update it with them).
+const TOWN_CARRIERS: Array = [
+	["pf_street_vendor", ["carry_tray"]], ["pf_tradesman", ["carry_crate", "carry_keg", "carry_sack", "carry_parcels"]],
+	["pf_merchant", ["carry_parcels", "carry_crate"]], ["pf_farmer", ["carry_basket", "carry_sack"]],
+	["pf_village_gardener", ["carry_pot", "carry_reeds"]], ["pf_townswoman", ["carry_basket", "carry_parcels"]],
+	["pf_villager", ["carry_firewood", "carry_keg"]],
+]
+
 ## Phase 43: --carry photographs every camp model (CARRIERS) carrying each of its finds home, standing and walking:
 ## carry_1_front.png, carry_1_side.png and carry_1_walk.png with its first find, carry_2_*.png with its second.
 func _carries() -> void:
@@ -571,6 +579,15 @@ func _carries() -> void:
 		await _shot(looks, tag + "_front.png", 1.8, Vector3(0.0, 1.3, -19.0))
 		await _shot(looks, tag + "_side.png", 2.4, Vector3(19.0, 1.4, 0.0), true)
 		await _shot(looks, tag + "_walk.png", 2.4, Vector3(19.0, 1.4, 0.0), true, 1.6)
+	# Phase 47: each townsperson with each load, close up: carry_town_<model>_front.png and _side.png (walking).
+	for c: Array in TOWN_CARRIERS:
+		var model: String = str(c[0])
+		var looks: Array = []
+		for load_id: String in c[1] as Array:
+			looks.append([load_id.trim_prefix("carry_"), VisualLibrary.with_carry(VisualLibrary.mob_look(model), load_id)])
+		var tag: String = "carry_town_%s" % model.trim_prefix("pf_")
+		await _shot(looks, tag + "_front.png", 1.5, Vector3(1.2, 1.5, -2.2 - 1.3 * looks.size()))
+		await _shot(looks, tag + "_side.png", 2.2, Vector3(2.8 + 1.3 * looks.size(), 1.5, -1.2), true, 1.6)
 	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
 	get_tree().quit(1 if _failed > 0 else 0)
 

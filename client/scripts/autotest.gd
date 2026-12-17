@@ -35,6 +35,9 @@
 ## --walkers: Phase 46 through the real UI: find the city's hawker on their rounds, talk (T) and see the tray in the
 ## merchant window; then the porter, and see their errand in the dialogue window. With --screenshot PATH each window is
 ## also saved (PATH_hawker.png, PATH_porter.png). At night both are indoors: the run says so and passes.
+## Phase 47: the hawker must hold their tray (PATH_tray.png shows them with it), and the run then follows the porter
+## until they set off with a load (PATH_load.png). They stand 45 seconds after a talk and may then go empty-handed: the run
+## gives that under two minutes, and its `load` then says "none seen" (not a failure).
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
 ## --raid NAME --partner NAME: Phase 14. Group with --partner, then invite the leader of another group (NAME) to
@@ -862,11 +865,16 @@ func _walker_met(world: Node, lp: Node3D, role: String, answer: Dictionary) -> b
 	return false
 
 
+func _walker_carries(world: Node, id: int) -> String:
+	var who: RemoteEntity = (world.get("remotes") as Dictionary).get(id) as RemoteEntity
+	return who.carry if who != null and who.visual.attached.has("carry") else ""
+
+
 func _walkers_run(world: Node, lp: Node3D) -> void:
 	var hud: Node = world.get("hud")
 	var since: float = _state_time - _items_t
 	var base: String = str(opts["screenshot"]).get_basename()
-	if since > 75.0:
+	if since > 75.0 and _items_step != "load":  # (which has its own limit)
 		_finish(false, "walkers run stuck at step '%s'" % _items_step)
 		return
 	# At night, or from dusk on before we have met them both, they are on their way indoors.
@@ -884,6 +892,10 @@ func _walkers_run(world: Node, lp: Node3D) -> void:
 			var tray: Dictionary = world.get("last_vendor")
 			if _walker_met(world, lp, "vendor", tray):
 				_result["hawker"] = [str(tray["name"]), (tray["entries"] as Array).size()]
+				_result["tray"] = _walker_carries(world, int(tray["npc_id"]))
+				if _result["tray"] != "carry_tray":
+					_finish(false, "the hawker holds no tray")
+					return
 				if (tray["entries"] as Array).is_empty():
 					_finish(false, "the hawker's tray is empty")
 					return
@@ -892,6 +904,15 @@ func _walkers_run(world: Node, lp: Node3D) -> void:
 			if since > 1.5:
 				if base != "":
 					_screenshot_now(base + "_hawker.png")
+				_items_goto("tray_close")
+		"tray_close":
+			if since > 0.5:  # (the picture is taken once the frame is drawn)
+				_items_ui(world).call("close_windows")
+				_items_goto("tray_held")
+		"tray_held":
+			if since > 0.5:
+				if base != "":
+					_screenshot_now(base + "_tray.png")
 				_items_goto("porter")
 		"porter":
 			if since > 0.5:
@@ -908,6 +929,30 @@ func _walkers_run(world: Node, lp: Node3D) -> void:
 			if since > 1.5:
 				if base != "":
 					_screenshot_now(base + "_porter.png")
+				_items_goto("errand_close")
+		"errand_close":
+			if since > 0.5:
+				(hud.get("world_ui") as Node).call("close_dialog")
+				_items_goto("load")
+		"load":
+			var id: int = int((world.get("last_dialog") as Dictionary).get("npc_id", 0))
+			var remotes: Dictionary = world.get("remotes")
+			var load_id: String = _walker_carries(world, id)
+			# (They may walk a stretch or two empty-handed, or go indoors: said as such, and no failure. The run keeps
+			# ten seconds of its own time limit, and its --linger, for the rest.)
+			if load_id != "" or not remotes.has(id) or since > 110.0 or _total_time > float(opts["timeout"]) - float(opts["linger"]) - 10.0:
+				_result["load"] = load_id if load_id != "" else ("porter out of sight" if not remotes.has(id) else "none seen")
+				_log("autotest: the porter's load: %s" % _result["load"])
+				lp.set("goto_active", false)
+				_items_goto("load_seen")
+			elif (remotes[id] as RemoteEntity).position.distance_to(lp.position) > 4.0:
+				_go(lp, (remotes[id] as RemoteEntity).position, 3.0)
+			else:
+				lp.set("goto_active", false)
+		"load_seen":
+			if since > 1.0:
+				if base != "":
+					_screenshot_now(base + "_load.png")
 				_items_goto("done")
 		"done":
 			if since > 0.5:

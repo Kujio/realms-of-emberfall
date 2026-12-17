@@ -360,7 +360,8 @@ struct MobEntity {
   Vec3 errand_point;
   Vec3 errand_home;
   std::uint32_t errand_until = 0;
-  // Phase 43: what it carries home from its errand (an index into its bark set's finds; -1 = nothing), and what the
+  // Phase 43: what it carries home from its errand (an index into its bark set's finds; -1 = nothing; Phase 47: a
+  // townsperson's, into its definition's loads), and what the
   // players near it were last told it carries (EntityEquipment.carry).
   int carry = -1;
   int carry_sent = -1;
@@ -815,6 +816,7 @@ class Zone {
   // A say line to the players within bark_radius who listen on Say, and always to `asked` (a hailer) wherever.
   void say_near(const MobEntity& m, const std::string& text, ZoneSink& sink, EntityId asked = 0);
   void mob_bark(MobEntity& m, ZoneSink& sink);
+  bool heard_near(const MobEntity& m, ZoneSink& sink);  // whether a player near enough listens on Say
   // The nearest mob fighting in sight (0 = none); for the watch, not a player's pet (it goes for what the pet
   // fights, which is fighting too).
   EntityId fight_near(const Vec3& at, float radius, bool for_watch = false);
@@ -853,6 +855,7 @@ class Zone {
   // Phase 43: what a camp member carries home (an item visual id, "" = nothing), and telling the players who know
   // of it when that changes (EntityEquipment; once a tick at most, from the mob update).
   std::string carry_visual(const MobEntity& m) const;
+  void townsperson_load(MobEntity& m, AiState was, ZoneSink& sink);  // Phase 47: at a stop, or setting off from one
   void send_carry(MobEntity& m, ZoneSink& sink);
   // Phase 44 (zone_camps.cpp): a find set down by the fire joins its camp's piles (when it leaves anything); the
   // piles' finds go in time. tick_camp_stock (once a second) clears what has gone and tells the zone's players of a

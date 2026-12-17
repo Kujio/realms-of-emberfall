@@ -922,8 +922,15 @@ void validate_visuals(const Content& c, std::vector<std::string>& e) {
       if (!l) e.push_back("social.town.barks '" + b.id + "': find '" + f.carry + "': unknown left visual '" + f.left + "'");
       else if (l->slot != kStockSlot) e.push_back("social.town.barks '" + b.id + "': find '" + f.carry + "': its left visual's slot must be stock");
     }
-  for (const auto& m : c.mobs)
+  for (const auto& m : c.mobs) {
     if (!c.find_model(m.model)) e.push_back("mob '" + m.id + "': unknown model '" + m.model + "'");
+    for (const auto& id : m.loads) {  // Phase 47
+      if (id.empty() || id.size() > 32) e.push_back("mob '" + m.id + "': a load must be an item visual id of 1-32 characters");
+      const ItemVisualDef* v = c.find_item_visual(id);
+      if (!v) e.push_back("mob '" + m.id + "': load '" + id + "': unknown item visual");
+      else if (v->slot != kCarrySlot) e.push_back("mob '" + m.id + "': load '" + id + "': its visual's slot must be carry");
+    }
+  }
   for (const auto& n : c.npcs)
     if (!c.find_model(n.model)) e.push_back("npc '" + n.id + "': unknown model '" + n.model + "'");
   // Corpses restored from the database use the generic humanoid model.
@@ -1204,6 +1211,8 @@ Content parse_content(const ContentDocs& docs) {
       m.charm_immune = p.boolean(j, "charm_immune", w, false, false);
       m.guard = p.boolean(j, "guard", w, false, false);
       m.civilian = p.boolean(j, "civilian", w, false, false);
+      if (j.is_object() && j.contains("loads")) m.loads = p.str_list(j, "loads", w);  // Phase 47
+      m.keeps_load = p.boolean(j, "keeps_load", w, false, false);
       m.barks = p.str(j, "barks", w, false);
       m.loot = p.str(j, "loot", w, false);
       m.body = p.str(j, "body", w, false, "humanoid");
@@ -2057,6 +2066,13 @@ std::vector<std::string> validate_content(const Content& c) {
     // Phase 36: townsfolk never fight, so nothing about them may start a fight or drop loot.
     if (m.civilian && (m.guard || m.aggro_radius > 0.0f || m.assist || !m.specials.empty() || m.named || m.boss || !m.loot.empty()))
       e.push_back(w + "a civilian has no aggro, assist, specials or loot, and is no guard, named or boss");
+    // Phase 47: what they carry about.
+    if (!m.loads.empty() && !m.civilian) e.push_back(w + "only townsfolk (civilian) carry loads about");
+    if (m.loads.size() > 8 || std::set<std::string>(m.loads.begin(), m.loads.end()).size() != m.loads.size()) e.push_back(w + "carries at most 8 loads, each listed once");
+    if (m.keeps_load && m.loads.size() != 1) e.push_back(w + "keeps_load needs exactly one load, the one it keeps");
+    // (What a mob carries is an index into one list or the other.)
+    if (const int bi = c.social.find_barks(m.barks); !m.loads.empty() && bi >= 0 && !c.social.barks[static_cast<std::size_t>(bi)].finds.empty())
+      e.push_back(w + "has loads, and barks '" + m.barks + "' with a camp's finds: it may carry only one kind");
     if (!m.barks.empty() && c.social.find_barks(m.barks) < 0) e.push_back(w + "unknown barks '" + m.barks + "'");
   }
   return e;

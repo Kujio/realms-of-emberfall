@@ -96,6 +96,7 @@ python tools/inspect_model.py client/assets/models/emberfall_basic/humanoid_male
 | `static` | `true` for a still object drawn by a prop scene (`res://zones/props/*.tscn`): the crafting stations (Phase 13). No animation map, parts or attachments |
 | `parts` | Groups of alternative mesh nodes. In each group at most one is visible; nodes in no group are always visible |
 | `default_parts` | The default choice per group (`""` = none) |
+| `in_hands` | Phase 47: mesh nodes the model itself holds (a hoe, tongs), hidden while it carries something in both arms |
 | `tints` | Material name (or `"*"` for every material not named) → `#rrggbb` |
 | `attachments` | Attachment point → `{bone, position, rotation_deg}` (or just the bone name). Standard points: `main_hand`, `off_hand`, `back`, `head`; you may add others (the starter models add `off_hand_held` for an off-hand weapon held in the hand rather than strapped to the forearm) |
 
@@ -302,6 +303,10 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
   walking (`carry_1_front.png`, `carry_1_side.png`, `carry_1_walk.png` with its first find, `carry_2_*.png`
   with its second; the models and finds are listed in `lineup.gd`'s `CARRIERS`: update it with the camps). Their colours are written as picked
   (sRGB) and stored linear, as glTF colours are.
+- Phase 47: townsfolk carry `carry` visuals about too (`mobs.json` `loads`). One with `"grip": "sides"` (the hawker's
+  tray) is held with a hand at each side, forearms straight out, instead of both arms closed round it, and is
+  kept level whatever the body does. `--lineup DIR --carry` also writes `carry_town_<model>_front.png` and
+  `_side.png` for each kind (`lineup.gd`'s `TOWN_CARRIERS`: update it with `town_roster.py`'s `LOADS`).
 - Phase 44: a `stock` visual (`"slot": "stock"`, the `stock_*.glb` meshes from `tools/gen_models.py`
   `STOCKS`) is what a camp leaves by its fire (a find's `left` in `social.json`); no item may show one. It
   stands on the ground with its origin at the middle of its foot and +Z toward the fire; the client stands

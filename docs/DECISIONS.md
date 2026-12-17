@@ -2871,3 +2871,20 @@ is another game's race name, and it was replaced.
   again. Someone who opens the window and walks away does not keep a hawker from everybody else.
 - **They do not work at night.** Townsfolk go in at dusk (30 minutes of the 72-minute day). A porter at their door by
   night would need a second place to stand; the journal says when to come back instead.
+
+## Phase 47: Trays and loads
+
+- **The load is on the mob, not on the trade.** A camp's finds sit in its bark set because a whole people shares them and
+  each comes with its lines. Emberhold's porter and gardener share a bark set but not a load, so the list is the mob's.
+- **Everyone carries, not only porters.** The list is data and the pose is there already; a street where one person
+  carries things looked odder than one where several do.
+- **A load belongs to one leg of the route.** Taken up as it sets off, set down as it arrives. So a townsperson resting
+  at a stop has free hands, as someone asleep by a camp's fire does, and a hail or a deal on the way changes nothing.
+- **Two legs in three are loaded.** Always loaded would make it look like a costume; the empty-handed walk shows that
+  the last thing was really put down.
+- **The hawker never lets go of the tray**, also when running: it is hung from the neck, and it is how you know a hawker
+  from afar. Its one look stands for all wares; drawing the day's goods would need a mesh for every ware.
+- **A second grip rather than a second carry point.** Arms closed round a tray cross over the goods. The visual says how
+  it is held, so any model can hold any load and the tray is level on all of them.
+- **What the model holds is put away while it carries.** The street vendor's tongs stuck up out of the tray. These are
+  separate mesh nodes; `in_hands` names them per model, and they come back when the load is set down.

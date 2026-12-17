@@ -11,6 +11,19 @@ NAMES: dict[str, dict[str, str]] = {
     "cragmouth": {"hawker": "Tibb Hobnail", "porter": "Greta Stonehaul"},
 }
 
+# Phase 47: what each kind of townsfolk carries about between the stops of their rounds (models.json item visuals whose
+# slot is "carry"; content/mobs.json `loads`), now one of these, now nothing. A kind in KEEPS_LOAD is never without it.
+LOADS: dict[str, list[str]] = {
+    "porter": ["carry_crate", "carry_keg", "carry_sack", "carry_parcels"],
+    "hawker": ["carry_tray"],
+    "merchant": ["carry_parcels", "carry_crate"],
+    "farmhand": ["carry_basket", "carry_sack"],
+    "gardener": ["carry_pot", "carry_reeds"],
+    "townswoman": ["carry_basket", "carry_parcels"],
+    "townsman": ["carry_firewood", "carry_keg"],
+}
+KEEPS_LOAD = {"hawker"}
+
 # A hawker sells what no shop of any city does: each game day TRAY_LINES of these are on the tray, few of each, and all
 # of them come round in turn (server game/items.cpp tray_picks). (item id, how many a day).
 TRAY_LINES = 4

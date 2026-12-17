@@ -2238,7 +2238,8 @@ func _test_carried_finds() -> void:
 	check(((wood.get("held", {}) as Dictionary).get("carry", {}) as Dictionary).get("slot", "") == "carry", "a look can carry a find in its arms")
 	check(not (plain.get("held", {}) as Dictionary).has("carry"), "without touching the look it came from")
 	check(VisualLibrary.with_carry(plain, "") == plain and VisualLibrary.with_carry(plain, "carry_anvil") == plain, "nothing, or an unknown find, carries nothing")
-	for f: String in ["carry_firewood", "carry_game", "carry_fish", "carry_sack", "carry_reeds", "carry_rock"]:
+	for f: String in ["carry_firewood", "carry_game", "carry_fish", "carry_sack", "carry_reeds", "carry_rock", "carry_crate", "carry_keg",
+			"carry_parcels", "carry_basket", "carry_pot", "carry_tray"]:
 		check(str(VisualLibrary.visual_by_id(f).get("slot", "")) == "carry", "the %s is carried in the arms" % f.trim_prefix("carry_"))
 	var cv: CharacterVisual = _add(wood)
 	await process_frame
@@ -2272,6 +2273,36 @@ func _test_carried_finds() -> void:
 	cv.set_carry(VisualLibrary.visual_by_id("carry_game"))
 	check(cv.attached.has("carry") and cv.model_instance() == model_before, "and picks up another in place (no rebuild)")
 	cv.queue_free()
+	# Phase 47: each kind of townsfolk holds what it carries about the city (tools/town_roster.py LOADS).
+	for pair: Array in [["pf_street_vendor", "carry_tray"], ["pf_tradesman", "carry_crate"], ["pf_merchant", "carry_parcels"], ["pf_farmer", "carry_basket"],
+			["pf_village_gardener", "carry_pot"], ["pf_townswoman", "carry_basket"], ["pf_villager", "carry_keg"]]:
+		var folk: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look(str(pair[0])), str(pair[1])))
+		await process_frame
+		check(not folk.is_placeholder and folk.attached.has("carry"), "%s holds its %s" % [str(pair[0]).trim_prefix("pf_"), str(pair[1]).trim_prefix("carry_")])
+		# What the model itself holds (a hoe, tongs) is put away meanwhile.
+		var own: Array = folk.model_def.get("in_hands", []) as Array
+		check(own.all(func(n: Variant) -> bool: return not (folk.model_instance().find_child(str(n), true, false) as Node3D).visible), "with nothing else in its hands")
+		folk.set_carry({})
+		check(own.all(func(n: Variant) -> bool: return (folk.model_instance().find_child(str(n), true, false) as Node3D).visible), "and its own things back when it sets it down")
+		folk.queue_free()
+	# A tray is held by its sides: level, the hands apart at its edges.
+	var hawker: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look("pf_street_vendor"), "carry_tray"))
+	for i: int in range(30):
+		hawker.step(1.0 / 30.0, 0.0, false, 0.0)
+	await process_frame
+	var left: Vector3 = at.call(hawker, "LeftHand")
+	var right: Vector3 = at.call(hawker, "RightHand")
+	check(absf(left.x - right.x) > 0.45 and absf(left.x - right.x) < 0.9, "a hawker's hands are at the sides of the tray (%.2f m apart)" % absf(left.x - right.x))
+	check(left.z < -0.1 and right.z < -0.1, "out in front (%s, %s)" % [left, right])
+	for speed: float in [0.0, 1.6, 6.0]:  # standing, walking and running (it keeps the tray when it flees)
+		var worst: float = 0.0
+		for i: int in range(40):
+			hawker.step(1.0 / 30.0, speed, false, 0.0)
+			await process_frame  # (the skeleton's update reaches the tray's attachment)
+			var tray: Node3D = (hawker.attached["carry"] as Node3D).get_child(0) as Node3D
+			worst = maxf(worst, rad_to_deg(tray.global_basis.y.angle_to(Vector3.UP)))
+		check(worst < 6.0, "at %.1f m/s the tray stays level (at most %.1f degrees off)" % [speed, worst])
+	hawker.queue_free()
 	# A placeholder holds one too, in front of it.
 	var data: Dictionary = (VisualLibrary.data() as Dictionary).duplicate(true)
 	(data["models"]["pf_forest_bandit"] as Dictionary)["scene"] = ""

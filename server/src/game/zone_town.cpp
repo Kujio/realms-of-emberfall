@@ -61,6 +61,35 @@ void Zone::say_near(const MobEntity& m, const std::string& text, ZoneSink& sink,
   if (const PlayerEntity* p = asked != 0 && !reached ? find(asked) : nullptr) sink.zone_send(*p, proto::ChatMessage::kChannel, send_buf_);
 }
 
+bool Zone::heard_near(const MobEntity& m, ZoneSink& sink) {
+  const float radius = content_.social.bark_radius;
+  scratch_near_.clear();
+  grid_.query(m.pos.x, m.pos.z, radius, scratch_near_);
+  return std::any_of(scratch_near_.begin(), scratch_near_.end(), [&](EntityId id) {
+    const PlayerEntity* p = find(id);
+    return p && horizontal_distance(p->pos, m.pos) <= radius && sink.zone_hears(*p, kChatSay);
+  });
+}
+
+// Phase 47: a townsperson on its errands, as it comes to a stop of its route or sets off from one. What it carried
+// there it sets down; about two times in three it sets off with something to take to the next. Off duty it keeps
+// what it has until it is home (one running from a fight has dropped it already).
+void Zone::townsperson_load(MobEntity& m, AiState was, ZoneSink& sink) {
+  constexpr double kLoaded = 0.65;
+  constexpr double kSays = 0.25;  // how often it says so as it puts one down (their day's talk comes first)
+  if (off_duty(m)) return;
+  if (m.state == AiState::Wander && was == AiState::Idle) {
+    if (m.carry < 0 && rng_.chance(kLoaded)) m.carry = rng_.range(0, static_cast<int>(m.def->loads.size()) - 1);
+  } else if (m.state == AiState::Idle && was == AiState::Wander && m.carry >= 0) {
+    m.carry = -1;
+    const BarkSet* b = barks_of(m);
+    if (b && !b->set_down.empty() && tick_ >= bark_quiet_until_ && rng_.chance(kSays) && heard_near(m, sink)) {
+      say_near(m, b->set_down[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->set_down.size()) - 1))], sink);
+      bark_quiet_until_ = tick_ + ticks(content_.social.bark_gap_seconds);
+    }
+  }
+}
+
 void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
   const BarkSet* b = barks_of(m);
   if (!b || tick_ < m.next_bark_tick) return;
@@ -81,14 +110,7 @@ void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
   const bool hawks = &lines == &b->day && m.service.def && m.service.def->tray_lines > 0 && !b->hawk.empty();
   if (lines.empty() && !hawks) return;
   // Only with someone near enough to hear it.
-  const float radius = content_.social.bark_radius;
-  scratch_near_.clear();
-  grid_.query(m.pos.x, m.pos.z, radius, scratch_near_);
-  const bool heard = std::any_of(scratch_near_.begin(), scratch_near_.end(), [&](EntityId id) {
-    const PlayerEntity* p = find(id);
-    return p && horizontal_distance(p->pos, m.pos) <= radius && sink.zone_hears(*p, kChatSay);
-  });
-  if (!heard) {  // nobody near listens on Say: keep the line (and the town's quiet gap) for someone who does
+  if (!heard_near(m, sink)) {  // nobody near listens on Say: keep the line (and the town's quiet gap) for someone who does
     m.next_bark_tick = tick_ + ticks(1.0f);  // ...and look again in a second, not in a minute or two
     return;
   }
@@ -143,6 +165,7 @@ void Zone::townsfolk_watch(MobEntity& m, ZoneSink& sink) {
   if (fighter == 0) return;
   m.frightened = true;  // off duty from now: mob_think sends it home along its route, running
   m.pause_until = 0;
+  if (!m.def->keeps_load) m.carry = -1;  // Phase 47: it drops its load to run
   if (tick_ >= alarm_quiet_until_)
     if (const BarkSet* b = barks_of(m); b && !b->alarm.empty()) {
       say_near(m, b->alarm[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->alarm.size()) - 1))], sink);

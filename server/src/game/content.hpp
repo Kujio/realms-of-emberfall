@@ -519,6 +519,10 @@ struct MobDef {
   bool guard = false;
   // Phase 36: a townsperson going about the day: never attacked, never fights, ignored by guards and pets.
   bool civilian = false;
+  // Phase 47: what a townsperson on a lingering route carries in both arms between stops (item visuals whose slot is
+  // "carry"): now one of these, now nothing; or, if it keeps its load (a hawker's tray), the first of them always.
+  std::vector<std::string> loads;
+  bool keeps_load = false;
   // Phase 37: what it says (a social.json town.barks set id; empty = nothing), resolved to an index after parsing.
   std::string barks;
   int bark_set = -1;

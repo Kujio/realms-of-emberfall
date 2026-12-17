@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_picks import MOB_MODELS, apply as apply_models  # noqa: E402
-from town_roster import NAMES  # noqa: E402
+from town_roster import KEEPS_LOAD, LOADS, NAMES  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
@@ -280,7 +280,8 @@ def townsfolk_row(town: str, town_name: str, faction: str, kind: str, noun: str,
     return {"id": f"{town}_{kind}", "name": NAMES[town].get(kind) or f"{article} {town_name} {noun}", "level": 5, "model": model, "scale": 1.0, "hp_mult": 1.0,
             "damage_mult": 0.5, "attack_delay": 3.0, "run_speed": 5.0, "aggro_radius": 0, "assist": False, "assist_radius": 0, "faction": faction,
             "flee_hp_pct": 0.0, "wander_radius": 0, "leash_radius": 60, "respawn_seconds": 120, "stun_immune": False, "charm_immune": True,
-            "body": "humanoid", "biomes": [], "family": "townsfolk", "civilian": True,
+            "body": "humanoid", "biomes": [], "family": "townsfolk", "civilian": True, "loads": LOADS[kind],
+            **({"keeps_load": True} if kind in KEEPS_LOAD else {}),
             "barks": f"{town}_{'traders' if kind in TRADERS else 'folk'}"}  # Phase 37: social.json town.barks
 
 
