@@ -74,12 +74,12 @@ EntityEquipment since Phase 43.
   it puts the load down. These share the towns' quiet gap with the other barks.
 - **Six new meshes** (`tools/gen_models.py` `CARRIES`): a crate, a keg, parcels, a basket, a pot and the tray.
 - **Client**: a carry visual may say `"grip": "sides"`: the forearms reach straight out with a hand at each side, instead
-  of closing round it. A model's `in_hands` (the street vendor's tongs, the farmer's hoe, the merchant's and gardener's
+  of closing round it, and it stays level however far the body leans. A model's `in_hands` (the street vendor's tongs, the farmer's hoe, the merchant's and gardener's
   things) is put away while its arms are full.
 - **Fixed on the way**: `end_errand` cleared what a mob carried every time it thought, camp member or not. It did no
   harm while only camp members carried things.
 - **Checks**: 4 server test cases (578): a porter's rounds over 25 minutes; the hawker's tray from the first spawn message on; a
-  fight and a nightfall; broken content. 13 more broken copies in the validator's self-test (268). Client tests for
+  fight and a nightfall; broken content. 15 more broken copies in the validator's self-test (270). Client tests for
   every kind's load, the hands at the tray's sides and the model's own things put away. `--lineup DIR --carry` also
   photographs the townsfolk, and the `--walkers` run requires the tray and follows the porter until they take a load;
   run in all three cities and looked at.

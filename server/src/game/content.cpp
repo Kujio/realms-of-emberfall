@@ -2070,6 +2070,9 @@ std::vector<std::string> validate_content(const Content& c) {
     if (!m.loads.empty() && !m.civilian) e.push_back(w + "only townsfolk (civilian) carry loads about");
     if (m.loads.size() > 8 || std::set<std::string>(m.loads.begin(), m.loads.end()).size() != m.loads.size()) e.push_back(w + "carries at most 8 loads, each listed once");
     if (m.keeps_load && m.loads.size() != 1) e.push_back(w + "keeps_load needs exactly one load, the one it keeps");
+    // (What a mob carries is an index into one list or the other.)
+    if (const int bi = c.social.find_barks(m.barks); !m.loads.empty() && bi >= 0 && !c.social.barks[static_cast<std::size_t>(bi)].finds.empty())
+      e.push_back(w + "has loads, and barks '" + m.barks + "' with a camp's finds: it may carry only one kind");
     if (!m.barks.empty() && c.social.find_barks(m.barks) < 0) e.push_back(w + "unknown barks '" + m.barks + "'");
   }
   return e;

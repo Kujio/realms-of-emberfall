@@ -61,6 +61,7 @@ EntityId Zone::spawn_mob(const MobDef& def, const Vec3& pos) {
   m.home = settle({std::clamp(pos.x, b.min_x, b.max_x), 0.0f, std::clamp(pos.z, b.min_z, b.max_z)}, kMobBodyRadius);
   m.pos = m.home;
   m.dest = m.home;
+  if (m.def->keeps_load) m.carry = m.carry_sent = 0;  // Phase 47
   m.stats = mob_stats(def, rules_.mob_scaling);
   m.hp = m.stats.max_hp;
   m.state_tick = tick_;

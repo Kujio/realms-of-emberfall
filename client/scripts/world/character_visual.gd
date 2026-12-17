@@ -508,6 +508,7 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 		elif attached.has("carry") and state != "death" and state != "sit":
 			if _grip_sides:
 				_hold_arms(TRAY_ARM, TRAY_FOREARM)  # Phase 47
+				_level_carry()
 			else:
 				_hold_arms(CARRY_ARM, CARRY_FOREARM)  # Phase 43: both arms round what it carries home
 	_hop(delta)
@@ -894,6 +895,25 @@ func _hold_arms(arm_dir: Vector3, fore_dir: Vector3) -> void:
 		out = out.normalized()
 		_aim_bone(upper, int(arm[1]), (out * arm_dir.x + fwd * arm_dir.y - up * arm_dir.z).normalized())
 		_aim_bone(int(arm[1]), int(arm[2]), (out * fore_dir.x + fwd * fore_dir.y - up * fore_dir.z).normalized())
+
+
+## Phase 47: keeps what is held by its sides level and square to the chest, however far the body leans (a hawker runs
+## with the tray too): its holder is turned back against the bone it hangs from, where the animation has put that.
+func _level_carry() -> void:
+	var grip: BoneAttachment3D = attached.get("carry") as BoneAttachment3D
+	if grip == null or grip.get_child_count() == 0 or not _skeleton.is_inside_tree() or not _instance.is_inside_tree():
+		return
+	var bone: int = _skeleton.find_bone(grip.bone_name)
+	if bone < 0:
+		return
+	var holder: Node3D = grip.get_child(0) as Node3D
+	var to_model: Basis = _instance.global_transform.basis.inverse() * _skeleton.global_transform.basis
+	var chest: Basis = (to_model * _skeleton.get_bone_global_pose(bone).basis).orthonormalized()
+	var ahead: Vector3 = Vector3(chest.z.x, 0.0, chest.z.z)
+	if ahead.length() < 0.1:
+		return
+	ahead = ahead.normalized()
+	holder.basis = chest.inverse() * Basis(Vector3.UP.cross(ahead), Vector3.UP, ahead) * Basis.from_scale(holder.scale)
 
 
 ## Turns each leg astride: its thigh down and out along the mount's side, its shin hanging below. Directions are

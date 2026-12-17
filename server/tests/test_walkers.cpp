@@ -547,6 +547,9 @@ TEST_CASE("Phase 47: a hawker always has the tray, and a watcher is told with th
     town.tick();
     REQUIRE(town.zone.find_mob(h)->carry == 0);
   }
+  // One placed by hand (/gm spawn) has a tray as well; a porter so placed has free hands.
+  CHECK(town.zone.find_mob(town.zone.spawn_mob(*content().find_mob("emberhold_hawker"), {0, 0, 0}))->carry == 0);
+  CHECK(town.zone.find_mob(town.zone.spawn_mob(*content().find_mob("emberhold_porter"), {0, 0, 0}))->carry == -1);
   town.zone.find_mob(h)->frightened = true;  // and running from a fight
   town.tick(20);
   if (const MobEntity* m = town.zone.find_mob(h); m && m->alive()) CHECK(m->carry == 0);
@@ -623,5 +626,6 @@ TEST_CASE("Phase 47: townsfolk's loads are checked", "[content][town][loads]") {
   CHECK(has(with("emberhold_porter", [](json& m) { m["loads"] = 4; }), "loads"));
   CHECK(has(with("emberhold_porter", [](json& m) { m["keeps_load"] = true; }), "keeps_load needs exactly one load"));
   CHECK(has(with("emberhold_watchman", [](json& m) { m["loads"] = {"carry_sack"}; }), "only townsfolk (civilian) carry loads"));
+  CHECK(has(with("emberhold_porter", [](json& m) { m["barks"] = "brigand_camp"; }), "it may carry only one kind"));
   CHECK(with("emberhold_porter", [](json& m) { m.erase("loads"); }).empty());  // none is fine
 }

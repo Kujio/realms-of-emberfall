@@ -994,11 +994,6 @@
     0.03,
     0.0
    ],
-   "rotation_deg": [
-    -18.0,
-    0.0,
-    0.0
-   ],
    "scene": "res://assets/models/emberfall_basic/carry_tray.glb",
    "slot": "carry"
   },

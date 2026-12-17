@@ -939,8 +939,8 @@ func _walkers_run(world: Node, lp: Node3D) -> void:
 			var remotes: Dictionary = world.get("remotes")
 			var load_id: String = _walker_carries(world, id)
 			# (They may walk a stretch or two empty-handed, or go indoors: said as such, and no failure. The run keeps
-			# ten seconds of its own time limit for the rest.)
-			if load_id != "" or not remotes.has(id) or since > 110.0 or _total_time > float(opts["timeout"]) - 10.0:
+			# ten seconds of its own time limit, and its --linger, for the rest.)
+			if load_id != "" or not remotes.has(id) or since > 110.0 or _total_time > float(opts["timeout"]) - float(opts["linger"]) - 10.0:
 				_result["load"] = load_id if load_id != "" else ("porter out of sight" if not remotes.has(id) else "none seen")
 				_log("autotest: the porter's load: %s" % _result["load"])
 				lp.set("goto_active", false)

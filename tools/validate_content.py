@@ -1450,7 +1450,10 @@ SELF_TESTS = [
     ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "carry_tray").__setitem__("grip", "teeth"), "grip may only be 'sides'"),
     ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "bow_on_back").__setitem__("grip", "sides"), "grip may only be 'sides'"),
     ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_farmer").__setitem__("in_hands", ["pitchfork"]),
-     "in_hands node 'pitchfork' not found"),
+     "in_hands node 'pitchfork' is not a mesh node"),
+    ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_farmer").__setitem__("in_hands", ["attach-righthand"]),
+     "in_hands node 'attach-righthand' is not a mesh node"),  # (an empty node the hoe hangs from)
+    ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("barks", "brigand_camp"), "it may carry only one kind"),
     ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_farmer").__setitem__("in_hands", "hoe"), "in_hands must be an array"),
     ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("loads", ["carry_anvil"]), "load 'carry_anvil': unknown item visual"),
     ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("loads", ["sword_basic"]), "load 'sword_basic': its visual's slot must be carry"),

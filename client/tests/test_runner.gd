@@ -2294,6 +2294,14 @@ func _test_carried_finds() -> void:
 	var right: Vector3 = at.call(hawker, "RightHand")
 	check(absf(left.x - right.x) > 0.45 and absf(left.x - right.x) < 0.9, "a hawker's hands are at the sides of the tray (%.2f m apart)" % absf(left.x - right.x))
 	check(left.z < -0.1 and right.z < -0.1, "out in front (%s, %s)" % [left, right])
+	for speed: float in [0.0, 1.6, 6.0]:  # standing, walking and running (it keeps the tray when it flees)
+		var worst: float = 0.0
+		for i: int in range(40):
+			hawker.step(1.0 / 30.0, speed, false, 0.0)
+			await process_frame  # (the skeleton's update reaches the tray's attachment)
+			var tray: Node3D = (hawker.attached["carry"] as Node3D).get_child(0) as Node3D
+			worst = maxf(worst, rad_to_deg(tray.global_basis.y.angle_to(Vector3.UP)))
+		check(worst < 6.0, "at %.1f m/s the tray stays level (at most %.1f degrees off)" % [speed, worst])
 	hawker.queue_free()
 	# A placeholder holds one too, in front of it.
 	var data: Dictionary = (VisualLibrary.data() as Dictionary).duplicate(true)

@@ -2122,7 +2122,7 @@
     {"id": "carry_parcels", "scene": "res://assets/models/emberfall_basic/carry_parcels.glb", "slot": "carry"},
     {"id": "carry_basket", "scene": "res://assets/models/emberfall_basic/carry_basket.glb", "slot": "carry"},
     {"id": "carry_pot", "scene": "res://assets/models/emberfall_basic/carry_pot.glb", "slot": "carry"},
-    {"id": "carry_tray", "scene": "res://assets/models/emberfall_basic/carry_tray.glb", "slot": "carry", "grip": "sides", "position": [0.0, 0.03, 0.0], "rotation_deg": [-18.0, 0.0, 0.0]},
+    {"id": "carry_tray", "scene": "res://assets/models/emberfall_basic/carry_tray.glb", "slot": "carry", "grip": "sides", "position": [0.0, 0.03, 0.0]},
     {"id": "stock_woodpile", "scene": "res://assets/models/emberfall_basic/stock_woodpile.glb", "slot": "stock"},
     {"id": "stock_game", "scene": "res://assets/models/emberfall_basic/stock_game.glb", "slot": "stock"},
     {"id": "stock_game_large", "scene": "res://assets/models/emberfall_basic/stock_game.glb", "slot": "stock", "scale": 1.45},

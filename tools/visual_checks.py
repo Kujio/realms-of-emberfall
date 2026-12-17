@@ -398,8 +398,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
             c.err(f"{w}: in_hands must be an array of node names")
         elif info is not None:
             for n in in_hands:
-                if n not in info.nodes:
-                    c.err(f"{w}: in_hands node '{n}' not found in {scene}")
+                if n not in info.meshes:
+                    c.err(f"{w}: in_hands node '{n}' is not a mesh node in {scene}")
                 if any(isinstance(ps, list) and n in ps for ps in (groups.values() if isinstance(groups, dict) else [])):
                     c.err(f"{w}: in_hands node '{n}' is also one of its parts")
         if "tints" in m:
@@ -512,6 +512,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
         loads = e.get("loads") if isinstance(e, dict) else None
         if not isinstance(loads, list) or not loads:
             continue
+        if isinstance(e.get("barks"), str) and e["barks"] in finding:
+            c.err(f"mob '{e.get('id')}': has loads, and barks '{e['barks']}' with a camp's finds: it may carry only one kind")
         for load_id in loads:
             if not isinstance(load_id, str):
                 continue  # (validate_content reports the shape)
