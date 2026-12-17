@@ -55,7 +55,7 @@
     "max_results": 50
   },
   "town": {
-    "_comment": "Phase 37: what townsfolk and guards say. A mob's 'barks' (mobs.json) names one of these sets. Each says a line every 'every' [min, max] seconds, but only with a player within bark_radius metres, and the zone says at most one bark per bark_gap_seconds. Lines come from 'day' or 'night' by the hour, 'homeward' while it walks home at the end of its hours, 'hail' when a player talks to it (T; '{player}' is their name; at most one hail per hail_seconds per player), and 'alarm' when a fight breaks out: a townsperson within fear_radius of a monster or guard fighting (in sight) cries out (at most one cry per alarm_gap_seconds), runs home and goes indoors for hide_seconds [min, max] once the fight near its door is over; calm guards within call_radius come to the fight, the first saying one of its own alarm lines. Phase 40: a guard that sees a player its city threatens (not one it scowls at) says a 'warn' line ('{player}' is their name) and holds off for warn_seconds; any guard of that city who still sees them after that attacks, and the warning holds warn_forget_seconds more (a player back sooner is not warned again). Phase 46: 'hawk' lines ('{ware}' is one of the goods) are said by day, every other time, by one with a tray of wares (npcs.json 'tray'); a hawker or porter on their rounds stands deal_seconds for anyone dealing with them. Phase 47: 'set_down' lines are said now and then by a townsperson putting down, at a stop of their rounds, what they carried there (mobs.json 'loads').",
+    "_comment": "Phase 37: what townsfolk and guards say. A mob's 'barks' (mobs.json) names one of these sets. Each says a line every 'every' [min, max] seconds, but only with a player within bark_radius metres, and the zone says at most one bark per bark_gap_seconds. Lines come from 'day' or 'night' by the hour, 'homeward' while it walks home at the end of its hours, 'hail' when a player talks to it (T; '{player}' is their name; at most one hail per hail_seconds per player), and 'alarm' when a fight breaks out: a townsperson within fear_radius of a monster or guard fighting (in sight) cries out (at most one cry per alarm_gap_seconds), runs home and goes indoors for hide_seconds [min, max] once the fight near its door is over; calm guards within call_radius come to the fight, the first saying one of its own alarm lines. Phase 40: a guard that sees a player its city threatens (not one it scowls at) says a 'warn' line ('{player}' is their name) and holds off for warn_seconds; any guard of that city who still sees them after that attacks, and the warning holds warn_forget_seconds more (a player back sooner is not warned again). Phase 46: 'hawk' lines ('{ware}' is one of the goods) are said by day, every other time, by one with a tray of wares (npcs.json 'tray'); a hawker or porter on their rounds stands deal_seconds for anyone dealing with them. Phase 47: 'set_down' lines are said now and then by a townsperson putting down, at a stop of their rounds, what they carried there (mobs.json 'loads'). Phase 48: what they put down lies there load_seconds [min, max], or until they take it up again.",
     "bark_radius": 25,
     "bark_gap_seconds": 8,
     "alarm_gap_seconds": 4,
@@ -63,6 +63,7 @@
     "call_radius": 40,
     "hail_seconds": 3, "deal_seconds": 45, "warn_seconds": 8, "warn_forget_seconds": 60,
     "hide_seconds": [30, 60],
+    "load_seconds": [240, 540],
     "barks": [
       {"id": "emberhold_folk", "every": [70, 160],
        "day": ["The Forge rang all night again. Four hundred years and it still keeps me awake.",
@@ -256,8 +257,10 @@
         "I'll fetch more wood. Somebody has to.",
         "Off to watch the road a while. Shout if the stew's ready."],
        "finds": [
-        {"carry": "carry_firewood", "left": "stock_woodpile", "home": ["Wood's here. Don't all thank me at once.", "There. That'll keep the fire till morning."]},
-        {"carry": "carry_game", "left": "stock_game", "home": ["Snares paid off. Somebody skin this.", "Meat tonight, lads. Fresh off the hill."]}]},
+        {"carry": "carry_firewood", "left": "stock_woodpile", "home": ["Wood's here. Don't all thank me at once.", "There. That'll keep the fire till morning."],
+         "use": "feed", "say": ["Another log on. Feel that?", "Can't plot with cold hands."]},
+        {"carry": "carry_game", "left": "stock_game", "home": ["Snares paid off. Somebody skin this.", "Meat tonight, lads. Fresh off the hill."],
+         "use": "work", "say": ["Hold still, dinner.", "Haunch for me. Ribs for you lot."]}]},
       {"id": "skulk_camp", "every": [45, 120],
        "day": ["Shiny! Mine! No, mine!",
         "Traps set. Traps always set.",
@@ -276,8 +279,10 @@
         "Checking traps! Maybe trap has bread!",
         "Find mushrooms. Good mushrooms. Not the purple ones."],
        "finds": [
-        {"carry": "carry_sack", "left": "stock_sack", "home": ["Sack full! Nobody look in sack!", "Shinies! Skulk found shinies! ...Mostly rocks."]},
-        {"carry": "carry_firewood", "left": "stock_woodpile", "home": ["Sticks for fire. Skulk is good skulk.", "Brought sticks. Fire small, remember!"]}]},
+        {"carry": "carry_sack", "left": "stock_sack", "home": ["Sack full! Nobody look in sack!", "Shinies! Skulk found shinies! ...Mostly rocks."],
+         "use": "work", "say": ["Skulk count shinies. One. Two. Rock.", "Whose sack? Skulk's sack!"]},
+        {"carry": "carry_firewood", "left": "stock_woodpile", "home": ["Sticks for fire. Skulk is good skulk.", "Brought sticks. Fire small, remember!"],
+         "use": "feed", "say": ["Fire hungry. Skulk feed fire.", "Eat stick, fire! Not skulk!"]}]},
       {"id": "mirefolk_camp", "every": [55, 140],
        "day": ["The water rises. The Coiled One is pleased.",
         "Mend the nets before the tide turns.",
@@ -296,8 +301,10 @@
         "I go for reeds. The roof leaks again.",
         "Gone to the deep pool. Keep the smoke thick."],
        "finds": [
-        {"carry": "carry_fish", "left": "stock_fish", "home": ["The pots were full. The Coiled One provides.", "Eels for the pot. Fat ones."]},
-        {"carry": "carry_reeds", "left": "stock_reeds", "home": ["Reeds for the roof. Dry ones, this time.", "Cut fresh from the far bank."]}]},
+        {"carry": "carry_fish", "left": "stock_fish", "home": ["The pots were full. The Coiled One provides.", "Eels for the pot. Fat ones."],
+         "use": "work", "say": ["Scales off, then smoke. The old way.", "This one is fat. The Coiled One smiles."]},
+        {"carry": "carry_reeds", "left": "stock_reeds", "home": ["Reeds for the roof. Dry ones, this time.", "Cut fresh from the far bank."],
+         "use": "work", "say": ["Over, under, and pull. So.", "The roof will hold another flood."]}]},
       {"id": "cult_camp", "every": [60, 150],
        "day": ["The ash remembers every name.",
         "Feed the fire. It is always hungry.",
@@ -316,8 +323,10 @@
         "The ashes must be scattered at the stones. I will return.",
         "Keep the flame fed while I walk the bounds."],
        "finds": [
-        {"carry": "carry_firewood", "left": "stock_woodpile", "home": ["Kindling for the flame. It will not go hungry.", "The fire shall eat well tonight."]},
-        {"carry": "carry_sack", "left": "stock_sack", "home": ["The offerings are gathered, as the litany asks.", "Gifts for the flame, from the bounds."]}]},
+        {"carry": "carry_firewood", "left": "stock_woodpile", "home": ["Kindling for the flame. It will not go hungry.", "The fire shall eat well tonight."],
+         "use": "feed", "say": ["Burn, and be fed.", "The flame asks. We answer."]},
+        {"carry": "carry_sack", "left": "stock_sack", "home": ["The offerings are gathered, as the litany asks.", "Gifts for the flame, from the bounds."],
+         "use": "feed", "say": ["Take this gift, bright one.", "What was theirs is ash, and ash is ours."]}]},
       {"id": "giant_camp", "every": [70, 180],
        "day": ["Hungry. Always hungry.",
         "Little rocks for throwing. Big rocks for sitting.",
@@ -336,12 +345,14 @@
         "Hungry. Go catch something.",
         "Go throw rocks at birds. Back soon."],
        "finds": [
-        {"carry": "carry_rock", "left": "stock_rock", "home": ["Found good rock. Sitting rock.", "Big rock! Mine! Nobody sit."]},
-        {"carry": "carry_game", "left": "stock_game_large", "home": ["Caught deer. Small deer. Still food.", "Meat! Who wants? Me want."]}]}
+        {"carry": "carry_rock", "left": "stock_rock", "home": ["Found good rock. Sitting rock.", "Big rock! Mine! Nobody sit."],
+         "use": "sit", "say": ["Ahh. Good rock.", "Me sit now. Nobody talk."]},
+        {"carry": "carry_game", "left": "stock_game_large", "home": ["Caught deer. Small deer. Still food.", "Meat! Who wants? Me want."],
+         "use": "work", "say": ["Deer too small. Need two deer.", "Chop, chop. Eat."]}]}
     ]
   },
   "camp": {
-    "_comment": "Phase 39: the wild camps of the zones' own peoples (a zone spawn marked camp, round a fire). At night all but the first member sleep on seats seat_radius metres out round the fire, evenly spaced; asleep, a member notices a player only within doze_aggro_mult of its aggro radius. A member who spots someone (or is set on) cries one of its bark set's alarm lines, and the whole camp stays up rouse_seconds. Their talk is in town.barks (the *_camp sets). Phase 41: by day, once errand_gap_seconds [min, max] have passed since the last came home, one member (not the first, who stays by the fire) walks out errand_distance [min, max] metres from the fire, saying one of its set's errand lines, lingers there errand_linger_seconds [min, max] and walks back; a fight, nightfall or a cry from the camp sends it home. Phase 43: it walks back carrying one of its set's finds (an item visual whose slot is carry, held in both arms) and says one of that find's home lines as it sets it down; it drops it to fight, or if nightfall calls it in. Phase 44: what it set down is left by the fire (the find's left visual, slot stock) for stock_seconds [min, max], in up to stock_piles piles of up to stock_pile_max each, a pile to each kind, on a ring stock_radius metres out from the fire (past the bedrolls, short of the tents).",
+    "_comment": "Phase 39: the wild camps of the zones' own peoples (a zone spawn marked camp, round a fire). At night all but the first member sleep on seats seat_radius metres out round the fire, evenly spaced; asleep, a member notices a player only within doze_aggro_mult of its aggro radius. A member who spots someone (or is set on) cries one of its bark set's alarm lines, and the whole camp stays up rouse_seconds. Their talk is in town.barks (the *_camp sets). Phase 41: by day, once errand_gap_seconds [min, max] have passed since the last came home, one member (not the first, who stays by the fire) walks out errand_distance [min, max] metres from the fire, saying one of its set's errand lines, lingers there errand_linger_seconds [min, max] and walks back; a fight, nightfall or a cry from the camp sends it home. Phase 43: it walks back carrying one of its set's finds (an item visual whose slot is carry, held in both arms) and says one of that find's home lines as it sets it down; it drops it to fight, or if nightfall calls it in. Phase 44: what it set down is left by the fire (the find's left visual, slot stock) for stock_seconds [min, max], in up to stock_piles piles of up to stock_pile_max each, a pile to each kind, on a ring stock_radius metres out from the fire (past the bedrolls, short of the tents). Phase 48: once use_gap_seconds [min, max] have passed since the last, someone awake by the fire puts one of the piles to use, as its find says: use 'feed' (one is carried to the fire, which burns high for fire_high_seconds), 'work' (busy over it for use_seconds [min, max], and one is used up) or 'sit' (someone sits on it for use_seconds; its left visual needs a seat), with one of its 'say' lines.",
     "seat_radius": 2.8,
     "doze_aggro_mult": 0.4,
     "rouse_seconds": 30,
@@ -351,6 +362,9 @@
     "stock_seconds": [480, 900],
     "stock_piles": 3,
     "stock_pile_max": 3,
-    "stock_radius": 4.5
+    "stock_radius": 4.5,
+    "use_gap_seconds": [60, 150],
+    "use_seconds": [12, 25],
+    "fire_high_seconds": 120
   }
 }

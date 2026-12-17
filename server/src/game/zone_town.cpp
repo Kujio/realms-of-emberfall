@@ -74,13 +74,22 @@ bool Zone::heard_near(const MobEntity& m, ZoneSink& sink) {
 // Phase 47: a townsperson on its errands, as it comes to a stop of its route or sets off from one. What it carried
 // there it sets down; about two times in three it sets off with something to take to the next. Off duty it keeps
 // what it has until it is home (one running from a fight has dropped it already).
+// Phase 48: what it sets down lies there a while, and setting off it takes up what has waited there since an earlier
+// visit, if anything has. With only what it has just brought lying there, it mostly goes on with empty hands.
 void Zone::townsperson_load(MobEntity& m, AiState was, ZoneSink& sink) {
   constexpr double kLoaded = 0.65;
+  constexpr double kJustUnloaded = 0.35;
   constexpr double kSays = 0.25;  // how often it says so as it puts one down (their day's talk comes first)
   if (off_duty(m)) return;
   if (m.state == AiState::Wander && was == AiState::Idle) {
-    if (m.carry < 0 && rng_.chance(kLoaded)) m.carry = rng_.range(0, static_cast<int>(m.def->loads.size()) - 1);
+    if (m.carry >= 0) return;
+    auto& laid = groups_[m.spawn_index].laid;
+    const bool unloaded = std::any_of(laid.begin(), laid.end(), [](const auto& l) { return l.fresh; });
+    m.carry = take_up_load(m);
+    for (auto& l : laid) l.fresh = false;  // (from its next visit on, it waits to be taken up)
+    if (m.carry < 0 && rng_.chance(unloaded ? kJustUnloaded : kLoaded)) m.carry = rng_.range(0, static_cast<int>(m.def->loads.size()) - 1);
   } else if (m.state == AiState::Idle && was == AiState::Wander && m.carry >= 0) {
+    lay_load(m, m.pos, true);
     m.carry = -1;
     const BarkSet* b = barks_of(m);
     if (b && !b->set_down.empty() && tick_ >= bark_quiet_until_ && rng_.chance(kSays) && heard_near(m, sink)) {
@@ -88,6 +97,77 @@ void Zone::townsperson_load(MobEntity& m, AiState was, ZoneSink& sink) {
       bark_quiet_until_ = tick_ + ticks(content_.social.bark_gap_seconds);
     }
   }
+}
+
+// Phase 48: beside `by`, where nobody has to walk round it: of the eight places an arm's length off, the one on open
+// ground (clear of walls, folk who stand there and other loads) farthest from every route through the zone.
+void Zone::lay_load(MobEntity& m, const Vec3& by, bool fresh) {
+  constexpr float kReach = 0.85f;
+  constexpr float kRoom = 0.35f;       // how far a load reaches from its middle, at most
+  constexpr float kClear = 0.55f;      // and how far that middle keeps from any walk, at least
+  constexpr float kStop = 2.5f;        // loads this near one another lie at the same stop...
+  constexpr std::size_t kAtStop = 2;   // ...which takes this many
+  constexpr std::size_t kMostLaid = 3;  // along one route: a city has a dozen or so (CampStock carries 8)
+  if (m.carry < 0 || m.spawn_index >= groups_.size() || static_cast<std::size_t>(m.carry) >= m.def->loads.size()) return;
+  SpawnGroup& g = groups_[m.spawn_index];
+  if (m.def != g.def || camp_of(m)) return;  // (the group's loads are its definition's; a camp's message carries its own piles)
+  const Bounds b = bounds();
+  const auto to_leg = [](const Vec3& p, const Vec3& u, const Vec3& v) {  // how far p is from the walk from u to v
+    const float dx = v.x - u.x;
+    const float dz = v.z - u.z;
+    const float len2 = dx * dx + dz * dz;
+    const float k = len2 > 1e-6f ? std::clamp(((p.x - u.x) * dx + (p.z - u.z) * dz) / len2, 0.0f, 1.0f) : 0.0f;
+    return std::hypot(p.x - (u.x + dx * k), p.z - (u.z + dz * k));
+  };
+  float best = -1.0f;
+  Vec3 at{};
+  for (int i = 0; i < 8; ++i) {
+    const float a = static_cast<float>(i) * kPi / 4.0f;
+    const Vec3 p{by.x + std::cos(a) * kReach, 0.0f, by.z + std::sin(a) * kReach};
+    if (p.x < b.min_x || p.x > b.max_x || p.z < b.min_z || p.z > b.max_z || !nav_.walkable(p.x, p.z) || !collision_.segment_clear(by, p)) continue;
+    if (horizontal_distance(settle(p, kRoom), p) > 0.01f) continue;
+    const auto on_it = [&](const Vec3& who) { return horizontal_distance(who, p) < 0.9f; };
+    if (std::any_of(npcs_.begin(), npcs_.end(), [&](const auto& n) { return on_it(n.second.pos); }) ||
+        std::any_of(players_.begin(), players_.end(), [&](const auto& o) { return on_it(o.second.pos); }) ||
+        std::any_of(mobs_.begin(), mobs_.end(), [&](const auto& o) { return o.first != m.id && o.second.alive() && on_it(o.second.pos); }))
+      continue;
+    bool taken = false;
+    float clear = 2.0f;
+    for (const SpawnGroup& o : groups_) {
+      taken = taken || std::any_of(o.laid.begin(), o.laid.end(), [&](const auto& l) { return horizontal_distance(l.pos, p) < 2.0f * kRoom; });
+      const std::size_t n = o.route.size();
+      for (std::size_t k = 0; k + 1 < n + (o.spawn.loop ? 1 : 0); ++k) clear = std::min(clear, to_leg(p, o.route[k], o.route[(k + 1) % n]));
+    }
+    if (taken || clear < kClear || clear <= best) continue;
+    best = clear;
+    at = p;
+  }
+  if (best < 0.0f) return;  // no room: it is taken in somewhere
+  const auto here = [&](const SpawnGroup::LaidLoad& l) { return horizontal_distance(l.pos, at) < kStop; };
+  if (static_cast<std::size_t>(std::count_if(g.laid.begin(), g.laid.end(), here)) >= kAtStop) g.laid.erase(std::find_if(g.laid.begin(), g.laid.end(), here));
+  if (g.laid.size() >= kMostLaid) g.laid.erase(g.laid.begin());
+  const auto& s = content_.social;
+  const float lies = s.load_min_seconds + static_cast<float>(rng_.uniform()) * (s.load_max_seconds - s.load_min_seconds);
+  // (Its +Z, the side that was toward the one who carried it, is away from them now: turned to face them.)
+  g.laid.push_back({m.carry, at, std::atan2(by.x - at.x, by.z - at.z), tick_ + std::max<std::uint32_t>(1, ticks(lies)), fresh});
+  g.stock_dirty = true;
+  if (fresh) {  // it bends to it
+    m.yaw = facing(at.x - m.pos.x, at.z - m.pos.z);
+    m.changed_tick = tick_;
+  }
+}
+
+int Zone::take_up_load(const MobEntity& m) {
+  constexpr double kTakes = 0.85;
+  if (m.spawn_index >= groups_.size()) return -1;
+  SpawnGroup& g = groups_[m.spawn_index];
+  if (m.def != g.def) return -1;
+  const auto it = std::find_if(g.laid.begin(), g.laid.end(), [&](const auto& l) { return !l.fresh && horizontal_distance(l.pos, m.pos) < 2.0f; });
+  if (it == g.laid.end() || !rng_.chance(kTakes)) return -1;
+  const int load = it->load;
+  g.laid.erase(it);
+  g.stock_dirty = true;
+  return load;
 }
 
 void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
@@ -101,7 +181,7 @@ void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
   }
   const float wait = b->every_min + static_cast<float>(rng_.uniform()) * (b->every_max - b->every_min);
   m.next_bark_tick = tick_ + std::max<std::uint32_t>(1, ticks(wait));
-  if (first || m.frightened || m.sitting || !calm_state(m.state)) return;  // (a fresh spawn waits a while; Phase 39: the asleep say nothing)
+  if (first || m.frightened || dozing(m) || !calm_state(m.state)) return;  // (a fresh spawn waits a while; Phase 39: the asleep say nothing)
   // Phase 39: at night only a camp's watch talks (the rest are asleep, on their way to bed, or up after a cry).
   if (night_ && m.camp_seat > 0 && camp_of(m)) return;
   // Walking home at the end of its hours, it talks of that; otherwise of the day or the night.
@@ -165,7 +245,10 @@ void Zone::townsfolk_watch(MobEntity& m, ZoneSink& sink) {
   if (fighter == 0) return;
   m.frightened = true;  // off duty from now: mob_think sends it home along its route, running
   m.pause_until = 0;
-  if (!m.def->keeps_load) m.carry = -1;  // Phase 47: it drops its load to run
+  if (!m.def->keeps_load) {  // Phase 47: it drops its load to run
+    lay_load(m, m.pos, false);  // (Phase 48: there it lies)
+    m.carry = -1;
+  }
   if (tick_ >= alarm_quiet_until_)
     if (const BarkSet* b = barks_of(m); b && !b->alarm.empty()) {
       say_near(m, b->alarm[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->alarm.size()) - 1))], sink);
@@ -265,7 +348,7 @@ bool Zone::mob_listens(PlayerEntity& p, const MobEntity& m, ZoneSink& sink) {
   };
   if (!calm_state(m.state) || m.frightened) return no(" has no time to talk now.");
   if (m.stunned_until > tick_ || (control_bits(m.buffs) & kControlMez) != 0) return no(" does not answer.");  // stunned or mesmerized: notices nothing
-  if (m.sitting) return no(" is asleep.");  // Phase 39: by a camp's fire
+  if (dozing(m)) return no(" is asleep.");  // Phase 39: by a camp's fire
   if (!m.def->faction.empty() && content_.find_faction(m.def->faction) && attacks_on_sight(regard(p, m.def->faction))) return no(" glares at you.");
   return true;
 }

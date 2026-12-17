@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 31
+const PROTOCOL_VERSION: int = 32
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -3304,6 +3304,9 @@ static func encode_camp_stock(m: Dictionary = {}) -> PackedByteArray:
 	w.u16(cnt_piles)
 	for i in range(cnt_piles):
 		_enc_CampPile(w, arr_piles[i])
+	w.f32(float(m.get("fire_x", 0.0)))
+	w.f32(float(m.get("fire_z", 0.0)))
+	w.boolean(bool(m.get("fire_high", false)))
 	return w.data()
 
 static func _dec_msg_156(r: Reader) -> Dictionary:
@@ -3318,6 +3321,9 @@ static func _dec_msg_156(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["piles"] = arr_piles
+	m["fire_x"] = r.f32()
+	m["fire_z"] = r.f32()
+	m["fire_high"] = r.boolean()
 	return m
 
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message

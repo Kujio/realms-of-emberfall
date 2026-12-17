@@ -1053,6 +1053,7 @@
    "id": "stock_rock",
    "scale": 1.45,
    "scene": "res://assets/models/emberfall_basic/stock_rock.glb",
+   "seat": 0.52,
    "slot": "stock"
   },
   "stock_sack": {

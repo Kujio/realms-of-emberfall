@@ -4,6 +4,7 @@
 // keeps watch. A member who spots someone (or is set on) cries out, and the camp stays up a while.
 // Phase 41: by day, now and then one member (never the watch) walks out from the fire on an errand, lingers a while
 // and walks back. Phase 43: carrying something home. Phase 44: which is left by the fire a while, in piles.
+// Phase 48: and put to use: a log on the fire, the deer skinned, a giant's rest on its rock.
 #include <algorithm>
 #include <cmath>
 
@@ -52,7 +53,7 @@ void Zone::stand_up(MobEntity& m) {
 }
 
 float Zone::aggro_reach(const MobEntity& m) const {
-  return m.sitting ? m.def->aggro_radius * content_.social.camp_doze_aggro_mult : m.def->aggro_radius;
+  return dozing(m) ? m.def->aggro_radius * content_.social.camp_doze_aggro_mult : m.def->aggro_radius;
 }
 
 bool Zone::camp_evening(MobEntity& m) {
@@ -187,6 +188,7 @@ bool Zone::start_errand(MobEntity& m, SpawnGroup& g, ZoneSink& sink) {
   }
   if (tick_ < g.next_errand_tick) return false;
   // Who goes: one up and about by day (never the watch), with someone left by the fire, the camp not roused.
+  if (m.chore != CampChore::None) return false;  // Phase 48: busy by the fire
   if (night_ || m.camp_seat <= 0 || m.bedded || m.sitting || m.state != AiState::Idle || tick_ < g.roused_until || g.alive < 2) return false;
   if (m.stunned_until > tick_ || (control_bits(m.buffs) & kControlMez) != 0) return false;  // (and says nothing)
   // Someone else of the camp is about the fire, calm (not off after someone, nor charmed away); and members take
@@ -360,17 +362,20 @@ proto::CampStock Zone::camp_stock_msg(std::size_t group) const {
   proto::CampStock msg;
   msg.camp = static_cast<std::uint16_t>(group);
   const SpawnGroup& g = groups_[group];
-  const float radius = content_.social.camp_stock_radius;
+  msg.fire_x = g.spawn.x;
+  msg.fire_z = g.spawn.z;
+  msg.fire_high = tick_ < g.fire_high_until;
+  for (const auto& l : g.laid)  // Phase 48: a townsperson's loads along its round
+    msg.piles.push_back({g.def->loads[static_cast<std::size_t>(l.load)], l.pos.x, l.pos.z, l.yaw, 1});
   const std::size_t places = g.stock.size();
   for (std::size_t k = 0; k < places; ++k) {
     const SpawnGroup::StockPile& s = g.stock[k];
     if (!s.left || s.until.empty()) continue;
-    // Its place on the ring: evenly round the fire, the first a half step on from due east (+x, seat 0's way).
-    const float a = 2.0f * kPi * (static_cast<float>(k) + 0.5f) / static_cast<float>(places);
+    const Vec3 at = pile_point(g, k);
     proto::CampPile p;
     p.visual = *s.left;
-    p.x = g.spawn.x + std::cos(a) * radius;
-    p.z = g.spawn.z + std::sin(a) * radius;
+    p.x = at.x;
+    p.z = at.z;
     p.yaw = std::atan2(g.spawn.x - p.x, g.spawn.z - p.z);  // its +Z toward the fire
     p.count = static_cast<std::uint8_t>(std::min<std::size_t>(s.until.size(), 255));
     msg.piles.push_back(std::move(p));
@@ -378,7 +383,19 @@ proto::CampStock Zone::camp_stock_msg(std::size_t group) const {
   return msg;
 }
 
+Vec3 Zone::pile_point(const SpawnGroup& g, std::size_t place) const {
+  // Its place on the ring: evenly round the fire, the first a half step on from due east (+x, seat 0's way).
+  const float a = 2.0f * kPi * (static_cast<float>(place) + 0.5f) / static_cast<float>(std::max<std::size_t>(1, g.stock.size()));
+  const float radius = content_.social.camp_stock_radius;
+  return {g.spawn.x + std::cos(a) * radius, 0.0f, g.spawn.z + std::sin(a) * radius};
+}
+
 void Zone::prune_stock(SpawnGroup& g) {
+  if (g.fire_high_until != 0 && tick_ >= g.fire_high_until) {  // Phase 48: the fire has burned down again
+    g.fire_high_until = 0;
+    g.stock_dirty = true;
+  }
+  if (std::erase_if(g.laid, [&](const auto& l) { return l.until <= tick_; }) > 0) g.stock_dirty = true;  // taken in by someone
   for (auto& s : g.stock) {
     if (!s.left) continue;
     const auto before = s.until.size();
@@ -401,16 +418,253 @@ void Zone::tick_camp_stock(ZoneSink& sink) {
     for (auto& [pid, p] : players_)
       if (p.stock_known) sink.zone_send(p, proto::CampStock::kChannel, send_buf_);
   }
-  // Newcomers (and a reconnect): every camp with anything by its fire.
+  // Newcomers (and a reconnect): every camp with anything by its fire (Phase 48: or a fire burning high, and every
+  // townsperson's round with a load lying on it).
   for (auto& [pid, p] : players_) {
     if (p.stock_known) continue;
     p.stock_known = true;
     for (std::size_t gi = 0; gi < groups_.size(); ++gi) {
-      if (std::none_of(groups_[gi].stock.begin(), groups_[gi].stock.end(), [](const SpawnGroup::StockPile& s) { return s.left != nullptr; })) continue;
+      const SpawnGroup& g = groups_[gi];
+      if (g.laid.empty() && g.fire_high_until == 0 &&
+          std::none_of(g.stock.begin(), g.stock.end(), [](const SpawnGroup::StockPile& s) { return s.left != nullptr; }))
+        continue;
       proto::encode_packet_into(camp_stock_msg(gi), send_buf_);
       sink.zone_send(p, proto::CampStock::kChannel, send_buf_);
     }
   }
+}
+
+// ------------------------------------------------------------------ Phase 48: put to use
+
+void Zone::take_from_pile(SpawnGroup& g, std::size_t place) {
+  if (place >= g.stock.size() || g.stock[place].until.empty()) return;
+  auto& s = g.stock[place];
+  s.until.erase(s.until.begin());  // the oldest
+  if (s.until.empty()) s.left = nullptr;
+  g.stock_dirty = true;
+}
+
+void Zone::hurry_chore(EntityId member) {
+  if (const MobEntity* m = find_mob(member); m && camp_of(*m)) groups_[m->spawn_index].next_chore_tick = tick_ + 1;
+}
+
+void Zone::end_chore(MobEntity& m) {
+  if (m.chore == CampChore::None) return;
+  if (m.chore == CampChore::ToFire || m.chore == CampChore::AtFire) m.carry = -1;  // on the fire, or dropped
+  m.chore = CampChore::None;
+  m.chore_find = -1;
+  m.chore_until = 0;
+  if (m.working) {
+    m.working = false;
+    m.changed_tick = tick_;
+  }
+  if (!m.bedded) stand_up(m);
+  if (m.spawn_index >= groups_.size()) return;
+  SpawnGroup& g = groups_[m.spawn_index];
+  if (g.chore_member != m.id) return;
+  g.chore_member = 0;
+  const auto& c = content_.social;
+  g.next_chore_tick = tick_ + std::max<std::uint32_t>(1, ticks(c.camp_use_gap_min + static_cast<float>(rng_.uniform()) * (c.camp_use_gap_max - c.camp_use_gap_min)));
+}
+
+bool Zone::start_chore(MobEntity& m, SpawnGroup& g) {
+  const auto& c = content_.social;
+  const auto next_try = [&](float lo, float hi) {
+    g.next_chore_tick = tick_ + std::max<std::uint32_t>(1, ticks(lo + static_cast<float>(rng_.uniform()) * (hi - lo)));
+  };
+  if (g.chore_member != 0) {
+    const MobEntity* o = find_mob(g.chore_member);
+    if (o && o->alive() && o->chore != CampChore::None) return false;
+    g.chore_member = 0;  // it was struck down at it
+    next_try(c.camp_use_gap_min, c.camp_use_gap_max);
+    return false;
+  }
+  if (g.next_chore_tick == 0) {
+    next_try(c.camp_use_gap_min, c.camp_use_gap_max);
+    return false;
+  }
+  if (tick_ < g.next_chore_tick || m.errand != CampErrand::None || m.bedded || m.sitting || m.state != AiState::Idle || tick_ < g.roused_until) return false;
+  const BarkSet* bs = barks_of(m);
+  if (!bs || !rng_.chance(0.1)) return false;  // (whoever is about, not always the first asked)
+  // Which pile: any its people have a use for (no more wood on a fire that burns high already).
+  struct Choice {
+    std::size_t place;
+    int find;
+  };
+  std::array<Choice, 8> choices{};  // (at most 8 places: content validation)
+  int n = 0;
+  for (std::size_t k = 0; k < g.stock.size(); ++k) {
+    const auto& s = g.stock[k];
+    if (!s.left || s.until.empty()) continue;
+    for (std::size_t f = 0; f < bs->finds.size(); ++f) {
+      const CampFind& find = bs->finds[f];
+      if (find.left != *s.left || find.use == CampUse::None || (find.use == CampUse::Feed && g.fire_high_until != 0)) continue;
+      if (n < static_cast<int>(choices.size())) choices[static_cast<std::size_t>(n++)] = {k, static_cast<int>(f)};
+      break;
+    }
+  }
+  if (n == 0) {
+    next_try(1.0f, 3.0f);  // nothing to do yet: it looks again in a moment
+    return false;
+  }
+  const Choice pick = choices[static_cast<std::size_t>(rng_.range(0, n - 1))];
+  const auto& pile = g.stock[pick.place];
+  Vec3 at = pile_point(g, pick.place);
+  const float dx = g.spawn.x - at.x;
+  const float dz = g.spawn.z - at.z;
+  const float d = std::max(0.001f, std::sqrt(dx * dx + dz * dz));
+  if (bs->finds[static_cast<std::size_t>(pick.find)].use == CampUse::Sit) {
+    // On one of them: the copies stand side by side across the way to the fire (client camp_stock.gd).
+    const ItemVisualDef* v = content_.find_item_visual(*pile.left);
+    const float gap = kStockSpacing * (v ? v->scale : 1.0f);
+    const int copies = static_cast<int>(pile.until.size());
+    const float off = (static_cast<float>(rng_.range(0, copies - 1)) - static_cast<float>(copies - 1) / 2.0f) * gap;
+    at.x += dz / d * off;  // (the pile's X: its yaw's Basis * RIGHT)
+    at.z -= dx / d * off;
+  } else {
+    constexpr float kStands = 0.95f;  // between it and the fire
+    at.x += dx / d * kStands;
+    at.z += dz / d * kStands;
+  }
+  if (!nav_.walkable(at.x, at.z)) {  // (something stands there after all)
+    next_try(1.0f, 3.0f);
+    return false;
+  }
+  m.chore = CampChore::ToPile;
+  m.chore_find = pick.find;
+  m.chore_place = pick.place;
+  m.chore_count = pile.until.size();
+  m.chore_at = at;
+  m.chore_until = tick_ + std::max<std::uint32_t>(1, ticks(errand_walk_seconds(m, at)));
+  g.chore_member = m.id;
+  return true;
+}
+
+bool Zone::camp_chore(MobEntity& m, ZoneSink& sink) {
+  if (!camp_of(m)) {
+    end_chore(m);
+    return false;
+  }
+  SpawnGroup& g = groups_[m.spawn_index];
+  if (m.stunned_until > tick_ || (control_bits(m.buffs) & kControlMez) != 0) return m.chore != CampChore::None;  // (it goes on after)
+  if (m.chore == CampChore::None && !start_chore(m, g)) return false;
+  const BarkSet* bs = barks_of(m);
+  // A fight, or a cry from the camp, ends it.
+  if (!calm_state(m.state) || tick_ < g.roused_until || !bs || static_cast<std::size_t>(m.chore_find) >= bs->finds.size()) {
+    end_chore(m);
+    return false;
+  }
+  const CampFind& find = bs->finds[static_cast<std::size_t>(m.chore_find)];
+  const auto say = [&] {
+    if (!find.say.empty()) say_near(m, find.say[static_cast<std::size_t>(rng_.range(0, static_cast<int>(find.say.size()) - 1))], sink);
+  };
+  const auto stand = [&] {
+    if (m.state != AiState::Idle) set_mob_state(m, AiState::Idle);
+  };
+  const auto walk_to = [&](const Vec3& to) {
+    if (m.state != AiState::Wander) set_mob_state(m, AiState::Wander);
+    m.dest = to;  // (set_mob_state picked a wander point of its own)
+  };
+  const auto face = [&](const Vec3& to) {
+    const float dx = to.x - m.pos.x;
+    const float dz = to.z - m.pos.z;
+    if (dx * dx + dz * dz > 1e-6f) m.yaw = facing(dx, dz);
+    m.changed_tick = tick_;
+  };
+  const Vec3 fire{g.spawn.x, 0.0f, g.spawn.z};
+  const auto& c = content_.social;
+  // The pile it is at (or going to) has gone, or another kind lies in its place.
+  const bool there = m.chore_place < g.stock.size() && g.stock[m.chore_place].left && *g.stock[m.chore_place].left == find.left;
+  if ((m.chore == CampChore::ToPile || m.chore == CampChore::AtPile) && !there) {
+    end_chore(m);
+    stand();
+    return false;
+  }
+  switch (m.chore) {
+    case CampChore::ToPile: {
+      const float left = horizontal_distance(m.pos, m.chore_at);
+      if (left >= kArrived) {
+        if (tick_ >= m.chore_until) {  // held up on the way
+          end_chore(m);
+          stand();
+          return false;
+        }
+        walk_to(m.chore_at);
+        break;
+      }
+      stand();
+      if (find.use == CampUse::Sit && g.stock[m.chore_place].until.size() != m.chore_count) {
+        end_chore(m);  // (a rock more, or one less: they have moved, and none is where it was going)
+        return false;
+      }
+      if (find.use == CampUse::Sit && left > 0.05f && tick_ < m.chore_until) {  // the last of the way, onto the seat itself
+        mob_move_toward(m, m.chore_at, m.def->run_speed * 0.4f, 0.0f);
+        break;
+      }
+      m.chore = CampChore::AtPile;
+      if (find.use == CampUse::Feed) {
+        m.chore_until = tick_ + ticks(1.5f);  // it bends to take one up
+        face(pile_point(g, m.chore_place));
+        break;
+      }
+      m.chore_until = tick_ + std::max<std::uint32_t>(1, ticks(c.camp_use_min + static_cast<float>(rng_.uniform()) * (c.camp_use_max - c.camp_use_min)));
+      face(find.use == CampUse::Sit ? fire : pile_point(g, m.chore_place));
+      (find.use == CampUse::Sit ? m.sitting : m.working) = true;
+      say();
+      break;
+    }
+    case CampChore::AtPile:
+      stand();
+      if (find.use == CampUse::Sit) {
+        // Up again when it has rested enough, or when one of the rocks has gone (those left have closed up).
+        if (tick_ < m.chore_until && g.stock[m.chore_place].until.size() == m.chore_count) break;
+        end_chore(m);
+        return false;
+      }
+      if (tick_ < m.chore_until) break;
+      take_from_pile(g, m.chore_place);
+      if (find.use == CampUse::Work) {  // used up
+        end_chore(m);
+        return false;
+      }
+      m.carry = m.chore_find;
+      m.chore = CampChore::ToFire;
+      {
+        constexpr float kAtFire = 1.75f;  // (the campfire is solid, 0.9 m round)
+        const Vec3 pile = pile_point(g, m.chore_place);
+        const float d = std::max(0.001f, horizontal_distance(pile, fire));
+        m.chore_at = {fire.x + (pile.x - fire.x) / d * kAtFire, 0.0f, fire.z + (pile.z - fire.z) / d * kAtFire};
+      }
+      m.chore_until = tick_ + std::max<std::uint32_t>(1, ticks(errand_walk_seconds(m, m.chore_at)));
+      walk_to(m.chore_at);
+      break;
+    case CampChore::ToFire:
+      if (horizontal_distance(m.pos, m.chore_at) >= kArrived) {
+        if (tick_ >= m.chore_until) {
+          end_chore(m);
+          stand();
+          return false;
+        }
+        walk_to(m.chore_at);
+        break;
+      }
+      stand();
+      face(fire);
+      say();
+      m.chore = CampChore::AtFire;
+      m.chore_until = tick_ + ticks(1.5f);  // it bends to the fire with it
+      break;
+    case CampChore::AtFire:
+      stand();
+      if (tick_ < m.chore_until) break;
+      g.fire_high_until = tick_ + std::max<std::uint32_t>(1, ticks(c.camp_fire_high));
+      g.stock_dirty = true;
+      end_chore(m);
+      return false;
+    case CampChore::None:
+      return false;
+  }
+  return true;
 }
 
 }  // namespace ef::game

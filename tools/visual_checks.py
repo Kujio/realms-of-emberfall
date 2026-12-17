@@ -436,6 +436,9 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
             c.err(f"{w}: attach_point must be an attachment point name")
         if "grip" in v and (v["grip"] != "sides" or v.get("slot") != CARRY_SLOT):  # Phase 47
             c.err(f"{w}: grip may only be 'sides', on a carry visual")
+        if "seat" in v:  # Phase 48: how high its top is, at scale 1, to sit on
+            if not isinstance(v["seat"], (int, float)) or isinstance(v["seat"], bool) or not 0 < v["seat"] <= 3 or v.get("slot") != STOCK_SLOT:
+                c.err(f"{w}: seat must be a height of 0..3, on a stock visual")
         if "position" in v:
             vec3(c, v["position"], f"{w}.position", -10, 10)
         if "rotation_deg" in v:
@@ -497,6 +500,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                 c.err(f"social.town.barks '{b.get('id')}': find '{carry}': unknown left visual '{left}'")
             elif visual_by[left].get("slot") != STOCK_SLOT:
                 c.err(f"social.town.barks '{b.get('id')}': find '{carry}': its left visual's slot must be stock")
+            elif f.get("use") == "sit" and not visual_by[left].get("seat"):  # Phase 48
+                c.err(f"social.town.barks '{b.get('id')}': find '{carry}': its left visual '{left}' has no seat to sit on")
         if b["finds"] and isinstance(b.get("id"), str):
             finding.add(b["id"])
     mobs = load(content_dir / "mobs.json", c).get("mobs", [])

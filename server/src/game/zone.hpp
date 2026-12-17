@@ -298,6 +298,7 @@ struct PlayerEntity {
 };
 
 enum class CampErrand : std::uint8_t { None, Out, Linger, Back };  // Phase 41
+enum class CampChore : std::uint8_t { None, ToPile, AtPile, ToFire, AtFire };  // Phase 48
 
 struct NpcEntity {
   EntityId id = 0;
@@ -365,6 +366,17 @@ struct MobEntity {
   // players near it were last told it carries (EntityEquipment.carry).
   int carry = -1;
   int carry_sent = -1;
+  // Phase 48: a camp member putting one of the piles by its fire to use: walking to it, busy at it (or sitting on it),
+  // or carrying a piece of it to the fire and putting it on. chore_find: which of its bark set's finds it is (how it is used);
+  // chore_place: the pile's place on the ring; chore_at: where it stands or sits; chore_until: when it gives up the
+  // walk, or is done; chore_count: how many lay there as it sat down. working: told as kFlag2Working.
+  CampChore chore = CampChore::None;
+  int chore_find = -1;
+  std::size_t chore_place = 0;
+  std::size_t chore_count = 0;
+  Vec3 chore_at;
+  std::uint32_t chore_until = 0;
+  bool working = false;
   // Phase 46: the vendor or quest giver this townsperson is (def null = neither), under this mob's entity id and
   // kept where the mob is.
   NpcEntity service;
@@ -770,6 +782,8 @@ class Zone {
   void gm_kill_mob(EntityId mob, ZoneSink& sink);
   // Phase 44 test hook: a camp member sets find `find` (of its bark set) down by its fire, as if home from an errand.
   void leave_find(EntityId member, int find);
+  // Phase 48 test hook: the member's camp may put a pile to use from now on.
+  void hurry_chore(EntityId member);
 
  private:
   TickPhases phases_{};
@@ -797,6 +811,21 @@ class Zone {
     };
     std::vector<StockPile> stock{};
     bool stock_dirty = false;
+    // Phase 48: the camp member putting a pile to use (0 = none), when the next may (0 = not yet chosen), and the tick
+    // until which the fed fire burns high (0 = it does not).
+    EntityId chore_member = 0;
+    std::uint32_t next_chore_tick = 0;
+    std::uint32_t fire_high_until = 0;
+    // Phase 48: townsfolk: the loads set down along the route, oldest first (load: an index into the group's
+    // definition's loads). fresh: set down on the visit its bearer is still making, so not the one taken up next.
+    struct LaidLoad {
+      int load = 0;
+      Vec3 pos{};
+      float yaw = 0.0f;
+      std::uint32_t until = 0;
+      bool fresh = false;
+    };
+    std::vector<LaidLoad> laid{};
   };
   // Phase 35: a patrolling mob's spawn group (nullptr when it does not patrol), and a point of its patrol.
   const SpawnGroup* patrol_of(const MobEntity& m) const;
@@ -845,6 +874,7 @@ class Zone {
   void camp_cry(MobEntity& m, ZoneSink& sink);  // it spotted (or was set on by) someone: a cry, and the camp is up
   void rouse_camp(const MobEntity& m);          // the camp is up (no line: a member struck down before it could cry)
   float aggro_reach(const MobEntity& m) const;  // its aggro radius, shorter asleep
+  static bool dozing(const MobEntity& m) { return m.sitting && m.bedded; }  // Phase 48: one on a sitting rock is awake
   // Phase 41 (zone_camps.cpp): a camp member's day errand. camp_errand sends one out when its camp is due one and
   // walks it there, lingers and back: true while it is out (the AI's own wandering waits). end_errand: home again
   // (or called home by nightfall, or charmed away), its own home taken up again and the camp's next errand timed.
@@ -861,6 +891,18 @@ class Zone {
   // piles' finds go in time. tick_camp_stock (once a second) clears what has gone and tells the zone's players of a
   // camp whose piles changed, and a newcomer of every camp's that has any; camp_stock_msg is what they are sent.
   void leave_by_fire(SpawnGroup& g, const MobEntity& m);
+  // Phase 48: putting a pile to use. camp_chore sends an idle member to one when its camp is due and sees it through:
+  // true while it is busy (the AI's own wandering waits). end_chore: done, or called off (it drops what it carried).
+  // use_at: where it stands at the pile, or sits on it. pile_point: a pile's place on the ring.
+  bool camp_chore(MobEntity& m, ZoneSink& sink);
+  bool start_chore(MobEntity& m, SpawnGroup& g);
+  void end_chore(MobEntity& m);
+  Vec3 pile_point(const SpawnGroup& g, std::size_t place) const;
+  void take_from_pile(SpawnGroup& g, std::size_t place);
+  // Phase 48 (zone_town.cpp): a townsperson's load, lying beside where it was set down (nothing when there is no
+  // room), and the one it takes up as it sets off again (-1 = none waits there).
+  void lay_load(MobEntity& m, const Vec3& by, bool fresh);
+  int take_up_load(const MobEntity& m);
   void prune_stock(SpawnGroup& g);  // drops the finds whose time is up (marking the camp changed)
   void tick_camp_stock(ZoneSink& sink);
   proto::CampStock camp_stock_msg(std::size_t group) const;

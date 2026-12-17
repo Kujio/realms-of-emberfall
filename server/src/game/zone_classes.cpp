@@ -39,6 +39,7 @@ std::uint8_t Zone::mob_flags2(const MobEntity& m) const {
   if (m.is_pet()) f |= kFlag2Pet;
   if (m.charmed) f |= kFlag2Charmed;
   if (m.def->civilian) f |= kFlag2Civilian;  // Phase 36
+  if (m.working) f |= kFlag2Working;  // Phase 48: busy over something by its camp's fire
   return f;
 }
 

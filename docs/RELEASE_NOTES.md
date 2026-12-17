@@ -1,3 +1,36 @@
+# Realms of Emberfall 0.41.0
+
+Put to use. The protocol is now v32: the message that says what lies by a camp's fire also says whether the fire burns
+high, and carries the loads set down in the cities, so a 0.40.0 or older client is asked to update before it can log in
+to a 0.41.0 server. The database schema is unchanged (v13).
+
+## Downloads
+
+- `EmberfallSetup-0.41.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.41.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Camps use what they bring home.** Every minute or two someone by the fire gets up and puts one of the piles to use,
+  with a word about it. The pile is one the smaller for it.
+- **They feed the fire.** Brigands, skulks and cultists carry a log from the woodpile (or a sack of offerings) to the
+  fire, which then burns high for two minutes: taller flames and a wider light.
+- **They work.** Game, fish, reeds and the skulks' sacks are bent over with both hands and used up.
+- **Giants sit on their rocks,** feet on the ground and hands on their knees, and leave the rock there for the next.
+- **A load set down stays down.** What a porter or anyone else in the cities puts down lies by the stop for a few
+  minutes, until they come by again and take it up or it is taken in. A load dropped in a fright lies where it fell.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- A pile by the fire and a load in the street are there to be seen: players cannot take them, and walk through them.
+  (0.40.0's note that a load set down is gone is fixed.)
+
 # Realms of Emberfall 0.40.0
 
 Trays and loads. The protocol stays v31 and the database schema v13, so a 0.39.0 client works with a 0.40.0 server;

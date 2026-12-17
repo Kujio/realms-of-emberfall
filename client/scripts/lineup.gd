@@ -7,7 +7,8 @@
 ## with --effects it photographs the spell effects (effects.json) on a row of casters and targets;
 ## with --worldmap it draws the world map window (Phase 12); with --screens the login, character select
 ## and loading screens and the settings window, over the drawn backdrop (Phase 26); with --carry camp folk
-## carrying their finds home (Phase 43) and townsfolk their loads (Phase 47); with --stock what each people's camp leaves by its fire (Phase 44).
+## carrying their finds home (Phase 43) and townsfolk their loads (Phase 47); with --stock what each people's camp leaves by its fire (Phase 44)
+## and how they use it, and the loads the towns' folk set down (Phase 48).
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z (--eye M: M metres), looking at TX,TZ;
 ## --arch-views (Phase 29, dungeons) adds eye-level shots of a doorway's arch and along a corridor (Phase 32: and
 ## with --fps times the follow views with and without the ceiling); --fps prints
@@ -651,12 +652,94 @@ func _stocks() -> void:
 		_camera.look_at(fire + Vector3(0.0, 0.4, 3.0))
 		await _settle(6)
 		await _save("stock_%s_eye.png" % str(s[0]))
+	await _uses(root, cs, fire, z)
 	root.queue_free()
 	if _failed > 0:
 		get_tree().quit(1)
 		return
 	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
 	get_tree().quit()
+
+
+## Phase 48: what lies by the fire put to use: each giant on its rock (use_sit_<model>.png, from in front and from the
+## side), each of the other peoples busy at what they work on and with a log for the fire (use_work_<model>.png), the
+## fire low and high by day and by night (use_fire_*.png), and the towns' loads set down (use_loads.png).
+const USE_WORKERS: Array = [["pf_forest_bandit", "stock_game"], ["pf_rat_kobold", "stock_sack"], ["pf_bog_fiend", "stock_fish"],
+	["pf_undersea_priest", "stock_reeds"], ["pf_hooded_cultist", "stock_woodpile"], ["pf_orc_brute", "stock_game_large"]]
+const USE_SITTERS: Array = ["pf_orc_brute", "pf_ashen_troll", "pf_frost_giant", "pf_storm_giant"]
+const USE_SCALES: Dictionary = {"pf_rat_kobold": 0.7, "pf_bog_fiend": 1.05, "pf_undersea_priest": 1.05, "pf_orc_brute": 1.3, "pf_ashen_troll": 1.3,
+	"pf_frost_giant": 1.3, "pf_storm_giant": 1.3}
+
+
+func _uses(root: Node3D, cs: CampStock, fire: Vector3, z: ZoneData) -> void:
+	var at: Vector3 = fire + Vector3(0.0, 0.0, STOCK_RADIUS)
+	var pile: Callable = func(visual: String, count: int, high: bool) -> void:
+		cs.apply({"camp": 0, "piles": [{"visual": visual, "x": at.x, "z": at.z, "yaw": PI, "count": count}], "fire_x": fire.x, "fire_z": fire.z,
+			"fire_high": high})
+	for model: String in USE_SITTERS:
+		pile.call("stock_rock", 1, false)
+		var cv: CharacterVisual = CharacterVisual.new()
+		cv.build(VisualLibrary.mob_look(model), float(USE_SCALES.get(model, 1.0)))
+		root.add_child(cv)
+		cv.position = Vector3(at.x, Surfaces.ground_height(z, at.x, at.z), at.z)
+		cv.anim.sitting = true
+		cv.perch = cs.seat_at(cv.position)
+		await _pose(cv)
+		for side: String in ["front", "side"]:
+			_camera.position = at + (Vector3(1.6, 1.9, -5.5) if side == "front" else Vector3(5.5, 1.6, -0.4))
+			_camera.look_at(at + Vector3(0.0, 1.2, 0.0))
+			await _settle(4)
+			await _save("use_sit_%s_%s.png" % [model.trim_prefix("pf_"), side])
+		cv.queue_free()
+	for w: Array in USE_WORKERS:
+		pile.call(w[1], 2, false)
+		for what: String in ["work", "feed"]:
+			var cv: CharacterVisual = CharacterVisual.new()
+			var base: Dictionary = VisualLibrary.mob_look(str(w[0]))
+			cv.build(VisualLibrary.with_carry(base, "carry_firewood") if what == "feed" else base, float(USE_SCALES.get(w[0], 1.0)))
+			var who: Node3D = Node3D.new()  # (as in the game: the visual turns itself against what it hangs from)
+			root.add_child(who)
+			who.add_child(cv)
+			var stands: Vector3 = at + Vector3(0.0, 0.0, -0.95) if what == "work" else fire + Vector3(0.0, 0.0, 1.75)
+			who.position = Vector3(stands.x, Surfaces.ground_height(z, stands.x, stands.z), stands.z)
+			who.rotation.y = PI if what == "work" else 0.0  # facing the pile, or the fire
+			cv.busy = what == "work" and cv.can_be_busy()
+			cv.anim.casting = what == "work" and not cv.busy
+			await _pose(cv, who.rotation.y)
+			_camera.position = stands + Vector3(4.2, 1.7, 0.3)
+			_camera.look_at(stands + Vector3(0.0, 0.9, 0.2))
+			await _settle(4)
+			await _save("use_%s_%s.png" % [what, str(w[0]).trim_prefix("pf_")])
+			who.queue_free()
+	var cycle: SkyCycle = root.get_node_or_null("SkyCycle") as SkyCycle
+	for hour: String in ["day", "night"]:
+		if cycle != null:
+			cycle.set_clock(720.0 if hour == "day" else 1380.0, 0.0)
+		for high: bool in [false, true]:
+			pile.call("stock_woodpile", 2, high)
+			await _settle(80)
+			_camera.position = fire + Vector3(5.5, 2.2, 1.0)
+			_camera.look_at(fire + Vector3(0.0, 0.9, 0.0))
+			await _settle(4)
+			await _save("use_fire_%s_%s.png" % [hour, "high" if high else "low"])
+	if cycle != null:
+		cycle.set_clock(720.0, 0.0)
+	var loads: Array = []
+	var kinds: Array = ["carry_crate", "carry_keg", "carry_sack", "carry_parcels", "carry_basket", "carry_pot", "carry_reeds", "carry_firewood"]
+	for k: int in range(kinds.size()):
+		loads.append({"visual": kinds[k], "x": at.x + 3.6 + (float(k % 4) - 1.5) * 0.9, "z": at.z + 1.0 + float(k / 4) * 1.0, "yaw": PI, "count": 1})
+	cs.apply({"camp": 0, "piles": []})
+	cs.apply({"camp": 1, "piles": loads})
+	_camera.position = at + Vector3(3.6, 1.8, -2.2)
+	_camera.look_at(at + Vector3(3.6, 0.1, 1.4))
+	await _settle(6)
+	await _save("use_loads.png")
+
+
+func _pose(cv: CharacterVisual, yaw: float = 0.0) -> void:
+	for f: int in range(30):
+		cv.step(1.0 / 30.0, 0.0, false, yaw)
+		await get_tree().process_frame
 
 
 func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool = false, speed: float = 0.0) -> void:

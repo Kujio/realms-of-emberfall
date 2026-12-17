@@ -822,6 +822,8 @@ void parse_visuals(Parser& p, const ContentDocs& docs, Content& c) {
         v.id = p.str(j, "id", w);
         p.str(j, "scene", w);
         v.slot = p.str(j, "slot", w);
+        if (v.slot == kStockSlot) v.scale = p.opt(j, "scale", w, 1.0f);  // (elsewhere it may be a vector; the client's alone)
+        v.seat = p.opt(j, "seat", w, 0.0f);
         c.item_visuals.push_back(std::move(v));
       }
     }
@@ -905,6 +907,11 @@ void validate_visuals(const Content& c, std::vector<std::string>& e) {
   for (const auto& v : c.item_visuals)
     if (!valid_slot(v.slot) && v.slot != kCarrySlot && v.slot != kStockSlot)
       e.push_back("item visual '" + v.id + "': slot must be main_hand, off_hand, back, head, carry or stock");
+  for (const auto& v : c.item_visuals) {  // Phase 48
+    if (v.seat != 0.0f && v.slot != kStockSlot) e.push_back("item visual '" + v.id + "': only a stock visual has a seat");
+    if (v.seat < 0.0f || v.seat > 3.0f) e.push_back("item visual '" + v.id + "': seat must be 0..3");
+    if (v.scale < 0.05f || v.scale > 20.0f) e.push_back("item visual '" + v.id + "': scale must be 0.05..20");
+  }
   for (const auto& it : c.items) {
     if (it.visual.empty()) continue;
     const ItemVisualDef* v = c.find_item_visual(it.visual);
@@ -921,6 +928,8 @@ void validate_visuals(const Content& c, std::vector<std::string>& e) {
       const ItemVisualDef* l = c.find_item_visual(f.left);
       if (!l) e.push_back("social.town.barks '" + b.id + "': find '" + f.carry + "': unknown left visual '" + f.left + "'");
       else if (l->slot != kStockSlot) e.push_back("social.town.barks '" + b.id + "': find '" + f.carry + "': its left visual's slot must be stock");
+      else if (f.use == CampUse::Sit && l->seat <= 0.0f)  // Phase 48
+        e.push_back("social.town.barks '" + b.id + "': find '" + f.carry + "': its left visual '" + f.left + "' has no seat to sit on");
     }
   for (const auto& m : c.mobs) {
     if (!c.find_model(m.model)) e.push_back("mob '" + m.id + "': unknown model '" + m.model + "'");

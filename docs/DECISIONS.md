@@ -2888,3 +2888,26 @@ is another game's race name, and it was replaced.
   it is held, so any model can hold any load and the tray is level on all of them.
 - **What the model holds is put away while it carries.** The street vendor's tongs stuck up out of the tray. These are
   separate mesh nodes; `in_hands` names them per model, and they come back when the load is set down.
+
+## Phase 48: Put to use
+
+- **One message for what lies on the ground.** A camp's piles, its fire and a porter's crate are all "this visual,
+  here, so many", sent to the whole zone when it changes. `CampStock` already did that, so it carries the loads too,
+  keyed by the spawn group; a second message would have been the same one again.
+- **The use belongs to the find, not to the camp.** A people's woodpile is for the fire and its rock for sitting. The
+  find already holds its lines and what it leaves, so `use` and `say` sit beside them.
+- **One at a time, and not while anyone is out of sorts.** A chore uses the same calm a camp errand does, and the one out
+  on an errand and the one at a chore are never the same. The gap is counted from when the last one ended.
+- **Piles really go down.** Each use but sitting takes one off the pile, so a camp that brings home one thing every few
+  minutes mostly has a pile or two, and not always the same ones.
+- **A high fire is drawn over the campfire, not instead of it.** The campfire is part of the zone's own scene and shared by all
+  of them; flames and a light added on top need no second prop, and go when they burn down.
+- **Not the casting pose for work.** One arm thrown out in front looked like a spell being cast at a deer. Players at a
+  crafting station keep it, as their stations are waist high and lit.
+- **A load is laid beside the stop, never on the way.** Of eight places round the stop it takes the one farthest from
+  every route in the zone. Loads block nobody, so a bad place would look wrong, not hurt; with no good place it is
+  simply taken in.
+- **What was just set down is not picked straight up again.** It waits until the owner's next visit; otherwise every stop would
+  be putting a crate down and taking it up. With only that lying there they mostly go on empty-handed.
+- **Players cannot take any of it.** Everything there is for show: an item to loot would need an owner, a value and a
+  respawn rule, and would be a reason to stand in a city waiting for a porter.

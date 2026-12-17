@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <optional>
 #include <set>
 #include <string>
@@ -252,8 +253,8 @@ TEST_CASE("Phase 39: a camp talks in its own voice, but not in its sleep", "[zon
   // (Phase 41: or an errand line, from one setting out; Phase 43: or a home line, from one setting a find down.)
   const auto& bs = bark_set("brigand_camp");
   const auto home_line = [&](const std::string& line) {
-    return std::any_of(bs.finds.begin(), bs.finds.end(), [&](const CampFind& f) { return std::find(f.home.begin(), f.home.end(), line) != f.home.end(); });
-  };
+    return std::any_of(bs.finds.begin(), bs.finds.end(), [&](const CampFind& f) { return std::find(f.home.begin(), f.home.end(), line) != f.home.end() || std::find(f.say.begin(), f.say.end(), line) != f.say.end(); });
+  };  // (Phase 48: or a line on putting it to use)
   for (const auto& line : day)
     CHECK((std::find(bs.day.begin(), bs.day.end(), line) != bs.day.end() || std::find(bs.errand.begin(), bs.errand.end(), line) != bs.errand.end() ||
            home_line(line)));
@@ -268,7 +269,8 @@ TEST_CASE("Phase 39: a camp talks in its own voice, but not in its sleep", "[zon
   for (std::size_t i = before; i < all.size(); ++i) {
     if (all[i].channel != kChatSay) continue;
     talkers.insert(all[i].speaker);
-    CHECK(std::find(bark_set("brigand_camp").night.begin(), bark_set("brigand_camp").night.end(), all[i].text) != bark_set("brigand_camp").night.end());
+    CHECK((std::find(bark_set("brigand_camp").night.begin(), bark_set("brigand_camp").night.end(), all[i].text) != bark_set("brigand_camp").night.end() ||
+           home_line(all[i].text)));  // (Phase 48: the watch may feed the fire)
   }
   CHECK(talkers == std::set<EntityId>{seat_of(zone, 0)});
   // Hailed in its sleep, it does not answer.
@@ -947,6 +949,7 @@ TEST_CASE("Phase 44: a newcomer is told what lies by every fire, and so is a rec
 TEST_CASE("Phase 44: a pile grows to its most, then its oldest makes room; a new kind takes the place soonest bare", "[zone][camp][stock]") {
   Content c = content();
   c.social.camp_stock_piles = 1;
+  c.social.camp_use_gap_min = c.social.camp_use_gap_max = 3000.0f;  // (Phase 48: nobody uses any of it up)
   c.social.camp_stock_pile_max = 2;
   c.social.camp_stock_min = 100.0f;
   c.social.camp_stock_max = 100.0f;
@@ -982,6 +985,7 @@ TEST_CASE("Phase 44: a full pile makes room by its oldest find, however long the
   // (Local CodeRabbit review: the first left goes, not the one that would go soonest.)
   Content c = content();
   c.social.camp_stock_piles = 1;
+  c.social.camp_use_gap_min = c.social.camp_use_gap_max = 3000.0f;  // (Phase 48: nobody uses any of it up)
   c.social.camp_stock_pile_max = 2;
   c.social.camp_stock_min = c.social.camp_stock_max = 200.0f;
   Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4407);  // (holds `c` by reference: its times change below)
@@ -1006,6 +1010,7 @@ TEST_CASE("Phase 44: a find whose time is up makes room before the oldest still 
   // (Local CodeRabbit review: one gone since the last once-a-second sweep must not push out one still there.)
   Content c = content();
   c.social.camp_stock_piles = 1;
+  c.social.camp_use_gap_min = c.social.camp_use_gap_max = 3000.0f;  // (Phase 48: nobody uses any of it up)
   c.social.camp_stock_pile_max = 2;
   c.social.camp_stock_min = c.social.camp_stock_max = 200.0f;
   Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4408);
@@ -1083,4 +1088,349 @@ TEST_CASE("Phase 44: one setting off across a zone line is still told of the pil
   for (int i = 0; i < 25; ++i) zone.tick(++t, sink);  // past the next once-a-second sweep
   zone.find(p)->transferring = false;  // called off: it stays
   CHECK(stock_count(stock_seen(sink, p), left) == 1);
+}
+
+// ------------------------------------------------------------------ Phase 48: what lies by the fire, put to use
+
+namespace {
+
+// Uses only when a test asks for one (hurry_chore), nobody off on errands, and short work of it.
+Content chore_content() {
+  Content c = content();
+  c.social.camp_use_gap_min = c.social.camp_use_gap_max = 3000.0f;
+  c.social.camp_errand_gap_min = c.social.camp_errand_gap_max = 3000.0f;
+  c.social.camp_use_min = c.social.camp_use_max = 6.0f;
+  c.social.camp_fire_high = 20.0f;
+  return c;
+}
+
+EntityId busy_one(Zone& zone) {
+  for (EntityId id : members(zone))
+    if (zone.find_mob(id)->chore != CampChore::None) return id;
+  return 0;
+}
+
+std::optional<proto::CampStock> stock_msg(const RecordingSink& sink, EntityId to, int camp = 0) {
+  std::optional<proto::CampStock> last;
+  for (const auto& m : sink.all<proto::CampStock>(to))
+    if (m.camp == camp) last = m;
+  return last;
+}
+
+int find_of(const char* set, CampUse use) {
+  const auto& finds = bark_set(set).finds;
+  for (std::size_t i = 0; i < finds.size(); ++i)
+    if (finds[i].use == use) return static_cast<int>(i);
+  FAIL("no such find");
+  return -1;
+}
+
+// Someone at the camp sets about using the pile (0 = nobody did).
+EntityId set_to(Zone& zone, RecordingSink& sink, std::uint32_t& t) {
+  zone.hurry_chore(any_member(zone));
+  run_until(zone, sink, t, 60.0f, [&] { return busy_one(zone) != 0; });
+  return busy_one(zone);
+}
+
+bool says_one_of(const RecordingSink& sink, EntityId to, const std::string& who, const std::vector<std::string>& lines) {
+  for (const auto& l : said_by(sink, to, who))
+    if (std::find(lines.begin(), lines.end(), l) != lines.end()) return true;
+  return false;
+}
+
+}  // namespace
+
+TEST_CASE("Phase 48: a log from the woodpile feeds the fire, which burns high a while", "[zone][camp][chore]") {
+  const Content c = chore_content();
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4801);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+  run(zone, sink, t, 0.1f);
+  const int wood = find_of("brigand_camp", CampUse::Feed);
+  const CampFind& find = bark_set("brigand_camp").finds[static_cast<std::size_t>(wood)];
+  zone.leave_find(any_member(zone), wood);
+  zone.leave_find(any_member(zone), wood);
+  run(zone, sink, t, 1.1f);
+  REQUIRE(stock_msg(sink, p));
+  CHECK_FALSE(stock_msg(sink, p)->fire_high);
+  CHECK(std::abs(stock_msg(sink, p)->fire_x) + std::abs(stock_msg(sink, p)->fire_z) < 1e-3f);
+  CHECK(stock_count(stock_seen(sink, p), find.left) == 2);
+  const EntityId who = set_to(zone, sink, t);
+  REQUIRE(who != 0);
+  // It takes one up at the pile and carries it to the fire.
+  REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return zone.find_mob(who)->chore == CampChore::ToFire; }));
+  const Vec3 at_pile = zone.find_mob(who)->pos;
+  CHECK(std::abs(std::hypot(at_pile.x, at_pile.z) - (c.social.camp_stock_radius - 0.95f)) < 0.6f);
+  run(zone, sink, t, 1.1f);
+  CHECK(zone.find_mob(who)->carry == wood);
+  CHECK(carry_seen(sink, p, who).value_or("") == find.carry);
+  CHECK(stock_count(stock_seen(sink, p), find.left) == 1);
+  REQUIRE(run_until(zone, sink, t, 30.0f, [&] { return zone.find_mob(who)->chore == CampChore::None; }));
+  const MobEntity& m = *zone.find_mob(who);
+  CHECK(std::hypot(m.pos.x, m.pos.z) < 2.4f);
+  CHECK(std::sin(m.yaw) * m.pos.x + std::cos(m.yaw) * m.pos.z > 1.0f);  // facing it (forward is -Z at yaw 0)
+  run(zone, sink, t, 1.1f);
+  CHECK(carry_seen(sink, p, who).value_or("") == "");
+  CHECK(says_one_of(sink, p, m.def->name, find.say));
+  CHECK(stock_msg(sink, p)->fire_high);
+  // While it burns high no more wood goes on it.
+  zone.hurry_chore(who);
+  run(zone, sink, t, 10.0f);
+  CHECK(busy_one(zone) == 0);
+  CHECK(stock_count(stock_seen(sink, p), find.left) == 1);
+  // A newcomer sees it too; then it burns down.
+  const EntityId late = zone.add_player(at(60, 60, "Newcomer", 60));
+  run(zone, sink, t, 1.1f);
+  REQUIRE(stock_msg(sink, late));
+  CHECK(stock_msg(sink, late)->fire_high);
+  run(zone, sink, t, 10.0f);
+  CHECK_FALSE(stock_msg(sink, late)->fire_high);
+}
+
+TEST_CASE("Phase 48: a fire burning high over bare ground is told to a newcomer", "[zone][camp][chore]") {
+  const Content c = chore_content();
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4802);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  run(zone, sink, t, 0.1f);
+  zone.leave_find(any_member(zone), find_of("brigand_camp", CampUse::Feed));
+  const EntityId who = set_to(zone, sink, t);
+  REQUIRE(who != 0);
+  REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return zone.find_mob(who)->chore == CampChore::None; }));
+  const EntityId p = zone.add_player(at(50, 50, "Newcomer", 60));
+  run(zone, sink, t, 1.1f);
+  REQUIRE(stock_msg(sink, p));
+  CHECK(stock_msg(sink, p)->piles.empty());
+  CHECK(stock_msg(sink, p)->fire_high);
+}
+
+TEST_CASE("Phase 48: someone works at the game by the fire till it is used up", "[zone][camp][chore]") {
+  const Content c = chore_content();
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4803);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+  run(zone, sink, t, 0.1f);
+  const int game = find_of("brigand_camp", CampUse::Work);
+  const CampFind& find = bark_set("brigand_camp").finds[static_cast<std::size_t>(game)];
+  zone.leave_find(any_member(zone), game);
+  const EntityId who = set_to(zone, sink, t);
+  REQUIRE(who != 0);
+  REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return zone.find_mob(who)->chore == CampChore::AtPile; }));
+  const Vec3 stands = zone.find_mob(who)->pos;
+  run(zone, sink, t, 4.0f);
+  CHECK(zone.find_mob(who)->working);
+  int flags2 = 0;  // as the player was last told
+  for (const auto& sn : sink.all<proto::Snapshot>(p))
+    for (const auto& e : sn.entities)
+      if (e.entity_id == who) flags2 = e.flags2;
+  CHECK((flags2 & kFlag2Working) != 0);
+  CHECK(horizontal_distance(zone.find_mob(who)->pos, stands) < 0.01f);
+  CHECK(stock_count(stock_seen(sink, p), find.left) == 1);  // not yet
+  CHECK(says_one_of(sink, p, zone.find_mob(who)->def->name, find.say));
+  run(zone, sink, t, 4.0f);
+  CHECK(zone.find_mob(who)->chore == CampChore::None);
+  CHECK_FALSE(zone.find_mob(who)->working);
+  CHECK(stock_count(stock_seen(sink, p), find.left) == 0);
+}
+
+TEST_CASE("Phase 48: a giant sits on its rock, awake, and gets up again", "[zone][camp][chore]") {
+  const Content c = chore_content();
+  Zone zone(fire_camp("ogre_brute", 3), c, kDt, 4804);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 9, "Birdwatcher", 60));
+  run(zone, sink, t, 0.1f);
+  const int rock = find_of("giant_camp", CampUse::Sit);
+  const CampFind& find = bark_set("giant_camp").finds[static_cast<std::size_t>(rock)];
+  const ItemVisualDef& v = *content().find_item_visual(find.left);
+  CHECK(v.seat > 0.0f);
+  zone.leave_find(any_member(zone), rock);
+  zone.leave_find(any_member(zone), rock);
+  run(zone, sink, t, 1.1f);
+  REQUIRE(stock_seen(sink, p)->size() == 1);
+  const proto::CampPile pile = stock_seen(sink, p)->front();
+  const EntityId who = set_to(zone, sink, t);
+  REQUIRE(who != 0);
+  REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return zone.find_mob(who)->sitting; }));
+  run(zone, sink, t, 1.1f);
+  const MobEntity& m = *zone.find_mob(who);
+  CHECK((flags_seen(sink, p, who) & kFlagSitting) != 0);
+  // On one of the two, half a place to either side of the pile's middle along its X.
+  const float dx = m.pos.x - pile.x;
+  const float dz = m.pos.z - pile.z;
+  const float along = dx * std::cos(pile.yaw) - dz * std::sin(pile.yaw);
+  CHECK(std::abs(std::abs(along) - kStockSpacing * v.scale / 2.0f) < 0.1f);
+  CHECK(std::abs(std::hypot(dx, dz) - std::abs(along)) < 0.1f);
+  CHECK(std::sin(m.yaw) * m.pos.x + std::cos(m.yaw) * m.pos.z > 3.0f);  // facing the fire
+  // Awake: it notices someone from as far off as any of them does.
+  CHECK_FALSE(m.bedded);
+  CHECK(stock_count(stock_seen(sink, p), find.left) == 2);  // a rock is not used up
+  REQUIRE(run_until(zone, sink, t, 10.0f, [&] { return zone.find_mob(who)->chore == CampChore::None; }));
+  CHECK_FALSE(zone.find_mob(who)->sitting);
+  CHECK(stock_count(stock_seen(sink, p), find.left) == 2);
+}
+
+TEST_CASE("Phase 48: one on its way to a rock gives it up when the rocks move", "[zone][camp][chore]") {
+  Content c = chore_content();
+  Zone zone(fire_camp("redrock_ogre", 2), c, kDt, 4816);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  zone.add_player(at(40, 0, "Onlooker", 60));
+  run(zone, sink, t, 1.1f);
+  const int rock = find_of("giant_camp", CampUse::Sit);
+  zone.leave_find(any_member(zone), rock);
+  const EntityId who = set_to(zone, sink, t);
+  REQUIRE(who != 0);
+  REQUIRE(zone.find_mob(who)->chore == CampChore::ToPile);
+  zone.leave_find(any_member(zone), rock);  // a second beside it: the first has moved over
+  bool sat = false;
+  run_until(zone, sink, t, 60.0f, [&] {
+    sat = sat || zone.find_mob(who)->sitting;
+    return busy_one(zone) == 0;
+  });
+  CHECK(busy_one(zone) == 0);
+  CHECK_FALSE(sat);
+}
+
+TEST_CASE("Phase 48: one on its rock gets up when a rock goes, and notices a foe from afar", "[zone][camp][chore]") {
+  Content c = chore_content();
+  c.social.camp_use_min = c.social.camp_use_max = 100.0f;
+  c.social.camp_stock_min = c.social.camp_stock_max = 60.0f;
+  Zone zone(fire_camp("ogre_brute", 2), c, kDt, 4805);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  run(zone, sink, t, 0.1f);
+  const int rock = find_of("giant_camp", CampUse::Sit);
+  zone.leave_find(any_member(zone), rock);
+  EntityId who = set_to(zone, sink, t);
+  REQUIRE(who != 0);
+  REQUIRE(run_until(zone, sink, t, 40.0f, [&] { return zone.find_mob(who)->sitting; }));
+  REQUIRE(run_until(zone, sink, t, 70.0f, [&] { return !zone.find_mob(who)->sitting; }));  // (the rock's 60 s are up)
+  CHECK(zone.find_mob(who)->chore == CampChore::None);
+  // Sat down again: a player just inside its full reach, well outside a sleeper's, is set on.
+  zone.leave_find(any_member(zone), rock);
+  who = set_to(zone, sink, t);
+  REQUIRE(who != 0);
+  REQUIRE(run_until(zone, sink, t, 40.0f, [&] { return zone.find_mob(who)->sitting; }));
+  for (EntityId id : members(zone))
+    if (id != who) zone.gm_kill_mob(id, sink);
+  const MobEntity& m = *zone.find_mob(who);
+  const float d = std::hypot(m.pos.x, m.pos.z);
+  const float reach = m.def->aggro_radius * 0.85f;
+  REQUIRE(reach > m.def->aggro_radius * c.social.camp_doze_aggro_mult + 1.0f);
+  (void)zone.add_player(at(m.pos.x + m.pos.x / d * reach, m.pos.z + m.pos.z / d * reach, "Intruder", m.def->level));
+  REQUIRE(run_until(zone, sink, t, 3.0f, [&] { return zone.find_mob(who)->state == AiState::Chase || zone.find_mob(who)->state == AiState::Aggro; }));
+  run(zone, sink, t, 0.1f);
+  CHECK_FALSE(zone.find_mob(who)->sitting);
+  CHECK(zone.find_mob(who)->chore == CampChore::None);
+}
+
+TEST_CASE("Phase 48: by night only the watch tends the fire; a cry ends whatever is being done", "[zone][camp][chore]") {
+  Content c = chore_content();
+  c.social.camp_use_min = c.social.camp_use_max = 100.0f;
+  Zone zone(fire_camp("bandit_raider", 3), c, kDt, 4806);
+  zone.set_night(true);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  run(zone, sink, t, 60.0f);  // all turned in
+  const int game = find_of("brigand_camp", CampUse::Work);
+  zone.leave_find(any_member(zone), game);
+  const EntityId who = set_to(zone, sink, t);
+  REQUIRE(who != 0);
+  CHECK(zone.find_mob(who)->camp_seat == 0);
+  REQUIRE(run_until(zone, sink, t, 40.0f, [&] { return zone.find_mob(who)->working; }));
+  for (EntityId id : members(zone))
+    if (id != who) CHECK(zone.find_mob(id)->sitting);
+  // Someone walks up: the watch cries out and goes for them, the work forgotten and the game left.
+  const EntityId p = zone.add_player(at(zone.find_mob(who)->pos.x + 3.0f, zone.find_mob(who)->pos.z, "Intruder", 5));
+  REQUIRE(run_until(zone, sink, t, 3.0f, [&] { return zone.find_mob(who)->chore == CampChore::None; }));
+  CHECK_FALSE(zone.find_mob(who)->working);
+  run(zone, sink, t, 1.1f);
+  CHECK(stock_count(stock_seen(sink, p), bark_set("brigand_camp").finds[static_cast<std::size_t>(game)].left) == 1);
+}
+
+TEST_CASE("Phase 48: nightfall sends one busy by the fire to bed, and one struck down at it leaves it to another", "[zone][camp][chore]") {
+  Content c = chore_content();
+  c.social.camp_use_min = c.social.camp_use_max = 200.0f;
+  c.social.camp_use_gap_min = c.social.camp_use_gap_max = 5.0f;
+  Zone zone(fire_camp("ogre_brute", 3), c, kDt, 4807);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  run(zone, sink, t, 0.1f);
+  zone.leave_find(any_member(zone), find_of("giant_camp", CampUse::Sit));
+  // Whoever sits there is struck down until it is not the watch (which would stay up).
+  EntityId who = 0;
+  for (int i = 0; i < 4; ++i) {
+    REQUIRE(run_until(zone, sink, t, 120.0f, [&] {
+      who = busy_one(zone);
+      return who != 0 && zone.find_mob(who)->sitting;
+    }));
+    if (zone.find_mob(who)->camp_seat != 0) break;
+    zone.gm_kill_mob(who, sink);
+  }
+  REQUIRE(zone.find_mob(who)->camp_seat > 0);
+  zone.set_night(true);
+  REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return zone.find_mob(who)->bedded && zone.find_mob(who)->sitting && zone.find_mob(who)->state == AiState::Idle; }));
+  CHECK(zone.find_mob(who)->chore == CampChore::None);
+  CHECK(horizontal_distance(zone.find_mob(who)->pos, seat_point(zone.find_mob(who)->camp_seat, 3)) < 0.6f);
+}
+
+TEST_CASE("Phase 48: every find the camps leave by their fires has a use, with something said", "[content][camp][chore]") {
+  std::set<CampUse> uses;
+  for (const auto& b : content().social.barks)
+    for (const auto& f : b.finds) {
+      INFO(b.id << " " << f.carry);
+      CHECK(f.use != CampUse::None);
+      CHECK_FALSE(f.say.empty());
+      uses.insert(f.use);
+    }
+  CHECK(uses.size() == 3);
+}
+
+TEST_CASE("Phase 48: broken uses, seats and load times are refused", "[content][camp][chore]") {
+  using nlohmann::json;
+  const auto error_with = [](const std::function<void(ContentDocs&)>& change) {
+    ContentDocs d = read_content_docs(EF_CONTENT_DIR);
+    change(d);
+    try {
+      (void)parse_content(d);
+    } catch (const std::exception& e) {
+      return std::string(e.what());
+    }
+    return std::string{};
+  };
+  const auto find0 = [](ContentDocs& d) -> json& {
+    for (auto& b : d.social["town"]["barks"])
+      if (b.contains("finds")) return b["finds"][0];
+    throw std::runtime_error("no finds");
+  };
+  const auto visual = [](ContentDocs& d, const char* id) -> json& {
+    for (auto& v : d.models["item_visuals"])
+      if (v["id"] == id) return v;
+    throw std::runtime_error("no visual");
+  };
+  const auto has = [](const std::string& err, const char* what) {
+    INFO(err);
+    return err.find(what) != std::string::npos;
+  };
+  CHECK(error_with([](ContentDocs&) {}).empty());
+  CHECK(has(error_with([&](ContentDocs& d) { find0(d)["use"] = "burn"; }), "use must be feed, work or sit"));
+  CHECK(has(error_with([&](ContentDocs& d) { find0(d)["use"] = "sit"; }), "has no seat to sit on"));
+  CHECK(has(error_with([&](ContentDocs& d) { find0(d).erase("left"); }), "use needs a left visual"));
+  CHECK(has(error_with([&](ContentDocs& d) { find0(d).erase("use"); }), "say needs a use"));
+  CHECK(has(error_with([&](ContentDocs& d) { find0(d)["say"].push_back("For {player}."); }), "say line"));
+  CHECK(has(error_with([](ContentDocs& d) { d.social["camp"]["use_gap_seconds"] = {1, 5}; }), "use_gap_seconds must be"));
+  CHECK(has(error_with([](ContentDocs& d) { d.social["camp"]["use_seconds"] = {20, 10}; }), "use_seconds must be"));
+  CHECK(has(error_with([](ContentDocs& d) { d.social["camp"]["fire_high_seconds"] = 0; }), "fire_high_seconds must be"));
+  CHECK(has(error_with([](ContentDocs& d) { d.social["town"]["load_seconds"] = {0, 540}; }), "load_seconds must be"));
+  CHECK(has(error_with([&](ContentDocs& d) { visual(d, "stock_rock")["seat"] = -1; }), "seat must be 0..3"));
+  CHECK(has(error_with([&](ContentDocs& d) { visual(d, "carry_sack")["seat"] = 0.4; }), "only a stock visual has a seat"));
 }

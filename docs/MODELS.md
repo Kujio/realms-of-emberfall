@@ -315,6 +315,12 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
   otherwise). A visual's `scale` draws one larger (the giants' `stock_game_large` shares `stock_game.glb`).
   `--lineup DIR --stock` photographs each people's piles (`lineup.gd` `STOCK_SETS`) round the Redrock
   Badlands' first camp: `stock_<people>_above.png` and `stock_<people>_eye.png`.
+- Phase 48: a `stock` visual someone can sit on has a `seat`: how high its top is at scale 1 (`stock_rock`: 0.52; it
+  is drawn at 1.45). The client lifts the body so its seat is there (`CharacterVisual.perch`), thighs out and shins
+  down; this needs the rig's hips and leg bones (`LEG_BONES`), as riding does. Work over a pile bends the spine and
+  moves both arms (`CharacterVisual.busy`), and a model without arm bones shows its casting pose instead. A `carry`
+  visual set down in a city stands on its lowest point, whatever its origin. `--lineup DIR --stock` also writes
+  `use_sit_*`, `use_work_*`, `use_feed_*`, `use_fire_*` and `use_loads.png` (`lineup.gd` `USE_SITTERS`, `USE_WORKERS`).
 
 ## 6. Mobs and NPCs
 

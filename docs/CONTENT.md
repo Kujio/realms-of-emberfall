@@ -201,6 +201,22 @@ lingering route it takes one up at a stop, about two times in three, and sets it
 `"keeps_load": true` and exactly one load it always has it (a hawker's tray). The bark set's `set_down` lines are said now and then
 as a load is put down. `tools/town_roster.py` `LOADS` lists each kind's.
 
+Phase 48: a load set down lies by the stop for the town's `load_seconds` [min, max] (`social.json`), or until its
+owner takes it up on a later visit.
+
+## What camps do with their finds (Phase 48)
+
+A camp bark set's find (`social.json`) that leaves something by the fire (`left`) may say how it is put to `use`, with
+`say` lines for the one who does it:
+
+| use | what happens |
+|-----|--------------|
+| `feed` | one is carried to the fire, which burns high for `camp.fire_high_seconds` |
+| `work` | someone is busy over it for `camp.use_seconds` [min, max], and one is used up |
+| `sit` | someone sits on it for `camp.use_seconds`; it stays. Its `left` visual needs a `seat` (`models.json`) |
+
+The next one starts `camp.use_gap_seconds` [min, max] after the last. Without a `use`, a pile only lies there.
+
 ## Tuning
 
 Power changes (a class's combat curve, spell numbers, `rules.json`) move the balance. Run the

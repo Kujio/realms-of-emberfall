@@ -786,7 +786,7 @@ TEST_CASE("Phase 39: the wild peoples keep camps round their fires, and broken c
   // Phase 44: what a find leaves by the fire, and where.
   CHECK(has(with_brigands([](json& b) { b["finds"][0]["left"] = "stock_anvil"; }), "find 'carry_firewood': unknown left visual 'stock_anvil'"));
   CHECK(has(with_brigands([](json& b) { b["finds"][0]["left"] = "carry_sack"; }), "find 'carry_firewood': its left visual's slot must be stock"));
-  CHECK(with_brigands([](json& b) { b["finds"][0].erase("left"); }).empty());  // (it leaves nothing)
+  CHECK(with_brigands([](json& b) { b["finds"][0] = {{"carry", b["finds"][0]["carry"]}, {"home", b["finds"][0]["home"]}}; }).empty());  // (it leaves nothing)
   {
     auto d = shipped();
     for (auto& it : d.items["items"])

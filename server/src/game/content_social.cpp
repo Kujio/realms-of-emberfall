@@ -252,6 +252,7 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     s.warn_seconds = p.num(t, "warn_seconds", w, s.warn_seconds);
     s.warn_forget_seconds = p.num(t, "warn_forget_seconds", w, s.warn_forget_seconds);
     span(t, "hide_seconds", w, s.hide_min_seconds, s.hide_max_seconds);
+    if (t.contains("load_seconds")) span(t, "load_seconds", w, s.load_min_seconds, s.load_max_seconds);  // Phase 48
     if (!t.contains("barks") || !t.at("barks").is_array()) {
       p.error(w + ": 'barks' must be an array");
       return;
@@ -298,8 +299,16 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
             find.carry = p.str(fj, "carry", wf);
             find.home = p.str_list(fj, "home", wf);
             if (fj.contains("left")) find.left = p.str(fj, "left", wf);  // Phase 44: optional
+            if (fj.contains("use")) {  // Phase 48: optional
+              const std::string use = p.str(fj, "use", wf);
+              if (use == "feed") find.use = CampUse::Feed;
+              else if (use == "work") find.use = CampUse::Work;
+              else if (use == "sit") find.use = CampUse::Sit;
+              else p.error(wf + ": use must be feed, work or sit");
+            }
+            if (fj.contains("say")) find.say = p.str_list(fj, "say", wf);
             for (const auto& [k, v] : fj.items())
-              if (k != "carry" && k != "home" && k != "left" && k != "_comment") p.error(wf + ": unknown key '" + k + "'");
+              if (k != "carry" && k != "home" && k != "left" && k != "use" && k != "say" && k != "_comment") p.error(wf + ": unknown key '" + k + "'");
             set.finds.push_back(std::move(find));
           }
         }
@@ -328,10 +337,14 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     s.camp_stock_piles = p.integer(cj, "stock_piles", w, s.camp_stock_piles);
     s.camp_stock_pile_max = p.integer(cj, "stock_pile_max", w, s.camp_stock_pile_max);
     s.camp_stock_radius = p.num(cj, "stock_radius", w, s.camp_stock_radius);
+    // Phase 48: what is done with it.
+    span(cj, "use_gap_seconds", w, s.camp_use_gap_min, s.camp_use_gap_max);
+    span(cj, "use_seconds", w, s.camp_use_min, s.camp_use_max);
+    s.camp_fire_high = p.num(cj, "fire_high_seconds", w, s.camp_fire_high);
     for (const auto& [k, v] : cj.items())
       if (k != "seat_radius" && k != "doze_aggro_mult" && k != "rouse_seconds" && k != "errand_gap_seconds" && k != "errand_distance" &&
           k != "errand_linger_seconds" && k != "stock_seconds" && k != "stock_piles" && k != "stock_pile_max" && k != "stock_radius" &&
-          k != "_comment")
+          k != "use_gap_seconds" && k != "use_seconds" && k != "fire_high_seconds" && k != "_comment")
         p.error(w + ": unknown key '" + k + "'");
   }
 }
@@ -402,6 +415,8 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.deal_seconds < 1.0f || s.deal_seconds > 300.0f) e.emplace_back("social.town.deal_seconds must be 1..300");
   if (s.hide_min_seconds < 1.0f || s.hide_max_seconds < s.hide_min_seconds || s.hide_max_seconds > 3600.0f)
     e.emplace_back("social.town.hide_seconds must be [min, max] with 1 <= min <= max <= 3600");
+  if (s.load_min_seconds < 10.0f || s.load_max_seconds < s.load_min_seconds || s.load_max_seconds > 86400.0f)
+    e.emplace_back("social.town.load_seconds must be [min, max] with 10 <= min <= max <= 86400");
   if (s.warn_seconds < 2.0f || s.warn_seconds > 60.0f) e.emplace_back("social.town.warn_seconds must be 2..60");
   if (s.warn_forget_seconds < 0.0f || s.warn_forget_seconds > 3600.0f) e.emplace_back("social.town.warn_forget_seconds must be 0..3600");
   if (s.barks.size() > 64) e.emplace_back("social.town.barks: at most 64 sets");
@@ -423,6 +438,12 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.camp_stock_pile_max < 1 || s.camp_stock_pile_max > 5) e.emplace_back("social.camp.stock_pile_max must be 1..5");
   if (s.camp_stock_radius < s.camp_seat_radius + 1.5f || s.camp_stock_radius > 20.0f)
     e.emplace_back("social.camp.stock_radius must be at least seat_radius + 1.5 (past the bedrolls) and at most 20");
+  // Phase 48: the piles put to use.
+  if (s.camp_use_gap_min < 5.0f || s.camp_use_gap_max < s.camp_use_gap_min || s.camp_use_gap_max > 3600.0f)
+    e.emplace_back("social.camp.use_gap_seconds must be [min, max] with 5 <= min <= max <= 3600");
+  if (s.camp_use_min < 1.0f || s.camp_use_max < s.camp_use_min || s.camp_use_max > 600.0f)
+    e.emplace_back("social.camp.use_seconds must be [min, max] with 1 <= min <= max <= 600");
+  if (s.camp_fire_high < 1.0f || s.camp_fire_high > 3600.0f) e.emplace_back("social.camp.fire_high_seconds must be 1..3600");
   std::set<std::string> bark_ids;
   for (const auto& b : s.barks) {
     const std::string w = "social.town.barks '" + b.id + "': ";
@@ -455,6 +476,12 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
       if (f.left.size() > 32) e.push_back(wf + "left must be an item visual id of at most 32 characters");
       for (const auto& line : f.home)
         if (const std::string why = bark_line_problem(line, ""); !why.empty()) e.push_back(wf + "home line '" + line.substr(0, 40) + "' " + why);
+      // Phase 48.
+      if (f.use != CampUse::None && f.left.empty()) e.push_back(wf + "use needs a left visual (only what lies by the fire is used)");
+      if (f.use == CampUse::None && !f.say.empty()) e.push_back(wf + "say needs a use");
+      if (f.say.size() > 32) e.push_back(wf + "say holds at most 32 lines");
+      for (const auto& line : f.say)
+        if (const std::string why = bark_line_problem(line, ""); !why.empty()) e.push_back(wf + "say line '" + line.substr(0, 40) + "' " + why);
     }
   }
 }

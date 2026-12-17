@@ -2,7 +2,10 @@
 // walking their townsperson's rounds; and quest steps at a city's merchant, banker and soulbinder.
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <functional>
+#include <optional>
 #include <set>
 
 #include "zone_support.hpp"
@@ -628,4 +631,143 @@ TEST_CASE("Phase 47: townsfolk's loads are checked", "[content][town][loads]") {
   CHECK(has(with("emberhold_watchman", [](json& m) { m["loads"] = {"carry_sack"}; }), "only townsfolk (civilian) carry loads"));
   CHECK(has(with("emberhold_porter", [](json& m) { m["barks"] = "brigand_camp"; }), "it may carry only one kind"));
   CHECK(with("emberhold_porter", [](json& m) { m.erase("loads"); }).empty());  // none is fine
+}
+
+namespace {
+
+// Phase 48: what the player was last told lies along the round of the townsperson `who`.
+std::vector<proto::CampPile> lying(Town& town, EntityId to, EntityId who) {
+  std::vector<proto::CampPile> piles;
+  for (const auto& m : town.sink.all<proto::CampStock>(to))
+    if (m.camp == town.zone.find_mob(who)->spawn_index) piles = m.piles;
+  return piles;
+}
+
+}  // namespace
+
+TEST_CASE("Phase 48: a load set down lies by the stop, out of the way, till it is taken up again or taken in", "[zone][town][loads]") {
+  Town town;
+  const MobDef& def = *content().find_mob("emberhold_porter");
+  const EntityId id = about(town.zone, "emberhold_porter");
+  REQUIRE(id != 0);
+  int laid = 0;
+  int taken_up = 0;
+  std::size_t most = 0;
+  int was = town.zone.find_mob(id)->carry;
+  std::vector<proto::CampPile> before;
+  for (int i = 0; i < 20 * 60 * 40; ++i) {
+    town.tick();
+    const MobEntity& m = *town.zone.find_mob(id);
+    if (was >= 0 && m.carry < 0) {
+      // Just set down: told within the second, close by it, its own kind, clear of the way it walks.
+      const std::string what = def.loads[static_cast<std::size_t>(was)];
+      const Vec3 here = m.pos;
+      town.tick(21);
+      const auto now = lying(town, town.p, id);
+      const auto it = std::find_if(now.begin(), now.end(), [&](const auto& p) { return std::hypot(p.x - here.x, p.z - here.z) < 1.2f && p.visual == what; });
+      if (it != now.end()) {
+        ++laid;
+        CHECK(it->count == 1);
+        CHECK(std::hypot(it->x - here.x, it->z - here.z) > 0.5f);
+        // (Of nobody's route in the city does any leg pass over it.)
+        for (const MobSpawn& s : emberhold().spawns) {
+          const std::size_t n = s.route.size() / 2;
+          for (std::size_t k = 0; k + 1 < n + (s.loop ? 1 : 0); ++k) {
+            const std::size_t j = (k + 1) % n;
+            const float ux = s.route[2 * k], uz = s.route[2 * k + 1], dx = s.route[2 * j] - ux, dz = s.route[2 * j + 1] - uz;
+            const float len2 = dx * dx + dz * dz;
+            const float w = len2 > 0.0f ? std::clamp(((it->x - ux) * dx + (it->z - uz) * dz) / len2, 0.0f, 1.0f) : 0.0f;
+            CHECK(std::hypot(it->x - (ux + dx * w), it->z - (uz + dz * w)) > 0.5f);
+          }
+        }
+      }
+    }
+    if (was < 0 && town.zone.find_mob(id)->carry >= 0) {
+      const std::string what = def.loads[static_cast<std::size_t>(town.zone.find_mob(id)->carry)];
+      const Vec3 here = town.zone.find_mob(id)->pos;
+      before = lying(town, town.p, id);
+      town.tick(21);
+      const auto now = lying(town, town.p, id);
+      const auto near = [&](const std::vector<proto::CampPile>& v) {
+        return std::count_if(v.begin(), v.end(), [&](const auto& p) { return p.visual == what && std::hypot(p.x - here.x, p.z - here.z) < 2.6f; });
+      };
+      if (near(now) < near(before)) ++taken_up;
+    }
+    was = town.zone.find_mob(id)->carry;
+    most = std::max(most, lying(town, town.p, id).size());
+    if (i % 2000 == 0) {
+      const auto keep = lying(town, town.p, id);
+      town.sink.clear();
+      town.zone.reset_interest(town.p);  // (a reconnect: told again, if anything lies there)
+      town.tick(21);
+      CHECK(lying(town, town.p, id).size() + 1 >= keep.size());
+      was = town.zone.find_mob(id)->carry;
+    }
+  }
+  INFO("laid " << laid << " taken up " << taken_up << " most " << most);
+  CHECK(laid > 10);
+  CHECK(taken_up > 2);
+  CHECK(most >= 2);
+  CHECK(most <= 3);
+}
+
+TEST_CASE("Phase 48: a load is not set down on somebody", "[zone][town][loads]") {
+  // The same city twice over: the second time a player stands where the porter put its load the first time.
+  std::optional<proto::CampPile> first;
+  for (int round = 0; round < 2; ++round) {
+    Town town;
+    const EntityId id = about(town.zone, "emberhold_porter");
+    REQUIRE(id != 0);
+    EntityId stander = 0;
+    std::optional<proto::CampPile> got;
+    int was = town.zone.find_mob(id)->carry;
+    for (int i = 0; i < 20 * 60 * 10 && !got; ++i) {
+      if (first) {
+        const Vec3 spot{first->x, 0.0f, first->z};
+        if (stander == 0) stander = town.p;
+        town.zone.find(stander)->pos = spot;
+      }
+      town.tick();
+      const int now = town.zone.find_mob(id)->carry;
+      if (was >= 0 && now < 0) {
+        town.tick(21);
+        const auto piles = lying(town, town.p, id);
+        if (!piles.empty()) got = piles.back();
+      }
+      was = town.zone.find_mob(id)->carry;
+    }
+    REQUIRE(got);
+    if (first) CHECK(std::hypot(got->x - first->x, got->z - first->z) >= 0.9f);
+    first = got;
+  }
+}
+
+TEST_CASE("Phase 48: what a frightened townsperson drops lies where it ran from, and goes in time", "[zone][town][loads]") {
+  Town town;
+  EntityId id = 0;
+  for (int i = 0; i < 20 * 600 && id == 0; ++i) {
+    town.tick();
+    const EntityId q = about(town.zone, "emberhold_porter");
+    if (q != 0 && town.zone.find_mob(q)->carry >= 0 && town.zone.find_mob(q)->state == AiState::Wander) id = q;
+  }
+  REQUIRE(id != 0);
+  const std::string had = content().find_mob("emberhold_porter")->loads[static_cast<std::size_t>(town.zone.find_mob(id)->carry)];
+  const Vec3 spot = town.zone.find_mob(id)->pos;
+  MobDef d = *content().find_mob("road_brigand");
+  d.wander_radius = 0.0f;
+  town.zone.spawn_mob(d, {spot.x + 3.0f, 0.0f, spot.z});
+  for (int i = 0; i < 20 * 10 && !town.zone.find_mob(id)->frightened; ++i) {
+    town.zone.find(town.p)->pos = {spot.x + 4.0f, spot.y, spot.z};
+    town.zone.find(town.p)->hp = town.zone.find(town.p)->stats.max_hp;
+    town.tick();
+  }
+  REQUIRE(town.zone.find_mob(id)->frightened);
+  const Vec3 fled = town.zone.find_mob(id)->pos;
+  town.tick(21);
+  const auto now = lying(town, town.p, id);
+  CHECK(std::any_of(now.begin(), now.end(), [&](const auto& p) { return p.visual == had && std::hypot(p.x - fled.x, p.z - fled.z) < 1.5f; }));
+  // By night nobody is about, and what still lies there is taken in.
+  town.zone.set_night(true);
+  town.tick(static_cast<int>(20.0f * (content().social.load_max_seconds + 5.0f)));
+  CHECK(lying(town, town.p, id).empty());
 }

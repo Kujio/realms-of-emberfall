@@ -3,11 +3,15 @@ extends Node3D
 ## Each camp's piles: a pile to each kind of find, `count` copies of its stock visual standing side by side along the
 ## pile's X (a woodpile grows into a longer one), on the ground, +Z toward the fire. The server says where each pile
 ## stands; a camp's piles are built again whenever they change (seldom: a find set down, or one gone).
+## Phase 48: a fire someone has fed burns high (flames and light over the campfire prop's own low flame); the loads that
+## townsfolk set down along their rounds lie there the same way (a camp number of their own, and no fire); and a pile
+## one can sit on says how high its top is where someone sits (seat_at).
 
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const Surfaces := preload("res://scripts/world/surfaces.gd")
 const VisualLibrary := preload("res://scripts/world/visual_library.gd")
 const PropVariants := preload("res://scripts/world/prop_variants.gd")
+const Effects := preload("res://scripts/world/effects.gd")
 
 ## Metres between copies at the visual's scale 1 (tools/gen_models.py keeps each within STOCK_HALF_X = 0.34 of its
 ## middle, so neighbours touch but do not overlap).
@@ -18,9 +22,27 @@ const MAX_COPIES: int = 5
 const DRAW_DISTANCE: float = 140.0
 ## A little turn on every other copy, so a pile does not look stamped out.
 const JITTER: float = 0.06
+## Phase 48: the high fire: how tall its flames are, how wide at the foot, its light, and how long it takes to flare up
+## or die down.
+const FIRE_HEIGHT: float = 2.4
+const FIRE_RADIUS: float = 0.36
+const FIRE_ENERGY: float = 3.2
+const FIRE_RANGE: float = 17.0
+const FIRE_FADE: float = 1.2
+## How far from a seat's middle (at scale 1) someone still sits on it.
+const SEAT_REACH: float = 0.3
+
+## The group an entity finds this node in (remote_entity.gd asks seat_at).
+const GROUP: String = "camp_stock"
 
 var zone: ZoneData = null
 var _camps: Dictionary = {}  # camp id (int) -> Node3D holding its piles
+var _fires: Dictionary = {}  # camp id (int) -> Node3D, the high flames over its fire
+static var _feet: Dictionary = {}  # visual id -> how far its lowest point is below its origin (at scale 1)
+
+
+func _init() -> void:
+	add_to_group(GROUP)
 
 
 ## A CampStock message: replaces what lies by that camp's fire (no piles = bare ground).
@@ -31,6 +53,7 @@ func apply(msg: Dictionary) -> void:
 		remove_child(old)
 		old.queue_free()
 		_camps.erase(camp)
+	_set_fire(camp, bool(msg.get("fire_high", false)), Vector3(float(msg.get("fire_x", 0.0)), 0.0, float(msg.get("fire_z", 0.0))))
 	var piles: Array = msg.get("piles", []) as Array
 	if piles.is_empty():
 		return
@@ -63,6 +86,90 @@ func copy_nodes(camp: int) -> Array[Node3D]:
 	return out
 
 
+## Phase 48: the loads townsfolk have set down about the city, as they lie there now.
+func laid_loads() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for camp: Variant in _camps:
+		for c: Node3D in copy_nodes(int(camp)):
+			if str(VisualLibrary.visual_by_id(str(c.get_meta("visual", ""))).get("slot", "")) == "carry":
+				out.append(c)
+	return out
+
+
+## Phase 48: whether camp `camp`'s fire burns high.
+func fire_high(camp: int) -> bool:
+	return _fires.has(camp)
+
+
+## Phase 48: how high above `at` (an entity's own place) the top of what it sits on is: NAN when nothing one can sit on
+## is there.
+func seat_at(at: Vector3) -> float:
+	for root: Variant in _camps.values():
+		for c: Node in (root as Node3D).get_children():
+			var copy: Node3D = c as Node3D
+			var seat: float = float(copy.get_meta("seat", 0.0))
+			if seat > 0.0 and Vector2(copy.position.x - at.x, copy.position.z - at.z).length() < SEAT_REACH * copy.scale.x:
+				return copy.position.y + seat * copy.scale.y - at.y
+	return NAN
+
+
+func _set_fire(camp: int, high: bool, at: Vector3) -> void:
+	if high == _fires.has(camp):
+		return
+	if not high:  # it burns down: no more flames, and the light goes with the last of them
+		var old: Node3D = _fires[camp] as Node3D
+		_fires.erase(camp)
+		(old.get_node("Flames") as CPUParticles3D).emitting = false
+		var down: Tween = old.create_tween()
+		down.tween_property(old.get_node("Light"), "light_energy", 0.0, FIRE_FADE)
+		down.tween_callback(old.queue_free)
+		return
+	if not (is_finite(at.x) and is_finite(at.z)):
+		return
+	var fire: Node3D = Node3D.new()
+	fire.name = "Fire_%d" % camp
+	at.y = Surfaces.ground_height(zone, at.x, at.z) if zone != null else 0.0
+	fire.position = at
+	var flames: CPUParticles3D = Effects.flames(FIRE_RADIUS, FIRE_HEIGHT)
+	flames.name = "Flames"
+	flames.position.y = 0.45
+	flames.visibility_range_end = DRAW_DISTANCE * PropVariants.distance_scale
+	fire.add_child(flames)
+	var light: OmniLight3D = OmniLight3D.new()
+	light.name = "Light"
+	light.position.y = 1.6
+	light.light_color = Color(1.0, 0.6, 0.28)
+	light.light_energy = 0.0
+	light.omni_range = FIRE_RANGE
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 60.0
+	light.distance_fade_length = 20.0
+	fire.add_child(light)
+	add_child(fire)
+	_fires[camp] = fire
+	if is_inside_tree():
+		light.create_tween().tween_property(light, "light_energy", FIRE_ENERGY, FIRE_FADE)
+	else:
+		light.light_energy = FIRE_ENERGY
+
+
+## How far below its origin the lowest point of `copy` is (its meshes, as they stand in it): what is made to be held
+## (slot carry) has its origin where the arms close round it, not at its foot.
+static func _foot(visual_id: String, copy: Node3D) -> float:
+	if _feet.has(visual_id):
+		return float(_feet[visual_id])
+	var low: float = INF
+	for n: Node in copy.find_children("*", "MeshInstance3D", true, false):
+		var xf: Transform3D = Transform3D.IDENTITY
+		var up: Node3D = n as Node3D
+		while up != null and up != copy:
+			xf = up.transform * xf
+			up = up.get_parent() as Node3D
+		low = minf(low, (xf * (n as MeshInstance3D).get_aabb()).position.y)
+	_feet[visual_id] = -low if is_finite(low) else 0.0
+	return float(_feet[visual_id])
+
+
 func _add_pile(root: Node3D, p: Dictionary) -> void:
 	var visual_id: String = str(p.get("visual", ""))
 	var v: Dictionary = VisualLibrary.visual_by_id(visual_id)
@@ -82,6 +189,9 @@ func _add_pile(root: Node3D, p: Dictionary) -> void:
 			copy = _placeholder()
 		copy.name = "Pile_%s_%d" % [visual_id, i]
 		copy.set_meta("visual", visual_id)
+		copy.set_meta("seat", float(v.get("seat", 0.0)))
+		if str(v.get("slot", "")) == "carry" and ps != null:
+			at.y += _foot(visual_id, copy) * scale_k
 		copy.position = at
 		copy.rotation.y = yaw + (JITTER if i % 2 == 1 else 0.0)
 		copy.scale = Vector3.ONE * scale_k

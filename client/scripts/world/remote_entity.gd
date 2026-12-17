@@ -249,7 +249,7 @@ func _sync_flags(initial: bool) -> void:
 	a.set("sitting", (flags & FLAG_SITTING) != 0)
 	a.set("stunned", (flags & (FLAG_STUNNED | FLAG_MEZZED)) != 0)
 	a.set("in_combat", (flags & FLAG_IN_COMBAT) != 0)
-	_working = (flags2 & FLAG2_WORKING) != 0 and kind == KIND_PLAYER
+	_working = (flags2 & FLAG2_WORKING) != 0  # (Phase 48: or a mob busy by its camp's fire)
 	_sync_casting_pose()
 	# Lasting state effects (stun stars, mez swirl, root vines, ...): effects.json "states".
 	var fx: Node = get_tree().get_first_node_in_group("fx") if is_inside_tree() else null
@@ -369,7 +369,8 @@ var _working: bool = false
 
 func _sync_casting_pose() -> void:
 	if visual != null:
-		visual.anim.casting = _spell_casting or _working
+		visual.busy = _working and kind == KIND_MOB and visual.can_be_busy()  # Phase 48: bent over its work, not casting
+		visual.anim.casting = _spell_casting or (_working and not visual.busy)
 
 
 func is_working() -> bool:
@@ -494,11 +495,20 @@ func update_visual(delta: float) -> void:
 		shown = visual.set_distance(cam.global_position.distance_to(global_position))
 	if _tag != null:
 		_tag.visible = shown
+	visual.perch = _seat_under()
 	if shown:
 		var was_changing: bool = visual.height_changing()  # so the step that ends a hop still moves the tag
 		visual.step(delta, _speed, _backward, rotation.y, face_yaw())
 		if _tag != null and kind != KIND_CORPSE and (was_changing or visual.height_changing()):  # Phase 35: the tag rides with the seat
 			_tag.position.y = visual.nameplate_height()
+
+
+## Phase 48: how high the top of what a mob sits on is (a giant on its rock by the fire); NAN on the ground, or standing.
+func _seat_under() -> float:
+	if kind != KIND_MOB or (flags & FLAG_SITTING) == 0 or not is_inside_tree():
+		return NAN
+	var stock: Node = get_tree().get_first_node_in_group("camp_stock")
+	return float(stock.call("seat_at", position)) if stock != null else NAN
 
 
 func _apply(pos: Vector3, yaw: float) -> void:
