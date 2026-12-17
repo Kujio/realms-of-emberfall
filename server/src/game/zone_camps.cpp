@@ -138,6 +138,8 @@ float Zone::errand_walk_seconds(const MobEntity& m, const Vec3& to) const {
 }
 
 std::string Zone::carry_visual(const MobEntity& m) const {
+  if (!m.def->loads.empty())  // Phase 47: townsfolk
+    return m.carry >= 0 && static_cast<std::size_t>(m.carry) < m.def->loads.size() ? m.def->loads[static_cast<std::size_t>(m.carry)] : std::string{};
   const BarkSet* bs = m.carry >= 0 ? barks_of(m) : nullptr;
   return bs && static_cast<std::size_t>(m.carry) < bs->finds.size() ? bs->finds[static_cast<std::size_t>(m.carry)].carry : std::string{};
 }
@@ -151,8 +153,8 @@ void Zone::send_carry(MobEntity& m, ZoneSink& sink) {
 }
 
 void Zone::end_errand(MobEntity& m) {
+  if (m.errand == CampErrand::None) return;  // (every mob outside a camp comes through here: a townsperson keeps its load)
   m.carry = -1;  // Phase 43: whatever it carried is set down (by the fire) or dropped (called away)
-  if (m.errand == CampErrand::None) return;
   m.errand = CampErrand::None;
   m.errand_until = 0;
   m.home = m.errand_home;  // its own again (where it wanders about, and leashes to)

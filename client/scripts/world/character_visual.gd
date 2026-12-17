@@ -118,11 +118,15 @@ const REINS_FOREARM: Vector3 = Vector3(-0.5, 0.85, 0.2)
 ## Phase 43: carrying something home in both arms: upper arms down and forward, forearms forward and in under it.
 const CARRY_ARM: Vector3 = Vector3(0.3, 0.45, 0.84)
 const CARRY_FOREARM: Vector3 = Vector3(-0.55, 0.8, -0.1)
+## Phase 47: or by its sides (a visual's "grip": "sides", a hawker's tray): forearms straight out, a hand at each side.
+const TRAY_ARM: Vector3 = Vector3(0.42, 0.12, 0.9)
+const TRAY_FOREARM: Vector3 = Vector3(0.0, 0.97, 0.2)
 const ARM_BONES: Array = [["LeftArm", "LeftForeArm", "LeftHand"], ["RightArm", "RightForeArm", "RightHand"]]
 const SPINE_BONES: Array = ["Spine", "Spine1", "Spine2"]
 const BACK_BONES: Array = ["hips", "spine", "chest", "pelvis", "body", "root"]  # (a mount's bones, by part of the name)
 var _arms: Array = []  # [upper arm, forearm, hand] bone indices per arm
 var _spine: Array[int] = []
+var _grip_sides: bool = false  # Phase 47: how it holds what it carries
 var _back_bone: int = -2  # the mount's bone under the seat (-2: not looked for yet, -1: none)
 var _back_y: float = NAN  # the height of its back under the rider now (this entity's space)
 var _ride_bob: float = 0.0  # how far that place has moved from where the seat was measured: up, and along the mount
@@ -423,7 +427,21 @@ func attach(slot: String, visual: Dictionary) -> bool:
 		_body.add_child(holder)
 		attached[slot] = holder
 	stats["attachments"] = int(stats["attachments"]) + 1
+	if slot == "carry":
+		_grip_sides = str(visual.get("grip", "")) == "sides"
+		_show_in_hands(false)
 	return true
+
+
+## Phase 47: what the model itself holds (models.json in_hands: a gardener's shears, a street vendor's tongs) is put
+## away while both its arms are full.
+func _show_in_hands(shown: bool) -> void:
+	if _instance == null:
+		return
+	for part: Variant in model_def.get("in_hands", []) as Array:
+		var n: Node3D = _instance.find_child(str(part), true, false) as Node3D
+		if n != null:
+			n.visible = shown
 
 
 ## Phase 43: what it carries in both arms (an item visual; {} = nothing), changed in place (no rebuild).
@@ -444,6 +462,8 @@ func detach(slot: String) -> void:
 		attached.erase(slot)
 		if is_instance_valid(n):
 			n.queue_free()
+		if slot == "carry":
+			_show_in_hands(true)
 
 
 static func _vec3(v: Variant, fallback: Vector3) -> Vector3:
@@ -486,7 +506,10 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 			_hold_reins()
 			_fit_seat()
 		elif attached.has("carry") and state != "death" and state != "sit":
-			_hold_arms(CARRY_ARM, CARRY_FOREARM)  # Phase 43: both arms round what it carries home
+			if _grip_sides:
+				_hold_arms(TRAY_ARM, TRAY_FOREARM)  # Phase 47
+			else:
+				_hold_arms(CARRY_ARM, CARRY_FOREARM)  # Phase 43: both arms round what it carries home
 	_hop(delta)
 	_procedural(state, delta)
 	if _tack != null and state == "sit":

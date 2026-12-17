@@ -484,3 +484,144 @@ TEST_CASE("Phase 46: broken walkers, trays and talk steps are refused", "[conten
   CHECK(has(town([](json& t) { t["barks"][1]["hawk"].push_back("Buy it, {player}!"); }), "may hold no placeholder but {ware}"));
   CHECK(has(town([](json& t) { t["barks"][1]["day"].push_back("Buy {ware}!"); }), "may hold no placeholder (only"));
 }
+
+// ------------------------------------------------------------------ Phase 47: trays and loads
+
+TEST_CASE("Phase 47: a porter carries loads between stops, sets them down, and never has one at a stop", "[zone][town][loads]") {
+  Town town;
+  const MobDef& def = *content().find_mob("emberhold_porter");
+  const BarkSet& b = content().social.barks[static_cast<std::size_t>(content().social.find_barks("emberhold_folk"))];
+  REQUIRE(def.loads.size() >= 2);
+  std::set<std::string> seen;
+  int loaded = 0;
+  int empty = 0;
+  int said = 0;
+  int told = 0;
+  AiState was = AiState::Idle;
+  std::string held;
+  for (int i = 0; i < 20 * 60 * 25; ++i) {
+    const EntityId id = about(town.zone, "emberhold_porter");
+    REQUIRE(id != 0);
+    if (i % 100 == 0) town.stand_by(town.zone.find_mob(id)->pos);
+    town.tick();
+    const MobEntity& m = *town.zone.find_mob(id);
+    const std::string now = m.carry < 0 ? "" : def.loads.at(static_cast<std::size_t>(m.carry));
+    if (m.state == AiState::Idle) CHECK(now.empty());
+    if (m.state == AiState::Wander && was == AiState::Idle) {
+      (now.empty() ? empty : loaded) += 1;
+      if (!now.empty()) seen.insert(now);
+    } else if (m.state == AiState::Wander && i % 100 != 0) {
+      CHECK(now == held);  // the same all the way
+    }
+    was = m.state;
+    held = now;
+    for (const auto& e : town.sink.all<proto::EntityEquipment>(town.p))
+      if (e.entity_id == id) {
+        ++told;
+        CHECK(e.carry == now);
+      }
+    for (const auto& c : town.sink.all<proto::ChatMessage>(town.p))
+      if (c.from_name == def.name && std::find(b.set_down.begin(), b.set_down.end(), c.text) != b.set_down.end()) ++said;
+    town.sink.clear();
+  }
+  CHECK(loaded > 10);
+  CHECK(empty > 3);
+  CHECK(seen.size() == def.loads.size());
+  CHECK(told >= 2 * loaded - 1);  // each taking up and setting down is told
+  CHECK(said > 0);
+  CHECK(said < loaded);
+}
+
+TEST_CASE("Phase 47: a hawker always has the tray, and a watcher is told with the spawn", "[zone][town][loads]") {
+  Town town;
+  const EntityId h = town.catch_up("emberhold_hawker");
+  bool told = false;
+  for (const auto& s : town.sink.all<proto::EntitySpawn>(town.p))
+    if (s.entity_id == h) {
+      told = true;
+      CHECK(s.carry == "carry_tray");
+    }
+  CHECK(told);
+  town.zone.npc_talk(town.p, h, town.sink);  // standing for a customer too
+  for (int i = 0; i < 20 * 120; ++i) {
+    town.tick();
+    REQUIRE(town.zone.find_mob(h)->carry == 0);
+  }
+  town.zone.find_mob(h)->frightened = true;  // and running from a fight
+  town.tick(20);
+  if (const MobEntity* m = town.zone.find_mob(h); m && m->alive()) CHECK(m->carry == 0);
+}
+
+TEST_CASE("Phase 47: a fight nearby makes a townsperson drop its load; nightfall has it carried home", "[zone][town][loads]") {
+  auto loaded = [](Town& town) {
+    for (int i = 0; i < 20 * 600; ++i) {
+      const EntityId id = about(town.zone, "emberhold_porter");
+      REQUIRE(id != 0);
+      if (const MobEntity* m = town.zone.find_mob(id); m->carry >= 0 && m->state == AiState::Wander) return id;
+      town.tick();
+    }
+    FAIL("never took a load");
+    return EntityId{0};
+  };
+  {
+    Town town;
+    const EntityId id = loaded(town);
+    const int had = town.zone.find_mob(id)->carry;
+    town.zone.set_night(true);
+    for (int i = 0; i < 20 * 400 && town.zone.find_mob(id) && town.zone.find_mob(id)->alive(); ++i) {
+      REQUIRE(town.zone.find_mob(id)->carry == had);
+      town.tick();
+    }
+    CHECK(about(town.zone, "emberhold_porter") == 0);
+  }
+  {
+    Town town;
+    const EntityId id = loaded(town);
+    const Vec3 at_porter = town.zone.find_mob(id)->pos;
+    // A brigand set on a player right there.
+    MobDef d = *content().find_mob("road_brigand");
+    d.wander_radius = 0.0f;
+    town.zone.spawn_mob(d, {at_porter.x + 3.0f, 0.0f, at_porter.z});
+    for (int i = 0; i < 20 * 10 && !town.zone.find_mob(id)->frightened; ++i) {
+      town.zone.find(town.p)->pos = {at_porter.x + 4.0f, at_porter.y, at_porter.z};
+      town.zone.find(town.p)->hp = town.zone.find(town.p)->stats.max_hp;
+      town.tick();
+    }
+    REQUIRE(town.zone.find_mob(id)->frightened);
+    CHECK(town.zone.find_mob(id)->carry == -1);
+    for (int i = 0; i < 20 * 5 && town.zone.find_mob(id) && town.zone.find_mob(id)->alive(); ++i) {
+      town.tick();
+      CHECK(town.zone.find_mob(id)->carry == -1);  // and takes nothing up as it runs
+    }
+  }
+}
+
+TEST_CASE("Phase 47: townsfolk's loads are checked", "[content][town][loads]") {
+  const Content& c = content();
+  for (const auto& m : c.mobs) {
+    INFO(m.id);
+    if (!m.civilian) {
+      CHECK(m.loads.empty());
+      continue;
+    }
+    CHECK_FALSE(m.loads.empty());
+    CHECK(m.keeps_load == m.id.ends_with("_hawker"));
+  }
+  auto with = [](const char* mob, const std::function<void(json&)>& change) {
+    ContentDocs d = read_content_docs(EF_CONTENT_DIR);
+    change(row(d.mobs["mobs"], mob));
+    return error_of(d);
+  };
+  auto has = [](const std::string& err, const char* what) {
+    INFO(err);
+    return err.find(what) != std::string::npos;
+  };
+  CHECK(has(with("emberhold_porter", [](json& m) { m["loads"] = {"carry_anvil"}; }), "load 'carry_anvil': unknown item visual"));
+  CHECK(has(with("emberhold_porter", [](json& m) { m["loads"] = {"sword_basic"}; }), "its visual's slot must be carry"));
+  CHECK(has(with("emberhold_porter", [](json& m) { m["loads"] = {"carry_sack", "carry_sack"}; }), "each listed once"));
+  CHECK(has(with("emberhold_porter", [](json& m) { m["loads"] = {""}; }), "item visual id of 1-32 characters"));
+  CHECK(has(with("emberhold_porter", [](json& m) { m["loads"] = 4; }), "loads"));
+  CHECK(has(with("emberhold_porter", [](json& m) { m["keeps_load"] = true; }), "keeps_load needs exactly one load"));
+  CHECK(has(with("emberhold_watchman", [](json& m) { m["loads"] = {"carry_sack"}; }), "only townsfolk (civilian) carry loads"));
+  CHECK(with("emberhold_porter", [](json& m) { m.erase("loads"); }).empty());  // none is fine
+}

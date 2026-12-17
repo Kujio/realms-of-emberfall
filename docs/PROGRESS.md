@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 47: Trays and loads (hawkers hold their tray of goods out in front of them; porters and the other townsfolk take up loads at one stop of their rounds and set them down at the next, now and then with a word; a fight makes them drop what they carry; version 0.40.0, protocol v31)
 - [x] Phase 46: Wares and errands (a named hawker in each starting city walks its streets by day with a tray of goods no shop stocks, new every game day, and cries them; a named porter hands out errands on their rounds; quest talk steps at merchants, bankers and soulbinders; version 0.39.0, protocol v31)
 - [x] Phase 45: Saddle and reins (every mount wears a saddle on a cloth fitted to its back, a girth, and reins from its head to the rider's hands; riders keep their seat on a back that sinks at a run, and their legs go out over a broad one; a tool that fits the tack to a new mount; version 0.38.0, protocol v31)
 - [x] Phase 44: Left by the fire (what a camp's errand-goers bring home is left by its fire a while, in a pile to each kind on a ring past the bedrolls: woodpiles that grow, deer hung to cure, fish racks, sacks, reed sheaves, a giant's sitting rock; each find goes after 8-15 minutes; version 0.37.0, protocol v31)
@@ -57,6 +58,40 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 47: Trays and loads (completed 2026-12-16, version 0.40.0)
+
+Chosen from Phase 46's Next list. Protocol v31 and schema v13 are unchanged: `carry` has been in EntitySpawn and
+EntityEquipment since Phase 43.
+
+**Done**
+- **Loads** (`content/mobs.json` `loads`, from `tools/town_roster.py` `LOADS`): what a townsperson carries about, as
+  item visuals whose slot is `carry`. Setting off from a stop of its route it takes one of them, about two times in three, and
+  sets it down at the next (`Zone::townsperson_load`). At nightfall it carries home what it has; frightened, it drops
+  it. All seven kinds of townsfolk have loads, not only the porters.
+- **The tray** (`keeps_load`): a hawker always has its one load, walking, dealing or running.
+- **Words** (`social.json` `set_down`): one time in four, if someone is near and the town is quiet, it says something as
+  it puts the load down. These share the towns' quiet gap with the other barks.
+- **Six new meshes** (`tools/gen_models.py` `CARRIES`): a crate, a keg, parcels, a basket, a pot and the tray.
+- **Client**: a carry visual may say `"grip": "sides"`: the forearms reach straight out with a hand at each side, instead
+  of closing round it. A model's `in_hands` (the street vendor's tongs, the farmer's hoe, the merchant's and gardener's
+  things) is put away while its arms are full.
+- **Fixed on the way**: `end_errand` cleared what a mob carried every time it thought, camp member or not. It did no
+  harm while only camp members carried things.
+- **Checks**: 4 server test cases (578): a porter's rounds over 25 minutes; the hawker's tray from the first spawn message on; a
+  fight and a nightfall; broken content. 13 more broken copies in the validator's self-test (268). Client tests for
+  every kind's load, the hands at the tray's sides and the model's own things put away. `--lineup DIR --carry` also
+  photographs the townsfolk, and the `--walkers` run requires the tray and follows the porter until they take a load;
+  run in all three cities and looked at.
+
+**Stubbed / limitations**
+- The goods drawn on the tray are always the same, not the day's wares.
+- A load that is set down disappears; nothing is left at the stop.
+
+**Next**
+- Camp members who use what lies by the fire (feed the fire from the woodpile, sit on the giants' rock).
+- Loads that stay where a porter sets them down for a while, and are picked up from there.
+- Stirrups, and tack that shows how a mount was come by (a plain one bought, a fine one won).
 
 ### Phase 46: Wares and errands (completed 2026-12-16, version 0.39.0)
 

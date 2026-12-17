@@ -39,6 +39,7 @@ EntityId Zone::spawn_group_member(std::size_t g) {
   m.dest = m.home;
   m.yaw = static_cast<float>(rng_.uniform()) * 2.0f * kPi - kPi;
   if (m.def->civilian) m.service = {m.id, content_.walking_npc(def_.id, m.def->id), m.pos, m.yaw};  // Phase 46
+  if (m.def->keeps_load) m.carry = m.carry_sent = 0;  // Phase 47: a hawker is never without the tray (the spawn says so)
   m.stats = mob_stats(*m.def, rules_.mob_scaling);
   m.hp = m.stats.max_hp;
   m.state_tick = tick_;
@@ -331,7 +332,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   if (!calm) stand_up(m);  // a fight gets a sleeper up, whatever it is doing (feared, it runs from here)
   // Phase 43: an errand-goer drops what it carries to fight, or to run in fear (which returns before its errand
   // is thought about, PR #39 review).
-  if (!calm || (ctl & kControlFear) != 0) m.carry = -1;
+  if ((!calm || (ctl & kControlFear) != 0) && !m.def->keeps_load) m.carry = -1;
 
   // Proximity aggro (staggered): the first living, non-trivial player in range (Phase 39: nearer, asleep).
   const float aggro = aggro_reach(m);
@@ -460,7 +461,11 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   const AiParams params{r, m.def->leash_radius, m.def->flee_hp_pct, sc.flee_seconds, sc.chase_seconds, m.def->respawn_seconds};
   const AiState next = stunned ? m.state : next_ai_state(in, params);
   if (next == AiState::Leash && m.state != AiState::Leash && !m.def->specials.empty()) reset_specials(m, sink);
-  if (next != m.state) set_mob_state(m, next);
+  if (next != m.state) {
+    const AiState was = m.state;
+    set_mob_state(m, next);
+    if (patrol && patrol->spawn.linger && !m.def->loads.empty() && !m.def->keeps_load) townsperson_load(m, was, sink);  // Phase 47
+  }
   if (stunned) return;
 
   const float speed = m.def->run_speed;

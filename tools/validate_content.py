@@ -722,6 +722,16 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
                                     or m.get("assist") or m.get("specials")
                                     or m.get("named") or m.get("boss") or m.get("loot")):
             c.err(f"{w}: a civilian has no aggro, assist, specials or loot, and is no guard, named or boss")
+        # Phase 47: what townsfolk carry about (visual_checks checks the ids).
+        if "keeps_load" in m and not isinstance(m["keeps_load"], bool):
+            c.err(f"{w}: 'keeps_load' must be true or false")
+        loads = c.str_list(m, "loads", w) if "loads" in m else []
+        if loads and m.get("civilian") is not True:
+            c.err(f"{w}: only townsfolk (civilian) carry loads about")
+        if len(loads) > 8 or len(set(loads)) != len(loads):
+            c.err(f"{w}: carries at most 8 loads, each listed once")
+        if m.get("keeps_load") is True and len(loads) != 1:
+            c.err(f"{w}: keeps_load needs exactly one load, the one it keeps")
         # Phase 37: what it says, from social.json town.barks.
         if "barks" in m and (not isinstance(m["barks"], str) or (m["barks"] and m["barks"] not in bark_sets)):
             c.err(f"{w}: unknown barks '{m['barks']}'")
@@ -1311,6 +1321,10 @@ def _npc(d: dict, nid: str) -> dict:
     return next(n for n in d["npcs"] if n["id"] == nid)
 
 
+def _mob(d: dict, mid: str) -> dict:
+    return next(m for m in d["mobs"] if m["id"] == mid)
+
+
 def _rounds(d: dict) -> dict:
     return next(q for q in d["quests"] if q["id"] == "emberhold_rounds")
 
@@ -1432,6 +1446,22 @@ SELF_TESTS = [
     ("social.json", lambda d: d["town"].__setitem__("hide_seconds", [30, 10**400]), "'hide_seconds' must be [min, max] seconds"),
     ("social.json", lambda d: d["town"].__setitem__("bark_radius", 10**400), "'bark_radius' must be a finite number"),
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("civilian")).__setitem__("barks", "nobody"), "unknown barks 'nobody'"),
+    # Phase 47: what townsfolk carry about.
+    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "carry_tray").__setitem__("grip", "teeth"), "grip may only be 'sides'"),
+    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "bow_on_back").__setitem__("grip", "sides"), "grip may only be 'sides'"),
+    ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_farmer").__setitem__("in_hands", ["pitchfork"]),
+     "in_hands node 'pitchfork' not found"),
+    ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_farmer").__setitem__("in_hands", "hoe"), "in_hands must be an array"),
+    ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("loads", ["carry_anvil"]), "load 'carry_anvil': unknown item visual"),
+    ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("loads", ["sword_basic"]), "load 'sword_basic': its visual's slot must be carry"),
+    ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("loads", ["carry_sack", "carry_sack"]), "at most 8 loads, each listed once"),
+    ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("loads", "carry_sack"), "loads"),
+    ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("keeps_load", True), "keeps_load needs exactly one load"),
+    ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("keeps_load", "yes"), "'keeps_load' must be true or false"),
+    ("mobs.json", lambda d: _mob(d, "emberhold_watchman").__setitem__("loads", ["carry_sack"]), "only townsfolk (civilian) carry loads"),
+    ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("model", "pf_wolf"), "carries loads about, but model 'pf_wolf'"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("set_down"))["set_down"].append("For {player}."),
+     "only hail and warn lines name the player"),
     # Phase 46: hawkers, porters and who a quest may send you to talk to.
     ("npcs.json", lambda d: _npc(d, "emberhold_peddler").__setitem__("walks", "nobody"), "walks as unknown mob 'nobody'"),
     ("npcs.json", lambda d: _npc(d, "emberhold_peddler").__setitem__("walks", 7), "walks must be the id of a townsperson"),

@@ -1,3 +1,34 @@
+# Realms of Emberfall 0.40.0
+
+Trays and loads. The protocol stays v31 and the database schema v13, so a 0.39.0 client works with a 0.40.0 server;
+it just does not draw the new loads.
+
+## Downloads
+
+- `EmberfallSetup-0.40.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.40.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **The hawkers have their trays.** Jory, Linnet and Tibb walk their cities with a tray of goods held out in front of
+  them: bottles, folded cloth, a little chest, trinkets.
+- **The porters have something to carry.** They take up a crate, a keg, a sack or a stack of parcels at one stop of
+  their round and set it down at the next, now and then with a word about the weight. Sometimes they walk empty-handed.
+- **So does the rest of the town.** Merchants carry parcels and crates, farmhands a basket of food or a sack, gardeners
+  a flowering pot or a bundle of reeds, the townspeople firewood, kegs, baskets and parcels.
+- **A fight sends it all flying.** A townsperson running from a fight drops the load; a hawker hangs on to the tray.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- What is on a hawker's tray is always drawn the same, whatever is for sale that day. A load that is set down is gone:
+  it does not stay on the ground. (0.39.0's note that a hawker's tray is not drawn is fixed.)
+
 # Realms of Emberfall 0.39.0
 
 Wares and errands. The protocol stays v31 and the database schema v13, so a 0.38.0 client works with a 0.39.0 server;

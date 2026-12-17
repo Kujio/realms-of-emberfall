@@ -735,15 +735,17 @@ TEST_CASE("Phase 37: townsfolk say a line now and then when someone is near, one
   REQUIRE_FALSE(when.empty());
   CHECK(when.front() - arrived <= 3 * 20);  // a line kept while nobody listened comes soon after someone does
   bool townsman = false, merchant = false;
+  // Their own set: the day's lines, or (Phase 47) those for setting down what they carried.
+  const auto fits = [](const BarkSet& b, const std::string& text) { return one_of(b.day, text) || one_of(b.set_down, text); };
   for (const auto& [who, text] : lines) {
     INFO(who << ": " << text);
     if (who == "an Emberhold townsman") {
       townsman = true;
-      CHECK(one_of(bark_set("emberhold_folk").day, text));  // their own set, the day's lines
+      CHECK(fits(bark_set("emberhold_folk"), text));
     } else {
       CHECK(who == "an Emberhold merchant");
       merchant = true;
-      CHECK(one_of(bark_set("emberhold_traders").day, text));
+      CHECK(fits(bark_set("emberhold_traders"), text));
     }
   }
   CHECK(townsman);

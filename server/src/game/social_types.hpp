@@ -84,6 +84,7 @@ struct BarkSet {
   float every_max = 150.0f;
   std::vector<std::string> day, homeward, night, hail, alarm, warn, errand;
   std::vector<CampFind> finds;  // Phase 43
+  std::vector<std::string> set_down;  // Phase 47: a townsperson setting down, at a stop, the load it carried there
   std::vector<std::string> hawk;  // Phase 46: said by day by one with a tray of wares; "{ware}" is one of today's
 };
 

@@ -1,5 +1,5 @@
 {
-  "_comment": "Visual models, animation maps and held-item visuals. Swapping a model is an edit here (and in appearance.json); no code changes. 'scene' is a client res:// path to a glTF/GLB (\"\" = placeholder shape only); a model that fails to load also falls back to its placeholder. scale multiplies the entity's own scale; nameplate_height and collision_radius are metres at entity scale 1 (the server uses collision_radius for mob melee reach). yaw_offset_deg turns the model to face the client's forward (-Z); +Z-facing glTF packs use 180. tints: material name (or '*') -> colour. parts: groups of alternative mesh nodes, default_parts picks one per group (\"\" = none). attachments: slot -> skeleton bone plus an optional offset. seat (Phase 35): [z, y], where a rider sits on the model as a mount: metres along its drawn body (+ toward the tail) and the height of its back there (default [0, 1.1]); mount_scale (Phase 35): drawn that much larger when ridden. See docs/MODELS.md.",
+  "_comment": "Visual models, animation maps and held-item visuals. Swapping a model is an edit here (and in appearance.json); no code changes. 'scene' is a client res:// path to a glTF/GLB (\"\" = placeholder shape only); a model that fails to load also falls back to its placeholder. scale multiplies the entity's own scale; nameplate_height and collision_radius are metres at entity scale 1 (the server uses collision_radius for mob melee reach). yaw_offset_deg turns the model to face the client's forward (-Z); +Z-facing glTF packs use 180. tints: material name (or '*') -> colour. parts: groups of alternative mesh nodes, default_parts picks one per group (\"\" = none). attachments: slot -> skeleton bone plus an optional offset. seat (Phase 35): [z, y], where a rider sits on the model as a mount: metres along its drawn body (+ toward the tail) and the height of its back there (default [0, 1.1]); mount_scale (Phase 35): drawn that much larger when ridden. in_hands (Phase 47): the mesh nodes of what the model itself holds, put away while it carries something in both arms. See docs/MODELS.md.",
   "models": [
     {
       "id": "humanoid_female",
@@ -1165,6 +1165,7 @@
       "stride": 1.07,
       "class_style": false,
       "vertex_colors": true,
+      "in_hands": ["attach-righthand-mesh"],
       "placeholder": {"shape": "upright", "color": "#8a7a6a"},
       "attachments": {
         "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.08},
@@ -1185,6 +1186,7 @@
       "stride": 1.07,
       "class_style": false,
       "vertex_colors": true,
+      "in_hands": ["attach-righthand-mesh"],
       "placeholder": {"shape": "upright", "color": "#8a7a6a"},
       "attachments": {
         "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.08},
@@ -1285,6 +1287,7 @@
       "stride": 0.87,
       "class_style": false,
       "vertex_colors": true,
+      "in_hands": ["attach-righthand-mesh"],
       "placeholder": {"shape": "upright", "color": "#8a7a6a"},
       "attachments": {
         "main_hand": {"bone": "RightHand", "position": [-0.05, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.91},
@@ -1345,6 +1348,7 @@
       "stride": 1.07,
       "class_style": false,
       "vertex_colors": true,
+      "in_hands": ["attach-lefthand-mesh", "attach-righthand-mesh"],
       "placeholder": {"shape": "upright", "color": "#8a7a6a"},
       "attachments": {
         "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.08},
@@ -2113,6 +2117,12 @@
     {"id": "carry_sack", "scene": "res://assets/models/emberfall_basic/carry_sack.glb", "slot": "carry"},
     {"id": "carry_reeds", "scene": "res://assets/models/emberfall_basic/carry_reeds.glb", "slot": "carry"},
     {"id": "carry_rock", "scene": "res://assets/models/emberfall_basic/carry_rock.glb", "slot": "carry"},
+    {"id": "carry_crate", "scene": "res://assets/models/emberfall_basic/carry_crate.glb", "slot": "carry"},
+    {"id": "carry_keg", "scene": "res://assets/models/emberfall_basic/carry_keg.glb", "slot": "carry"},
+    {"id": "carry_parcels", "scene": "res://assets/models/emberfall_basic/carry_parcels.glb", "slot": "carry"},
+    {"id": "carry_basket", "scene": "res://assets/models/emberfall_basic/carry_basket.glb", "slot": "carry"},
+    {"id": "carry_pot", "scene": "res://assets/models/emberfall_basic/carry_pot.glb", "slot": "carry"},
+    {"id": "carry_tray", "scene": "res://assets/models/emberfall_basic/carry_tray.glb", "slot": "carry", "grip": "sides", "position": [0.0, 0.03, 0.0], "rotation_deg": [-18.0, 0.0, 0.0]},
     {"id": "stock_woodpile", "scene": "res://assets/models/emberfall_basic/stock_woodpile.glb", "slot": "stock"},
     {"id": "stock_game", "scene": "res://assets/models/emberfall_basic/stock_game.glb", "slot": "stock"},
     {"id": "stock_game_large", "scene": "res://assets/models/emberfall_basic/stock_game.glb", "slot": "stock", "scale": 1.45},

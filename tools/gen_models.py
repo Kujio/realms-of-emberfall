@@ -10,7 +10,8 @@ Output (committed): client/assets/models/emberfall_basic/
   quadruped.glb                           skinned four-legged beast, 6 clips
   sword.glb shield.glb mace.glb staff.glb dagger.glb bow.glb   static held items (grip at the origin)
   saddle.glb                              Phase 45: the saddle on every mount (the rider's seat at the origin)
-  carry_*.glb                             Phase 43: things a camp member carries home in both arms
+  carry_*.glb                             Phase 43: things a camp member carries home in both arms (Phase 47: and a
+                                          townsperson about the city: a crate, a keg, parcels, a basket, a pot, a tray)
 
 Conventions (same as most glTF packs): Y up, the model faces +Z, 1 unit = 1 metre, feet at y = 0.
 The client turns +Z-facing models to its own -Z forward with the model's yaw_offset_deg (180).
@@ -682,6 +683,20 @@ CARRY_MATERIALS = {
     "Sack": (_srgb(0.6, 0.53, 0.38), 0.0, 0.95),
     "Reed": (_srgb(0.62, 0.6, 0.3), 0.0, 0.85),
     "Rock": (_srgb(0.36, 0.35, 0.33), 0.0, 0.9),
+    # Phase 47: the towns' goods.
+    "Plank": (_srgb(0.56, 0.41, 0.25), 0.0, 0.85),
+    "Iron": (_srgb(0.3, 0.3, 0.32), 0.7, 0.5),
+    "Paper": (_srgb(0.72, 0.6, 0.43), 0.0, 0.95),
+    "Wicker": (_srgb(0.66, 0.5, 0.28), 0.0, 0.9),
+    "Clay": (_srgb(0.62, 0.34, 0.22), 0.0, 0.9),
+    "Earth": (_srgb(0.2, 0.14, 0.1), 0.0, 1.0),
+    "Leaf": (_srgb(0.27, 0.45, 0.2), 0.0, 0.85),
+    "Petal": (_srgb(0.82, 0.3, 0.34), 0.0, 0.8),
+    "Apple": (_srgb(0.7, 0.2, 0.15), 0.0, 0.6),
+    "Loaf": (_srgb(0.74, 0.53, 0.28), 0.0, 0.85),
+    "Cloth": (_srgb(0.25, 0.36, 0.58), 0.0, 0.9),
+    "Glass": (_srgb(0.24, 0.58, 0.5), 0.1, 0.2),
+    "Brass": (_srgb(0.8, 0.62, 0.28), 0.7, 0.35),
 }
 
 
@@ -735,7 +750,81 @@ def _rock() -> list[Box]:
             Box("", (-0.2, -0.12, 0.08), (0.28, 0.26, 0.36), "Rock")]
 
 
-CARRIES = {"firewood": _firewood, "game": _game, "fish": _fish, "sack": _sack, "reeds": _reeds, "rock": _rock}
+# Phase 47: what townsfolk carry about the city, held the same way.
+
+def _crate() -> list[Box]:
+    boxes = [Box("", (0.0, 0.02, 0.02), (0.46, 0.34, 0.34), "Plank")]
+    for y in (-0.12, 0.16):
+        boxes.append(Box("", (0.0, y, 0.02), (0.49, 0.05, 0.37), "Bark"))
+    for x in (-0.22, 0.22):
+        for z in (-0.14, 0.18):
+            boxes.append(Box("", (x, 0.02, z), (0.05, 0.38, 0.05), "Bark"))
+    return boxes
+
+
+def _keg() -> list[Box]:
+    # Lying across the arms: staves as a fat octagon (two crossed boxes), hoops, a bung.
+    boxes = [Box("", (0.0, 0.02, 0.02), (0.5, 0.3, 0.2), "Plank"), Box("", (0.0, 0.02, 0.02), (0.5, 0.2, 0.3), "Plank"),
+             Box("", (0.0, 0.02, 0.02), (0.46, 0.26, 0.26), "Plank")]
+    for x in (-0.18, 0.18):
+        boxes += [Box("", (x, 0.02, 0.02), (0.04, 0.315, 0.215), "Iron"), Box("", (x, 0.02, 0.02), (0.04, 0.215, 0.315), "Iron"),
+                  Box("", (x, 0.02, 0.02), (0.04, 0.275, 0.275), "Iron")]
+    boxes.append(Box("", (0.0, 0.18, 0.02), (0.05, 0.04, 0.05), "Bark"))
+    return boxes
+
+
+def _parcels() -> list[Box]:
+    # Three parcels in brown paper, tied with string, the smallest on top.
+    boxes = []
+    for (x, y, z), (sx, sy, sz) in (((0.0, -0.07, 0.02), (0.48, 0.17, 0.32)), ((0.03, 0.08, 0.01), (0.36, 0.13, 0.26)),
+                                    ((-0.04, 0.19, 0.02), (0.22, 0.09, 0.18))):
+        boxes += [Box("", (x, y, z), (sx, sy, sz), "Paper"), Box("", (x, y, z), (0.02, sy + 0.012, sz + 0.012), "Cord"),
+                  Box("", (x, y, z), (sx + 0.012, sy + 0.012, 0.02), "Cord")]
+    return boxes
+
+
+def _basket() -> list[Box]:
+    # A market basket: apples, a loaf and greens, under a hoop handle.
+    boxes = [Box("", (0.0, -0.04, 0.02), (0.4, 0.2, 0.28), "Wicker", taper=1.15), Box("", (0.0, 0.065, 0.02), (0.48, 0.03, 0.34), "Wicker")]
+    for i, (x, z) in enumerate(((-0.14, -0.04), (-0.05, 0.08), (-0.13, 0.1), (-0.04, -0.05))):
+        boxes.append(Box("", (x, 0.1 + 0.012 * (i % 2), z), (0.08, 0.08, 0.08), "Apple", taper=0.75))
+    boxes += [Box("", (0.1, 0.11, 0.0), (0.2, 0.09, 0.1), "Loaf", taper=0.8), Box("", (0.1, 0.1, 0.11), (0.16, 0.09, 0.07), "Leaf", taper=1.4)]
+    for x in (-0.215, 0.215):
+        boxes.append(Box("", (x, 0.17, 0.02), (0.025, 0.2, 0.025), "Bark"))
+    boxes.append(Box("", (0.0, 0.275, 0.02), (0.455, 0.025, 0.025), "Bark"))
+    return boxes
+
+
+def _pot() -> list[Box]:
+    # A flowering plant in a clay pot.
+    boxes = [Box("", (0.0, -0.06, 0.02), (0.2, 0.22, 0.2), "Clay", taper=1.35), Box("", (0.0, 0.06, 0.02), (0.3, 0.05, 0.3), "Clay"),
+             Box("", (0.0, 0.09, 0.02), (0.25, 0.02, 0.25), "Earth")]
+    for x, z, h in ((-0.07, 0.0, 0.2), (0.07, 0.05, 0.25), (0.0, -0.04, 0.3), (0.02, 0.1, 0.17)):
+        boxes += [Box("", (x, 0.1 + h / 2.0, z), (0.025, h, 0.025), "Leaf"), Box("", (x, 0.1 + h * 0.45, z), (0.12, 0.06, 0.1), "Leaf", taper=1.3),
+                  Box("", (x, 0.11 + h, z), (0.08, 0.06, 0.08), "Petal", taper=0.7)]
+    return boxes
+
+
+def _tray() -> list[Box]:
+    # A hawker's tray, held at the waist and hung from the neck by two cords: bottles, a folded cloth, a little chest,
+    # a pouch, a pile of trinkets. Its back edge is toward the chest.
+    boxes = [Box("", (0.0, -0.1, 0.08), (0.64, 0.025, 0.38), "Plank"), Box("", (0.0, -0.07, 0.265), (0.66, 0.07, 0.02), "Bark"),
+             Box("", (0.0, -0.07, -0.105), (0.66, 0.07, 0.02), "Bark")]
+    for x in (-0.32, 0.32):
+        boxes.append(Box("", (x, -0.07, 0.08), (0.02, 0.07, 0.38), "Bark"))
+    for i, (x, z) in enumerate(((-0.25, 0.2), (-0.17, 0.21), (-0.25, 0.11))):
+        mat = ("Glass", "Apple", "Glass")[i]
+        boxes += [Box("", (x, -0.03, z), (0.055, 0.11, 0.055), mat, taper=0.8), Box("", (x, 0.04, z), (0.022, 0.04, 0.022), "Bark")]
+    boxes += [Box("", (-0.02, -0.065, 0.18), (0.16, 0.045, 0.12), "Cloth"), Box("", (-0.02, -0.03, 0.18), (0.15, 0.025, 0.11), "Petal"),
+              Box("", (0.21, -0.045, 0.19), (0.14, 0.08, 0.1), "Bark"), Box("", (0.21, 0.005, 0.19), (0.15, 0.025, 0.11), "Plank"),
+              Box("", (0.21, -0.025, 0.245), (0.03, 0.04, 0.015), "Brass"),
+              Box("", (-0.14, -0.055, 0.02), (0.1, 0.06, 0.09), "Hide", taper=0.6), Box("", (0.04, -0.07, 0.04), (0.06, 0.03, 0.06), "Brass"),
+              Box("", (0.1, -0.065, 0.07), (0.05, 0.04, 0.05), "Brass", taper=0.6), Box("", (0.22, -0.065, 0.04), (0.12, 0.04, 0.1), "Paper")]
+    return boxes
+
+
+CARRIES = {"firewood": _firewood, "game": _game, "fish": _fish, "sack": _sack, "reeds": _reeds, "rock": _rock, "crate": _crate, "keg": _keg,
+           "parcels": _parcels, "basket": _basket, "pot": _pot, "tray": _tray}
 
 
 # ----------------------------------------------------------------------------- left by the fire (Phase 44)
