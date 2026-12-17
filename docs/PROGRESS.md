@@ -79,7 +79,7 @@ carries the loads lying in the cities. Schema v13 is unchanged.
 - **Client**: high flames and a second light over the campfire, fading in and out; members bend to their work with both
   hands moving; a giant is lifted on to its rock, thighs out and shins down; loads, modelled to be held, stand on the
   ground on their lowest point.
-- **Checks**: 12 server test cases (589): each use by each people, the watch at night, a fight in the middle of it, the fire
+- **Checks**: 14 server test cases (591): each use by each people, the watch at night, a fight in the middle of it, the fire
   burning down, newcomers told, loads laid, taken up, expired and dropped. 12 more broken copies in the validator's
   self-test (282). Client tests for the flames, every laid load's foot, every giant's seat and every worker's hands.
   `--lineup DIR --stock` also photographs all of it, `--walkers` reports the loads lying about, and `--camp-watch` (for a

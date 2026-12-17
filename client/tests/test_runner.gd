@@ -2280,6 +2280,9 @@ func _test_camp_stock() -> void:
 		var sk: Skeleton3D = giant.skeleton()
 		var bone: Callable = func(b: String) -> Vector3:
 			return (giant.global_transform.affine_inverse() * sk.global_transform) * sk.get_bone_global_pose(sk.find_bone(b)).origin
+		# (Its hips are lower than when it stands, rock and all: the name tag, over a standing head, is over it here too.)
+		var crown: Vector3 = bone.call("Head")
+		check(crown.y < giant.nameplate_height() and giant.nameplate_height() - crown.y < 1.6, "its name is over its head (%.2f m, head %.2f m)" % [giant.nameplate_height(), crown.y])
 		var knee: Vector3 = bone.call("LeftLeg")
 		var foot: Vector3 = bone.call("LeftFoot")
 		check(knee.z < sits.z - 0.2 and foot.y < knee.y - 0.2 and foot.y > -0.25, "%s's knees are out in front, its feet down by the ground (knee %s, foot %s)" % [model.trim_prefix("pf_"), knee, foot])

@@ -1275,6 +1275,29 @@ TEST_CASE("Phase 48: a giant sits on its rock, awake, and gets up again", "[zone
   CHECK(stock_count(stock_seen(sink, p), find.left) == 2);
 }
 
+TEST_CASE("Phase 48: one on its way to a rock gives it up when the rocks move", "[zone][camp][chore]") {
+  Content c = chore_content();
+  Zone zone(fire_camp("redrock_ogre", 2), c, kDt, 4816);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  zone.add_player(at(40, 0, "Onlooker", 60));
+  run(zone, sink, t, 1.1f);
+  const int rock = find_of("giant_camp", CampUse::Sit);
+  zone.leave_find(any_member(zone), rock);
+  const EntityId who = set_to(zone, sink, t);
+  REQUIRE(who != 0);
+  REQUIRE(zone.find_mob(who)->chore == CampChore::ToPile);
+  zone.leave_find(any_member(zone), rock);  // a second beside it: the first has moved over
+  bool sat = false;
+  run_until(zone, sink, t, 60.0f, [&] {
+    sat = sat || zone.find_mob(who)->sitting;
+    return busy_one(zone) == 0;
+  });
+  CHECK(busy_one(zone) == 0);
+  CHECK_FALSE(sat);
+}
+
 TEST_CASE("Phase 48: one on its rock gets up when a rock goes, and notices a foe from afar", "[zone][camp][chore]") {
   Content c = chore_content();
   c.social.camp_use_min = c.social.camp_use_max = 100.0f;

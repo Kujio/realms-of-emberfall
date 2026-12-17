@@ -104,6 +104,7 @@ void Zone::townsperson_load(MobEntity& m, AiState was, ZoneSink& sink) {
 void Zone::lay_load(MobEntity& m, const Vec3& by, bool fresh) {
   constexpr float kReach = 0.85f;
   constexpr float kRoom = 0.35f;       // how far a load reaches from its middle, at most
+  constexpr float kClear = 0.55f;      // and how far that middle keeps from any walk, at least
   constexpr float kStop = 2.5f;        // loads this near one another lie at the same stop...
   constexpr std::size_t kAtStop = 2;   // ...which takes this many
   constexpr std::size_t kMostLaid = 3;  // along one route: a city has a dozen or so (CampStock carries 8)
@@ -125,7 +126,11 @@ void Zone::lay_load(MobEntity& m, const Vec3& by, bool fresh) {
     const Vec3 p{by.x + std::cos(a) * kReach, 0.0f, by.z + std::sin(a) * kReach};
     if (p.x < b.min_x || p.x > b.max_x || p.z < b.min_z || p.z > b.max_z || !nav_.walkable(p.x, p.z) || !collision_.segment_clear(by, p)) continue;
     if (horizontal_distance(settle(p, kRoom), p) > 0.01f) continue;
-    if (std::any_of(npcs_.begin(), npcs_.end(), [&](const auto& n) { return horizontal_distance(n.second.pos, p) < 0.9f; })) continue;
+    const auto on_it = [&](const Vec3& who) { return horizontal_distance(who, p) < 0.9f; };
+    if (std::any_of(npcs_.begin(), npcs_.end(), [&](const auto& n) { return on_it(n.second.pos); }) ||
+        std::any_of(players_.begin(), players_.end(), [&](const auto& o) { return on_it(o.second.pos); }) ||
+        std::any_of(mobs_.begin(), mobs_.end(), [&](const auto& o) { return o.first != m.id && o.second.alive() && on_it(o.second.pos); }))
+      continue;
     bool taken = false;
     float clear = 2.0f;
     for (const SpawnGroup& o : groups_) {
@@ -133,7 +138,7 @@ void Zone::lay_load(MobEntity& m, const Vec3& by, bool fresh) {
       const std::size_t n = o.route.size();
       for (std::size_t k = 0; k + 1 < n + (o.spawn.loop ? 1 : 0); ++k) clear = std::min(clear, to_leg(p, o.route[k], o.route[(k + 1) % n]));
     }
-    if (taken || clear <= best) continue;
+    if (taken || clear < kClear || clear <= best) continue;
     best = clear;
     at = p;
   }

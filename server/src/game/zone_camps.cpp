@@ -533,6 +533,7 @@ bool Zone::start_chore(MobEntity& m, SpawnGroup& g) {
   m.chore = CampChore::ToPile;
   m.chore_find = pick.find;
   m.chore_place = pick.place;
+  m.chore_count = pile.until.size();
   m.chore_at = at;
   m.chore_until = tick_ + std::max<std::uint32_t>(1, ticks(errand_walk_seconds(m, at)));
   g.chore_member = m.id;
@@ -592,12 +593,15 @@ bool Zone::camp_chore(MobEntity& m, ZoneSink& sink) {
         break;
       }
       stand();
+      if (find.use == CampUse::Sit && g.stock[m.chore_place].until.size() != m.chore_count) {
+        end_chore(m);  // (a rock more, or one less: they have moved, and none is where it was going)
+        return false;
+      }
       if (find.use == CampUse::Sit && left > 0.05f && tick_ < m.chore_until) {  // the last of the way, onto the seat itself
         mob_move_toward(m, m.chore_at, m.def->run_speed * 0.4f, 0.0f);
         break;
       }
       m.chore = CampChore::AtPile;
-      m.chore_count = g.stock[m.chore_place].until.size();
       if (find.use == CampUse::Feed) {
         m.chore_until = tick_ + ticks(1.5f);  // it bends to take one up
         face(pile_point(g, m.chore_place));

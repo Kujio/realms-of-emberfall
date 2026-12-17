@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <optional>
 #include <set>
 
 #include "zone_support.hpp"
@@ -649,7 +650,6 @@ TEST_CASE("Phase 48: a load set down lies by the stop, out of the way, till it i
   const MobDef& def = *content().find_mob("emberhold_porter");
   const EntityId id = about(town.zone, "emberhold_porter");
   REQUIRE(id != 0);
-  const auto& g = *std::find_if(emberhold().spawns.begin(), emberhold().spawns.end(), [](const MobSpawn& s) { return s.mob == "emberhold_porter"; });
   int laid = 0;
   int taken_up = 0;
   std::size_t most = 0;
@@ -669,7 +669,17 @@ TEST_CASE("Phase 48: a load set down lies by the stop, out of the way, till it i
         ++laid;
         CHECK(it->count == 1);
         CHECK(std::hypot(it->x - here.x, it->z - here.z) > 0.5f);
-        for (std::size_t k = 0; k + 1 < g.route.size(); k += 2) CHECK(std::hypot(it->x - g.route[k], it->z - g.route[k + 1]) > 0.3f);
+        // (Of nobody's route in the city does any leg pass over it.)
+        for (const MobSpawn& s : emberhold().spawns) {
+          const std::size_t n = s.route.size() / 2;
+          for (std::size_t k = 0; k + 1 < n + (s.loop ? 1 : 0); ++k) {
+            const std::size_t j = (k + 1) % n;
+            const float ux = s.route[2 * k], uz = s.route[2 * k + 1], dx = s.route[2 * j] - ux, dz = s.route[2 * j + 1] - uz;
+            const float len2 = dx * dx + dz * dz;
+            const float w = len2 > 0.0f ? std::clamp(((it->x - ux) * dx + (it->z - uz) * dz) / len2, 0.0f, 1.0f) : 0.0f;
+            CHECK(std::hypot(it->x - (ux + dx * w), it->z - (uz + dz * w)) > 0.5f);
+          }
+        }
       }
     }
     if (was < 0 && town.zone.find_mob(id)->carry >= 0) {
@@ -699,6 +709,37 @@ TEST_CASE("Phase 48: a load set down lies by the stop, out of the way, till it i
   CHECK(taken_up > 2);
   CHECK(most >= 2);
   CHECK(most <= 3);
+}
+
+TEST_CASE("Phase 48: a load is not set down on somebody", "[zone][town][loads]") {
+  // The same city twice over: the second time a player stands where the porter put its load the first time.
+  std::optional<proto::CampPile> first;
+  for (int round = 0; round < 2; ++round) {
+    Town town;
+    const EntityId id = about(town.zone, "emberhold_porter");
+    REQUIRE(id != 0);
+    EntityId stander = 0;
+    std::optional<proto::CampPile> got;
+    int was = town.zone.find_mob(id)->carry;
+    for (int i = 0; i < 20 * 60 * 10 && !got; ++i) {
+      if (first) {
+        const Vec3 spot{first->x, 0.0f, first->z};
+        if (stander == 0) stander = town.p;
+        town.zone.find(stander)->pos = spot;
+      }
+      town.tick();
+      const int now = town.zone.find_mob(id)->carry;
+      if (was >= 0 && now < 0) {
+        town.tick(21);
+        const auto piles = lying(town, town.p, id);
+        if (!piles.empty()) got = piles.back();
+      }
+      was = town.zone.find_mob(id)->carry;
+    }
+    REQUIRE(got);
+    if (first) CHECK(std::hypot(got->x - first->x, got->z - first->z) >= 0.9f);
+    first = got;
+  }
 }
 
 TEST_CASE("Phase 48: what a frightened townsperson drops lies where it ran from, and goes in time", "[zone][town][loads]") {
