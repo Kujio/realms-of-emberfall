@@ -950,7 +950,7 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
         if n.get("role") == "station":  # tools/craft_check.py
             continue
         if n.get("role") == "mount":
-            check_rail_mount(c, w, n, standing, item_by_id, zone_by_id, content_dir, mount_fx, npc_range)
+            check_rail_mount(c, w, n, standing, item_by_id, zone_by_id, mount_fx, npc_range)
             continue
         if n.get("role") in ("teleporter", "ferry", "binder", "questgiver"):  # travel and quests: tools/world_check.py
             if z is None:
@@ -1111,8 +1111,9 @@ RAIL_AHEAD = 1.75  # tools/gen_world.py
 
 
 def placed_npcs(npcs: list, zones: list) -> dict[str, dict]:
-    """Each NPC by id, where the server stands it: a zone scene's marker overrides npcs.json (content_world.cpp finalize_world)."""
-    out = {n["id"]: n for n in npcs if isinstance(n, dict) and isinstance(n.get("id"), str)}
+    """Each NPC by id, where the server stands it: a zone scene's marker overrides npcs.json (content_world.cpp finalize_world),
+    and a yaw left out is 0 (content.cpp)."""
+    out = {n["id"]: {"yaw": 0.0, **n} for n in npcs if isinstance(n, dict) and isinstance(n.get("id"), str)}  # (yaw 0 unless given, as the server reads it)
     for z in zones:
         for p in z.get("_npc_placements", []) if isinstance(z, dict) else []:
             if isinstance(p, dict) and isinstance(p.get("id"), str) and p["id"] in out:
@@ -1120,7 +1121,7 @@ def placed_npcs(npcs: list, zones: list) -> dict[str, dict]:
     return out
 
 
-def check_rail_mount(c: Checker, w: str, n: dict, standing: dict[str, dict], item_by_id: dict, zone_by_id: dict, content_dir: Path, effects: dict, npc_range: float) -> None:
+def check_rail_mount(c: Checker, w: str, n: dict, standing: dict[str, dict], item_by_id: dict, zone_by_id: dict, effects: dict, npc_range: float) -> None:
     """Phase 50: a mount for sale at the rail (mirrors content.cpp validate_npcs): it looks like what its item calls, its
     keeper sells that item and stands near enough to trade with someone beside it, and the rail of a pen is in front of it."""
     n = standing.get(n["id"], n) if isinstance(n.get("id"), str) else n
@@ -1156,9 +1157,8 @@ def check_rail_mount(c: Checker, w: str, n: dict, standing: dict[str, dict], ite
     # RAIL_AHEAD in front of it.
     from world_props import PROPS
     _, sx, sz, _, back, _ = PROPS["mount_pen"]["collision"][0]
-    scene = content_dir / "zones" / "scenes" / f"{n['zone']}.json"
-    doc = load(scene, c) if scene.is_file() else {}
-    walls = doc.get("walls") if isinstance(doc, dict) and isinstance(doc.get("walls"), list) else []
+    # (The zone's walls, its scene export's merged in by world_check.load_zones, whatever that file is called.)
+    walls = zone_by_id[n["zone"]].get("walls") if isinstance(zone_by_id[n["zone"]].get("walls"), list) else []
     s, co = math.sin(n["yaw"]), math.cos(n["yaw"])
     for wall in walls:
         wall = {"yaw": 0.0, **wall} if isinstance(wall, dict) else wall  # (yaw 0 unless given, as the server reads it)
