@@ -81,7 +81,7 @@ Chosen from Phase 49's Next list: its first two lines. Nothing changes on the wi
 - **Somebody builds it up** (`Zone::start_stoking`): within 20 seconds of nightfall the one on watch goes to the fire,
   says one of its people's new `stoke` lines (`social.json`, three for each of the five peoples), and it burns high for the first two minutes of the
   night. It takes nothing from the piles. A camp first loaded at night has its fire going already.
-- **Checks**: 5 more server test cases (597) and 13 more broken copies in the validator's self-test (306). The content
+- **Checks**: 5 more server test cases (597) and 15 more broken copies in the validator's self-test (308). The content
   check wants each mount at the rail to look like the one its item calls, its keeper to sell it and stand within reach of
   a buyer, and a pen's rail in front of it; a camp's people must have `stoke` lines. Client tests: tack, size, reins
   that run from the bit to the rail, and the fire by the hour. `--lineup DIR --rail` photographs the pens and a fire at
