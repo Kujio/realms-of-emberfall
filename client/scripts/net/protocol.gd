@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 32
+const PROTOCOL_VERSION: int = 33
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -1375,6 +1375,11 @@ static func encode_entity_spawn(m: Dictionary = {}) -> PackedByteArray:
 	w.text(str(m.get("head", "")), 32)
 	w.text(str(m.get("mount", "")), 32)
 	w.text(str(m.get("carry", "")), 32)
+	var arr_wares: Array = m.get("wares", [])
+	var cnt_wares: int = mini(arr_wares.size(), 16)
+	w.u16(cnt_wares)
+	for i in range(cnt_wares):
+		w.text(str(arr_wares[i]), 32)
 	return w.data()
 
 static func _dec_msg_40(r: Reader) -> Dictionary:
@@ -1404,6 +1409,15 @@ static func _dec_msg_40(r: Reader) -> Dictionary:
 	m["head"] = r.text(32)
 	m["mount"] = r.text(32)
 	m["carry"] = r.text(32)
+	var cnt_wares: int = r.u16()
+	if cnt_wares > 16:
+		r.ok = false
+	var arr_wares: Array = []
+	for _i in range(cnt_wares if r.ok else 0):
+		arr_wares.append(r.text(32))
+		if not r.ok:
+			break
+	m["wares"] = arr_wares
 	return m
 
 static func encode_entity_despawn(m: Dictionary = {}) -> PackedByteArray:
@@ -2285,6 +2299,11 @@ static func encode_entity_equipment(m: Dictionary = {}) -> PackedByteArray:
 	w.text(str(m.get("chest", "")), 32)
 	w.text(str(m.get("head", "")), 32)
 	w.text(str(m.get("carry", "")), 32)
+	var arr_wares: Array = m.get("wares", [])
+	var cnt_wares: int = mini(arr_wares.size(), 16)
+	w.u16(cnt_wares)
+	for i in range(cnt_wares):
+		w.text(str(arr_wares[i]), 32)
 	return w.data()
 
 static func _dec_msg_104(r: Reader) -> Dictionary:
@@ -2296,6 +2315,15 @@ static func _dec_msg_104(r: Reader) -> Dictionary:
 	m["chest"] = r.text(32)
 	m["head"] = r.text(32)
 	m["carry"] = r.text(32)
+	var cnt_wares: int = r.u16()
+	if cnt_wares > 16:
+		r.ok = false
+	var arr_wares: Array = []
+	for _i in range(cnt_wares if r.ok else 0):
+		arr_wares.append(r.text(32))
+		if not r.ok:
+			break
+	m["wares"] = arr_wares
 	return m
 
 static func encode_vendor_open(m: Dictionary = {}) -> PackedByteArray:

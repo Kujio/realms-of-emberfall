@@ -9,9 +9,11 @@ Output (committed): client/assets/models/emberfall_basic/
   humanoid_female.glb, humanoid_male.glb  skinned humanoid, 10 clips, swappable parts, 8 materials
   quadruped.glb                           skinned four-legged beast, 6 clips
   sword.glb shield.glb mace.glb staff.glb dagger.glb bow.glb   static held items (grip at the origin)
-  saddle.glb                              Phase 45: the saddle on every mount (the rider's seat at the origin)
+  saddle.glb                              Phase 45: a mount's saddle (the rider's seat at the origin)
   carry_*.glb                             Phase 43: things a camp member carries home in both arms (Phase 47: and a
                                           townsperson about the city: a crate, a keg, parcels, a basket, a pot, a tray)
+  ware_*.glb                              Phase 49: a hawker's goods, as they lie on the tray
+  saddle_fine.glb stirrup.glb stirrup_fine.glb   Phase 49: a won mount's saddle, and the stirrups
 
 Conventions (same as most glTF packs): Y up, the model faces +Z, 1 unit = 1 metre, feet at y = 0.
 The client turns +Z-facing models to its own -Z forward with the model's yaw_offset_deg (180).
@@ -638,7 +640,20 @@ ITEM_MATERIALS = {
     "Tack": ((0.09, 0.042, 0.02), 0.0, 0.85),  # Phase 45: as dark as the straps (mount_tack.gd LEATHER)
     "Trim": ((0.8, 0.65, 0.28), 0.5, 0.45),
     "Gem": ((0.3, 0.55, 0.95), 0.1, 0.2),
+    "FineTack": ((0.035, 0.014, 0.012), 0.0, 0.6),  # Phase 49: (mount_tack.gd FINE_LEATHER)
+    "Velvet": ((0.22, 0.02, 0.035), 0.0, 0.95),
+    "Iron": ((0.1, 0.1, 0.11), 0.7, 0.5),
 }
+
+
+def _stirrup(metal: str, fine: bool) -> list[Box]:
+    boxes = [Box("", (0, -0.01, 0), (0.15, 0.02, 0.075), metal), Box("", (0.072, 0.065, 0), (0.014, 0.14, 0.034), metal),
+             Box("", (-0.072, 0.065, 0), (0.014, 0.14, 0.034), metal), Box("", (0, 0.147, 0), (0.158, 0.026, 0.034), metal, taper=0.45),
+             Box("", (0, 0.168, 0), (0.045, 0.022, 0.026), metal)]
+    if fine:  # (a chased plate on the outside of each side, and at the crown)
+        boxes += [Box("", (s * 0.08, 0.06, 0), (0.006, 0.07, 0.06), metal) for s in (1, -1)] + [Box("", (0, 0.15, 0.022), (0.05, 0.034, 0.012), "Gem", taper=0.5)]
+    return boxes
+
 
 ITEMS: dict[str, list[Box]] = {
     "sword": [Box("", (0, 0, 0), (0.035, 0.035, 0.14), "Leather"), Box("", (0, 0, 0.08), (0.2, 0.03, 0.03), "Trim"),
@@ -655,12 +670,26 @@ ITEMS: dict[str, list[Box]] = {
             Box("", (0, 0.65, -0.015), (0.025, 0.03, 0.13), "Wood"), Box("", (0, -0.65, -0.015), (0.025, 0.03, 0.13), "Wood")],
     "shield": [Box("", (0.03, 0, 0), (0.04, 0.5, 0.42), "Wood"), Box("", (0.055, 0, 0), (0.015, 0.54, 0.46), "Metal"),
                Box("", (0.07, 0, 0), (0.03, 0.12, 0.12), "Trim")],
-    # Phase 45: a saddle, its origin where the rider sits, +Z toward the mount's head (client mount_tack.gd).
+    # Phase 45: a saddle, its origin where the rider sits, +Z toward the mount's head (client mount_tack.gd). Phase 49: a
+    # bought mount's is plain leather; a won one's (saddle_fine) has a high gilt-edged cantle and pommel and a padded seat.
     "saddle": [Box("", (0, -0.015, 0), (0.24, 0.05, 0.36), "Tack"), Box("", (0, 0.015, 0.14), (0.18, 0.05, 0.09), "Tack"),
-               Box("", (0, 0.07, 0.195), (0.16, 0.13, 0.05), "Tack", taper=0.6), Box("", (0, 0.145, 0.195), (0.07, 0.035, 0.07), "Trim"),
+               Box("", (0, 0.07, 0.195), (0.16, 0.13, 0.05), "Tack", taper=0.6), Box("", (0, 0.145, 0.195), (0.07, 0.035, 0.07), "Tack"),
                Box("", (0, 0.05, -0.185), (0.26, 0.14, 0.05), "Tack"), Box("", (0, 0.13, -0.19), (0.2, 0.03, 0.06), "Tack"),
                Box("", (0.135, -0.05, 0.02), (0.05, 0.06, 0.28), "Tack"), Box("", (-0.135, -0.05, 0.02), (0.05, 0.06, 0.28), "Tack"),
                Box("", (0.17, -0.11, 0.02), (0.04, 0.1, 0.24), "Tack"), Box("", (-0.17, -0.11, 0.02), (0.04, 0.1, 0.24), "Tack")],
+    "saddle_fine": [Box("", (0, -0.015, 0), (0.25, 0.05, 0.37), "FineTack"), Box("", (0, 0.012, -0.02), (0.2, 0.02, 0.27), "Velvet"),
+                    Box("", (0, 0.015, 0.14), (0.19, 0.05, 0.09), "FineTack"),
+                    Box("", (0, 0.085, 0.2), (0.18, 0.16, 0.045), "FineTack", taper=0.6), Box("", (0, 0.175, 0.2), (0.12, 0.028, 0.06), "Trim"),
+                    Box("", (0, 0.205, 0.2), (0.05, 0.04, 0.05), "Gem", taper=0.4), Box("", (0, 0.09, 0.224), (0.06, 0.06, 0.01), "Trim"),
+                    Box("", (0, 0.085, -0.195), (0.3, 0.2, 0.045), "FineTack", taper=0.8), Box("", (0, 0.195, -0.195), (0.25, 0.028, 0.06), "Trim"),
+                    Box("", (0, 0.1, -0.2195), (0.17, 0.11, 0.01), "Velvet"), Box("", (0, 0.1, -0.225), (0.06, 0.06, 0.01), "Trim"),
+                    Box("", (0.14, -0.05, 0.02), (0.05, 0.06, 0.3), "FineTack"), Box("", (-0.14, -0.05, 0.02), (0.05, 0.06, 0.3), "FineTack"),
+                    Box("", (0.175, -0.115, 0.02), (0.04, 0.11, 0.26), "FineTack"), Box("", (-0.175, -0.115, 0.02), (0.04, 0.11, 0.26), "FineTack"),
+                    Box("", (0.178, -0.168, 0.02), (0.042, 0.014, 0.27), "Trim"), Box("", (-0.178, -0.168, 0.02), (0.042, 0.014, 0.27), "Trim")],
+    # Phase 49: a stirrup, its origin where the sole rests on the tread, +Z the way the foot points; the strap meets it at
+    # the top of the bow (client mount_tack.gd BOW_HIGH). Made for a foot 0.12 m broad in its shoe.
+    "stirrup": _stirrup("Iron", False),
+    "stirrup_fine": _stirrup("Trim", True),
 }
 
 
@@ -806,25 +835,184 @@ def _pot() -> list[Box]:
 
 
 def _tray() -> list[Box]:
-    # A hawker's tray, held at the waist and hung from the neck by two cords: bottles, a folded cloth, a little chest,
-    # a pouch, a pile of trinkets. Its back edge is toward the chest.
+    # A hawker's tray, held at the waist. Its back edge is toward the chest. Phase 49: empty; the day's goods lie on it, one
+    # in each quarter (WARES below, at models.json carry_tray's "places"), on a cloth a narrow batten parts in four.
     boxes = [Box("", (0.0, -0.1, 0.08), (0.64, 0.025, 0.38), "Plank"), Box("", (0.0, -0.07, 0.265), (0.66, 0.07, 0.02), "Bark"),
              Box("", (0.0, -0.07, -0.105), (0.66, 0.07, 0.02), "Bark")]
     for x in (-0.32, 0.32):
         boxes.append(Box("", (x, -0.07, 0.08), (0.02, 0.07, 0.38), "Bark"))
-    for i, (x, z) in enumerate(((-0.25, 0.2), (-0.17, 0.21), (-0.25, 0.11))):
-        mat = ("Glass", "Apple", "Glass")[i]
-        boxes += [Box("", (x, -0.03, z), (0.055, 0.11, 0.055), mat, taper=0.8), Box("", (x, 0.04, z), (0.022, 0.04, 0.022), "Bark")]
-    boxes += [Box("", (-0.02, -0.065, 0.18), (0.16, 0.045, 0.12), "Cloth"), Box("", (-0.02, -0.03, 0.18), (0.15, 0.025, 0.11), "Petal"),
-              Box("", (0.21, -0.045, 0.19), (0.14, 0.08, 0.1), "Bark"), Box("", (0.21, 0.005, 0.19), (0.15, 0.025, 0.11), "Plank"),
-              Box("", (0.21, -0.025, 0.245), (0.03, 0.04, 0.015), "Brass"),
-              Box("", (-0.14, -0.055, 0.02), (0.1, 0.06, 0.09), "Hide", taper=0.6), Box("", (0.04, -0.07, 0.04), (0.06, 0.03, 0.06), "Brass"),
-              Box("", (0.1, -0.065, 0.07), (0.05, 0.04, 0.05), "Brass", taper=0.6), Box("", (0.22, -0.065, 0.04), (0.12, 0.04, 0.1), "Paper")]
+    boxes += [Box("", (0.0, -0.0865, 0.08), (0.62, 0.003, 0.35), "Cloth"),
+              Box("", (0.0, -0.078, 0.08), (0.012, 0.02, 0.35), "Bark"), Box("", (0.0, -0.078, 0.08), (0.62, 0.02, 0.012), "Bark")]
     return boxes
 
 
 CARRIES = {"firewood": _firewood, "game": _game, "fish": _fish, "sack": _sack, "reeds": _reeds, "rock": _rock, "crate": _crate, "keg": _keg,
            "parcels": _parcels, "basket": _basket, "pot": _pot, "tray": _tray}
+
+
+# ----------------------------------------------------------------------------- a hawker's goods (Phase 49)
+# What lies on the tray for each of the day's goods (tools/town_roster.py SHOWS). The origin is the middle of its foot on
+# the tray, +Z away from the hawker's chest. Each keeps to a quarter of the tray: WARE_HALF_X across, WARE_HALF_Z along,
+# and no taller than WARE_TALL (it stands before the hawker's chest). Drawn bolder than life, to be told apart from
+# across a street.
+WARE_HALF_X, WARE_HALF_Z, WARE_TALL = 0.145, 0.078, 0.22
+
+WARE_MATERIALS = CARRY_MATERIALS | {
+    "CoverBlue": (_srgb(0.2, 0.32, 0.62), 0.0, 0.8), "CoverGreen": (_srgb(0.2, 0.45, 0.24), 0.0, 0.8),
+    "CoverBrown": (_srgb(0.52, 0.33, 0.16), 0.0, 0.8), "CoverBlack": (_srgb(0.2, 0.2, 0.22), 0.0, 0.8),
+    "CoverViolet": (_srgb(0.46, 0.26, 0.58), 0.0, 0.8), "CoverRed": (_srgb(0.66, 0.2, 0.17), 0.0, 0.8),
+    "Page": (_srgb(0.92, 0.88, 0.76), 0.0, 0.95), "Garnet": (_srgb(0.72, 0.1, 0.2), 0.1, 0.25),
+    "Sapphire": (_srgb(0.16, 0.36, 0.86), 0.1, 0.25), "Ember": (_srgb(1.0, 0.48, 0.12), 0.0, 0.4),
+    "Ore": (_srgb(0.36, 0.38, 0.48), 0.4, 0.6), "Plume": (_srgb(0.88, 0.86, 0.8), 0.0, 0.9),
+    "Storm": (_srgb(0.36, 0.5, 0.7), 0.0, 0.8), "Draught": (_srgb(0.82, 0.16, 0.18), 0.1, 0.2),
+    "Tonic": (_srgb(0.2, 0.4, 0.88), 0.1, 0.2), "Moonwell": (_srgb(0.66, 0.88, 0.94), 0.1, 0.15),
+    "Linen": (_srgb(0.9, 0.88, 0.82), 0.0, 0.95), "Rune": (_srgb(0.32, 0.62, 0.72), 0.0, 0.8),
+    "Wood": (_srgb(0.78, 0.63, 0.4), 0.0, 0.85), "Jade": (_srgb(0.22, 0.66, 0.44), 0.1, 0.3),
+    "Velvet": (_srgb(0.36, 0.12, 0.2), 0.0, 0.95), "Spell": (_srgb(0.38, 0.28, 0.66), 0.0, 0.85),
+    "Shawl": (_srgb(0.72, 0.54, 0.78), 0.0, 0.9),
+}
+
+
+def _w(x: float, y: float, z: float, sx: float, sy: float, sz: float, mat: str, taper: float = 1.0) -> Box:
+    """A box standing at height y (its foot, not its middle)."""
+    return Box("", (x, y + sy / 2.0, z), (sx, sy, sz), mat, taper=taper)
+
+
+def _ware_book(cover: str) -> list[Box]:
+    # One lying shut, its pages showing, and another leant up behind it with a clasp.
+    return [_w(-0.04, 0.0, 0.015, 0.17, 0.012, 0.12, cover), _w(-0.035, 0.012, 0.015, 0.155, 0.035, 0.108, "Page"),
+            _w(-0.04, 0.047, 0.015, 0.17, 0.012, 0.12, cover), _w(-0.122, 0.0, 0.015, 0.012, 0.059, 0.12, cover),
+            _w(-0.04, 0.059, 0.015, 0.07, 0.003, 0.05, "Brass"),
+            _w(0.1, 0.0, -0.01, 0.045, 0.17, 0.11, cover), _w(0.1, 0.005, 0.0, 0.03, 0.16, 0.105, "Page"),
+            _w(0.1, 0.07, 0.046, 0.05, 0.03, 0.006, "Brass")]
+
+
+def _ware_heap(mat: str, size: float, taper: float, tall: float = 1.0) -> list[Box]:
+    # Seven lumps heaped in a shallow wooden dish.
+    boxes = [_w(0.0, 0.0, 0.0, 0.26, 0.022, 0.145, "Bark")]
+    for x, y, z, k in ((-0.075, 0, 0.03, 1.0), (0.0, 0, 0.035, 1.1), (0.078, 0, 0.025, 0.95), (-0.04, 0, -0.03, 1.05), (0.045, 0, -0.035, 1.0),
+                       (-0.03, 1, 0.0, 0.95), (0.035, 1, 0.004, 0.9)):
+        s = size * k
+        boxes.append(_w(x, 0.022 + y * size * tall * 0.8, z, s, s * tall, s, mat, taper))
+    return boxes
+
+
+def _ware_hides() -> list[Box]:
+    return [_w(0.0, 0.0, 0.0, 0.27, 0.035, 0.15, "Hide"), _w(0.005, 0.035, 0.0, 0.255, 0.012, 0.14, "Fur"),
+            _w(-0.005, 0.047, 0.0, 0.26, 0.035, 0.145, "Bark"), _w(0.0, 0.082, 0.0, 0.25, 0.03, 0.14, "Hide"),
+            _w(0.0, 0.0, 0.0, 0.02, 0.116, 0.153, "Cord")]
+
+
+def _ware_feathers(mat: str, tip: str) -> list[Box]:
+    # A jar with a spray of feathers standing in it, and a few more lying by.
+    boxes = [_w(-0.06, 0.0, 0.0, 0.08, 0.07, 0.08, "Clay", 1.2)]
+    for x, z, h in ((-0.095, 0.0, 0.12), (-0.07, 0.02, 0.145), (-0.045, -0.015, 0.15), (-0.02, 0.01, 0.125)):
+        boxes += [_w(x, 0.06, z, 0.022, h * 0.75, 0.008, mat, 1.3), _w(x, 0.06 + h * 0.75, z, 0.028, h * 0.25, 0.008, tip, 0.3)]
+    for i, z in enumerate((-0.045, 0.0, 0.045)):
+        boxes += [_w(0.065, 0.004 * i, z, 0.1, 0.008, 0.026, mat), _w(0.127, 0.004 * i, z, 0.03, 0.008, 0.02, tip)]
+    return boxes
+
+
+def _ware_shafts() -> list[Box]:
+    # A bundle of bare shafts, tied twice.
+    boxes = [_w(0.0, y, z, 0.285, 0.018, 0.018, "Wood") for y, zs in ((0.0, (-0.05, -0.025, 0.0, 0.025, 0.05)), (0.02, (-0.036, -0.012, 0.012, 0.036)),
+                                                                      (0.04, (-0.024, 0.0, 0.024))) for z in zs]
+    return boxes + [_w(x, 0.0, 0.0, 0.016, 0.062, 0.124, "Cord", 0.6) for x in (-0.08, 0.08)]
+
+
+def _ware_arrows() -> list[Box]:
+    # A quiver lying down, the fletchings out of its mouth, glowing runes along it.
+    boxes = [_w(-0.04, 0.0, 0.0, 0.18, 0.09, 0.09, "Hide"), _w(0.045, 0.0, 0.0, 0.02, 0.1, 0.1, "Bark"), _w(-0.125, 0.0, 0.0, 0.018, 0.1, 0.1, "Bark")]
+    boxes += [_w(x, 0.03, 0.045, 0.02, 0.03, 0.006, "Rune") for x in (-0.09, -0.05, -0.01)]
+    for y, z in ((0.02, -0.025), (0.02, 0.025), (0.055, 0.0), (0.055, -0.03), (0.055, 0.03)):
+        boxes += [_w(0.085, y, z, 0.07, 0.007, 0.007, "Wood"), _w(0.11, y - 0.008, z, 0.05, 0.024, 0.006, "Rune")]
+    return boxes
+
+
+def _ware_bottles(mat: str) -> list[Box]:
+    boxes = []
+    for x, z, k in ((-0.09, 0.0, 1.0), (0.0, 0.02, 0.85), (0.09, -0.005, 1.0)):
+        boxes += [_w(x, 0.0, z, 0.075 * k, 0.11 * k, 0.075 * k, mat, 0.75), _w(x, 0.11 * k, z, 0.028, 0.035, 0.028, mat),
+                  _w(x, 0.11 * k + 0.035, z, 0.034, 0.022, 0.034, "Bark")]
+    return boxes
+
+
+def _ware_water() -> list[Box]:
+    # A round-bellied flask with a silver collar.
+    return [_w(0.0, 0.0, 0.0, 0.1, 0.03, 0.1, "Moonwell", 1.3), _w(0.0, 0.03, 0.0, 0.13, 0.05, 0.13, "Moonwell"),
+            _w(0.0, 0.08, 0.0, 0.13, 0.04, 0.13, "Moonwell", 0.4), _w(0.0, 0.12, 0.0, 0.044, 0.045, 0.044, "Moonwell"),
+            _w(0.0, 0.115, 0.0, 0.06, 0.014, 0.06, "Iron"), _w(0.0, 0.165, 0.0, 0.05, 0.022, 0.05, "Bark")]
+
+
+def _ware_bandages() -> list[Box]:
+    boxes = []
+    for x, y, z in ((-0.085, 0.0, 0.0), (0.0, 0.0, 0.0), (0.085, 0.0, 0.0), (-0.042, 0.055, 0.0), (0.042, 0.055, 0.0)):
+        boxes += [_w(x, y, z, 0.072, 0.054, 0.12, "Linen"), _w(x, y - 0.0005 if y else 0.0, z, 0.074, 0.056, 0.02, "Rune")]
+    return boxes
+
+
+def _ware_loaf() -> list[Box]:
+    boxes = [_w(0.0, 0.0, 0.0, 0.26, 0.05, 0.14, "Loaf"), _w(0.0, 0.05, 0.0, 0.26, 0.045, 0.14, "Loaf", 0.65)]
+    return boxes + [_w(x, 0.09, 0.0, 0.016, 0.009, 0.09, "Page") for x in (-0.05, 0.0, 0.05)]
+
+
+def _ware_pack(body: str, flap: str) -> list[Box]:
+    # A pack standing up, its flap buckled down over the front and a bedroll on top.
+    return [_w(0.0, 0.0, -0.005, 0.2, 0.14, 0.1, body, 0.9), _w(0.0, 0.07, 0.048, 0.17, 0.07, 0.012, flap), _w(0.0, 0.135, 0.0, 0.19, 0.012, 0.1, flap),
+            _w(0.0, 0.06, 0.056, 0.03, 0.03, 0.008, "Brass"), _w(0.0, 0.147, 0.0, 0.23, 0.05, 0.055, "Cloth" if body == "Hide" else "Sack"),
+            _w(0.115, 0.01, 0.0, 0.04, 0.07, 0.07, body), _w(-0.115, 0.01, 0.0, 0.04, 0.07, 0.07, body)]
+
+
+def _ware_neck(pendant: bool) -> list[Box]:
+    # On a velvet bust: a jade drop on a chain, or a thick torc.
+    boxes = [_w(0.0, 0.0, 0.0, 0.17, 0.02, 0.12, "Bark"), _w(0.0, 0.02, -0.01, 0.15, 0.15, 0.06, "Velvet", 0.5), _w(0.0, 0.17, -0.01, 0.05, 0.03, 0.045, "Velvet")]
+    if pendant:
+        boxes += [_w(x, y, 0.022, 0.014, 0.035, 0.01, "Brass") for x, y in ((-0.045, 0.125), (0.045, 0.125), (-0.028, 0.095), (0.028, 0.095))]
+        return boxes + [_w(0.0, 0.045, 0.026, 0.05, 0.05, 0.02, "Jade", 0.5), _w(0.0, 0.09, 0.026, 0.022, 0.014, 0.018, "Brass")]
+    return boxes + [_w(0.0, 0.06, 0.028, 0.1, 0.026, 0.022, "Jade"), _w(-0.052, 0.07, 0.024, 0.026, 0.065, 0.022, "Jade"),
+                    _w(0.052, 0.07, 0.024, 0.026, 0.065, 0.022, "Jade"), _w(-0.052, 0.135, 0.024, 0.032, 0.018, 0.028, "Brass"),
+                    _w(0.052, 0.135, 0.024, 0.032, 0.018, 0.028, "Brass")]
+
+
+def _ware_ring(band: bool) -> list[Box]:
+    # In an open case: a jade stone on a gold hoop, or a broad band of jade.
+    boxes = [_w(0.0, 0.0, 0.0, 0.17, 0.045, 0.14, "Bark"), _w(0.0, 0.045, 0.005, 0.15, 0.01, 0.12, "Velvet"), _w(0.0, 0.045, -0.066, 0.17, 0.09, 0.014, "Bark")]
+    hoop = "Jade" if band else "Brass"
+    t = 0.03 if band else 0.016
+    boxes += [_w(-0.035, 0.05, 0.005, 0.014, 0.065, t, hoop), _w(0.035, 0.05, 0.005, 0.014, 0.065, t, hoop), _w(0.0, 0.112, 0.005, 0.084, 0.014, t, hoop)]
+    return boxes if band else boxes + [_w(0.0, 0.124, 0.005, 0.044, 0.035, 0.036, "Jade", 0.5)]
+
+
+def _ware_folded(cloth: str, band: str, fringe: bool) -> list[Box]:
+    # A garment folded square, a brooch (or a fringe) showing.
+    boxes = [_w(0.0, 0.0, 0.0, 0.26, 0.04, 0.15, cloth), _w(0.0, 0.04, 0.0, 0.25, 0.008, 0.145, band), _w(0.0, 0.048, -0.004, 0.24, 0.035, 0.135, cloth),
+             _w(0.0, 0.083, -0.008, 0.22, 0.03, 0.12, cloth, 0.85)]
+    if fringe:
+        return boxes + [_w(-0.1 + 0.025 * i, 0.02, 0.07, 0.01, 0.065, 0.012, band) for i in range(9)]
+    return boxes + [_w(0.0, 0.11, 0.015, 0.05, 0.014, 0.05, "Brass", 0.7)]
+
+
+WARES = {
+    "book_blue": lambda: _ware_book("CoverBlue"), "book_green": lambda: _ware_book("CoverGreen"), "book_brown": lambda: _ware_book("CoverBrown"),
+    "book_black": lambda: _ware_book("CoverBlack"), "book_violet": lambda: _ware_book("CoverViolet"), "book_red": lambda: _ware_book("CoverRed"),
+    "ore": lambda: _ware_heap("Ore", 0.07, 0.6, 0.8), "garnets": lambda: _ware_heap("Garnet", 0.055, 0.7), "sapphires": lambda: _ware_heap("Sapphire", 0.055, 0.7),
+    "cut_garnets": lambda: _ware_heap("Garnet", 0.05, 0.1, 1.3), "shards": lambda: _ware_heap("Ember", 0.042, 0.2, 1.9),
+    "hides": _ware_hides, "feathers": lambda: _ware_feathers("Plume", "Hide"), "storm_feathers": lambda: _ware_feathers("Storm", "Plume"),
+    "shafts": _ware_shafts, "arrows": _ware_arrows, "draughts": lambda: _ware_bottles("Draught"), "tonics": lambda: _ware_bottles("Tonic"),
+    "water": _ware_water, "bandages": _ware_bandages, "loaf": _ware_loaf, "pack": lambda: _ware_pack("Hide", "Bark"),
+    "haversack": lambda: _ware_pack("CoverGreen", "Hide"), "pendant": lambda: _ware_neck(True), "torc": lambda: _ware_neck(False),
+    "cloak": lambda: _ware_folded("Spell", "Brass", False), "shawl": lambda: _ware_folded("Shawl", "Linen", True),
+    "ring": lambda: _ware_ring(False), "band": lambda: _ware_ring(True),
+}
+
+
+def check_ware(name: str, boxes: list[Box]) -> None:
+    for b in boxes:
+        k = max(1.0, b.taper)
+        low, high = b.center[1] - b.size[1] / 2, b.center[1] + b.size[1] / 2
+        if (abs(b.center[0]) + b.size[0] * k / 2 > WARE_HALF_X + 1e-6 or abs(b.center[2]) + b.size[2] * k / 2 > WARE_HALF_Z + 1e-6
+                or low < -0.001 or high > WARE_TALL + 1e-6):
+            raise ValueError(f"ware {name} does not keep to its quarter of the tray ({b.center} {b.size})")
 
 
 # ----------------------------------------------------------------------------- left by the fire (Phase 44)
@@ -1037,6 +1225,12 @@ def generate() -> dict[str, bytes]:
         used = {b.material for b in boxes}
         out[f"stock_{name}.glb"] = build_static("Stock" + name.capitalize(), boxes,
                                                 {k: v for k, v in CARRY_MATERIALS.items() if k in used})
+    for name, make in WARES.items():
+        boxes = make()
+        check_ware(name, boxes)
+        used = {b.material for b in boxes}
+        out[f"ware_{name}.glb"] = build_static("Ware" + name.title().replace("_", ""), boxes,
+                                               {k: v for k, v in WARE_MATERIALS.items() if k in used})
     for name, make in PROPS.items():
         boxes = make()
         check_footprint(name, boxes)

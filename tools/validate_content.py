@@ -1096,6 +1096,23 @@ def check_walkers(c: Checker, npcs: list[dict], mobs: list[dict], zones: list[di
         taken.add((zone, walks))
 
 
+def check_mount_tack(c: Checker, items: list, fx_by_id: dict, models: list) -> None:
+    """Phase 49: a mount shows how it was come by: one found or earned (its item has a `source`) wears fine tack, one sold
+    by a stablemaster plain. So one model cannot be both."""
+    tack = {m.get("id"): m["tack"] for m in models if isinstance(m, dict) and isinstance(m.get("id"), str) and isinstance(m.get("tack"), dict)}
+    for it in items:
+        if it.get("kind") != "mount" or not isinstance(it.get("click"), dict):
+            continue
+        fx = fx_by_id.get(it["click"].get("effect"))
+        for e in fx.get("effects", []) if isinstance(fx, dict) and isinstance(fx.get("effects"), list) else []:
+            model = e.get("model") if isinstance(e, dict) and e.get("type") == "mount" else None
+            if not isinstance(model, str) or model not in tack:
+                continue
+            won = bool(it.get("source"))
+            if (tack[model].get("fine") is True) != won:
+                c.err(f"item '{it.get('id')}': a mount that is {'won' if won else 'bought'} wears {'fine' if won else 'plain'} tack (model '{model}')")
+
+
 def validate_items(c: Checker, content_dir: Path, rules: dict, classes: list[dict], races: list[dict], items: list[dict], loot: list[dict],
                    max_level: int) -> None:
     """Phase 5: the item schema, item effects, loot pools, vendor stock, and starting kits (ids and references)."""
@@ -1127,6 +1144,8 @@ def validate_items(c: Checker, content_dir: Path, rules: dict, classes: list[dic
         # The full ability and effect checks (types, parameters, polarity), as the server applies them.
         check_ability(c, e, w, False, {"item": {}}, set(), max_level, set(), {"items": {it.get("id"): it for it in items}, "pets": set(),
                                                                               "looks": set(), "models": model_ids})
+    check_mount_tack(c, items, {k: v for k, v in fx_by_id.items() if isinstance(k, str)},
+                     models_doc.get("models", []) if isinstance(models_doc, dict) and isinstance(models_doc.get("models"), list) else [])
     item_ids = {it.get("id") for it in items}
     class_ids = {cl.get("id") for cl in classes}
     race_ids = {r.get("id") for r in races}
@@ -1315,6 +1334,10 @@ def _fx(d: dict, eid: str) -> dict:
 
 def _tack(d: dict) -> dict:
     return next(m for m in d["models"] if m["id"] == "pf_wolf")["tack"]
+
+
+def _visual(d: dict, vid: str) -> dict:
+    return next(v for v in d["item_visuals"] if v["id"] == vid)
 
 
 def _npc(d: dict, nid: str) -> dict:
@@ -1661,6 +1684,18 @@ SELF_TESTS = [
     ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_wolf").__setitem__("seat", [0.0, 9.0]), "seat must be [z, y]"),
     ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_wolf").__setitem__("saddle", 0.5), "saddle is replaced by seat"),
     ("models.json", lambda d: _tack(d).pop("rings"), "tack.rings must be 2 to 6"),
+    # Phase 49: fine tack for a mount that is won, plain for one that is bought; and what shows on a hawker's tray.
+    ("models.json", lambda d: _tack(d).__setitem__("fine", "yes"), "tack.fine must be true or false"),
+    ("models.json", lambda d: _tack(d).__setitem__("fine", True), "a mount that is bought wears plain tack"),
+    ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_ember_hound")["tack"].pop("fine"), "a mount that is won wears fine tack"),
+    ("models.json", lambda d: _visual(d, "carry_tray").__setitem__("places", []), "places must be 1..16"),
+    ("models.json", lambda d: _visual(d, "carry_tray")["places"][0].pop(), "carry_tray'.places[0]: must be [x, y, z]"),
+    ("models.json", lambda d: _visual(d, "carry_tray")["places"].pop(), "has 3 places for 4 lines"),
+    ("models.json", lambda d: _visual(d, "ware_loaf").__setitem__("places", [[0, 0, 0]]), "on a carry visual"),
+    ("models.json", lambda d: _visual(d, "ware_loaf").__setitem__("slot", "stock"), "whose slot is not ware"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_peddler")["tray"]["wares"][0].pop("shows"), "every ware 'shows' an item visual id"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_peddler")["tray"]["wares"][0].__setitem__("shows", "ware_anvil"), "shows unknown item visual 'ware_anvil'"),
+    ("items.json", lambda d: next(i for i in d["items"] if i.get("visual")).__setitem__("visual", "ware_loaf"), "lies on a hawker's tray"),
     ("models.json", lambda d: _tack(d)["rings"].reverse(), "must run from the front"),
     ("models.json", lambda d: _tack(d)["rings"][0]["at"].pop(), "must all have as many points"),
     ("models.json", lambda d: _tack(d).__setitem__("cloth", "blue"), "tack.cloth must be #rrggbb"),

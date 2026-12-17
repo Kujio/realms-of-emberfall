@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 32;
+inline constexpr std::uint16_t kProtocolVersion = 33;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -1391,6 +1391,7 @@ struct EntitySpawn {
   std::string head;
   std::string mount;
   std::string carry;
+  std::vector<std::string> wares;
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.u8(kind);
@@ -1417,6 +1418,12 @@ struct EntitySpawn {
     w.str(head, 32);
     w.str(mount, 32);
     w.str(carry, 32);
+    { const std::size_t count = std::min<std::size_t>(wares.size(), 16);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        w.str(wares[i], 32);
+      }
+    }
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -1444,6 +1451,16 @@ struct EntitySpawn {
     if (!r.str(head, 32)) return false;
     if (!r.str(mount, 32)) return false;
     if (!r.str(carry, 32)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 16) return r.fail();
+      wares.clear();
+      wares.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        std::string v;
+        if (!r.str(v, 32)) return false;
+        wares.push_back(std::move(v));
+      }
+    }
     return true;
   }
 };
@@ -2646,6 +2663,7 @@ struct EntityEquipment {
   std::string chest;
   std::string head;
   std::string carry;
+  std::vector<std::string> wares;
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.str(main_hand, 32);
@@ -2654,6 +2672,12 @@ struct EntityEquipment {
     w.str(chest, 32);
     w.str(head, 32);
     w.str(carry, 32);
+    { const std::size_t count = std::min<std::size_t>(wares.size(), 16);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        w.str(wares[i], 32);
+      }
+    }
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -2663,6 +2687,16 @@ struct EntityEquipment {
     if (!r.str(chest, 32)) return false;
     if (!r.str(head, 32)) return false;
     if (!r.str(carry, 32)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 16) return r.fail();
+      wares.clear();
+      wares.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        std::string v;
+        if (!r.str(v, 32)) return false;
+        wares.push_back(std::move(v));
+      }
+    }
     return true;
   }
 };

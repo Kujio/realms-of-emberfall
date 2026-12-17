@@ -93,6 +93,8 @@ const BROAD_SHIN: Vector3 = Vector3(0.25, -0.08, 1.0)
 const NARROW_HALF: float = 0.28
 const BROAD_HALF: float = 0.5
 var _broad: float = 0.0  # 0 a narrow back .. 1 a broad one
+const WARE_DISTANCE: float = 45.0  # Phase 49: how far off the goods on a tray are drawn
+const SOLE_AT: float = 0.85  # Phase 49: where a stirrup's tread is, from the ankle (0) to the ball of the foot (1)
 const LEG_BONES: Array = [["LeftUpLeg", "LeftLeg", "LeftFoot"], ["RightUpLeg", "RightLeg", "RightFoot"]]
 var _legs: Array = []  # [thigh, shin, foot] bone indices per leg
 var _hips: int = -1
@@ -411,10 +413,7 @@ func attach(slot: String, visual: Dictionary) -> bool:
 	var item: Node3D = ps.instantiate() as Node3D
 	if item == null:
 		return false
-	item.position = _vec3(visual.get("position"), Vector3.ZERO)
-	item.rotation_degrees = _vec3(visual.get("rotation_deg"), Vector3.ZERO)
-	var s: Variant = visual.get("scale", 1.0)
-	item.scale = _vec3(s, Vector3.ONE) if s is Array else Vector3.ONE * clampf(float(s), 0.05, 20.0)
+	_place_item(item, visual)
 	var holder: Node3D = Node3D.new()
 	holder.name = "Held_" + slot
 	holder.add_child(item)
@@ -451,9 +450,38 @@ func attach(slot: String, visual: Dictionary) -> bool:
 		attached[slot] = holder
 	stats["attachments"] = int(stats["attachments"]) + 1
 	if slot == "carry":
+		_lay_wares(item, visual)
 		_grip_sides = str(visual.get("grip", "")) == "sides"
 		_show_in_hands(false)
 	return true
+
+
+## Puts an item visual's own position, rotation and size on its node.
+static func _place_item(item: Node3D, visual: Dictionary) -> void:
+	item.position = _vec3(visual.get("position"), Vector3.ZERO)
+	item.rotation_degrees = _vec3(visual.get("rotation_deg"), Vector3.ZERO)
+	var s: Variant = visual.get("scale", 1.0)
+	item.scale = _vec3(s, Vector3.ONE) if s is Array else Vector3.ONE * clampf(float(s), 0.05, 20.0)
+
+
+## Phase 49: the goods on a hawker's tray: each of the visual's "wares" (VisualLibrary.with_carry; "" = sold out, a bare
+## place) in the place of the same number (the visual's "places", in the tray's own space).
+func _lay_wares(tray: Node3D, visual: Dictionary) -> void:
+	var places: Array = visual.get("places", []) as Array
+	var wares: Array = visual.get("wares", []) as Array
+	for i: int in range(mini(places.size(), wares.size())):
+		var ware: Dictionary = VisualLibrary.visual_by_id(str(wares[i]))
+		var ps: PackedScene = VisualLibrary.load_scene(str(ware.get("scene", ""))) if str(ware.get("slot", "")) == "ware" else null
+		if ps == null:
+			continue
+		var n: Node3D = ps.instantiate() as Node3D
+		n.name = "Ware%d" % i
+		_place_item(n, ware)
+		n.position += _vec3(places[i], Vector3.ZERO)
+		n.set_meta("ware", str(wares[i]))
+		for mi: Node in n.find_children("*", "MeshInstance3D", true, false):  # (small: not drawn far off)
+			(mi as MeshInstance3D).visibility_range_end = WARE_DISTANCE
+		tray.add_child(n)
 
 
 ## Phase 47: what the model itself holds (models.json in_hands: a gardener's shears, a street vendor's tongs) is put
@@ -855,14 +883,39 @@ func _bone_moved(sk: Skeleton3D, bone: int) -> Transform3D:
 func _draw_reins() -> void:
 	if _tack == null:
 		return
-	if hopping() or _arms.size() < 2 or _head_bone < 0 or not mount.is_inside_tree() or not _skeleton.is_inside_tree():
+	if hopping() or _skeleton == null or not mount.is_inside_tree() or not _skeleton.is_inside_tree():
 		_tack.call("drop")
+		return
+	_set_stirrups()
+	if _arms.size() < 2 or _head_bone < 0:
+		_tack.call("let_go")
 		return
 	var to_mount: Transform3D = mount.global_transform.affine_inverse() * _skeleton.global_transform
 	var l: Vector3 = to_mount * _skeleton.get_bone_global_pose(int((_arms[0] as Array)[2])).origin
 	var r: Vector3 = to_mount * _skeleton.get_bone_global_pose(int((_arms[1] as Array)[2])).origin
 	# (Each rein to the hand on its side.)
 	_tack.call("hold", l if l.x <= r.x else r, r if l.x <= r.x else l)
+
+
+## Phase 49: the stirrups, under the balls of the feet once in the saddle (a rig without foot and toe bones leaves them
+## hanging, as does a rider on the way up or down: MountTack.drop).
+func _set_stirrups() -> void:
+	var to_mount: Transform3D = mount.global_transform.affine_inverse() * _skeleton.global_transform
+	var soles: Array[Transform3D] = []
+	for side: String in ["Left", "Right"]:
+		var foot: int = _skeleton.find_bone(side + "Foot")
+		var toe: int = _skeleton.find_bone(side + "ToeBase")
+		if foot < 0 or toe < 0:
+			_tack.call("hang_loose")
+			return
+		# The sole as it is standing (the rest pose: feet flat on the ground), then moved as the foot has moved.
+		var ankle: Vector3 = _skeleton.get_bone_global_rest(foot).origin
+		var ball: Vector3 = _skeleton.get_bone_global_rest(toe).origin
+		var flat: Transform3D = Transform3D(Basis.IDENTITY, Vector3(ball.x, 0.0, lerpf(ankle.z, ball.z, SOLE_AT)))
+		soles.append(to_mount * _skeleton.get_bone_global_pose(foot) * _skeleton.get_bone_global_rest(foot).affine_inverse() * flat)
+	var swapped: bool = soles[0].origin.x > soles[1].origin.x  # (each to the foot on its side, as the reins to the hands)
+	_tack.call("tread", 0, soles[1] if swapped else soles[0])
+	_tack.call("tread", 1, soles[0] if swapped else soles[1])
 
 
 ## The mount's body bone (by name) nearest where the rider sits on it, or -1.

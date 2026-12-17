@@ -883,6 +883,17 @@ func _walker_carries(world: Node, id: int) -> String:
 	return who.carry if who != null and who.visual.attached.has("carry") else ""
 
 
+## Phase 49: the goods drawn on the tray of entity `id` (item visual ids).
+func _walker_wares(world: Node, id: int) -> Array:
+	var who: RemoteEntity = (world.get("remotes") as Dictionary).get(id) as RemoteEntity
+	var out: Array = []
+	if who != null and who.visual.attached.has("carry"):
+		for n: Node in (who.visual.attached["carry"] as Node).find_children("Ware*", "Node3D", true, false):
+			if n.has_meta("ware"):
+				out.append(str(n.get_meta("ware")))
+	return out
+
+
 func _walkers_run(world: Node, lp: Node3D) -> void:
 	var hud: Node = world.get("hud")
 	var since: float = _state_time - _items_t
@@ -911,6 +922,17 @@ func _walkers_run(world: Node, lp: Node3D) -> void:
 					return
 				if (tray["entries"] as Array).is_empty():
 					_finish(false, "the hawker's tray is empty")
+					return
+				# Phase 49: it has a place for each line of the window, and what the server last said lies on it is drawn.
+				# (Someone else may have bought the last of something since the window opened: only the tray is told.)
+				var lines: int = 0
+				for e: Variant in tray["entries"] as Array:
+					if not bool((e as Dictionary).get("buyback", false)):
+						lines += 1
+				var told: Array = ((world.get("remotes") as Dictionary).get(int(tray["npc_id"])) as RemoteEntity).wares
+				_result["wares"] = _walker_wares(world, int(tray["npc_id"]))
+				if told.size() != lines or _result["wares"] != told.filter(func(w: String) -> bool: return w != ""):
+					_finish(false, "the hawker's tray shows %s, told %s, with %d lines of goods" % [_result["wares"], told, lines])
 					return
 				_items_goto("tray")
 		"tray":

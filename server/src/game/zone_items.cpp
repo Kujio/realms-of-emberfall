@@ -108,7 +108,7 @@ void Zone::broadcast_equipment(PlayerEntity& p, ZoneSink& sink) {
   std::string sig = equipment_sig(p);
   if (sig == p.held_sig) return;
   p.held_sig = std::move(sig);
-  const proto::EntityEquipment msg{p.id, main, off, ranged, chest, head, ""};
+  const proto::EntityEquipment msg{p.id, main, off, ranged, chest, head, "", {}};
   proto::encode_packet_into(msg, send_buf_);
   for (auto& [oid, o] : players_)
     if (oid == p.id || std::binary_search(o.known.begin(), o.known.end(), p.id)) sink.zone_send(o, proto::EntityEquipment::kChannel, send_buf_);
@@ -310,7 +310,7 @@ Zone::VendorState& Zone::vendor_state(const NpcEntity& n) {
   for (const auto& st : n.def->stock) {
     const ItemDef* d = content_.find_item(st.item);
     if (!d) continue;
-    v.stock.push_back({d, st.count, st.count, ticks(st.restock), 0, false});
+    v.stock.push_back({d, st.count, st.count, ticks(st.restock), 0, false, nullptr});
   }
   lay_tray(v);
   return vendors_.emplace(n.def->id, std::move(v)).first->second;
@@ -320,8 +320,25 @@ void Zone::lay_tray(VendorState& v) {
   std::erase_if(v.stock, [](const VendorStockState& s) { return s.tray; });
   for (const std::size_t i : tray_picks(v.def->wares.size(), v.def->tray_lines, v.def->id, day_)) {
     const VendorStock& st = v.def->wares[i];
-    if (const ItemDef* d = content_.find_item(st.item)) v.stock.push_back({d, st.count, st.count, ticks(st.restock), 0, true});
+    if (const ItemDef* d = content_.find_item(st.item)) v.stock.push_back({d, st.count, st.count, ticks(st.restock), 0, true, &st.shows});
   }
+  v.tray_changed = true;
+}
+
+bool Zone::tray_changed(const MobEntity& m) const {
+  if (!m.service.def || m.service.def->tray_lines <= 0) return false;
+  const auto it = vendors_.find(m.service.def->id);
+  return it != vendors_.end() && it->second.tray_changed;
+}
+
+std::vector<std::string> Zone::tray_wares(const MobEntity& m) const {
+  std::vector<std::string> out;
+  if (!m.service.def || m.service.def->tray_lines <= 0) return out;
+  const auto it = vendors_.find(m.service.def->id);
+  if (it == vendors_.end()) return out;
+  for (const auto& s : it->second.stock)
+    if (s.tray) out.push_back(s.count != 0 && s.shows ? *s.shows : std::string{});
+  return out;
 }
 
 void Zone::set_day(std::int64_t day) {
@@ -336,6 +353,7 @@ void Zone::restock_vendors() {
     for (auto& s : v.stock)
       if (s.max > 0 && s.count < s.max && tick_ >= s.next_restock) {
         ++s.count;
+        if (s.tray && s.count == 1) v.tray_changed = true;  // Phase 49: back on the tray
         s.next_restock = tick_ + std::max<std::uint32_t>(1, s.restock_ticks);
       }
 }
@@ -438,6 +456,7 @@ void Zone::vendor_buy(EntityId player, EntityId npc, std::string_view item_id, i
   } else if (*available > 0) {
     const bool was_full = line && line->count == line->max;
     *available -= count;
+    if (line && line->tray && line->count == 0) v.tray_changed = true;  // Phase 49: its place on the tray is bare
     if (line && was_full) line->next_restock = tick_ + std::max<std::uint32_t>(1, line->restock_ticks);
   }
   walker_attend(npc, p);

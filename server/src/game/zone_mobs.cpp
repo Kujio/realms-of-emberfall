@@ -39,6 +39,7 @@ EntityId Zone::spawn_group_member(std::size_t g) {
   m.dest = m.home;
   m.yaw = static_cast<float>(rng_.uniform()) * 2.0f * kPi - kPi;
   if (m.def->civilian) m.service = {m.id, content_.walking_npc(def_.id, m.def->id), m.pos, m.yaw};  // Phase 46
+  if (m.service.def && m.service.def->tray_lines > 0) vendor_state(m.service).tray_changed = false;  // Phase 49: (the spawn says so)
   if (m.def->keeps_load) m.carry = m.carry_sent = 0;  // Phase 47: a hawker is never without the tray (the spawn says so)
   m.stats = mob_stats(*m.def, rules_.mob_scaling);
   m.hp = m.stats.max_hp;

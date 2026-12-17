@@ -16,6 +16,7 @@ const ZoneGeom := preload("res://scripts/world/zone_geom.gd")
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
+const MountTackLib := preload("res://scripts/world/mount_tack.gd")
 const CampStock := preload("res://scripts/world/camp_stock.gd")
 const Surfaces := preload("res://scripts/world/surfaces.gd")
 const ZoneBuilder := preload("res://scripts/world/zone_builder.gd")
@@ -2006,9 +2007,34 @@ func _test_roads_speed() -> void:
 			check(off_back < 0.03, "%s at %.0f m/s: the rider is on its back (off by %.3f m at most)" % [id, speed, off_back])
 			check(off_saddle < 0.01, "%s at %.0f m/s: so is the saddle (%.3f m)" % [id, speed, off_saddle])
 			check((tack.get_node("Reins") as Node3D).visible and off_hand < 0.03, "%s at %.0f m/s: the reins are in both hands (%.3f m)" % [id, speed, off_hand])
+		# Phase 49: a foot in each stirrup, hung on a strap from the saddle that passes outside the cloth.
+		var won: bool = bool(((ridden[id] as Dictionary)["tack"] as Dictionary).get("fine", false))
+		check(bool(tack.get("fine")) == won and (tack.get_node_or_null("Head/RosetteLeft") != null) == won, "%s wears %s tack" % [id, "fine" if won else "plain"])
+		var foot_sk: Skeleton3D = tr.skeleton()
+		var to_tack: Transform3D = tr.mount.global_transform.affine_inverse() * foot_sk.global_transform
+		for k: int in range(2):
+			var side_name: String = ["Left", "Right"][k]
+			var iron: Node3D = tack.get_node("Stirrups/" + side_name) as Node3D
+			var ball: Vector3 = to_tack * foot_sk.get_bone_global_pose(foot_sk.find_bone(side_name + "ToeBase")).origin
+			check(iron.position.distance_to(ball) < 0.1 and signf(iron.position.x) == (-1.0 if k == 0 else 1.0), "%s: the %s foot is in its stirrup (%.3f m)" % [id, side_name.to_lower(), iron.position.distance_to(ball)])
+			var top: Vector3 = iron.transform * Vector3(0.0, MountTackLib.BOW_HIGH, 0.0)
+			var path: PackedVector3Array = tack.call("strap_path", k, top) as PackedVector3Array
+			check(path.size() >= 2 and path[path.size() - 1].distance_to(top) < 0.01, "%s: its strap reaches it" % id)
+			var still: Transform3D = (tack.get_node("Back") as Node3D).transform.affine_inverse()
+			var deep: float = 0.0  # how far inside the cloth's outline at the seat any of it runs
+			for q: int in range(path.size() - 1):
+				for h: int in range(11):
+					var p: Vector3 = still * path[q].lerp(path[q + 1], float(h) / 10.0)
+					var line: PackedVector2Array = tack.get("_side_line") as PackedVector2Array
+					for g: int in range(line.size() - 1):
+						if p.y <= line[g].y and p.y > line[g + 1].y and p.y < (still * path[0]).y - 0.01:
+							deep = maxf(deep, lerpf(line[g].x, line[g + 1].x, (line[g].y - p.y) / (line[g].y - line[g + 1].y)) - absf(p.x))
+			check(deep < 0.012, "%s: its strap passes outside the cloth (%.3f m inside it)" % [id, deep])
 		tr.anim.set_dead(true, false)
 		tr.step(1.0 / 30.0, 0.0, false, 0.0)
 		check(not (tack.get_node("Reins") as Node3D).visible, "%s: feigning death lets go of the reins" % id)
+		var loose: Node3D = tack.get_node("Stirrups/Left") as Node3D
+		check(loose.position.y < float(st[1]) - 0.2 and absf(loose.position.z - float(st[0])) < 0.4, "%s: and the stirrups hang loose at its sides" % id)
 		tr.queue_free()
 	# A mount whose body bones have names we do not know still has its bridle on the bone its tack names.
 	var odd: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), "pf_wolf"))
@@ -2402,6 +2428,57 @@ func _test_carried_finds() -> void:
 			worst = maxf(worst, rad_to_deg(tray.global_basis.y.angle_to(Vector3.UP)))
 		check(worst < 6.0, "at %.1f m/s the tray stays level (at most %.1f degrees off)" % [speed, worst])
 	hawker.queue_free()
+	# Phase 49: the day's goods lie on the tray, each in its own place, on the board and inside the rim; a sold-out
+	# one's place is bare; changed goods are laid out afresh.
+	var on_tray: Callable = func(cv2: CharacterVisual) -> Dictionary:  # place -> ware
+		var found: Dictionary = {}
+		for n: Node in (cv2.attached["carry"] as Node).find_children("Ware*", "Node3D", true, false):
+			if n.has_meta("ware") and not n.is_queued_for_deletion():
+				found[int(str(n.name).trim_prefix("Ware"))] = str(n.get_meta("ware"))
+		return found
+	var trader: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look("pf_street_vendor"), "carry_tray",
+		["ware_loaf", "", "ware_book_red", "ware_tonics"]))
+	check(on_tray.call(trader) == {0: "ware_loaf", 2: "ware_book_red", 3: "ware_tonics"}, "a hawker's goods lie on the tray, a sold-out one's place bare (%s)" % on_tray.call(trader))
+	trader.set_carry(VisualLibrary.carry_visual("carry_tray", ["ware_loaf", "ware_ring", "ware_anvil", "carry_keg", "ware_pack"]))
+	check(on_tray.call(trader) == {0: "ware_loaf", 1: "ware_ring"}, "new goods in place of the old; unknown ones, what is no ware, and more than it has places for are left off")
+	trader.queue_free()
+	check(not VisualLibrary.visual_by_id("carry_tray").has("wares"), "the shared tray's data is untouched")
+	var places: Array = VisualLibrary.visual_by_id("carry_tray").get("places", []) as Array
+	check(places.size() == 4, "a tray has four places")
+	# Every ware, four to a tray, as it is laid there: in its own place, on the board and within its quarter of the tray.
+	var ware_ids: Array = []
+	var all_visuals: Dictionary = VisualLibrary.data().get("item_visuals", {}) as Dictionary
+	for id: String in all_visuals.keys():
+		if str((all_visuals[id] as Dictionary).get("slot", "")) == "ware":
+			ware_ids.append(id)
+	var ware_count: int = 0
+	for first: int in range(0, ware_ids.size(), 4):
+		var full: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look("pf_street_vendor"), "carry_tray", ware_ids.slice(first, first + 4)))
+		for n: Node in (full.attached["carry"] as Node).find_children("Ware*", "Node3D", true, false):
+			if not n.has_meta("ware"):
+				continue
+			ware_count += 1
+			var at_place: Array = places[int(str(n.name).trim_prefix("Ware"))] as Array
+			var to_tray: Transform3D = (n.get_parent() as Node3D).global_transform.affine_inverse()
+			var box: AABB = AABB()
+			for mi: Node in ([n] if n is MeshInstance3D else []) + n.find_children("*", "MeshInstance3D", true, false):
+				var part: AABB = (to_tray * (mi as MeshInstance3D).global_transform) * (mi as MeshInstance3D).mesh.get_aabb()
+				box = part if box.size == Vector3.ZERO else box.merge(part)
+			box.position -= Vector3(float(at_place[0]), float(at_place[1]), float(at_place[2]))
+			check(box.position.y > -0.002 and box.end.y > 0.04 and box.end.y < 0.23 and maxf(-box.position.x, box.end.x) < 0.15 and maxf(-box.position.z, box.end.z) < 0.085,
+				"%s lies within its quarter of the tray (%s)" % [n.get_meta("ware"), box])
+		full.queue_free()
+	check(ware_count == ware_ids.size(), "every ware is drawn (%d of %d)" % [ware_count, ware_ids.size()])
+	# A ware visual's own size and offset count, as any item visual's do.
+	var sized: Dictionary = (VisualLibrary.data() as Dictionary).duplicate(true)
+	(sized["item_visuals"]["ware_loaf"] as Dictionary).merge({"scale": 0.5, "position": [0.0, 0.1, 0.0]}, true)
+	VisualLibrary.override_data(sized)
+	var small: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look("pf_street_vendor"), "carry_tray", ["ware_loaf"]))
+	var loaf: Node3D = (small.attached["carry"] as Node).find_children("Ware0", "Node3D", true, false)[0] as Node3D
+	check(loaf.scale.is_equal_approx(Vector3.ONE * 0.5) and is_equal_approx(loaf.position.y, float(places[0][1]) + 0.1), "a ware's own scale and position are used")
+	small.queue_free()
+	VisualLibrary.override_data(null)
+	check(ware_count >= 24, "there are wares to show (%d)" % ware_count)
 	# A placeholder holds one too, in front of it.
 	var data: Dictionary = (VisualLibrary.data() as Dictionary).duplicate(true)
 	(data["models"]["pf_forest_bandit"] as Dictionary)["scene"] = ""
@@ -2418,6 +2495,22 @@ func _test_carried_finds() -> void:
 	check(str(eq.get("carry", "")) == "carry_fish", "and so does EntityEquipment")
 	var spawn: Dictionary = {"entity_id": 9, "kind": 1, "name": "a bandit raider", "race": "pf_forest_bandit", "class_id": "", "level": 12, "x": 0.0,
 		"y": 0.0, "z": 0.0, "yaw": 0.0, "hp_pct": 100, "flags": 0, "scale": 1.0, "gender": 0, "flags2": 0, "model": "", "owner_id": 0, "carry": "carry_game"}
+	var sp2: Dictionary = ProtoLib.decode(ProtoLib.encode_entity_spawn({"entity_id": 9, "kind": 1, "race": "pf_street_vendor", "carry": "carry_tray", "wares": ["ware_loaf", "", "ware_ring"]}))
+	check(sp2.get("wares", []) == ["ware_loaf", "", "ware_ring"] and (sp.get("wares", [1]) as Array).is_empty(), "EntitySpawn says what lies on a hawker's tray (Phase 49)")
+	var eq2: Dictionary = ProtoLib.decode(ProtoLib.encode_entity_equipment({"entity_id": 9, "carry": "carry_tray", "wares": ["", "ware_ring"]}))
+	check(eq2.get("wares", []) == ["", "ware_ring"], "and so does EntityEquipment")
+	var h_spawn: Dictionary = sp2.merged({"entity_id": 10, "name": "Jory Pepperday", "level": 5, "scale": 1.0}, true)
+	var hr: RemoteEntity = RemoteEntity.new()
+	hr.setup(h_spawn, 0.0)
+	root.add_child(hr)
+	await process_frame
+	check(on_tray.call(hr.visual) == {0: "ware_loaf", 2: "ware_ring"}, "a hawker comes into view with the goods laid out")
+	hr.set_carry("carry_tray", ["", "", "ware_ring"])
+	check(on_tray.call(hr.visual) == {2: "ware_ring"}, "and loses one sold out")
+	var same: Node = hr.visual.attached["carry"]
+	hr.set_carry("carry_tray", ["", "", "ware_ring"])
+	check(hr.visual.attached["carry"] == same, "the same again changes nothing")
+	hr.queue_free()
 	var r: RemoteEntity = RemoteEntity.new()
 	r.setup(spawn, 0.0)
 	root.add_child(r)

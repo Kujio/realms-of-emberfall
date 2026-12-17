@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 49: Tack and trays (stirrups under every rider's feet; a mount that was won wears fine tack, one that was bought plain; the day's goods lie on a hawker's tray, a sold-out one's place bare; version 0.42.0, protocol v33)
 - [x] Phase 48: Put to use (camp members put what lies by their fire to use: they feed the fire from the woodpile and it burns high a while, work at game, fish, reeds and sacks and use them up, and giants sit on their rocks; what townsfolk set down lies at the stop until they take it up again or its time is up; version 0.41.0, protocol v32)
 - [x] Phase 47: Trays and loads (hawkers hold their tray of goods out in front of them; porters and the other townsfolk take up loads at one stop of their rounds and set them down at the next, now and then with a word; a fight makes them drop what they carry; version 0.40.0, protocol v31)
 - [x] Phase 46: Wares and errands (a named hawker in each starting city walks its streets by day with a tray of goods no shop stocks, new every game day, and cries them; a named porter hands out errands on their rounds; quest talk steps at merchants, bankers and soulbinders; version 0.39.0, protocol v31)
@@ -59,6 +60,39 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 49: Tack and trays (completed 2026-12-17, version 0.42.0)
+
+Chosen from Phase 48's Next list: two things whose look said nothing about what they were. Protocol v33: `EntitySpawn`
+and `EntityEquipment` gain `wares`. Schema v13 is unchanged.
+
+**Done**
+- **Stirrups** (`mount_tack.gd` `tread`, `strap_path`): an iron under the ball of each foot, turned with it, on a strap from
+  under the saddle. The strap runs straight, but for the corners of the cloth that stand out past it, over which it is
+  drawn tight, so it passes outside a beetle's back as well as a wolf's. Getting on or off, or feigning death, the rider
+  leaves them hanging at the saddle's sides. Drawn to 35 m, as the reins are.
+- **Fine and plain tack** (`"fine"` in a model's `tack`): a won mount's leather is dark, its saddle (`saddle_fine.glb`)
+  gilt and padded, its stirrups gilt, a gold disc at each end of the bit, its cloth hemmed and banded in gold with a
+  fringe. A bought one's hem is cord and its stirrups iron (until now every cloth had a gold hem). The content check ties
+  the two together: a mount whose item has a `source` (a drop or a quest) must wear fine tack, one without must not.
+- **The day's goods on the tray** (`Zone::tray_wares`): each ware in `npcs.json` `shows` an item visual of the new slot
+  `ware`. The hawker's spawn says what lies in each place, "" where it is sold out, and everyone who sees the hawker is told when a line
+  sells out, is restocked, or a new day's goods are laid out. 29 new meshes (`tools/gen_models.py` `WARES`), one for
+  each thing any hawker sells; the build fails if one does not fit its quarter of the tray.
+- **Checks**: one more server test case (592), which follows a tray from the first spawn message through a line selling out, a newcomer, the
+  restock and a new day. 11 more broken copies in the validator's self-test (293). Client tests: on every mount, standing
+  and at a run, each foot in its stirrup and no strap inside the cloth, fine or plain as it should be; goods in their
+  places, sold out, changed; every ware inside its quarter. `--lineup DIR --tray` photographs all the goods, `--mounts`
+  the tack, and the `--walkers` run requires as many goods on the tray as the window has for sale.
+
+**Stubbed / limitations**
+- The tray shows one of each line however many are left.
+- A model has one tack, so one sold by a stablemaster cannot also be won (the content check says so).
+
+**Next**
+- Campfires that light up at dusk and burn low by day.
+- Mounts for sale standing at the stablemasters' rails, so a buyer sees them first.
+- Townsfolk who stop at a hawker's tray and buy.
 
 ### Phase 48: Put to use (completed 2026-12-17, version 0.41.0)
 

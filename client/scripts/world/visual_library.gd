@@ -75,9 +75,19 @@ static func visual_by_id(visual_id: String) -> Dictionary:
 	return v if v is Dictionary else {}
 
 
-## Phase 43: `look` carrying an item visual in both arms (held["carry"]); "" (or an unknown id) carries nothing.
-static func with_carry(look: Dictionary, visual_id: String) -> Dictionary:
+static func carry_visual(visual_id: String, wares: Array = []) -> Dictionary:
 	var v: Dictionary = visual_by_id(visual_id) if visual_id != "" else {}
+	if v.is_empty() or wares.is_empty():
+		return v
+	v = v.duplicate()
+	v["wares"] = wares.duplicate()
+	return v
+
+
+## Phase 43: `look` carrying an item visual in both arms (held["carry"]); "" (or an unknown id) carries nothing.
+## Phase 49: `wares`, what lies on it (a hawker's tray): an item visual id for each of its places, "" where one is bare.
+static func with_carry(look: Dictionary, visual_id: String, wares: Array = []) -> Dictionary:
+	var v: Dictionary = carry_visual(visual_id, wares)
 	if v.is_empty():
 		return look
 	var out: Dictionary = look.duplicate()

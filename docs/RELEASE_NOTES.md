@@ -1,3 +1,34 @@
+# Realms of Emberfall 0.42.0
+
+Tack and trays. The protocol is now v33: what a hawker has for sale is told with the hawker, so a 0.41.0 or older client
+is asked to update before it can log in to a 0.42.0 server. The database schema is unchanged (v13).
+
+## Downloads
+
+- `EmberfallSetup-0.42.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.42.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Stirrups.** Every saddle has them, on straps that lie over the saddle cloth, and riders keep their feet in them at
+  any pace.
+- **A mount you won looks it.** The four that bosses drop and a quest gives wear fine tack: a gilt and padded saddle,
+  dark leather, gold stirrups and bit, and a cloth with a gold fringe. The four the stablemasters sell have plain brown
+  leather, iron stirrups and a corded hem.
+- **See what a hawker sells before you ask.** The day's four goods lie on the tray, each with a look of its own: books in
+  their craft's colour, heaped ore and gems, bottles, hides, a pendant on its stand. Buy the last of something and its place is bare.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- The goods on a tray are there to be seen: talk to the hawker to buy. (0.40.0's note that the tray always shows the
+  same goods is fixed.)
+
 # Realms of Emberfall 0.41.0
 
 Put to use. The protocol is now v32: the message that says what lies by a camp's fire also says whether the fire burns

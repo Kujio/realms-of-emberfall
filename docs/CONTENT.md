@@ -194,7 +194,8 @@ A vendor or quest giver in `npcs.json` with `"walks": "<mob id>"` is that townsp
 id in the zone, with the same name, met on their rounds by day instead of at a fixed place (`x`/`z` are only their
 door). A vendor may also carry a `tray`: `lines` of its `wares` (`item`, `count`, `restock` seconds, like a `stock`
 line) are for sale each game day, and every ware comes round in turn. The cities' hawkers and porters, with their
-names and wares, are listed in `tools/town_roster.py`; a trade's `hawk` lines in `social.json` cry a ware (`{ware}`).
+names and wares, are listed in `tools/town_roster.py`; since Phase 49 each ware also `shows` an item visual (slot `ware`,
+`town_roster.py` `SHOWS`), which lies on the tray while it is for sale; a trade's `hawk` lines in `social.json` cry a ware (`{ware}`).
 
 Phase 47: a civilian mob's `loads` (at most 8 item visuals whose slot is `carry`) are what it carries about: on a
 lingering route it takes one up at a stop, about two times in three, and sets it down at the next. With

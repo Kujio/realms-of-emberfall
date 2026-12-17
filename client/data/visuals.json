@@ -989,6 +989,28 @@
   "carry_tray": {
    "grip": "sides",
    "id": "carry_tray",
+   "places": [
+    [
+     -0.155,
+     -0.085,
+     0.172
+    ],
+    [
+     0.155,
+     -0.085,
+     0.172
+    ],
+    [
+     -0.155,
+     -0.085,
+     -0.012
+    ],
+    [
+     0.155,
+     -0.085,
+     -0.012
+    ]
+   ],
    "position": [
     0.0,
     0.03,
@@ -1070,6 +1092,151 @@
    "id": "sword_basic",
    "scene": "res://assets/models/emberfall_basic/sword.glb",
    "slot": "main_hand"
+  },
+  "ware_arrows": {
+   "id": "ware_arrows",
+   "scene": "res://assets/models/emberfall_basic/ware_arrows.glb",
+   "slot": "ware"
+  },
+  "ware_band": {
+   "id": "ware_band",
+   "scene": "res://assets/models/emberfall_basic/ware_band.glb",
+   "slot": "ware"
+  },
+  "ware_bandages": {
+   "id": "ware_bandages",
+   "scene": "res://assets/models/emberfall_basic/ware_bandages.glb",
+   "slot": "ware"
+  },
+  "ware_book_black": {
+   "id": "ware_book_black",
+   "scene": "res://assets/models/emberfall_basic/ware_book_black.glb",
+   "slot": "ware"
+  },
+  "ware_book_blue": {
+   "id": "ware_book_blue",
+   "scene": "res://assets/models/emberfall_basic/ware_book_blue.glb",
+   "slot": "ware"
+  },
+  "ware_book_brown": {
+   "id": "ware_book_brown",
+   "scene": "res://assets/models/emberfall_basic/ware_book_brown.glb",
+   "slot": "ware"
+  },
+  "ware_book_green": {
+   "id": "ware_book_green",
+   "scene": "res://assets/models/emberfall_basic/ware_book_green.glb",
+   "slot": "ware"
+  },
+  "ware_book_red": {
+   "id": "ware_book_red",
+   "scene": "res://assets/models/emberfall_basic/ware_book_red.glb",
+   "slot": "ware"
+  },
+  "ware_book_violet": {
+   "id": "ware_book_violet",
+   "scene": "res://assets/models/emberfall_basic/ware_book_violet.glb",
+   "slot": "ware"
+  },
+  "ware_cloak": {
+   "id": "ware_cloak",
+   "scene": "res://assets/models/emberfall_basic/ware_cloak.glb",
+   "slot": "ware"
+  },
+  "ware_cut_garnets": {
+   "id": "ware_cut_garnets",
+   "scene": "res://assets/models/emberfall_basic/ware_cut_garnets.glb",
+   "slot": "ware"
+  },
+  "ware_draughts": {
+   "id": "ware_draughts",
+   "scene": "res://assets/models/emberfall_basic/ware_draughts.glb",
+   "slot": "ware"
+  },
+  "ware_feathers": {
+   "id": "ware_feathers",
+   "scene": "res://assets/models/emberfall_basic/ware_feathers.glb",
+   "slot": "ware"
+  },
+  "ware_garnets": {
+   "id": "ware_garnets",
+   "scene": "res://assets/models/emberfall_basic/ware_garnets.glb",
+   "slot": "ware"
+  },
+  "ware_haversack": {
+   "id": "ware_haversack",
+   "scene": "res://assets/models/emberfall_basic/ware_haversack.glb",
+   "slot": "ware"
+  },
+  "ware_hides": {
+   "id": "ware_hides",
+   "scene": "res://assets/models/emberfall_basic/ware_hides.glb",
+   "slot": "ware"
+  },
+  "ware_loaf": {
+   "id": "ware_loaf",
+   "scene": "res://assets/models/emberfall_basic/ware_loaf.glb",
+   "slot": "ware"
+  },
+  "ware_ore": {
+   "id": "ware_ore",
+   "scene": "res://assets/models/emberfall_basic/ware_ore.glb",
+   "slot": "ware"
+  },
+  "ware_pack": {
+   "id": "ware_pack",
+   "scene": "res://assets/models/emberfall_basic/ware_pack.glb",
+   "slot": "ware"
+  },
+  "ware_pendant": {
+   "id": "ware_pendant",
+   "scene": "res://assets/models/emberfall_basic/ware_pendant.glb",
+   "slot": "ware"
+  },
+  "ware_ring": {
+   "id": "ware_ring",
+   "scene": "res://assets/models/emberfall_basic/ware_ring.glb",
+   "slot": "ware"
+  },
+  "ware_sapphires": {
+   "id": "ware_sapphires",
+   "scene": "res://assets/models/emberfall_basic/ware_sapphires.glb",
+   "slot": "ware"
+  },
+  "ware_shafts": {
+   "id": "ware_shafts",
+   "scene": "res://assets/models/emberfall_basic/ware_shafts.glb",
+   "slot": "ware"
+  },
+  "ware_shards": {
+   "id": "ware_shards",
+   "scene": "res://assets/models/emberfall_basic/ware_shards.glb",
+   "slot": "ware"
+  },
+  "ware_shawl": {
+   "id": "ware_shawl",
+   "scene": "res://assets/models/emberfall_basic/ware_shawl.glb",
+   "slot": "ware"
+  },
+  "ware_storm_feathers": {
+   "id": "ware_storm_feathers",
+   "scene": "res://assets/models/emberfall_basic/ware_storm_feathers.glb",
+   "slot": "ware"
+  },
+  "ware_tonics": {
+   "id": "ware_tonics",
+   "scene": "res://assets/models/emberfall_basic/ware_tonics.glb",
+   "slot": "ware"
+  },
+  "ware_torc": {
+   "id": "ware_torc",
+   "scene": "res://assets/models/emberfall_basic/ware_torc.glb",
+   "slot": "ware"
+  },
+  "ware_water": {
+   "id": "ware_water",
+   "scene": "res://assets/models/emberfall_basic/ware_water.glb",
+   "slot": "ware"
   }
  },
  "models": {
@@ -2452,6 +2619,7 @@
      ]
     },
     "cloth": "#2c5f5a",
+    "fine": true,
     "girth": {
      "at": [
       [
@@ -2707,6 +2875,7 @@
      ]
     },
     "cloth": "#8a2a1c",
+    "fine": true,
     "girth": {
      "at": [
       [
@@ -4438,6 +4607,7 @@
      ]
     },
     "cloth": "#5a3a7a",
+    "fine": true,
     "girth": {
      "at": [
       [
@@ -5973,6 +6143,7 @@
      ]
     },
     "cloth": "#5c4a2a",
+    "fine": true,
     "rings": [
      {
       "at": [
