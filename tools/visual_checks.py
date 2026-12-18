@@ -443,8 +443,10 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                     vec3(c, at, f"{w}.places[{k}]", -2, 2)
         if "attach_point" in v and (not isinstance(v["attach_point"], str) or not ID_RE.match(v["attach_point"])):
             c.err(f"{w}: attach_point must be an attachment point name")
-        if "grip" in v and (v["grip"] != "sides" or v.get("slot") != CARRY_SLOT):  # Phase 47
-            c.err(f"{w}: grip may only be 'sides', on a carry visual")
+        if "grip" in v and (v["grip"] not in ("sides", "hang", "tool") or v.get("slot") != CARRY_SLOT):  # Phase 47 (Phase 54: hang, tool)
+            c.err(f"{w}: grip may only be 'sides', 'hang' or 'tool', on a carry visual")
+        elif v.get("grip") in ("hang", "tool") and v.get("attach_point") != "main_hand":
+            c.err(f"{w}: a thing held in one hand (grip '{v['grip']}') is held at attach_point main_hand")
         if "seat" in v:  # Phase 48: how high its top is, at scale 1, to sit on
             if not isinstance(v["seat"], (int, float)) or isinstance(v["seat"], bool) or not 0 < v["seat"] <= 3 or v.get("slot") != STOCK_SLOT:
                 c.err(f"{w}: seat must be a height of 0..3, on a stock visual")
@@ -539,6 +541,9 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                 c.err(f"mob '{e.get('id')}': load '{load_id}': unknown item visual")
             elif visual_by[load_id].get("slot") != CARRY_SLOT:
                 c.err(f"mob '{e.get('id')}': load '{load_id}': its visual's slot must be carry")
+            elif isinstance(point := visual_by[load_id].get("attach_point"), str) and isinstance(e.get("model"), str) and \
+                    model_info.get(e["model"]) is not None and point not in model_attachments.get(e["model"], {}):
+                c.err(f"mob '{e.get('id')}': load '{load_id}' is held at '{point}', which model '{e['model']}' has no attachment point for")  # Phase 54
         mdl = e.get("model", "humanoid")
         info = model_info.get(mdl) if isinstance(mdl, str) else None
         if info is not None and CARRY_SLOT not in model_attachments.get(mdl, {}) and CARRY_BONE not in info.joints:

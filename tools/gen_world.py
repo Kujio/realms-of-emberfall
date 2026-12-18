@@ -748,6 +748,9 @@ def hub_spawns(hid: str) -> list[dict]:
     for kind, pts in HUB_TOWNSFOLK[hid].items():
         out.append({"mob": f"{hid}_{kind}", "x": float(pts[0][0]), "z": float(pts[0][1]), "count": 1, "radius": 0.0,
                     "patrol": {"route": [[float(x), float(z)] for x, z in pts], "linger": True}, "hours": "day"})
+    route, tasks = groom_round(hid)  # Phase 54
+    out.append({"mob": f"{hid}_groom", "x": route[0][0], "z": route[0][1], "count": 1, "radius": 0.0,
+                "patrol": {"route": route, "loop": True, "linger": True, "tasks": tasks}, "hours": "day"})
     return out
 # Phase 25: each city's cobbled streets, laid by hand around its hand-built scene (walls, houses, the
 # fountain): from the zone line through the gate to the plaza, and on to the waystone and the docks. A
@@ -809,6 +812,51 @@ def penned_mounts(hid: str) -> list[dict]:
                     "x": round(px + math.cos(yaw) * along + math.sin(yaw) * RAIL_AHEAD, 2), "z": round(pz - math.sin(yaw) * along + math.cos(yaw) * RAIL_AHEAD, 2),
                     "yaw": yaw, "offers": item, "keeper": f"{hid}_{STABLEMASTER_TEMPLATE}", "origin": WORLD_TAG})
     return out
+
+
+# Phase 54: each city's groom (tools/town_roster.py) sees to the mounts at the rail by day, round and round: fills a
+# bucket at the water butt by the far end of the rail (prop water_butt, placed in the city's scene where butt_spot says),
+# waters the two troughs, takes a brush from the stand beside the butt and brushes each mount's head in turn. It walks
+# in front of the rail, GROOM_BACK from it (clear of the pen and the butt by a body's width).
+GROOM_BACK = -1.35
+BUTT_ALONG = 5.9      # the butt's middle along the rail, on the far side from the stablemaster
+BUTT_BACK = -0.3
+STAND_ALONG = 0.95    # the stand with the brushes, farther out still (world_props.py water_butt)
+TROUGHS = (-2.3, 2.3)  # under the rail, between the mounts (world_props.py mount_pen)
+HEAD_BACK = 0.4       # a mount's head, over the rail
+
+
+def pen_point(hid: str, along: float, back: float) -> tuple[float, float]:
+    px, pz, yaw = pen_spot(hid)
+    return (round(px + math.cos(yaw) * along + math.sin(yaw) * back, 2), round(pz - math.sin(yaw) * along + math.cos(yaw) * back, 2))
+
+
+def butt_spot(hid: str) -> tuple[float, float, float]:
+    """Where the water butt stands, and its yaw (its stand on the far side, away from the stablemaster)."""
+    s = PEN_SIDE[hid]
+    x, z = pen_point(hid, s * BUTT_ALONG, BUTT_BACK)
+    return (x, z, round(STABLES[hid][2] + (0.0 if s > 0 else math.pi), 4))
+
+
+def groom_round(hid: str) -> tuple[list[list[float]], list[dict]]:
+    """The groom's waypoints, and the task at each (a route's `tasks`, server MobSpawn::RouteTask)."""
+    s = PEN_SIDE[hid]
+    route, tasks = [], []
+
+    def stop(along: float, face: tuple[float, float], work: float, hold: str, say: str = "", then: str | None = None) -> None:
+        route.append(list(pen_point(hid, along, GROOM_BACK)))
+        tasks.append({"face": list(pen_point(hid, *face)), "work": work, **({"hold": hold} if hold else {}), **({"say": say} if say else {}),
+                      **({"then": then} if then is not None else {})})
+
+    butt = s * BUTT_ALONG
+    stop(butt, (butt, BUTT_BACK), 5.0, "carry_bucket", "fill")
+    for t in sorted(TROUGHS, key=lambda a: -s * a):  # the near trough first
+        stop(t, (t, -0.36), 4.0, "carry_bucket", "water")
+    stand = s * (BUTT_ALONG + STAND_ALONG)
+    stop(stand, (stand, BUTT_BACK), 2.5, "", then="carry_brush")  # (the bucket left by the butt, the brush taken up)
+    for along in sorted(PEN_PLACES, key=lambda a: -s * a):  # then the mounts, from the butt's end along
+        stop(along, (along, HEAD_BACK), 6.0, "carry_brush", "brush")
+    return route, tasks
 
 
 def hub_npcs(spec: dict) -> list[dict]:

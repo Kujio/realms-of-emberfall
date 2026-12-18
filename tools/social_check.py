@@ -228,10 +228,10 @@ def check_town(c, town) -> None:
         if every and not 10 <= every[0] <= every[1] <= 3600:
             c.err(wb + "every must be [min, max] seconds with 10 <= min <= max <= 3600")
         for k in b:
-            if k not in ("id", "every", "finds", "news", "_comment") + BARK_LISTS:
+            if k not in ("id", "every", "finds", "news", "chores", "_comment") + BARK_LISTS:
                 c.err(f"{w}.barks[{i}]: unknown key '{k}'")
         _check_finds(c, b, wb, f"{w}.barks[{i}]")
-        total = _check_news(c, b, wb, f"{w}.barks[{i}]")
+        total = _check_news(c, b, wb, f"{w}.barks[{i}]") + _check_chores(c, b, wb, f"{w}.barks[{i}]")
         for name in BARK_LISTS:
             if name not in b:
                 continue
@@ -422,9 +422,36 @@ def _check_news(c, b: dict, wb: str, where: str) -> int:
     return total
 
 
+def _check_chores(c, b: dict, wb: str, where: str) -> int:
+    """Phase 54: {"fill": [...], ...}: what one at a task of its round says, by the task's `say` (mirrors
+    content_social.cpp); how many lines it holds."""
+    if "chores" not in b:
+        return 0
+    chores = b["chores"]
+    if not isinstance(chores, dict):
+        c.err(f"{where}.chores: must be an object")
+        return 0
+    total = 0
+    keys = [k for k in chores if k != "_comment"]
+    if len(keys) > 16:
+        c.err(wb + "chores holds at most 16 lists")
+    for key in keys:
+        if not BARK_ID.fullmatch(key):
+            c.err(wb + f"chores key '{key[:40]}' must be 1-32 chars of [a-z0-9_]")
+        lines = c.str_list(chores, key, f"{where}.chores")
+        total += len(lines)
+        if not 1 <= len(lines) <= 32:
+            c.err(wb + f"chores.{key} must hold 1..32 lines")
+        for line in lines:
+            why = bark_line_problem(line, "")
+            if why:
+                c.err(wb + f"chores.{key} line '{line[:40]}' {why}")
+    return total
+
+
 def bark_lists(content_dir: Path) -> dict[str, set[str]]:
     """Phase 51: each bark set's id, and which of its lists hold lines (a malformed file is reported by check_social).
-    Phase 53: news lists as "news.<kind>.<saw|heard>"."""
+    Phase 53: news lists as "news.<kind>.<saw|heard>". Phase 54: chores as "chores.<key>"."""
     try:
         doc = json.loads((content_dir / "social.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -438,6 +465,8 @@ def bark_lists(content_dir: Path) -> dict[str, set[str]]:
         for kind, v in news.items():
             if kind in NEWS_KINDS and isinstance(v, dict):
                 has |= {f"news.{kind}.{part}" for part in ("saw", "heard") if isinstance(v.get(part), list) and v[part]}
+        chores = b.get("chores") if isinstance(b.get("chores"), dict) else {}
+        has |= {f"chores.{k}" for k, v in chores.items() if k != "_comment" and isinstance(v, list) and v}
         return has
     return {b["id"]: lists(b) for b in barks if isinstance(b, dict) and isinstance(b.get("id"), str)}
 

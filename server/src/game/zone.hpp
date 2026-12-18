@@ -379,6 +379,10 @@ struct MobEntity {
   Vec3 chore_at;
   std::uint32_t chore_until = 0;
   bool working = false;
+  // Phase 54: a townsperson at a task of its round (MobSpawn::RouteTask): working until then (0 = not at one), at the
+  // task of that point of its route (kept: the route's point may change before the task is ended, on the way home).
+  std::uint32_t task_until = 0;
+  int task_at = -1;
   // Phase 51: a townsperson stopping at a hawker's tray: walking to it, asking for one of its goods (shop_item), or
   // just handed it; shop_at: the hawker; shop_until: when it gives up the walk, or the next step comes. bought: the
   // ware's item visual it carries off in its hands (nullptr = none; told as EntityEquipment.carry while it carries
@@ -934,6 +938,10 @@ class Zone {
   // of it when that changes (EntityEquipment; once a tick at most, from the mob update).
   std::string carry_visual(const MobEntity& m) const;
   void townsperson_load(MobEntity& m, AiState was, ZoneSink& sink);  // Phase 47: at a stop, or setting off from one
+  void route_task(MobEntity& m, AiState was, ZoneSink& sink);  // Phase 54: at a stop of a round with tasks
+  // Done (finished = true: at its end, or broken off for a word with a player) it takes up what the task then carries;
+  // called off (a fight, fear, nightfall) it keeps what it has (or has dropped).
+  void end_task(MobEntity& m, bool finished);
   // Phase 51 (zone_town.cpp): a townsperson with empty hands, resting at a stop or passing by, may walk over to a hawker
   // in sight and buy one of its goods. town_shop sees it through: true while it is shopping (the AI's own wandering waits).
   // start_shop: a hawker near enough to buy from, and the walk over begun. end_shop: done, or called off (the hawker

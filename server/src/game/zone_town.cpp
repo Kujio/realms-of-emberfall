@@ -382,6 +382,7 @@ void Zone::mob_attend(MobEntity& m, const PlayerEntity& p, float seconds) {
   const float dz = p.pos.z - m.pos.z;
   if (dx * dx + dz * dz > 1e-6f) m.yaw = facing(dx, dz);
   end_chat(m);  // Phase 52: it breaks off a word with another townsperson to answer
+  end_task(m, true);  // Phase 54: or its work
   if (!off_duty(m)) m.pause_until = std::max(m.pause_until, tick_ + ticks(seconds));  // (Phase 51: never cut short)
   m.changed_tick = tick_;
 }
@@ -452,7 +453,7 @@ bool Zone::start_shop(MobEntity& m) {
     m.next_shop_tick = tick_ + ticks(kShopFirst[0] + static_cast<float>(rng_.uniform()) * (kShopFirst[1] - kShopFirst[0]));
     return false;
   }
-  if (tick_ < m.next_shop_tick) return false;
+  if (tick_ < m.next_shop_tick || m.task_until != 0) return false;  // (Phase 54: nor from its work)
   m.next_shop_tick = tick_ + ticks(kShopLook);
   const BarkSet* mine = barks_of(m);
   if (!mine || mine->buy.empty()) return false;
@@ -638,6 +639,7 @@ bool Zone::about_town(const MobEntity& m) const {
 
 bool Zone::free_to_talk(const MobEntity& m) const {
   if (!m.alive() || m.away || !calm_state(m.state) || off_duty(m) || held_still(m) || m.shop != ShopStep::None) return false;
+  if (m.task_until != 0) return false;  // Phase 54: busy at a task of its round
   const BarkSet* b = barks_of(m);
   return b && !b->greet.empty() && !b->gossip.empty() && !b->answer.empty() && !b->part.empty();
 }
@@ -876,6 +878,65 @@ std::string Zone::news_line(const MobEntity& teller, const MobEntity::News& n) {
   if (lines->empty()) return {};
   const std::string& line = (*lines)[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines->size()) - 1))];
   return filled(filled(line, "{name}", n.name), "{ware}", n.ware);  // ("an ember rat came..." may start a sentence)
+}
+
+
+// ------------------------------------------------------------------ Phase 54: seeing to the animals
+
+// Arrived at a stop of a round with tasks (a groom at the stablemaster's pen): with what the task holds in hand (or
+// none), it turns to what it works at and is busy there a while (told as kFlag2Working), now and then saying so. It
+// carries on to the next stop what the task then takes up (what it held, unless the task says otherwise); a stop without
+// a task is an ordinary one. Stopped short of the point (a fight, a word on the way), it does nothing there.
+void Zone::route_task(MobEntity& m, AiState was, ZoneSink& sink) {
+  constexpr double kSays = 1.0 / 3.0;
+  const auto load = [&](const std::string& v) {
+    const auto it = std::find(m.def->loads.begin(), m.def->loads.end(), v);
+    return it == m.def->loads.end() ? -1 : static_cast<int>(it - m.def->loads.begin());
+  };
+  if (m.state == AiState::Wander && was == AiState::Idle) return end_task(m, !off_duty(m));  // (on its way: done; home: called off)
+  if (m.state != AiState::Idle || was != AiState::Wander || off_duty(m) || m.shop != ShopStep::None) return;
+  const SpawnGroup* g = patrol_of(m);
+  if (!g || m.patrol_at < 0 || static_cast<std::size_t>(m.patrol_at) >= g->spawn.tasks.size()) return;
+  const MobSpawn::RouteTask& t = g->spawn.tasks[static_cast<std::size_t>(m.patrol_at)];
+  if (horizontal_distance(m.pos, patrol_point(*g, m.patrol_at)) > 0.6f) return;
+  if (!t.set) {  // (an ordinary stop: what it bought at a tray is put away here, as at any townsperson's stop)
+    if (m.bought) {
+      m.bought = nullptr;
+      m.changed_tick = tick_;
+    }
+    return;
+  }
+  m.carry = load(t.hold);
+  m.bought = nullptr;
+  if (const float dx = t.face_x - m.pos.x, dz = t.face_z - m.pos.z; dx * dx + dz * dz > 1e-6f) m.yaw = facing(dx, dz);
+  m.working = true;
+  m.task_until = tick_ + std::max<std::uint32_t>(1, ticks(t.work));
+  m.task_at = m.patrol_at;
+  m.next_wander_tick = m.task_until + ticks(static_cast<float>(rng_.range(1, 3)));
+  m.changed_tick = tick_;
+  const BarkSet* b = t.say.empty() ? nullptr : barks_of(m);
+  const std::vector<std::string>* lines = b ? b->chore(t.say) : nullptr;
+  if (lines && !lines->empty() && tick_ >= bark_quiet_until_ && rng_.chance(kSays) && heard_near(m, sink)) {
+    say_near(m, (*lines)[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines->size()) - 1))], sink);
+    bark_quiet_until_ = tick_ + ticks(content_.social.bark_gap_seconds);
+  }
+}
+
+// Done, it takes up what the task then carries; called off, it keeps what it has (zone.hpp).
+void Zone::end_task(MobEntity& m, bool finished) {
+  if (m.task_until == 0) return;
+  const SpawnGroup* g = patrol_of(m);
+  if (finished && g && m.task_at >= 0 && static_cast<std::size_t>(m.task_at) < g->spawn.tasks.size()) {
+    const MobSpawn::RouteTask& t = g->spawn.tasks[static_cast<std::size_t>(m.task_at)];
+    if (t.has_then) {
+      const auto it = std::find(m.def->loads.begin(), m.def->loads.end(), t.then);
+      m.carry = it == m.def->loads.end() ? -1 : static_cast<int>(it - m.def->loads.begin());
+    }
+  }
+  m.task_until = 0;
+  m.task_at = -1;
+  m.working = false;
+  m.changed_tick = tick_;
 }
 
 }  // namespace ef::game

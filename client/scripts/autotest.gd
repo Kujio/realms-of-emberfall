@@ -58,6 +58,10 @@
 ## nearest townsperson and summon a road brigand there. The townsperson runs indoors from the fight, and the watch puts the
 ## brigand down; once it is back out, we hail it until it tells of the brigand. It passes then; with --screenshot PATH it
 ## saves PATH_news.png. Its `town_news` has the townsperson's name and what it said.
+## --stable ZONE,X,Z: Phase 54, for a game master's account: go to X,Z in a city at 10 in the morning (by the stablemaster's
+## pen) and watch its groom until we have seen it pour a bucket into a trough and brush a mount (each by a mount at the
+## rail), at its work with the thing in its hand. It passes then; with --screenshot PATH it saves PATH_pour.png and PATH_brush.png. Its
+## `stable` has the groom's name and the tasks seen.
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
 ## --raid NAME --partner NAME: Phase 14. Group with --partner, then invite the leader of another group (NAME) to
@@ -161,7 +165,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "",
+		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -246,6 +250,10 @@ func _goto(state: String) -> void:
 				return
 			if str(opts["town-news"]) != "":
 				_phase = "town_news"
+				_items_goto("settle")
+				return
+			if str(opts["stable"]) != "":
+				_phase = "stable"
 				_items_goto("settle")
 				return
 			if str(opts["craft"]) == "true":
@@ -443,6 +451,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "town_news":
 		_town_news_run(world, lp)
+		return
+	if _phase == "stable":
+		_stable_run(world, lp)
 		return
 	if _phase == "craft":
 		_craft_run(world, lp)
@@ -1266,6 +1277,75 @@ func _town_talk_run(world: Node, lp: Node3D) -> void:
 		get_tree().create_timer(2.0).timeout.connect(func() -> void:
 			_phase = "report"
 			_capture_and_report())
+
+
+# ------------------------------------------------------------------------------ seeing to the animals (Phase 54)
+
+var _stable_sent: int = 0
+var _stable_seen: Dictionary = {}  # "pour" / "brush" -> true, once seen
+var _stable_at: float = 0.0
+
+
+func _stable_run(world: Node, lp: Node3D) -> void:
+	var where: PackedStringArray = str(opts["stable"]).split(",")
+	if where.size() != 3:
+		_finish(false, "--stable wants ZONE,X,Z")
+		return
+	var since: float = _state_time - _items_t
+	var chat: Node = world.get("chat") as Node
+	var orders: Array[String] = ["/gm time 10", "/gm tp %s %s %s" % [where[0], where[1], where[2]]]
+	if _stable_sent < orders.size():
+		if since > 1.5 * float(_stable_sent + 1):
+			chat.call("say", orders[_stable_sent])
+			_stable_sent += 1
+		return
+	if _items_step == "done":
+		return  # (reporting in a moment)
+	if _total_time > float(opts["timeout"]) - float(opts["linger"]) - 10.0:
+		_finish(false, "the groom was not seen at both its tasks in %.0f s (seen %s; is the account a game master's?)" % [_total_time, _stable_seen.keys()])
+		return
+	if str((world.get("info") as Dictionary).get("zone_id", "")) != where[0] or since < 4.0:
+		return
+	var groom: RemoteEntity = null
+	for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+		if r.kind == RemoteEntity.KIND_MOB and r.is_alive() and r.is_civilian() and r.carry in ["carry_bucket", "carry_brush"]:
+			groom = r
+	if groom == null:
+		return
+	# Stand off on the road side of it (the pen behind it), looking at it.
+	var off: Vector3 = Vector3(float(where[1]), 0.0, float(where[2])) - groom.position
+	off.y = 0.0
+	off = off.normalized() * 4.5 if off.length() > 0.1 else Vector3(0.0, 0.0, -4.5)
+	if lp.position.distance_to(groom.position) > 8.0 and _state_time >= _stable_at:
+		_stable_at = _state_time + 4.0
+		chat.call("say", "/gm tp %s %.1f %.1f" % [where[0], groom.position.x + off.x, groom.position.z + off.z])
+		return
+	var to: Vector3 = groom.position - lp.position
+	lp.set("yaw", atan2(-to.x, -to.z))
+	var cv: CharacterVisual = groom.visual
+	if cv == null or not groom.is_working() or not cv.busy or not cv.attached.has("carry"):
+		return
+	# At a trough or a mount (not the butt, nor the stand): a mount at the rail within 3.5 m.
+	var by_mount: bool = false
+	for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+		if r.kind == RemoteEntity.KIND_NPC and r.class_id == "mount" and r.position.distance_to(groom.position) < 3.5:
+			by_mount = true
+	if not by_mount:
+		return
+	var task: String = "pour" if groom.carry == "carry_bucket" else "brush"
+	if _stable_seen.has(task):
+		return
+	_stable_seen[task] = true
+	_log("autotest: at %.0f s %s at work (%s)" % [_total_time, groom.display_name, task])
+	if str(opts["screenshot"]) != "":
+		_screenshot_soon(str(opts["screenshot"]).get_basename() + "_%s.png" % task, 1.2)
+	if _stable_seen.size() < 2:
+		return
+	_result["stable"] = [groom.display_name, _stable_seen.keys()]
+	_items_goto("done")
+	get_tree().create_timer(3.0).timeout.connect(func() -> void:
+		_phase = "report"
+		_capture_and_report())
 
 
 # ------------------------------------------------------------------------------ talk of the town (Phase 53)

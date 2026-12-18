@@ -98,6 +98,14 @@ PROPS: dict[str, dict] = {
                                                                  ("box", (1.34, 0.04, 0.34), (x, 0.42, -0.36), "slate"))] +
                           [("box", (9.7, 0.02, 3.8), (0, 0.01, 2), "straw")],
                   "collision": [("box", 10.2, 4.8, 0, 1.75, 0)]},
+    # Phase 54: by the far end of the pen's rail, where the city's groom fills a bucket for the troughs: a water butt
+    # bound with hoops, and beside it (+x) a stand with the brushes on it. tools/gen_world.py stands it there. (The water
+    # stands a little proud of the staves' closed top, so it shows.)
+    "water_butt": {"mesh": [("cyl", (0.4, 0.36, 0.89), (0, 0.445, 0), "plank"), ("cyl", (0.415, 0.415, 0.06), (0, 0.2, 0), "darkstone"),
+                            ("cyl", (0.41, 0.41, 0.06), (0, 0.76, 0), "darkstone"), ("cyl", (0.37, 0.37, 0.03), (0, 0.895, 0), "slate"),
+                            ("box", (0.5, 0.6, 0.6), (0.95, 0.3, 0), "timber"), ("box", (0.56, 0.04, 0.66), (0.95, 0.62, 0), "plank"),
+                            ("box", (0.1, 0.06, 0.24), (0.85, 0.67, -0.12), "bark"), ("box", (0.12, 0.08, 0.2), (1.05, 0.68, 0.14), "bark", "", 30)],
+                   "collision": [("box", 1.9, 0.9, 0.475, 0, 0)]},
     "dock": {"mesh": [("box", (6, 0.5, 22), (0, 0.25, 0), "plank"), ("cyl", (0.3, 0.3, 2.5), (-2.8, 0, 10.5), "timber"),
                       ("cyl", (0.3, 0.3, 2.5), (2.8, 0, 10.5), "timber")],
              "collision": []},

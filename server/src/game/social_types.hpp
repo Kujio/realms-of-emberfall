@@ -107,6 +107,13 @@ struct BarkSet {
   std::vector<std::string> buy, sell;
   std::vector<std::string> greet, gossip, answer, part;  // Phase 52: townsfolk stopping for a word
   std::array<NewsLines, kNewsKinds> news;  // Phase 53: by NewsKind
+  // Phase 54: what one at a task on its round says as it works (a route's tasks name a list here by its key: "fill").
+  std::vector<std::pair<std::string, std::vector<std::string>>> chores;
+  const std::vector<std::string>* chore(std::string_view key) const {
+    for (const auto& [k, lines] : chores)
+      if (k == key) return &lines;
+    return nullptr;
+  }
   bool has_news() const {
     for (const auto& n : news)
       if (!n.saw.empty() || !n.heard.empty()) return true;

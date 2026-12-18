@@ -3037,3 +3037,23 @@ is another game's race name, and it was replaced.
 - **Server only.** The lines go out as ordinary say lines, so the client needs nothing new, and a 0.45.0 client hears it
   all.
 
+
+## Phase 54: Seeing to the animals
+
+- **Tasks on a route, not a new kind of mob.** A groom is a townsperson with a lingering route like the rest; its
+  `patrol.tasks` say what it does at each point. The grooms are the only ones with tasks for now, but a smith at an anvil
+  or a washer at a well would be content alone.
+- **What a task is.** Something to face, how long, what to hold (one of its own loads, or nothing), an optional chore line
+  and what to carry on with after. Facing a point rather than an angle lets the check refuse one that looks at nothing
+  (a wall or an obstacle must lie within 0.3 m of the point it faces), and keeps it right when a pen is turned.
+- **The bucket stays by the butt.** At the brush stand the groom takes up a brush with empty hands (`then`): walking to the
+  mounts with a bucket in one hand and a brush in the other would want two grips at once. The change happens at the stand,
+  unseen; a set-down animation is left for later.
+- **One hand, not two.** A bucket and a brush are held in the right hand (grips `hang` and `tool`), so the groom walks and
+  talks as an empty-handed townsperson does; only the old two-handed carries (`sides`) fill both arms. A 0.46.0 client has
+  no such grips and shows them as an armful.
+- **Busy means busy.** In the middle of a task the groom neither stops for a word nor buys at a tray (nor opens a shop,
+  for a townsperson who is one); a hail ends the task (a player comes first), and so do a fight and nightfall.
+- **The layout changes.** The water butt is solid, so the three cities' layout hashes change, and a 0.46.0 client is asked
+  to update there; the protocol and the database are as before. It stands at the far end of each rail from the
+  stablemaster, so it does not crowd the trade.

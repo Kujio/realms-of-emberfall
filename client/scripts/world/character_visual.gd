@@ -155,6 +155,21 @@ const BUSY_REACH: float = 0.28  # how far each hand moves, up and down by turns
 const BUSY_RATE: float = 5.5  # radians a second
 var busy: bool = false
 var _busy_t: float = 0.0
+## Phase 54: a thing held in one hand (a visual's "grip": "hang", a bucket by its bail; "tool", a groom's brush; both at
+## attach_point main_hand): the arms swing as they will, a bucket hanging plumb and a brush held upright, bristles ahead.
+## At work: a bucket held out in both hands and tipped to pour, POUR_TIP; a brush stroked up and down a beast's head
+## (BRUSH_*), the other hand on its neck, with less of a bend.
+const POUR_ARM: Vector3 = Vector3(0.12, 0.72, 0.68)
+const POUR_FOREARM: Vector3 = Vector3(-0.4, 0.85, 0.35)
+const POUR_TIP: float = 1.0
+const BRUSH_LEAN: float = 0.12
+const BRUSH_ARM: Vector3 = Vector3(0.18, 0.8, 0.45)  # (a beast's head at the rail is about chest high)
+const BRUSH_FOREARM: Vector3 = Vector3(-0.25, 0.95, 0.0)
+const BRUSH_REACH: float = 0.4  # how far the forearm moves up and down with each stroke
+const BRUSH_RATE: float = 4.0  # radians a second
+const STEADY_ARM: Vector3 = Vector3(0.25, 0.85, 0.4)  # the free hand, on the beast's neck
+const STEADY_FOREARM: Vector3 = Vector3(-0.15, 0.95, 0.1)
+const ONE_HAND_GRIPS: Array = ["hang", "tool"]
 var _perch_t: float = 0.0
 var _perch_lift: float = 0.0
 var _perch_shift: Vector3 = Vector3.ZERO
@@ -595,7 +610,7 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 	else:
 		_play(state)
 		_advance(delta)
-		if mount != null or perched(state) or attached.has("carry"):
+		if mount != null or perched(state) or arms_full():
 			_work(delta, false)  # straightens up from its work, whatever it does next
 		if mount != null and state == "sit":
 			_astride()
@@ -604,7 +619,7 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 			_fit_seat()
 		elif perched(state):
 			_sit_up_there()
-		elif attached.has("carry") and state != "death" and state != "sit":
+		elif arms_full() and state != "death" and state != "sit":
 			if _grip == "sides":
 				_hold_arms(TRAY_ARM, TRAY_FOREARM)  # Phase 47
 				_level_carry()
@@ -615,6 +630,7 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 				_hold_arms(CARRY_ARM, CARRY_FOREARM)  # Phase 43: both arms round what it carries home
 		elif mount == null:
 			_work(delta, state == "idle")
+			_hold_one_handed()  # Phase 54 (after the arms are where its work puts them)
 		if mount == null and not perched(state):
 			_talk(delta, state)  # Phase 52
 		else:
@@ -1044,11 +1060,25 @@ func _work(delta: float, still: bool) -> void:
 	if not at_it and _busy_t <= 0.0:
 		return
 	_busy_t = move_toward(_busy_t, 1.0 if at_it else 0.0, delta / BUSY_SECONDS)
-	_lean = BUSY_LEAN * smoothstep(0.0, 1.0, _busy_t)
+	var held: String = _grip if attached.has("carry") else ""
+	_lean = (BRUSH_LEAN if held == "tool" else BUSY_LEAN) * smoothstep(0.0, 1.0, _busy_t)
 	_lean_in()
-	if at_it:
+	if not at_it:
+		return
+	if held == "hang":
+		_hold_arms(POUR_ARM, POUR_FOREARM)  # Phase 54: both hands on the bucket
+	elif held == "tool" and _arms.size() == 2 and _skeleton != null and _skeleton.is_inside_tree() and _instance.is_inside_tree():
+		var stroke: float = sin(_time * BRUSH_RATE) * BRUSH_REACH
+		_aim_arm(_arms[0] as Array, STEADY_ARM, STEADY_FOREARM)
+		_aim_arm(_arms[1] as Array, BRUSH_ARM, BRUSH_FOREARM + Vector3(0.0, 0.0, stroke))
+	else:
 		var beat: float = sin(_time * BUSY_RATE) * BUSY_REACH
 		_hold_arms(BUSY_ARM, BUSY_FOREARM, beat)
+
+
+## Whether what it carries takes both arms (Phase 54: a thing held in one hand leaves the arms their own).
+func arms_full() -> bool:
+	return attached.has("carry") and not _grip in ONE_HAND_GRIPS
 
 
 func can_be_busy() -> bool:
@@ -1092,7 +1122,7 @@ func talk_amount() -> float:
 
 ## Whether its off hand is free to gesture with.
 func hand_free() -> bool:
-	return not attached.has("carry") and not attached.has("off_hand") and not attached.has("off_hand_held")
+	return not arms_full() and not attached.has("off_hand") and not attached.has("off_hand_held")
 
 
 ## Time passes for a line being said, whether it is shown or not (riding, perched, or too far off to be drawn): one
@@ -1203,6 +1233,28 @@ func _level_carry() -> void:
 		return
 	ahead = ahead.normalized()
 	holder.basis = chest.inverse() * Basis(Vector3.UP.cross(ahead), Vector3.UP, ahead) * Basis.from_scale(holder.scale)
+
+
+## Phase 54: a bucket hangs plumb from the fist (tipped forward as it pours), and a brush is held upright, bristles to
+## the front (+Z, the way the model faces): its holder is turned back against the hand bone, wherever the animation put it.
+func _hold_one_handed() -> void:
+	if not attached.has("carry") or not _grip in ONE_HAND_GRIPS or is_placeholder:
+		return
+	var grip: BoneAttachment3D = attached.get("carry") as BoneAttachment3D
+	if grip == null or grip.get_child_count() == 0 or not _skeleton.is_inside_tree() or not _instance.is_inside_tree():
+		return
+	var bone: int = _skeleton.find_bone(grip.bone_name)
+	if bone < 0:
+		return
+	var holder: Node3D = grip.get_child(0) as Node3D
+	var to_model: Basis = _instance.global_transform.basis.inverse() * _skeleton.global_transform.basis
+	var hand: Basis = (to_model * _skeleton.get_bone_global_pose(bone).basis).orthonormalized()
+	var want: Basis = Basis(Vector3.RIGHT, Vector3.UP, Vector3.BACK)  # (the model's own frame: +Z ahead)
+	if _grip == "hang":
+		want = want.rotated(Vector3.RIGHT, POUR_TIP * smoothstep(0.0, 1.0, _busy_t))  # (its top toward the front)
+	else:
+		want = Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP)  # handle up, bristles (-Y) ahead
+	holder.basis = hand.inverse() * want * Basis.from_scale(holder.scale)
 
 
 ## Phase 51: puts what is held in the hands at WARE_AT from the chest, straight out in front of the body (the chest bone

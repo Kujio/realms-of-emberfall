@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 54: Seeing to the animals (a groom in each starting city works a round at the stablemaster's rail all day: fills a bucket at a new water butt and pours it into each trough, then takes a brush from the stand and brushes each mount in turn, holding each in one hand, bent to the work and now and then saying so; version 0.47.0, protocol v33)
 - [x] Phase 53: Talk of the town (townsfolk who see a monster fought in their streets, a stranger the watch orders off or a player buying the last of something talk of it for twenty minutes: in a word on their rounds, where it goes round by word of mouth, and to a player who hails them, never the one it is about; version 0.46.0, protocol v33)
 - [x] Phase 52: A word in passing (townsfolk who meet on their rounds stop for a word: one walks over, they stand face to face and talk turn about, a greeting each, news and its answer, a farewell each, then go on; whoever speaks nods and gestures with a free hand; speech bubbles that would cover each other stack; version 0.45.0, protocol v33)
 - [x] Phase 51: At the tray (townsfolk with empty hands who see the city's hawker walk over and buy one of the day's goods by name, which the hawker hands over with a word; they carry it off in both hands and put it away at their next stop; never the last of a line; the hawkers' rounds pass the other townsfolk's stops; version 0.44.0, protocol v33)
@@ -64,6 +65,45 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 54: Seeing to the animals (completed 2026-12-18, version 0.47.0)
+
+Chosen from Phase 53's Next list: its first line. The protocol (v33) and the database (schema v13) are unchanged; the three
+cities' layouts change (a water butt by each pen), so a 0.46.0 client is asked to update in them.
+
+**Done**
+- **Route tasks** (`MobSpawn::RouteTask`, `content_world.cpp`; `Zone::route_task` / `end_task`, `zone_town.cpp`): a
+  lingering route may give each of its points a task, `{face, work, hold?, say?, then?}`. Arrived there, the townsperson
+  takes `hold` in hand (one of its loads, or none), turns to `face`, is at work (`kFlag2Working`) for `work` seconds and
+  says one of its barks' `chores.<say>` lines one time in three; done, it carries on with `then` (or what it held). It
+  does not stop for a word or buy at a tray in the middle of one; a hail, a fight or nightfall ends it.
+- **The grooms** (`tools/gen_world.py` `groom_round`; `town_roster.py`): Wat Hollin, Pip Thistledown and Dagny Hearthrock,
+  by day, an 8-stop round behind the rail of each city's pen: the butt (fill), each trough (water), the brush stand
+  (the bucket left, a brush taken up), each of the four mounts (brush).
+- **The water butt** (`tools/world_props.py` `water_butt`), hooped, with a stand of brushes beside it, solid; in each city's
+  scene at the end of the rail away from the stablemaster.
+- **A bucket and a brush** (`tools/gen_models.py`, `carry_bucket`, `carry_brush`) held in one hand (grips `hang` and
+  `tool`, at `main_hand`): the arms swing as it walks and the free hand gestures as it talks; pouring, both hands hold the
+  bucket out and tip it; brushing, the right hand strokes up and down at a beast's head and the left steadies it.
+- **Content**: `chores` lines (fill, water, brush) in the three cities' folk bark sets. The content check (server and
+  `validate_content.py`) wants one task (or null) per point, a lingering, single townsperson with loads, each `face`
+  0.3..3 m from its point and on something solid, `work` 1..60 s, `hold`/`then` among its loads, `say` among its chores.
+- **Checks**: 7 new server test cases (`test_grooms.cpp`, 618 in all): each city's round over eight minutes (every
+  stop, its time, what is held and faced, the working flag, chore lines), the content's shape, a hail ending a task, the
+  brush taken up at the stand when done but not when feared or at nightfall, a purchase put away at a stop without a
+  task, the groom running from a fight and going home at night, and broken tasks and chores refused. 17 new client
+  checks (2036): the bucket hangs plumb, the brush stands upright, the pour, the stroke and the free hand's gesture. 19
+  more broken copies in the validator's self-test (348). The autotest's `--stable ZONE,X,Z` watches the groom pour into a trough and brush a mount in the real
+  client (Emberhold, Thornwood and Cragmouth all passed).
+
+**Stubbed / limitations**
+- The mounts take no notice: they neither drink nor turn to the brush.
+- The bucket and the brush change in the groom's hand at the stand; it is not seen putting one down for the other.
+
+**Next**
+- Mounts that see to themselves: a head lowered to the trough after the groom has watered it.
+- Cooking fires: a camp that eats what it brought home, at dusk.
+- Guards who hear the town's talk: a stranger warned off at one gate is known at the other.
 
 ### Phase 53: Talk of the town (completed 2026-12-18, version 0.46.0)
 

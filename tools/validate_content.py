@@ -812,8 +812,12 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
                     for k in ("loop", "linger"):
                         if k in pt and not isinstance(pt[k], bool):
                             c.err(f"zone '{zid}': patrol '{k}' of '{mob}' must be true or false")
+                    if "tasks" in pt:
+                        check_route_tasks(c, zid, z, mob, sp, pt, mobs, bark_lists)
                 elif isinstance(pt, dict) and any(k in pt for k in ("loop", "linger")):
                     c.err(f"zone '{zid}': spawn for '{mob}' sets loop or linger with no route")
+                elif isinstance(pt, dict) and "tasks" in pt:  # Phase 54
+                    c.err(f"zone '{zid}': patrol of '{mob}' has tasks but no route (a task goes with a route's waypoint)")
                 elif not isinstance(pt, dict) or not all(type(pt.get(k)) is int for k in ("road", "from", "to")):
                     c.err(f"zone '{zid}': patrol of '{mob}' must be {{road, from, to}} (whole numbers) or {{route, loop, linger}}")
                 elif not 0 <= pt["road"] < len(roads):
@@ -879,6 +883,65 @@ def camp_seat(x: float, z: float, i: int, n: int, seat_radius: float) -> tuple[f
     evenly spaced, seat 0 due east (+x), counted round toward +z. Single-precision, as the server reckons it."""
     a = 6.28318530718 * i / max(n, 1)
     return x + math.cos(a) * seat_radius, z + math.sin(a) * seat_radius
+
+
+def _finite(v) -> bool:
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        return False
+    try:
+        return math.isfinite(v)
+    except OverflowError:  # (an int too large for a float)
+        return False
+
+
+def check_route_tasks(c: Checker, zid: str, z: dict, mob: str, sp: dict, pt: dict, mobs: list, bark_lists: dict) -> None:
+    """Phase 54: a task at each waypoint of a lingering route (mirrors content_world.cpp): null, or {face: [x, z], work,
+    hold?, say?, then?}, of one townsperson who holds one of its own loads (or none) at each and takes up one (or none)
+    after, faces something solid within reach and says its own chores."""
+    wp = f"zone '{zid}': route of '{mob}' "
+    tasks, route = pt["tasks"], pt.get("route")
+    if not isinstance(tasks, list) or not isinstance(route, list):
+        c.err(wp + "tasks must be an array, one task (or null) for each waypoint")
+        return
+    if len(tasks) != len(route):
+        c.err(wp + f"needs one task (or null) for each of its {len(route)} points")
+    if pt.get("linger") is not True:
+        c.err(wp + "has tasks: it must linger at its points")
+    if sp.get("count", 1) != 1:
+        c.err(wp + "has tasks: it is walked by one alone")
+    md = next((m for m in mobs if isinstance(m, dict) and m.get("id") == mob), {})
+    loads = md.get("loads") if isinstance(md.get("loads"), list) else []
+    if not loads or md.get("keeps_load") is True:
+        c.err(wp + "has tasks: its mob must carry loads about (and not keep one)")
+    barks = md.get("barks")
+    has = (bark_lists.get(barks) if isinstance(barks, str) else None) or set()  # (a broken reference is told elsewhere)
+    for i, (t, q) in enumerate(zip(tasks, route)):
+        if t is None:
+            continue
+        wt = wp + f"task {i} "
+        if not isinstance(t, dict):
+            c.err(wt + "must be null or {face, work, hold, say, then}")
+            continue
+        for k in t:
+            if k not in ("face", "work", "hold", "say", "then", "_comment"):
+                c.err(wt + f"unknown key '{k}'")
+        face = t.get("face")
+        if not (isinstance(face, list) and len(face) == 2 and all(_finite(v) for v in face)):
+            c.err(wt + "face must be [x, z]")
+        elif isinstance(q, list) and len(q) == 2 and all(_finite(v) for v in q):
+            # (Huge numbers are far from anything, and would overflow the subtraction's float.)
+            if any(abs(v) > 1e9 for v in face + q) or not 0.3 <= math.hypot(face[0] - q[0], face[1] - q[1]) <= 3.0:
+                c.err(wt + "must face something 0.3..3 m from its point")
+            elif route_leg_clear(z, face[0], face[1], face[0], face[1], 0.3):
+                c.err(wt + "faces nothing solid (a wall or an obstacle within 0.3 m of where it looks)")
+        if not (_finite(t.get("work")) and 1 <= t["work"] <= 60):
+            c.err(wt + "work must be 1..60 seconds")
+        if t.get("hold", "") not in loads + [""]:
+            c.err(wt + f"holds '{t.get('hold')}', which is not one of '{mob}''s loads")
+        if t.get("then", "") not in loads + [""]:
+            c.err(wt + f"then carries '{t.get('then')}', which is not one of '{mob}''s loads")
+        if "say" in t and (not isinstance(t["say"], str) or f"chores.{t['say']}" not in has):
+            c.err(wt + f"says '{t.get('say')}', which its barks have no chores list for")
 
 
 def route_leg_clear(z: dict, ax: float, az: float, bx: float, bz: float, body: float = PATROL_BODY) -> bool:
@@ -1440,6 +1503,11 @@ def _npc(d: dict, nid: str) -> dict:
     return next(n for n in d["npcs"] if n["id"] == nid)
 
 
+def _groom_round(d: dict) -> dict:
+    """Phase 54: the patrol of Emberhold's groom (in a copy of zones/emberhold.json)."""
+    return next(s for s in d["spawns"] if s["mob"] == "emberhold_groom")["patrol"]
+
+
 def _mob(d: dict, mid: str) -> dict:
     return next(m for m in d["mobs"] if m["id"] == mid)
 
@@ -1566,8 +1634,10 @@ SELF_TESTS = [
     ("social.json", lambda d: d["town"].__setitem__("bark_radius", 10**400), "'bark_radius' must be a finite number"),
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("civilian")).__setitem__("barks", "nobody"), "unknown barks 'nobody'"),
     # Phase 47: what townsfolk carry about.
-    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "carry_tray").__setitem__("grip", "teeth"), "grip may only be 'sides'"),
-    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "bow_on_back").__setitem__("grip", "sides"), "grip may only be 'sides'"),
+    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "carry_tray").__setitem__("grip", "teeth"), "grip may only be 'sides', 'hang' or 'tool'"),
+    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "bow_on_back").__setitem__("grip", "sides"), "grip may only be 'sides', 'hang' or 'tool'"),
+    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "carry_bucket").pop("attach_point"), "is held at attach_point main_hand"),
+    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "carry_brush").__setitem__("attach_point", "tail"), "is held at attach_point main_hand"),
     ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_farmer").__setitem__("in_hands", ["pitchfork"]),
      "in_hands node 'pitchfork' is not a mesh node"),
     ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_farmer").__setitem__("in_hands", ["attach-righthand"]),
@@ -1647,6 +1717,24 @@ SELF_TESTS = [
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("news"))["news"]["warned"].__setitem__("told", ["x"]), "unknown key 'told'"),
     ("social.json", lambda d: d["town"].__setitem__("news_seconds", 30), "news_seconds must be 60..86400"),
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("news"))["news"]["fight"]["heard"].append("The watch fought something."), "must say who it was about ({name})"),
+    # Phase 54: seeing to the animals.
+    ("zones/emberhold.json", lambda d: _groom_round(d)["tasks"].pop(), "needs one task (or null) for each of its 8 points"),
+    ("zones/emberhold.json", lambda d: _groom_round(d).__setitem__("linger", False), "has tasks: it must linger at its points"),
+    ("zones/emberhold.json", lambda d: _groom_round(d)["tasks"][0].__setitem__("hold", "carry_keg"), "holds 'carry_keg', which is not one of"),
+    ("zones/emberhold.json", lambda d: _groom_round(d)["tasks"][3].__setitem__("then", "carry_tray"), "then carries 'carry_tray', which is not one of"),
+    ("zones/emberhold.json", lambda d: _groom_round(d)["tasks"][0].__setitem__("say", "sing"), "says 'sing', which its barks have no chores list for"),
+    ("zones/emberhold.json", lambda d: _groom_round(d)["tasks"][1].__setitem__("work", 0), "work must be 1..60 seconds"),
+    ("zones/emberhold.json", lambda d: _groom_round(d)["tasks"][1].__setitem__("work", 10**400), "work must be 1..60 seconds"),
+    ("zones/emberhold.json", lambda d: _groom_round(d)["tasks"][1].__setitem__("face", [10**308, 0]), "must face something 0.3..3 m from its point"),
+    ("zones/emberhold.json", lambda d: _groom_round(d)["tasks"][0].__setitem__("face", [d["spawns"][0]["x"], -90.0]), "must face something 0.3..3 m from its point"),
+    ("zones/emberhold.json", lambda d: _groom_round(d)["tasks"][0].__setitem__("face", [_groom_round(d)["route"][0][0], _groom_round(d)["route"][0][1] - 1.0]), "faces nothing solid"),
+    ("zones/emberhold.json", lambda d: _groom_round(d)["tasks"][2].__setitem__("sing", True), "unknown key 'sing'"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("chores"))["chores"].__setitem__("fill", []), "chores.fill must hold 1..32 lines"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("chores"))["chores"]["brush"].append("Easy, {player}."), "chores.brush line"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("chores"))["chores"].__setitem__("Fill Up", ["Up."]), "chores key 'Fill Up' must be"),
+    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "carry_bucket").__setitem__("attach_point", "head"), "is held at attach_point main_hand"),
+    ("mobs.json", lambda d: _mob(d, "emberhold_groom").__setitem__("model", "pf_wolf"), "has no attachment point for"),
+    ("mobs.json", lambda d: _mob(d, "emberhold_groom").__setitem__("barks", []), "says 'fill', which its barks have no chores list for"),
     # Phase 40: guards warn off.
     ("social.json", lambda d: d["town"].__setitem__("warn_seconds", 1), "social.town.warn_seconds must be 2..60"),
     ("social.json", lambda d: d["town"].__setitem__("warn_forget_seconds", -1), "social.town.warn_forget_seconds must be 0..3600"),
