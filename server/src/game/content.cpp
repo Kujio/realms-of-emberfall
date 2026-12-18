@@ -2117,6 +2117,10 @@ std::vector<std::string> validate_content(const Content& c) {
       const BarkSet& bs = c.social.barks[static_cast<std::size_t>(bi)];
       if (m.keeps_load && bs.sell.empty()) e.push_back(w + "keeps its load (a hawker's tray), and barks '" + m.barks + "' has no sell lines");
       if (!m.keeps_load && bs.buy.empty()) e.push_back(w + "carries loads about (and buys at a hawker's tray), and barks '" + m.barks + "' has no buy lines");
+      // Phase 52: and stops for a word with another on its rounds: a greeting, news or an answer to it, a farewell.
+      const std::pair<const char*, const std::vector<std::string>*> talk[] = {{"greet", &bs.greet}, {"gossip", &bs.gossip}, {"answer", &bs.answer}, {"part", &bs.part}};
+      for (const auto& [name, list] : talk)
+        if (!m.keeps_load && list->empty()) e.push_back(w + "carries loads about (and stops for a word on its rounds), and barks '" + m.barks + "' has no " + name + " lines");
     }
     if (!m.barks.empty() && c.social.find_barks(m.barks) < 0) e.push_back(w + "unknown barks '" + m.barks + "'");
   }

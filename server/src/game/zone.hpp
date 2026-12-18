@@ -300,6 +300,7 @@ struct PlayerEntity {
 enum class CampErrand : std::uint8_t { None, Out, Linger, Back };  // Phase 41
 enum class CampChore : std::uint8_t { None, ToPile, AtPile, ToFire, AtFire };  // Phase 48
 enum class ShopStep : std::uint8_t { None, ToTray, Asking, Handed };  // Phase 51
+enum class ChatStep : std::uint8_t { None, ToMeet, Waiting, Talking };  // Phase 52
 
 struct NpcEntity {
   EntityId id = 0;
@@ -392,6 +393,19 @@ struct MobEntity {
   const std::string* bought_sent = nullptr;
   std::uint32_t next_shop_tick = 0;
   EntityId serving = 0;
+  // Phase 52: two townsfolk stopping for a word on their rounds. The one who goes over (chat_leads) walks to chat_spot,
+  // beside the other (ToMeet), who stands and waits for it (Waiting); then both stand face to face and talk (Talking),
+  // the one who came over keeping the turns: chat_line the next line (0-5: a greeting each, a piece of news and its
+  // answer, a farewell each), due at chat_until (or, walking over, the walk given up then). chat_with: the other.
+  // next_chat_tick: the first tick it may stop for a word again (0 = not yet chosen).
+  ChatStep chat = ChatStep::None;
+  bool chat_leads = false;
+  std::uint8_t chat_line = 0;
+  EntityId chat_with = 0;
+  Vec3 chat_spot;
+  std::uint32_t chat_until = 0;
+  std::uint32_t next_chat_tick = 0;
+  const std::string* chat_said = nullptr;  // the line said last (the other does not just say it back)
   // Phase 46: the vendor or quest giver this townsperson is (def null = neither), under this mob's entity id and
   // kept where the mob is.
   NpcEntity service;
@@ -910,6 +924,16 @@ class Zone {
   bool start_shop(MobEntity& m);
   bool held_still(const MobEntity& m) const;  // stunned or mesmerized
   void end_shop(MobEntity& m);
+  // Phase 52 (zone_town.cpp): two townsfolk about their errands, meeting on their rounds, may stop for a word.
+  // town_chat sees it through, for either of them: true while it talks, or waits for the other (the AI's own
+  // wandering waits). about_town: a townsperson on its rounds (who shops and talks), whatever it is doing now.
+  // free_to_talk: and calm, on duty, not held still, nor shopping, with lines for it. start_chat: one near, the walk
+  // over begun. end_chat: done, or called off (both go on with their rounds).
+  bool town_chat(MobEntity& m, ZoneSink& sink);
+  bool about_town(const MobEntity& m) const;
+  bool free_to_talk(const MobEntity& m) const;
+  bool start_chat(MobEntity& m);
+  void end_chat(MobEntity& m);
   void send_carry(MobEntity& m, ZoneSink& sink);
   // Phase 44 (zone_camps.cpp): a find set down by the fire joins its camp's piles (when it leaves anything); the
   // piles' finds go in time. tick_camp_stock (once a second) clears what has gone and tells the zone's players of a

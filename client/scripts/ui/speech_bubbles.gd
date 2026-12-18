@@ -2,6 +2,8 @@
 ## for a few seconds, as well as going to the chat window: up to three lines a speaker, the newest at the
 ## bottom, each fading out when its time is up. A speaker behind the camera, too far off for the channel,
 ## or not drawn (past the quality level's distance) shows none; nearer speakers draw over farther ones.
+## Phase 52: and a farther speaker's bubble that would cover a nearer one's (two talking face to face, seen end on)
+## goes up above it, without its tail.
 ## A speaker is any Node3D with bubble_point() -> Vector3 and bubble_visible() -> bool (the local player
 ## and remote entities).
 extends Control
@@ -155,7 +157,10 @@ func _process(delta: float) -> void:
 	place(get_viewport().get_camera_3d())
 
 
-## Puts each speaker's bubbles over their head as `cam` sees it, nearest drawn last (on top).
+const STACK_GAP: float = 6.0  # pixels between a bubble and one moved up above it
+
+## Puts each speaker's bubbles over their head as `cam` sees it, nearest drawn last (on top); one that would cover a
+## nearer speaker's goes up above it.
 func place(cam: Camera3D) -> void:
 	var by_distance: Array = []
 	for speaker: Variant in _speakers.keys():
@@ -181,10 +186,61 @@ func place(cam: Camera3D) -> void:
 		var lines: Array = entry["lines"] as Array
 		var newest: Dictionary = lines.back() as Dictionary if not lines.is_empty() else {}
 		tail.modulate.a = (newest["panel"] as Control).modulate.a if not newest.is_empty() else 0.0
-		by_distance.append([far, box])
+		by_distance.append([far, box, tail])
 	by_distance.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) > float(b[0]))
+	# Nearest first: each keeps its place unless a nearer one's is there; then it goes up above that (and above any
+	# it then meets), its tail hidden: it no longer points at the head under it.
+	var taken: Array[Rect2] = []
+	var screen: Vector2 = get_viewport_rect().size
+	for i: int in range(by_distance.size() - 1, -1, -1):
+		var item: Array = by_distance[i] as Array
+		var shown: VBoxContainer = item[1] as VBoxContainer
+		if not shown.visible:
+			continue
+		var r: Rect2 = Rect2(shown.position, shown.size)
+		var moved: bool = false
+		if _overlaps(r, taken):
+			r = _clear_place(r, taken, screen)
+			moved = true
+		shown.position = r.position.round()
+		if moved:
+			(item[2] as Polygon2D).modulate.a = 0.0
+		taken.append(r)
 	for i: int in by_distance.size():
 		move_child(by_distance[i][1] as Control, i)
+
+
+static func _overlaps(r: Rect2, taken: Array[Rect2]) -> bool:
+	for t: Rect2 in taken:
+		if r.intersects(t.grow(STACK_GAP * 0.5)):
+			return true
+	return false
+
+
+## Where a bubble that would cover a nearer one goes instead: the nearest place up above the bubbles it meets that is on the
+## screen and clear of every bubble; with none, beside them (right, or else left); with no clear place at all, the first
+## of those on the screen (a crowd of speakers at the very top of the screen).
+static func _clear_place(r: Rect2, taken: Array[Rect2], screen: Vector2) -> Rect2:
+	var ups: Array[Rect2] = []
+	var sides: Array[Rect2] = []
+	for t: Rect2 in taken:
+		if t.position.y - r.size.y - STACK_GAP <= r.position.y:  # (up, never down over its own speaker)
+			ups.append(Rect2(Vector2(r.position.x, t.position.y - r.size.y - STACK_GAP), r.size))
+		sides.append(Rect2(Vector2(t.end.x + STACK_GAP, r.position.y), r.size))
+		sides.append(Rect2(Vector2(t.position.x - STACK_GAP - r.size.x, r.position.y), r.size))
+	ups.sort_custom(func(a: Rect2, b: Rect2) -> bool: return a.position.y > b.position.y)  # (lowest first: nearest its head)
+	var fallback: Rect2 = r
+	var have_fallback: bool = false
+	for c: Rect2 in ups + sides:
+		var on_screen: bool = c.position.y >= 0.0 and c.position.x >= 0.0 and c.end.x <= screen.x
+		if not on_screen:
+			continue
+		if not _overlaps(c, taken):
+			return c
+		if not have_fallback:
+			fallback = c
+			have_fallback = true
+	return fallback
 
 
 ## For tests and the end-to-end run: the lines over `speaker`, oldest first.

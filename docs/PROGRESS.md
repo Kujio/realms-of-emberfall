@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 52: A word in passing (townsfolk who meet on their rounds stop for a word: one walks over, they stand face to face and talk turn about, a greeting each, news and its answer, a farewell each, then go on; whoever speaks nods and gestures with a free hand; speech bubbles that would cover each other stack; version 0.45.0, protocol v33)
 - [x] Phase 51: At the tray (townsfolk with empty hands who see the city's hawker walk over and buy one of the day's goods by name, which the hawker hands over with a word; they carry it off in both hands and put it away at their next stop; never the last of a line; the hawkers' rounds pass the other townsfolk's stops; version 0.44.0, protocol v33)
 - [x] Phase 50: At the rail, by the fire (the mounts a stablemaster sells stand saddled at a rail beside them, and say what they are and cost; campfires burn low and smoke by day and are built up at dusk, by the watch, with a word; version 0.43.0, protocol v33)
 - [x] Phase 49: Tack and trays (stirrups under every rider's feet; a mount that was won wears fine tack, one that was bought plain; the day's goods lie on a hawker's tray, a sold-out one's place bare; version 0.42.0, protocol v33)
@@ -62,6 +63,45 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 52: A word in passing (completed 2026-12-18, version 0.45.0)
+
+Chosen from Phase 51's Next list: its last line, the one of the three that needs no new art. Nothing changes on the wire
+(protocol v33), in the database (schema v13) or in the client's copy of the cities (a 0.44.0 client plays on).
+
+**Done**
+- **Townsfolk stop for a word** (`Zone::town_chat`, `zone_town.cpp`): a townsperson about its errands who sees another
+  within 24 m from a stop of its round, or 12 m passing, in plain sight, may (one time in two, each at most every 2.5-5.5
+  minutes) walk over to stand 1.4 m from it; the other stops where it is and turns to it. They say six lines turn about,
+  3 seconds apart, from their own bark sets (`social.json` `greet`, `gossip`, `answer`, `part`): a greeting each, news
+  and its answer, a farewell each. Then each goes on with its round from where it was in it. No two talks start within
+  24 m of each other; a hail, a fright, a fight, a stun, the end of their hours or a death breaks one off, and the other
+  goes on. Talking, they neither shop nor say their own day's lines.
+- **Speakers nod and gesture** (`character_visual.gd` `talk`, `_nod`, `_aim_arm`): any line said or shouted by a mob or
+  player nods its head and lifts its off hand out in front for about as long as the line takes to say; one carrying
+  something only nods.
+- **Bubbles stack** (`speech_bubbles.gd` `place`): a farther speaker's bubble that would cover a nearer one's goes up
+  above it, without its tail.
+- **Cragmouth's townsman and farmhand** each have a new stop on the main road, where they meet (`tools/gen_world.py`).
+- **Checks**: 6 new server test cases (606): one talk followed from the walk over to both going on (the other standing,
+  both turned to each other, six lines of the right kinds in turn, nothing set down, each back to the stop it was bound
+  for); two of a set never echo each other; a hail of either, a fright, a stun or a death breaks it off (one stunned on its way over goes on with its
+  round after); talking and
+  shopping never together; and in each city over 40 minutes, at least four talks between more than one pair, never two
+  near at once. 6 more broken copies in the validator's self-test (320). Client tests (2017): each townsfolk model nods
+  and lifts its free hand as it talks and lets it fall after, keeps its tools, and only nods carrying something; a line
+  said out of sight is not gestured late; two bubbles seen end on stack, and three at the top of the screen go beside
+  each other. `--lineup DIR --talking` photographs the gesture; the autotest's `--town-talk ZONE,X,Z`
+  waits in a city in the real client until two townsfolk talk (Emberhold and Thornwood both passed).
+
+**Stubbed / limitations**
+- Only townsfolk on rounds talk to each other; hawkers, guards and shopkeepers keep to their work.
+- What they talk of is the city's news in general, not what has just happened (a fight, a sale, a player passing).
+
+**Next**
+- Stablemasters who see to their animals: a bucket to the trough, a brush.
+- Cooking fires: a camp that eats what it brought home, at dusk.
+- Townsfolk who talk of what they have seen: a fight at the gate, a stranger buying the last of something.
 
 ### Phase 51: At the tray (completed 2026-12-18, version 0.44.0)
 

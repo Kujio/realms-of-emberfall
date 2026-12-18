@@ -2512,6 +2512,74 @@ func _test_carried_finds() -> void:
 		buyer.set_carry({})
 		check(own.all(func(n: Variant) -> bool: return (buyer.model_instance().find_child(str(n), true, false) as Node3D).visible), "and its own things back once it is put away")
 		buyer.queue_free()
+	# Phase 52: whoever says a line nods as it talks and lifts its free hand out in front, and lets it fall when it is
+	# done; carrying something, it only nods.
+	check(is_equal_approx(CharacterVisual.talk_seconds("Hi."), 1.5) and is_equal_approx(CharacterVisual.talk_seconds("x".repeat(200)), 4.5),
+		"a short line is talked for a moment, a long one a few seconds")
+	var head_up: Callable = func(cv2: CharacterVisual) -> Vector3:
+		var sk: Skeleton3D = cv2._skeleton
+		return (cv2.global_transform.affine_inverse().basis * sk.global_transform.basis * sk.get_bone_global_pose(sk.find_bone("Head")).basis).y.normalized()
+	for model: String in ["pf_merchant", "pf_farmer", "pf_townswoman", "pf_villager", "pf_village_gardener", "pf_tradesman"]:
+		var talker: CharacterVisual = _add(VisualLibrary.mob_look(model))
+		var who: String = model.trim_prefix("pf_")
+		for i: int in range(20):
+			talker.step(1.0 / 30.0, 0.0, false, 0.0)
+			await process_frame
+		var rest_hand: Vector3 = at.call(talker, "LeftHand")
+		var rest_up: Vector3 = head_up.call(talker)
+		var still_nod: float = 0.0  # how far the head moves on its own (the idle clip)
+		for i: int in range(45):
+			talker.step(1.0 / 30.0, 0.0, false, 0.0)
+			await process_frame
+			still_nod = maxf(still_nod, rad_to_deg(rest_up.angle_to(head_up.call(talker))))
+		rest_hand = (rest_hand + (at.call(talker, "LeftHand") as Vector3)) * 0.5
+		talker.talk(3.0)
+		var nod: float = 0.0
+		for i: int in range(45):
+			talker.step(1.0 / 30.0, 0.0, false, 0.0)
+			await process_frame
+			nod = maxf(nod, rad_to_deg(rest_up.angle_to(head_up.call(talker))))
+		var hand: Vector3 = at.call(talker, "LeftHand")
+		var chest: Vector3 = at.call(talker, "Spine2")
+		check(talker.talk_amount() > 0.99, "a %s talks when it says a line" % who)
+		check(nod > still_nod + 4.0, "a %s nods as it talks (%.1f degrees, %.1f on its own)" % [who, nod, still_nod])
+		check(hand.z < chest.z - 0.2 and hand.y > rest_hand.y + 0.2, "a %s lifts its free hand out in front (%s from the chest, %.2f m up)" % [who, hand - chest, hand.y - rest_hand.y])
+		var own: Array = talker.model_def.get("in_hands", []) as Array
+		check(own.all(func(n: Variant) -> bool: return (talker.model_instance().find_child(str(n), true, false) as Node3D).visible), "a %s keeps hold of its own things" % who)
+		for i: int in range(75):
+			talker.step(1.0 / 30.0, 0.0, false, 0.0)
+			await process_frame
+		check(talker.talk_amount() == 0.0 and (at.call(talker, "LeftHand") as Vector3).distance_to(rest_hand) < 0.12,
+			"and lets the hand fall when it is done (%.2f m from where it hung)" % (at.call(talker, "LeftHand") as Vector3).distance_to(rest_hand))
+		# Carrying something, both hands are on it: it only nods.
+		talker.set_carry(VisualLibrary.visual_by_id("carry_basket"))
+		for i: int in range(30):
+			talker.step(1.0 / 30.0, 0.0, false, 0.0)
+			await process_frame
+		var carrying: Vector3 = at.call(talker, "LeftHand")
+		talker.talk(3.0)
+		var moved: float = 0.0
+		for i: int in range(30):
+			talker.step(1.0 / 30.0, 0.0, false, 0.0)
+			await process_frame
+			moved = maxf(moved, carrying.distance_to(at.call(talker, "LeftHand")))
+		check(not talker.hand_free() and moved < 0.08, "carrying, a %s keeps both hands on it as it talks (%.2f m)" % [who, moved])
+		talker.queue_free()
+	# A line said while it was not drawn (too far off) runs out all the same: it is not gestured once it is in sight.
+	var unseen: CharacterVisual = _add(VisualLibrary.mob_look("pf_villager"))
+	unseen.talk(2.0)
+	unseen.talk_pass(2.5)
+	for i: int in range(10):
+		unseen.step(1.0 / 30.0, 0.0, false, 0.0)
+		await process_frame
+	check(unseen.talk_amount() == 0.0, "a line said out of sight is not gestured late")
+	unseen.queue_free()
+	var capsule: CharacterVisual = _add(VisualLibrary.mob_look("beetle"))
+	capsule.talk(2.0)
+	for i: int in range(10):
+		capsule.step(1.0 / 30.0, 0.0, false, 0.0)
+	check(capsule.is_placeholder, "a placeholder told to talk carries on as it was")
+	capsule.queue_free()
 	# Phase 49: the day's goods lie on the tray, each in its own place, on the board and inside the rim; a sold-out
 	# one's place is bare; changed goods are laid out afresh.
 	var on_tray: Callable = func(cv2: CharacterVisual) -> Dictionary:  # place -> ware
@@ -3922,6 +3990,46 @@ func _test_speech_bubbles() -> void:
 	behind.free()
 	b.step(0.01)
 	check(b.speaker_count() == 0, "a speaker gone from the world takes their bubbles")
+	# Phase 52: two talking face to face, seen end on: the nearer one's bubble stays over its head, the farther one's
+	# goes up above it (no tail), neither covering the other.
+	var front: Node3D = speaker.call(Vector3(0.0, 0.0, 0.0)) as Node3D
+	var back: Node3D = speaker.call(Vector3(0.3, 0.0, -1.4)) as Node3D
+	b.say(front, SpeechBubbles.CHANNEL_SAY, "Townswoman", "Morning! Or near enough.")
+	b.say(back, SpeechBubbles.CHANNEL_SAY, "Gardener", "The north oven's baker has taken on a girl from Thornwood. Bread's gone all leafy.")
+	b.place(cam)
+	var front_box: Control = null
+	var back_box: Control = null
+	for c: Node in b.get_children():
+		var t: String = str(c.find_children("*", "Label", true, false).map(func(l: Node) -> String: return (l as Label).text))
+		if t.contains("Morning"):
+			front_box = c as Control
+		elif t.contains("leafy"):
+			back_box = c as Control
+	check(front_box != null and back_box != null and front_box.visible and back_box.visible, "both talkers' bubbles show")
+	if front_box != null and back_box != null:
+		var head: Vector2 = cam.unproject_position(front.call("bubble_point") as Vector3)
+		check(absf(front_box.position.y + front_box.size.y + 8.0 - head.y) < 1.5, "the nearer one's stays over its head")
+		check(not Rect2(front_box.position, front_box.size).intersects(Rect2(back_box.position, back_box.size)), "the farther one's does not cover it")
+		check(back_box.position.y + back_box.size.y <= front_box.position.y, "it goes up above it")
+		var back_tail: Polygon2D = back_box.find_children("*", "Polygon2D", true, false)[0] as Polygon2D if not back_box.find_children("*", "Polygon2D", true, false).is_empty() else null
+		check(back_tail == null or back_tail.modulate.a == 0.0, "without its tail")
+	b.step(SpeechBubbles.lifetime("x".repeat(256)) + 1.0)
+	front.queue_free()
+	back.queue_free()
+	# At the very top of the screen, no room above: beside them, clear of every one, on the screen.
+	var screen: Vector2 = Vector2(1280.0, 720.0)
+	var placed: Array[Rect2] = [Rect2(500.0, 10.0, 260.0, 40.0)]
+	for k: int in 2:
+		var want: Rect2 = Rect2(500.0, 10.0, 260.0, 40.0)
+		placed.append(SpeechBubbles._clear_place(want, placed, screen) if SpeechBubbles._overlaps(want, placed) else want)
+	var clear: bool = true
+	for x: int in placed.size():
+		for y: int in range(x + 1, placed.size()):
+			clear = clear and not placed[x].intersects(placed[y])
+	check(clear, "three bubbles at the top of the screen cover none of each other")
+	check(placed.all(func(r: Rect2) -> bool: return r.position.x >= 0.0 and r.end.x <= screen.x and r.position.y >= 0.0), "and all are on the screen")
+	var below: Rect2 = SpeechBubbles._clear_place(Rect2(500.0, 300.0, 260.0, 40.0), [Rect2(500.0, 310.0, 260.0, 40.0)] as Array[Rect2], screen)
+	check(below.end.y <= 310.0, "with room above, it goes up, not aside")
 	# Many speakers at once: the one who spoke longest ago makes way.
 	var crowd: Array[Node3D] = []
 	for i: int in SpeechBubbles.MAX_SPEAKERS + 1:

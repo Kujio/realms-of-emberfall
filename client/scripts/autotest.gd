@@ -50,6 +50,10 @@
 ## --tray-buy ZONE,X,Z: Phase 51, for a game master's account: go to X,Z in a city at 10 in the morning, find its hawker and
 ## keep near them until a townsperson has bought something at the tray and holds it; it passes then. With --screenshot PATH
 ## it saves PATH_bought.png as the buyer stands at the tray with it. Its `tray_buy` has the buyer, the ware and the hawker.
+## --town-talk ZONE,X,Z: Phase 52, for a game master's account: go to X,Z in a city at 10 in the morning and watch its
+## townsfolk until two stop for a word: standing face to face, each saying a line over its head, and the one speaking
+## gesturing as it does (we go and stand near them when two stop together). It passes then; with --screenshot PATH it
+## saves PATH_talking.png. Its `town_talk` has the two names and the lines heard.
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
 ## --raid NAME --partner NAME: Phase 14. Group with --partner, then invite the leader of another group (NAME) to
@@ -153,7 +157,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "",
+		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -230,6 +234,10 @@ func _goto(state: String) -> void:
 				return
 			if str(opts["tray-buy"]) != "":
 				_phase = "tray_buy"
+				_items_goto("settle")
+				return
+			if str(opts["town-talk"]) != "":
+				_phase = "town_talk"
 				_items_goto("settle")
 				return
 			if str(opts["craft"]) == "true":
@@ -421,6 +429,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "tray_buy":
 		_tray_buy_run(world, lp)
+		return
+	if _phase == "town_talk":
+		_town_talk_run(world, lp)
 		return
 	if _phase == "craft":
 		_craft_run(world, lp)
@@ -1154,6 +1165,98 @@ func _tray_buy_run(world: Node, lp: Node3D) -> void:
 		return
 
 
+# ------------------------------------------------------------------------------ a word in passing (Phase 52)
+
+var _talk_sent: int = 0
+var _talk_pair: Array[int] = []  # the two townsfolk standing together we watch (entity ids)
+var _talk_follow_at: float = 0.0
+var _talk_seen: int = 0  # bubbles looked at so far (world.bubbles_shown)
+var _talk_lines: Array[String] = []
+var _talk_spoke: Dictionary = {}  # entity id -> lines said since we began watching them
+var _talk_faced: bool = false  # seen face to face as one of them gestured
+
+
+func _town_talk_run(world: Node, lp: Node3D) -> void:
+	var where: PackedStringArray = str(opts["town-talk"]).split(",")
+	if where.size() != 3:
+		_finish(false, "--town-talk wants ZONE,X,Z")
+		return
+	var since: float = _state_time - _items_t
+	var chat: Node = world.get("chat") as Node
+	var orders: Array[String] = ["/gm time 10", "/gm tp %s %s %s" % [where[0], where[1], where[2]]]
+	if _talk_sent < orders.size():
+		if since > 1.5 * float(_talk_sent + 1):
+			chat.call("say", orders[_talk_sent])
+			_talk_sent += 1
+		return
+	if _items_step == "done":
+		return  # (reporting in a moment)
+	if _total_time > float(opts["timeout"]) - float(opts["linger"]) - 10.0:  # (time left to report, and linger)
+		_finish(false, "no two townsfolk stopped for a word in %.0f s (is the account a game master's?)" % _total_time)
+		return
+	if str((world.get("info") as Dictionary).get("zone_id", "")) != where[0] or since < 4.0:
+		return
+	var remotes: Dictionary = world.get("remotes") as Dictionary
+	var folk: Array[RemoteEntity] = []
+	for r: RemoteEntity in remotes.values():
+		if r.kind == RemoteEntity.KIND_MOB and r.is_civilian() and r.is_alive() and r.carry != "carry_tray":  # (a hawker serving is no talk)
+			folk.append(r)
+	# The two we watch, while they stand together; else any two townsfolk standing within a stride of each other.
+	var a: RemoteEntity = remotes.get(_talk_pair[0], null) as RemoteEntity if _talk_pair.size() == 2 else null
+	var b: RemoteEntity = remotes.get(_talk_pair[1], null) as RemoteEntity if _talk_pair.size() == 2 else null
+	if a == null or b == null or a.position.distance_to(b.position) > 2.5:
+		_talk_pair.clear()
+		_talk_spoke.clear()
+		_talk_lines.clear()
+		_talk_faced = false
+		a = null
+		b = null
+		for i: int in range(folk.size()):
+			for j: int in range(i + 1, folk.size()):
+				if folk[i].position.distance_to(folk[j].position) < 2.2:
+					a = folk[i]
+					b = folk[j]
+		if a == null:
+			return
+		_talk_pair = [a.entity_id, b.entity_id]
+		_talk_seen = int(world.get("bubbles_shown"))
+		_log("autotest: at %.0f s %s and %s stand together" % [_total_time, a.display_name, b.display_name])
+	# Stand a few metres off them, to hear them.
+	var mid: Vector3 = (a.position + b.position) * 0.5
+	var to: Vector3 = mid - lp.position
+	lp.set("yaw", atan2(-to.x, -to.z))
+	if Vector2(to.x, to.z).length() > 9.0 and _state_time >= _talk_follow_at:
+		_talk_follow_at = _state_time + 6.0
+		var off: Vector2 = Vector2(-to.x, -to.z).normalized() * 5.0
+		chat.call("say", "/gm tp %s %.1f %.1f" % [where[0], mid.x + off.x, mid.z + off.y])
+		return
+	# What they say (the bubbles over them), whether they face each other, and whether the one speaking gestures.
+	var seen: Array = world.get("bubbles_seen") as Array
+	var shown: int = int(world.get("bubbles_shown"))
+	# The ones gone up since we last looked: the last of the list (which keeps only the last 20).
+	for k: int in range(maxi(0, seen.size() - (shown - _talk_seen)), seen.size()):
+		var who: int = int((seen[k] as Array)[2])
+		if who == a.entity_id or who == b.entity_id:
+			_talk_spoke[who] = int(_talk_spoke.get(who, 0)) + 1
+			_talk_lines.append(str((seen[k] as Array)[1]))
+	_talk_seen = shown
+	var facing: Callable = func(x: RemoteEntity, y: RemoteEntity) -> bool:
+		var d: Vector3 = y.position - x.position
+		return absf(wrapf(x.rotation.y - atan2(-d.x, -d.z), -PI, PI)) < deg_to_rad(25.0)
+	# Face to face while one of them talks, its hand up, at the same moment.
+	var gesturing: bool = [a, b].any(func(r: RemoteEntity) -> bool: return r.visual != null and r.visual.talk_amount() > 0.9)
+	_talk_faced = _talk_faced or (facing.call(a, b) and facing.call(b, a) and gesturing)
+	if _talk_spoke.size() == 2 and _talk_lines.size() >= 3 and _talk_faced:
+		_result["town_talk"] = [a.display_name, b.display_name, _talk_lines.duplicate()]
+		_log("autotest: at %.0f s %s and %s talked: %s" % [_total_time, a.display_name, b.display_name, " / ".join(_talk_lines)])
+		if str(opts["screenshot"]) != "":
+			_screenshot_soon(str(opts["screenshot"]).get_basename() + "_talking.png", 0.2)
+		_items_goto("done")
+		get_tree().create_timer(2.0).timeout.connect(func() -> void:
+			_phase = "report"
+			_capture_and_report())
+
+
 # ------------------------------------------------------------------------------ a camp's fireside (Phase 48)
 
 var _camp_sent: int = 0
@@ -1481,6 +1584,8 @@ func _capture_and_report() -> void:
 		ok = ok and _result.has("rail")
 	if str(opts["tray-buy"]) != "":
 		ok = ok and _result.has("tray_buy")
+	if str(opts["town-talk"]) != "":
+		ok = ok and _result.has("town_talk")
 	if str(opts["craft"]) == "true":
 		ok = ok and _result.has("supplier") and _result.has("bought") and str(_result.get("station", "")) == "cooking" \
 			and int(_result.get("combines", 0)) >= 1

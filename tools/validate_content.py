@@ -743,6 +743,10 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
                 c.err(f"{w}: keeps its load (a hawker's tray), and barks '{m['barks']}' has no sell lines")
             if m.get("keeps_load") is not True and "buy" not in has:
                 c.err(f"{w}: carries loads about (and buys at a hawker's tray), and barks '{m['barks']}' has no buy lines")
+            # Phase 52: and stops for a word with another on its rounds.
+            for name in ("greet", "gossip", "answer", "part"):
+                if m.get("keeps_load") is not True and name not in has:
+                    c.err(f"{w}: carries loads about (and stops for a word on its rounds), and barks '{m['barks']}' has no {name} lines")
 
     validate_spells(c, content_dir, rules, classes, zones, spells, items, loot, max_level)
     validate_items(c, content_dir, rules, classes, races, items, loot, max_level)
@@ -1621,6 +1625,13 @@ SELF_TESTS = [
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("buy"))["buy"].append("One for {player}."), "may hold no placeholder but {ware}"),
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("sell"))["sell"].append("Sold {ware}}!"), "may hold no placeholder but {ware}"),
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("sell"))["sell"].append(7), "sell"),
+    # Phase 52: townsfolk stop for a word on their rounds.
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b["id"] == "emberhold_folk").pop("greet"), "has no greet lines"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b["id"] == "thornwood_traders").pop("gossip"), "has no gossip lines"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b["id"] == "cragmouth_folk").pop("answer"), "has no answer lines"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b["id"] == "cragmouth_traders").pop("part"), "has no part lines"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("gossip"))["gossip"].append("Have you heard, {player}?"), "may hold no placeholder (only"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("part"))["part"].append(""), "part"),
     # Phase 40: guards warn off.
     ("social.json", lambda d: d["town"].__setitem__("warn_seconds", 1), "social.town.warn_seconds must be 2..60"),
     ("social.json", lambda d: d["town"].__setitem__("warn_forget_seconds", -1), "social.town.warn_forget_seconds must be 0..3600"),

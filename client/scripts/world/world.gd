@@ -61,6 +61,7 @@ var remotes: Dictionary = {}  # entity_id -> RemoteEntity
 var chat: ChatWindow
 var hud: Hud
 var bubbles: SpeechBubbles  # Phase 38: say, shout and emote lines over the speaker
+var bubbles_shown: int = 0  # Phase 52: how many have gone up in all (bubbles_seen keeps only the last ones)
 var bubbles_seen: Array = []  # [speaker name, bubble text, entity id drawn over] of the last bubbles put up (for the autotest)
 ## Spell effects (Phase 9; content/effects.json) and the full-screen cues for our character.
 var fx: Effects
@@ -1023,12 +1024,18 @@ func _target_by_name(text: String) -> bool:
 ## Phase 38: a say, shout or emote line floats over who said it, if they are here to be seen (a speaker we
 ## are not shown, hidden or sneaking, gets none) and bubbles are on in the settings.
 func speech_bubble(channel: int, from_name: String, text: String, speaker: int) -> void:
-	if bubbles == null or speaker == 0 or not Settings.bubbles_on() or not SpeechBubbles.bubbled(channel):
+	if speaker == 0:
 		return
 	var who: Node3D = local_player if speaker == my_id else remotes.get(speaker, null) as Node3D
+	# Phase 52: whoever says or shouts a line nods and gestures as it does (bubbles on or off).
+	if who != null and channel != SpeechBubbles.CHANNEL_EMOTE and SpeechBubbles.bubbled(channel) and who.has_method("on_speak"):
+		who.call("on_speak", text)
+	if bubbles == null or not Settings.bubbles_on() or not SpeechBubbles.bubbled(channel):
+		return
 	if who != null:
 		bubbles.say(who, channel, from_name, text)
 		bubbles_seen.append([from_name, SpeechBubbles.bubble_text(channel, from_name, text), speaker])
+		bubbles_shown += 1
 		if bubbles_seen.size() > 20:
 			bubbles_seen.pop_front()
 

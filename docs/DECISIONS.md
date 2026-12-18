@@ -2979,3 +2979,33 @@ is another game's race name, and it was replaced.
   without. The player sees the count drop by one at most, and never to nothing.
 - **What they say names the ware,** as the hawkers' cries do (`{ware}` in `buy` and `sell` lines). Every townsperson who
   carries loads needs `buy` lines and every hawker `sell` lines, or the content check fails.
+
+## Phase 52: A word in passing
+
+- **Six lines, turn about.** A greeting each, a piece of news from the one who came over and an answer from the other,
+  a farewell each, three seconds apart: about 16 seconds standing still, short enough not to hold up a round, long enough
+  to read every line. The news (`gossip`) is the city's, in general; the answer (`answer`) fits any of it, so a set's
+  lines may be drawn in any order. Two of the same set never just say the line they heard back.
+- **One goes over, the other waits.** The one who looks round walks to a place 1.4 m from the other, on its own side;
+  the other stops where it is and turns to it. From a stop of its round it walks up to 24 m, in plain sight; passing on its
+  way, 12 m. Neither changes what it is about: the one walking on to a stop goes on to that stop after, and one resting at
+  a stop finishes its rest there. Nothing it carries is set down to talk.
+- **Each on its own clock.** A townsperson looks round every three seconds on its own beat, and once it has talked it
+  will not again for two and a half to five and a half minutes (a fresh one not for the first half minute to two and a
+  half). With six of them to a city, each city hears a talk every three or four minutes (a server test holds each to at
+  least four in forty minutes, between more than one pair).
+- **No two talks near at once.** A talk does not start within 24 m of one going on, from either of the two, and the one
+  who walked over looks again on arriving (another may have begun meanwhile: then it goes on without a word), so no two
+  talks stand within 24 m of each other and their lines seldom run together. A player halfway between two talks 30 m apart may still hear both (lines carry 25 m).
+- **Players come first.** A hail breaks off a talk at once: the one hailed turns to answer, and the other goes on. So do a
+  fright, a fight, a stun or mesmerize, the end of their hours, and either of them dying. Townsfolk talking do not shop
+  and those shopping do not stop to talk; while talking they do not say their own day's lines to the street either.
+- **Cragmouth's townsman and farmhand walk out along the main road.** Its townsfolk's rounds passed each other in one
+  place only (the gardener's and the townswoman's); each now has a stop on the open road the hawker walks, 14 m apart.
+- **The gesture is the client's, from the speaker.** Any line said or shouted names its speaker (Phase 38), so the client
+  needs nothing new to know who to animate: the speaker nods, and lifts its off hand out in front (the right hand holds a
+  townsperson's tools) for about as long as the line takes to say. One carrying something keeps both hands on it and only
+  nods. No clip has a talking gesture, so it is procedural, aimed from the arm hanging at the side to out in front.
+- **Bubbles stack.** Two talking face to face, seen end on, put one bubble straight over the other. The nearer speaker's
+  stays over its head; a farther one's that would cover it goes up above it, without its tail, which would point at the
+  wrong head.
