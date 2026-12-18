@@ -3050,8 +3050,8 @@ is another game's race name, and it was replaced.
   mounts with a bucket in one hand and a brush in the other would want two grips at once. The change happens at the stand,
   unseen; a set-down animation is left for later.
 - **One hand, not two.** A bucket and a brush are held in the right hand (grips `hang` and `tool`), so the groom walks and
-  talks as an empty-handed townsperson does; only the old two-handed carries (`sides`) fill both arms. A 0.46.0 client has
-  no such grips and shows them as an armful.
+  talks as an empty-handed townsperson does; only the old two-handed carries (`sides`) fill both arms. A 0.46.0 client
+  has neither the bucket nor the brush in its bundled visuals, and shows the groom working empty-handed (PR #50 review).
 - **Busy means busy.** In the middle of a task the groom neither stops for a word nor buys at a tray (nor opens a shop,
   for a townsperson who is one); a hail ends the task (a player comes first), and so do a fight and nightfall.
 - **The layout changes.** The water butt is solid, so the three cities' layout hashes change, and a 0.46.0 client is asked

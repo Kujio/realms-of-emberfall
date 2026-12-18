@@ -940,7 +940,7 @@ def check_route_tasks(c: Checker, zid: str, z: dict, mob: str, sp: dict, pt: dic
             c.err(wt + f"holds '{t.get('hold')}', which is not one of '{mob}''s loads")
         if t.get("then", "") not in loads + [""]:
             c.err(wt + f"then carries '{t.get('then')}', which is not one of '{mob}''s loads")
-        if "say" in t and (not isinstance(t["say"], str) or f"chores.{t['say']}" not in has):
+        if "say" in t and (not isinstance(t["say"], str) or (t["say"] != "" and f"chores.{t['say']}" not in has)):  # ("" = says nothing)
             c.err(wt + f"says '{t.get('say')}', which its barks have no chores list for")
 
 

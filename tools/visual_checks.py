@@ -541,8 +541,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                 c.err(f"mob '{e.get('id')}': load '{load_id}': unknown item visual")
             elif visual_by[load_id].get("slot") != CARRY_SLOT:
                 c.err(f"mob '{e.get('id')}': load '{load_id}': its visual's slot must be carry")
-            elif isinstance(point := visual_by[load_id].get("attach_point"), str) and isinstance(e.get("model"), str) and \
-                    model_info.get(e["model"]) is not None and point not in model_attachments.get(e["model"], {}):
+            elif isinstance(point := visual_by[load_id].get("attach_point"), str) and point != CARRY_SLOT and isinstance(e.get("model"), str) and \
+                    model_info.get(e["model"]) is not None and point not in model_attachments.get(e["model"], {}):  # (carry falls back to Spine2, below)
                 c.err(f"mob '{e.get('id')}': load '{load_id}' is held at '{point}', which model '{e['model']}' has no attachment point for")  # Phase 54
         mdl = e.get("model", "humanoid")
         info = model_info.get(mdl) if isinstance(mdl, str) else None

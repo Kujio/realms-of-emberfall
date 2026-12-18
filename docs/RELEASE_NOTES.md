@@ -2,8 +2,8 @@
 
 Seeing to the animals. The protocol (v33) and the database schema (v13) are unchanged, but the three starting cities'
 layouts are not: a 0.46.0 client still connects to a 0.47.0 server, but in those cities it says its copy differs and asks
-to be updated. Until it is, it does not draw the water butt by each pen, stutters against it, and shows the groom's bucket
-and brush held as an armful, without the work that goes with them.
+to be updated. Until it is, it does not draw the water butt by each pen and stutters against it; nor does it know the
+bucket and the brush, so the groom goes about its work empty-handed, with the old working motion of the arms.
 
 ## Downloads
 
