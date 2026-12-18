@@ -29,20 +29,32 @@ bool bark_id_ok(const std::string& id) {
 
 // A bark line goes out as one say line (ChatMessage text): printable, not too long, and holding no placeholder but its
 // list's own: "{player}" in hail and (Phase 40) warn lines, the only times there is someone to name, and (Phase 46)
-// "{ware}" in hawk lines (Phase 51: and buy and sell lines). `names` is that word ("" = none).
+// "{ware}" in hawk lines (Phase 51: and buy and sell lines); Phase 53: "{name}" in news lines, and "{ware}" too in
+// sold_out ones. `names` is those words, '|' between ("" = none).
 std::string bark_line_problem(const std::string& line, const std::string& names) {
   if (line.empty() || line.size() > 200) return "must be 1-200 characters";
   for (char ch : line)
     if (static_cast<unsigned char>(ch) < 0x20 || ch == 0x7F) return "must not hold control characters";
-  // Every brace must belong to the placeholder as written (scanned in place, so "{pla{player}yer}" is refused).
-  const std::string hole = names.empty() ? std::string() : "{" + names + "}";
+  // Every brace must belong to a placeholder as written (scanned in place, so "{pla{player}yer}" is refused).
+  std::vector<std::string> holes;
+  std::string shown;
+  for (std::size_t from = 0; from < names.size();) {
+    const std::size_t bar = names.find('|', from);
+    const std::string word = names.substr(from, bar == std::string::npos ? std::string::npos : bar - from);
+    holes.push_back("{" + word + "}");
+    shown += (shown.empty() ? "" : " or ") + holes.back();
+    if (bar == std::string::npos) break;
+    from = bar + 1;
+  }
   for (std::size_t i = 0; i < line.size(); ++i) {
     if (line[i] != '{' && line[i] != '}') continue;
-    if (!hole.empty() && line.compare(i, hole.size(), hole) == 0) {
-      i += hole.size() - 1;
+    const auto hole = std::find_if(holes.begin(), holes.end(), [&](const std::string& h) { return line.compare(i, h.size(), h) == 0; });
+    if (hole != holes.end()) {
+      i += hole->size() - 1;
       continue;
     }
-    return hole.empty() ? "may hold no placeholder (only hail and warn lines name the player, and hawk, buy and sell lines a ware)" : "may hold no placeholder but " + hole;
+    return holes.empty() ? "may hold no placeholder (only hail and warn lines name the player, hawk, buy and sell lines a ware, and news lines who it was about)"
+                         : "may hold no placeholder but " + shown;
   }
   return {};
 }
@@ -252,6 +264,7 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     s.warn_seconds = p.num(t, "warn_seconds", w, s.warn_seconds);
     s.warn_forget_seconds = p.num(t, "warn_forget_seconds", w, s.warn_forget_seconds);
     span(t, "hide_seconds", w, s.hide_min_seconds, s.hide_max_seconds);
+    if (t.contains("news_seconds")) s.news_seconds = p.num(t, "news_seconds", w, s.news_seconds);  // Phase 53
     if (t.contains("load_seconds")) span(t, "load_seconds", w, s.load_min_seconds, s.load_max_seconds);  // Phase 48
     if (!t.contains("barks") || !t.at("barks").is_array()) {
       p.error(w + ": 'barks' must be an array");
@@ -289,6 +302,31 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
       lines("answer", set.answer);
       lines("part", set.part);
       lines("set_down", set.set_down);
+      // Phase 53: {"fight": {"saw": [...], "heard": [...]}, "warned": {...}, "sold_out": {...}}, each kind optional.
+      if (b.contains("news")) {
+        const json& nj = b.at("news");
+        if (!nj.is_object()) {
+          p.error(wb + ".news: must be an object");
+        } else {
+          for (const auto& [k, v] : nj.items()) {
+            const auto at = std::find_if(kNewsKindNames.begin(), kNewsKindNames.end(), [&](const char* n) { return k == n; });
+            if (at == kNewsKindNames.end()) {
+              if (k != "_comment") p.error(wb + ".news: unknown kind '" + k + "' (fight, warned or sold_out)");
+              continue;
+            }
+            const std::string wk = wb + ".news." + k;
+            if (!v.is_object()) {
+              p.error(wk + ": must be an object");
+              continue;
+            }
+            NewsLines& out = set.news[static_cast<std::size_t>(at - kNewsKindNames.begin())];
+            if (v.contains("saw")) out.saw = p.str_list(v, "saw", wk);
+            if (v.contains("heard")) out.heard = p.str_list(v, "heard", wk);
+            for (const auto& [kk, vv] : v.items())
+              if (kk != "saw" && kk != "heard" && kk != "_comment") p.error(wk + ": unknown key '" + kk + "'");
+          }
+        }
+      }
       // Phase 43: what a camp's errand-goer may bring home: [{carry: item visual id, home: [lines]}].
       if (b.contains("finds")) {
         const json& fl = b.at("finds");
@@ -323,7 +361,7 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
       for (const auto& [k, v] : b.items())
         if (k != "id" && k != "every" && k != "day" && k != "homeward" && k != "night" && k != "hail" && k != "alarm" && k != "warn" && k != "errand" && k != "stoke" &&
             k != "hawk" && k != "buy" && k != "sell" && k != "greet" && k != "gossip" && k != "answer" && k != "part" && k != "set_down" && k != "finds" &&
-            k != "_comment")
+            k != "news" && k != "_comment")
           p.error(wb + ": unknown key '" + k + "'");
       s.barks.push_back(std::move(set));
     }
@@ -427,6 +465,7 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
     e.emplace_back("social.town.load_seconds must be [min, max] with 10 <= min <= max <= 86400");
   if (s.warn_seconds < 2.0f || s.warn_seconds > 60.0f) e.emplace_back("social.town.warn_seconds must be 2..60");
   if (s.warn_forget_seconds < 0.0f || s.warn_forget_seconds > 3600.0f) e.emplace_back("social.town.warn_forget_seconds must be 0..3600");
+  if (s.news_seconds < 60.0f || s.news_seconds > 86400.0f) e.emplace_back("social.town.news_seconds must be 60..86400");
   if (s.barks.size() > 64) e.emplace_back("social.town.barks: at most 64 sets");
   // Phase 39: wild camps.
   if (s.camp_seat_radius < 1.5f || s.camp_seat_radius > 8.0f) e.emplace_back("social.camp.seat_radius must be 1.5..8");
@@ -460,7 +499,7 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
     if (b.every_min < 10.0f || b.every_max < b.every_min || b.every_max > 3600.0f)
       e.push_back(w + "every must be [min, max] seconds with 10 <= min <= max <= 3600");
     if (b.day.empty() && b.homeward.empty() && b.night.empty() && b.hail.empty() && b.alarm.empty() && b.warn.empty() && b.errand.empty() && b.hawk.empty() &&
-        b.set_down.empty() && b.stoke.empty() && b.buy.empty() && b.sell.empty() && b.greet.empty() && b.gossip.empty() && b.answer.empty() && b.part.empty())
+        b.set_down.empty() && b.stoke.empty() && b.buy.empty() && b.sell.empty() && b.greet.empty() && b.gossip.empty() && b.answer.empty() && b.part.empty() && !b.has_news())
       e.push_back(w + "has no lines");
     const std::pair<const char*, const std::vector<std::string>*> lists[] = {
         {"day", &b.day}, {"homeward", &b.homeward}, {"night", &b.night}, {"hail", &b.hail}, {"alarm", &b.alarm}, {"warn", &b.warn}, {"errand", &b.errand}, {"hawk", &b.hawk},
@@ -471,6 +510,16 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
       if (list->size() > 32) e.push_back(w + name + " holds at most 32 lines");
       for (const auto& line : *list)
         if (const std::string why = bark_line_problem(line, names); !why.empty()) e.push_back(w + name + " line '" + line.substr(0, 40) + "' " + why);
+    }
+    // Phase 53: news lines name who it was about; sold_out ones may say what they bought, too.
+    for (std::size_t k = 0; k < kNewsKinds; ++k) {
+      const std::string names = static_cast<NewsKind>(k) == NewsKind::SoldOut ? "name|ware" : "name";
+      for (const auto& [part, list] : {std::pair{"saw", &b.news[k].saw}, std::pair{"heard", &b.news[k].heard}}) {
+        const std::string wn = w + "news." + kNewsKindNames[k] + "." + part;
+        if (list->size() > 32) e.push_back(wn + " holds at most 32 lines");
+        for (const auto& line : *list)
+          if (const std::string why = bark_line_problem(line, names); !why.empty()) e.push_back(wn + " line '" + line.substr(0, 40) + "' " + why);
+      }
     }
     // Phase 43: finds come home only from errands (which take errand lines to set out), and say a home line.
     if (b.finds.size() > 16) e.push_back(w + "finds holds at most 16");

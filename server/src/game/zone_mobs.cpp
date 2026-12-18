@@ -1,6 +1,7 @@
 // Zone mobs: spawning, respawning, and driving the AI state machine (mob_ai.hpp).
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "game/zone.hpp"
 
@@ -614,10 +615,12 @@ void Zone::process_respawns() {
       // A respawn is a new entity: clients saw the old one despawn when it died.
       const std::size_t g = m.spawn_index;
       const bool was_away = m.away;
+      MobEntity::News news = was_away ? std::move(m.news) : MobEntity::News{};  // Phase 53: what it saw before it went in
       if (m.rare) groups_[g].rare_alive = false;
       it = mobs_.erase(it);
       const EntityId nid = spawn_group_member(g);
       if (MobEntity* back = was_away ? find_mob(nid) : nullptr) {  // Phase 36: out of its own door, setting off
+        back->news = std::move(news);
         back->home = back->pos = back->dest = back->service.pos = home_point(g);
         if (back->patrol_at >= 0) back->patrol_at = 0;
         if (back->patrol_dir < 0) back->patrol_dir = 1;

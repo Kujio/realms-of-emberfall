@@ -225,6 +225,13 @@ stop of its round, 12 m in passing), they stand face to face, and say six lines 
 townsperson with `loads` (not a hawker) needs all four lists; they name nobody (no placeholders). Two who are often near
 each other talk most: a route's stops within 24 m of another townsperson's make them meet.
 
+Phase 53: they also talk of what they saw happen in their city. Each such set needs `news` lines for every kind, `saw` (for
+one who saw it) and `heard` (for one told of it): `fight` (a monster in the streets), `warned` (a stranger the watch
+ordered off) and `sold_out` (a player who bought the last of something). `{name}` is who it was about (a monster's name
+starts with "a" or "an", and is given a capital where it starts a sentence); `sold_out` lines may also say `{ware}`.
+The town's `news_seconds` is how long a story is talked of. Any `answer` line follows a piece of news, so answers should
+fit both the city's gossip and its news.
+
 ## What camps do with their finds (Phase 48)
 
 A camp bark set's find (`social.json`) that leaves something by the fire (`left`) may say how it is put to `use`, with

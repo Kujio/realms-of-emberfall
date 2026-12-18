@@ -406,6 +406,19 @@ struct MobEntity {
   std::uint32_t chat_until = 0;
   std::uint32_t next_chat_tick = 0;
   const std::string* chat_said = nullptr;  // the line said last (the other does not just say it back)
+  std::uint8_t chat_news = 0;  // Phase 53: which of the two tells the other news (0 neither, 1 the one who came over, 2 the other)
+  // Phase 53: the latest thing it saw happen in its city, or heard of from another (known false: nothing).
+  struct News {
+    bool known = false;
+    bool saw = false;  // saw it, rather than heard of it
+    NewsKind kind = NewsKind::Fight;
+    EntityId about = 0;  // the monster or player it was about
+    std::string name;    // their name
+    std::string ware;    // sold_out: what they bought the last of
+    std::uint32_t tick = 0;  // when it happened (a story heard keeps its first teller's)
+    bool same(const News& o) const { return known && o.known && kind == o.kind && about == o.about && ware == o.ware; }
+  };
+  News news;
   // Phase 46: the vendor or quest giver this townsperson is (def null = neither), under this mob's entity id and
   // kept where the mob is.
   NpcEntity service;
@@ -934,6 +947,14 @@ class Zone {
   bool free_to_talk(const MobEntity& m) const;
   bool start_chat(MobEntity& m);
   void end_chat(MobEntity& m);
+  // Phase 53 (zone_town.cpp): townsfolk about their errands who see `what` happen at `at` (in sight, within bark_radius)
+  // remember it; `m` learns `n` (saw or heard) unless it knows something newer; whether news is still talked of; the
+  // line `teller` tells it with ("" when its set has none).
+  void witness(const MobEntity::News& what, const Vec3& at);
+  void learn(MobEntity& m, const MobEntity::News& n, bool saw);
+  bool fresh(const MobEntity::News& n) const;
+  bool has_news_for(const MobEntity& teller, const MobEntity& listener) const;  // fresh, and the listener has not heard it
+  std::string news_line(const MobEntity& teller, const MobEntity::News& n);
   void send_carry(MobEntity& m, ZoneSink& sink);
   // Phase 44 (zone_camps.cpp): a find set down by the fire joins its camp's piles (when it leaves anything); the
   // piles' finds go in time. tick_camp_stock (once a second) clears what has gone and tells the zone's players of a

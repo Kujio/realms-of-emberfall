@@ -55,7 +55,7 @@
     "max_results": 50
   },
   "town": {
-    "_comment": "Phase 37: what townsfolk and guards say. A mob's 'barks' (mobs.json) names one of these sets. Each says a line every 'every' [min, max] seconds, but only with a player within bark_radius metres, and the zone says at most one bark per bark_gap_seconds. Lines come from 'day' or 'night' by the hour, 'homeward' while it walks home at the end of its hours, 'hail' when a player talks to it (T; '{player}' is their name; at most one hail per hail_seconds per player), and 'alarm' when a fight breaks out: a townsperson within fear_radius of a monster or guard fighting (in sight) cries out (at most one cry per alarm_gap_seconds), runs home and goes indoors for hide_seconds [min, max] once the fight near its door is over; calm guards within call_radius come to the fight, the first saying one of its own alarm lines. Phase 40: a guard that sees a player its city threatens (not one it scowls at) says a 'warn' line ('{player}' is their name) and holds off for warn_seconds; any guard of that city who still sees them after that attacks, and the warning holds warn_forget_seconds more (a player back sooner is not warned again). Phase 46: 'hawk' lines ('{ware}' is one of the goods) are said by day, every other time, by one with a tray of wares (npcs.json 'tray'); a hawker or porter on their rounds stands deal_seconds for anyone dealing with them. Phase 47: 'set_down' lines are said now and then by a townsperson putting down, at a stop of their rounds, what they carried there (mobs.json 'loads'). Phase 48: what they put down lies there load_seconds [min, max], or until they take it up again.",
+    "_comment": "Phase 37: what townsfolk and guards say. A mob's 'barks' (mobs.json) names one of these sets. Each says a line every 'every' [min, max] seconds, but only with a player within bark_radius metres, and the zone says at most one bark per bark_gap_seconds. Lines come from 'day' or 'night' by the hour, 'homeward' while it walks home at the end of its hours, 'hail' when a player talks to it (T; '{player}' is their name; at most one hail per hail_seconds per player), and 'alarm' when a fight breaks out: a townsperson within fear_radius of a monster or guard fighting (in sight) cries out (at most one cry per alarm_gap_seconds), runs home and goes indoors for hide_seconds [min, max] once the fight near its door is over; calm guards within call_radius come to the fight, the first saying one of its own alarm lines. Phase 40: a guard that sees a player its city threatens (not one it scowls at) says a 'warn' line ('{player}' is their name) and holds off for warn_seconds; any guard of that city who still sees them after that attacks, and the warning holds warn_forget_seconds more (a player back sooner is not warned again). Phase 46: 'hawk' lines ('{ware}' is one of the goods) are said by day, every other time, by one with a tray of wares (npcs.json 'tray'); a hawker or porter on their rounds stands deal_seconds for anyone dealing with them. Phase 47: 'set_down' lines are said now and then by a townsperson putting down, at a stop of their rounds, what they carried there (mobs.json 'loads'). Phase 48: what they put down lies there load_seconds [min, max], or until they take it up again. Phase 52: townsfolk who meet on their rounds stop for a word: 'greet' lines each, 'gossip' and its 'answer', 'part' lines each. Phase 53: they remember the latest thing they saw happen in their city for news_seconds ('news': 'fight' a monster in the streets, 'warned' a stranger the watch ordered off, 'sold_out' a player who bought the last of something; each with 'saw' and 'heard' lines, '{name}' who it was about and, in sold_out, '{ware}' what they bought), and tell it in a word with another who has not heard it (who may tell it on), or to a player who hails them.",
     "bark_radius": 25,
     "bark_gap_seconds": 8,
     "alarm_gap_seconds": 4,
@@ -63,6 +63,7 @@
     "call_radius": 40,
     "hail_seconds": 3, "deal_seconds": 45, "warn_seconds": 8, "warn_forget_seconds": 60,
     "hide_seconds": [30, 60],
+    "news_seconds": 1200,
     "load_seconds": [240, 540],
     "barks": [
       {"id": "emberhold_folk", "every": [70, 160],
@@ -92,6 +93,26 @@
        "part": ["Mind how you go.",
         "Can't stand about all day. Off with me.",
         "Give my best to yours."],
+       "news": {
+        "fight": {
+         "saw": ["Did you see it? {name}, right in the street by the river steps, and the watch had to run it off.",
+          "I saw {name} come snapping past the Forge. Dropped everything and ran, I did."],
+         "heard": ["They say {name} got as far as the river steps before the watch caught it.",
+          "Word is {name} was loose in the streets. Keep your door barred tonight."]
+        },
+        "warned": {
+         "saw": ["The watch ordered {name} off, right in front of me. Didn't care for the look of them.",
+          "I saw the guards send {name} packing. Must have done something to deserve it."],
+         "heard": ["Heard the watch turned {name} away. I'd not let them near my door either.",
+          "They say {name} isn't welcome here. The watch said as much to their face."]
+        },
+        "sold_out": {
+         "saw": ["The {ware}? All gone. I watched {name} buy the last of it.",
+          "{name} bought the very last of the {ware}, right in front of me. I'd been saving up."],
+         "heard": ["They say {name} bought up the last of the {ware}. Not a scrap left.",
+          "Don't bother asking after the {ware}. Someone called {name} had the last of it."]
+        }
+       },
        "set_down": ["There. Heavier than it looked.",
         "That's that one. Where does the next go?",
         "Mind your toes, I'm putting this down."],
@@ -132,6 +153,26 @@
        "part": ["Coin doesn't count itself. Good day.",
         "Back to it, then.",
         "May your scales run heavy."],
+       "news": {
+        "fight": {
+         "saw": ["{name} in the market lanes, would you believe it. Knocked over two stalls before the watch got it.",
+          "Saw {name} with my own eyes, bold as brass. Bad for custom, that."],
+         "heard": ["Heard {name} got into the market. Who pays for the stalls, I'd like to know?",
+          "They say the watch saw off {name} by the gate. Good. Fewer frights, more buyers."]
+        },
+        "warned": {
+         "saw": ["Watched the guards order {name} off. Lost me a customer, that did.",
+          "The watch moved {name} along while I looked on. Ill-tempered sort, whoever they are."],
+         "heard": ["The watch has turned {name} away, I hear. One less purse in the market.",
+          "Heard {name} got the cold shoulder from the guards. Won't be trading with them, then."]
+        },
+        "sold_out": {
+         "saw": ["The {ware}? All gone. {name} took the last of it, paid full price too.",
+          "I saw {name} clear out the {ware}. Should have bought it up myself and sold it on."],
+         "heard": ["Word is {name} bought the last of the {ware}. Prices will go up, mark me.",
+          "Heard the {ware} is sold out. Someone called {name}. Wish I'd thought of it."]
+        }
+       },
        "set_down": ["There, safe and sound. Nobody sit on it.",
         "One more off the cart."],
        "homeward": ["Closing up. Come back at first light.",
@@ -185,6 +226,26 @@
        "part": ["Walk softly.",
         "I'd best be off before the light turns.",
         "Until the next leaf falls."],
+       "news": {
+        "fight": {
+         "saw": ["I saw {name} under the eaves, plain as day. The wardens drove it back into the trees.",
+          "{name} came right up the path past my door. My heart's still going."],
+         "heard": ["They say {name} crept in among the houses. The wardens saw it off.",
+          "Heard {name} got past the ring of trees. The wood grows bold this season."]
+        },
+        "warned": {
+         "saw": ["I saw the wardens turn {name} back at the path. The grove did not want them.",
+          "The wardens told {name} to go, and I saw it. Quiet as you like, but they meant it."],
+         "heard": ["They say the wardens sent {name} on their way. The grove knows its own.",
+          "Heard {name} was turned away from the grove. I wonder what they did."]
+        },
+        "sold_out": {
+         "saw": ["The {ware}? All gone. I saw {name} buy the last of it.",
+          "I watched {name} take the last of the {ware}. Not one left for the rest of us."],
+         "heard": ["They say {name} bought up the last of the {ware}. The peddler's tray is bare.",
+          "Heard the {ware} went to someone called {name}. Every last one."]
+        }
+       },
        "set_down": ["Down you go, gently.",
         "There. The path felt longer with that in my arms.",
         "That's one. The trees can carry the next."],
@@ -223,6 +284,26 @@
        "part": ["Off to my stall. Good day.",
         "Mind your purse in the market.",
         "Fair winds to you."],
+       "news": {
+        "fight": {
+         "saw": ["{name} among the stalls, I saw it. Scattered my herbs everywhere.",
+          "I saw {name} come out of the trees and right up to the market. The wardens were quick, mind."],
+         "heard": ["Word is {name} got as far as the stalls. I'll be counting my stock twice.",
+          "Heard {name} came in from the wood. Bad for trade, every time."]
+        },
+        "warned": {
+         "saw": ["Saw the wardens turn {name} off the path. Lost custom, but the grove comes first.",
+          "I watched {name} get sent away by the wardens. Not a word of argument, either."],
+         "heard": ["Heard the wardens sent {name} off. Can't trade with someone who isn't let in.",
+          "They say {name} was turned back at the grove. Their coin's no good here, then."]
+        },
+        "sold_out": {
+         "saw": ["The {ware}? All gone. {name} took the last of it while I watched.",
+          "I saw {name} buy out the {ware}. The peddler was grinning ear to ear."],
+         "heard": ["They say {name} bought the last of the {ware}. I'll stock more next market day.",
+          "Word is the {ware} is gone. Someone called {name} bought the lot."]
+        }
+       },
        "set_down": ["Set down, and nothing broken.",
         "There. Somebody will be glad of that."],
        "homeward": ["The stall sleeps when the birds do.",
@@ -275,6 +356,26 @@
        "part": ["Watch your footing.",
         "Back to the grind with me.",
         "Keep the fire banked."],
+       "news": {
+        "fight": {
+         "saw": ["Saw {name} right in the square, I did. The guard had to drive it back down the road.",
+          "{name} came up from the low road while I was hauling water. I near dropped the bucket."],
+         "heard": ["They say {name} got into the square. The guard had their hands full.",
+          "Heard {name} came right up the road. Keep the shutters latched tonight."]
+        },
+        "warned": {
+         "saw": ["I saw the guard order {name} off the road. Gruff about it, too.",
+          "The guard told {name} to clear off, right in front of me. Wouldn't want to cross that lot."],
+         "heard": ["They say the guard sent {name} packing. Must be trouble, that one.",
+          "Heard {name} got turned away at the road. The guard doesn't do that for nothing."]
+        },
+        "sold_out": {
+         "saw": ["The {ware}? All gone. I saw {name} buy the last of it.",
+          "{name} bought the last of the {ware} right under my nose."],
+         "heard": ["They say {name} bought up all the {ware}. Not a bit left on the mountain.",
+          "Heard the {ware} is gone. Somebody called {name} had the last."]
+        }
+       },
        "set_down": ["Hup. Down. My back says thank you.",
         "That's that. Fewer stairs would be nice.",
         "There. Good weight, that."],
@@ -313,6 +414,26 @@
        "part": ["Shutters won't open themselves.",
         "Good stone, good trade.",
         "Off I go. The gate's busy today."],
+       "news": {
+        "fight": {
+         "saw": ["I saw {name} in the square, with my own eyes. Half the stalls shut up after.",
+          "{name} came right up past the shutters. The guard dealt with it, but custom's gone for the day."],
+         "heard": ["Heard {name} got as far as the square. Bad for business, frights.",
+          "They say the guard drove {name} back down the road. About time."]
+        },
+        "warned": {
+         "saw": ["Watched the guard order {name} off the mountain. Lost a buyer, I did.",
+          "I saw {name} get told to clear off. Guard didn't say why, and I didn't ask."],
+         "heard": ["Heard the guard turned {name} away. One less buyer in the square.",
+          "They say {name} isn't welcome in Cragmouth. Their loss."]
+        },
+        "sold_out": {
+         "saw": ["The {ware}? All gone. I saw {name} buy the last of it, full price.",
+          "{name} cleared out the {ware} while I watched. Should have put a mark-up on it."],
+         "heard": ["Word is {name} bought the last of the {ware}. Prices up from tomorrow.",
+          "They say the {ware} is sold out. Somebody called {name}."]
+        }
+       },
        "set_down": ["Down it goes. Count it if you like, it's all there.",
         "There. Up the stairs and not a scratch."],
        "homeward": ["Shutters down. The mountain wants its rest.",

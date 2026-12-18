@@ -2,6 +2,7 @@
 // someone is near enough to hear it, answer a player who hails them, and townsfolk run indoors from a fight,
 // crying out for the watch, which comes.
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -264,7 +265,14 @@ void Zone::townsfolk_watch(MobEntity& m, ZoneSink& sink) {
       alarm_quiet_until_ = tick_ + ticks(content_.social.alarm_gap_seconds);
     }
   // The watch's foe may not be the nearest fighter: a player's pet nearer than the monster it fights is passed over.
-  if (const EntityId foe = fight_near(m.pos, content_.social.fear_radius, true); foe != 0) call_the_watch(m.pos, foe, sink);
+  if (const EntityId foe = fight_near(m.pos, content_.social.fear_radius, true); foe != 0) {
+    // Phase 53: the monster it ran from (one a guard fights, if that is who it saw) is the talk of the town after.
+    const MobEntity* f = find_mob(foe);
+    if (f && f->def->guard && !f->is_pet()) f = find_mob(f->threat.top());
+    if (f && f->alive() && !f->is_pet() && !f->def->civilian && !f->def->guard)
+      learn(m, MobEntity::News{true, true, NewsKind::Fight, f->id, f->def->name, {}, tick_}, true);
+    call_the_watch(m.pos, foe, sink);
+  }
 }
 
 void Zone::call_the_watch(const Vec3& at, EntityId fighter, ZoneSink& sink) {
@@ -323,6 +331,7 @@ void Zone::guard_warn(const MobEntity& g, const PlayerEntity& p, ZoneSink& sink)
   // no forget time at all, the record must not be gone before one of them could act on it).
   const auto scan = static_cast<std::uint32_t>(std::max(1, rules_.mob_scaling.aggro_scan_ticks));
   guard_warnings_.push_back({p.id, g.def->faction, until, until + std::max(ticks(content_.social.warn_forget_seconds), scan) + 1});
+  witness(MobEntity::News{true, true, NewsKind::Warned, p.id, p.name, {}, tick_}, p.pos);  // Phase 53: townsfolk who see it
   std::string line = b->warn[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->warn.size()) - 1))];
   for (std::size_t at = line.find("{player}"); at != std::string::npos; at = line.find("{player}", at + p.name.size())) line.replace(at, 8, p.name);
   say_near(g, line, sink, p.id);  // (they hear it even with Say off: it is meant for them)
@@ -344,8 +353,13 @@ void Zone::hail_mob(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
   p.next_hail_tick = tick_ + std::max<std::uint32_t>(1, ticks(content_.social.hail_seconds));
   if (!mob_listens(p, m, sink)) return;
   mob_attend(m, p, 4.0f);
-  std::string line = b->hail[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->hail.size()) - 1))];
-  for (std::size_t at = line.find("{player}"); at != std::string::npos; at = line.find("{player}", at + p.name.size())) line.replace(at, 8, p.name);
+  // Phase 53: one with news tells it, now and then (never to the one it is about).
+  constexpr double kHailNews = 0.5;
+  std::string line = fresh(m.news) && m.news.about != p.id && rng_.chance(kHailNews) ? news_line(m, m.news) : std::string();
+  if (line.empty()) {
+    line = b->hail[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->hail.size()) - 1))];
+    for (std::size_t at = line.find("{player}"); at != std::string::npos; at = line.find("{player}", at + p.name.size())) line.replace(at, 8, p.name);
+  }
   say_near(m, line, sink, p.id);
 }
 
@@ -693,6 +707,7 @@ void Zone::end_chat(MobEntity& m) {
     x.chat_line = 0;
     x.chat_until = 0;
     x.chat_said = nullptr;
+    x.chat_news = 0;
     x.next_chat_tick = tick_ + ticks(kChatGap[0] + static_cast<float>(rng_.uniform()) * (kChatGap[1] - kChatGap[0]));
     const SpawnGroup* pg = patrol_of(x);
     if (!pg || !x.alive() || !calm_state(x.state) || off_duty(x)) return;
@@ -740,6 +755,9 @@ bool Zone::town_chat(MobEntity& m, ZoneSink& sink) {
         m.chat = ChatStep::Talking;
         o->chat = ChatStep::Talking;
         m.chat_said = nullptr;
+        // Phase 53: news one of them has that the other has not heard is told in place of the town's gossip (the one
+        // who came over first, if both have).
+        m.chat_news = has_news_for(m, *o) ? 1 : has_news_for(*o, m) ? 2 : 0;
         m.chat_until = tick_;  // the first word at once
       } else if (tick_ >= m.chat_until) {
         end_chat(m);  // it never got there (held up, or no way through)
@@ -758,12 +776,32 @@ bool Zone::town_chat(MobEntity& m, ZoneSink& sink) {
         return false;
       }
       // Turn about: this one, then the other. A greeting each, news and an answer to it, a farewell each.
-      MobEntity& who = m.chat_line % 2 == 0 ? m : *o;
-      const BarkSet* b = barks_of(who);
-      const std::vector<std::string>* lists[kChatLines] = {&b->greet, &b->greet, &b->gossip, &b->answer, &b->part, &b->part};
-      const std::string& line = any_line(*lists[m.chat_line], rng_, m.chat_said);
-      say_near(who, line, sink);
-      m.chat_said = &line;
+      MobEntity* who = m.chat_line % 2 == 0 ? &m : o;
+      std::string told;  // Phase 53: news of its own to tell, by whichever has it, and the other answers
+      if (m.chat_line == 2) {  // (looked at again: both may have seen something since they met, the same thing)
+        const bool mine = has_news_for(m, *o);
+        const bool theirs = has_news_for(*o, m);
+        m.chat_news = m.chat_news == 2 && theirs ? 2 : mine ? 1 : theirs ? 2 : 0;
+      }
+      if (m.chat_news != 0 && (m.chat_line == 2 || m.chat_line == 3)) {
+        MobEntity& teller = m.chat_news == 1 ? m : *o;
+        MobEntity& listener = m.chat_news == 1 ? *o : m;
+        who = m.chat_line == 2 ? &teller : &listener;
+        if (m.chat_line == 2 && fresh(teller.news)) {
+          told = news_line(teller, teller.news);
+          if (!told.empty()) learn(listener, teller.news, false);
+        }
+      }
+      if (!told.empty()) {
+        say_near(*who, told, sink);
+        m.chat_said = nullptr;
+      } else {
+        const BarkSet* b = barks_of(*who);
+        const std::vector<std::string>* lists[kChatLines] = {&b->greet, &b->greet, &b->gossip, &b->answer, &b->part, &b->part};
+        const std::string& line = any_line(*lists[m.chat_line], rng_, m.chat_said);
+        say_near(*who, line, sink);
+        m.chat_said = &line;
+      }
       bark_quiet_until_ = std::max(bark_quiet_until_, tick_ + ticks(content_.social.bark_gap_seconds));
       ++m.chat_line;
       m.chat_until = tick_ + ticks(m.chat_line >= kChatLines ? kLastSeconds : kLineSeconds);
@@ -774,6 +812,70 @@ bool Zone::town_chat(MobEntity& m, ZoneSink& sink) {
       break;
   }
   return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Phase 53: talk of the town. Townsfolk about their errands remember the latest thing they saw happen in their city (a
+// monster fought in its streets, a stranger the watch ordered off, the last of something bought), for news_seconds, and
+// tell it: in a word with another who has not heard it (who then knows it too, and may tell it on), or to a player who
+// hails them.
+
+namespace {
+
+// `line` with each `hole` made `with`; one that starts a sentence ("Did you see it? {name}, ...") with a capital.
+std::string filled(std::string line, const std::string& hole, const std::string& with) {
+  for (std::size_t at = line.find(hole); at != std::string::npos; at = line.find(hole, at + with.size())) {
+    line.replace(at, hole.size(), with);
+    std::size_t before = at;
+    while (before > 0 && line[before - 1] == ' ') --before;
+    if ((before == 0 || line[before - 1] == '.' || line[before - 1] == '?' || line[before - 1] == '!') && at < line.size())
+      line[at] = static_cast<char>(std::toupper(static_cast<unsigned char>(line[at])));
+  }
+  return line;
+}
+
+}  // namespace
+
+bool Zone::fresh(const MobEntity::News& n) const {
+  return n.known && tick_ - n.tick < ticks(content_.social.news_seconds);
+}
+
+bool Zone::has_news_for(const MobEntity& teller, const MobEntity& listener) const {
+  return fresh(teller.news) && !listener.news.same(teller.news);
+}
+
+void Zone::learn(MobEntity& m, const MobEntity::News& n, bool saw) {
+  if (!n.known) return;
+  if (m.news.same(n)) {
+    m.news.saw = m.news.saw || saw;  // (heard of it, then saw it for itself: it says so)
+    return;
+  }
+  if (fresh(m.news) && m.news.tick > n.tick) return;  // it knows of something newer
+  m.news = n;
+  m.news.saw = saw;
+}
+
+void Zone::witness(const MobEntity::News& what, const Vec3& at) {
+  const float reach = content_.social.bark_radius;
+  scratch_near_.clear();
+  grid_.query(at.x, at.z, reach, scratch_near_);
+  for (EntityId id : scratch_near_) {
+    MobEntity* m = find_mob(id);
+    if (!m || !m->alive() || m->away || !about_town(*m)) continue;
+    if (horizontal_distance(m->pos, at) > reach || !collision_.segment_clear(m->pos, at)) continue;
+    learn(*m, what, true);
+  }
+}
+
+std::string Zone::news_line(const MobEntity& teller, const MobEntity::News& n) {
+  const BarkSet* b = barks_of(teller);
+  if (!b || !n.known) return {};
+  const NewsLines& nl = b->news[static_cast<std::size_t>(n.kind)];
+  const std::vector<std::string>* lines = n.saw ? &nl.saw : &nl.heard;
+  if (lines->empty()) lines = n.saw ? &nl.heard : &nl.saw;
+  if (lines->empty()) return {};
+  const std::string& line = (*lines)[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines->size()) - 1))];
+  return filled(filled(line, "{name}", n.name), "{ware}", n.ware);  // ("an ember rat came..." may start a sentence)
 }
 
 }  // namespace ef::game

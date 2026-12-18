@@ -474,6 +474,7 @@ void Zone::vendor_buy(EntityId player, EntityId npc, std::string_view item_id, i
     *available -= count;
     if (line && line->tray && line->count == 0) v.tray_changed = true;  // Phase 49: its place on the tray is bare
     if (line && was_full) line->next_restock = tick_ + std::max<std::uint32_t>(1, line->restock_ticks);
+    if (line && line->count == 0) witness(MobEntity::News{true, true, NewsKind::SoldOut, p.id, p.name, d->name, tick_}, p.pos);  // Phase 53: the last of it
   }
   walker_attend(npc, p);
   say("You buy " + (count > 1 ? std::to_string(count) + " x " : std::string()) + d->name + " for " + format_coin(total) + ".");

@@ -1,5 +1,6 @@
 // Phase 52: townsfolk who meet on their rounds stop for a word: one walks over, both stand face to face and talk turn
 // about (a greeting each, a piece of news and its answer, a farewell each), then both go on with their rounds.
+// Phase 53: news one of them saw happen (or heard of) is told in place of the town's gossip, and the other knows it after.
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -50,10 +51,12 @@ struct City {
   std::uint32_t t = 0;
   EntityId p = 0;
 
-  explicit City(const char* id) : zone(*content().find_zone(id), content(), kDt, 52) {
+  explicit City(const char* id, std::uint64_t coin = 0) : zone(*content().find_zone(id), content(), kDt, 52) {
     zone.set_night(false);
     zone.set_day(7);
-    p = zone.add_player(at(0, 15, "Onlooker", 5));
+    ZonePlayerInit i = at(0, 15, "Onlooker", 5);
+    i.coin = coin;
+    p = zone.add_player(i);
     tick();
   }
   void tick(int n = 1) {
@@ -381,3 +384,172 @@ TEST_CASE("Phase 52: in each starting city the townsfolk stop for a word on thei
   }
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Phase 53: talk of the town.
+
+namespace {
+
+// `lines` as said, about `name` (and `ware`): filled in, one starting a sentence with a capital.
+std::vector<std::string> news_lines(const std::vector<std::string>& lines, const std::string& name, const std::string& ware) {
+  std::vector<std::string> out;
+  for (std::string l : lines) {
+    for (const auto& [hole, with] : {std::pair<std::string, std::string>{"{name}", name}, {"{ware}", ware}})
+      for (auto at = l.find(hole); at != std::string::npos; at = l.find(hole, at + with.size())) {
+        l.replace(at, hole.size(), with);
+        auto before = at;
+        while (before > 0 && l[before - 1] == ' ') --before;
+        if ((before == 0 || std::string(".?!").find(l[before - 1]) != std::string::npos) && l[at] >= 'a' && l[at] <= 'z') l[at] = static_cast<char>(l[at] - 'a' + 'A');
+      }
+    out.push_back(l);
+  }
+  return out;
+}
+
+const NewsLines& news_of(const MobEntity& m, NewsKind k) { return barks(m.def->barks).news[static_cast<std::size_t>(k)]; }
+
+struct Line {
+  EntityId speaker;
+  std::string text;
+};
+
+// Every say line from `a` or `b` until their talk is over.
+std::vector<Line> follow_talk(City& city, Pair& pair) {
+  std::vector<Line> said;
+  for (int i = 0; i < 20 * 60 && pair.one().chat != ChatStep::None; ++i) {
+    city.stand_by(pair.one().pos);
+    city.tick();
+    for (const auto& c : city.sink.all<proto::ChatMessage>(city.p))
+      if (c.channel == kChatSay && (c.speaker == pair.a || c.speaker == pair.b)) said.push_back({c.speaker, c.text});
+    city.sink.clear();
+  }
+  return said;
+}
+
+}  // namespace
+
+TEST_CASE("Phase 53: news one of them has is told in a word, by whichever has it, and the other knows it after", "[zone][town]") {
+  for (const bool leader_knows : {true, false}) {
+    CAPTURE(leader_knows);
+    City city("emberhold");
+    Pair pair(city, "emberhold_townsman", "emberhold_gardener");
+    REQUIRE(pair.bring_together(900.0f));
+    MobEntity& lead = pair.one().chat_leads ? pair.one() : pair.other();
+    MobEntity& other = &lead == &pair.one() ? pair.other() : pair.one();
+    REQUIRE(lead.chat == ChatStep::ToMeet);
+    MobEntity& teller = leader_knows ? lead : other;
+    MobEntity& listener = leader_knows ? other : lead;
+    teller.news = MobEntity::News{true, true, NewsKind::SoldOut, 4242, "Tamsin", "Feast Loaf", city.t};
+    listener.news = {};
+    city.sink.clear();
+    const std::vector<Line> said = follow_talk(city, pair);
+    REQUIRE(said.size() == 6);
+    CHECK(said[2].speaker == teller.id);
+    CHECK(one_of(said[2].text, news_lines(news_of(teller, NewsKind::SoldOut).saw, "Tamsin", "Feast Loaf")));
+    CHECK(said[3].speaker == listener.id);
+    CHECK(one_of(said[3].text, barks(listener.def->barks).answer));
+    // The listener knows it now, as one who heard of it; it happened when it happened.
+    CHECK(listener.news.same(teller.news));
+    CHECK_FALSE(listener.news.saw);
+    CHECK(listener.news.tick == teller.news.tick);
+    CHECK(teller.news.saw);
+  }
+}
+
+TEST_CASE("Phase 53: what both know already, or is long past, is not told", "[zone][town]") {
+  City city("emberhold");
+  Pair pair(city, "emberhold_townsman", "emberhold_gardener");
+  const auto gossip_said = [&](const MobEntity::News& a, const MobEntity::News& b) {
+    REQUIRE(pair.bring_together(900.0f));
+    pair.one().news = a;
+    pair.other().news = b;
+    city.sink.clear();
+    const std::vector<Line> said = follow_talk(city, pair);
+    REQUIRE(said.size() == 6);
+    const MobEntity& s = *city.zone.find_mob(said[2].speaker);
+    return one_of(said[2].text, barks(s.def->barks).gossip);
+  };
+  const MobEntity::News fight{true, true, NewsKind::Fight, 77, "an ember rat", {}, city.t};
+  MobEntity::News heard = fight;
+  heard.saw = false;
+  CHECK(gossip_said(fight, heard));  // (both know of it)
+  // Both see the same thing happen after they meet, before the news turn: neither tells the other of it.
+  {
+    REQUIRE(pair.bring_together(900.0f));
+    pair.one().news = {};
+    pair.other().news = {};
+    bool seen = false;
+    city.sink.clear();
+    std::vector<Line> said;
+    for (int i = 0; i < 20 * 60 && pair.one().chat != ChatStep::None; ++i) {
+      city.stand_by(pair.one().pos);
+      city.tick();
+      const MobEntity& lead = pair.one().chat_leads ? pair.one() : pair.other();
+      if (!seen && lead.chat == ChatStep::Talking && lead.chat_line == 1) {  // (greeted, the news turn still to come)
+        const MobEntity::News sale{true, true, NewsKind::SoldOut, 99, "Tamsin", "Feast Loaf", city.t};
+        pair.one().news = sale;
+        pair.other().news = sale;
+        seen = true;
+      }
+      for (const auto& c : city.sink.all<proto::ChatMessage>(city.p))
+        if (c.channel == kChatSay && (c.speaker == pair.a || c.speaker == pair.b)) said.push_back({c.speaker, c.text});
+      city.sink.clear();
+    }
+    REQUIRE(seen);
+    REQUIRE(said.size() == 6);
+    CHECK(one_of(said[2].text, barks(city.zone.find_mob(said[2].speaker)->def->barks).gossip));
+  }
+  // Twenty minutes and more on, it is old news.
+  city.tick(static_cast<int>(content().social.news_seconds * 20.0f) + 20);
+  CHECK(gossip_said(fight, {}));
+}
+
+TEST_CASE("Phase 53: townsfolk who see a player buy the last of something know it; those out of sight do not", "[zone][town]") {
+  City city("emberhold", 100000000);
+  const EntityId hawker = living(city.zone, "emberhold_hawker");
+  const EntityId near = living(city.zone, "emberhold_townsman");
+  const EntityId far = living(city.zone, "emberhold_gardener");
+  REQUIRE(hawker != 0);
+  REQUIRE(near != 0);
+  REQUIRE(far != 0);
+  MobEntity& h = *city.zone.find_mob(hawker);
+  h.next_shop_tick = kLater;
+  // The tray's lines: one with a few left.
+  city.stand_by(h.pos);
+  city.tick(2);
+  city.sink.clear();
+  city.zone.vendor_open(city.p, hawker, city.sink);
+  const auto w = city.sink.last<proto::VendorWindow>(city.p);
+  REQUIRE(w);
+  std::string item;
+  int left = 0;
+  for (const auto& e : w->entries)
+    if (!e.buyback && e.stock > 1 && item.empty()) {
+      item = e.item_id;
+      left = e.stock;
+    }
+  REQUIRE(!item.empty());
+  const ItemDef* d = content().find_item(item);
+  REQUIRE(d);
+  for (int i = 1; i < left; ++i) city.zone.vendor_buy(city.p, hawker, item, 1, false, city.sink);
+  MobEntity& n = *city.zone.find_mob(near);
+  MobEntity& f = *city.zone.find_mob(far);
+  const auto place = [&]() {
+    const Vec3 me = city.zone.find(city.p)->pos;
+    n.pos = {me.x - 3.0f, me.y, me.z + 1.0f};
+    f.pos = {me.x + 80.0f, me.y, me.z};
+    n.news = {};
+    f.news = {};
+  };
+  place();
+  city.tick();  // (where they now stand)
+  CHECK_FALSE(n.news.known);  // (none of the rest was the last)
+  CHECK_FALSE(f.news.known);
+  city.zone.vendor_buy(city.p, hawker, item, 1, false, city.sink);
+  REQUIRE(n.news.known);
+  CHECK(n.news.kind == NewsKind::SoldOut);
+  CHECK(n.news.about == city.p);
+  CHECK(n.news.name == "Onlooker");
+  CHECK(n.news.ware == d->name);
+  CHECK(n.news.saw);
+  CHECK_FALSE(f.news.known);
+}
