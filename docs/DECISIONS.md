@@ -2974,7 +2974,8 @@ is another game's race name, and it was replaced.
   animation and would swing it off to one side.
 - **One hawker, one customer.** While it serves a townsperson it serves no other, and a player dealing with it (or
   hailing it) keeps townsfolk from starting one; after a sale it waits 45 seconds before the next. A townsperson
-  already at the tray when a player comes up is served first (first come): the player sees the count drop by one at
-  most, and never to nothing, since a townsperson never takes the last.
+  already on its way or at the tray when a player comes up still gets its turn, but the player is never held up for it:
+  the player's purchases go through at once, and if one leaves the line it asked for with one left, the townsperson goes
+  without. The player sees the count drop by one at most, and never to nothing.
 - **What they say names the ware,** as the hawkers' cries do (`{ware}` in `buy` and `sell` lines). Every townsperson who
   carries loads needs `buy` lines and every hawker `sell` lines, or the content check fails.

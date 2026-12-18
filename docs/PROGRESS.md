@@ -75,7 +75,8 @@ v13) or in the cities' layouts (a 0.43.0 client plays on).
   day's goods by name (`social.json` `buy` lines), and 2.5 seconds later the hawker hands it over (`sell` lines). It takes
   one from a line with more than one left, so the count a player sees drops and the restock timer starts, but no line
   is ever sold out by a townsperson. A hawker serves one at a time, none who comes while a player deals with it (one
-  already at the tray is served first), and rests 45 seconds between sales.
+  already on its way still gets its turn, unless a player buys its line down to the last first: then it goes
+  without), and rests 45 seconds between sales.
 - **They carry it off**: what it bought is its `EntityEquipment.carry` (the ware's item visual), held in both hands in
   front of it (`character_visual.gd` `_hold_ware`, placed from the body's facing, not the chest bone's, which the idle
   animation turns) until its next stop, where it is put away. A fright, a fight or the end of its hours ends the errand
