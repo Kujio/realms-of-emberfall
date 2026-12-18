@@ -438,7 +438,7 @@ TEST_CASE("Phase 53: news one of them has is told in a word, by whichever has it
     REQUIRE(lead.chat == ChatStep::ToMeet);
     MobEntity& teller = leader_knows ? lead : other;
     MobEntity& listener = leader_knows ? other : lead;
-    teller.news = MobEntity::News{true, true, NewsKind::SoldOut, 4242, "Tamsin", "Feast Loaf", city.t};
+    teller.news = MobEntity::News{true, true, NewsKind::SoldOut, 4242, "Tamsin", "Feast Loaf", city.t, 77, 1};
     listener.news = {};
     city.sink.clear();
     const std::vector<Line> said = follow_talk(city, pair);
@@ -468,10 +468,15 @@ TEST_CASE("Phase 53: what both know already, or is long past, is not told", "[zo
     const MobEntity& s = *city.zone.find_mob(said[2].speaker);
     return one_of(said[2].text, barks(s.def->barks).gossip);
   };
-  const MobEntity::News fight{true, true, NewsKind::Fight, 77, "an ember rat", {}, city.t};
+  const MobEntity::News fight{true, true, NewsKind::Fight, 77, "an ember rat", {}, city.t, 0, 77};
   MobEntity::News heard = fight;
   heard.saw = false;
   CHECK(gossip_said(fight, heard));  // (both know of it)
+  // The same player warned off again, a second time: that is news to one who knows only of the first.
+  const MobEntity::News first{true, true, NewsKind::Warned, 4242, "Tamsin", {}, city.t, 77, 1};
+  MobEntity::News again = first;
+  again.occurred = 2;
+  CHECK_FALSE(gossip_said(again, first));
   // Both see the same thing happen after they meet, before the news turn: neither tells the other of it.
   {
     REQUIRE(pair.bring_together(900.0f));
@@ -485,7 +490,7 @@ TEST_CASE("Phase 53: what both know already, or is long past, is not told", "[zo
       city.tick();
       const MobEntity& lead = pair.one().chat_leads ? pair.one() : pair.other();
       if (!seen && lead.chat == ChatStep::Talking && lead.chat_line == 1) {  // (greeted, the news turn still to come)
-        const MobEntity::News sale{true, true, NewsKind::SoldOut, 99, "Tamsin", "Feast Loaf", city.t};
+        const MobEntity::News sale{true, true, NewsKind::SoldOut, 99, "Tamsin", "Feast Loaf", city.t, 77, 3};
         pair.one().news = sale;
         pair.other().news = sale;
         seen = true;
@@ -544,6 +549,14 @@ TEST_CASE("Phase 53: townsfolk who see a player buy the last of something know i
   city.tick();  // (where they now stand)
   CHECK_FALSE(n.news.known);  // (none of the rest was the last)
   CHECK_FALSE(f.news.known);
+  // A third, near too, but on its way home (frightened off by something else): it sees nothing.
+  const EntityId homeward = living(city.zone, "emberhold_townswoman");
+  REQUIRE(homeward != 0);
+  MobEntity& o = *city.zone.find_mob(homeward);
+  o.pos = {n.pos.x, n.pos.y, n.pos.z - 1.5f};
+  o.news = {};
+  city.tick();
+  o.frightened = true;
   city.zone.vendor_buy(city.p, hawker, item, 1, false, city.sink);
   REQUIRE(n.news.known);
   CHECK(n.news.kind == NewsKind::SoldOut);
@@ -551,5 +564,7 @@ TEST_CASE("Phase 53: townsfolk who see a player buy the last of something know i
   CHECK(n.news.name == "Onlooker");
   CHECK(n.news.ware == d->name);
   CHECK(n.news.saw);
+  CHECK(n.news.about_char != 0);
   CHECK_FALSE(f.news.known);
+  CHECK_FALSE(o.news.known);
 }

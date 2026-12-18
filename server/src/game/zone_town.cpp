@@ -270,7 +270,7 @@ void Zone::townsfolk_watch(MobEntity& m, ZoneSink& sink) {
     const MobEntity* f = find_mob(foe);
     if (f && f->def->guard && !f->is_pet()) f = find_mob(f->threat.top());
     if (f && f->alive() && !f->is_pet() && !f->def->civilian && !f->def->guard)
-      learn(m, MobEntity::News{true, true, NewsKind::Fight, f->id, f->def->name, {}, tick_}, true);
+      learn(m, MobEntity::News{true, true, NewsKind::Fight, f->id, f->def->name, {}, tick_, 0, f->id}, true);
     call_the_watch(m.pos, foe, sink);
   }
 }
@@ -331,7 +331,7 @@ void Zone::guard_warn(const MobEntity& g, const PlayerEntity& p, ZoneSink& sink)
   // no forget time at all, the record must not be gone before one of them could act on it).
   const auto scan = static_cast<std::uint32_t>(std::max(1, rules_.mob_scaling.aggro_scan_ticks));
   guard_warnings_.push_back({p.id, g.def->faction, until, until + std::max(ticks(content_.social.warn_forget_seconds), scan) + 1});
-  witness(MobEntity::News{true, true, NewsKind::Warned, p.id, p.name, {}, tick_}, p.pos);  // Phase 53: townsfolk who see it
+  witness(MobEntity::News{true, true, NewsKind::Warned, p.id, p.name, {}, tick_, p.char_id, ++news_seen_}, p.pos);  // Phase 53: townsfolk who see it
   std::string line = b->warn[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->warn.size()) - 1))];
   for (std::size_t at = line.find("{player}"); at != std::string::npos; at = line.find("{player}", at + p.name.size())) line.replace(at, 8, p.name);
   say_near(g, line, sink, p.id);  // (they hear it even with Say off: it is meant for them)
@@ -355,7 +355,7 @@ void Zone::hail_mob(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
   mob_attend(m, p, 4.0f);
   // Phase 53: one with news tells it, now and then (never to the one it is about).
   constexpr double kHailNews = 0.5;
-  std::string line = fresh(m.news) && m.news.about != p.id && rng_.chance(kHailNews) ? news_line(m, m.news) : std::string();
+  std::string line = fresh(m.news) && !m.news.about_player(p) && rng_.chance(kHailNews) ? news_line(m, m.news) : std::string();
   if (line.empty()) {
     line = b->hail[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->hail.size()) - 1))];
     for (std::size_t at = line.find("{player}"); at != std::string::npos; at = line.find("{player}", at + p.name.size())) line.replace(at, 8, p.name);
@@ -861,7 +861,7 @@ void Zone::witness(const MobEntity::News& what, const Vec3& at) {
   grid_.query(at.x, at.z, reach, scratch_near_);
   for (EntityId id : scratch_near_) {
     MobEntity* m = find_mob(id);
-    if (!m || !m->alive() || m->away || !about_town(*m)) continue;
+    if (!m || !m->alive() || m->away || !about_town(*m) || off_duty(*m)) continue;  // (one on its way home sees nothing)
     if (horizontal_distance(m->pos, at) > reach || !collision_.segment_clear(m->pos, at)) continue;
     learn(*m, what, true);
   }

@@ -1646,6 +1646,7 @@ SELF_TESTS = [
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("news"))["news"].__setitem__("brawl", {"saw": ["A brawl!"]}), "unknown kind 'brawl'"),
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("news"))["news"]["warned"].__setitem__("told", ["x"]), "unknown key 'told'"),
     ("social.json", lambda d: d["town"].__setitem__("news_seconds", 30), "news_seconds must be 60..86400"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("news"))["news"]["fight"]["heard"].append("The watch fought something."), "must say who it was about ({name})"),
     # Phase 40: guards warn off.
     ("social.json", lambda d: d["town"].__setitem__("warn_seconds", 1), "social.town.warn_seconds must be 2..60"),
     ("social.json", lambda d: d["town"].__setitem__("warn_forget_seconds", -1), "social.town.warn_forget_seconds must be 0..3600"),

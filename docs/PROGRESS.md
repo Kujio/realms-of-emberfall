@@ -84,7 +84,7 @@ and content change: the protocol (v33), the database (schema v13), the cities' l
 - **Checks**: 4 new server test cases and two more checks in Phase 37's fight test (611 in all): told in a word by
   whichever has it, the other knowing it after; nothing told that both know (or both saw after they met) or that is twenty minutes old; a sale's
   witnesses (not those far off); a warning's witness, who tells others but never the stranger; one who ran from a brigand
-  tells of it when back out. 8 more broken copies in the validator's self-test (328). The autotest's
+  tells of it when back out. 9 more broken copies in the validator's self-test (329). The autotest's
   `--town-news ZONE,X,Z` summons a road brigand by a townsperson in the real client and hails it once it is back out of
   doors until it tells of the brigand (Emberhold, Thornwood and Cragmouth all passed).
 

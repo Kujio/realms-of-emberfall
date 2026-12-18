@@ -417,6 +417,8 @@ def _check_news(c, b: dict, wb: str, where: str) -> int:
                 why = bark_line_problem(line, NEWS_PLACEHOLDERS[kind])
                 if why:
                     c.err(wb + f"news.{kind}.{part} line '{line[:40]}' {why}")
+                elif "{name}" not in line:
+                    c.err(wb + f"news.{kind}.{part} line '{line[:40]}' must say who it was about ({{name}})")
     return total
 
 

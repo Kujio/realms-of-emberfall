@@ -1306,7 +1306,7 @@ func _town_news_run(world: Node, lp: Node3D) -> void:
 			continue
 		if r.display_name.contains("road brigand"):
 			brigand = r
-		elif r.is_civilian() and r.carry != "carry_tray" and (_news_name == "" or r.display_name == _news_name):
+		elif r.is_civilian() and r.carry != "carry_tray" and r.service_role() == "" and (_news_name == "" or r.display_name == _news_name):  # (a porter's talk is its errands)
 			if folk == null or r.position.distance_to(lp.position) < folk.position.distance_to(lp.position):
 				folk = r
 	match _news_step:

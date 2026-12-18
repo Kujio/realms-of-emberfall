@@ -416,7 +416,12 @@ struct MobEntity {
     std::string name;    // their name
     std::string ware;    // sold_out: what they bought the last of
     std::uint32_t tick = 0;  // when it happened (a story heard keeps its first teller's)
-    bool same(const News& o) const { return known && o.known && kind == o.kind && about == o.about && ware == o.ware; }
+    std::int64_t about_char = 0;  // a player's character (their entity changes when they come back into the zone)
+    std::uint64_t occurred = 0;   // which time it happened: a fight, the monster's entity; else the zone's count of them
+    bool same(const News& o) const {
+      return known && o.known && kind == o.kind && occurred == o.occurred && about == o.about && about_char == o.about_char && ware == o.ware;
+    }
+    bool about_player(const PlayerEntity& p) const { return about_char != 0 ? about_char == p.char_id : about == p.id; }
   };
   News news;
   // Phase 46: the vendor or quest giver this townsperson is (def null = neither), under this mob's entity id and
@@ -989,6 +994,7 @@ class Zone {
     std::uint32_t forget = 0;  // the warning is forgotten (a player seen after this is warned afresh)
   };
   std::vector<GuardWarning> guard_warnings_;
+  std::uint64_t news_seen_ = 0;  // Phase 53: how many warnings and sales townsfolk have seen (each one's own MobEntity::News::occurred)
   // What guard `g` does about `p`, whom its faction threatens: attacks (no warn lines, or their grace is over),
   // holds off (warned, still in their grace) or warns them (not warned yet, or long ago). Says nothing itself.
   enum class GuardStance : std::uint8_t { Attack, Hold, Warn };

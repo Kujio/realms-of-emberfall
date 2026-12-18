@@ -517,8 +517,10 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
       for (const auto& [part, list] : {std::pair{"saw", &b.news[k].saw}, std::pair{"heard", &b.news[k].heard}}) {
         const std::string wn = w + "news." + kNewsKindNames[k] + "." + part;
         if (list->size() > 32) e.push_back(wn + " holds at most 32 lines");
-        for (const auto& line : *list)
+        for (const auto& line : *list) {
           if (const std::string why = bark_line_problem(line, names); !why.empty()) e.push_back(wn + " line '" + line.substr(0, 40) + "' " + why);
+          else if (line.find("{name}") == std::string::npos) e.push_back(wn + " line '" + line.substr(0, 40) + "' must say who it was about ({name})");
+        }
       }
     }
     // Phase 43: finds come home only from errands (which take errand lines to set out), and say a home line.

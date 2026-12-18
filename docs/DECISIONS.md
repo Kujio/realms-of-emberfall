@@ -3016,8 +3016,8 @@ is another game's race name, and it was replaced.
   watch ordered off, and a player buying the last of something: all three already happen in the cities (Phases 37, 40
   and 46-51), each names someone, and each is something a player may hear about themselves. Lines are per city and per
   set, for one who saw it and one who heard of it ("I saw…", "They say…").
-- **Who sees it.** Townsfolk about their errands within 25 m (a bark's reach) in plain sight of the player, for a warning or
-  a sale; for a fight, the townsfolk it frightened (those within 18 m who saw it), who run indoors and come back out still
+- **Who sees it.** Townsfolk about their errands (not on their way home) within 25 m (a bark's reach) in plain sight of
+  the player, for a warning or a sale; for a fight, the townsfolk it frightened (those within 18 m who saw it), who run indoors and come back out still
   full of it. A townsperson coming back out of doors is a new entity to the server, so its news is carried across.
 - **One story at a time, twenty minutes long.** Each remembers only the latest thing it saw or heard (a newer one replaces
   an older, never the other way round), and talks of it for `news_seconds` (1200) from when it happened, however late it
@@ -3027,8 +3027,11 @@ is another game's race name, and it was replaced.
   (answer lines fit both) and knows it after, as one who heard of it, and may tell it on in the same way. Two who both know
   it talk of other things.
 - **To players, now and then.** A hailed townsperson with news tells it one time in two, instead of its usual answer; never
-  to the player it is about (a stranger turned away does not hear the town talk about them to their face).
-- **No placeholder but the name and the ware.** `{name}` is filled with a player's name or a monster's ("a road brigand"),
+  to the player it is about (a stranger turned away does not hear the town talk about them to their face), told by their
+  character, so not after they leave and come back either.
+- **Each time it happens is its own news.** A warning or a sale is numbered as it happens, and a fight is the monster's own;
+  the same player warned off a second time is news to one who knows only of the first.
+- **No placeholder but the name and the ware.** Every news line says `{name}`; it is filled with a player's name or a monster's ("a road brigand"),
   which takes a capital where it starts a sentence; `{ware}` is the item's name. Lines are written to read for a single
   item and for a stack ("The {ware}? All gone.").
 - **Server only.** The lines go out as ordinary say lines, so the client needs nothing new, and a 0.45.0 client hears it

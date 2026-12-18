@@ -980,6 +980,21 @@ TEST_CASE("Phase 53: townsfolk who see the watch order a stranger off talk of it
   }
   CHECK(to_friend >= 2);
   CHECK(to_outcast == 0);
+  // Nor once they have left and come back (a new entity in the zone, the same character).
+  zone.remove_player(outcast, sink);
+  i.pos = {40, 0, 40};
+  const EntityId again = zone.add_player(i);
+  for (int hail = 0; hail < 12; ++hail) {
+    PlayerEntity& p = *zone.find(again);
+    p.pos = {m.pos.x + 2.0f, m.pos.y, m.pos.z};
+    sink.clear();
+    zone.npc_talk(again, folk, sink);
+    for (const auto& [name, text] : says(sink, again))
+      if (name == "an Emberhold townsman" && one_of(told, text)) ++to_outcast;
+    p.pos = {40, 0, 40};
+    run_until_cond(zone, sink, t, static_cast<int>(content().social.hail_seconds * 20.0f) + 1, [] { return false; });
+  }
+  CHECK(to_outcast == 0);
 }
 
 TEST_CASE("Phase 37: a guard walking home off duty is not called into a fight by the watch on duty", "[zone][town]") {
