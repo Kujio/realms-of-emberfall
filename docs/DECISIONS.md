@@ -2973,6 +2973,8 @@ is another game's race name, and it was replaced.
   by its slot and holds it in both hands, placed from the body's own facing, because the chest bone turns with the idle
   animation and would swing it off to one side.
 - **One hawker, one customer.** While it serves a townsperson it serves no other, and a player dealing with it (or
-  hailing it) keeps townsfolk away; after a sale it waits 45 seconds before the next.
+  hailing it) keeps townsfolk from starting one; after a sale it waits 45 seconds before the next. A townsperson
+  already at the tray when a player comes up is served first (first come): the player sees the count drop by one at
+  most, and never to nothing, since a townsperson never takes the last.
 - **What they say names the ware,** as the hawkers' cries do (`{ware}` in `buy` and `sell` lines). Every townsperson who
   carries loads needs `buy` lines and every hawker `sell` lines, or the content check fails.
