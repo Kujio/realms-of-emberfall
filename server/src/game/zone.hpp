@@ -816,6 +816,7 @@ class Zone {
     EntityId chore_member = 0;
     std::uint32_t next_chore_tick = 0;
     std::uint32_t fire_high_until = 0;
+    std::uint32_t stoke_tick = 0;  // Phase 50: when the watch is to build the fire up for the night (0 = it need not)
     // Phase 48: townsfolk: the loads set down along the route, oldest first (load: an index into the group's
     // definition's loads). fresh: set down on the visit its bearer is still making, so not the one taken up next.
     struct LaidLoad {
@@ -896,6 +897,8 @@ class Zone {
   // use_at: where it stands at the pile, or sits on it. pile_point: a pile's place on the ring.
   bool camp_chore(MobEntity& m, ZoneSink& sink);
   bool start_chore(MobEntity& m, SpawnGroup& g);
+  // Phase 50: the camp's watch (seat 0) goes to build up the fire, once it is due after dusk.
+  bool start_stoking(MobEntity& m, SpawnGroup& g);
   void end_chore(MobEntity& m);
   Vec3 pile_point(const SpawnGroup& g, std::size_t place) const;
   void take_from_pile(SpawnGroup& g, std::size_t place);
@@ -1101,6 +1104,8 @@ class Zone {
   void quest_say(PlayerEntity& p, const NpcEntity& n, const std::string& text, ZoneSink& sink);
   void advance_at_npc(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
   void send_dialog(PlayerEntity& p, const NpcEntity& n, const std::string& text, ZoneSink& sink);
+  // Phase 50: a mount at the rail is asked about: what it is, and its keeper's goods if they are near enough to trade.
+  void mount_look(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
   void complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q, ZoneSink& sink);
   void quest_on_kill(PlayerEntity& p, const MobDef& m, ZoneSink& sink);
   void quest_on_craft(PlayerEntity& p, const RecipeDef& r, ZoneSink& sink);  // Phase 16

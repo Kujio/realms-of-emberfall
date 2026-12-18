@@ -287,7 +287,7 @@ ITEM_SLOTS = {"head", "face", "neck", "shoulders", "back", "chest", "arms", "wri
 RARITIES = {"common", "uncommon", "rare", "epic"}
 ARMOR_TYPES = ("cloth", "leather", "chain", "plate")
 STAT_KEYS = {"str", "sta", "agi", "dex", "wis", "int", "cha"}
-NPC_ROLES = {"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver", "station"}
+NPC_ROLES = {"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver", "station", "mount"}
 
 
 def check_ability(c: "Checker", a: dict, w: str, spell: bool, class_skills: dict, skill_ids: set, max_level: int,
@@ -934,12 +934,23 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
     c.ids(npcs, "npc")
     class_ids = {cl.get("id") for cl in classes}
     spell_by_id = {s.get("id"): s for s in spells}
+    fx_doc = load(content_dir / "item_effects.json", c)  # Phase 50: what a mount for sale should look like
+    fx_list = fx_doc.get("effects") if isinstance(fx_doc, dict) else None
+    mount_fx = {e["id"]: e for e in (fx_list if isinstance(fx_list, list) else []) if isinstance(e, dict) and isinstance(e.get("id"), str)}
+    standing = placed_npcs(npcs, zones)
+    economy = rules.get("economy") if isinstance(rules.get("economy"), dict) else {}
+    npc_range = float(economy["npc_range"]) if isinstance(economy.get("npc_range"), (int, float)) else 12.0
     for n in npcs:
         w = f"npc '{n.get('id')}'"
         if n.get("role") not in NPC_ROLES:
-            c.err(f"{w}: role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, or station")
+            c.err(f"{w}: role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, or mount")
         z = zone_by_id.get(n.get("zone"))
+        if n.get("role") != "mount" and ("offers" in n or "keeper" in n):
+            c.err(f"{w}: only a mount for sale names what it offers and its keeper")
         if n.get("role") == "station":  # tools/craft_check.py
+            continue
+        if n.get("role") == "mount":
+            check_rail_mount(c, w, n, standing, item_by_id, zone_by_id, mount_fx, npc_range)
             continue
         if n.get("role") in ("teleporter", "ferry", "binder", "questgiver"):  # travel and quests: tools/world_check.py
             if z is None:
@@ -1094,6 +1105,74 @@ def check_walkers(c: Checker, npcs: list[dict], mobs: list[dict], zones: list[di
         if (zone, walks) in taken:
             c.err(f"{w}: '{walks}' is already another NPC of its zone")
         taken.add((zone, walks))
+
+
+RAIL_AHEAD = 1.75  # tools/gen_world.py
+
+
+def placed_npcs(npcs: list, zones: list) -> dict[str, dict]:
+    """Each NPC by id, where the server stands it: a zone scene's marker overrides npcs.json (content_world.cpp finalize_world),
+    and a yaw left out is 0 (content.cpp)."""
+    out = {n["id"]: {"yaw": 0.0, **n} for n in npcs if isinstance(n, dict) and isinstance(n.get("id"), str)}  # (yaw 0 unless given, as the server reads it)
+    for z in zones:
+        for p in z.get("_npc_placements", []) if isinstance(z, dict) else []:
+            if isinstance(p, dict) and isinstance(p.get("id"), str) and p["id"] in out:
+                out[p["id"]] = {**out[p["id"]], "zone": z.get("id"), "x": p.get("x"), "z": p.get("z"), "yaw": p.get("yaw", 0.0)}  # (yaw 0 unless given, as the server reads it)
+    return out
+
+
+def check_rail_mount(c: Checker, w: str, n: dict, standing: dict[str, dict], item_by_id: dict, zone_by_id: dict, effects: dict, npc_range: float) -> None:
+    """Phase 50: a mount for sale at the rail (mirrors content.cpp validate_npcs): it looks like what its item calls, its
+    keeper sells that item and stands near enough to trade with someone beside it, and the rail of a pen is in front of it."""
+    n = standing.get(n["id"], n) if isinstance(n.get("id"), str) else n
+    if n.get("zone") not in zone_by_id:
+        c.err(f"{w}: unknown zone '{n.get('zone')}'")
+        return
+    if any(n.get(k) for k in ("classes", "sells", "stock", "travel")):
+        c.err(f"{w}: a mount teaches, sells and offers travel to nothing")
+    if not all(isinstance(n.get(k), str) for k in ("offers", "keeper", "model")):
+        c.err(f"{w}: a mount for sale needs text for its offers, keeper and model")
+        return
+    it = item_by_id.get(n["offers"]) or {}
+    click = it.get("click") if isinstance(it.get("click"), dict) else {}
+    fx = effects.get(click.get("effect")) if it.get("kind") == "mount" and isinstance(click.get("effect"), str) else None
+    calls = fx.get("effects") if isinstance(fx, dict) and isinstance(fx.get("effects"), list) else []
+    if fx is None:
+        c.err(f"{w}: offers '{n.get('offers')}', which is not a mount's item")
+    elif any(m != n["model"] for m in [e.get("model") for e in calls if isinstance(e, dict) and e.get("type") == "mount"] or [None]):
+        c.err(f"{w}: must have the model of the mount '{n.get('offers')}' calls")
+    keeper = standing.get(n["keeper"])
+    if keeper is None or keeper.get("role") != "vendor" or keeper.get("zone") != n.get("zone") or keeper.get("walks"):
+        c.err(f"{w}: its keeper '{n.get('keeper')}' must be a vendor who stands in its zone")
+        return
+    stock = keeper.get("stock") if isinstance(keeper.get("stock"), list) else []
+    if n["offers"] not in [s.get("item") for s in stock if isinstance(s, dict)]:
+        c.err(f"{w}: its keeper '{n.get('keeper')}' does not sell '{n.get('offers')}'")
+    if not all(finite_numbers(o, ("x", "z", "yaw")) for o in (n, keeper)):
+        c.err(f"{w}: it and its keeper need numbers for x, z and yaw")
+        return
+    if math.hypot(n["x"] - keeper["x"], n["z"] - keeper["z"]) > npc_range - 1.0:
+        c.err(f"{w}: its keeper '{n.get('keeper')}' stands too far away to trade with someone beside it")
+    # The pen is solid: its box (world_props.py mount_pen), in the zone's exported scene, with this mount in it and the rail
+    # RAIL_AHEAD in front of it.
+    from world_props import PROPS
+    _, sx, sz, _, back, _ = PROPS["mount_pen"]["collision"][0]
+    # (The zone's walls, its scene export's merged in by world_check.load_zones, whatever that file is called.)
+    walls = zone_by_id[n["zone"]].get("walls") if isinstance(zone_by_id[n["zone"]].get("walls"), list) else []
+    s, co = math.sin(n["yaw"]), math.cos(n["yaw"])
+    for wall in walls:
+        wall = {"yaw": 0.0, **wall} if isinstance(wall, dict) else wall  # (yaw 0 unless given, as the server reads it)
+        # (A wall's middle, in the mount's frame: along the rail, and back from it.)
+        if not isinstance(wall, dict) or not finite_numbers(wall, ("x", "z", "hx", "hz", "yaw")):
+            continue
+        if abs(wall["hx"] * 2 - sx) > 0.05 or abs(wall["hz"] * 2 - sz) > 0.05:
+            continue
+        dx, dz = wall["x"] - n["x"], wall["z"] - n["z"]
+        along, behind = dx * co - dz * s, dx * s + dz * co
+        turned = math.cos(wall["yaw"] - n["yaw"])
+        if abs(along) <= sx / 2 - 0.8 and abs(behind - (back - RAIL_AHEAD)) < 0.1 and turned > 0.99:
+            return
+    c.err(f"{w}: no pen's rail is in front of it (prop mount_pen in the zone's scene, where tools/gen_world.py pen_spot says)")
 
 
 def check_mount_tack(c: Checker, items: list, fx_by_id: dict, models: list) -> None:
@@ -1489,6 +1568,22 @@ SELF_TESTS = [
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("set_down"))["set_down"].append("For {player}."),
      "only hail and warn lines name the player"),
     # Phase 46: hawkers, porters and who a quest may send you to talk to.
+    # Phase 50: mounts for sale at the rail, and the campfires.
+    ("npcs.json", lambda d: _npc(d, "emberhold_bristleback").__setitem__("offers", "cloth_cap"), "which is not a mount's item"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_bristleback").__setitem__("model", "pf_wolf"), "must have the model of the mount"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_bristleback").__setitem__("keeper", "thornwood_stablemaster_corran"), "must be a vendor who stands in its zone"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_stablemaster_corran")["stock"].pop(0), "does not sell 'bristleback_saddle'"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_stablemaster_corran").__setitem__("x", 140.0), "stands too far away to trade"),
+    ("zones/scenes/emberhold.json", lambda d: d["npcs"].append({"id": "emberhold_stablemaster_corran", "x": 140.0, "z": 6.0, "yaw": 0.0}), "stands too far away to trade"),
+    ("item_effects.json", lambda d: d.__setitem__("effects", None), "which is not a mount's item"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_bristleback").__setitem__("z", 10.5), "no pen's rail is in front of it"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_bristleback").__setitem__("yaw", 3.1416), "no pen's rail is in front of it"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_bristleback").__setitem__("yaw", float("inf")), "need numbers for x, z and yaw"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_bristleback").__setitem__("offers", ["bristleback_saddle"]), "needs text for its offers"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_forge").__setitem__("offers", "bristleback_saddle"), "only a mount for sale names what it offers"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_stablemaster_corran").__setitem__("keeper", "emberhold_stablemaster_corran"), "only a mount for sale names what it offers"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("stoke")).pop("stoke"), "needs stoke lines"),
+    ("environments.json", lambda d: d["daylight"]["keys"][0].__setitem__("fires", 1.5), "fires"),
     ("npcs.json", lambda d: _npc(d, "emberhold_peddler").__setitem__("walks", "nobody"), "walks as unknown mob 'nobody'"),
     ("npcs.json", lambda d: _npc(d, "emberhold_peddler").__setitem__("walks", 7), "walks must be the id of a townsperson"),
     ("npcs.json", lambda d: _npc(d, "emberhold_peddler").__setitem__("walks", "emberhold_watchman"), "which is not a townsperson"),

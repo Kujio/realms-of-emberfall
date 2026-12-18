@@ -79,6 +79,11 @@ const MOUNT_HEIGHT: float = 1.75
 const SEAT: Vector2 = Vector2(0.0, 1.1)
 const SEAT_DEPTH: float = 0.05
 var mount: Node3D = null  # a CharacterVisual
+## Phase 50: a mount for sale (look["at_rail"]): no rider, its tack on, tied by the reins to the rail RAIL_AHEAD of its
+## middle and RAIL_HIGH up (tools/gen_world.py stands it there; the rail is the mount_pen prop's).
+const RAIL_AHEAD: float = 1.75
+const RAIL_HIGH: float = 1.05
+var _at_rail: bool = false
 var _ride_lift: float = 0.0
 var _seat: Vector2 = SEAT
 ## Phase 35: riding astride. After the clips have posed the body (the sitting clip), each thigh is turned to hang
@@ -170,6 +175,9 @@ func build(a_look: Dictionary, a_entity_scale: float = 1.0) -> void:
 	look = a_look
 	model_def = look.get("model", {}) as Dictionary
 	entity_scale = clampf(a_entity_scale, 0.05, 20.0)
+	_at_rail = bool(look.get("at_rail", false))
+	if _at_rail:  # Phase 50: the size it is ridden at, whatever its size as a creature
+		entity_scale = mount_size(model_def)
 	var look_scale: Vector3 = look.get("scale", Vector3.ONE)
 	_body = Node3D.new()
 	_body.name = "Body"
@@ -200,20 +208,22 @@ func build(a_look: Dictionary, a_entity_scale: float = 1.0) -> void:
 	var ride: Variant = look.get("mount")
 	if ride is Dictionary and not (ride as Dictionary).is_empty():
 		_build_mount(ride as Dictionary)
+	elif _at_rail:
+		_read_seat(model_def)
+		if not is_placeholder:
+			_tack = MountTack.make(model_def, _seat, MountTack.RIDER_HEIGHT)
+			if _tack != null:
+				add_child(_tack)
 
 
 func _build_mount(ride: Dictionary) -> void:
 	var m: Node3D = (get_script() as GDScript).new() as Node3D
 	m.name = "Mount"
 	var md: Dictionary = ride.get("model", {}) as Dictionary
-	var plate: float = maxf(0.2, float(md.get("nameplate_height", 1.5)))
-	# Phase 35: "mount_scale" grows a mount whose nameplate stands far above its body (a spider's long legs).
-	m.call("build", ride, MOUNT_HEIGHT / plate * clampf(float(md.get("mount_scale", 1.0)), 0.5, 4.0))
+	m.call("build", ride, mount_size(md))
 	add_child(m)
 	mount = m
-	var seat: Variant = md.get("seat")
-	if seat is Array and (seat as Array).size() == 2:
-		_seat = Vector2(clampf(float(seat[0]), -1.5, 1.5), clampf(float(seat[1]), 0.2, 2.6))
+	_read_seat(md)
 	if not bool(m.get("is_placeholder")):
 		_tack = MountTack.make(md, _seat, _rider_height())  # Phase 45
 		if _tack != null:
@@ -221,6 +231,24 @@ func _build_mount(ride: Dictionary) -> void:
 			_broad = clampf(inverse_lerp(NARROW_HALF, BROAD_HALF, float(_tack.call("half_width"))), 0.0, 1.0)
 	# Until the first pose is measured: a seated body's hips stand about a quarter of its height above its feet.
 	_ride_lift = _seat.y + (SEAT_DEPTH - 0.26) * _rider_height()
+
+
+## The scale a model is drawn at as a mount.
+static func mount_size(md: Dictionary) -> float:
+	var plate: float = maxf(0.2, float(md.get("nameplate_height", 1.5)))
+	# Phase 35: "mount_scale" grows a mount whose nameplate stands far above its body (a spider's long legs).
+	return MOUNT_HEIGHT / plate * clampf(float(md.get("mount_scale", 1.0)), 0.5, 4.0)
+
+
+func _read_seat(md: Dictionary) -> void:
+	var seat: Variant = md.get("seat")
+	if seat is Array and (seat as Array).size() == 2:
+		_seat = Vector2(clampf(float(seat[0]), -1.5, 1.5), clampf(float(seat[1]), 0.2, 2.6))
+
+
+## The mount its tack is on: the one ridden, or (Phase 50) this one, waiting at the rail.
+func _tacked() -> Node3D:
+	return mount if mount != null else self
 
 
 ## Takes over what `old` was doing (casting, sitting, dead, stunned, in combat) and how faint it was
@@ -568,12 +596,14 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 				_hold_arms(CARRY_ARM, CARRY_FOREARM)  # Phase 43: both arms round what it carries home
 		elif mount == null:
 			_work(delta, state == "idle")
+	if _at_rail and _tack != null:
+		_stand_tied()
 	_hop(delta)
 	_perch_t = move_toward(_perch_t, 1.0 if perched(state) else 0.0, delta / PERCH_SECONDS)
 	if is_placeholder and perched(state):
 		_perch_lift = perch
 	_procedural(state, delta)
-	if _tack != null and state == "sit":
+	if _tack != null and mount != null and state == "sit":
 		_draw_reins()  # (now the body is where it is drawn this frame, its hands with it)
 	var desired: float = root_yaw
 	if not is_nan(face_yaw) and speed < FACE_MAX_SPEED and not anim.dead and not anim.sitting:
@@ -854,6 +884,16 @@ func _stride(delta: float, speed: float) -> void:
 	_pose_tack(skel as Skeleton3D if skel is Skeleton3D else null, back)
 
 
+## Phase 50: at the rail, its tack goes with it as it breathes and looks about, the reins to the rail.
+func _stand_tied() -> void:
+	if _skeleton == null or not _skeleton.is_inside_tree() or not is_inside_tree():
+		return
+	if _back_bone == -2:
+		_back_bone = _find_back_bone(_skeleton)
+	_pose_tack(_skeleton, _bone_moved(_skeleton, _back_bone) if _back_bone >= 0 else Transform3D.IDENTITY)
+	_tack.call("tie", Vector3(0.0, RAIL_HIGH, -RAIL_AHEAD))
+
+
 ## Phase 45: the tack goes with the mount's back, its bridle with the bone it names (whatever the mount's other bones
 ## are called: PR #41 review), or with the back when it has no such bone.
 func _pose_tack(sk: Skeleton3D, back: Transform3D) -> void:
@@ -862,12 +902,12 @@ func _pose_tack(sk: Skeleton3D, back: Transform3D) -> void:
 	if _head_bone == -2:
 		var bridle: Variant = _tack_def().get("bridle")
 		_head_bone = sk.find_bone(str((bridle as Dictionary).get("bone", ""))) if sk != null and bridle is Dictionary else -1
-	var on_bone: bool = sk != null and _head_bone >= 0 and sk.is_inside_tree() and mount.is_inside_tree()
+	var on_bone: bool = sk != null and _head_bone >= 0 and sk.is_inside_tree() and _tacked().is_inside_tree()
 	_tack.call("pose", back, _bone_moved(sk, _head_bone) if on_bone else back)
 
 
 func _tack_def() -> Dictionary:
-	var md: Variant = mount.get("model_def") if mount != null else null
+	var md: Variant = _tacked().get("model_def")
 	var t: Variant = (md as Dictionary).get("tack") if md is Dictionary else null
 	return t as Dictionary if t is Dictionary else {}
 
@@ -875,7 +915,7 @@ func _tack_def() -> Dictionary:
 ## How far one of the mount's bones has moved from its rest pose, in the mount's own space (metres as drawn, whatever
 ## size it has been given or is growing through): puts a point fixed to the body in the bind pose where it is now.
 func _bone_moved(sk: Skeleton3D, bone: int) -> Transform3D:
-	var to_mount: Transform3D = mount.global_transform.affine_inverse() * sk.global_transform
+	var to_mount: Transform3D = _tacked().global_transform.affine_inverse() * sk.global_transform
 	return ((to_mount * sk.get_bone_global_pose(bone)) * (to_mount * sk.get_bone_global_rest(bone)).affine_inverse()).orthonormalized()
 
 
@@ -920,11 +960,11 @@ func _set_stirrups() -> void:
 
 ## The mount's body bone (by name) nearest where the rider sits on it, or -1.
 func _find_back_bone(sk: Skeleton3D) -> int:
-	if not sk.is_inside_tree() or not mount.is_inside_tree():
+	if not sk.is_inside_tree() or not _tacked().is_inside_tree():
 		return -2  # (looked for again next frame)
 	# In the mount's own space (its size and place under us left out: getting on, it is still small, and not yet slid
 	# along under the seat), where the seat is on its centre line, _seat.x along it and _seat.y up.
-	var to_here: Transform3D = mount.global_transform.affine_inverse() * sk.global_transform
+	var to_here: Transform3D = _tacked().global_transform.affine_inverse() * sk.global_transform
 	var seat_at: Vector3 = Vector3(0.0, _seat.y, _seat.x)
 	var best: int = -1
 	var best_d: float = INF

@@ -891,6 +891,46 @@ static func flames(radius: float, height: float) -> CPUParticles3D:
 	shrink.add_point(Vector2(0.35, 1.0))
 	shrink.add_point(Vector2(1.0, 0.35))
 	p.scale_amount_curve = shrink
+	p.set_meta("height", height)
+	return p
+
+
+## Phase 50: flames() made lower or higher as it burns: the same flames, as if made `radius` wide and `height` tall (their
+## size was made for the height kept in their meta).
+static func size_flames(p: CPUParticles3D, radius: float, height: float) -> void:
+	var k: float = height / maxf(0.01, float(p.get_meta("height", height)))
+	p.emission_sphere_radius = radius
+	p.initial_velocity_min = height * 0.7
+	p.initial_velocity_max = height * 1.1
+	p.scale_amount_min = 0.8 * k
+	p.scale_amount_max = 1.2 * k
+
+
+## Phase 50: a thread of smoke going up from a low fire, thinning as it rises.
+static func chimney_smoke() -> CPUParticles3D:
+	var p: CPUParticles3D = CPUParticles3D.new()
+	p.amount = 12
+	p.lifetime = 6.0
+	p.preprocess = 6.0
+	p.randomness = 0.3
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.12
+	p.direction = Vector3(0.12, 1.0, 0.05)
+	p.spread = 4.0
+	p.gravity = Vector3(0.05, 0.0, 0.02)
+	p.initial_velocity_min = 0.8
+	p.initial_velocity_max = 1.1
+	var ramp: Array[Color] = [Color(0.75, 0.74, 0.72, 0.0), Color(0.75, 0.74, 0.72, 0.34), Color(0.8, 0.8, 0.8, 0.16), Color(0.85, 0.85, 0.85, 0.0)]
+	if sprites().get("smoke") is Dictionary:
+		_dress(p, "smoke", 0.16, Color.WHITE, ramp)
+	else:
+		p.mesh = _spark(0.12, Color.WHITE, true)
+		_ramp_onto(p, ramp)
+	var grow: Curve = Curve.new()
+	grow.max_value = 3.0
+	grow.add_point(Vector2(0.0, 0.5))
+	grow.add_point(Vector2(1.0, 2.6))
+	p.scale_amount_curve = grow
 	return p
 
 

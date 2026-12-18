@@ -37,7 +37,7 @@ build/release/tools/balance_sim/emberfall-balance-sim --progression --step 3   #
 
 The sky through the day and each weather's look are client-only and live in `environments.json`:
 `daylight` (sunrise and sunset, which must match rules.json `world`, and keys by hour tinting the sky, fog,
-clouds and sunlight and scaling the sun, ambient light, stars and lamps) and `weather` (one look per kind:
+clouds and sunlight and scaling the sun, ambient light, stars and lamps; `fires`, 0 to 1, is how high campfires burn) and `weather` (one look per kind:
 cloud cover, fog, light, tints, what falls, its sound, lightning). A zone's weather follows its biome's
 climate, or its own `"climate"` (see [ZONES.md](ZONES.md)). audio.json `ambience_night` swaps a biome's
 ambience after dark. The `_comment` keys describe each field.
@@ -188,6 +188,14 @@ steps resolve to the mobs of that family that actually spawn in the zone, so que
 real camps. The generator also writes the giver into `npcs.json`. Class epics are a separate table in
 the same file, and so are the crafting chains (`CRAFT_CHAINS`).
 
+## Mounts for sale (Phase 50)
+
+An NPC of role `mount` is a mount standing at the rail: `offers` is the mount item, `keeper` the id of a vendor in the
+same zone who stocks it, and `model` the model that the item's effect calls. The cities' are generated: `tools/gen_world.py`
+`penned_mounts` stands one for each mount in the stablemaster's stock behind the rail of the `mount_pen` prop, which is in
+the city's scene (`client/zones/<city>.tscn`; re-export its collision after moving it, docs/ZONES.md). The content
+check wants the keeper within trading reach of someone beside the mount, and the pen's rail 1.75 m in front of it.
+
 ## Hawkers and porters (Phase 46)
 
 A vendor or quest giver in `npcs.json` with `"walks": "<mob id>"` is that townsperson: the one civilian mob of that
@@ -215,6 +223,9 @@ A camp bark set's find (`social.json`) that leaves something by the fire (`left`
 | `feed` | one is carried to the fire, which burns high for `camp.fire_high_seconds` |
 | `work` | someone is busy over it for `camp.use_seconds` [min, max], and one is used up |
 | `sit` | someone sits on it for `camp.use_seconds`; it stays. Its `left` visual needs a `seat` (`models.json`) |
+
+Phase 50: the one on watch builds the fire up soon after nightfall, with one of the set's `stoke` lines. Every set with
+`errand` lines (a camp's people) must have some.
 
 The next one starts `camp.use_gap_seconds` [min, max] after the last. Without a `use`, a pile only lies there.
 

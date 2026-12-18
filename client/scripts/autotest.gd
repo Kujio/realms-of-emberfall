@@ -44,6 +44,9 @@
 ## morning there unless HOUR says otherwise), stand off from it, and watch what its people do with what lies by the fire until each of
 ## feeding it, working at something and sitting on something has been seen or the time is up. With --screenshot PATH each
 ## is saved as it is first seen (PATH_feed.png, PATH_high.png, PATH_work.png, PATH_sit.png). Its `camp_uses` lists them.
+## --rail ZONE,X,Z: Phase 50, for a game master's account: go to X,Z on the road before the pen of mounts for sale, target the
+## nearest of them and interact (T) as a player would; it passes once the stablemaster's goods are open, the mount's own among
+## them. With --screenshot PATH it saves PATH_window.png, and PATH_rail.png with the window closed. Its `rail` has the names.
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
 ## --raid NAME --partner NAME: Phase 14. Group with --partner, then invite the leader of another group (NAME) to
@@ -147,7 +150,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "",
+		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -216,6 +219,10 @@ func _goto(state: String) -> void:
 				return
 			if str(opts["camp-watch"]) != "":
 				_phase = "camp"
+				_items_goto("settle")
+				return
+			if str(opts["rail"]) != "":
+				_phase = "rail"
 				_items_goto("settle")
 				return
 			if str(opts["craft"]) == "true":
@@ -401,6 +408,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "camp":
 		_camp_watch(world, lp)
+		return
+	if _phase == "rail":
+		_rail_run(world, lp)
 		return
 	if _phase == "craft":
 		_craft_run(world, lp)
@@ -1016,6 +1026,68 @@ func _walkers_run(world: Node, lp: Node3D) -> void:
 				_capture_and_report()
 
 
+# ------------------------------------------------------------------------------ mounts for sale (Phase 50)
+
+func _rail_run(world: Node, lp: Node3D) -> void:
+	var where: PackedStringArray = str(opts["rail"]).split(",")
+	if where.size() != 3:
+		_finish(false, "--rail wants ZONE,X,Z")
+		return
+	var since: float = _state_time - _items_t
+	var base: String = str(opts["screenshot"]).get_basename()
+	if since > 40.0:
+		_finish(false, "rail run stuck at step '%s' (is the account a game master's?)" % _items_step)
+		return
+	match _items_step:
+		"settle":
+			if since > 2.0:
+				(world.get("chat") as Node).call("say", "/gm time 10")
+				(world.get("chat") as Node).call("say", "/gm tp %s %s %s" % [where[0], where[1], where[2]])
+				_items_goto("look")
+		"look":
+			var near: RemoteEntity = null
+			for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+				if r.kind == RemoteEntity.KIND_NPC and r.class_id == "mount" and (near == null or r.position.distance_to(lp.position) < near.position.distance_to(lp.position)):
+					near = r
+			if near == null or since < 4.0:
+				return
+			var to: Vector3 = near.position - lp.position
+			lp.set("yaw", atan2(-to.x, -to.z))
+			var goods: Dictionary = world.get("last_vendor")
+			if goods.is_empty():
+				if _state_time >= _next_kick:
+					_next_kick = _state_time + 1.5
+					world.call("set_target", near.entity_id)
+					world.call_deferred("interact")
+				return
+			var asked: String = str(near.display_name)
+			for e: Variant in goods["entries"] as Array:
+				if str((e as Dictionary)["item_id"]).begins_with(asked.to_lower()):
+					_result["rail"] = [asked, str(goods["name"]), str((e as Dictionary)["item_id"])]
+			if not _result.has("rail"):
+				_finish(false, "%s opened %s's goods, and is not among them" % [asked, str(goods["name"])])
+				return
+			_items_goto("window")
+		"window":
+			if since > 1.5:
+				if base != "":
+					_screenshot_now(base + "_window.png")
+				_items_goto("close")
+		"close":
+			if since > 0.5:
+				_items_ui(world).call("close_windows")
+				_items_goto("closed")
+		"closed":
+			if since > 1.0:
+				if base != "":
+					_screenshot_now(base + "_rail.png")
+				_items_goto("done")
+		"done":
+			if since > 0.5:
+				_phase = "report"
+				_capture_and_report()
+
+
 # ------------------------------------------------------------------------------ a camp's fireside (Phase 48)
 
 var _camp_sent: int = 0
@@ -1339,6 +1411,8 @@ func _capture_and_report() -> void:
 			and bool(_result.get("windows_on_screen", false)) and _result.has("quest_abandoned")
 	if str(opts["walkers"]) == "true":
 		ok = ok and (_result.has("walkers") or (_result.has("hawker") and _result.has("porter")))
+	if str(opts["rail"]) != "":
+		ok = ok and _result.has("rail")
 	if str(opts["craft"]) == "true":
 		ok = ok and _result.has("supplier") and _result.has("bought") and str(_result.get("station", "")) == "cooking" \
 			and int(_result.get("combines", 0)) >= 1

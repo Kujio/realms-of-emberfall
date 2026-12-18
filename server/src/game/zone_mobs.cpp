@@ -9,6 +9,7 @@ namespace ef::game {
 namespace {
 
 float yaw_toward(float dx, float dz) { return std::atan2(-dx, -dz); }  // forward is -Z at yaw 0
+constexpr float kStokeWithin = 20.0f;  // Phase 50: seconds after dusk within which every camp builds its fire up
 
 }  // namespace
 
@@ -149,6 +150,10 @@ Vec3 Zone::home_point(std::size_t g) const {
 
 void Zone::set_night(bool night) {
   if (!night_known_) indoors_at_once_ = true;  // just loaded: nobody is watching anyone walk home
+  // Phase 50: at dusk each camp's watch builds its fire up (camp_chore), not every camp at the same moment.
+  if (night_known_ && night != night_)
+    for (auto& g : groups_)
+      g.stoke_tick = night && g.spawn.camp ? tick_ + std::max<std::uint32_t>(1, ticks(static_cast<float>(rng_.uniform()) * kStokeWithin)) : 0;
   night_known_ = true;
   night_ = night;
 }

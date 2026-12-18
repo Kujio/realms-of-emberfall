@@ -8,7 +8,8 @@
 ## with --worldmap it draws the world map window (Phase 12); with --screens the login, character select
 ## and loading screens and the settings window, over the drawn backdrop (Phase 26); with --carry camp folk
 ## carrying their finds home (Phase 43) and townsfolk their loads (Phase 47); with --stock what each people's camp leaves by its fire (Phase 44)
-## and how they use it, and the loads the towns' folk set down (Phase 48).
+## and how they use it, and the loads the towns' folk set down (Phase 48); with --rail each city's mounts for sale at
+## their rail, and a campfire through the day (Phase 50).
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z (--eye M: M metres), looking at TX,TZ;
 ## --arch-views (Phase 29, dungeons) adds eye-level shots of a doorway's arch and along a corridor (Phase 32: and
 ## with --fps times the follow views with and without the ceiling); --fps prints
@@ -63,8 +64,8 @@ func _ready() -> void:
 	_camera = Camera3D.new()
 	_camera.fov = 40.0
 	add_child(_camera)
-	if OS.get_cmdline_user_args().has("--zones") or OS.get_cmdline_user_args().has("--stock"):
-		_run.call_deferred()  # each zone brings its own sky, light and ground (--stock builds one too)
+	if ["--zones", "--stock", "--rail"].any(func(a: String) -> bool: return OS.get_cmdline_user_args().has(a)):
+		_run.call_deferred()  # each zone brings its own sky, light and ground (--stock and --rail build some too)
 		return
 	var env: WorldEnvironment = WorldEnvironment.new()
 	env.environment = Environment.new()
@@ -110,6 +111,9 @@ func _run() -> void:
 		return
 	if OS.get_cmdline_user_args().has("--stock"):
 		await _stocks()
+		return
+	if OS.get_cmdline_user_args().has("--rail"):
+		await _rails()
 		return
 	if OS.get_cmdline_user_args().has("--screens"):
 		await _screens()
@@ -688,6 +692,83 @@ func _stocks() -> void:
 		return
 	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
 	get_tree().quit()
+
+
+## Phase 50 `--rail`: each city's mounts for sale in their pen, where the server stands them (tools/gen_world.py
+## penned_mounts): from the road (rail_<city>.png) and along the rail (rail_<city>_side.png), each close to
+## (rail_<model>.png); then a campfire at each of FIRE_HOURS (fire_<hour>.png).
+const RAIL_MOUNTS: Array = [["pf_thorn_boar", -3.45], ["pf_wolf", -1.15], ["pf_frost_wolf", 1.15], ["pf_stag_beetle", 3.45]]
+const FIRE_HOURS: Array = [12.0, 19.2, 20.0, 23.0]
+
+
+func _rails() -> void:
+	_camera.fov = 50.0
+	_camera.far = 400.0
+	for city: String in ["emberhold", "thornwood", "cragmouth"]:
+		var z: ZoneData = ZoneData.new()
+		var root: Node3D = Node3D.new()
+		add_child(root)
+		if not z.load_file(city):
+			printerr("lineup: cannot load zone %s" % city)
+			get_tree().quit(1)
+			return
+		ZoneBuilder.build(root, z)
+		var pen: Node3D = root.get_node_or_null("Scene/Props/mount_pen") as Node3D
+		if pen == null:
+			printerr("lineup: %s has no mount_pen" % city)
+			get_tree().quit(1)
+			return
+		var stands: Array[CharacterVisual] = []
+		for m: Array in RAIL_MOUNTS:
+			var cv: CharacterVisual = CharacterVisual.new()
+			cv.build(VisualLibrary.rail_look(str(m[0])))
+			pen.add_child(cv)
+			cv.position = Vector3(float(m[1]), 0.0, CharacterVisual.RAIL_AHEAD)
+			stands.append(cv)
+		for i: int in range(40):
+			for cv: CharacterVisual in stands:
+				cv.step(1.0 / 30.0, 0.0, false, pen.rotation.y)
+			await get_tree().process_frame
+		var shots: Array = [["rail_%s" % city, Vector3(-3.0, 2.4, -8.5), Vector3(0.0, 0.9, 1.0)], ["rail_%s_side" % city, Vector3(-8.5, 1.8, -2.5), Vector3(0.0, 0.9, 1.6)]]
+		if city == "emberhold":
+			for m: Array in RAIL_MOUNTS:
+				shots.append(["rail_%s" % str(m[0]).trim_prefix("pf_"), Vector3(float(m[1]) - 1.9, 1.7, -2.4), Vector3(float(m[1]), 0.95, 0.9)])
+		for s: Array in shots:
+			_camera.global_position = pen.to_global(s[1])
+			_camera.look_at(pen.to_global(s[2]))
+			await _settle(6)
+			await _save(str(s[0]) + ".png")
+		root.queue_free()
+		await get_tree().process_frame
+	await _fire_hours()
+	if _failed > 0:
+		get_tree().quit(1)
+		return
+	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
+	get_tree().quit()
+
+
+func _fire_hours() -> void:
+	var z: ZoneData = ZoneData.new()
+	z.load_file("redrock_badlands")
+	var root: Node3D = Node3D.new()
+	add_child(root)
+	ZoneBuilder.build(root, z)
+	var cycle: SkyCycle = root.get_node_or_null("SkyCycle") as SkyCycle
+	if cycle == null or cycle.fires().is_empty():
+		printerr("lineup: no campfires in the Redrock Badlands")
+		_failed += 1
+		return
+	var at: Vector3 = cycle.fires()[0].global_position
+	for h: float in FIRE_HOURS:
+		cycle.set_clock(h * 60.0, 0.0)
+		cycle.apply()
+		for far: bool in [false, true]:
+			_camera.position = at + (Vector3(24.0, 6.0, 8.0) if far else Vector3(5.5, 2.2, 1.0))
+			_camera.look_at(at + Vector3(0.0, 1.5 if far else 0.9, 0.0))
+			await _settle(90)
+			await _save("fire_%04.1f%s.png" % [h, "_far" if far else ""])
+	root.queue_free()
 
 
 ## Phase 48: what lies by the fire put to use: each giant on its rock (use_sit_<model>.png, from in front and from the

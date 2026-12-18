@@ -13,16 +13,18 @@ signal night_changed(is_night: bool)
 
 const EnvironmentArt := preload("res://scripts/world/environment_art.gd")
 const WeatherFx := preload("res://scripts/world/weather_fx.gd")
+const CampFire := preload("res://scripts/world/camp_fire.gd")
 
 const STEP_S: float = 2.0
 const FADE_STEP_S: float = 0.5
 const FADE_S: float = 20.0
+const CAMPFIRE_SCENE: String = "res://zones/props/campfire.tscn"
 ## The sun and moon never go lower than this (degrees above the horizon): a light along the ground
 ## lights nothing and casts endless shadows. Below FADE_PITCH they fade out instead.
 const MIN_PITCH: float = 6.0
 const FADE_PITCH: float = 5.0
 const KEYS: Array[String] = ["sky", "horizon", "fog", "clouds", "sun"]
-const LEVELS: Array[String] = ["sun_energy", "ambient", "stars", "lamps"]
+const LEVELS: Array[String] = ["sun_energy", "ambient", "stars", "lamps", "fires"]
 
 var env: Environment = null
 var sun: DirectionalLight3D = null
@@ -43,6 +45,7 @@ var _to: Dictionary = {}
 var _fade: float = 1.0
 var _step_left: float = 0.0
 var _lamps: Array[OmniLight3D] = []
+var _fires: Array[Node3D] = []  # Phase 50: the campfires (CampFire), low by day and built up at dusk
 var _flash: float = 0.0
 var _ambient_now: float = 0.0
 ## The hour's and weather's ambient level (0..1) for a sky-lit zone; see _apply_ambient().
@@ -83,17 +86,30 @@ func setup(e: Environment, s: DirectionalLight3D, sky: ShaderMaterial, look: Dic
 	add_child(fx)
 
 
-## The lamp posts' and braziers' lights (each prop's "Light"), which brighten at night.
+## The lamp posts' and braziers' lights (each prop's "Light"), which brighten at night. Phase 50: a campfire is lit here,
+## and its light goes with its flames.
 func collect_lamps(root: Node) -> void:
 	_lamps.clear()
+	_fires.clear()
 	for n: Node in root.find_children("Light", "OmniLight3D", true, false):
 		var l: OmniLight3D = n as OmniLight3D
-		l.set_meta("base_energy", l.light_energy)
+		var prop: Node3D = l.get_parent() as Node3D
+		if prop != null and prop.scene_file_path == CAMPFIRE_SCENE:
+			var lit: Node3D = prop.get_node_or_null("Fire") as Node3D
+			_fires.append(lit if lit != null else CampFire.make(prop))
+			continue
+		if not l.has_meta("base_energy"):  # (looked for again, it may be shining at the hour's level)
+			l.set_meta("base_energy", l.light_energy)
 		_lamps.append(l)
 
 
 func lamp_count() -> int:
 	return _lamps.size()
+
+
+## Phase 50: the zone's campfires (CampFire each).
+func fires() -> Array[Node3D]:
+	return _fires
 
 
 ## The clock from the server (or the lineup): `at` game minutes into the day, `per_minute` real ms each.
@@ -197,6 +213,9 @@ func apply() -> void:
 	for l: OmniLight3D in _lamps:
 		if is_instance_valid(l):
 			l.light_energy = float(l.get_meta("base_energy", 1.0)) * float(d["lamps"])
+	for f: Node3D in _fires:
+		if is_instance_valid(f):
+			f.call("set_level", float(d["fires"]))
 	var night: bool = h < sunrise or h >= sunset
 	if night != is_night:
 		is_night = night

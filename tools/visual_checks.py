@@ -1273,7 +1273,7 @@ def validate_audio(c, content_dir: Path, zones: list[dict]) -> None:
 
 
 DAYLIGHT_TINTS = ("sky", "horizon", "fog", "clouds", "sun")
-DAYLIGHT_LEVELS = {"sun_energy": (0.0, 4.0), "ambient": (0.0, 4.0), "stars": (0.0, 1.0), "lamps": (0.0, 8.0)}
+DAYLIGHT_LEVELS = {"sun_energy": (0.0, 4.0), "ambient": (0.0, 4.0), "stars": (0.0, 1.0), "lamps": (0.0, 8.0), "fires": (0.0, 1.0)}
 WEATHER_LEVELS = {"cover": (0.0, 1.0), "fog": (0.1, 20.0), "light": (0.0, 2.0), "ambient": (0.0, 2.0), "sky": (0.0, 2.0)}
 PRECIP_NUMBERS = {"count": (1, 6000), "speed": (0.1, 60.0), "alpha": (0.0, 1.0), "spread": (0.0, 180.0), "area": (1.0, 100.0),
                   "height": (1.0, 60.0)}

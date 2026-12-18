@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=10 format=3]
 
 [sub_resource type="CylinderMesh" id="mesh0"]
 top_radius = 0.95
@@ -36,12 +36,6 @@ emission_enabled = true
 emission = Color(1.0, 0.45, 0.12, 1)
 emission_energy_multiplier = 2.0
 
-[sub_resource type="CylinderMesh" id="mesh5"]
-top_radius = 0
-bottom_radius = 0.4
-height = 0.95
-radial_segments = 10
-
 [sub_resource type="CylinderShape3D" id="shape0"]
 radius = 0.9
 height = 4
@@ -71,11 +65,6 @@ surface_material_override/0 = SubResource("mat_bark")
 [node name="Mesh4" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0.32, 0)
 mesh = SubResource("mesh4")
-surface_material_override/0 = SubResource("mat_ember_glow")
-
-[node name="Mesh5" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0.85, 0)
-mesh = SubResource("mesh5")
 surface_material_override/0 = SubResource("mat_ember_glow")
 
 [node name="Collision" type="StaticBody3D" parent="."]

@@ -16,7 +16,7 @@ const KIND_CORPSE: int = 2
 const KIND_NPC: int = 3
 ## NPC role -> the title under its name.
 const ROLE_TITLES: Dictionary = {"binder": "Soulbinder", "teleporter": "Waystone Keeper", "ferry": "Ferry Master", "auctioneer": "Trade Board",
-	"station": "Crafting Station"}
+	"station": "Crafting Station", "mount": "For Sale"}
 ## Phase 46: a townsperson who trades does so from a tray, out on their rounds.
 const WALKER_TITLES: Dictionary = {"vendor": "Hawker"}
 const NPC_COLOR := Color(0.6, 1.0, 0.7)
@@ -153,6 +153,8 @@ func look() -> Dictionary:
 	if is_player_look:
 		return VisualLibrary.with_mount(VisualLibrary.player_look(model, gender, class_id, equipment if kind == KIND_PLAYER else null),
 			mount_model)
+	if kind == KIND_NPC and class_id == "mount":
+		return VisualLibrary.rail_look(model)  # Phase 50
 	return VisualLibrary.with_carry(VisualLibrary.mob_look(model), carry, wares)
 
 

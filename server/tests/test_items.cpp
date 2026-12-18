@@ -1178,6 +1178,77 @@ TEST_CASE("group loot: round robin reserves each item for one member until it fr
 
 // ---------------------------------------------------------------- zone: vendors and bank
 
+TEST_CASE("Phase 50: a mount at the rail says what it is, and shows its keeper's goods", "[items][zone][vendor][mount]") {
+  const Content& c = content();
+  for (const char* city : {"emberhold", "thornwood", "cragmouth"}) {
+    INFO(city);
+    const ZoneDef* hub = c.find_zone(city);
+    REQUIRE(hub);
+    Zone zone(*hub, c, kDt, 50);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    std::vector<EntityId> mounts;
+    EntityId keeper = 0;
+    zone.for_each_npc([&](const NpcEntity& n) {
+      if (n.def->role == "mount") mounts.push_back(n.id);
+      if (n.def->id == std::string(city) + "_stablemaster_corran") keeper = n.id;
+    });
+    REQUIRE(keeper != 0);
+    CHECK(mounts.size() == zone.find_npc(keeper)->def->stock.size());  // each one it sells stands there
+    // From the road, in front of each: the keeper is near enough too.
+    for (EntityId id : mounts) {
+      const NpcEntity& n = *zone.find_npc(id);
+      const EntityId p = zone.add_player(at(n.pos.x - std::sin(n.yaw) * 2.5f, n.pos.z - std::cos(n.yaw) * 2.5f, "Buyer", 20));
+      zone.tick(++t, sink);
+      const auto spawns = sink.all<proto::EntitySpawn>(p);
+      const auto seen = std::find_if(spawns.begin(), spawns.end(), [&](const proto::EntitySpawn& s) { return s.entity_id == id; });
+      REQUIRE(seen != spawns.end());
+      CHECK(seen->class_id == "mount");
+      CHECK(seen->race == n.def->model);
+      zone.npc_talk(p, id, sink);
+      const ItemDef& it = item(n.def->offers.c_str());
+      const auto price = vendor_buy_price(it.value, zone.find(p)->stats.stats.cha, c.rules.economy);
+      CHECK(sink.chat_count(p, (n.def->name + ": +").c_str()) == 1);
+      CHECK(sink.chat_count(p, ("level " + std::to_string(it.req_level) + " and up. " + zone.find_npc(keeper)->def->name + " asks " + format_coin(price)).c_str()) == 1);
+      const auto w = sink.last<proto::VendorWindow>(p);
+      REQUIRE(w);
+      CHECK(w->npc_id == keeper);
+      CHECK(std::any_of(w->entries.begin(), w->entries.end(), [&](const proto::VendorEntry& e) { return e.item_id == it.id && e.price == price; }));
+      // It is no merchant, trainer or banker itself, and gives nothing away to one too far off.
+      zone.vendor_open(p, id, sink);
+      CHECK(sink.chat_count(p, "not a merchant") == 1);
+      zone.remove_player(p, sink);
+    }
+    const NpcEntity& first = *zone.find_npc(mounts.front());
+    const EntityId far = zone.add_player(at(first.pos.x - std::sin(first.yaw) * 20.0f, first.pos.z - std::cos(first.yaw) * 20.0f, "Passer", 20));
+    zone.tick(++t, sink);
+    zone.npc_talk(far, first.id, sink);
+    CHECK(sink.chat_count(far, "too far away to look") == 1);
+    CHECK_FALSE(sink.last<proto::VendorWindow>(far));
+  }
+}
+
+TEST_CASE("Phase 50: broken mounts at the rail are refused", "[content][mount]") {
+  const auto problems = [](const std::function<void(NpcDef&, Content&)>& spoil) {
+    Content c = content();
+    const auto it = std::find_if(c.npcs.begin(), c.npcs.end(), [](const NpcDef& n) { return n.id == "emberhold_bristleback"; });
+    REQUIRE(it != c.npcs.end());
+    spoil(*it, c);
+    std::string all;
+    for (const auto& e : validate_content(c)) all += e + "\n";
+    return all;
+  };
+  const auto has = [](const std::string& all, const char* what) { return all.find(what) != std::string::npos; };
+  CHECK(problems([](NpcDef&, Content&) {}).empty());
+  CHECK(has(problems([](NpcDef& n, Content&) { n.offers = "cloth_cap"; }), "which is not a mount's item"));
+  CHECK(has(problems([](NpcDef& n, Content&) { n.model = "pf_wolf"; }), "must have the model of the mount"));
+  CHECK(has(problems([](NpcDef& n, Content&) { n.keeper = "nobody"; }), "must be a vendor who stands in its zone"));
+  CHECK(has(problems([](NpcDef& n, Content&) { n.keeper = "thornwood_stablemaster_corran"; }), "must be a vendor who stands in its zone"));
+  CHECK(has(problems([](NpcDef& n, Content&) { n.keeper = "emberhold_provisioner_brannigan"; }), "does not sell"));
+  CHECK(has(problems([](NpcDef& n, Content&) { n.sells = {"rat_whisker"}; }), "a mount teaches, sells"));
+  CHECK(has(problems([](NpcDef& n, Content&) { n.role = "banker"; }), "only a mount for sale names"));
+}
+
 TEST_CASE("vendors: buy at the markup, sell for less, limited stock restocks, sold items can be bought back", "[items][zone][vendor]") {
   Zone zone(flats(), content(), kDt, 51);
   RecordingSink sink;

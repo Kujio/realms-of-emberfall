@@ -29,7 +29,7 @@ C = {
     "pine": (0.17, 0.33, 0.20), "rock": (0.46, 0.44, 0.41), "ember": (1.0, 0.45, 0.12), "canvas": (0.72, 0.30, 0.22),
     "gold": (0.80, 0.64, 0.25), "rune": (0.35, 0.65, 1.0), "plank": (0.50, 0.38, 0.24), "marble": (0.85, 0.84, 0.80),
     "deadwood": (0.40, 0.36, 0.30), "frost": (0.80, 0.88, 0.95), "ash": (0.25, 0.23, 0.22), "reed": (0.55, 0.58, 0.30),
-    "mushroom": (0.55, 0.30, 0.45),
+    "mushroom": (0.55, 0.30, 0.45), "straw": (0.40, 0.31, 0.16),
 }
 
 # Meshes: (kind, size/params, position, colour, extra). kinds: box (sx, sy, sz), cyl (r_top, r_bottom, h), sphere (r, h),
@@ -86,6 +86,18 @@ PROPS: dict[str, dict] = {
     "fence": {"mesh": [("box", (8, 0.2, 0.15), (0, 1.0, 0), "timber"), ("box", (8, 0.2, 0.15), (0, 0.5, 0), "timber"),
                        ("box", (0.2, 1.3, 0.2), (-3.9, 0.65, 0), "timber"), ("box", (0.2, 1.3, 0.2), (3.9, 0.65, 0), "timber")],
               "collision": [("box", 8, 0.4, 0, 0, 0)]},
+    # Phase 50: the pen beside a city's stablemaster: a rail the mounts for sale are tied to (its front, at z 0, facing
+    # -z), with posts between them and two troughs under it, and a fence round the rest. Nobody walks in: the whole pen
+    # is solid. tools/gen_world.py stands the mounts in it.
+    "mount_pen": {"mesh": [("box", (10, 0.14, 0.14), (0, 1.05, 0), "timber")] +
+                          [("box", (0.16, 1.2, 0.16), (x, 0.6, 0), "timber") for x in (-4.92, -2.3, 0, 2.3, 4.92)] +
+                          [("box", (0.12, 0.12, 4), (x, y, 2), "timber") for x in (-4.92, 4.92) for y in (0.55, 1.05)] +
+                          [("box", (10, 0.12, 0.12), (0, y, 4), "timber") for y in (0.55, 1.05)] +
+                          [("box", (0.16, 1.2, 0.16), (x, 0.6, 4), "timber") for x in (-4.92, 0, 4.92)] +
+                          [part for x in (-2.3, 2.3) for part in (("box", (1.5, 0.42, 0.5), (x, 0.21, -0.36), "plank"),
+                                                                 ("box", (1.34, 0.04, 0.34), (x, 0.42, -0.36), "slate"))] +
+                          [("box", (9.7, 0.02, 3.8), (0, 0.01, 2), "straw")],
+                  "collision": [("box", 10.2, 4.8, 0, 1.75, 0)]},
     "dock": {"mesh": [("box", (6, 0.5, 22), (0, 0.25, 0), "plank"), ("cyl", (0.3, 0.3, 2.5), (-2.8, 0, 10.5), "timber"),
                       ("cyl", (0.3, 0.3, 2.5), (2.8, 0, 10.5), "timber")],
              "collision": []},
@@ -102,11 +114,11 @@ PROPS: dict[str, dict] = {
     "tent": {"mesh": [("prism", (4, 3, 5), (0, 1.5, 0), "canvas")], "collision": [("box", 4, 5, 0, 0, 0)]},
     "brazier": {"mesh": [("cyl", (0.8, 0.5, 1.2), (0, 0.6, 0), "darkstone"), ("sphere", (0.6, 0.8), (0, 1.4, 0), "ember", "glow")],
                 "collision": [("cyl", 0.8, 0, 0)], "light": (0, 2.0, 0, "ember", 2.0, 12.0)},
-    # Phase 39: a wild camp's fire (logs crossed on a ring of hearth stones, a low flame) and the bedrolls round it
+    # Phase 39: a wild camp's fire (logs crossed on a ring of hearth stones, over coals; the flames are the client's camp_fire.gd, by the hour) and the bedrolls round it
     # (no collision: the camp's sleepers lie on them; tools/gen_world.py lays them on the server's seats).
     "campfire": {"mesh": [("cyl", (0.95, 1.05, 0.18), (0, 0.09, 0), "darkstone"), ("box", (1.6, 0.22, 0.22), (0, 0.24, 0), "bark"),
                           ("box", (1.6, 0.22, 0.22), (0, 0.3, 0), "bark", "", 60), ("box", (1.6, 0.22, 0.22), (0, 0.36, 0), "bark", "", 120),
-                          ("sphere", (0.5, 0.36), (0, 0.32, 0), "ember", "glow"), ("cyl", (0.0, 0.4, 0.95), (0, 0.85, 0), "ember", "glow")],
+                          ("sphere", (0.5, 0.36), (0, 0.32, 0), "ember", "glow")],
                  "collision": [("cyl", 0.9, 0, 0)], "light": (0, 1.0, 0, "ember", 2.2, 14.0)},
     "bedroll": {"mesh": [("box", (0.9, 0.1, 2.0), (0, 0.05, 0), "canvas"), ("box", (0.9, 0.24, 0.4), (0, 0.12, 0.85), "plaster")],
                 "collision": []},

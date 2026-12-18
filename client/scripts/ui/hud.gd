@@ -223,7 +223,7 @@ func _build_target_frame() -> void:
 	_target_loot.pressed.connect(func() -> void: loot_requested.emit())
 	box.add_child(_target_loot)
 	_target_train = Button.new()
-	_target_train.text = "Talk (T)"  # trains, trades, banks, travels or talks, by the NPC's role
+	_target_train.text = "Talk (T)"  # trains, trades, banks, travels or talks, by the NPC's role (set_target may reword it)
 	_target_train.pressed.connect(func() -> void: trainer_requested.emit())
 	box.add_child(_target_train)
 	_target_panel.visible = false
@@ -361,8 +361,9 @@ func set_stats(s: Dictionary) -> void:
 	_refresh_hotbar_names()
 
 
-## `talker`: a townsperson (Phase 37), hailed with the same Talk button as an NPC.
-func set_target(name_text: String, target_level: int, con: int, hp: int, kind: int, talker: bool = false) -> void:
+## `talker`: a townsperson (Phase 37), hailed with the same Talk button as an NPC. `for_sale`: a mount at the rail
+## (Phase 50), looked over with it.
+func set_target(name_text: String, target_level: int, con: int, hp: int, kind: int, talker: bool = false, for_sale: bool = false) -> void:
 	target_kind = kind
 	_target_panel.visible = true
 	var c: Color = CON_COLORS[clampi(con, 0, CON_COLORS.size() - 1)]
@@ -372,6 +373,7 @@ func set_target(name_text: String, target_level: int, con: int, hp: int, kind: i
 	_target_hp.visible = kind != 2
 	_target_loot.visible = kind == 2
 	_target_train.visible = kind == KIND_NPC or talker
+	_target_train.text = "Look it over (T)" if for_sale else "Talk (T)"
 	set_target_hp(hp)
 
 
