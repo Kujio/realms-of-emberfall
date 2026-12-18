@@ -1,3 +1,36 @@
+# Realms of Emberfall 0.45.0
+
+A word in passing. The protocol (v33), the database schema (v13) and the cities' layouts are unchanged: a 0.44.0 client
+connects and plays as before, and hears townsfolk talk, though they stand still as they do it rather than gesture, and
+the bubbles of two talking face to face may cover each other.
+
+## Downloads
+
+- `EmberfallSetup-0.45.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.45.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Townsfolk stop for a word.** Two townsfolk who meet on their rounds, or see each other across the square, may stop:
+  one walks over, they stand face to face, greet each other, pass on a piece of city news and its answer, say goodbye and
+  go on their way. Each city's folk and traders have their own greetings, news and farewells.
+- **Speakers nod and gesture.** Whoever says a line, townsfolk or player, nods as it talks and, with a hand free, lifts it
+  out in front; one carrying something only nods.
+- **Bubbles no longer cover each other.** Where a farther speaker's bubble would cover a nearer one's, it goes up above it.
+- **A hail comes first.** Hail a townsperson in the middle of a talk and it breaks off to answer you; the other goes on.
+- In Cragmouth the townsman and the farmhand now walk out along the main road, where they meet.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Townsfolk talk only with townsfolk on rounds; hawkers, guards and shopkeepers keep to their work.
+- What they talk about is the city's news in general, not what has just happened in it.
+
 # Realms of Emberfall 0.44.0
 
 At the tray. The protocol (v33), the database schema (v13) and the cities' layouts are unchanged: a 0.43.0 client

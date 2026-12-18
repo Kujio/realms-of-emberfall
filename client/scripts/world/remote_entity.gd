@@ -367,6 +367,12 @@ func on_hit() -> void:
 		visual.anim.trigger_hit()
 
 
+## Phase 52: it said a line: it nods and gestures for about as long as the line takes to say.
+func on_speak(text: String) -> void:
+	if visual != null:
+		visual.talk(CharacterVisual.talk_seconds(text))
+
+
 ## Phase 17: a spell cast and work at a station (kFlag2Working) both show the casting pose; each ends
 ## only its own share.
 var _spell_casting: bool = false
@@ -502,6 +508,8 @@ func update_visual(delta: float) -> void:
 	if _tag != null:
 		_tag.visible = shown
 	visual.perch = _seat_under()
+	if not shown:
+		visual.talk_pass(delta)  # Phase 52: a line said out of sight is not gestured once it comes into sight
 	if shown:
 		var was_changing: bool = visual.height_changing()  # so the step that ends a hop still moves the tag
 		visual.step(delta, _speed, _backward, rotation.y, face_yaw())

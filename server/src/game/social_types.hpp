@@ -96,6 +96,7 @@ struct BarkSet {
   // Phase 51: a townsperson stopped at a hawker's tray, asking for one of its goods ("{ware}"), and the hawker handing it
   // over.
   std::vector<std::string> buy, sell;
+  std::vector<std::string> greet, gossip, answer, part;  // Phase 52: townsfolk stopping for a word
 };
 
 struct SocialRules {

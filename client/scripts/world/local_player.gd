@@ -379,6 +379,12 @@ func on_hit() -> void:
 		visual.anim.trigger_hit()
 
 
+## Phase 52: it said a line: it nods and gestures for about as long as the line takes to say.
+func on_speak(text: String) -> void:
+	if visual != null:
+		visual.talk(CharacterVisual.talk_seconds(text))
+
+
 ## Phase 16: a spell cast and work at a station both show the casting pose; each ends only its own share.
 var _spell_casting: bool = false
 var _working: bool = false

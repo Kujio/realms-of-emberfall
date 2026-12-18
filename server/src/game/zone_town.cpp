@@ -187,6 +187,7 @@ void Zone::mob_bark(MobEntity& m, ZoneSink& sink) {
   const float wait = b->every_min + static_cast<float>(rng_.uniform()) * (b->every_max - b->every_min);
   m.next_bark_tick = tick_ + std::max<std::uint32_t>(1, ticks(wait));
   if (first || m.frightened || dozing(m) || !calm_state(m.state)) return;  // (a fresh spawn waits a while; Phase 39: the asleep say nothing)
+  if (m.chat != ChatStep::None || m.shop != ShopStep::None) return;  // Phase 52: in a talk with another (or at the tray), not to the street
   // Phase 39: at night only a camp's watch talks (the rest are asleep, on their way to bed, or up after a cry).
   if (night_ && m.camp_seat > 0 && camp_of(m)) return;
   // Walking home at the end of its hours, it talks of that; otherwise of the day or the night.
@@ -256,6 +257,7 @@ void Zone::townsfolk_watch(MobEntity& m, ZoneSink& sink) {
   }
   m.bought = nullptr;  // Phase 51: what it bought goes with it
   end_shop(m);
+  end_chat(m);  // Phase 52: and any word it was having
   if (tick_ >= alarm_quiet_until_)
     if (const BarkSet* b = barks_of(m); b && !b->alarm.empty()) {
       say_near(m, b->alarm[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->alarm.size()) - 1))], sink);
@@ -365,6 +367,7 @@ void Zone::mob_attend(MobEntity& m, const PlayerEntity& p, float seconds) {
   const float dx = p.pos.x - m.pos.x;
   const float dz = p.pos.z - m.pos.z;
   if (dx * dx + dz * dz > 1e-6f) m.yaw = facing(dx, dz);
+  end_chat(m);  // Phase 52: it breaks off a word with another townsperson to answer
   if (!off_duty(m)) m.pause_until = std::max(m.pause_until, tick_ + ticks(seconds));  // (Phase 51: never cut short)
   m.changed_tick = tick_;
 }
@@ -501,7 +504,7 @@ bool Zone::town_shop(MobEntity& m, ZoneSink& sink) {
   const SpawnGroup* pg = patrol_of(m);
   if (!pg || !pg->spawn.linger) return false;
   if (m.shop == ShopStep::None) {
-    if (!calm_state(m.state) || off_duty(m) || m.carry >= 0 || m.bought || m.pause_until > tick_) return false;
+    if (!calm_state(m.state) || off_duty(m) || m.carry >= 0 || m.bought || m.pause_until > tick_ || m.chat != ChatStep::None) return false;
     return start_shop(m);
   }
   MobEntity* h = find_mob(m.shop_at);
@@ -574,6 +577,203 @@ bool Zone::town_shop(MobEntity& m, ZoneSink& sink) {
       break;
   }
   return m.shop != ShopStep::None || m.state == AiState::Wander;
+}
+
+}  // namespace ef::game
+
+// ------------------------------------------------------------------ Phase 52: a word in passing
+
+namespace ef::game {
+
+namespace {
+
+constexpr float kChatReach = 24.0f;        // another townsperson this near, in plain sight, may be walked over to from a stop
+constexpr float kChatPassing = 12.0f;      // or this near, on its way to the next
+constexpr float kChatApart = 1.4f;         // how far apart the two stand to talk
+constexpr float kChatArrived = 0.5f;       // as the AI's own at_destination
+constexpr float kChatQuiet = 24.0f;        // no two talks this near each other at once (their lines would run together)
+constexpr double kChats = 0.5;             // how often a townsperson with another in sight goes over
+constexpr float kChatFirst[2] = {30.0f, 150.0f};  // seconds before a fresh townsperson first may
+constexpr float kChatGap[2] = {150.0f, 330.0f};   // and between its talks
+constexpr float kChatLook = 3.0f;          // with nobody in sight, it looks again this much later
+constexpr float kLineSeconds = 3.0f;       // between one line and the next
+constexpr float kLastSeconds = 1.5f;       // after the last, before they go on
+constexpr int kChatLines = 6;              // a greeting each, a piece of news and its answer, a farewell each
+
+// One of `lines` whose words differ from `not_this` (the line just said) where there is one; else any of them.
+const std::string& any_line(const std::vector<std::string>& lines, Rng& rng, const std::string* not_this = nullptr) {
+  const int n = static_cast<int>(lines.size());
+  const auto differs = [&](int k) { return !not_this || lines[static_cast<std::size_t>(k)] != *not_this; };
+  const int others = static_cast<int>(std::count_if(lines.begin(), lines.end(), [&](const std::string& l) { return !not_this || l != *not_this; }));
+  if (others == 0 || others == n) return lines[static_cast<std::size_t>(rng.range(0, n - 1))];
+  int pick = rng.range(0, others - 1);
+  for (int k = 0; k < n; ++k)
+    if (differs(k) && pick-- == 0) return lines[static_cast<std::size_t>(k)];
+  return lines.front();  // (not reached)
+}
+
+}  // namespace
+
+bool Zone::about_town(const MobEntity& m) const {
+  // The same townsfolk who shop (Phase 51): about their errands, carrying loads; not a hawker, a walking vendor or quest
+  // giver, nor anyone's pet.
+  if (!m.def->civilian || m.def->loads.empty() || m.def->keeps_load || m.service.def || m.owner != 0) return false;
+  const SpawnGroup* pg = patrol_of(m);
+  return pg && pg->spawn.linger;
+}
+
+bool Zone::free_to_talk(const MobEntity& m) const {
+  if (!m.alive() || m.away || !calm_state(m.state) || off_duty(m) || held_still(m) || m.shop != ShopStep::None) return false;
+  const BarkSet* b = barks_of(m);
+  return b && !b->greet.empty() && !b->gossip.empty() && !b->answer.empty() && !b->part.empty();
+}
+
+bool Zone::start_chat(MobEntity& m) {
+  if (m.next_chat_tick == 0) {  // a fresh one waits a while (not every townsperson of a new day at once)
+    m.next_chat_tick = tick_ + ticks(kChatFirst[0] + static_cast<float>(rng_.uniform()) * (kChatFirst[1] - kChatFirst[0]));
+    return false;
+  }
+  // (It looks round every few seconds, each on its own beat: next_chat_tick is when others may stop it too.)
+  if (tick_ < m.next_chat_tick || tick_ < m.pause_until || (tick_ + m.id) % std::max<std::uint32_t>(1, ticks(kChatLook)) != 0) return false;
+  // The nearest other townsperson in sight, free to talk and not lately talked; none if others are talking near either.
+  const float reach = m.state == AiState::Idle ? kChatReach : kChatPassing;
+  scratch_near_.clear();
+  grid_.query(m.pos.x, m.pos.z, reach + kChatQuiet, scratch_near_);
+  MobEntity* o = nullptr;
+  float best = 0.0f;
+  bool near_talk = false;
+  for (EntityId id : scratch_near_) {
+    MobEntity* c = find_mob(id);
+    if (!c || c == &m || c->chat != ChatStep::None) continue;
+    const float d = horizontal_distance(c->pos, m.pos);
+    if (d > reach || (o && d >= best) || !about_town(*c) || !free_to_talk(*c)) continue;
+    if (c->next_chat_tick == 0 || tick_ < c->next_chat_tick || tick_ < c->pause_until || !collision_.segment_clear(m.pos, c->pos)) continue;
+    o = c;
+    best = d;
+  }
+  if (!o) return false;
+  for (EntityId id : scratch_near_)
+    if (const MobEntity* c = find_mob(id); c && c->chat != ChatStep::None)
+      near_talk = near_talk || horizontal_distance(c->pos, m.pos) <= kChatQuiet || horizontal_distance(c->pos, o->pos) <= kChatQuiet;
+  if (near_talk || !rng_.chance(kChats)) return false;
+  // Its place: beside the other, on the side it comes from (where it stands, if it is that near already).
+  const float dx = m.pos.x - o->pos.x;
+  const float dz = m.pos.z - o->pos.z;
+  const float d = std::max(0.001f, std::hypot(dx, dz));
+  Vec3 spot{o->pos.x + dx / d * kChatApart, m.pos.y, o->pos.z + dz / d * kChatApart};
+  if (d <= kChatApart + kChatArrived) spot = m.pos;
+  if (!nav_.walkable(spot.x, spot.z) || !collision_.segment_clear(m.pos, spot)) return false;
+  m.chat = ChatStep::ToMeet;
+  m.chat_leads = true;
+  m.chat_with = o->id;
+  m.chat_line = 0;
+  m.chat_spot = spot;
+  m.chat_until = tick_ + ticks(horizontal_distance(m.pos, spot) / std::max(0.1f, m.def->run_speed * 0.4f) + 4.0f);
+  if (horizontal_distance(m.pos, spot) >= kChatArrived) {
+    if (m.state != AiState::Wander) set_mob_state(m, AiState::Wander);
+    m.dest = spot;  // (set_mob_state picked the route's next point)
+  }
+  // The other stops where it is, turned to it.
+  o->chat = ChatStep::Waiting;
+  o->chat_leads = false;
+  o->chat_with = m.id;
+  o->yaw = facing(dx, dz);  // (dx, dz: from it to the one coming over)
+  o->changed_tick = tick_;
+  return true;
+}
+
+void Zone::end_chat(MobEntity& m) {
+  if (m.chat == ChatStep::None) return;
+  // Each goes on with its round: a walker on to the stop it was bound for (the one who came over, too), and one
+  // standing where no stop is sets off for its next (at a stop, it rests out its rest there).
+  const auto go_on = [&](MobEntity& x) {
+    x.chat = ChatStep::None;
+    x.chat_leads = false;
+    x.chat_with = 0;
+    x.chat_line = 0;
+    x.chat_until = 0;
+    x.chat_said = nullptr;
+    x.next_chat_tick = tick_ + ticks(kChatGap[0] + static_cast<float>(rng_.uniform()) * (kChatGap[1] - kChatGap[0]));
+    const SpawnGroup* pg = patrol_of(x);
+    if (!pg || !x.alive() || !calm_state(x.state) || off_duty(x)) return;
+    const Vec3 bound = patrol_point(*pg, x.patrol_at);
+    if (x.state == AiState::Wander) x.dest = bound;  // (stunned on its way over: once it can, on to that, not over to talk)
+    else if (!held_still(x) && horizontal_distance(x.pos, bound) >= kChatArrived) set_mob_state(x, AiState::Wander);
+  };
+  MobEntity* o = find_mob(m.chat_with);
+  go_on(m);
+  if (o && o->chat != ChatStep::None && o->chat_with == m.id) go_on(*o);
+}
+
+bool Zone::town_chat(MobEntity& m, ZoneSink& sink) {
+  if (!about_town(m)) return false;
+  if (m.chat == ChatStep::None) return free_to_talk(m) && start_chat(m);
+  MobEntity* o = find_mob(m.chat_with);
+  if (!o || o->chat == ChatStep::None || o->chat_with != m.id || !free_to_talk(*o) || !free_to_talk(m)) {
+    end_chat(m);  // a fright, a fight, its hours over, a hail, or the other gone
+    return false;
+  }
+  if (!m.chat_leads) return true;  // the one who came over keeps the turns; this one stands and listens
+  const auto face = [&](MobEntity& who, const Vec3& to) {
+    const float dx = to.x - who.pos.x;
+    const float dz = to.z - who.pos.z;
+    if (dx * dx + dz * dz > 1e-6f) who.yaw = facing(dx, dz);
+    who.changed_tick = tick_;
+  };
+  switch (m.chat) {
+    case ChatStep::ToMeet:
+      if (horizontal_distance(m.pos, m.chat_spot) < kChatArrived) {
+        // Another talk begun near meanwhile (its own one walking over may stand a stride nearer yet): this one is put off.
+        bool near_talk = false;
+        scratch_near_.clear();
+        grid_.query(m.pos.x, m.pos.z, kChatQuiet + 2.0f * kChatApart, scratch_near_);
+        for (EntityId id : scratch_near_)
+          if (const MobEntity* c = find_mob(id); c && c != &m && c != o && c->chat != ChatStep::None)
+            near_talk = near_talk || horizontal_distance(c->pos, m.pos) <= kChatQuiet + kChatApart || horizontal_distance(c->pos, o->pos) <= kChatQuiet + kChatApart;
+        if (near_talk) {
+          end_chat(m);
+          return false;
+        }
+        if (m.state != AiState::Idle) set_mob_state(m, AiState::Idle);
+        face(m, o->pos);
+        face(*o, m.pos);
+        m.chat = ChatStep::Talking;
+        o->chat = ChatStep::Talking;
+        m.chat_said = nullptr;
+        m.chat_until = tick_;  // the first word at once
+      } else if (tick_ >= m.chat_until) {
+        end_chat(m);  // it never got there (held up, or no way through)
+        return false;
+      } else {
+        if (m.state != AiState::Wander) set_mob_state(m, AiState::Wander);
+        m.dest = m.chat_spot;
+        break;
+      }
+      [[fallthrough]];
+    case ChatStep::Talking: {
+      if (m.state != AiState::Idle) set_mob_state(m, AiState::Idle);
+      if (tick_ < m.chat_until) break;
+      if (m.chat_line >= kChatLines) {
+        end_chat(m);
+        return false;
+      }
+      // Turn about: this one, then the other. A greeting each, news and an answer to it, a farewell each.
+      MobEntity& who = m.chat_line % 2 == 0 ? m : *o;
+      const BarkSet* b = barks_of(who);
+      const std::vector<std::string>* lists[kChatLines] = {&b->greet, &b->greet, &b->gossip, &b->answer, &b->part, &b->part};
+      const std::string& line = any_line(*lists[m.chat_line], rng_, m.chat_said);
+      say_near(who, line, sink);
+      m.chat_said = &line;
+      bark_quiet_until_ = std::max(bark_quiet_until_, tick_ + ticks(content_.social.bark_gap_seconds));
+      ++m.chat_line;
+      m.chat_until = tick_ + ticks(m.chat_line >= kChatLines ? kLastSeconds : kLineSeconds);
+      break;
+    }
+    case ChatStep::Waiting:
+    case ChatStep::None:
+      break;
+  }
+  return true;
 }
 
 }  // namespace ef::game

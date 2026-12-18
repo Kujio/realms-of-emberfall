@@ -270,6 +270,9 @@ func carry_state_from(old: Node3D) -> void:
 	anim.in_combat = bool(o.get("in_combat"))
 	anim.casting = bool(o.get("casting"))
 	_carry_ride_from(old)
+	var talking: Variant = old.get("_talk_left")  # Phase 52: a line half said goes on being said
+	if talking is float:
+		_talk_left = talking as float
 	var faint: float = 0.0
 	for n: Node in old.find_children("*", "GeometryInstance3D", true, false):
 		faint = maxf(faint, (n as GeometryInstance3D).transparency)
@@ -334,6 +337,10 @@ func _setup_model() -> void:
 			var b: int = _skeleton.find_bone(n)
 			if b >= 0:
 				_spine.append(b)
+		var head_at: Variant = (model_def.get("attachments", {}) as Dictionary).get("head", {})  # ({"bone": ...}, or the bone's name)
+		_talk_head = _skeleton.find_bone(str((head_at as Dictionary).get("bone", "Head")) if head_at is Dictionary else str(head_at))
+		if _talk_head < 0:
+			_talk_head = _skeleton.find_bone("Head")
 	_apply_parts()
 	if bool(model_def.get("vertex_colors", false)):
 		_use_vertex_colors()
@@ -584,6 +591,7 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 	states_seen[state] = true
 	if is_placeholder:
 		playing = state
+		talk_pass(delta)  # (no head or hands to talk with: a line runs out all the same)
 	else:
 		_play(state)
 		_advance(delta)
@@ -607,6 +615,10 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 				_hold_arms(CARRY_ARM, CARRY_FOREARM)  # Phase 43: both arms round what it carries home
 		elif mount == null:
 			_work(delta, state == "idle")
+		if mount == null and not perched(state):
+			_talk(delta, state)  # Phase 52
+		else:
+			talk_pass(delta)  # (riding or perched: a line said meanwhile runs out all the same)
 	if _at_rail and _tack != null:
 		_stand_tied()
 	_hop(delta)
@@ -1041,6 +1053,107 @@ func _work(delta: float, still: bool) -> void:
 
 func can_be_busy() -> bool:
 	return not is_placeholder and not _arms.is_empty()
+
+
+# ------------------------------------------------------------------------------ talking (Phase 52)
+
+## Whoever speaks nods as it talks, and, with a hand free (nothing carried, nothing in the off hand), lifts it and
+## moves it with its words: from the arm hanging at its side to out in front, and back when it is done.
+const TALK_NOD: float = 0.14  # radians the head dips at the bottom of a nod
+const TALK_RATE: float = 6.0  # radians a second (a nod a second, about)
+const TALK_EASE: float = 0.3  # seconds to raise the hand, or let it fall
+const TALK_REST_ARM: Vector3 = Vector3(0.18, 0.05, 0.98)  # (outward, forward, down) shares: hanging at its side
+const TALK_REST_FOREARM: Vector3 = Vector3(0.05, 0.15, 0.99)
+const TALK_ARM: Vector3 = Vector3(0.42, 0.28, 0.86)  # out a little to the side, and forward
+const TALK_FOREARM: Vector3 = Vector3(0.5, 0.84, -0.2)  # out in front and to the side, the hand a little raised (open to whom it talks to)
+const TALK_SWAY: float = 0.22  # how far the hand moves up and down with its words
+var _talk_left: float = 0.0
+var _talk_t: float = 0.0
+var _talk_head: int = -1
+var _talk_head_base: Quaternion = Quaternion.IDENTITY
+var _talk_head_set: Quaternion = Quaternion.IDENTITY
+var _talk_head_known: bool = false
+
+
+## About how long `text` takes to say.
+static func talk_seconds(text: String) -> float:
+	return clampf(0.8 + 0.055 * float(text.length()), 1.5, 4.5)
+
+
+## Talks for `seconds` (a line said: the server named this one as its speaker).
+func talk(seconds: float) -> void:
+	_talk_left = maxf(_talk_left, seconds)
+
+
+## How far into its gesture it is (0 = not talking, 1 = hand up and nodding).
+func talk_amount() -> float:
+	return smoothstep(0.0, 1.0, _talk_t)
+
+
+## Whether its off hand is free to gesture with.
+func hand_free() -> bool:
+	return not attached.has("carry") and not attached.has("off_hand") and not attached.has("off_hand_held")
+
+
+## Time passes for a line being said, whether it is shown or not (riding, perched, or too far off to be drawn): one
+## said meanwhile is not gestured late.
+func talk_pass(delta: float) -> void:
+	_talk_left = maxf(0.0, _talk_left - delta)
+	_talk_t = move_toward(_talk_t, 0.0, delta / TALK_EASE)
+
+
+func _talk(delta: float, state: String) -> void:
+	if not state in ["idle", "walk"] or busy or anim.stunned:
+		talk_pass(delta)  # (a swing, a cast, work, a stun or a fall has the arms and head: it lets go of them at once)
+		return
+	_talk_left = maxf(0.0, _talk_left - delta)
+	_talk_t = move_toward(_talk_t, 1.0 if _talk_left > 0.0 else 0.0, delta / TALK_EASE)
+	if _talk_t <= 0.0 or is_placeholder or _skeleton == null or not _skeleton.is_inside_tree() or not _instance.is_inside_tree():
+		return
+	var k: float = talk_amount()
+	_nod(TALK_NOD * k * (0.5 - 0.5 * cos(_time * TALK_RATE)))
+	if hand_free() and not _arms.is_empty() and str(_skeleton.get_bone_name(int((_arms[0] as Array)[0]))) == str(ARM_BONES[0][0]):
+		var sway: float = sin(_time * TALK_RATE * 0.5) * TALK_SWAY * k
+		var fore: Vector3 = TALK_REST_FOREARM.lerp(TALK_FOREARM, k) + Vector3(0.0, 0.0, -sway)
+		_aim_arm(_arms[0] as Array, TALK_REST_ARM.lerp(TALK_ARM, k), fore)
+
+
+## Dips the head forward by `angle` from where the clip put it (each frame from the clip's pose, as the lean does).
+func _nod(angle: float) -> void:
+	if _talk_head < 0:
+		return
+	var now: Quaternion = _skeleton.get_bone_pose_rotation(_talk_head)
+	if not (_talk_head_known and _talk_head_set.is_equal_approx(now)):
+		_talk_head_base = now
+	var to_skel: Basis = _skeleton.global_transform.basis.inverse() * _instance.global_transform.basis
+	var up: Vector3 = (to_skel * Vector3.UP).normalized()
+	var fwd: Vector3 = (to_skel * Vector3.BACK).normalized()  # glTF models face +Z
+	var axis: Vector3 = up.cross(fwd)
+	if axis.length() < 0.001:
+		return
+	var parent: int = _skeleton.get_bone_parent(_talk_head)
+	var pg: Basis = _skeleton.get_bone_global_pose(parent).basis if parent >= 0 else Basis.IDENTITY
+	var g: Basis = pg * Basis(_talk_head_base)
+	var set_to: Quaternion = (pg.inverse() * (Basis(axis.normalized(), angle) * g)).orthonormalized().get_rotation_quaternion()
+	_skeleton.set_bone_pose_rotation(_talk_head, set_to)
+	_talk_head_set = set_to
+	_talk_head_known = true
+
+
+## Aims one arm (as _hold_arms does both): its upper arm along `arm_dir`, its forearm along `fore_dir`.
+func _aim_arm(arm: Array, arm_dir: Vector3, fore_dir: Vector3) -> void:
+	var to_skel: Basis = _skeleton.global_transform.basis.inverse() * _instance.global_transform.basis
+	var up: Vector3 = (to_skel * Vector3.UP).normalized()
+	var fwd: Vector3 = (to_skel * Vector3.BACK).normalized()
+	var centre: Vector3 = _skeleton.get_bone_global_pose(_spine[_spine.size() - 1]).origin if not _spine.is_empty() else Vector3.ZERO
+	var out: Vector3 = _skeleton.get_bone_global_pose(int(arm[0])).origin - centre
+	out -= up * out.dot(up)
+	out -= fwd * out.dot(fwd)
+	if out.length() < 0.001:
+		return
+	out = out.normalized()
+	_aim_bone(int(arm[0]), int(arm[1]), (out * arm_dir.x + fwd * arm_dir.y - up * arm_dir.z).normalized())
+	_aim_bone(int(arm[1]), int(arm[2]), (out * fore_dir.x + fwd * fore_dir.y - up * fore_dir.z).normalized())
 
 
 ## Phase 42: the hands on the reins: each upper arm down and a little forward, each forearm forward and in, so the

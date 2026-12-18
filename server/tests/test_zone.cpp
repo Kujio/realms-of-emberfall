@@ -706,6 +706,8 @@ TEST_CASE("Phase 37: townsfolk say a line now and then when someone is near, one
   zd.spawns.push_back(route_spawn("emberhold_merchant", {0, 4, 10, 4}, false, true, SpawnHours::Day));
   Zone zone(zd, content(), kDt, 37);
   zone.set_night(false);
+  // (Phase 52: these two keep their talk with each other for another day: here, only what each says on its own.)
+  zone.for_each_mob([&](const MobEntity& m) { zone.find_mob(m.id)->next_chat_tick = 1u << 30; });
   RecordingSink sink;
   std::uint32_t t = 0;
   // With nobody near enough to hear, nothing is said.

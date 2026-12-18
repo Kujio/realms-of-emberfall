@@ -10,7 +10,7 @@
 ## carrying their finds home (Phase 43) and townsfolk their loads (Phase 47); with --stock what each people's camp leaves by its fire (Phase 44)
 ## and how they use it, and the loads the towns' folk set down (Phase 48); with --rail each city's mounts for sale at
 ## their rail, and a campfire through the day (Phase 50); with --bought townsfolk holding what they bought at a
-## hawker's tray (Phase 51).
+## hawker's tray (Phase 51); with --talking townsfolk saying a line (Phase 52).
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z (--eye M: M metres), looking at TX,TZ;
 ## --arch-views (Phase 29, dungeons) adds eye-level shots of a doorway's arch and along a corridor (Phase 32: and
 ## with --fps times the follow views with and without the ceiling); --fps prints
@@ -106,6 +106,9 @@ func _run() -> void:
 		return
 	if OS.get_cmdline_user_args().has("--bought"):
 		await _bought()
+		return
+	if OS.get_cmdline_user_args().has("--talking"):
+		await _talking()
 		return
 	if OS.get_cmdline_user_args().has("--mounts"):
 		await _mounts()
@@ -646,6 +649,20 @@ func _bought() -> void:
 	get_tree().quit(1 if _failed > 0 else 0)
 
 
+## Phase 52 `--talking`: each kind of townsfolk in the middle of saying a line (its free hand out in front, its head
+## nodding), and one carrying a basket, who only nods: talking_front.png and talking_side.png.
+func _talking() -> void:
+	var looks: Array = []
+	for f: Array in [["merchant", "pf_merchant"], ["farmer", "pf_farmer"], ["townswoman", "pf_townswoman"], ["villager", "pf_villager"],
+			["gardener", "pf_village_gardener"], ["tradesman", "pf_tradesman"]]:
+		looks.append([str(f[0]), VisualLibrary.mob_look(str(f[1]))])
+	looks.append(["carrying", VisualLibrary.with_carry(VisualLibrary.mob_look("pf_townswoman"), "carry_basket")])
+	await _shot(looks, "talking_front.png", 1.2, Vector3(0.0, 1.9, -5.8), false, 0.0, 1.1, true)
+	await _shot(looks, "talking_side.png", 1.2, Vector3(15.0, 1.2, 0.0), true, 0.0, NAN, true)
+	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
 ## Phase 44: each people's finds as its camp leaves them by the fire (social.json town.barks finds' left visuals),
 ## the first kind three to a pile and the second two, and then all three of the ring's places taken.
 const STOCK_SETS: Array = [
@@ -872,7 +889,7 @@ func _pose(cv: CharacterVisual, yaw: float = 0.0) -> void:
 		await get_tree().process_frame
 
 
-func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool = false, speed: float = 0.0, look_y: float = NAN) -> void:
+func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool = false, speed: float = 0.0, look_y: float = NAN, talking: bool = false) -> void:
 	if _row != null:
 		_row.queue_free()
 	_row = Node3D.new()
@@ -886,6 +903,8 @@ func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool 
 		cv.position = Vector3(width / 2.0 - spacing * float(k), 0.0, 0.0)
 		_row.add_child(cv)
 		visuals.append(cv)
+		if talking:
+			cv.talk(5.0)  # Phase 52
 		var tag: Label3D = Label3D.new()
 		tag.text = str(looks[k][0])
 		tag.font_size = 24

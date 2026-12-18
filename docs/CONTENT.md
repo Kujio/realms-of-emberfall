@@ -219,6 +219,12 @@ hawker's `sell` lines hand it over, both naming it (`{ware}`); each set used by 
 a hawker's `sell` lines. A hawker's round (`tools/gen_world.py` `HUB_TOWNSFOLK`) should pass the others' stops: they
 walk over from up to 24 m, or 12 m in passing.
 
+Phase 52: the same townsfolk stop for a word with one another on their rounds. One walks over (from up to 24 m away at a
+stop of its round, 12 m in passing), they stand face to face, and say six lines turn about: a `greet` line each, a
+`gossip` line from the one who came over and an `answer` line from the other, and a `part` line each. Each set used by a
+townsperson with `loads` (not a hawker) needs all four lists; they name nobody (no placeholders). Two who are often near
+each other talk most: a route's stops within 24 m of another townsperson's make them meet.
+
 ## What camps do with their finds (Phase 48)
 
 A camp bark set's find (`social.json`) that leaves something by the fire (`left`) may say how it is put to `use`, with
