@@ -293,6 +293,35 @@ TEST_CASE("Phase 51: never the last of a line, never while a player deals with t
     CHECK(city.zone.find_mob(meet.hawker)->serving == 0);
     CHECK(city.tray(meet.hawker) == before);
   }
+  SECTION("a player looking at the goods sees one fewer; a buyer killed on the way frees the hawker") {
+    City city("emberhold");
+    Meeting meet(city, "emberhold_merchant", "emberhold_hawker");
+    REQUIRE(meet.bring_together(600.0f));
+    MobEntity& s = *city.zone.find_mob(meet.shopper);
+    for (int i = 0; i < 20 * 30 && s.shop != ShopStep::Asking; ++i) city.tick();
+    REQUIRE(s.shop == ShopStep::Asking);
+    const auto before = city.tray(meet.hawker);  // (its goods open, and left open)
+    city.sink.clear();
+    for (int i = 0; i < 20 * 5 && !s.bought; ++i) {
+      city.stand_by(city.zone.find_mob(meet.hawker)->pos);
+      city.tick();
+    }
+    REQUIRE(s.bought);
+    const auto w = city.sink.last<proto::VendorWindow>(city.p);
+    REQUIRE(w);
+    int fewer = 0;
+    for (const auto& e : w->entries)
+      if (!e.buyback && before.contains(e.item_id)) fewer += before.at(e.item_id) - e.stock;
+    CHECK(fewer == 1);
+    // Another buyer, killed by a game master on its way: the hawker serves nobody and walks on.
+    city.tick(20 * 60);
+    REQUIRE(meet.bring_together(900.0f));
+    city.tick(2);
+    REQUIRE(city.zone.find_mob(meet.hawker)->serving == meet.shopper);
+    city.zone.gm_kill_mob(meet.shopper, city.sink);
+    city.tick(2);
+    CHECK(city.zone.find_mob(meet.hawker)->serving == 0);
+  }
   SECTION("the hawker called away, it goes on with its round, not to the tray") {
     City city("emberhold");
     Meeting meet(city, "emberhold_merchant", "emberhold_hawker");

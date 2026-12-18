@@ -458,6 +458,10 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   if ((on_errand || turned_in) && m.chore != CampChore::None) end_chore(m);
   const bool busy = !on_errand && !turned_in && camp_chore(m, sink);
   const bool shopping = !busy && town_shop(m, sink);  // Phase 51: a townsperson stopped at a hawker's tray
+  if (m.serving != 0) {  // (a hawker whose customer is gone, killed or called off some other way, is free again)
+    const MobEntity* b = find_mob(m.serving);
+    if (!b || !b->alive() || b->shop == ShopStep::None || b->shop_at != m.id) m.serving = 0;
+  }
   in.state = m.state;
   in.distance_from_spawn = horizontal_distance(m.pos, m.home);
   in.state_seconds = static_cast<float>(tick_ - m.state_tick) * dt_;

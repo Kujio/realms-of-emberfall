@@ -560,6 +560,8 @@ bool Zone::town_shop(MobEntity& m, ZoneSink& sink) {
         }
         m.bought = line->shows;
         if (const BarkSet* b = barks_of(*h)) say(*h, b->sell);
+        for (auto& [pid, p] : players_)  // anyone with its goods open sees one fewer
+          if (p.vendor == h->id) send_vendor_window(p, h->service, sink);
       }
       m.shop = ShopStep::Handed;
       m.shop_until = tick_ + ticks(kHandedSeconds);
