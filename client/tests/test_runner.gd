@@ -4030,6 +4030,10 @@ func _test_speech_bubbles() -> void:
 	check(placed.all(func(r: Rect2) -> bool: return r.position.x >= 0.0 and r.end.x <= screen.x and r.position.y >= 0.0), "and all are on the screen")
 	var below: Rect2 = SpeechBubbles._clear_place(Rect2(500.0, 300.0, 260.0, 40.0), [Rect2(500.0, 310.0, 260.0, 40.0)] as Array[Rect2], screen)
 	check(below.end.y <= 310.0, "with room above, it goes up, not aside")
+	var low: Rect2 = SpeechBubbles._clear_place(Rect2(500.0, 730.0, 260.0, 40.0), [Rect2(500.0, 750.0, 260.0, 40.0), Rect2(1000.0, 600.0, 260.0, 40.0)] as Array[Rect2], screen)
+	check(low.end.y <= screen.y and low.position.y >= 0.0, "a speaker below the screen's edge has its bubble put on the screen")
+	var lone: Rect2 = SpeechBubbles._clear_place(Rect2(500.0, 730.0, 260.0, 40.0), [Rect2(500.0, 750.0, 260.0, 40.0)] as Array[Rect2], screen)
+	check(lone.end.y <= screen.y and lone.position.y >= 0.0, "even with no other place, it is pulled onto the screen")
 	# Many speakers at once: the one who spoke longest ago makes way.
 	var crowd: Array[Node3D] = []
 	for i: int in SpeechBubbles.MAX_SPEAKERS + 1:

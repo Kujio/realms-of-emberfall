@@ -83,15 +83,15 @@ Chosen from Phase 51's Next list: its last line, the one of the three that needs
 - **Bubbles stack** (`speech_bubbles.gd` `place`): a farther speaker's bubble that would cover a nearer one's goes up
   above it, without its tail.
 - **Cragmouth's townsman and farmhand** each have a new stop on the main road, where they meet (`tools/gen_world.py`).
-- **Checks**: 6 new server test cases (606): one talk followed from the walk over to both going on (the other standing,
+- **Checks**: 7 new server test cases (607): one talk followed from the walk over to both going on (the other standing,
   both turned to each other, six lines of the right kinds in turn, nothing set down, each back to the stop it was bound
-  for); two of a set never echo each other; a hail of either, a fright, a stun or a death breaks it off (one stunned on its way over goes on with its
+  for); two of a set never echo each other; one waiting at its own stop puts nothing down meanwhile; a hail of either, a fright, a stun or a death breaks it off (one stunned on its way over goes on with its
   round after); talking and
   shopping never together; and in each city over 40 minutes, at least four talks between more than one pair, never two
-  near at once. 6 more broken copies in the validator's self-test (320). Client tests (2017): each townsfolk model nods
+  near at once. 6 more broken copies in the validator's self-test (320). Client tests (2019): each townsfolk model nods
   and lifts its free hand as it talks and lets it fall after, keeps its tools, and only nods carrying something; a line
-  said out of sight is not gestured late; two bubbles seen end on stack, and three at the top of the screen go beside
-  each other. `--lineup DIR --talking` photographs the gesture; the autotest's `--town-talk ZONE,X,Z`
+  said out of sight is not gestured late; two bubbles seen end on stack, three at the top of the screen go beside
+  each other, and one below the screen's edge is put on it. `--lineup DIR --talking` photographs the gesture; the autotest's `--town-talk ZONE,X,Z`
   waits in a city in the real client until two townsfolk talk (Emberhold and Thornwood both passed).
 
 **Stubbed / limitations**

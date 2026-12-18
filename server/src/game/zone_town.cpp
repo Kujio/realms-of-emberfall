@@ -600,12 +600,16 @@ constexpr float kLineSeconds = 3.0f;       // between one line and the next
 constexpr float kLastSeconds = 1.5f;       // after the last, before they go on
 constexpr int kChatLines = 6;              // a greeting each, a piece of news and its answer, a farewell each
 
-// One of `lines`, other than `not_this` (the line just said) where there is another.
+// One of `lines` whose words differ from `not_this` (the line just said) where there is one; else any of them.
 const std::string& any_line(const std::vector<std::string>& lines, Rng& rng, const std::string* not_this = nullptr) {
   const int n = static_cast<int>(lines.size());
-  int i = rng.range(0, n - 1);
-  if (n > 1 && &lines[static_cast<std::size_t>(i)] == not_this) i = (i + 1 + rng.range(0, n - 2)) % n;
-  return lines[static_cast<std::size_t>(i)];
+  const auto differs = [&](int k) { return !not_this || lines[static_cast<std::size_t>(k)] != *not_this; };
+  const int others = static_cast<int>(std::count_if(lines.begin(), lines.end(), [&](const std::string& l) { return !not_this || l != *not_this; }));
+  if (others == 0 || others == n) return lines[static_cast<std::size_t>(rng.range(0, n - 1))];
+  int pick = rng.range(0, others - 1);
+  for (int k = 0; k < n; ++k)
+    if (differs(k) && pick-- == 0) return lines[static_cast<std::size_t>(k)];
+  return lines.front();  // (not reached)
 }
 
 }  // namespace

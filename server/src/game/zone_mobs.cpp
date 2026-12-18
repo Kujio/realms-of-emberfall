@@ -480,7 +480,8 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     const bool end = patrol->spawn.loop ? m.patrol_at == 0 : (m.patrol_at == 0 || m.patrol_at == last);
     if (!end) advance_patrol(m, *patrol);
   }
-  in.at_destination = horizontal_distance(m.pos, m.dest) < 0.5f;
+  // Phase 52: one waiting for another to come over for a word has not arrived anywhere (it puts nothing down meanwhile).
+  in.at_destination = !talking && horizontal_distance(m.pos, m.dest) < 0.5f;
   in.wander_due = (m.def->wander_radius > 0.0f || patrol || going_home) && tick_ >= m.next_wander_tick && !turned_in && !on_errand && !busy && !shopping && !talking;
   in.fled_this_fight = m.fled;
   const AiParams params{r, m.def->leash_radius, m.def->flee_hp_pct, sc.flee_seconds, sc.chase_seconds, m.def->respawn_seconds};

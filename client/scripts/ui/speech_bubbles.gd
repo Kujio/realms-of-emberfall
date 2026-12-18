@@ -229,10 +229,12 @@ static func _clear_place(r: Rect2, taken: Array[Rect2], screen: Vector2) -> Rect
 		sides.append(Rect2(Vector2(t.end.x + STACK_GAP, r.position.y), r.size))
 		sides.append(Rect2(Vector2(t.position.x - STACK_GAP - r.size.x, r.position.y), r.size))
 	ups.sort_custom(func(a: Rect2, b: Rect2) -> bool: return a.position.y > b.position.y)  # (lowest first: nearest its head)
-	var fallback: Rect2 = r
+	# Last, where it is, but pulled onto the screen (a speaker at the screen's very edge); also where it goes if none is clear.
+	var onto: Rect2 = Rect2(Vector2(clampf(r.position.x, 0.0, maxf(0.0, screen.x - r.size.x)), clampf(r.position.y, 0.0, maxf(0.0, screen.y - r.size.y))), r.size)
+	var fallback: Rect2 = onto
 	var have_fallback: bool = false
-	for c: Rect2 in ups + sides:
-		var on_screen: bool = c.position.y >= 0.0 and c.position.x >= 0.0 and c.end.x <= screen.x
+	for c: Rect2 in ups + sides + [onto]:
+		var on_screen: bool = c.position.y >= 0.0 and c.end.y <= screen.y and c.position.x >= 0.0 and c.end.x <= screen.x
 		if not on_screen:
 			continue
 		if not _overlaps(c, taken):

@@ -209,6 +209,28 @@ TEST_CASE("Phase 52: two of the same set do not just say each other's line back"
   }
 }
 
+TEST_CASE("Phase 52: one waiting at a stop of its round for the other to come over puts nothing down meanwhile", "[zone][town]") {
+  City city("emberhold");
+  Pair pair(city, "emberhold_townsman", "emberhold_gardener");
+  REQUIRE(pair.bring_together(900.0f));
+  MobEntity& waits = pair.one().chat == ChatStep::Waiting ? pair.one() : pair.other();
+  REQUIRE(waits.chat == ChatStep::Waiting);
+  // Just come to its stop with a load in its arms as the other looked round (it was on its way: Wander, there).
+  waits.state = AiState::Wander;
+  waits.dest = waits.pos;
+  waits.carry = 0;
+  bool talked = false;
+  for (int i = 0; i < 20 * 60 && waits.chat != ChatStep::None; ++i) {
+    city.stand_by(waits.pos);
+    city.tick();
+    talked = talked || waits.chat == ChatStep::Talking;
+    CHECK(waits.carry == 0);
+    if (waits.chat == ChatStep::Waiting) CHECK(waits.state == AiState::Wander);
+  }
+  CHECK(talked);
+  CHECK(waits.chat == ChatStep::None);
+}
+
 TEST_CASE("Phase 52: a hail, a fright, a stun or a death breaks off a talk, and the other goes on", "[zone][town]") {
   City city("emberhold");
   Pair pair(city, "emberhold_townsman", "emberhold_merchant");
