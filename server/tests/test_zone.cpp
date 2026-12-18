@@ -676,6 +676,22 @@ std::vector<std::pair<std::string, std::string>> says(const RecordingSink& sink,
   return out;
 }
 
+// Phase 53: `lines` as said, about `name` (and `ware`): filled in, one starting a sentence with a capital.
+std::vector<std::string> news_lines(const std::vector<std::string>& lines, const std::string& name, const std::string& ware) {
+  std::vector<std::string> out;
+  for (std::string l : lines) {
+    for (const auto& [hole, with] : {std::pair<std::string, std::string>{"{name}", name}, {"{ware}", ware}})
+      for (auto at = l.find(hole); at != std::string::npos; at = l.find(hole, at + with.size())) {
+        l.replace(at, hole.size(), with);
+        auto before = at;
+        while (before > 0 && l[before - 1] == ' ') --before;
+        if ((before == 0 || std::string(".?!").find(l[before - 1]) != std::string::npos) && l[at] >= 'a' && l[at] <= 'z') l[at] = static_cast<char>(l[at] - 'a' + 'A');
+      }
+    out.push_back(l);
+  }
+  return out;
+}
+
 const BarkSet& bark_set(const char* id) {
   const int i = content().social.find_barks(id);
   REQUIRE(i >= 0);
@@ -900,6 +916,85 @@ TEST_CASE("Phase 37: a fight sends townsfolk running indoors crying for the watc
   const MobEntity& back = *zone.find_mob(mob_of(zone, "emberhold_townsman"));
   CHECK_FALSE(back.frightened);
   CHECK(horizontal_distance(back.pos, {0, 0, 0}) < 0.6f);
+  // Phase 53: it saw the brigand, and is full of it after: hailed, it tells of it now and then (as one who saw it).
+  REQUIRE(back.news.known);
+  CHECK(back.news.kind == NewsKind::Fight);
+  CHECK(back.news.about == brigand);
+  CHECK(back.news.name == "a road brigand");
+  CHECK(back.news.saw);
+  const std::vector<std::string> told = news_lines(bark_set("emberhold_folk").news[static_cast<std::size_t>(NewsKind::Fight)].saw, "a road brigand", "");
+  int heard = 0;
+  for (int hail = 0; hail < 12; ++hail) {
+    zone.find(witness)->pos = {back.pos.x + 2.0f, back.pos.y, back.pos.z};
+    sink.clear();
+    zone.npc_talk(witness, back.id, sink);
+    for (const auto& [who, text] : says(sink, witness))
+      if (who == "an Emberhold townsman" && one_of(told, text)) ++heard;
+    run_until_cond(zone, sink, t, static_cast<int>(content().social.hail_seconds * 20.0f) + 1, [] { return false; });
+  }
+  CHECK(heard >= 2);
+}
+
+TEST_CASE("Phase 53: townsfolk who see the watch order a stranger off talk of it, but never to that stranger", "[zone][town]") {
+  ZoneDef zd = test_zone();
+  zd.spawns.push_back(route_spawn("emberhold_townsman", {0, 0, 12, 0}, false, true, SpawnHours::Day));
+  zd.spawns.push_back(MobSpawn{"emberhold_watchman", -6, 6, 1, 0.0f});
+  Zone zone(zd, content(), kDt, 53);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId folk = mob_of(zone, "emberhold_townsman");
+  REQUIRE(folk != 0);
+  run_until_cond(zone, sink, t, 20 * 2, [] { return false; });
+  CHECK_FALSE(zone.find_mob(folk)->news.known);
+  // A stranger the Watch threatens (but does not yet scowl at) comes up the street, in sight of both.
+  ZonePlayerInit i = as_class(at(2, 8, "Outcast", 20), "warrior");
+  const FactionDef* f = content().find_faction("emberhold_watch");
+  REQUIRE(f);
+  i.factions = {{"emberhold_watch", -850 - f->standing_for(i.race, 0)}};
+  const EntityId outcast = zone.add_player(i);
+  const EntityId friend_ = zone.add_player(at(4, 4, "Neighbour", 5));
+  run_until_cond(zone, sink, t, 20 * 2, [&] { return zone.find_mob(folk)->news.known; });
+  const MobEntity& m = *zone.find_mob(folk);
+  REQUIRE(m.news.known);
+  CHECK(m.news.kind == NewsKind::Warned);
+  CHECK(m.news.about == outcast);
+  CHECK(m.news.name == "Outcast");
+  CHECK(m.news.saw);
+  // Hailed by another, it tells of it now and then; hailed by the stranger themself, never.
+  const std::vector<std::string> told = news_lines(bark_set("emberhold_folk").news[static_cast<std::size_t>(NewsKind::Warned)].saw, "Outcast", "");
+  int to_friend = 0;
+  int to_outcast = 0;
+  for (int hail = 0; hail < 12; ++hail) {
+    for (const EntityId who : {friend_, outcast}) {
+      PlayerEntity& p = *zone.find(who);
+      p.pos = {m.pos.x + 2.0f, m.pos.y, m.pos.z};
+      p.hp = p.stats.max_hp;
+      sink.clear();
+      zone.npc_talk(who, folk, sink);
+      for (const auto& [name, text] : says(sink, who))
+        if (name == "an Emberhold townsman" && one_of(told, text)) ++(who == friend_ ? to_friend : to_outcast);
+    }
+    zone.find(outcast)->pos = {40, 0, 40};  // (out of the guard's sight between hails)
+    run_until_cond(zone, sink, t, static_cast<int>(content().social.hail_seconds * 20.0f) + 1, [] { return false; });
+  }
+  CHECK(to_friend >= 2);
+  CHECK(to_outcast == 0);
+  // Nor once they have left and come back (a new entity in the zone, the same character).
+  zone.remove_player(outcast, sink);
+  i.pos = {40, 0, 40};
+  const EntityId again = zone.add_player(i);
+  for (int hail = 0; hail < 12; ++hail) {
+    PlayerEntity& p = *zone.find(again);
+    p.pos = {m.pos.x + 2.0f, m.pos.y, m.pos.z};
+    sink.clear();
+    zone.npc_talk(again, folk, sink);
+    for (const auto& [name, text] : says(sink, again))
+      if (name == "an Emberhold townsman" && one_of(told, text)) ++to_outcast;
+    p.pos = {40, 0, 40};
+    run_until_cond(zone, sink, t, static_cast<int>(content().social.hail_seconds * 20.0f) + 1, [] { return false; });
+  }
+  CHECK(to_outcast == 0);
 }
 
 TEST_CASE("Phase 37: a guard walking home off duty is not called into a fight by the watch on duty", "[zone][town]") {

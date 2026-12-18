@@ -141,10 +141,16 @@ def check_social(c, doc, rules: dict) -> None:
     check_camp(c, doc.get("camp"))
 
 
+NEWS_KINDS = ("fight", "warned", "sold_out")  # Phase 53: what townsfolk saw happen, and pass on (each: saw and heard lines)
+NEWS_PLACEHOLDERS = {"fight": "name", "warned": "name", "sold_out": "name|ware"}
+
+
 def bark_line_problem(line: str, names: str) -> str:
     """A bark goes out as one say line: printable, 1-200 characters (UTF-8 bytes, as the server counts), and
-    holding no placeholder but its list's own (PLACEHOLDERS; `names` is that word, "" = none)."""
-    hole = "{" + names + "}" if names else ""
+    holding no placeholder but its list's own (PLACEHOLDERS, NEWS_PLACEHOLDERS; `names` is those words, '|' between,
+    "" = none)."""
+    holes = ["{" + n + "}" for n in names.split("|")] if names else []
+    shown = " or ".join(holes)
     try:
         size = len(line.encode("utf-8"))
     except UnicodeEncodeError:  # a lone surrogate ("\ud800"): not text the server can load
@@ -156,10 +162,11 @@ def bark_line_problem(line: str, names: str) -> str:
     i = 0
     while i < len(line):  # every brace belongs to a "{player}" as written ("{pla{player}yer}" is refused)
         if line[i] in "{}":
-            if hole and line.startswith(hole, i):
+            hole = next((h for h in holes if line.startswith(h, i)), "")
+            if hole:
                 i += len(hole)
                 continue
-            return f"may hold no placeholder but {hole}" if hole else "may hold no placeholder (only hail and warn lines name the player, and hawk, buy and sell lines a ware)"
+            return f"may hold no placeholder but {shown}" if holes else "may hold no placeholder (only hail and warn lines name the player, hawk, buy and sell lines a ware, and news lines who it was about)"
         i += 1
     return ""
 
@@ -187,7 +194,8 @@ def check_town(c, town) -> None:
         return
     w = "social.town"
     for key, lo, hi in (("bark_radius", 5, 100), ("bark_gap_seconds", 0, 600), ("alarm_gap_seconds", 0, 600), ("fear_radius", 1, 100),
-                        ("call_radius", 1, 200), ("hail_seconds", 0.5, 60), ("deal_seconds", 1, 300), ("warn_seconds", 2, 60), ("warn_forget_seconds", 0, 3600)):
+                        ("call_radius", 1, 200), ("hail_seconds", 0.5, 60), ("deal_seconds", 1, 300), ("warn_seconds", 2, 60), ("warn_forget_seconds", 0, 3600),
+                        ("news_seconds", 60, 86400)):
         if not _sane(town.get(key)):
             c.err(f"{w}: '{key}' must be a finite number")
         elif not lo <= float(town[key]) <= hi:
@@ -220,10 +228,10 @@ def check_town(c, town) -> None:
         if every and not 10 <= every[0] <= every[1] <= 3600:
             c.err(wb + "every must be [min, max] seconds with 10 <= min <= max <= 3600")
         for k in b:
-            if k not in ("id", "every", "finds", "_comment") + BARK_LISTS:
+            if k not in ("id", "every", "finds", "news", "_comment") + BARK_LISTS:
                 c.err(f"{w}.barks[{i}]: unknown key '{k}'")
         _check_finds(c, b, wb, f"{w}.barks[{i}]")
-        total = 0
+        total = _check_news(c, b, wb, f"{w}.barks[{i}]")
         for name in BARK_LISTS:
             if name not in b:
                 continue
@@ -377,8 +385,46 @@ def bark_ids(content_dir: Path) -> set[str]:
     return {b["id"] for b in barks if isinstance(b, dict) and isinstance(b.get("id"), str)} if isinstance(barks, list) else set()
 
 
+def _check_news(c, b: dict, wb: str, where: str) -> int:
+    """Phase 53: {"fight": {"saw": [...], "heard": [...]}, "warned": ..., "sold_out": ...}; how many lines it holds."""
+    if "news" not in b:
+        return 0
+    news = b["news"]
+    if not isinstance(news, dict):
+        c.err(f"{where}.news: must be an object")
+        return 0
+    total = 0
+    for kind, v in news.items():
+        if kind == "_comment":
+            continue
+        if kind not in NEWS_KINDS:
+            c.err(f"{where}.news: unknown kind '{kind}' (fight, warned or sold_out)")
+            continue
+        if not isinstance(v, dict):
+            c.err(f"{where}.news.{kind}: must be an object")
+            continue
+        for k in v:
+            if k not in ("saw", "heard", "_comment"):
+                c.err(f"{where}.news.{kind}: unknown key '{k}'")
+        for part in ("saw", "heard"):
+            if part not in v:
+                continue
+            lines = c.str_list(v, part, f"{where}.news.{kind}")
+            total += len(lines)
+            if len(lines) > 32:
+                c.err(wb + f"news.{kind}.{part} holds at most 32 lines")
+            for line in lines:
+                why = bark_line_problem(line, NEWS_PLACEHOLDERS[kind])
+                if why:
+                    c.err(wb + f"news.{kind}.{part} line '{line[:40]}' {why}")
+                elif "{name}" not in line:
+                    c.err(wb + f"news.{kind}.{part} line '{line[:40]}' must say who it was about ({{name}})")
+    return total
+
+
 def bark_lists(content_dir: Path) -> dict[str, set[str]]:
-    """Phase 51: each bark set's id, and which of its lists hold lines (a malformed file is reported by check_social)."""
+    """Phase 51: each bark set's id, and which of its lists hold lines (a malformed file is reported by check_social).
+    Phase 53: news lists as "news.<kind>.<saw|heard>"."""
     try:
         doc = json.loads((content_dir / "social.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -386,7 +432,14 @@ def bark_lists(content_dir: Path) -> dict[str, set[str]]:
     barks = doc.get("town", {}).get("barks") if isinstance(doc, dict) and isinstance(doc.get("town"), dict) else None
     if not isinstance(barks, list):
         return {}
-    return {b["id"]: {k for k in BARK_LISTS if isinstance(b.get(k), list) and b[k]} for b in barks if isinstance(b, dict) and isinstance(b.get("id"), str)}
+    def lists(b: dict) -> set[str]:
+        has = {k for k in BARK_LISTS if isinstance(b.get(k), list) and b[k]}
+        news = b.get("news") if isinstance(b.get("news"), dict) else {}
+        for kind, v in news.items():
+            if kind in NEWS_KINDS and isinstance(v, dict):
+                has |= {f"news.{kind}.{part}" for part in ("saw", "heard") if isinstance(v.get(part), list) and v[part]}
+        return has
+    return {b["id"]: lists(b) for b in barks if isinstance(b, dict) and isinstance(b.get("id"), str)}
 
 
 def validate_social(c, content_dir: Path, rules: dict, load) -> None:

@@ -1,3 +1,33 @@
+# Realms of Emberfall 0.46.0
+
+Talk of the town. Only the server changes: the protocol (v33), the database schema (v13), the cities' layouts and the client
+are as in 0.45.0, so a 0.45.0 client connects and plays on with everything this release brings.
+
+## Downloads
+
+- `EmberfallSetup-0.46.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.46.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Townsfolk talk of what they have seen.** A monster fought in the streets, a stranger the watch ordered off, a player who
+  bought the last of something from a hawker's tray or a shop: townsfolk who see it happen remember it for twenty minutes.
+- **News gets about.** Two stopping for a word on their rounds talk of it in place of the city's usual gossip, and the one
+  who had not heard of it knows it after, and may tell it on ("They say…").
+- **They tell you, too.** Hail a townsperson with news and it may tell you of it, though never the one it is about.
+- A townsperson who runs indoors from a fight comes back out still full of it.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- A townsperson remembers only the latest thing it saw or heard; older news gives way to newer.
+- Only townsfolk on rounds see and pass on news; guards, hawkers and shopkeepers keep it to themselves.
+
 # Realms of Emberfall 0.45.0
 
 A word in passing. The protocol (v33), the database schema (v13) and the cities' layouts are unchanged: a 0.44.0 client

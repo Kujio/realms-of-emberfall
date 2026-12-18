@@ -365,7 +365,8 @@ TEST_CASE("Phase 46: a hawker with nothing but cries still cries, until it is so
   ContentDocs docs = read_content_docs(EF_CONTENT_DIR);
   for (auto& b : docs.social["town"]["barks"])
     if (b["id"] == "emberhold_traders") b = {{"id", "emberhold_traders"}, {"every", {10, 11}}, {"hawk", {"Buy {ware}!"}}, {"buy", b["buy"]}, {"sell", b["sell"]},
-               {"greet", b["greet"]}, {"gossip", b["gossip"]}, {"answer", b["answer"]}, {"part", b["part"]}};  // (Phase 51: its merchant buys, its hawker sells; 52: talks)
+               {"greet", b["greet"]}, {"gossip", b["gossip"]}, {"answer", b["answer"]}, {"part", b["part"]},
+               {"news", b["news"]}};  // (Phase 51: its merchant buys, its hawker sells; 52: talks; 53: tells news)
   const Content c = parse_content(docs);
   Zone zone(*c.find_zone("emberhold"), c, kDt, 46);
   RecordingSink sink;

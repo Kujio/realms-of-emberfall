@@ -84,6 +84,15 @@ struct CampFind {
   std::vector<std::string> say;  // Phase 48: lines said as it is used
 };
 
+// Phase 53: what townsfolk see happen in their city, and pass on: a monster fought in its streets, a stranger the watch
+// ordered off, a player who bought the last of something. Each kind has lines for one who saw it and one who heard it.
+enum class NewsKind : std::uint8_t { Fight, Warned, SoldOut };
+inline constexpr std::size_t kNewsKinds = 3;
+inline constexpr std::array<const char*, kNewsKinds> kNewsKindNames = {"fight", "warned", "sold_out"};
+struct NewsLines {
+  std::vector<std::string> saw, heard;  // "{name}" is who it was about (and, for sold_out, "{ware}" what they bought)
+};
+
 struct BarkSet {
   std::string id;
   float every_min = 60.0f;  // seconds between one mob's lines (when someone is there to hear)
@@ -97,6 +106,12 @@ struct BarkSet {
   // over.
   std::vector<std::string> buy, sell;
   std::vector<std::string> greet, gossip, answer, part;  // Phase 52: townsfolk stopping for a word
+  std::array<NewsLines, kNewsKinds> news;  // Phase 53: by NewsKind
+  bool has_news() const {
+    for (const auto& n : news)
+      if (!n.saw.empty() || !n.heard.empty()) return true;
+    return false;
+  }
 };
 
 struct SocialRules {
@@ -150,6 +165,7 @@ struct SocialRules {
   // attacked unwarned).
   float warn_seconds = 8.0f;
   float warn_forget_seconds = 60.0f;
+  float news_seconds = 1200.0f;  // Phase 53: how long townsfolk talk of what they saw (or heard) happen
   std::vector<BarkSet> barks;
   int find_barks(std::string_view id) const;  // index into barks, -1 = none
   // Phase 39: wild camps (social.json camp). A camp's members sleep round its fire at night, each on a seat

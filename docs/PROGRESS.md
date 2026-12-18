@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 53: Talk of the town (townsfolk who see a monster fought in their streets, a stranger the watch orders off or a player buying the last of something talk of it for twenty minutes: in a word on their rounds, where it goes round by word of mouth, and to a player who hails them, never the one it is about; version 0.46.0, protocol v33)
 - [x] Phase 52: A word in passing (townsfolk who meet on their rounds stop for a word: one walks over, they stand face to face and talk turn about, a greeting each, news and its answer, a farewell each, then go on; whoever speaks nods and gestures with a free hand; speech bubbles that would cover each other stack; version 0.45.0, protocol v33)
 - [x] Phase 51: At the tray (townsfolk with empty hands who see the city's hawker walk over and buy one of the day's goods by name, which the hawker hands over with a word; they carry it off in both hands and put it away at their next stop; never the last of a line; the hawkers' rounds pass the other townsfolk's stops; version 0.44.0, protocol v33)
 - [x] Phase 50: At the rail, by the fire (the mounts a stablemaster sells stand saddled at a rail beside them, and say what they are and cost; campfires burn low and smoke by day and are built up at dusk, by the watch, with a word; version 0.43.0, protocol v33)
@@ -63,6 +64,38 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 53: Talk of the town (completed 2026-12-18, version 0.46.0)
+
+Chosen from Phase 52's Next list: its last line, which needs no new art and builds on the talks just added. Only the server
+and content change: the protocol (v33), the database (schema v13), the cities' layouts and the client are as before.
+
+**Done**
+- **Townsfolk see what happens in their city** (`Zone::witness` / `learn`, `zone_town.cpp`): a monster fought in its streets
+  (the townsfolk it frightens, `townsfolk_watch`), a stranger the watch orders off (`guard_warn`) and a player buying the
+  last of a line (`vendor_buy`), seen within 25 m in plain sight by townsfolk about their errands. Each remembers the
+  latest (`MobEntity::news`), for `news_seconds` (1200) from when it happened; one coming back out of doors keeps it.
+- **News goes round** (`town_chat`): in a word on their rounds, news one has that the other has not heard is told in place
+  of the city's gossip, from the teller's `news.<kind>.saw` or `.heard` lines (`{name}`, `{ware}`), and the other answers
+  and knows it after, as heard.
+- **And to players** (`hail_mob`): hailed, one with news tells it one time in two, never to the one it is about.
+- **Content**: `news` lines (fight, warned, sold_out; saw and heard) for the six city bark sets and `news_seconds`, required
+  by the content check (server and `validate_content.py`) for every set a load-carrying townsperson uses.
+- **Checks**: 4 new server test cases and two more checks in Phase 37's fight test (611 in all): told in a word by
+  whichever has it, the other knowing it after; nothing told that both know (or both saw after they met) or that is twenty minutes old; a sale's
+  witnesses (not those far off); a warning's witness, who tells others but never the stranger; one who ran from a brigand
+  tells of it when back out. 9 more broken copies in the validator's self-test (329). The autotest's
+  `--town-news ZONE,X,Z` summons a road brigand by a townsperson in the real client and hails it once it is back out of
+  doors until it tells of the brigand (Emberhold, Thornwood and Cragmouth all passed).
+
+**Stubbed / limitations**
+- Each townsperson remembers only the latest thing it saw or heard.
+- Guards, hawkers and shopkeepers neither pass on news nor are told it.
+
+**Next**
+- Stablemasters who see to their animals: a bucket to the trough, a brush.
+- Cooking fires: a camp that eats what it brought home, at dusk.
+- Guards who hear the town's talk: a stranger warned off at one gate is known at the other.
 
 ### Phase 52: A word in passing (completed 2026-12-18, version 0.45.0)
 

@@ -406,6 +406,24 @@ struct MobEntity {
   std::uint32_t chat_until = 0;
   std::uint32_t next_chat_tick = 0;
   const std::string* chat_said = nullptr;  // the line said last (the other does not just say it back)
+  std::uint8_t chat_news = 0;  // Phase 53: which of the two tells the other news (0 neither, 1 the one who came over, 2 the other)
+  // Phase 53: the latest thing it saw happen in its city, or heard of from another (known false: nothing).
+  struct News {
+    bool known = false;
+    bool saw = false;  // saw it, rather than heard of it
+    NewsKind kind = NewsKind::Fight;
+    EntityId about = 0;  // the monster or player it was about
+    std::string name;    // their name
+    std::string ware;    // sold_out: what they bought the last of
+    std::uint32_t tick = 0;  // when it happened (a story heard keeps its first teller's)
+    std::int64_t about_char = 0;  // a player's character (their entity changes when they come back into the zone)
+    std::uint64_t occurred = 0;   // which time it happened: a fight, the monster's entity; else the zone's count of them
+    bool same(const News& o) const {
+      return known && o.known && kind == o.kind && occurred == o.occurred && about == o.about && about_char == o.about_char && ware == o.ware;
+    }
+    bool about_player(const PlayerEntity& p) const { return about_char != 0 ? about_char == p.char_id : about == p.id; }
+  };
+  News news;
   // Phase 46: the vendor or quest giver this townsperson is (def null = neither), under this mob's entity id and
   // kept where the mob is.
   NpcEntity service;
@@ -934,6 +952,14 @@ class Zone {
   bool free_to_talk(const MobEntity& m) const;
   bool start_chat(MobEntity& m);
   void end_chat(MobEntity& m);
+  // Phase 53 (zone_town.cpp): townsfolk about their errands who see `what` happen at `at` (in sight, within bark_radius)
+  // remember it; `m` learns `n` (saw or heard) unless it knows something newer; whether news is still talked of; the
+  // line `teller` tells it with ("" when its set has none).
+  void witness(const MobEntity::News& what, const Vec3& at);
+  void learn(MobEntity& m, const MobEntity::News& n, bool saw);
+  bool fresh(const MobEntity::News& n) const;
+  bool has_news_for(const MobEntity& teller, const MobEntity& listener) const;  // fresh, and the listener has not heard it
+  std::string news_line(const MobEntity& teller, const MobEntity::News& n);
   void send_carry(MobEntity& m, ZoneSink& sink);
   // Phase 44 (zone_camps.cpp): a find set down by the fire joins its camp's piles (when it leaves anything); the
   // piles' finds go in time. tick_camp_stock (once a second) clears what has gone and tells the zone's players of a
@@ -968,6 +994,7 @@ class Zone {
     std::uint32_t forget = 0;  // the warning is forgotten (a player seen after this is warned afresh)
   };
   std::vector<GuardWarning> guard_warnings_;
+  std::uint64_t news_seen_ = 0;  // Phase 53: how many warnings and sales townsfolk have seen (each one's own MobEntity::News::occurred)
   // What guard `g` does about `p`, whom its faction threatens: attacks (no warn lines, or their grace is over),
   // holds off (warned, still in their grace) or warns them (not warned yet, or long ago). Says nothing itself.
   enum class GuardStance : std::uint8_t { Attack, Hold, Warn };

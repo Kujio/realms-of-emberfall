@@ -3009,3 +3009,31 @@ is another game's race name, and it was replaced.
 - **Bubbles stack.** Two talking face to face, seen end on, put one bubble straight over the other. The nearer speaker's
   stays over its head; a farther one's that would cover it goes up above it, without its tail, which would point at the
   wrong head.
+
+## Phase 53: Talk of the town
+
+- **Three kinds of news, each something a player does or brings about.** A monster fought in the streets, a stranger the
+  watch ordered off, and a player buying the last of something: all three already happen in the cities (Phases 37, 40
+  and 46-51), each names someone, and each is something a player may hear about themselves. Lines are per city and per
+  set, for one who saw it and one who heard of it ("I saw…", "They say…").
+- **Who sees it.** Townsfolk about their errands (not on their way home) within 25 m (a bark's reach) in plain sight of
+  the player, for a warning or a sale; for a fight, the townsfolk it frightened (those within 18 m who saw it), who run indoors and come back out still
+  full of it. A townsperson coming back out of doors is a new entity to the server, so its news is carried across.
+- **One story at a time, twenty minutes long.** Each remembers only the latest thing it saw or heard (a newer one replaces
+  an older, never the other way round), and talks of it for `news_seconds` (1200) from when it happened, however late it
+  heard of it. That keeps a story from going round for ever, and keeps it fresh in more than one mouth for a while.
+- **It goes round by word of mouth.** In a word on their rounds, news one has that the other has not heard is told in place
+  of the city's usual gossip (by the one who came over, if both have some); the other answers as it would any gossip
+  (answer lines fit both) and knows it after, as one who heard of it, and may tell it on in the same way. Two who both know
+  it talk of other things.
+- **To players, now and then.** A hailed townsperson with news tells it one time in two, instead of its usual answer; never
+  to the player it is about (a stranger turned away does not hear the town talk about them to their face), told by their
+  character, so not after they leave and come back either.
+- **Each time it happens is its own news.** A warning or a sale is numbered as it happens, and a fight is the monster's own;
+  the same player warned off a second time is news to one who knows only of the first.
+- **No placeholder but the name and the ware.** Every news line says `{name}`; it is filled with a player's name or a monster's ("a road brigand"),
+  which takes a capital where it starts a sentence; `{ware}` is the item's name. Lines are written to read for a single
+  item and for a stack ("The {ware}? All gone.").
+- **Server only.** The lines go out as ordinary say lines, so the client needs nothing new, and a 0.45.0 client hears it
+  all.
+

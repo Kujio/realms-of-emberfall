@@ -2121,6 +2121,11 @@ std::vector<std::string> validate_content(const Content& c) {
       const std::pair<const char*, const std::vector<std::string>*> talk[] = {{"greet", &bs.greet}, {"gossip", &bs.gossip}, {"answer", &bs.answer}, {"part", &bs.part}};
       for (const auto& [name, list] : talk)
         if (!m.keeps_load && list->empty()) e.push_back(w + "carries loads about (and stops for a word on its rounds), and barks '" + m.barks + "' has no " + name + " lines");
+      // Phase 53: and passes on what it saw happen, or heard of.
+      for (std::size_t k = 0; k < kNewsKinds && !m.keeps_load; ++k) {
+        if (bs.news[k].saw.empty()) e.push_back(w + "carries loads about (and passes on news), and barks '" + m.barks + "' has no news." + kNewsKindNames[k] + ".saw lines");
+        if (bs.news[k].heard.empty()) e.push_back(w + "carries loads about (and passes on news), and barks '" + m.barks + "' has no news." + kNewsKindNames[k] + ".heard lines");
+      }
     }
     if (!m.barks.empty() && c.social.find_barks(m.barks) < 0) e.push_back(w + "unknown barks '" + m.barks + "'");
   }

@@ -54,6 +54,10 @@
 ## townsfolk until two stop for a word: standing face to face, each saying a line over its head, and the one speaking
 ## gesturing as it does (we go and stand near them when two stop together). It passes then; with --screenshot PATH it
 ## saves PATH_talking.png. Its `town_talk` has the two names and the lines heard.
+## --town-news ZONE,X,Z: Phase 53, for a game master's account: go to X,Z in a city at 10 in the morning, stand by the
+## nearest townsperson and summon a road brigand there. The townsperson runs indoors from the fight, and the watch puts the
+## brigand down; once it is back out, we hail it until it tells of the brigand. It passes then; with --screenshot PATH it
+## saves PATH_news.png. Its `town_news` has the townsperson's name and what it said.
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
 ## --raid NAME --partner NAME: Phase 14. Group with --partner, then invite the leader of another group (NAME) to
@@ -157,7 +161,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "",
+		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -238,6 +242,10 @@ func _goto(state: String) -> void:
 				return
 			if str(opts["town-talk"]) != "":
 				_phase = "town_talk"
+				_items_goto("settle")
+				return
+			if str(opts["town-news"]) != "":
+				_phase = "town_news"
 				_items_goto("settle")
 				return
 			if str(opts["craft"]) == "true":
@@ -432,6 +440,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "town_talk":
 		_town_talk_run(world, lp)
+		return
+	if _phase == "town_news":
+		_town_news_run(world, lp)
 		return
 	if _phase == "craft":
 		_craft_run(world, lp)
@@ -1255,6 +1266,107 @@ func _town_talk_run(world: Node, lp: Node3D) -> void:
 		get_tree().create_timer(2.0).timeout.connect(func() -> void:
 			_phase = "report"
 			_capture_and_report())
+
+
+# ------------------------------------------------------------------------------ talk of the town (Phase 53)
+
+var _news_sent: int = 0
+var _news_step: String = "find"  # find, fight, out, hail
+var _news_name: String = ""  # the townsperson we stand by (its entity changes when it comes back out of doors)
+var _news_at: float = 0.0
+var _news_seen: int = 0  # bubbles looked at so far (world.bubbles_shown)
+
+
+func _town_news_run(world: Node, lp: Node3D) -> void:
+	var where: PackedStringArray = str(opts["town-news"]).split(",")
+	if where.size() != 3:
+		_finish(false, "--town-news wants ZONE,X,Z")
+		return
+	var since: float = _state_time - _items_t
+	var chat: Node = world.get("chat") as Node
+	# (Level 6: the brigand, level 5, still sets on us, and we last until the watch comes.)
+	var orders: Array[String] = ["/gm setlevel 6", "/gm time 10", "/gm tp %s %s %s" % [where[0], where[1], where[2]]]
+	if _news_sent < orders.size():
+		if since > 1.5 * float(_news_sent + 1):
+			chat.call("say", orders[_news_sent])
+			_news_sent += 1
+		return
+	if _items_step == "done":
+		return  # (reporting in a moment)
+	if _total_time > float(opts["timeout"]) - float(opts["linger"]) - 10.0:
+		_finish(false, "no townsperson told of the brigand in %.0f s (step %s; is the account a game master's?)" % [_total_time, _news_step])
+		return
+	if str((world.get("info") as Dictionary).get("zone_id", "")) != where[0] or since < 4.0:
+		return
+	var remotes: Dictionary = world.get("remotes") as Dictionary
+	var folk: RemoteEntity = null
+	var brigand: RemoteEntity = null
+	for r: RemoteEntity in remotes.values():
+		if r.kind != RemoteEntity.KIND_MOB or not r.is_alive():
+			continue
+		if r.display_name.contains("road brigand"):
+			brigand = r
+		elif r.is_civilian() and r.carry != "carry_tray" and r.service_role() == "" and (_news_name == "" or r.display_name == _news_name):  # (a porter's talk is its errands)
+			if folk == null or r.position.distance_to(lp.position) < folk.position.distance_to(lp.position):
+				folk = r
+	match _news_step:
+		"find":
+			# The nearest townsperson about its errands: go and stand by it, and summon the brigand there.
+			if folk == null or _state_time < _news_at:
+				return
+			if folk.position.distance_to(lp.position) > 5.0:
+				_news_at = _state_time + 4.0
+				chat.call("say", "/gm tp %s %.1f %.1f" % [where[0], folk.position.x + 2.0, folk.position.z + 2.0])
+				return
+			_news_name = folk.display_name
+			chat.call("say", "/gm spawn road_brigand")
+			_news_step = "fight"
+			_news_at = _state_time + 3.0
+			_log("autotest: at %.0f s a road brigand summoned by %s" % [_total_time, _news_name])
+		"fight":
+			# It runs indoors from the fight (out of sight), and the watch puts the brigand down.
+			if _state_time < _news_at:
+				return
+			if folk == null and brigand == null:
+				_news_step = "out"
+				_log("autotest: at %.0f s %s went indoors and the brigand is down" % [_total_time, _news_name])
+		"out":
+			# Back out of its door: go to it.
+			if folk == null:
+				return
+			chat.call("say", "/gm tp %s %.1f %.1f" % [where[0], folk.position.x + 2.0, folk.position.z + 2.0])
+			_news_step = "hail"
+			_news_at = _state_time + 3.0
+			_news_seen = int(world.get("bubbles_shown"))
+			_log("autotest: at %.0f s %s is back out" % [_total_time, _news_name])
+		"hail":
+			if folk == null:
+				return
+			if folk.position.distance_to(lp.position) > 6.0 and _state_time >= _news_at:
+				_news_at = _state_time + 3.0
+				chat.call("say", "/gm tp %s %.1f %.1f" % [where[0], folk.position.x + 2.0, folk.position.z + 2.0])
+				return
+			var to: Vector3 = folk.position - lp.position
+			lp.set("yaw", atan2(-to.x, -to.z))
+			var seen: Array = world.get("bubbles_seen") as Array
+			var shown: int = int(world.get("bubbles_shown"))
+			for k: int in range(maxi(0, seen.size() - (shown - _news_seen)), seen.size()):
+				var line: String = str((seen[k] as Array)[1])
+				if int((seen[k] as Array)[2]) == folk.entity_id and line.contains("road brigand"):
+					_result["town_news"] = [_news_name, line]
+					_log("autotest: at %.0f s %s told of it: %s" % [_total_time, _news_name, line])
+					if str(opts["screenshot"]) != "":
+						_screenshot_soon(str(opts["screenshot"]).get_basename() + "_news.png", 0.2)
+					_items_goto("done")
+					get_tree().create_timer(2.0).timeout.connect(func() -> void:
+						_phase = "report"
+						_capture_and_report())
+					return
+			_news_seen = shown
+			if _state_time >= _news_at:  # (hail it again: it tells its news now and then)
+				_news_at = _state_time + 3.5
+				world.call("set_target", folk.entity_id)
+				world.call("interact")
 
 
 # ------------------------------------------------------------------------------ a camp's fireside (Phase 48)

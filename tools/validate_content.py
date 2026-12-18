@@ -747,6 +747,11 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
             for name in ("greet", "gossip", "answer", "part"):
                 if m.get("keeps_load") is not True and name not in has:
                     c.err(f"{w}: carries loads about (and stops for a word on its rounds), and barks '{m['barks']}' has no {name} lines")
+            # Phase 53: and passes on what it saw happen, or heard of.
+            for kind in social_check.NEWS_KINDS:
+                for part in ("saw", "heard"):
+                    if m.get("keeps_load") is not True and f"news.{kind}.{part}" not in has:
+                        c.err(f"{w}: carries loads about (and passes on news), and barks '{m['barks']}' has no news.{kind}.{part} lines")
 
     validate_spells(c, content_dir, rules, classes, zones, spells, items, loot, max_level)
     validate_items(c, content_dir, rules, classes, races, items, loot, max_level)
@@ -1632,6 +1637,16 @@ SELF_TESTS = [
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b["id"] == "cragmouth_traders").pop("part"), "has no part lines"),
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("gossip"))["gossip"].append("Have you heard, {player}?"), "may hold no placeholder (only"),
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("part"))["part"].append(""), "part"),
+    # Phase 53: townsfolk pass on what they saw happen.
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b["id"] == "emberhold_folk")["news"].pop("fight"), "has no news.fight.saw lines"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b["id"] == "thornwood_traders")["news"]["warned"].pop("heard"), "has no news.warned.heard lines"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b["id"] == "cragmouth_folk")["news"]["sold_out"].__setitem__("saw", []), "has no news.sold_out.saw lines"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("news"))["news"]["fight"]["saw"].append("{name} took the {ware}!"), "may hold no placeholder but {name}"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("news"))["news"]["sold_out"]["heard"].append("{player} bought it."), "may hold no placeholder but {name} or {ware}"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("news"))["news"].__setitem__("brawl", {"saw": ["A brawl!"]}), "unknown kind 'brawl'"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("news"))["news"]["warned"].__setitem__("told", ["x"]), "unknown key 'told'"),
+    ("social.json", lambda d: d["town"].__setitem__("news_seconds", 30), "news_seconds must be 60..86400"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("news"))["news"]["fight"]["heard"].append("The watch fought something."), "must say who it was about ({name})"),
     # Phase 40: guards warn off.
     ("social.json", lambda d: d["town"].__setitem__("warn_seconds", 1), "social.town.warn_seconds must be 2..60"),
     ("social.json", lambda d: d["town"].__setitem__("warn_forget_seconds", -1), "social.town.warn_forget_seconds must be 0..3600"),
