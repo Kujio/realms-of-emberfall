@@ -694,6 +694,7 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
     mobs = c.list_of(load(content_dir / "mobs.json", c), "mobs", "mobs.json")
     mob_ids = c.ids(mobs, "mob")
     bark_sets = social_check.bark_ids(content_dir)  # Phase 37
+    bark_lists = social_check.bark_lists(content_dir)  # Phase 51
     seat_radius = social_check.camp_seat_radius(content_dir)  # Phase 39
     for m in mobs:
         w = f"mob '{m.get('id')}'"
@@ -735,6 +736,13 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
         # Phase 37: what it says, from social.json town.barks.
         if "barks" in m and (not isinstance(m["barks"], str) or (m["barks"] and m["barks"] not in bark_sets)):
             c.err(f"{w}: unknown barks '{m['barks']}'")
+        # Phase 51: townsfolk buy at a hawker's tray (buy lines), and the hawker hands it over (sell lines).
+        has = bark_lists.get(m["barks"]) if isinstance(m.get("barks"), str) else None
+        if loads and has is not None:
+            if m.get("keeps_load") is True and "sell" not in has:
+                c.err(f"{w}: keeps its load (a hawker's tray), and barks '{m['barks']}' has no sell lines")
+            if m.get("keeps_load") is not True and "buy" not in has:
+                c.err(f"{w}: carries loads about (and buys at a hawker's tray), and barks '{m['barks']}' has no buy lines")
 
     validate_spells(c, content_dir, rules, classes, zones, spells, items, loot, max_level)
     validate_items(c, content_dir, rules, classes, races, items, loot, max_level)
@@ -1606,6 +1614,13 @@ SELF_TESTS = [
     ("social.json", lambda d: d["town"].__setitem__("deal_seconds", 0), "deal_seconds"),
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("hawk"))["hawk"].append("Buy it, {player}!"), "may hold no placeholder but {ware}"),
     ("social.json", lambda d: d["town"]["barks"][0]["day"].append("Buy {ware}!"), "may hold no placeholder (only"),
+    # Phase 51: townsfolk buy at the tray, and the hawker hands it over.
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b["id"] == "emberhold_folk").pop("buy"), "has no buy lines"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b["id"] == "thornwood_traders").pop("sell"), "has no sell lines"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b["id"] == "cragmouth_traders").pop("buy"), "has no buy lines"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("buy"))["buy"].append("One for {player}."), "may hold no placeholder but {ware}"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("sell"))["sell"].append("Sold {ware}}!"), "may hold no placeholder but {ware}"),
+    ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("sell"))["sell"].append(7), "sell"),
     # Phase 40: guards warn off.
     ("social.json", lambda d: d["town"].__setitem__("warn_seconds", 1), "social.town.warn_seconds must be 2..60"),
     ("social.json", lambda d: d["town"].__setitem__("warn_forget_seconds", -1), "social.town.warn_forget_seconds must be 0..3600"),

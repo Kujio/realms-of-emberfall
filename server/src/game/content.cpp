@@ -2112,6 +2112,12 @@ std::vector<std::string> validate_content(const Content& c) {
     // (What a mob carries is an index into one list or the other.)
     if (const int bi = c.social.find_barks(m.barks); !m.loads.empty() && bi >= 0 && !c.social.barks[static_cast<std::size_t>(bi)].finds.empty())
       e.push_back(w + "has loads, and barks '" + m.barks + "' with a camp's finds: it may carry only one kind");
+    // Phase 51: townsfolk stop at a hawker's tray to buy (buy lines), and the hawker hands it over (sell lines).
+    if (const int bi = c.social.find_barks(m.barks); !m.loads.empty() && bi >= 0) {
+      const BarkSet& bs = c.social.barks[static_cast<std::size_t>(bi)];
+      if (m.keeps_load && bs.sell.empty()) e.push_back(w + "keeps its load (a hawker's tray), and barks '" + m.barks + "' has no sell lines");
+      if (!m.keeps_load && bs.buy.empty()) e.push_back(w + "carries loads about (and buys at a hawker's tray), and barks '" + m.barks + "' has no buy lines");
+    }
     if (!m.barks.empty() && c.social.find_barks(m.barks) < 0) e.push_back(w + "unknown barks '" + m.barks + "'");
   }
   return e;

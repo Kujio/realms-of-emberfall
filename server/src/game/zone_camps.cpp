@@ -140,14 +140,17 @@ float Zone::errand_walk_seconds(const MobEntity& m, const Vec3& to) const {
 }
 
 std::string Zone::carry_visual(const MobEntity& m) const {
-  if (!m.def->loads.empty())  // Phase 47: townsfolk
+  if (!m.def->loads.empty()) {  // Phase 47: townsfolk
+    if (m.carry < 0 && m.bought) return *m.bought;  // Phase 51: what it just bought at a hawker's tray
     return m.carry >= 0 && static_cast<std::size_t>(m.carry) < m.def->loads.size() ? m.def->loads[static_cast<std::size_t>(m.carry)] : std::string{};
+  }
   const BarkSet* bs = m.carry >= 0 ? barks_of(m) : nullptr;
   return bs && static_cast<std::size_t>(m.carry) < bs->finds.size() ? bs->finds[static_cast<std::size_t>(m.carry)].carry : std::string{};
 }
 
 void Zone::send_carry(MobEntity& m, ZoneSink& sink) {
   m.carry_sent = m.carry;
+  m.bought_sent = m.bought;  // Phase 51
   if (m.service.def && m.service.def->tray_lines > 0) vendor_state(m.service).tray_changed = false;  // Phase 49
   const proto::EntityEquipment msg{m.id, "", "", "", "", "", carry_visual(m), tray_wares(m)};
   proto::encode_packet_into(msg, send_buf_);

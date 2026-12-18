@@ -167,6 +167,8 @@ void Zone::go_indoors(MobEntity& m, ZoneSink& sink) {
   m.stunned_until = 0;
   m.hp = m.stats.max_hp;
   m.away = true;
+  m.bought = nullptr;  // Phase 51: taken in with it
+  end_shop(m);
   // Phase 37: the frightened stay in a while (if their hours run on); the rest come out when their hours begin.
   const auto& town = content_.social;
   m.return_tick = m.frightened ? tick_ + std::max<std::uint32_t>(1, ticks(town.hide_min_seconds + static_cast<float>(rng_.uniform()) * (town.hide_max_seconds - town.hide_min_seconds))) : 0;
@@ -341,6 +343,8 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   // is thought about, PR #39 review).
   if (!calm || (ctl & kControlFear) != 0) {
     if (!m.def->keeps_load) m.carry = -1;
+    m.bought = nullptr;  // Phase 51: and what it bought at the tray (and stops shopping)
+    end_shop(m);
     end_chore(m);  // Phase 48: nor does it go on with what it was at by the fire
   }
 
@@ -453,6 +457,11 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   // Phase 48: or putting what lies by the fire to use (an errand, or bed, comes first).
   if ((on_errand || turned_in) && m.chore != CampChore::None) end_chore(m);
   const bool busy = !on_errand && !turned_in && camp_chore(m, sink);
+  const bool shopping = !busy && town_shop(m, sink);  // Phase 51: a townsperson stopped at a hawker's tray
+  if (m.serving != 0) {  // (a hawker whose customer is gone, killed or called off some other way, is free again)
+    const MobEntity* b = find_mob(m.serving);
+    if (!b || !b->alive() || b->shop == ShopStep::None || b->shop_at != m.id) m.serving = 0;
+  }
   in.state = m.state;
   in.distance_from_spawn = horizontal_distance(m.pos, m.home);
   in.state_seconds = static_cast<float>(tick_ - m.state_tick) * dt_;
@@ -469,7 +478,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     if (!end) advance_patrol(m, *patrol);
   }
   in.at_destination = horizontal_distance(m.pos, m.dest) < 0.5f;
-  in.wander_due = (m.def->wander_radius > 0.0f || patrol || going_home) && tick_ >= m.next_wander_tick && !turned_in && !on_errand && !busy;
+  in.wander_due = (m.def->wander_radius > 0.0f || patrol || going_home) && tick_ >= m.next_wander_tick && !turned_in && !on_errand && !busy && !shopping;
   in.fled_this_fight = m.fled;
   const AiParams params{r, m.def->leash_radius, m.def->flee_hp_pct, sc.flee_seconds, sc.chase_seconds, m.def->respawn_seconds};
   const AiState next = stunned ? m.state : next_ai_state(in, params);
@@ -495,7 +504,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
       }
       break;
     case AiState::Wander:
-      if (tick_ < m.pause_until && !going_home) break;  // Phase 37: hailed, it stands a moment
+      if ((tick_ < m.pause_until || m.serving != 0) && !going_home) break;  // Phase 37: hailed, it stands a moment (Phase 51: or serves at its tray)
       mob_move_toward(m, m.dest, speed * (m.frightened ? 1.0f : 0.4f), 0.0f);  // the frightened run
       break;
     case AiState::Chase:

@@ -299,6 +299,7 @@ struct PlayerEntity {
 
 enum class CampErrand : std::uint8_t { None, Out, Linger, Back };  // Phase 41
 enum class CampChore : std::uint8_t { None, ToPile, AtPile, ToFire, AtFire };  // Phase 48
+enum class ShopStep : std::uint8_t { None, ToTray, Asking, Handed };  // Phase 51
 
 struct NpcEntity {
   EntityId id = 0;
@@ -377,6 +378,20 @@ struct MobEntity {
   Vec3 chore_at;
   std::uint32_t chore_until = 0;
   bool working = false;
+  // Phase 51: a townsperson stopping at a hawker's tray: walking to it, asking for one of its goods (shop_item), or
+  // just handed it; shop_at: the hawker; shop_until: when it gives up the walk, or the next step comes. bought: the
+  // ware's item visual it carries off in its hands (nullptr = none; told as EntityEquipment.carry while it carries
+  // nothing else), and bought_sent what the players near it were last told. next_shop_tick: the first tick it may stop
+  // at a tray again (0 = not yet chosen). serving: a hawker: the townsperson it is serving (0 = none).
+  ShopStep shop = ShopStep::None;
+  EntityId shop_at = 0;
+  const ItemDef* shop_item = nullptr;
+  Vec3 shop_spot;  // where it stands at the tray
+  std::uint32_t shop_until = 0;
+  const std::string* bought = nullptr;
+  const std::string* bought_sent = nullptr;
+  std::uint32_t next_shop_tick = 0;
+  EntityId serving = 0;
   // Phase 46: the vendor or quest giver this townsperson is (def null = neither), under this mob's entity id and
   // kept where the mob is.
   NpcEntity service;
@@ -887,6 +902,14 @@ class Zone {
   // of it when that changes (EntityEquipment; once a tick at most, from the mob update).
   std::string carry_visual(const MobEntity& m) const;
   void townsperson_load(MobEntity& m, AiState was, ZoneSink& sink);  // Phase 47: at a stop, or setting off from one
+  // Phase 51 (zone_town.cpp): a townsperson with empty hands, resting at a stop or passing by, may walk over to a hawker
+  // in sight and buy one of its goods. town_shop sees it through: true while it is shopping (the AI's own wandering waits).
+  // start_shop: a hawker near enough to buy from, and the walk over begun. end_shop: done, or called off (the hawker
+  // freed). shop_line (declared below): a tray line it may take one from.
+  bool town_shop(MobEntity& m, ZoneSink& sink);
+  bool start_shop(MobEntity& m);
+  bool held_still(const MobEntity& m) const;  // stunned or mesmerized
+  void end_shop(MobEntity& m);
   void send_carry(MobEntity& m, ZoneSink& sink);
   // Phase 44 (zone_camps.cpp): a find set down by the fire joins its camp's piles (when it leaves anything); the
   // piles' finds go in time. tick_camp_stock (once a second) clears what has gone and tells the zone's players of a
@@ -1163,6 +1186,9 @@ class Zone {
     std::vector<ItemStackState> buyback;  // newest last
     bool tray_changed = false;  // Phase 49: what lies on the tray is not what was last told
   };
+  // Phase 51: the line of a hawker's tray a townsperson may take one of: `item`'s, or (nullptr) any (picked at
+  // random); only one with more than one left, so a townsperson never sells a line out. nullptr = none.
+  VendorStockState* shop_line(const MobEntity& hawker, const ItemDef* item);
   struct LootRollState {
     std::uint32_t id = 0;
     EntityId corpse = 0;

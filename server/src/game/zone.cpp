@@ -810,7 +810,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     } else {
       mob_think(m, sink);
     }
-    if (m.alive() && (m.carry != m.carry_sent || tray_changed(m))) send_carry(m, sink);  // Phase 43: what it carries changed
+    if (m.alive() && (m.carry != m.carry_sent || m.bought != m.bought_sent || tray_changed(m))) send_carry(m, sink);  // Phase 43: what it carries changed
     if (m.alive()) grid_.update(id, m.pos.x, m.pos.z);
     if (m.service.def) m.service.pos = m.pos;
   }

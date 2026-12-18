@@ -2484,6 +2484,34 @@ func _test_carried_finds() -> void:
 			worst = maxf(worst, rad_to_deg(tray.global_basis.y.angle_to(Vector3.UP)))
 		check(worst < 6.0, "at %.1f m/s the tray stays level (at most %.1f degrees off)" % [speed, worst])
 	hawker.queue_free()
+	# Phase 51: one of a hawker's goods, just bought, is held in both hands out in front, the hands at it, and kept
+	# level; each kind of townsfolk who buys holds it so.
+	for model: String in ["pf_merchant", "pf_farmer", "pf_townswoman", "pf_villager", "pf_village_gardener", "pf_tradesman"]:
+		var buyer: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look(model), "ware_book_red"))
+		await process_frame
+		var who: String = model.trim_prefix("pf_")
+		check(not buyer.is_placeholder and buyer.attached.has("carry"), "a %s holds the book it bought" % who)
+		var own: Array = buyer.model_def.get("in_hands", []) as Array
+		check(own.all(func(n: Variant) -> bool: return not (buyer.model_instance().find_child(str(n), true, false) as Node3D).visible), "with nothing else in its hands")
+		for speed: float in [0.0, 1.6]:
+			var tilt: float = 0.0
+			for i: int in range(30):
+				buyer.step(1.0 / 30.0, speed, false, 0.0)
+				await process_frame
+				tilt = maxf(tilt, rad_to_deg(((buyer.attached["carry"] as Node3D).get_child(0) as Node3D).global_basis.y.angle_to(Vector3.UP)))
+			var what: String = "walking" if speed > 0.0 else "standing"
+			var held: Vector3 = buyer.global_transform.affine_inverse() * ((buyer.attached["carry"] as Node3D).get_child(0) as Node3D).global_position
+			var chest: Vector3 = at.call(buyer, "Spine2")
+			var hips: Vector3 = at.call(buyer, "Hips")
+			check(held.z < chest.z - 0.25 and held.y < chest.y - 0.05 and held.y > hips.y,
+				"%s, a %s holds it out in front (%s from the chest)" % [what, who, held - chest])
+			for side: String in ["Left", "Right"]:
+				var d: float = (at.call(buyer, side + "Hand") as Vector3).distance_to(held)
+				check(d < 0.24, "%s, its %s hand is at it (%.2f m)" % [what, side.to_lower(), d])
+			check(tilt < 8.0, "%s, it keeps it level (at most %.1f degrees off)" % [what, tilt])
+		buyer.set_carry({})
+		check(own.all(func(n: Variant) -> bool: return (buyer.model_instance().find_child(str(n), true, false) as Node3D).visible), "and its own things back once it is put away")
+		buyer.queue_free()
 	# Phase 49: the day's goods lie on the tray, each in its own place, on the board and inside the rim; a sold-out
 	# one's place is bare; changed goods are laid out afresh.
 	var on_tray: Callable = func(cv2: CharacterVisual) -> Dictionary:  # place -> ware

@@ -2954,3 +2954,28 @@ is another game's race name, and it was replaced.
   the piles are the errand-goers' to spend by day.
 - **Fires are no longer lamps.** A lamp's light is scaled from what the scene was built with. A campfire's flames, smoke
   and light change together, so one script owns all three.
+
+## Phase 51: At the tray
+
+- **A townsperson takes one, but never the last.** Buying from a line with plenty left makes the trade real (the count a
+  player sees drops by one, and the restock timer starts) without a townsperson ever selling a line out from under a
+  player. A line with one left is the players'.
+- **Only townsfolk with empty hands, and only from the hawkers.** A load in both arms leaves no hand free, and walking
+  vendors and quest givers have customers of their own. Shops stay out of it: their goods are behind a counter.
+- **They go to the hawker, not the other way.** The hawker stops and turns to them where it stands; the buyer walks up to
+  the tray from its own side. From a stop of its round it walks up to 24 m, in plain sight; passing on its way, 12 m.
+- **The hawkers' rounds were lengthened** to pass the other townsfolk's stops. Before, the hawker came within reach of
+  anybody's stop a few minutes in forty; now each city sees a sale every three to five minutes (a server test holds each city
+  to at least four in forty minutes, by more than one kind of townsperson). The new legs are open ground the content check
+  sweeps, as every route's are.
+- **What it carries is told as a carry.** `EntityEquipment.carry` names an item visual already, so a ware's visual id there
+  needs no new protocol. A 0.43.0 client draws it as it draws any carry (in both arms at the chest); 0.44.0 tells a ware
+  by its slot and holds it in both hands, placed from the body's own facing, because the chest bone turns with the idle
+  animation and would swing it off to one side.
+- **One hawker, one customer.** While it serves a townsperson it serves no other, and a player dealing with it (or
+  hailing it) keeps townsfolk from starting one; after a sale it waits 45 seconds before the next. A townsperson
+  already on its way or at the tray when a player comes up still gets its turn, but the player is never held up for it:
+  the player's purchases go through at once, and if one leaves the line it asked for with one left, the townsperson goes
+  without. The player sees the count drop by one at most, and never to nothing.
+- **What they say names the ware,** as the hawkers' cries do (`{ware}` in `buy` and `sell` lines). Every townsperson who
+  carries loads needs `buy` lines and every hawker `sell` lines, or the content check fails.
