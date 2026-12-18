@@ -11,8 +11,8 @@ from pathlib import Path
 
 CHANNELS = ("say", "shout", "ooc", "tell", "group", "guild", "emote", "raid")
 PERMISSIONS = {"invite", "remove", "promote", "demote", "motd", "speak", "disband"}
-BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand", "hawk", "set_down", "stoke")  # Phase 37 (warn: 40; errand: 41; hawk: 46; set_down: 47; stoke: 50)
-PLACEHOLDERS = {"hail": "player", "warn": "player", "hawk": "ware"}  # the one placeholder a list's lines may hold (the rest: none)
+BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand", "hawk", "set_down", "stoke", "buy", "sell")  # Phase 37 (warn: 40; errand: 41; hawk: 46; set_down: 47; stoke: 50; buy, sell: 51)
+PLACEHOLDERS = {"hail": "player", "warn": "player", "hawk": "ware", "buy": "ware", "sell": "ware"}  # the one placeholder a list's lines may hold (the rest: none)
 BARK_ID = re.compile(r"[a-z0-9_]{1,32}")
 
 
@@ -158,7 +158,7 @@ def bark_line_problem(line: str, names: str) -> str:
             if hole and line.startswith(hole, i):
                 i += len(hole)
                 continue
-            return f"may hold no placeholder but {hole}" if hole else "may hold no placeholder (only hail and warn lines name the player, and hawk lines a ware)"
+            return f"may hold no placeholder but {hole}" if hole else "may hold no placeholder (only hail and warn lines name the player, and hawk, buy and sell lines a ware)"
         i += 1
     return ""
 
@@ -374,6 +374,18 @@ def bark_ids(content_dir: Path) -> set[str]:
         return set()
     barks = doc.get("town", {}).get("barks") if isinstance(doc, dict) and isinstance(doc.get("town"), dict) else None
     return {b["id"] for b in barks if isinstance(b, dict) and isinstance(b.get("id"), str)} if isinstance(barks, list) else set()
+
+
+def bark_lists(content_dir: Path) -> dict[str, set[str]]:
+    """Phase 51: each bark set's id, and which of its lists hold lines (a malformed file is reported by check_social)."""
+    try:
+        doc = json.loads((content_dir / "social.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    barks = doc.get("town", {}).get("barks") if isinstance(doc, dict) and isinstance(doc.get("town"), dict) else None
+    if not isinstance(barks, list):
+        return {}
+    return {b["id"]: {k for k in BARK_LISTS if isinstance(b.get(k), list) and b[k]} for b in barks if isinstance(b, dict) and isinstance(b.get("id"), str)}
 
 
 def validate_social(c, content_dir: Path, rules: dict, load) -> None:

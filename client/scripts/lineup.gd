@@ -9,7 +9,8 @@
 ## and loading screens and the settings window, over the drawn backdrop (Phase 26); with --carry camp folk
 ## carrying their finds home (Phase 43) and townsfolk their loads (Phase 47); with --stock what each people's camp leaves by its fire (Phase 44)
 ## and how they use it, and the loads the towns' folk set down (Phase 48); with --rail each city's mounts for sale at
-## their rail, and a campfire through the day (Phase 50).
+## their rail, and a campfire through the day (Phase 50); with --bought townsfolk holding what they bought at a
+## hawker's tray (Phase 51).
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z (--eye M: M metres), looking at TX,TZ;
 ## --arch-views (Phase 29, dungeons) adds eye-level shots of a doorway's arch and along a corridor (Phase 32: and
 ## with --fps times the follow views with and without the ceiling); --fps prints
@@ -102,6 +103,9 @@ func _run() -> void:
 		return
 	if OS.get_cmdline_user_args().has("--tray"):
 		await _trays()
+		return
+	if OS.get_cmdline_user_args().has("--bought"):
+		await _bought()
 		return
 	if OS.get_cmdline_user_args().has("--mounts"):
 		await _mounts()
@@ -622,6 +626,22 @@ func _trays() -> void:
 	for i: int in range(0, looks.size(), 3):
 		await _shot(looks.slice(i, i + 3), "tray_%d_close.png" % (i / 3), 1.1, Vector3(0.0, 2.1, -2.6), false, 0.0, 1.0)
 	await _shot(looks.slice(0, 3), "tray_street.png", 1.6, Vector3(0.0, 1.8, -7.0), false, 0.0, 1.1)
+	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## Phase 51 `--bought`: each kind of townsfolk who buys at a hawker's tray, holding one of its goods (a different one
+## each): bought_front.png and bought_side.png standing, bought_walking.png on the move.
+func _bought() -> void:
+	var folk: Array = [["merchant", "pf_merchant", "ware_book_red"], ["farmer", "pf_farmer", "ware_loaf"],
+		["townswoman", "pf_townswoman", "ware_pack"], ["villager", "pf_villager", "ware_draughts"],
+		["gardener", "pf_village_gardener", "ware_cloak"], ["tradesman", "pf_tradesman", "ware_garnets"]]
+	var looks: Array = []
+	for f: Array in folk:
+		looks.append(["%s\n%s" % [f[0], str(f[2]).trim_prefix("ware_")], VisualLibrary.with_carry(VisualLibrary.mob_look(str(f[1])), str(f[2]))])
+	await _shot(looks, "bought_front.png", 1.2, Vector3(0.0, 1.9, -5.2), false, 0.0, 1.1)
+	await _shot(looks, "bought_side.png", 1.2, Vector3(15.0, 1.2, 0.0), true)
+	await _shot(looks, "bought_walking.png", 1.2, Vector3(0.0, 1.9, -5.2), false, 1.6, 1.1)
 	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
 	get_tree().quit(1 if _failed > 0 else 0)
 

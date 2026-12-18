@@ -81,8 +81,13 @@ void Zone::townsperson_load(MobEntity& m, AiState was, ZoneSink& sink) {
   constexpr double kJustUnloaded = 0.35;
   constexpr double kSays = 0.25;  // how often it says so as it puts one down (their day's talk comes first)
   if (off_duty(m)) return;
+  if (m.shop != ShopStep::None) return;  // Phase 51: on its way to a hawker's tray, or there
+  if (m.state == AiState::Idle && was == AiState::Wander && m.bought) {  // Phase 51: at its next stop it puts it away
+    m.bought = nullptr;
+    return;
+  }
   if (m.state == AiState::Wander && was == AiState::Idle) {
-    if (m.carry >= 0) return;
+    if (m.carry >= 0 || m.bought) return;
     auto& laid = groups_[m.spawn_index].laid;
     const bool unloaded = std::any_of(laid.begin(), laid.end(), [](const auto& l) { return l.fresh; });
     m.carry = take_up_load(m);
@@ -249,6 +254,8 @@ void Zone::townsfolk_watch(MobEntity& m, ZoneSink& sink) {
     lay_load(m, m.pos, false);  // (Phase 48: there it lies)
     m.carry = -1;
   }
+  m.bought = nullptr;  // Phase 51: what it bought goes with it
+  end_shop(m);
   if (tick_ >= alarm_quiet_until_)
     if (const BarkSet* b = barks_of(m); b && !b->alarm.empty()) {
       say_near(m, b->alarm[static_cast<std::size_t>(rng_.range(0, static_cast<int>(b->alarm.size()) - 1))], sink);
@@ -358,7 +365,7 @@ void Zone::mob_attend(MobEntity& m, const PlayerEntity& p, float seconds) {
   const float dx = p.pos.x - m.pos.x;
   const float dz = p.pos.z - m.pos.z;
   if (dx * dx + dz * dz > 1e-6f) m.yaw = facing(dx, dz);
-  if (!off_duty(m)) m.pause_until = tick_ + ticks(seconds);
+  if (!off_duty(m)) m.pause_until = std::max(m.pause_until, tick_ + ticks(seconds));  // (Phase 51: never cut short)
   m.changed_tick = tick_;
 }
 
@@ -380,6 +387,191 @@ bool Zone::walker_receives(PlayerEntity& p, EntityId npc, ZoneSink& sink) {
 
 void Zone::walker_attend(EntityId npc, const PlayerEntity& p) {
   if (MobEntity* m = find_mob(npc)) mob_attend(*m, p, content_.social.deal_seconds);
+}
+
+}  // namespace ef::game
+
+// ---------------------------------------------------------------- Phase 51: at the tray
+
+namespace ef::game {
+
+namespace {
+
+constexpr float kShopReach = 24.0f;       // a hawker this near, in plain sight, may be walked over to from a stop
+constexpr float kShopPassing = 12.0f;     // or this near, from its way to the next
+constexpr float kAtTray = 1.3f;           // where the buyer stands, from the hawker (the tray between them)
+constexpr float kShopArrived = 0.5f;      // as the AI's own at_destination
+constexpr double kShops = 0.5;            // how often a townsperson with a hawker in sight goes over
+constexpr float kShopFirst[2] = {20.0f, 90.0f};   // seconds before a fresh townsperson first may
+constexpr float kShopGap[2] = {180.0f, 420.0f};   // and between its stops at a tray
+constexpr float kShopLook = 4.0f;         // with no hawker in sight, it looks again this much later
+constexpr float kHawkerGap = 45.0f;       // a hawker serves one townsperson at a time, this long apart at least
+constexpr float kAskSeconds = 2.5f;       // it asks; the hawker hands it over this much later
+constexpr float kHandedSeconds = 2.0f;    // and it stands a moment more before going on
+
+// The line, its "{ware}" made `ware`.
+std::string with_ware(std::string line, const std::string& ware) {
+  for (std::size_t at = line.find("{ware}"); at != std::string::npos; at = line.find("{ware}", at + ware.size())) line.replace(at, 6, ware);
+  return line;
+}
+
+}  // namespace
+
+Zone::VendorStockState* Zone::shop_line(const MobEntity& hawker, const ItemDef* item) {
+  if (!hawker.service.def || hawker.service.def->tray_lines <= 0) return nullptr;
+  std::vector<VendorStockState*> lines;
+  for (auto& s : vendor_state(hawker.service).stock)
+    if (s.tray && s.shows && (s.count < 0 || s.count > 1) && (!item || s.item == item)) lines.push_back(&s);
+  if (lines.empty()) return nullptr;
+  return lines[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines.size()) - 1))];
+}
+
+bool Zone::held_still(const MobEntity& m) const {
+  return m.stunned_until > tick_ || (control_bits(m.buffs) & kControlMez) != 0;
+}
+
+bool Zone::start_shop(MobEntity& m) {
+  if (m.next_shop_tick == 0) {  // a fresh one waits a while (not every townsperson of a new day at once)
+    m.next_shop_tick = tick_ + ticks(kShopFirst[0] + static_cast<float>(rng_.uniform()) * (kShopFirst[1] - kShopFirst[0]));
+    return false;
+  }
+  if (tick_ < m.next_shop_tick) return false;
+  m.next_shop_tick = tick_ + ticks(kShopLook);
+  const BarkSet* mine = barks_of(m);
+  if (!mine || mine->buy.empty()) return false;
+  // The nearest hawker in sight that is about its rounds, calm, and serving nobody (a player dealing with it, or
+  // hailing it, has it standing: that one is busy too).
+  const bool at_stop = m.state == AiState::Idle;
+  const float reach = at_stop ? kShopReach : kShopPassing;
+  scratch_near_.clear();
+  grid_.query(m.pos.x, m.pos.z, reach, scratch_near_);
+  MobEntity* h = nullptr;
+  float best = 0.0f;
+  for (EntityId id : scratch_near_) {
+    MobEntity* o = find_mob(id);
+    if (!o || o == &m || !o->alive() || o->away || !o->def->keeps_load || !o->service.def || o->service.def->tray_lines <= 0) continue;
+    if (!calm_state(o->state) || off_duty(*o) || o->serving != 0 || tick_ < o->pause_until || tick_ < o->next_shop_tick) continue;
+    const float d = horizontal_distance(o->pos, m.pos);
+    if (d > reach || (h && d >= best) || held_still(*o) || !collision_.segment_clear(m.pos, o->pos) || !shop_line(*o, nullptr)) continue;
+    h = o;
+    best = d;
+  }
+  if (!h || held_still(m) || !rng_.chance(kShops)) return false;
+  VendorStockState* line = shop_line(*h, nullptr);
+  if (!line) return false;  // nothing it has plenty of
+  // Its place: in front of the hawker, on the side it comes from.
+  const float dx = m.pos.x - h->pos.x;
+  const float dz = m.pos.z - h->pos.z;
+  const float d = std::max(0.001f, std::hypot(dx, dz));
+  const Vec3 spot{h->pos.x + dx / d * kAtTray, m.pos.y, h->pos.z + dz / d * kAtTray};
+  if (!nav_.walkable(spot.x, spot.z) || !collision_.segment_clear(m.pos, spot)) return false;
+  const float walk = horizontal_distance(m.pos, spot) / std::max(0.1f, m.def->run_speed * 0.4f) + 4.0f;
+  m.shop = ShopStep::ToTray;
+  m.shop_at = h->id;
+  m.shop_item = line->item;
+  m.shop_until = tick_ + ticks(walk);
+  m.shop_spot = spot;
+  if (m.state != AiState::Wander) set_mob_state(m, AiState::Wander);
+  m.dest = spot;  // (set_mob_state picked the route's next point)
+  // The hawker stops for it, turned to it.
+  h->serving = m.id;
+  h->pause_until = std::max(h->pause_until, tick_ + ticks(walk + kAskSeconds + kHandedSeconds));
+  h->yaw = facing(dx, dz);  // (dx, dz: from the hawker to it)
+  h->changed_tick = tick_;
+  return true;
+}
+
+void Zone::end_shop(MobEntity& m) {
+  if (m.shop == ShopStep::None) return;
+  if (MobEntity* h = find_mob(m.shop_at); h && h->serving == m.id) {
+    h->serving = 0;
+    h->next_shop_tick = tick_ + ticks(kHawkerGap);
+  }
+  m.shop = ShopStep::None;
+  m.shop_at = 0;
+  m.shop_item = nullptr;
+  m.shop_until = 0;
+  m.next_shop_tick = tick_ + ticks(kShopGap[0] + static_cast<float>(rng_.uniform()) * (kShopGap[1] - kShopGap[0]));
+}
+
+bool Zone::town_shop(MobEntity& m, ZoneSink& sink) {
+  // Only a townsperson about its errands (a hawker, a walking vendor or quest giver, does not), calm, at a stop and
+  // with its hands empty.
+  if (!m.def->civilian || m.def->loads.empty() || m.def->keeps_load || m.service.def || m.owner != 0) return false;
+  const SpawnGroup* pg = patrol_of(m);
+  if (!pg || !pg->spawn.linger) return false;
+  if (m.shop == ShopStep::None) {
+    if (!calm_state(m.state) || off_duty(m) || m.carry >= 0 || m.bought || m.pause_until > tick_) return false;
+    return start_shop(m);
+  }
+  MobEntity* h = find_mob(m.shop_at);
+  // (Stunned or mesmerized, either of them: the sale is off, nothing changes hands.)
+  const bool hawker_there = h && h->alive() && !h->away && h->serving == m.id && calm_state(h->state) && !off_duty(*h) && !held_still(*h) && !held_still(m);
+  if (!calm_state(m.state) || off_duty(m) || !hawker_there) {  // a fight, its hours over, or the hawker gone
+    const bool resume = calm_state(m.state) && !off_duty(m) && !held_still(m);
+    end_shop(m);
+    if (resume) set_mob_state(m, AiState::Wander);  // (on to the stop it was bound for, not to the tray)
+    return resume;
+  }
+  const auto face = [&](MobEntity& who, const Vec3& to) {
+    const float dx = to.x - who.pos.x;
+    const float dz = to.z - who.pos.z;
+    if (dx * dx + dz * dz > 1e-6f) who.yaw = facing(dx, dz);
+    who.changed_tick = tick_;
+  };
+  // Done (or given up): on to the stop of its round it was bound for (from a stop, setting off for the tray already
+  // chose the next one).
+  const auto go_on = [&] {
+    end_shop(m);
+    set_mob_state(m, AiState::Wander);
+  };
+  const auto say = [&](const MobEntity& who, const std::vector<std::string>& lines) {
+    if (lines.empty() || !m.shop_item) return;
+    say_near(who, with_ware(lines[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines.size()) - 1))], m.shop_item->name), sink);
+    bark_quiet_until_ = std::max(bark_quiet_until_, tick_ + ticks(content_.social.bark_gap_seconds));
+  };
+  switch (m.shop) {
+    case ShopStep::ToTray: {
+      const Vec3 spot = m.shop_spot;
+      if (horizontal_distance(m.pos, spot) < kShopArrived) {
+        if (m.state != AiState::Idle) set_mob_state(m, AiState::Idle);
+        face(m, h->pos);
+        face(*h, m.pos);
+        h->pause_until = std::max(h->pause_until, tick_ + ticks(kAskSeconds + kHandedSeconds + 1.0f));
+        m.shop = ShopStep::Asking;
+        m.shop_until = tick_ + ticks(kAskSeconds);
+        if (const BarkSet* b = barks_of(m)) say(m, b->buy);
+      } else if (tick_ >= m.shop_until) {
+        go_on();  // it never got there (held up, or no way through)
+      } else {
+        if (m.state != AiState::Wander) set_mob_state(m, AiState::Wander);
+        m.dest = spot;
+      }
+      break;
+    }
+    case ShopStep::Asking:
+      if (m.state != AiState::Idle) set_mob_state(m, AiState::Idle);
+      if (tick_ < m.shop_until) break;
+      // The hawker hands one over (a line it still has more than one of), and says so.
+      if (VendorStockState* line = shop_line(*h, m.shop_item)) {
+        if (line->count > 0) {
+          if (line->count == line->max) line->next_restock = tick_ + std::max<std::uint32_t>(1, line->restock_ticks);
+          --line->count;
+        }
+        m.bought = line->shows;
+        if (const BarkSet* b = barks_of(*h)) say(*h, b->sell);
+      }
+      m.shop = ShopStep::Handed;
+      m.shop_until = tick_ + ticks(kHandedSeconds);
+      break;
+    case ShopStep::Handed:
+      if (m.state != AiState::Idle) set_mob_state(m, AiState::Idle);
+      if (tick_ >= m.shop_until) go_on();
+      break;
+    case ShopStep::None:
+      break;
+  }
+  return m.shop != ShopStep::None || m.state == AiState::Wander;
 }
 
 }  // namespace ef::game

@@ -93,6 +93,9 @@ struct BarkSet {
   std::vector<CampFind> finds;  // Phase 43
   std::vector<std::string> set_down;  // Phase 47: a townsperson setting down, at a stop, the load it carried there
   std::vector<std::string> hawk;  // Phase 46: said by day by one with a tray of wares; "{ware}" is one of today's
+  // Phase 51: a townsperson stopped at a hawker's tray, asking for one of its goods ("{ware}"), and the hawker handing it
+  // over.
+  std::vector<std::string> buy, sell;
 };
 
 struct SocialRules {

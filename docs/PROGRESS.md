@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 51: At the tray (townsfolk with empty hands who see the city's hawker walk over and buy one of the day's goods by name, which the hawker hands over with a word; they carry it off in both hands and put it away at their next stop; never the last of a line; the hawkers' rounds pass the other townsfolk's stops; version 0.44.0, protocol v33)
 - [x] Phase 50: At the rail, by the fire (the mounts a stablemaster sells stand saddled at a rail beside them, and say what they are and cost; campfires burn low and smoke by day and are built up at dusk, by the watch, with a word; version 0.43.0, protocol v33)
 - [x] Phase 49: Tack and trays (stirrups under every rider's feet; a mount that was won wears fine tack, one that was bought plain; the day's goods lie on a hawker's tray, a sold-out one's place bare; version 0.42.0, protocol v33)
 - [x] Phase 48: Put to use (camp members put what lies by their fire to use: they feed the fire from the woodpile and it burns high a while, work at game, fish, reeds and sacks and use them up, and giants sit on their rocks; what townsfolk set down lies at the stop until they take it up again or its time is up; version 0.41.0, protocol v32)
@@ -61,6 +62,41 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 51: At the tray (completed 2026-12-18, version 0.44.0)
+
+Chosen from Phase 50's Next list: its first line. Nothing changes on the wire (protocol v33), in the database (schema
+v13) or in the cities' layouts (a 0.43.0 client plays on).
+
+**Done**
+- **Townsfolk buy at the tray** (`Zone::town_shop`, `zone_town.cpp`): a townsperson about its errands with empty hands,
+  resting at a stop with the city's hawker within 24 m in plain sight, or passing within 12 m, may (one time in two, at
+  most every 3-7 minutes) walk over to the front of the tray. The hawker stops and turns to it; it asks for one of the
+  day's goods by name (`social.json` `buy` lines), and 2.5 seconds later the hawker hands it over (`sell` lines). It takes
+  one from a line with more than one left, so the count a player sees drops and the restock timer starts, but no line
+  is ever sold out by a townsperson. A hawker serves one at a time, none while a player deals with it, and rests 45
+  seconds between sales.
+- **They carry it off**: what it bought is its `EntityEquipment.carry` (the ware's item visual), held in both hands in
+  front of it (`character_visual.gd` `_hold_ware`, placed from the body's facing, not the chest bone's, which the idle
+  animation turns) until its next stop, where it is put away. A fright, a fight or the end of its hours ends the errand
+  and drops it.
+- **The hawkers' rounds** (`tools/gen_world.py` `HUB_TOWNSFOLK`) are longer and pass the merchant's, farmhand's and
+  townsman's stops, so each city sees a sale every three to five minutes.
+- **Checks**: 3 new server test cases (600): one sale followed from the walk over to the put-away (the hawker standing,
+  turned, the line one fewer, the others untouched); never the last of a line, never while a player deals, a fright on
+  the way frees the hawker; and in each city over 40 minutes, at least four sales by more than one kind of townsperson.
+  6 more broken copies in the validator's self-test (314). Client tests: each townsfolk model holds a ware in both hands,
+  out in front and level, standing and walking. `--lineup DIR --bought` photographs them; the autotest's
+  `--tray-buy ZONE,X,Z` follows a city's hawker in the real client until somebody buys.
+
+**Stubbed / limitations**
+- Townsfolk buy only from the hawkers, and no coin changes hands that anyone sees.
+- The tray still shows one of each line, however many are left (Phase 49).
+
+**Next**
+- Stablemasters who see to their animals: a bucket to the trough, a brush.
+- Cooking fires: a camp that eats what it brought home, at dusk.
+- Townsfolk who stop to talk to one another on their rounds.
 
 ### Phase 50: At the rail, by the fire (completed 2026-12-17, version 0.43.0)
 

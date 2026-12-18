@@ -1,3 +1,34 @@
+# Realms of Emberfall 0.44.0
+
+At the tray. The protocol (v33), the database schema (v13) and the cities' layouts are unchanged: a 0.43.0 client
+connects and plays as before, and sees what townsfolk buy, though it draws it hugged to the chest rather than held in
+both hands.
+
+## Downloads
+
+- `EmberfallSetup-0.44.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.44.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Townsfolk shop at the hawker's tray.** A townsperson with empty hands who sees the city's hawker near a stop on its
+  round, or passes close by, may walk over and ask for one of the day's goods by name. The hawker stops, turns to them
+  and hands it over with a word, and they go on their way holding it, and put it away at their next stop.
+- **They buy what there is plenty of.** A townsperson takes one from a line with more than one left, never the last, so
+  the tray is never sold out by them. What they take comes back with the hawker's restock, as for a player.
+- **The hawkers walk where the people are.** Each city's hawker now takes a longer round that passes the other
+  townsfolk's stops.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Townsfolk buy only from the hawkers, not from the shops, and pay nothing that anyone can see.
+
 # Realms of Emberfall 0.43.0
 
 At the rail, by the fire. The protocol (v33) and the database schema (v13) are unchanged, but the three starting cities'

@@ -24,7 +24,7 @@
     {"mob": "cragmouth_merchant", "x": 82.0, "z": 10.0, "count": 1, "radius": 0.0, "patrol": {"route": [[82.0, 10.0], [50.0, -4.0], [30.0, -36.0], [62.0, -22.0]], "linger": true}, "hours": "day"},
     {"mob": "cragmouth_townswoman", "x": -80.0, "z": -62.0, "count": 1, "radius": 0.0, "patrol": {"route": [[-80.0, -62.0], [-34.0, -44.0], [-6.0, -62.0], [-50.0, -60.0]], "linger": true}, "hours": "day"},
     {"mob": "cragmouth_porter", "x": 80.0, "z": -86.0, "count": 1, "radius": 0.0, "patrol": {"route": [[80.0, -86.0], [40.0, -80.0], [26.0, -44.0]], "linger": true}, "hours": "day"},
-    {"mob": "cragmouth_hawker", "x": -60.0, "z": 80.0, "count": 1, "radius": 0.0, "patrol": {"route": [[-60.0, 80.0], [-14.0, 70.0], [14.0, 70.0], [60.0, 80.0]], "linger": true}, "hours": "day"}
+    {"mob": "cragmouth_hawker", "x": -60.0, "z": 80.0, "count": 1, "radius": 0.0, "patrol": {"route": [[-60.0, 80.0], [-14.0, 70.0], [-20.0, 40.0], [24.0, 40.0], [60.0, 62.0]], "linger": true}, "hours": "day"}
   ],
   "roads": [
     {"kind": "street", "width": 40.0, "points": [[0.0, -24.0]]},

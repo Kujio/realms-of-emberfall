@@ -24,7 +24,7 @@
     {"mob": "emberhold_merchant", "x": 83.0, "z": -5.0, "count": 1, "radius": 0.0, "patrol": {"route": [[83.0, -5.0], [40.0, 8.0], [-12.0, -28.0], [22.0, -30.0]], "linger": true}, "hours": "day"},
     {"mob": "emberhold_townswoman", "x": 35.0, "z": 89.0, "count": 1, "radius": 0.0, "patrol": {"route": [[35.0, 89.0], [12.0, 60.0], [-14.0, 40.0], [40.0, 40.0]], "linger": true}, "hours": "day"},
     {"mob": "emberhold_porter", "x": -88.0, "z": -60.0, "count": 1, "radius": 0.0, "patrol": {"route": [[-88.0, -60.0], [-70.0, -44.0], [-60.0, -30.0], [-38.0, -6.0], [-88.0, -20.0]], "linger": true}, "hours": "day"},
-    {"mob": "emberhold_hawker", "x": 5.0, "z": -94.0, "count": 1, "radius": 0.0, "patrol": {"route": [[5.0, -94.0], [0.0, -58.0], [-25.0, -48.0], [24.0, -48.0]], "linger": true}, "hours": "day"}
+    {"mob": "emberhold_hawker", "x": 5.0, "z": -94.0, "count": 1, "radius": 0.0, "patrol": {"route": [[5.0, -94.0], [0.0, -58.0], [-25.0, -48.0], [-12.0, -28.0], [40.0, 8.0]], "linger": true}, "hours": "day"}
   ],
   "roads": [
     {"kind": "street", "width": 40.0, "points": [[0.0, -4.0]]},

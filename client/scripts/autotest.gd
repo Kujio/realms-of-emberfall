@@ -47,6 +47,9 @@
 ## --rail ZONE,X,Z: Phase 50, for a game master's account: go to X,Z on the road before the pen of mounts for sale, target the
 ## nearest of them and interact (T) as a player would; it passes once the stablemaster's goods are open, the mount's own among
 ## them. With --screenshot PATH it saves PATH_window.png, and PATH_rail.png with the window closed. Its `rail` has the names.
+## --tray-buy ZONE,X,Z: Phase 51, for a game master's account: go to X,Z in a city at 10 in the morning, find its hawker and
+## keep near them until a townsperson has bought something at the tray and holds it; it passes then. With --screenshot PATH
+## it saves PATH_bought.png as the buyer stands at the tray with it. Its `tray_buy` has the buyer, the ware and the hawker.
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
 ## --raid NAME --partner NAME: Phase 14. Group with --partner, then invite the leader of another group (NAME) to
@@ -150,7 +153,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "",
+		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -223,6 +226,10 @@ func _goto(state: String) -> void:
 				return
 			if str(opts["rail"]) != "":
 				_phase = "rail"
+				_items_goto("settle")
+				return
+			if str(opts["tray-buy"]) != "":
+				_phase = "tray_buy"
 				_items_goto("settle")
 				return
 			if str(opts["craft"]) == "true":
@@ -411,6 +418,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "rail":
 		_rail_run(world, lp)
+		return
+	if _phase == "tray_buy":
+		_tray_buy_run(world, lp)
 		return
 	if _phase == "craft":
 		_craft_run(world, lp)
@@ -1088,6 +1098,62 @@ func _rail_run(world: Node, lp: Node3D) -> void:
 				_capture_and_report()
 
 
+# ------------------------------------------------------------------------------ at the tray (Phase 51)
+
+var _tray_sent: int = 0
+var _tray_follow_at: float = 0.0
+
+
+func _tray_buy_run(world: Node, lp: Node3D) -> void:
+	var where: PackedStringArray = str(opts["tray-buy"]).split(",")
+	if where.size() != 3:
+		_finish(false, "--tray-buy wants ZONE,X,Z")
+		return
+	var since: float = _state_time - _items_t
+	var chat: Node = world.get("chat") as Node
+	var orders: Array[String] = ["/gm time 10", "/gm tp %s %s %s" % [where[0], where[1], where[2]]]
+	if _tray_sent < orders.size():
+		if since > 1.5 * float(_tray_sent + 1):
+			chat.call("say", orders[_tray_sent])
+			_tray_sent += 1
+		return
+	if _items_step == "done":
+		return  # (reporting in a moment)
+	if _total_time > float(opts["timeout"]) - float(opts["linger"]) - 10.0:  # (time left to report, and linger)
+		_finish(false, "no townsperson bought at the tray in %.0f s (is the account a game master's?)" % _total_time)
+		return
+	if str((world.get("info") as Dictionary).get("zone_id", "")) != where[0] or since < 4.0:
+		return
+	var hawker: RemoteEntity = null
+	for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+		if r.kind == RemoteEntity.KIND_MOB and r.carry == "carry_tray":
+			hawker = r
+	if hawker == null:
+		return
+	var to: Vector3 = hawker.position - lp.position
+	lp.set("yaw", atan2(-to.x, -to.z))
+	# Keep near them (a few metres off, on the side we stand), wherever their round takes them.
+	if Vector2(to.x, to.z).length() > 9.0 and _state_time >= _tray_follow_at:
+		_tray_follow_at = _state_time + 6.0
+		var off: Vector2 = Vector2(-to.x, -to.z).normalized() * 5.0
+		chat.call("say", "/gm tp %s %.1f %.1f" % [where[0], hawker.position.x + off.x, hawker.position.z + off.y])
+		return
+	for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+		if r == hawker or r.kind != RemoteEntity.KIND_MOB or not r.carry.begins_with("ware_") or r.position.distance_to(hawker.position) > 4.0:
+			continue
+		if _walker_carries(world, r.entity_id) != r.carry:
+			continue  # (told, but not yet in its hands)
+		_result["tray_buy"] = [r.display_name, r.carry, hawker.display_name]
+		_log("autotest: at %.0f s %s bought %s from %s" % [_total_time, r.display_name, r.carry, hawker.display_name])
+		if str(opts["screenshot"]) != "":
+			_screenshot_soon(str(opts["screenshot"]).get_basename() + "_bought.png", 0.3)
+		_items_goto("done")
+		get_tree().create_timer(2.0).timeout.connect(func() -> void:
+			_phase = "report"
+			_capture_and_report())
+		return
+
+
 # ------------------------------------------------------------------------------ a camp's fireside (Phase 48)
 
 var _camp_sent: int = 0
@@ -1413,6 +1479,8 @@ func _capture_and_report() -> void:
 		ok = ok and (_result.has("walkers") or (_result.has("hawker") and _result.has("porter")))
 	if str(opts["rail"]) != "":
 		ok = ok and _result.has("rail")
+	if str(opts["tray-buy"]) != "":
+		ok = ok and _result.has("tray_buy")
 	if str(opts["craft"]) == "true":
 		ok = ok and _result.has("supplier") and _result.has("bought") and str(_result.get("station", "")) == "cooking" \
 			and int(_result.get("combines", 0)) >= 1

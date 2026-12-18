@@ -128,6 +128,12 @@ const CARRY_FOREARM: Vector3 = Vector3(-0.55, 0.8, -0.1)
 ## Phase 47: or by its sides (a visual's "grip": "sides", a hawker's tray): forearms straight out, a hand at each side.
 const TRAY_ARM: Vector3 = Vector3(0.42, 0.12, 0.9)
 const TRAY_FOREARM: Vector3 = Vector3(0.0, 0.97, 0.2)
+## Phase 51: or a small thing (one of a hawker's goods, slot "ware", just bought) in both hands in front of it: upper
+## arms hanging, forearms level, forward and in to it. WARE_AT: where it is from the chest (Spine2), in this node's
+## own frame (forward is -Z), whatever way the animation turns the chest.
+const HANDS_ARM: Vector3 = Vector3(0.12, 0.22, 0.97)
+const HANDS_FOREARM: Vector3 = Vector3(-0.5, 0.85, 0.0)
+const WARE_AT: Vector3 = Vector3(0.0, -0.2, -0.32)
 const ARM_BONES: Array = [["LeftArm", "LeftForeArm", "LeftHand"], ["RightArm", "RightForeArm", "RightHand"]]
 ## Phase 48: sitting on something (`perch`: how high its top is above this entity; NAN = on the ground): thighs out in
 ## front, shins down to the ground, hands on the knees. The body is lifted, and moved, so the seat is on the middle of it
@@ -156,7 +162,7 @@ const SPINE_BONES: Array = ["Spine", "Spine1", "Spine2"]
 const BACK_BONES: Array = ["hips", "spine", "chest", "pelvis", "body", "root"]  # (a mount's bones, by part of the name)
 var _arms: Array = []  # [upper arm, forearm, hand] bone indices per arm
 var _spine: Array[int] = []
-var _grip_sides: bool = false  # Phase 47: how it holds what it carries
+var _grip: String = ""  # Phase 47: how it holds what it carries ("" in its arms, "sides" a tray, Phase 51: "hands")
 var _back_bone: int = -2  # the mount's bone under the seat (-2: not looked for yet, -1: none)
 var _back_y: float = NAN  # the height of its back under the rider now (this entity's space)
 var _ride_bob: float = 0.0  # how far that place has moved from where the seat was measured: up, and along the mount
@@ -479,7 +485,9 @@ func attach(slot: String, visual: Dictionary) -> bool:
 	stats["attachments"] = int(stats["attachments"]) + 1
 	if slot == "carry":
 		_lay_wares(item, visual)
-		_grip_sides = str(visual.get("grip", "")) == "sides"
+		_grip = "hands" if str(visual.get("slot", "")) == "ware" else str(visual.get("grip", ""))
+		if _grip == "hands" and is_placeholder:
+			holder.position.z -= 0.08  # (a placeholder's carry point is in its own space: a little farther out)
 		_show_in_hands(false)
 	return true
 
@@ -589,9 +597,12 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 		elif perched(state):
 			_sit_up_there()
 		elif attached.has("carry") and state != "death" and state != "sit":
-			if _grip_sides:
+			if _grip == "sides":
 				_hold_arms(TRAY_ARM, TRAY_FOREARM)  # Phase 47
 				_level_carry()
+			elif _grip == "hands":
+				_hold_arms(HANDS_ARM, HANDS_FOREARM)  # Phase 51
+				_hold_ware()
 			else:
 				_hold_arms(CARRY_ARM, CARRY_FOREARM)  # Phase 43: both arms round what it carries home
 		elif mount == null:
@@ -1079,6 +1090,21 @@ func _level_carry() -> void:
 		return
 	ahead = ahead.normalized()
 	holder.basis = chest.inverse() * Basis(Vector3.UP.cross(ahead), Vector3.UP, ahead) * Basis.from_scale(holder.scale)
+
+
+## Phase 51: puts what is held in the hands at WARE_AT from the chest, straight out in front of the body (the chest bone
+## it hangs from may be turned aside by the animation, and would swing it out to one side), and keeps it level.
+func _hold_ware() -> void:
+	var grip: BoneAttachment3D = attached.get("carry") as BoneAttachment3D
+	if grip == null or grip.get_child_count() == 0 or not _skeleton.is_inside_tree() or not _instance.is_inside_tree():
+		return
+	var bone: int = _skeleton.find_bone(grip.bone_name)
+	if bone < 0:
+		return
+	var holder: Node3D = grip.get_child(0) as Node3D
+	var bone_here: Transform3D = global_transform.affine_inverse() * _skeleton.global_transform * _skeleton.get_bone_global_pose(bone)
+	holder.position = bone_here.affine_inverse() * (bone_here.origin + WARE_AT)
+	_level_carry()
 
 
 ## Turns each leg astride: its thigh down and out along the mount's side, its shin hanging below. Directions are

@@ -213,6 +213,12 @@ as a load is put down. `tools/town_roster.py` `LOADS` lists each kind's.
 Phase 48: a load set down lies by the stop for the town's `load_seconds` [min, max] (`social.json`), or until its
 owner takes it up on a later visit.
 
+Phase 51: townsfolk with `loads` (not a hawker, nor a townsperson who is an NPC) also buy at the hawker's tray now and
+then, empty-handed, and take one of a ware with more than one left. Their bark set's `buy` lines ask for it and the
+hawker's `sell` lines hand it over, both naming it (`{ware}`); each set used by such a townsperson needs `buy` lines, and
+a hawker's `sell` lines. A hawker's round (`tools/gen_world.py` `HUB_TOWNSFOLK`) should pass the others' stops: they
+walk over from up to 24 m, or 12 m in passing.
+
 ## What camps do with their finds (Phase 48)
 
 A camp bark set's find (`social.json`) that leaves something by the fire (`left`) may say how it is put to `use`, with
