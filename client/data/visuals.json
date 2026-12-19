@@ -1033,6 +1033,21 @@
    "scene": "res://assets/models/emberfall_basic/carry_tray.glb",
    "slot": "carry"
   },
+  "cook_fish": {
+   "id": "cook_fish",
+   "scene": "res://assets/models/emberfall_basic/cook_fish.glb",
+   "slot": "cook"
+  },
+  "cook_pot": {
+   "id": "cook_pot",
+   "scene": "res://assets/models/emberfall_basic/cook_pot.glb",
+   "slot": "cook"
+  },
+  "cook_spit": {
+   "id": "cook_spit",
+   "scene": "res://assets/models/emberfall_basic/cook_spit.glb",
+   "slot": "cook"
+  },
   "dagger_basic": {
    "id": "dagger_basic",
    "scene": "res://assets/models/emberfall_basic/dagger.glb",
@@ -1048,6 +1063,27 @@
    "id": "mace_basic",
    "scene": "res://assets/models/emberfall_basic/mace.glb",
    "slot": "main_hand"
+  },
+  "portion_bowl": {
+   "attach_point": "main_hand",
+   "grip": "food",
+   "id": "portion_bowl",
+   "scene": "res://assets/models/emberfall_basic/portion_bowl.glb",
+   "slot": "carry"
+  },
+  "portion_fish": {
+   "attach_point": "main_hand",
+   "grip": "food",
+   "id": "portion_fish",
+   "scene": "res://assets/models/emberfall_basic/portion_fish.glb",
+   "slot": "carry"
+  },
+  "portion_meat": {
+   "attach_point": "main_hand",
+   "grip": "food",
+   "id": "portion_meat",
+   "scene": "res://assets/models/emberfall_basic/portion_meat.glb",
+   "slot": "carry"
   },
   "shield_round": {
    "id": "shield_round",

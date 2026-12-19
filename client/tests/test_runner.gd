@@ -84,6 +84,7 @@ func _run() -> void:
 	await _test_carried_finds()
 	await _test_one_handed()
 	_test_camp_stock()
+	await _test_supper()
 	await _test_sky_and_weather()
 	await _test_world_ui()
 	await _test_world_map()
@@ -3672,6 +3673,80 @@ func _test_one_handed() -> void:
 	check(groom.talk_amount() > 0.9, "holding the brush, it talks")
 	check(moved > 0.1, "and gestures with its free hand as it does (%.2f m)" % moved)
 	groom.queue_free()
+
+
+## Phase 55: supper by the fire: what cooks over it (a pile at the fire's middle) and each people eating at its seat.
+func _test_supper() -> void:
+	section("supper by the fire")
+	VisualLibrary.override_data(null)
+	for f: String in ["portion_meat", "portion_bowl", "portion_fish"]:
+		var v: Dictionary = VisualLibrary.visual_by_id(f)
+		check(str(v.get("slot", "")) == "carry" and str(v.get("grip", "")) == "food" and str(v.get("attach_point", "")) == "main_hand"
+				and VisualLibrary.load_scene(str(v.get("scene", ""))) != null, "%s is eaten from the right hand, and loads" % f)
+	for f: String in ["cook_spit", "cook_pot", "cook_fish"]:
+		var v: Dictionary = VisualLibrary.visual_by_id(f)
+		check(str(v.get("slot", "")) == "cook" and VisualLibrary.load_scene(str(v.get("scene", ""))) != null, "%s cooks over the fire, and loads" % f)
+	var z: ZoneData = ZoneData.new()
+	z.load_file("redrock_badlands")
+	var cs: CampStock = CampStock.new()
+	cs.zone = z
+	root.add_child(cs)
+	var hearth: Node3D = (load("res://zones/props/campfire.tscn") as PackedScene).instantiate() as Node3D
+	hearth.position = Vector3(40.2, 0.0, 30.1)
+	root.add_child(hearth)
+	var burning: Node3D = (load("res://scripts/world/camp_fire.gd") as GDScript).call("make", hearth) as Node3D
+	burning.call("set_level", 1.0)
+	var tall: float = float(burning.call("height"))
+	cs.apply({"camp": 5, "fire_x": 40.0, "fire_z": 30.0, "fire_high": true, "piles": [{"visual": "cook_spit", "x": 40.0, "z": 30.0, "yaw": 0.0, "count": 1}]})
+	check(cs.copies(5, "cook_spit") == 1, "the spit is over the fire")
+	check(cs.banked(5) and bool(burning.get("banked")) and float(burning.call("height")) < 0.5 * tall and not cs.fire_high(5),
+		"the fire is banked low under it, and does not flare up through it")
+	if cs.copies(5) == 1:
+		var spit: Node3D = cs.copy_nodes(5)[0]
+		check(Vector2(spit.position.x, spit.position.z).distance_to(Vector2(40.0, 30.0)) < 0.001 and absf(spit.position.y - Surfaces.ground_height(z, 40.0, 30.0)) < 0.001,
+			"at the fire's middle, on the ground")
+		var meshes: Array[Node] = spit.find_children("*", "MeshInstance3D", true, false)
+		check(meshes.size() > 0 and not (meshes[0] as MeshInstance3D).mesh is BoxMesh, "drawn from its model")
+	cs.apply({"camp": 5, "fire_x": 40.0, "fire_z": 30.0, "piles": []})
+	check(cs.copies(5) == 0, "and taken off when supper is over")
+	check(not cs.banked(5) and not bool(burning.get("banked")) and is_equal_approx(float(burning.call("height")), tall), "the fire burns as the hour has it again")
+	cs.queue_free()
+	hearth.queue_free()
+	var at: Callable = func(v: CharacterVisual, bone: String) -> Vector3:
+		var s3: Skeleton3D = v.skeleton()
+		return (v.global_transform.affine_inverse() * s3.global_transform) * s3.get_bone_global_pose(s3.find_bone(bone)).origin
+	for pair: Array in [["pf_forest_bandit", "portion_meat"], ["pf_rat_kobold", "portion_bowl"], ["pf_bog_fiend", "portion_fish"],
+			["pf_orc_brute", "portion_meat"], ["pf_frost_giant", "portion_meat"], ["pf_frost_giant", "portion_meat", 0.75]]:
+		var model: String = str(pair[0]).trim_prefix("pf_") + (" on a seat" if pair.size() > 2 else "")
+		var v: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look(str(pair[0])), str(pair[1])))
+		await process_frame
+		check(not v.is_placeholder and v.attached.has("carry") and not v.arms_full(), "a %s holds its %s in one hand" % [model, str(pair[1]).trim_prefix("portion_")])
+		v.anim.sitting = true
+		v.busy = true
+		if pair.size() > 2:
+			v.perch = float(pair[2])  # (on something it sits on up off the ground: eats all the same)
+		for i: int in range(30):
+			v.step(1.0 / 30.0, 0.0, false, 0.0)
+		check(pair.size() < 3 or v.perched("sit"), "the %s is up on it" % model)
+		var near: float = INF
+		var far: float = 0.0
+		var tilt: float = 0.0
+		var off: float = 0.0
+		for i: int in range(int(CharacterVisual.EAT_EVERY * 30.0) + 2):
+			v.step(1.0 / 30.0, 0.0, false, 0.0)
+			await process_frame
+			var held: Node3D = (v.attached["carry"] as Node3D).get_child(0) as Node3D
+			var hand: Vector3 = at.call(v, "RightHand")
+			var d: float = hand.distance_to(at.call(v, "Head"))
+			near = minf(near, d)
+			far = maxf(far, d)
+			tilt = maxf(tilt, rad_to_deg(held.global_basis.y.angle_to(Vector3.UP)))
+			off = maxf(off, (v.global_transform.affine_inverse() * held.global_position).distance_to(hand))
+		check(v.playing == "sit", "the %s sits to eat" % model)
+		check(near < far * 0.6 and far - near > 0.1, "the %s brings it to its mouth and back (%.2f to %.2f m from its head)" % [model, near, far])
+		check(tilt < 8.0, "held upright (at most %.1f degrees off)" % tilt)
+		check(off < 0.25 * maxf(1.0, v.scale.x), "in its right hand (at most %.2f m off it)" % off)
+		v.queue_free()
 
 
 func _test_ranged_and_work() -> void:

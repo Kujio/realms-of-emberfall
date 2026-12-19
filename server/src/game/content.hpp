@@ -590,7 +590,7 @@ struct AnimationMapDef {
 // A mesh that attaches to a skeleton slot when an item is held (weapon, shield).
 struct ItemVisualDef {
   std::string id;
-  std::string slot;  // main_hand, off_hand, back, head; or carry (Phase 43), stock (Phase 44) or ware (Phase 49)
+  std::string slot;  // main_hand, off_hand, back, head; or carry (Phase 43), stock (Phase 44), ware (Phase 49) or cook (Phase 55)
   float scale = 1.0f;  // Phase 48: how large it is drawn (read for a stock visual only: where each copy in a pile stands)
   float seat = 0.0f;   // Phase 48: a stock visual one may sit on: how high its top is, at scale 1 (0 = not a seat)
 };
@@ -599,6 +599,7 @@ inline constexpr std::array<const char*, 4> kAttachSlots{"main_hand", "off_hand"
 inline constexpr const char* kCarrySlot = "carry";  // Phase 43: an item visual held in both arms (camp finds only)
 inline constexpr const char* kStockSlot = "stock";  // Phase 44: a camp find left on the ground by the fire
 inline constexpr const char* kWareSlot = "ware";    // Phase 49: one of a hawker's goods, as it lies on the tray
+inline constexpr const char* kCookSlot = "cook";    // Phase 55: a camp's supper, cooking over its fire
 inline constexpr float kStockSpacing = 0.68f;  // Phase 48: metres between a pile's copies at scale 1 (client camp_stock.gd SPACING)
 inline constexpr std::array<const char*, 2> kGenders{"female", "male"};  // index = wire gender
 

@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 55: Supper by the fire (at nightfall a wild camp with food by its fire cooks it before turning in: one takes it to the fire, now banked low, and cooks it on a spit, in a pot or on sticks; then all eat at their seats, a portion in hand raised to the mouth, talking over the meal; a cry, dawn or the cook struck down calls it off; the last of the food is kept for supper; version 0.48.0, protocol v33)
 - [x] Phase 54: Seeing to the animals (a groom in each starting city works a round at the stablemaster's rail all day: fills a bucket at a new water butt and pours it into each trough, then takes a brush from the stand and brushes each mount in turn, holding each in one hand, bent to the work and now and then saying so; version 0.47.0, protocol v33)
 - [x] Phase 53: Talk of the town (townsfolk who see a monster fought in their streets, a stranger the watch orders off or a player buying the last of something talk of it for twenty minutes: in a word on their rounds, where it goes round by word of mouth, and to a player who hails them, never the one it is about; version 0.46.0, protocol v33)
 - [x] Phase 52: A word in passing (townsfolk who meet on their rounds stop for a word: one walks over, they stand face to face and talk turn about, a greeting each, news and its answer, a farewell each, then go on; whoever speaks nods and gestures with a free hand; speech bubbles that would cover each other stack; version 0.45.0, protocol v33)
@@ -65,6 +66,43 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 55: Supper by the fire (completed 2026-12-19, version 0.48.0)
+
+Chosen from Phase 54's Next list: its second line, cooking fires. The protocol (v33), the database (schema v13) and
+the zones' layouts are unchanged; a 0.47.0 client plays on, drawing a plain box over the fire while supper cooks.
+
+**Done**
+- **Meals** (`CampMeal` on a camp find, `social_types.hpp`, parsed in `content_social.cpp`): `meal: {cook, portion,
+  serve, say}`. The brigands' and giants' game (a spit, a joint), the kobolds' sack (a pot, a bowl) and the mirefolk's
+  fish (fish on sticks round the coals, a fish on a stick) have one, each with its own serve and supper lines; the
+  cultists' offerings do not. `camp.cook_seconds` and `camp.supper_seconds` are spans (15-25 s, 45-75 s).
+- **Supper** (`Zone::tick_suppers`, `start_cooking`, `start_eating`, `end_supper`, `zone_camps.cpp`): at nightfall a
+  camp with a food pile has supper due (bedtime waits); after the watch stokes the fire, the lowest-seated member not
+  the watch (the watch if alone) takes a food find to the fire and cooks it there for cook_seconds, the cook visual
+  sent as a CampStock pile at the fire's middle; it says a serve line and everyone eats at their seats, sitting,
+  awake, working and holding the portion, an occasional supper line said, for supper_seconds; then they turn in. A
+  cry, dawn, the cook killed or nobody cooking within 90 s calls it off. A day chore no longer uses the last of a
+  food pile, so the food is still there at dusk.
+- **Models** (`tools/gen_models.py`): `cook_spit`, `cook_pot`, `cook_fish` (new slot `cook`, within 1 m of the fire's
+  middle) and `portion_meat`, `portion_bowl`, `portion_fish` (slot carry, new grip `food`, in the right hand).
+- **Client**: an eater sits with the portion upright in its right hand and lifts it to its mouth every few seconds
+  (`character_visual.gd`); the campfire is banked low under whatever cooks and does not flare (`camp_fire.gd`
+  `set_banked`, `camp_stock.gd`). `lineup --stock` adds `supper_<model>.png`.
+- **Checks**: 6 new server test cases (`test_supper.cpp`: the whole supper, no food, a cry/the cook killed/dawn, a
+  camp of one, the shipped meals, broken meals refused) and the camp tests updated for the food kept for supper;
+  48 new client checks for the cook visuals, the banked fire and the eating pose, on the ground and on a seat (2084); 21 more broken copies in the
+  validator's self-test. The autotest's `--supper ZONE,X,Z` waits for food by a camp's fire, sets the clock to night
+  and watches the cooking and the eating in the real client (passed at the Emberglade cutpurse camp).
+
+**Stubbed / limitations**
+- The food is not seen shared out: each eater has its portion in hand as supper is served.
+- Supper uses one find whatever lies there: a camp eats the same however much it brought home.
+
+**Next**
+- Mounts that see to themselves: a head lowered to the trough after the groom has watered it.
+- Guards who hear the town's talk: a stranger warned off at one gate is known at the other.
+- Breakfast at dawn: the watch wakes the camp and they eat what is left before the day's errands.
 
 ### Phase 54: Seeing to the animals (completed 2026-12-18, version 0.47.0)
 

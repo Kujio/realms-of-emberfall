@@ -1512,6 +1512,16 @@ def _mob(d: dict, mid: str) -> dict:
     return next(m for m in d["mobs"] if m["id"] == mid)
 
 
+def _camp_find(d: dict, barks: str, carry: str) -> dict:
+    """Phase 55: one of a camp's finds (in a copy of social.json)."""
+    return next(f for f in next(b for b in d["town"]["barks"] if b["id"] == barks)["finds"] if f["carry"] == carry)
+
+
+def _meal(d: dict) -> dict:
+    """Phase 55: the brigands' supper (in a copy of social.json)."""
+    return _camp_find(d, "brigand_camp", "carry_game")["meal"]
+
+
 def _rounds(d: dict) -> dict:
     return next(q for q in d["quests"] if q["id"] == "emberhold_rounds")
 
@@ -1634,8 +1644,8 @@ SELF_TESTS = [
     ("social.json", lambda d: d["town"].__setitem__("bark_radius", 10**400), "'bark_radius' must be a finite number"),
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("civilian")).__setitem__("barks", "nobody"), "unknown barks 'nobody'"),
     # Phase 47: what townsfolk carry about.
-    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "carry_tray").__setitem__("grip", "teeth"), "grip may only be 'sides', 'hang' or 'tool'"),
-    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "bow_on_back").__setitem__("grip", "sides"), "grip may only be 'sides', 'hang' or 'tool'"),
+    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "carry_tray").__setitem__("grip", "teeth"), "grip may only be 'sides', 'hang', 'tool' or 'food'"),
+    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "bow_on_back").__setitem__("grip", "sides"), "grip may only be 'sides', 'hang', 'tool' or 'food'"),
     ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "carry_bucket").pop("attach_point"), "is held at attach_point main_hand"),
     ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "carry_brush").__setitem__("attach_point", "tail"), "is held at attach_point main_hand"),
     ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_farmer").__setitem__("in_hands", ["pitchfork"]),
@@ -1717,6 +1727,28 @@ SELF_TESTS = [
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("news"))["news"]["warned"].__setitem__("told", ["x"]), "unknown key 'told'"),
     ("social.json", lambda d: d["town"].__setitem__("news_seconds", 30), "news_seconds must be 60..86400"),
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("news"))["news"]["fight"]["heard"].append("The watch fought something."), "must say who it was about ({name})"),
+    # Phase 55: supper by the fire.
+    ("social.json", lambda d: _meal(d).__setitem__("cook", "cook_stew"), "meal cook: unknown item visual 'cook_stew'"),
+    ("social.json", lambda d: _meal(d).__setitem__("cook", "stock_game"), "meal cook 'stock_game': its slot must be cook"),
+    ("social.json", lambda d: _meal(d).__setitem__("cook", ""), "cook must not be empty"),
+    ("social.json", lambda d: _meal(d).__setitem__("portion", "portion_pie"), "meal portion: unknown item visual 'portion_pie'"),
+    ("social.json", lambda d: _meal(d).__setitem__("portion", "stock_game"), "meal portion 'stock_game': its slot must be carry"),
+    ("social.json", lambda d: _meal(d).__setitem__("portion", "carry_game"), "a portion is eaten from one hand (grip 'food')"),
+    ("social.json", lambda d: _meal(d).__setitem__("portion", "x" * 33), "meal portion must be an item visual id of 1-32 characters"),
+    ("social.json", lambda d: _meal(d).__setitem__("serve", []), "meal serve needs at least one line"),
+    ("social.json", lambda d: _meal(d).__setitem__("say", ["Supper for {player}."]), "meal say line 'Supper for {player}.'"),
+    ("social.json", lambda d: _meal(d).__setitem__("taste", "salty"), "unknown key 'taste'"),
+    ("social.json", lambda d: _camp_find(d, "brigand_camp", "carry_game").__setitem__("meal", ["cook_spit"]), "meal: must be an object"),
+    ("social.json", lambda d: _camp_find(d, "brigand_camp", "carry_game").pop("left"), "meal needs a left visual"),
+    ("social.json", lambda d: _camp_find(d, "giant_camp", "carry_rock").__setitem__("meal", dict(_meal(d))), "a find one sits on is no meal"),
+    ("social.json", lambda d: d["camp"].__setitem__("cook_seconds", [30, 10]), "social.camp.cook_seconds must be [min, max] with 1"),
+    ("social.json", lambda d: d["camp"].__setitem__("supper_seconds", [0, 700]), "social.camp.supper_seconds must be [min, max] with 1"),
+    ("social.json", lambda d: d["camp"].pop("supper_seconds"), "'supper_seconds' must be [min, max] seconds"),
+    ("models.json", lambda d: _visual(d, "portion_meat").pop("attach_point"), "a thing held in one hand (grip 'food') is held at attach_point main_hand"),
+    ("models.json", lambda d: _visual(d, "cook_spit").__setitem__("grip", "food"), "grip may only be 'sides', 'hang', 'tool' or 'food', on a carry visual"),
+    ("models.json", lambda d: _visual(d, "cook_pot").__setitem__("slot", "stew"), "slot must be one of main_hand, off_hand, back, head, carry, stock, ware, cook"),
+    ("items.json", lambda d: next(i for i in d["items"] if i.get("visual")).__setitem__("visual", "cook_pot"), "cooks over a camp's fire, it is not worn"),
+    ("models.json", lambda d: _visual(d, "carry_game").__setitem__("grip", "food"), "a thing held in one hand (grip 'food') is held at attach_point main_hand"),
     # Phase 54: seeing to the animals.
     ("zones/emberhold.json", lambda d: _groom_round(d)["tasks"].pop(), "needs one task (or null) for each of its 8 points"),
     ("zones/emberhold.json", lambda d: _groom_round(d).__setitem__("linger", False), "has tasks: it must linger at its points"),
@@ -1778,7 +1810,7 @@ SELF_TESTS = [
     ("items.json", lambda d: next(i for i in d["items"] if i.get("visual")).__setitem__("visual", "stock_sack"),
      "is left by a camp's fire, not worn"),
     ("social.json", lambda d: d["camp"].__setitem__("stock_seconds", [900, 480]), "social.camp.stock_seconds must be [min, max] with 10"),
-    ("social.json", lambda d: d["camp"].__setitem__("stock_piles", 9), "social.camp.stock_piles must be 0..8"),
+    ("social.json", lambda d: d["camp"].__setitem__("stock_piles", 8), "social.camp.stock_piles must be 0..7"),
     ("social.json", lambda d: d["camp"].__setitem__("stock_pile_max", 2.5), "'stock_pile_max' must be an integer"),
     ("social.json", lambda d: d["camp"].__setitem__("stock_radius", 3.5), "stock_radius must be at least seat_radius + 1.5"),
     ("social.json", lambda d: d["camp"].__setitem__("stock_radius", 25.0), "stock_radius must be at least seat_radius + 1.5"),

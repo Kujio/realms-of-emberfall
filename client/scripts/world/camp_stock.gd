@@ -6,6 +6,8 @@ extends Node3D
 ## Phase 48: a fire someone has fed burns high (flames and light over the campfire prop's own low flame); the loads that
 ## townsfolk set down along their rounds lie there the same way (a camp number of their own, and no fire); and a pile
 ## one can sit on says how high its top is where someone sits (seat_at).
+## Phase 55: while supper cooks over a camp's fire (a cook visual among its piles) the fire is banked low under it
+## (CampFire.set_banked) and does not flare up, so the spit or pot is seen.
 
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const Surfaces := preload("res://scripts/world/surfaces.gd")
@@ -31,6 +33,8 @@ const FIRE_RANGE: float = 17.0
 const FIRE_FADE: float = 1.2
 ## How far from a seat's middle (at scale 1) someone still sits on it.
 const SEAT_REACH: float = 0.3
+## Phase 55: how near the campfire prop's middle a camp's fire must be (metres) to be the one it cooks over.
+const COOK_REACH: float = 1.5
 
 ## The group an entity finds this node in (remote_entity.gd asks seat_at).
 const GROUP: String = "camp_stock"
@@ -38,6 +42,7 @@ const GROUP: String = "camp_stock"
 var zone: ZoneData = null
 var _camps: Dictionary = {}  # camp id (int) -> Node3D holding its piles
 var _fires: Dictionary = {}  # camp id (int) -> Node3D, the high flames over its fire
+var _banked: Dictionary = {}  # Phase 55: camp id (int) -> the CampFire banked while it cooks
 static var _feet: Dictionary = {}  # visual id -> how far its lowest point is below its origin (at scale 1)
 
 
@@ -53,8 +58,14 @@ func apply(msg: Dictionary) -> void:
 		remove_child(old)
 		old.queue_free()
 		_camps.erase(camp)
-	_set_fire(camp, bool(msg.get("fire_high", false)), Vector3(float(msg.get("fire_x", 0.0)), 0.0, float(msg.get("fire_z", 0.0))))
 	var piles: Array = msg.get("piles", []) as Array
+	var cooking: bool = false
+	for p: Variant in piles:
+		if p is Dictionary and str(VisualLibrary.visual_by_id(str((p as Dictionary).get("visual", ""))).get("slot", "")) == "cook":
+			cooking = true
+	var fire_at: Vector3 = Vector3(float(msg.get("fire_x", 0.0)), 0.0, float(msg.get("fire_z", 0.0)))
+	_set_fire(camp, bool(msg.get("fire_high", false)) and not cooking, fire_at)
+	_bank(camp, cooking, fire_at)
 	if piles.is_empty():
 		return
 	var root: Node3D = Node3D.new()
@@ -99,6 +110,36 @@ func laid_loads() -> Array[Node3D]:
 ## Phase 48: whether camp `camp`'s fire burns high.
 func fire_high(camp: int) -> bool:
 	return _fires.has(camp)
+
+
+## Phase 55: whether camp `camp`'s fire is banked low for supper.
+func banked(camp: int) -> bool:
+	return _banked.has(camp)
+
+
+## Phase 55: banks the campfire prop nearest `at` (within COOK_REACH) while camp `camp` cooks over it.
+func _bank(camp: int, on: bool, at: Vector3) -> void:
+	if _banked.has(camp):
+		var was: Node3D = _banked[camp] as Node3D
+		if on and is_instance_valid(was):
+			return
+		_banked.erase(camp)
+		if is_instance_valid(was):
+			was.call("set_banked", false)
+	if not on or not is_inside_tree() or not (is_finite(at.x) and is_finite(at.z)):
+		return
+	var here: Vector3 = to_global(at)
+	var best: Node3D = null
+	var best_d: float = COOK_REACH
+	for n: Node in get_tree().get_nodes_in_group("camp_fire"):
+		var f: Node3D = n as Node3D
+		var d: float = Vector2(f.global_position.x - here.x, f.global_position.z - here.z).length()
+		if d < best_d:
+			best_d = d
+			best = f
+	if best != null:
+		best.call("set_banked", true)
+		_banked[camp] = best
 
 
 ## Phase 48: how high above `at` (an entity's own place) the top of what it sits on is: NAN when nothing one can sit on

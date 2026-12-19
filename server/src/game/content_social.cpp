@@ -360,8 +360,24 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
               else p.error(wf + ": use must be feed, work or sit");
             }
             if (fj.contains("say")) find.say = p.str_list(fj, "say", wf);
+            if (fj.contains("meal")) {  // Phase 55: optional
+              const json& mj = fj.at("meal");
+              const std::string wm = wf + ".meal";
+              if (!mj.is_object()) {
+                p.error(wm + ": must be an object");
+              } else {
+                find.meal.cook = p.str(mj, "cook", wm);
+                find.meal.portion = p.str(mj, "portion", wm);
+                find.meal.serve = p.str_list(mj, "serve", wm);
+                find.meal.say = p.str_list(mj, "say", wm);
+                if (find.meal.cook.empty()) p.error(wm + ": cook must not be empty");
+                for (const auto& [k, v] : mj.items())
+                  if (k != "cook" && k != "portion" && k != "serve" && k != "say" && k != "_comment") p.error(wm + ": unknown key '" + k + "'");
+              }
+            }
             for (const auto& [k, v] : fj.items())
-              if (k != "carry" && k != "home" && k != "left" && k != "use" && k != "say" && k != "_comment") p.error(wf + ": unknown key '" + k + "'");
+              if (k != "carry" && k != "home" && k != "left" && k != "use" && k != "say" && k != "meal" && k != "_comment")
+                p.error(wf + ": unknown key '" + k + "'");
             set.finds.push_back(std::move(find));
           }
         }
@@ -395,10 +411,14 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     span(cj, "use_gap_seconds", w, s.camp_use_gap_min, s.camp_use_gap_max);
     span(cj, "use_seconds", w, s.camp_use_min, s.camp_use_max);
     s.camp_fire_high = p.num(cj, "fire_high_seconds", w, s.camp_fire_high);
+    // Phase 55: supper (optional here; tools/validate_content.py requires it in the shipped file).
+    if (cj.contains("cook_seconds")) span(cj, "cook_seconds", w, s.camp_cook_min, s.camp_cook_max);
+    if (cj.contains("supper_seconds")) span(cj, "supper_seconds", w, s.camp_supper_min, s.camp_supper_max);
     for (const auto& [k, v] : cj.items())
       if (k != "seat_radius" && k != "doze_aggro_mult" && k != "rouse_seconds" && k != "errand_gap_seconds" && k != "errand_distance" &&
           k != "errand_linger_seconds" && k != "stock_seconds" && k != "stock_piles" && k != "stock_pile_max" && k != "stock_radius" &&
-          k != "use_gap_seconds" && k != "use_seconds" && k != "fire_high_seconds" && k != "_comment")
+          k != "use_gap_seconds" && k != "use_seconds" && k != "fire_high_seconds" && k != "cook_seconds" && k != "supper_seconds" &&
+          k != "_comment")
         p.error(w + ": unknown key '" + k + "'");
   }
 }
@@ -489,7 +509,8 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   // reach a metre past the seats); tools/gen_world.py stands the tents out past it.
   if (s.camp_stock_min < 10.0f || s.camp_stock_max < s.camp_stock_min || s.camp_stock_max > 86400.0f)
     e.emplace_back("social.camp.stock_seconds must be [min, max] with 10 <= min <= max <= 86400");
-  if (s.camp_stock_piles < 0 || s.camp_stock_piles > 8) e.emplace_back("social.camp.stock_piles must be 0..8");
+  // (Phase 55: and a place more for what cooks over the fire.)
+  if (s.camp_stock_piles < 0 || s.camp_stock_piles > 7) e.emplace_back("social.camp.stock_piles must be 0..7");
   if (s.camp_stock_pile_max < 1 || s.camp_stock_pile_max > 5) e.emplace_back("social.camp.stock_pile_max must be 1..5");
   if (s.camp_stock_radius < s.camp_seat_radius + 1.5f || s.camp_stock_radius > 20.0f)
     e.emplace_back("social.camp.stock_radius must be at least seat_radius + 1.5 (past the bedrolls) and at most 20");
@@ -499,6 +520,11 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.camp_use_min < 1.0f || s.camp_use_max < s.camp_use_min || s.camp_use_max > 600.0f)
     e.emplace_back("social.camp.use_seconds must be [min, max] with 1 <= min <= max <= 600");
   if (s.camp_fire_high < 1.0f || s.camp_fire_high > 3600.0f) e.emplace_back("social.camp.fire_high_seconds must be 1..3600");
+  // Phase 55: supper.
+  if (s.camp_cook_min < 1.0f || s.camp_cook_max < s.camp_cook_min || s.camp_cook_max > 300.0f)
+    e.emplace_back("social.camp.cook_seconds must be [min, max] with 1 <= min <= max <= 300");
+  if (s.camp_supper_min < 1.0f || s.camp_supper_max < s.camp_supper_min || s.camp_supper_max > 600.0f)
+    e.emplace_back("social.camp.supper_seconds must be [min, max] with 1 <= min <= max <= 600");
   std::set<std::string> bark_ids;
   for (const auto& b : s.barks) {
     const std::string w = "social.town.barks '" + b.id + "': ";
@@ -560,6 +586,20 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
       if (f.say.size() > 32) e.push_back(wf + "say holds at most 32 lines");
       for (const auto& line : f.say)
         if (const std::string why = bark_line_problem(line, ""); !why.empty()) e.push_back(wf + "say line '" + line.substr(0, 40) + "' " + why);
+      // Phase 55: a meal is cooked from what lies by the fire, and never from a seat.
+      if (!f.has_meal()) continue;
+      if (f.left.empty()) e.push_back(wf + "meal needs a left visual (only what lies by the fire is cooked)");
+      if (f.use == CampUse::Sit) e.push_back(wf + "a find one sits on is no meal");
+      if (f.meal.cook.size() > 32) e.push_back(wf + "meal cook must be an item visual id of 1-32 characters");
+      if (f.meal.portion.empty() || f.meal.portion.size() > 32) e.push_back(wf + "meal portion must be an item visual id of 1-32 characters");
+      for (const auto* lines : {&f.meal.serve, &f.meal.say}) {
+        const char* what = lines == &f.meal.serve ? "serve" : "say";
+        if (lines->empty()) e.push_back(wf + "meal " + what + " needs at least one line");
+        if (lines->size() > 32) e.push_back(wf + "meal " + what + " holds at most 32 lines");
+        for (const auto& line : *lines)
+          if (const std::string why = bark_line_problem(line, ""); !why.empty())
+            e.push_back(wf + "meal " + what + " line '" + line.substr(0, 40) + "' " + why);
+      }
     }
   }
 }

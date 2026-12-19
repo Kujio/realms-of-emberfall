@@ -39,7 +39,8 @@ add_executable(emberfall-tests
   test_walkers.cpp
   test_shopping.cpp
   test_chatting.cpp
-  test_grooms.cpp)
+  test_grooms.cpp
+  test_supper.cpp)
 target_link_libraries(emberfall-tests PRIVATE ef_server_core ef_balance_sim Catch2::Catch2WithMain)
 target_compile_definitions(emberfall-tests PRIVATE EF_CONTENT_DIR="${PROJECT_SOURCE_DIR}/content")
 

@@ -169,7 +169,15 @@ const BRUSH_REACH: float = 0.4  # how far the forearm moves up and down with eac
 const BRUSH_RATE: float = 4.0  # radians a second
 const STEADY_ARM: Vector3 = Vector3(0.25, 0.85, 0.4)  # the free hand, on the beast's neck
 const STEADY_FOREARM: Vector3 = Vector3(-0.15, 0.95, 0.1)
-const ONE_HAND_GRIPS: Array = ["hang", "tool"]
+## Phase 55: a supper's portion (grip "food", at main_hand), eaten sitting at a camp's seat: held up in front of the chest
+## and brought to the mouth every EAT_EVERY seconds (EAT_BITE seconds there and back), held upright all the while.
+const EAT_REST_ARM: Vector3 = Vector3(0.22, 0.4, 0.89)
+const EAT_REST_FOREARM: Vector3 = Vector3(-0.1, 0.95, -0.3)
+const EAT_MOUTH_ARM: Vector3 = Vector3(0.05, 0.75, 0.66)
+const EAT_MOUTH_FOREARM: Vector3 = Vector3(-0.6, -0.1, -0.79)
+const EAT_EVERY: float = 3.4
+const EAT_BITE: float = 1.2
+const ONE_HAND_GRIPS: Array = ["hang", "tool", "food"]
 var _perch_t: float = 0.0
 var _perch_lift: float = 0.0
 var _perch_shift: Vector3 = Vector3.ZERO
@@ -610,7 +618,7 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 	else:
 		_play(state)
 		_advance(delta)
-		if mount != null or perched(state) or arms_full():
+		if mount != null or (perched(state) and _grip != "food") or arms_full():
 			_work(delta, false)  # straightens up from its work, whatever it does next
 		if mount != null and state == "sit":
 			_astride()
@@ -619,6 +627,9 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 			_fit_seat()
 		elif perched(state):
 			_sit_up_there()
+			if _grip == "food":  # Phase 55: one eats up on a seat as on the ground
+				_work(delta, true)
+				_hold_one_handed()
 		elif arms_full() and state != "death" and state != "sit":
 			if _grip == "sides":
 				_hold_arms(TRAY_ARM, TRAY_FOREARM)  # Phase 47
@@ -629,7 +640,7 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 			else:
 				_hold_arms(CARRY_ARM, CARRY_FOREARM)  # Phase 43: both arms round what it carries home
 		elif mount == null:
-			_work(delta, state == "idle")
+			_work(delta, state == "idle" or (state == "sit" and _grip == "food"))  # (Phase 55: one eats sitting)
 			_hold_one_handed()  # Phase 54 (after the arms are where its work puts them)
 		if mount == null and not perched(state):
 			_talk(delta, state)  # Phase 52
@@ -1061,11 +1072,16 @@ func _work(delta: float, still: bool) -> void:
 		return
 	_busy_t = move_toward(_busy_t, 1.0 if at_it else 0.0, delta / BUSY_SECONDS)
 	var held: String = _grip if attached.has("carry") else ""
-	_lean = (BRUSH_LEAN if held == "tool" else BUSY_LEAN) * smoothstep(0.0, 1.0, _busy_t)
+	var lean: float = 0.0 if held == "food" else BRUSH_LEAN if held == "tool" else BUSY_LEAN  # (Phase 55: one eats sitting up)
+	_lean = lean * smoothstep(0.0, 1.0, _busy_t)
 	_lean_in()
 	if not at_it:
 		return
-	if held == "hang":
+	if held == "food":
+		if _arms.size() == 2 and _skeleton != null and _skeleton.is_inside_tree() and _instance.is_inside_tree():
+			var up: float = eat_lift()
+			_aim_arm(_arms[1] as Array, EAT_REST_ARM.lerp(EAT_MOUTH_ARM, up).normalized(), EAT_REST_FOREARM.lerp(EAT_MOUTH_FOREARM, up).normalized())
+	elif held == "hang":
 		_hold_arms(POUR_ARM, POUR_FOREARM)  # Phase 54: both hands on the bucket
 	elif held == "tool" and _arms.size() == 2 and _skeleton != null and _skeleton.is_inside_tree() and _instance.is_inside_tree():
 		var stroke: float = sin(_time * BRUSH_RATE) * BRUSH_REACH
@@ -1074,6 +1090,15 @@ func _work(delta: float, still: bool) -> void:
 	else:
 		var beat: float = sin(_time * BUSY_RATE) * BUSY_REACH
 		_hold_arms(BUSY_ARM, BUSY_FOREARM, beat)
+
+
+## Phase 55: how far the hand with its portion is on its way to the mouth (0 held in front, 1 at the mouth).
+func eat_lift() -> float:
+	var t: float = fmod(_time, EAT_EVERY)
+	if t >= EAT_BITE:
+		return 0.0
+	var half: float = EAT_BITE * 0.5
+	return smoothstep(0.0, 1.0, t / (half * 0.7)) if t < half else smoothstep(0.0, 1.0, (EAT_BITE - t) / (half * 0.7))
 
 
 ## Whether what it carries takes both arms (Phase 54: a thing held in one hand leaves the arms their own).
@@ -1252,6 +1277,8 @@ func _hold_one_handed() -> void:
 	var want: Basis = Basis(Vector3.RIGHT, Vector3.UP, Vector3.BACK)  # (the model's own frame: +Z ahead)
 	if _grip == "hang":
 		want = want.rotated(Vector3.RIGHT, POUR_TIP * smoothstep(0.0, 1.0, _busy_t))  # (its top toward the front)
+	elif _grip == "food":
+		pass  # Phase 55: upright, a bowl level
 	else:
 		want = Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP)  # handle up, bristles (-Y) ahead
 	holder.basis = hand.inverse() * want * Basis.from_scale(holder.scale)

@@ -1,3 +1,39 @@
+# Realms of Emberfall 0.48.0
+
+Supper by the fire. The protocol (v33), the database schema (v13) and the zones' layouts are unchanged, so a 0.47.0
+client connects and plays on. Until it is updated it does not know the new cooking and food models: while a camp's
+supper cooks it draws a plain box over the fire, and the camp eats empty-handed.
+
+## Downloads
+
+- `EmberfallSetup-0.48.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.48.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Supper before bed.** At nightfall a wild camp with food by its fire (game, fish, or a sack of stores) cooks
+  before it turns in. Once the watch has built the fire up, one of them takes the food to the fire and cooks it:
+  game turns on a spit, the kobolds' stores bubble in a pot, the mirefolk's fish lean on sticks round the coals.
+- **Grub's up.** The cook calls the rest to eat. Each sits at its own place round the fire with a portion in one
+  hand (a joint, a bowl, a fish on a stick), raises it to its mouth now and then, and talks over the meal in its own
+  voice. When supper is over they turn in as before.
+- **The fire is banked for cooking.** While something cooks over it the fire burns low under the spit or pot.
+- **The last of the food is kept.** By day a camp works through what it brings home, but it now leaves the last of
+  its food for supper, which uses up one.
+- Supper is called off if someone raises the alarm, the cook is struck down, dawn comes, or nobody starts cooking
+  within a minute and a half. The cultists have no supper: what they bring home is an offering for their flame.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- The food is not seen being shared out: each eater has its portion in hand as soon as supper is served.
+- A camp eats the same meal however much food it brought home: supper always uses up just one of the pile.
+
 # Realms of Emberfall 0.47.0
 
 Seeing to the animals. The protocol (v33) and the database schema (v13) are unchanged, but the three starting cities'

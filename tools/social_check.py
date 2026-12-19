@@ -268,7 +268,7 @@ def _check_finds(c, b: dict, wb: str, where: str) -> None:
             c.err(f"{wf}: must be an object")
             continue
         for k in f:
-            if k not in ("carry", "home", "left", "use", "say", "_comment"):
+            if k not in ("carry", "home", "left", "use", "say", "meal", "_comment"):
                 c.err(f"{wf}: unknown key '{k}'")
         carry = c.string(f, "carry", wf)
         wc = wb + f"find '{carry}': "
@@ -306,6 +306,42 @@ def _check_finds(c, b: dict, wb: str, where: str) -> None:
                 why = bark_line_problem(line, "")
                 if why:
                     c.err(wc + f"say line '{line[:40]}' {why}")
+        if "meal" in f:  # Phase 55: what it makes for supper (visual_checks checks the ids)
+            _check_meal(c, f, wc, wf)
+
+
+def _check_meal(c, f: dict, wc: str, wf: str) -> None:
+    meal = f["meal"]
+    wm = wf + ".meal"
+    if not isinstance(meal, dict):
+        c.err(f"{wm}: must be an object")
+        return
+    for k in meal:
+        if k not in ("cook", "portion", "serve", "say", "_comment"):
+            c.err(f"{wm}: unknown key '{k}'")
+    cook = c.string(meal, "cook", wm)
+    portion = c.string(meal, "portion", wm)
+    serve = c.str_list(meal, "serve", wm)
+    say = c.str_list(meal, "say", wm)
+    if not cook:
+        c.err(f"{wm}: cook must not be empty")
+    if not f.get("left"):
+        c.err(wc + "meal needs a left visual (only what lies by the fire is cooked)")
+    if f.get("use") == "sit":
+        c.err(wc + "a find one sits on is no meal")
+    if len(cook) > 32:
+        c.err(wc + "meal cook must be an item visual id of 1-32 characters")
+    if not 1 <= len(portion) <= 32:
+        c.err(wc + "meal portion must be an item visual id of 1-32 characters")
+    for what, lines in (("serve", serve), ("say", say)):
+        if not lines:
+            c.err(wc + f"meal {what} needs at least one line")
+        if len(lines) > 32:
+            c.err(wc + f"meal {what} holds at most 32 lines")
+        for line in lines:
+            why = bark_line_problem(line, "")
+            if why:
+                c.err(wc + f"meal {what} line '{line[:40]}' {why}")
 
 
 def check_camp(c, camp) -> None:
@@ -334,7 +370,7 @@ def check_camp(c, camp) -> None:
     stock = _span(c, camp, "stock_seconds", w)
     if stock and not 10 <= stock[0] <= stock[1] <= 86400:
         c.err(f"{w}.stock_seconds must be [min, max] with 10 <= min <= max <= 86400")
-    for key, lo, hi in (("stock_piles", 0, 8), ("stock_pile_max", 1, 5)):
+    for key, lo, hi in (("stock_piles", 0, 7), ("stock_pile_max", 1, 5)):  # (Phase 55: a place more for what cooks)
         v = camp.get(key)
         if not isinstance(v, int) or isinstance(v, bool):
             c.err(f"{w}: '{key}' must be an integer")
@@ -359,9 +395,16 @@ def check_camp(c, camp) -> None:
         c.err(f"{w}: 'fire_high_seconds' must be a finite number")
     elif not 1 <= float(camp["fire_high_seconds"]) <= 3600:
         c.err(f"{w}.fire_high_seconds must be 1..3600")
+    # Phase 55: supper (required in the shipped file; the server keeps defaults for partial test content).
+    cook = _span(c, camp, "cook_seconds", w)
+    if cook and not 1 <= cook[0] <= cook[1] <= 300:
+        c.err(f"{w}.cook_seconds must be [min, max] with 1 <= min <= max <= 300")
+    supper = _span(c, camp, "supper_seconds", w)
+    if supper and not 1 <= supper[0] <= supper[1] <= 600:
+        c.err(f"{w}.supper_seconds must be [min, max] with 1 <= min <= max <= 600")
     for k in camp:
         if k not in ("use_gap_seconds", "use_seconds", "fire_high_seconds", "seat_radius", "doze_aggro_mult", "rouse_seconds", "errand_gap_seconds", "errand_distance", "errand_linger_seconds",
-                     "stock_seconds", "stock_piles", "stock_pile_max", "stock_radius", "_comment"):
+                     "stock_seconds", "stock_piles", "stock_pile_max", "stock_radius", "cook_seconds", "supper_seconds", "_comment"):
             c.err(f"{w}: unknown key '{k}'")
 
 

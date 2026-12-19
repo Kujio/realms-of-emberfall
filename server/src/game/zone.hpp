@@ -299,6 +299,7 @@ struct PlayerEntity {
 
 enum class CampErrand : std::uint8_t { None, Out, Linger, Back };  // Phase 41
 enum class CampChore : std::uint8_t { None, ToPile, AtPile, ToFire, AtFire };  // Phase 48
+enum class Supper : std::uint8_t { None, Due, Cooking, Eating };              // Phase 55
 enum class ShopStep : std::uint8_t { None, ToTray, Asking, Handed };  // Phase 51
 enum class ChatStep : std::uint8_t { None, ToMeet, Waiting, Talking };  // Phase 52
 
@@ -379,6 +380,13 @@ struct MobEntity {
   Vec3 chore_at;
   std::uint32_t chore_until = 0;
   bool working = false;
+  // Phase 55: a camp's cook (its chore is the supper: from the pile to the fire, cooking there); one sat at its seat for
+  // supper (supping), and eating there (eating: its carry is the find whose meal it eats, shown as the meal's portion),
+  // and what the players near it were last told of that.
+  bool chore_meal = false;
+  bool supping = false;
+  bool eating = false;
+  bool eating_sent = false;
   // Phase 54: a townsperson at a task of its round (MobSpawn::RouteTask): working until then (0 = not at one), at the
   // task of that point of its route (kept: the route's point may change before the task is ended, on the way home).
   std::uint32_t task_until = 0;
@@ -868,6 +876,16 @@ class Zone {
     std::uint32_t next_chore_tick = 0;
     std::uint32_t fire_high_until = 0;
     std::uint32_t stoke_tick = 0;  // Phase 50: when the watch is to build the fire up for the night (0 = it need not)
+    // Phase 55: supper at nightfall: due (waiting for the fire to be built up, then for its cook), cooking or being
+    // eaten; its cook (0 = not chosen yet); what cooks over the fire (a cook visual, nullptr = nothing) and the left
+    // visual of the find it was made from (the eaters' portions are of that); when the step ends (Due: given up
+    // waiting; Eating: supper is over); when the next line is said over it.
+    Supper supper = Supper::None;
+    EntityId cook = 0;
+    const std::string* cooking = nullptr;
+    const std::string* meal_left = nullptr;
+    std::uint32_t supper_until = 0;
+    std::uint32_t supper_say_tick = 0;
     // Phase 48: townsfolk: the loads set down along the route, oldest first (load: an index into the group's
     // definition's loads). fresh: set down on the visit its bearer is still making, so not the one taken up next.
     struct LaidLoad {
@@ -980,6 +998,16 @@ class Zone {
   bool start_chore(MobEntity& m, SpawnGroup& g);
   // Phase 50: the camp's watch (seat 0) goes to build up the fire, once it is due after dusk.
   bool start_stoking(MobEntity& m, SpawnGroup& g);
+  // Phase 55: supper. tick_suppers (every tick) calls a camp's supper off (dawn, a cry, nobody cooked in time, its cook
+  // fallen), picks its cook, has the eaters say a line now and then, and ends it. start_cooking: the cook, once the fire
+  // is built up, sets off for a pile with food in it. end_supper: over (or called off); the eaters stop as they next
+  // think. start_eating / stop_eating: a member sat at its seat is served (its portion in hand), or done.
+  void tick_suppers(ZoneSink& sink);
+  bool camp_has_food(const SpawnGroup& g) const;  // a camp's piles hold something its people make a meal of
+  bool start_cooking(MobEntity& m, SpawnGroup& g);
+  void end_supper(SpawnGroup& g);
+  void start_eating(MobEntity& m, const SpawnGroup& g);
+  void stop_eating(MobEntity& m);
   void end_chore(MobEntity& m);
   Vec3 pile_point(const SpawnGroup& g, std::size_t place) const;
   void take_from_pile(SpawnGroup& g, std::size_t place);
