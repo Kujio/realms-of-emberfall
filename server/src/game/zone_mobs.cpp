@@ -349,6 +349,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     end_shop(m);
     end_chat(m);  // Phase 52: and talking
     end_chore(m);  // Phase 48: nor does it go on with what it was at by the fire
+    end_task(m, false);  // Phase 54: nor with a task of its round (before fear runs it off)
   }
 
   // Proximity aggro (staggered): the first living, non-trivial player in range (Phase 39: nearer, asleep).
@@ -462,6 +463,8 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   const bool busy = !on_errand && !turned_in && camp_chore(m, sink);
   const bool shopping = !busy && town_shop(m, sink);  // Phase 51: a townsperson stopped at a hawker's tray
   const bool talking = !busy && !shopping && town_chat(m, sink);  // Phase 52: or for a word with another
+  if (m.task_until != 0 && (tick_ >= m.task_until || m.state != AiState::Idle))  // Phase 54: done (or called off)
+    end_task(m, m.state == AiState::Idle);
   if (m.serving != 0) {  // (a hawker whose customer is gone, killed or called off some other way, is free again)
     const MobEntity* b = find_mob(m.serving);
     if (!b || !b->alive() || b->shop == ShopStep::None || b->shop_at != m.id) m.serving = 0;
@@ -491,7 +494,10 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   if (next != m.state) {
     const AiState was = m.state;
     set_mob_state(m, next);
-    if (patrol && patrol->spawn.linger && !m.def->loads.empty() && !m.def->keeps_load) townsperson_load(m, was, sink);  // Phase 47
+    if (patrol && patrol->spawn.linger && !m.def->loads.empty() && !m.def->keeps_load) {
+      if (patrol->spawn.tasks.empty()) townsperson_load(m, was, sink);  // Phase 47
+      else route_task(m, was, sink);  // Phase 54: its round has a task at each stop instead
+    }
   }
   if (stunned) return;
 

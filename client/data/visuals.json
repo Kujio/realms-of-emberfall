@@ -936,6 +936,20 @@
    "scene": "res://assets/models/emberfall_basic/carry_basket.glb",
    "slot": "carry"
   },
+  "carry_brush": {
+   "attach_point": "main_hand",
+   "grip": "tool",
+   "id": "carry_brush",
+   "scene": "res://assets/models/emberfall_basic/carry_brush.glb",
+   "slot": "carry"
+  },
+  "carry_bucket": {
+   "attach_point": "main_hand",
+   "grip": "hang",
+   "id": "carry_bucket",
+   "scene": "res://assets/models/emberfall_basic/carry_bucket.glb",
+   "slot": "carry"
+  },
   "carry_crate": {
    "id": "carry_crate",
    "scene": "res://assets/models/emberfall_basic/carry_crate.glb",

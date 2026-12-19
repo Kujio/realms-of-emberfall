@@ -2128,6 +2128,8 @@
     {"id": "carry_pot", "scene": "res://assets/models/emberfall_basic/carry_pot.glb", "slot": "carry"},
     {"id": "carry_tray", "scene": "res://assets/models/emberfall_basic/carry_tray.glb", "slot": "carry", "grip": "sides", "position": [0.0, 0.03, 0.0],
      "places": [[-0.155, -0.085, 0.172], [0.155, -0.085, 0.172], [-0.155, -0.085, -0.012], [0.155, -0.085, -0.012]]},
+    {"id": "carry_bucket", "scene": "res://assets/models/emberfall_basic/carry_bucket.glb", "slot": "carry", "grip": "hang", "attach_point": "main_hand"},
+    {"id": "carry_brush", "scene": "res://assets/models/emberfall_basic/carry_brush.glb", "slot": "carry", "grip": "tool", "attach_point": "main_hand"},
     {"id": "ware_book_blue", "scene": "res://assets/models/emberfall_basic/ware_book_blue.glb", "slot": "ware"},
     {"id": "ware_book_green", "scene": "res://assets/models/emberfall_basic/ware_book_green.glb", "slot": "ware"},
     {"id": "ware_book_brown", "scene": "res://assets/models/emberfall_basic/ware_book_brown.glb", "slot": "ware"},

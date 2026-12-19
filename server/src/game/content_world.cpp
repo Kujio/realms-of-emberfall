@@ -104,12 +104,51 @@ void parse_spawns(Parser& p, const json& j, const std::string& w, std::vector<Mo
         }
         s.loop = p.boolean(pt, "loop", wp, false, false);
         s.linger = p.boolean(pt, "linger", wp, false, false);
+        // Phase 54: [null | {face: [x, z], work, hold, say?}, ...], one for each waypoint.
+        if (has(pt, "tasks")) {
+          const auto& tl = pt.at("tasks");
+          if (!tl.is_array()) {
+            p.error(wp + ".tasks: must be an array, one task (or null) for each waypoint");
+          } else {
+            for (std::size_t i = 0; i < tl.size(); ++i) {
+              const std::string wt = wp + ".tasks[" + std::to_string(i) + "]";
+              MobSpawn::RouteTask t;
+              if (tl[i].is_null()) {
+                s.tasks.push_back(t);
+                continue;
+              }
+              if (!tl[i].is_object()) {
+                p.error(wt + ": must be null or {face, work, hold, say, then}");
+                s.tasks.push_back(t);
+                continue;
+              }
+              const auto& tj = tl[i];
+              t.set = true;
+              if (!has(tj, "face") || !tj.at("face").is_array() || tj.at("face").size() != 2 || !tj.at("face")[0].is_number() ||
+                  !tj.at("face")[1].is_number()) {
+                p.error(wt + ".face: must be [x, z]");
+              } else {
+                t.face_x = tj.at("face")[0].get<float>();
+                t.face_z = tj.at("face")[1].get<float>();
+              }
+              t.work = p.num(tj, "work", wt, 0.0f);
+              t.hold = p.str(tj, "hold", wt, false);
+              if (has(tj, "say")) t.say = p.str(tj, "say", wt);
+              t.has_then = has(tj, "then");
+              if (t.has_then) t.then = p.str(tj, "then", wt, false);
+              for (const auto& [tk, tv] : tj.items())
+                if (tk != "face" && tk != "work" && tk != "hold" && tk != "say" && tk != "then" && tk != "_comment") p.error(wt + ": unknown key '" + tk + "'");
+              s.tasks.push_back(std::move(t));
+            }
+          }
+        }
       } else {
         s.road = p.integer(pt, "road", wp, -1);
         s.road_from = p.integer(pt, "from", wp, 0);
         s.road_to = p.integer(pt, "to", wp, 0);
         if (s.road < 0) p.error(wp + ": road must be one of the zone's roads (0 or more)");
         if (has(pt, "loop") || has(pt, "linger")) p.error(wp + ": a road patrol sets loop or linger with no route");
+        if (has(pt, "tasks")) p.error(wp + ": has tasks but no route (a task goes with a route's waypoint)");
       }
     }
     if (has(sp[k], "hours")) {  // Phase 36
@@ -738,6 +777,31 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
         }
         if (sp.count > 4) e.push_back(wp + "is at most 4 strong");
         if (z.is_dungeon() || !sp.room.empty()) e.push_back(wp + "is outdoors only");
+        // Phase 54: tasks at its waypoints: one for each, on a lingering route of one townsperson, which holds one of its
+        // own loads at each (it carries nothing else about), faces something within reach and says its own chores.
+        if (!sp.tasks.empty()) {
+          const MobDef* md = c.find_mob(sp.mob);
+          const int bi = md ? c.social.find_barks(md->barks) : -1;
+          const BarkSet* bs = bi >= 0 ? &c.social.barks[static_cast<std::size_t>(bi)] : nullptr;
+          if (sp.tasks.size() != static_cast<std::size_t>(n)) e.push_back(wp + "needs one task (or null) for each of its " + std::to_string(n) + " points");
+          if (!sp.linger) e.push_back(wp + "has tasks: it must linger at its points");
+          if (sp.count != 1) e.push_back(wp + "has tasks: it is walked by one alone");
+          if (md && (md->loads.empty() || md->keeps_load)) e.push_back(wp + "has tasks: its mob must carry loads about (and not keep one)");
+          for (std::size_t i = 0; i < sp.tasks.size() && i < static_cast<std::size_t>(n); ++i) {
+            const auto& t = sp.tasks[i];
+            if (!t.set) continue;
+            const std::string wt = wp + "task " + std::to_string(i) + " ";
+            const float d = std::hypot(t.face_x - sp.route[2 * i], t.face_z - sp.route[2 * i + 1]);
+            if (!std::isfinite(d) || d < 0.3f || d > 3.0f) e.push_back(wt + "must face something 0.3..3 m from its point");
+            else if (map_of(z).sweep_clear(t.face_x, t.face_z, t.face_x, t.face_z, 0.3f))
+              e.push_back(wt + "faces nothing solid (a wall or an obstacle within 0.3 m of where it looks)");
+            if (!std::isfinite(t.work) || t.work < 1.0f || t.work > 60.0f) e.push_back(wt + "work must be 1..60 seconds");
+            const auto a_load = [&](const std::string& v) { return v.empty() || (md && std::find(md->loads.begin(), md->loads.end(), v) != md->loads.end()); };
+            if (!a_load(t.hold)) e.push_back(wt + "holds '" + t.hold + "', which is not one of '" + sp.mob + "''s loads");
+            if (!a_load(t.then)) e.push_back(wt + "then carries '" + t.then + "', which is not one of '" + sp.mob + "''s loads");
+            if (!t.say.empty() && (!bs || !bs->chore(t.say))) e.push_back(wt + "says '" + t.say + "', which its barks have no chores list for");
+          }
+        }
       }
       // Phase 39: a camp sleeps round its fire: outdoors, staying put (no patrol), out at every hour, at most eight
       // round one fire, and every seat open ground for a body inside the zone.

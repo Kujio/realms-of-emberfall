@@ -302,6 +302,14 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
       lines("answer", set.answer);
       lines("part", set.part);
       lines("set_down", set.set_down);
+      // Phase 54: {"fill": [...], "brush": [...]}: what one at a task on its round says, by the task's `say`.
+      if (b.contains("chores")) {
+        const json& cj = b.at("chores");
+        if (!cj.is_object()) p.error(wb + ".chores: must be an object");
+        else
+          for (const auto& [k, v] : cj.items())
+            if (k != "_comment") set.chores.emplace_back(k, p.str_list(cj, k.c_str(), wb + ".chores"));
+      }
       // Phase 53: {"fight": {"saw": [...], "heard": [...]}, "warned": {...}, "sold_out": {...}}, each kind optional.
       if (b.contains("news")) {
         const json& nj = b.at("news");
@@ -361,7 +369,7 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
       for (const auto& [k, v] : b.items())
         if (k != "id" && k != "every" && k != "day" && k != "homeward" && k != "night" && k != "hail" && k != "alarm" && k != "warn" && k != "errand" && k != "stoke" &&
             k != "hawk" && k != "buy" && k != "sell" && k != "greet" && k != "gossip" && k != "answer" && k != "part" && k != "set_down" && k != "finds" &&
-            k != "news" && k != "_comment")
+            k != "news" && k != "chores" && k != "_comment")
           p.error(wb + ": unknown key '" + k + "'");
       s.barks.push_back(std::move(set));
     }
@@ -499,7 +507,8 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
     if (b.every_min < 10.0f || b.every_max < b.every_min || b.every_max > 3600.0f)
       e.push_back(w + "every must be [min, max] seconds with 10 <= min <= max <= 3600");
     if (b.day.empty() && b.homeward.empty() && b.night.empty() && b.hail.empty() && b.alarm.empty() && b.warn.empty() && b.errand.empty() && b.hawk.empty() &&
-        b.set_down.empty() && b.stoke.empty() && b.buy.empty() && b.sell.empty() && b.greet.empty() && b.gossip.empty() && b.answer.empty() && b.part.empty() && !b.has_news())
+        b.set_down.empty() && b.stoke.empty() && b.buy.empty() && b.sell.empty() && b.greet.empty() && b.gossip.empty() && b.answer.empty() && b.part.empty() && !b.has_news() &&
+        b.chores.empty())
       e.push_back(w + "has no lines");
     const std::pair<const char*, const std::vector<std::string>*> lists[] = {
         {"day", &b.day}, {"homeward", &b.homeward}, {"night", &b.night}, {"hail", &b.hail}, {"alarm", &b.alarm}, {"warn", &b.warn}, {"errand", &b.errand}, {"hawk", &b.hawk},
@@ -510,6 +519,15 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
       if (list->size() > 32) e.push_back(w + name + " holds at most 32 lines");
       for (const auto& line : *list)
         if (const std::string why = bark_line_problem(line, names); !why.empty()) e.push_back(w + name + " line '" + line.substr(0, 40) + "' " + why);
+    }
+    // Phase 54: chores: up to 16 keys (as ids), each 1..32 lines naming nobody.
+    if (b.chores.size() > 16) e.push_back(w + "chores holds at most 16 lists");
+    for (const auto& [key, list] : b.chores) {
+      const std::string wc = w + "chores." + key;
+      if (!bark_id_ok(key)) e.push_back(w + "chores key '" + key.substr(0, 40) + "' must be 1-32 chars of [a-z0-9_]");
+      if (list.empty() || list.size() > 32) e.push_back(wc + " must hold 1..32 lines");
+      for (const auto& line : list)
+        if (const std::string why = bark_line_problem(line, ""); !why.empty()) e.push_back(wc + " line '" + line.substr(0, 40) + "' " + why);
     }
     // Phase 53: news lines name who it was about; sold_out ones may say what they bought, too.
     for (std::size_t k = 0; k < kNewsKinds; ++k) {

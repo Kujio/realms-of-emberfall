@@ -846,8 +846,34 @@ def _tray() -> list[Box]:
     return boxes
 
 
+# Phase 54: a groom's things, held in one hand (models.json attach_point main_hand): the origin is in the fist, the hand's
+# grip along Z (as a weapon's), and the visual's own rotation turns them to hang or point as a hand holds them.
+def _bucket() -> list[Box]:
+    # Hung by its bail from the fist: staves as an octagon (two crossed boxes) below, two iron hoops, water near the brim
+    # (above the staves' solid top, inside a lip of four staves that stand up to the rim).
+    rim, low, r = -0.13, -0.4, 0.14
+    top = rim - 0.035  # the solid body's top
+    mid = (top + low) / 2
+    boxes = [Box("", (0.0, mid, 0.0), (2 * r, top - low, 0.2), "Plank"), Box("", (0.0, mid, 0.0), (0.2, top - low, 2 * r), "Plank"),
+             Box("", (0.0, mid, 0.0), (0.25, top - low, 0.25), "Plank"),
+             Box("", (0.0, top + 0.004, 0.0), (0.24, 0.008, 0.24), "Glass")]
+    boxes += [Box("", (s * (r - 0.01), top + 0.0175, 0.0), (0.02, 0.035, 0.2), "Plank") for s in (-1, 1)]
+    boxes += [Box("", (0.0, top + 0.0175, s * (r - 0.01)), (0.2, 0.035, 0.02), "Plank") for s in (-1, 1)]
+    for y in (rim - 0.04, low + 0.05):
+        boxes += [Box("", (0.0, y, 0.0), (2 * r + 0.012, 0.025, 0.21), "Iron"), Box("", (0.0, y, 0.0), (0.21, 0.025, 2 * r + 0.012), "Iron")]
+    boxes += [Box("", (x, rim / 2, 0.0), (0.012, -rim, 0.012), "Iron") for x in (-r, r)]  # the bail, up from the rim
+    boxes.append(Box("", (0.0, 0.0, 0.0), (2 * r + 0.012, 0.016, 0.016), "Iron"))  # and across, in the fist
+    return boxes
+
+
+def _brush() -> list[Box]:
+    # A grooming brush: a short handle in the fist, a wooden back, stiff bristles under it.
+    return [Box("", (0.0, 0.0, 0.0), (0.028, 0.028, 0.12), "Plank"), Box("", (0.0, 0.0, 0.13), (0.075, 0.035, 0.17), "Plank"),
+            Box("", (0.0, -0.035, 0.13), (0.065, 0.04, 0.155), "Bark")]
+
+
 CARRIES = {"firewood": _firewood, "game": _game, "fish": _fish, "sack": _sack, "reeds": _reeds, "rock": _rock, "crate": _crate, "keg": _keg,
-           "parcels": _parcels, "basket": _basket, "pot": _pot, "tray": _tray}
+           "parcels": _parcels, "basket": _basket, "pot": _pot, "tray": _tray, "bucket": _bucket, "brush": _brush}
 
 
 # ----------------------------------------------------------------------------- a hawker's goods (Phase 49)

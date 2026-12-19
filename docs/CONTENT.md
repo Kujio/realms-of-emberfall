@@ -232,6 +232,15 @@ starts with "a" or "an", and is given a capital where it starts a sentence); `so
 The town's `news_seconds` is how long a story is talked of. Any `answer` line follows a piece of news, so answers should
 fit both the city's gossip and its news.
 
+Phase 54: a lingering route may also give each of its points a task (`patrol.tasks`, one entry per point of `route`, `null`
+for an ordinary stop), as the cities' grooms do (`tools/gen_world.py` `groom_round`): `{"face": [x, z], "work": seconds,
+"hold": load, "say": chore, "then": load}`. Arrived at the point, the townsperson takes `hold` in hand (one of its
+`loads`; left out, empty-handed), turns to `face` (0.3..3 m away, on a wall or something solid), and works there `work`
+seconds (1..60), saying one of its bark set's `chores.<say>` lines one time in three; it then carries `then` on (one of
+its loads, or `""` for nothing; left out, what it held). Only a single townsperson (`count` 1) with `loads`, not
+`keeps_load`, may have tasks. `chores` is an object of lists in the bark set, at most 16, each of 1..32 lines that name
+nobody. A load whose item visual has grip `hang` (a bucket) or `tool` (a brush) is held in one hand at `main_hand`.
+
 ## What camps do with their finds (Phase 48)
 
 A camp bark set's find (`social.json`) that leaves something by the fire (`left`) may say how it is put to `use`, with

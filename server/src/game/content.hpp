@@ -139,6 +139,21 @@ struct MobSpawn {
   std::vector<float> route{};
   bool loop = false;
   bool linger = false;
+  // Phase 54: something to do at a waypoint of a lingering route (a groom at the stablemaster's pen), one for each
+  // waypoint (or none at all): face (face_x, face_z), hold one of the mob's loads (`hold`; "" = empty-handed), and work at
+  // it for `work` seconds, now and then saying a line of its barks' chores.<say> ("" = nothing); then go on carrying
+  // `then` (one of its loads, or "" for nothing; unset = what it held). set = false: an ordinary stop.
+  struct RouteTask {
+    bool set = false;
+    float face_x = 0.0f;
+    float face_z = 0.0f;
+    float work = 0.0f;
+    std::string hold;
+    std::string say;
+    std::string then;
+    bool has_then = false;
+  };
+  std::vector<RouteTask> tasks{};
   // Phase 36: when the group is out (day: dawn to dusk; night: dusk to dawn). Out of its hours a calm member
   // walks home (its first waypoint, or the spawn point) and goes indoors, and comes back when its hours begin.
   SpawnHours hours = SpawnHours::Any;

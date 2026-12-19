@@ -82,6 +82,7 @@ func _run() -> void:
 	_test_routes()
 	_test_roads_speed()
 	await _test_carried_finds()
+	await _test_one_handed()
 	_test_camp_stock()
 	await _test_sky_and_weather()
 	await _test_world_ui()
@@ -1897,7 +1898,7 @@ func _test_roads_speed() -> void:
 	check(Routes.step_factor(roads, 20, 0, true, false, 25.0) == 1.0, "nor one in a fight or sneaking")
 	check(Routes.step_factor(roads, 20, 0, false, true, 25.0) == 1.0, "nor a fear's run")
 	# Zones with roads hash them; the server pins the same numbers (test_world.cpp "shipped roads").
-	var pinned: Dictionary = {"emberhold": 1156409084, "thornwood": 3449044811, "cragmouth": 3295116718, "emberglade": 1654745890}
+	var pinned: Dictionary = {"emberhold": 1011607569, "thornwood": 3783393319, "cragmouth": 2381766171, "emberglade": 1654745890}
 	for zid: String in pinned.keys():
 		var zz: ZoneData = ZoneData.new()
 		zz.load_file(zid)
@@ -3595,6 +3596,84 @@ func _test_reticle_and_tags() -> void:
 
 
 ## Phase 17: the ranged auto-attack's controls, thrown weapons, and other players seen at work.
+## Phase 54: a groom's bucket and brush, held in the right hand: the arms are its own (it walks with them, and talks with
+## its free hand); the bucket hangs plumb, and at work is held out in both hands and tipped; the brush is held upright,
+## bristles to the front, and at work stroked up and down before it.
+func _test_one_handed() -> void:
+	section("one-handed things")
+	VisualLibrary.override_data(null)
+	for f: String in ["carry_bucket", "carry_brush"]:
+		var v: Dictionary = VisualLibrary.visual_by_id(f)
+		check(str(v.get("slot", "")) == "carry" and str(v.get("attach_point", "")) == "main_hand", "the %s is carried in the right hand" % f.trim_prefix("carry_"))
+	var at: Callable = func(v: CharacterVisual, bone: String) -> Vector3:
+		var s3: Skeleton3D = v.skeleton()
+		return (v.global_transform.affine_inverse() * s3.global_transform) * s3.get_bone_global_pose(s3.find_bone(bone)).origin
+	var held: Callable = func(v: CharacterVisual) -> Node3D:
+		return ((v.attached["carry"] as Node3D).get_child(0) as Node3D)
+	var groom: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look("pf_villager"), "carry_bucket"))
+	await process_frame
+	check(not groom.is_placeholder and groom.attached.has("carry"), "a groom holds a bucket")
+	check(not groom.arms_full() and groom.hand_free(), "in one hand: its arms are its own, the other hand free")
+	for speed: float in [0.0, 1.6]:
+		var tilt: float = 0.0
+		var far: float = 0.0
+		for i: int in range(40):
+			groom.step(1.0 / 30.0, speed, false, 0.0)
+			await process_frame
+			tilt = maxf(tilt, rad_to_deg((held.call(groom) as Node3D).global_basis.y.angle_to(Vector3.UP)))
+			far = maxf(far, (groom.global_transform.affine_inverse() * (held.call(groom) as Node3D).global_position).distance_to(at.call(groom, "RightHand")))
+		var what: String = "walking" if speed > 0.0 else "standing"
+		check(tilt < 5.0, "%s, the bucket hangs plumb (at most %.1f degrees off)" % [what, tilt])
+		check(far < 0.2, "%s, from the right hand (at most %.2f m off it)" % [what, far])
+	groom.busy = true
+	for i: int in range(40):
+		groom.step(1.0 / 30.0, 0.0, false, 0.0)
+	await process_frame
+	var bucket: Node3D = held.call(groom) as Node3D
+	var tip: float = rad_to_deg(bucket.global_basis.y.angle_to(Vector3.UP))
+	var ahead: Vector3 = groom.global_transform.basis * Vector3.FORWARD  # (characters face -Z)
+	check(absf(tip - rad_to_deg(CharacterVisual.POUR_TIP)) < 8.0 and bucket.global_basis.y.dot(ahead) > 0.3, "pouring, it tips the bucket forward (%.0f degrees)" % tip)
+	var chest: Vector3 = at.call(groom, "Spine2")
+	for side: String in ["Left", "Right"]:
+		var hand: Vector3 = at.call(groom, side + "Hand")
+		check(hand.z < chest.z - 0.2, "pouring, its %s hand is out in front (%s from the chest)" % [side.to_lower(), hand - chest])
+	groom.busy = false
+	groom.set_carry(VisualLibrary.visual_by_id("carry_brush"))
+	for i: int in range(30):
+		groom.step(1.0 / 30.0, 1.6, false, 0.0)
+	await process_frame
+	var brush: Node3D = held.call(groom) as Node3D
+	check(rad_to_deg(brush.global_basis.z.angle_to(Vector3.UP)) < 6.0 and (-brush.global_basis.y).dot(ahead) > 0.95, "walking, it holds the brush upright, bristles to the front")
+	groom.busy = true
+	var low: float = INF
+	var high: float = -INF
+	for i: int in range(60):
+		groom.step(1.0 / 30.0, 0.0, false, 0.0)
+		await process_frame
+		var y: float = (at.call(groom, "RightHand") as Vector3).y
+		low = minf(low, y)
+		high = maxf(high, y)
+	chest = at.call(groom, "Spine2")
+	var right: Vector3 = at.call(groom, "RightHand")
+	var left: Vector3 = at.call(groom, "LeftHand")
+	check(right.z < chest.z - 0.3 and high > chest.y - 0.25 and low < chest.y + 0.1, "brushing, its right hand is out in front, about chest high (%s from the chest)" % (right - chest))
+	check(high - low > 0.08, "and strokes up and down (%.2f m)" % (high - low))
+	check(left.z < chest.z - 0.25, "its left hand on the beast before it (%s from the chest)" % (left - chest))
+	groom.busy = false
+	for i: int in range(60):  # (at rest first)
+		groom.step(1.0 / 30.0, 0.0, false, 0.0)
+	var still: Vector3 = at.call(groom, "LeftHand")
+	# It talks with its free hand while it holds the brush: the hand comes up or out (not only the talk's timer runs).
+	groom.talk(2.0)
+	var moved: float = 0.0
+	for i: int in range(30):
+		groom.step(1.0 / 30.0, 0.0, false, 0.0)
+		moved = maxf(moved, (at.call(groom, "LeftHand") as Vector3).distance_to(still))
+	check(groom.talk_amount() > 0.9, "holding the brush, it talks")
+	check(moved > 0.1, "and gestures with its free hand as it does (%.2f m)" % moved)
+	groom.queue_free()
+
+
 func _test_ranged_and_work() -> void:
 	section("ranged attack and work pose")
 	check(ClassUi.is_command("cmd:auto_fire") and ClassUi.command_label("cmd:auto_fire") == "Ranged attack", "the ranged attack is a hotbar command")

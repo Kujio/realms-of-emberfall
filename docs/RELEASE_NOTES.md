@@ -1,3 +1,39 @@
+# Realms of Emberfall 0.47.0
+
+Seeing to the animals. The protocol (v33) and the database schema (v13) are unchanged, but the three starting cities'
+layouts are not: a 0.46.0 client still connects to a 0.47.0 server, but in those cities it says its copy differs and asks
+to be updated. Until it is, it does not draw the water butt by each pen and stutters against it; nor does it know the
+bucket and the brush, so the groom goes about its work empty-handed, with the old working motion of the arms.
+
+## Downloads
+
+- `EmberfallSetup-0.47.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.47.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **A groom at every stable.** Each starting city has one (Wat Hollin in Emberhold, Pip Thistledown in Thornwood, Dagny
+  Hearthrock in Cragmouth), who sees to the mounts at the stablemaster's rail all day.
+- **Round and round.** It fills a bucket at the new water butt by the end of the rail and pours it into each trough, then
+  leaves the bucket, takes a brush from the stand beside the butt and brushes each mount's head in turn, and starts again.
+  Now and then it says so, in its city's voice.
+- **One hand full.** The bucket hangs from one hand and the brush is held in it upright, so the groom walks with its arms
+  swinging and talks with its free hand. Pouring, it holds the bucket out in both hands and tips it; brushing, it strokes
+  up and down with one hand on the beast.
+- Like the rest of the townsfolk it stops for a word with its neighbours, hears the town's news and runs from a fight, but
+  never in the middle of a task. Hail it at its work and it stops to answer.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- The mounts take no notice: they neither drink from the troughs nor turn to the brush.
+- The bucket and the brush appear in the groom's hand as it starts a task; it is not seen putting one down for the other.
+
 # Realms of Emberfall 0.46.0
 
 Talk of the town. Only the server changes: the protocol (v33), the database schema (v13), the cities' layouts and the client
