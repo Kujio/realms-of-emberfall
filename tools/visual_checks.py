@@ -546,7 +546,9 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                 c.err(f"mob '{e.get('id')}': load '{load_id}' is held at '{point}', which model '{e['model']}' has no attachment point for")  # Phase 54
         mdl = e.get("model", "humanoid")
         info = model_info.get(mdl) if isinstance(mdl, str) else None
-        if info is not None and CARRY_SLOT not in model_attachments.get(mdl, {}) and CARRY_BONE not in info.joints:
+        at_carry = any(isinstance(visual_by.get(x), dict) and visual_by[x].get("attach_point", CARRY_SLOT) == CARRY_SLOT
+                       for x in loads if isinstance(x, str))  # (Phase 54: loads held in the hand need no carry point)
+        if info is not None and at_carry and CARRY_SLOT not in model_attachments.get(mdl, {}) and CARRY_BONE not in info.joints:
             c.err(f"mob '{e.get('id')}': carries loads about, but model '{mdl}' has no carry point or {CARRY_BONE} bone")
     # Phase 49: every ware of a hawker shows on the tray, which has a place for each of the day's.
     loads_of = {e["id"]: e["loads"] for e in mobs if isinstance(e, dict) and isinstance(e.get("id"), str) and isinstance(e.get("loads"), list)
