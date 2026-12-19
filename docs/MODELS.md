@@ -332,6 +332,13 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
   moves both arms (`CharacterVisual.busy`), and a model without arm bones shows its casting pose instead. A `carry`
   visual set down in a city stands on its lowest point, whatever its origin. `--lineup DIR --stock` also writes
   `use_sit_*`, `use_work_*`, `use_feed_*`, `use_fire_*` and `use_loads.png` (`lineup.gd` `USE_SITTERS`, `USE_WORKERS`).
+- Phase 55: a `cook` visual (`"slot": "cook"`, `cook_*.glb` from `tools/gen_models.py` `COOKS`) is what a camp cooks
+  over its fire at supper (a find's `meal.cook`); no item may show one. Its origin is the middle of the fire on the
+  ground, and nothing reaches more than 1 m from it or below the ground (`check_cook`); the food hangs from about 0.6 m
+  up, over the flames the client banks low beneath it (`camp_fire.gd` `BANKED`). A meal's `portion` is a `carry`
+  visual with `"grip": "food"` (`portion_*.glb`, `PORTIONS`), held upright in the right hand at `main_hand` and lifted
+  to the mouth every few seconds while its holder sits and works. `--lineup DIR --stock` also writes
+  `supper_<model>.png` (`lineup.gd` `SUPPERS`).
 
 ## 6. Mobs and NPCs
 

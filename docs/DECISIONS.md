@@ -3058,3 +3058,28 @@ is another game's race name, and it was replaced.
 - **The layout changes.** The water butt is solid, so the three cities' layout hashes change, and a 0.46.0 client is asked
   to update there; the protocol and the database are as before. It stands at the far end of each rail from the
   stablemaster, so it does not crowd the trade.
+
+## Phase 55: Supper by the fire
+
+- **A meal belongs to a find.** What a camp cooks is said on the find it brings home (`social.json` bark set
+  `finds[].meal`: the cook visual over the fire, the portion each eater holds, the serve and say lines), not on the
+  camp or the people. Only a find that lies by the fire can be a meal, and never one sat on (the giants' rock). The
+  cultists' sack has none: what they bring home is an offering for their flame, and they go to bed unfed.
+- **What cooks is a pile.** The spit, pot or fish on sticks is sent as one more CampStock pile at the fire's middle,
+  with a new visual slot `cook`; the protocol is unchanged. So a camp now keeps one of its eight pile places for it:
+  `camp.stock_piles` must be 0..7. A 0.47.0 client draws an unknown pile as a plain box, which is how it shows the cooking.
+- **Supper waits for the fire.** It is due at nightfall only if food lies by the fire, and the cook is chosen after the
+  watch has built the fire up: the member with the lowest seat number that is not the watch, the watch only if it is
+  alone. Supper holds bedtime back; it is called off by a cry, by dawn, by the cook being struck down,
+  and if nobody has started cooking within 90 s (a camp of sleepers roused at the wrong moment never sits up all night).
+- **Supper uses one find.** The cook takes one from the pile, as working at it would; however many lie there, supper
+  is one meal (a scene, not an economy). From now on a day chore never uses the last of a food pile (checked again when
+  the work is done, in case the rest went off meanwhile), so a camp that brought food home still has some at
+  nightfall. Without this the camps worked through every find before dark and supper almost never happened in play.
+- **Eating is sitting and working.** Eaters sit at their own seats, awake, with the `working` flag set and the portion
+  as their carry visual (grip `food`, one hand). The client lifts the portion to the mouth every few seconds instead of
+  the bent-over working motion; no new flag is needed.
+- **The client banks the fire.** While a cook visual lies over a camp's fire, the client draws that campfire low and
+  does not show the fed fire's flare, so the spit or pot can be seen; the server's fire state is untouched.
+- **Times are content.** `camp.cook_seconds` (1..300) and `camp.supper_seconds` (1..600) are spans in `social.json`,
+  15-25 s and 45-75 s as shipped.

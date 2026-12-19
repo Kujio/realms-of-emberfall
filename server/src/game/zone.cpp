@@ -810,7 +810,8 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     } else {
       mob_think(m, sink);
     }
-    if (m.alive() && (m.carry != m.carry_sent || m.bought != m.bought_sent || tray_changed(m))) send_carry(m, sink);  // Phase 43: what it carries changed
+    if (m.alive() && (m.carry != m.carry_sent || m.eating != m.eating_sent || m.bought != m.bought_sent || tray_changed(m)))
+      send_carry(m, sink);  // Phase 43: what it carries changed (Phase 55: or it is eating it)
     if (m.alive()) grid_.update(id, m.pos.x, m.pos.z);
     if (m.service.def) m.service.pos = m.pos;
   }
@@ -844,6 +845,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
   }
   lap(3);
   for (auto& [id, p] : players_) update_interest(p, sink);
+  tick_suppers(sink);     // Phase 55: before the piles are sent (what cooks over a fire goes with them)
   tick_camp_stock(sink);  // Phase 44: the piles by the camps' fires
   lap(4);
   flush_buff_lists(sink);

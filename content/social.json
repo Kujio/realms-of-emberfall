@@ -516,7 +516,10 @@
         {"carry": "carry_firewood", "left": "stock_woodpile", "home": ["Wood's here. Don't all thank me at once.", "There. That'll keep the fire till morning."],
          "use": "feed", "say": ["Another log on. Feel that?", "Can't plot with cold hands."]},
         {"carry": "carry_game", "left": "stock_game", "home": ["Snares paid off. Somebody skin this.", "Meat tonight, lads. Fresh off the hill."],
-         "use": "work", "say": ["Hold still, dinner.", "Haunch for me. Ribs for you lot."]}]},
+         "use": "work", "say": ["Hold still, dinner.", "Haunch for me. Ribs for you lot."],
+         "meal": {"cook": "cook_spit", "portion": "portion_meat",
+          "serve": ["Grub's up. Form a line, or don't. I'm not your mother.", "Haunch is done. First come, first fed."],
+          "say": ["Needs salt. Everything needs salt.", "Best meal I've had since the last one I stole.", "Pass the bit with the crackling."]}}]},
       {"id": "skulk_camp", "every": [45, 120],
        "day": ["Shiny! Mine! No, mine!",
         "Traps set. Traps always set.",
@@ -539,7 +542,10 @@
         "Find mushrooms. Good mushrooms. Not the purple ones."],
        "finds": [
         {"carry": "carry_sack", "left": "stock_sack", "home": ["Sack full! Nobody look in sack!", "Shinies! Skulk found shinies! ...Mostly rocks."],
-         "use": "work", "say": ["Skulk count shinies. One. Two. Rock.", "Whose sack? Skulk's sack!"]},
+         "use": "work", "say": ["Skulk count shinies. One. Two. Rock.", "Whose sack? Skulk's sack!"],
+         "meal": {"cook": "cook_pot", "portion": "portion_bowl",
+          "serve": ["Stew ready! Skulk stew! Mostly mushrooms!", "Pot bubble. Pot done. Eat!"],
+          "say": ["Crunchy bit. Was rock. Still good.", "Skulk make best stew. Skulk say so.", "More! More in bowl!"]}},
         {"carry": "carry_firewood", "left": "stock_woodpile", "home": ["Sticks for fire. Skulk is good skulk.", "Brought sticks. Fire small, remember!"],
          "use": "feed", "say": ["Fire hungry. Skulk feed fire.", "Eat stick, fire! Not skulk!"]}]},
       {"id": "mirefolk_camp", "every": [55, 140],
@@ -564,7 +570,10 @@
         "Gone to the deep pool. Keep the smoke thick."],
        "finds": [
         {"carry": "carry_fish", "left": "stock_fish", "home": ["The pots were full. The Coiled One provides.", "Eels for the pot. Fat ones."],
-         "use": "work", "say": ["Scales off, then smoke. The old way.", "This one is fat. The Coiled One smiles."]},
+         "use": "work", "say": ["Scales off, then smoke. The old way.", "This one is fat. The Coiled One smiles."],
+         "meal": {"cook": "cook_fish", "portion": "portion_fish",
+          "serve": ["The eels are done. Eat, and thank the deep.", "Off the sticks, all of you, before they char."],
+          "say": ["Sweet flesh tonight. The water was kind.", "Mind the bones. The Coiled One keeps them.", "Smoke in the skin. As it should be."]}},
         {"carry": "carry_reeds", "left": "stock_reeds", "home": ["Reeds for the roof. Dry ones, this time.", "Cut fresh from the far bank."],
          "use": "work", "say": ["Over, under, and pull. So.", "The roof will hold another flood."]}]},
       {"id": "cult_camp", "every": [60, 150],
@@ -616,11 +625,14 @@
         {"carry": "carry_rock", "left": "stock_rock", "home": ["Found good rock. Sitting rock.", "Big rock! Mine! Nobody sit."],
          "use": "sit", "say": ["Ahh. Good rock.", "Me sit now. Nobody talk."]},
         {"carry": "carry_game", "left": "stock_game_large", "home": ["Caught deer. Small deer. Still food.", "Meat! Who wants? Me want."],
-         "use": "work", "say": ["Deer too small. Need two deer.", "Chop, chop. Eat."]}]}
+         "use": "work", "say": ["Deer too small. Need two deer.", "Chop, chop. Eat."],
+         "meal": {"cook": "cook_spit", "portion": "portion_meat",
+          "serve": ["Meat done! Me first!", "Food hot. Eat now. No wait."],
+          "say": ["Good meat. More meat?", "Crunch bone. Best part.", "Small deer. Big hungry."]}}]}
     ]
   },
   "camp": {
-    "_comment": "Phase 39: the wild camps of the zones' own peoples (a zone spawn marked camp, round a fire). At night all but the first member sleep on seats seat_radius metres out round the fire, evenly spaced; asleep, a member notices a player only within doze_aggro_mult of its aggro radius. A member who spots someone (or is set on) cries one of its bark set's alarm lines, and the whole camp stays up rouse_seconds. Their talk is in town.barks (the *_camp sets). Phase 41: by day, once errand_gap_seconds [min, max] have passed since the last came home, one member (not the first, who stays by the fire) walks out errand_distance [min, max] metres from the fire, saying one of its set's errand lines, lingers there errand_linger_seconds [min, max] and walks back; a fight, nightfall or a cry from the camp sends it home. Phase 43: it walks back carrying one of its set's finds (an item visual whose slot is carry, held in both arms) and says one of that find's home lines as it sets it down; it drops it to fight, or if nightfall calls it in. Phase 44: what it set down is left by the fire (the find's left visual, slot stock) for stock_seconds [min, max], in up to stock_piles piles of up to stock_pile_max each, a pile to each kind, on a ring stock_radius metres out from the fire (past the bedrolls, short of the tents). Phase 48: once use_gap_seconds [min, max] have passed since the last, someone awake by the fire puts one of the piles to use, as its find says: use 'feed' (one is carried to the fire, which burns high for fire_high_seconds), 'work' (busy over it for use_seconds [min, max], and one is used up) or 'sit' (someone sits on it for use_seconds; its left visual needs a seat), with one of its 'say' lines. Phase 50: at dusk the one on watch builds the fire up (one of its set's stoke lines), and it burns high for fire_high_seconds.",
+    "_comment": "Phase 39: the wild camps of the zones' own peoples (a zone spawn marked camp, round a fire). At night all but the first member sleep on seats seat_radius metres out round the fire, evenly spaced; asleep, a member notices a player only within doze_aggro_mult of its aggro radius. A member who spots someone (or is set on) cries one of its bark set's alarm lines, and the whole camp stays up rouse_seconds. Their talk is in town.barks (the *_camp sets). Phase 41: by day, once errand_gap_seconds [min, max] have passed since the last came home, one member (not the first, who stays by the fire) walks out errand_distance [min, max] metres from the fire, saying one of its set's errand lines, lingers there errand_linger_seconds [min, max] and walks back; a fight, nightfall or a cry from the camp sends it home. Phase 43: it walks back carrying one of its set's finds (an item visual whose slot is carry, held in both arms) and says one of that find's home lines as it sets it down; it drops it to fight, or if nightfall calls it in. Phase 44: what it set down is left by the fire (the find's left visual, slot stock) for stock_seconds [min, max], in up to stock_piles piles of up to stock_pile_max each, a pile to each kind, on a ring stock_radius metres out from the fire (past the bedrolls, short of the tents). Phase 48: once use_gap_seconds [min, max] have passed since the last, someone awake by the fire puts one of the piles to use, as its find says: use 'feed' (one is carried to the fire, which burns high for fire_high_seconds), 'work' (busy over it for use_seconds [min, max], and one is used up) or 'sit' (someone sits on it for use_seconds; its left visual needs a seat), with one of its 'say' lines. Phase 50: at dusk the one on watch builds the fire up (one of its set's stoke lines), and it burns high for fire_high_seconds. Phase 55: a camp with food by its fire at nightfall (a find with a 'meal') has supper before it turns in: once the fire is built up, one member (not the watch, if another can) takes one from the pile to the fire and cooks it there cook_seconds [min, max] (the meal's cook visual over the fire), says one of its serve lines, and all of them eat at their seats supper_seconds [min, max], each with its portion in hand, now and then saying one of its say lines; then they turn in. A cry from the camp calls it off.",
     "seat_radius": 2.8,
     "doze_aggro_mult": 0.4,
     "rouse_seconds": 30,
@@ -633,6 +645,8 @@
     "stock_radius": 4.5,
     "use_gap_seconds": [60, 150],
     "use_seconds": [12, 25],
-    "fire_high_seconds": 120
+    "fire_high_seconds": 120,
+    "cook_seconds": [15, 25],
+    "supper_seconds": [45, 75]
   }
 }

@@ -62,6 +62,10 @@
 ## pen) and watch its groom until we have seen it pour a bucket into a trough and brush a mount (each by a mount at the
 ## rail), at its work with the thing in its hand. It passes then; with --screenshot PATH it saves PATH_pour.png and PATH_brush.png. Its
 ## `stable` has the groom's name and the tasks seen.
+## --supper ZONE,X,Z: Phase 55, for a game master's account: go to the camp whose fire is at X,Z at 4 in the afternoon, stand
+## off from it and wait until something its people eat lies by the fire (game, fish or a sack), then make it 9 at night and
+## watch: it passes once we have seen supper cooking over the fire and one of them eating it at its seat. With --screenshot
+## PATH it saves PATH_cook.png and PATH_eat.png. Its `supper` has what cooked and who was seen eating what.
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
 ## --raid NAME --partner NAME: Phase 14. Group with --partner, then invite the leader of another group (NAME) to
@@ -165,7 +169,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "",
+		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -254,6 +258,10 @@ func _goto(state: String) -> void:
 				return
 			if str(opts["stable"]) != "":
 				_phase = "stable"
+				_items_goto("settle")
+				return
+			if str(opts["supper"]) != "":
+				_phase = "supper"
 				_items_goto("settle")
 				return
 			if str(opts["craft"]) == "true":
@@ -454,6 +462,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "stable":
 		_stable_run(world, lp)
+		return
+	if _phase == "supper":
+		_supper_run(world, lp)
 		return
 	if _phase == "craft":
 		_craft_run(world, lp)
@@ -1344,6 +1355,88 @@ func _stable_run(world: Node, lp: Node3D) -> void:
 	_result["stable"] = [groom.display_name, _stable_seen.keys()]
 	_items_goto("done")
 	get_tree().create_timer(3.0).timeout.connect(func() -> void:
+		_phase = "report"
+		_capture_and_report())
+
+
+# ------------------------------------------------------------------------------ supper by the fire (Phase 55)
+
+## What a camp leaves by its fire that some people make a supper of (social.json finds with a meal; the client has no copy).
+const SUPPER_FOOD: Array = ["stock_game", "stock_game_large", "stock_fish", "stock_sack"]
+var _supper_sent: int = 0
+var _supper_night: bool = false
+var _supper_seen: Dictionary = {}  # "cook" -> the cook visual, "eat" -> [name, portion]
+var _supper_told: float = 0.0  # when we last logged what lies by the fire
+
+
+func _supper_run(world: Node, lp: Node3D) -> void:
+	var where: PackedStringArray = str(opts["supper"]).split(",")
+	if where.size() != 3:
+		_finish(false, "--supper wants ZONE,X,Z")
+		return
+	var since: float = _state_time - _items_t
+	var fire: Vector2 = Vector2(float(where[1]), float(where[2]))
+	var chat: Node = world.get("chat") as Node
+	var orders: Array[String] = ["/gm setlevel 60", "/gm time 16", "/gm tp %s %.1f %.1f" % [where[0], fire.x, fire.y - 10.0]]
+	if _supper_sent < orders.size():
+		if since > 1.5 * float(_supper_sent + 1):
+			chat.call("say", orders[_supper_sent])
+			_supper_sent += 1
+		return
+	if _items_step == "done":
+		return  # (reporting in a moment)
+	if _total_time > float(opts["timeout"]) - float(opts["linger"]) - 10.0:
+		_finish(false, "supper was not seen cooked and eaten in %.0f s (night: %s, seen %s; is the account a game master's?)" % [_total_time, _supper_night, _supper_seen.keys()])
+		return
+	if str((world.get("info") as Dictionary).get("zone_id", "")) != where[0] or since < 4.0:
+		return
+	lp.set("yaw", PI)  # toward the fire (+Z)
+	var stock: Node = world.get("camp_stock") as Node
+	var piles: Array[Node] = stock.find_children("Pile_*", "Node3D", true, false)
+	if _state_time >= _supper_told:  # (now and then, what lies there and who is about, for the log)
+		_supper_told = _state_time + 30.0
+		var by: Array[String] = []
+		for n: Node in piles:
+			var at: Vector3 = (n as Node3D).global_position
+			if Vector2(at.x, at.z).distance_to(fire) < 10.0:
+				by.append(str(n.get_meta("visual", "")))
+		var folk: Array[String] = []
+		for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+			if r.kind == RemoteEntity.KIND_MOB and Vector2(r.position.x, r.position.z).distance_to(fire) < 40.0:
+				folk.append("%s%s" % [r.display_name, (" (" + r.carry + ")") if r.carry != "" else ""])
+		_log("autotest: at %.0f s by the fire %s; about: %s" % [_total_time, by, folk])
+	if not _supper_night:
+		for n: Node in piles:
+			var at: Vector3 = (n as Node3D).global_position
+			if str(n.get_meta("visual", "")) in SUPPER_FOOD and Vector2(at.x, at.z).distance_to(fire) < 7.0:
+				_supper_night = true
+				_log("autotest: at %.0f s %s lies by the fire: nightfall" % [_total_time, str(n.get_meta("visual", ""))])
+				chat.call("say", "/gm time 21")
+				return
+		return
+	for n: Node in piles:
+		var at: Vector3 = (n as Node3D).global_position
+		var v: String = str(n.get_meta("visual", ""))
+		if v.begins_with("cook_") and Vector2(at.x, at.z).distance_to(fire) < 1.0 and not _supper_seen.has("cook"):
+			_supper_seen["cook"] = v
+			_log("autotest: at %.0f s cooking over the fire: %s" % [_total_time, v])
+			if str(opts["screenshot"]) != "":
+				_screenshot_soon(str(opts["screenshot"]).get_basename() + "_cook.png", 1.0)
+	for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+		if _supper_seen.has("eat") or r.kind != RemoteEntity.KIND_MOB or Vector2(r.position.x, r.position.z).distance_to(fire) > 5.0:
+			continue
+		var cv: CharacterVisual = r.visual
+		if cv == null or not r.carry.begins_with("portion_") or not cv.anim.sitting or not cv.busy or not cv.attached.has("carry"):
+			continue
+		_supper_seen["eat"] = [r.display_name, r.carry]
+		_log("autotest: at %.0f s %s eats at its seat (%s)" % [_total_time, r.display_name, r.carry])
+		if str(opts["screenshot"]) != "":
+			_screenshot_soon(str(opts["screenshot"]).get_basename() + "_eat.png", 1.5)
+	if _supper_seen.size() < 2:
+		return
+	_result["supper"] = [_supper_seen["cook"], _supper_seen["eat"]]
+	_items_goto("done")
+	get_tree().create_timer(3.5).timeout.connect(func() -> void:
 		_phase = "report"
 		_capture_and_report())
 

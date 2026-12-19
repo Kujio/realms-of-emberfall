@@ -11,6 +11,7 @@ namespace {
 
 float yaw_toward(float dx, float dz) { return std::atan2(-dx, -dz); }  // forward is -Z at yaw 0
 constexpr float kStokeWithin = 20.0f;  // Phase 50: seconds after dusk within which every camp builds its fire up
+constexpr float kSupperWait = 90.0f;   // Phase 55: seconds after dusk a camp's supper waits for its cook to start
 
 }  // namespace
 
@@ -153,8 +154,16 @@ void Zone::set_night(bool night) {
   if (!night_known_) indoors_at_once_ = true;  // just loaded: nobody is watching anyone walk home
   // Phase 50: at dusk each camp's watch builds its fire up (camp_chore), not every camp at the same moment.
   if (night_known_ && night != night_)
-    for (auto& g : groups_)
+    for (auto& g : groups_) {
       g.stoke_tick = night && g.spawn.camp ? tick_ + std::max<std::uint32_t>(1, ticks(static_cast<float>(rng_.uniform()) * kStokeWithin)) : 0;
+      // Phase 55: and has supper, if there is anything by it to eat (its cook looks: night falls on a camp with its
+      // fire built up within kStokeWithin, and given up kSupperWait after dusk if nobody has started cooking by then).
+      end_supper(g);
+      if (night && camp_has_food(g)) {
+        g.supper = Supper::Due;
+        g.supper_until = tick_ + ticks(kSupperWait);
+      }
+    }
   night_known_ = true;
   night_ = night;
 }
@@ -345,6 +354,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   // is thought about, PR #39 review).
   if (!calm || (ctl & kControlFear) != 0) {
     if (!m.def->keeps_load) m.carry = -1;
+    stop_eating(m);  // Phase 55: and its supper
     m.bought = nullptr;  // Phase 51: and what it bought at the tray (and stops shopping)
     end_shop(m);
     end_chat(m);  // Phase 52: and talking

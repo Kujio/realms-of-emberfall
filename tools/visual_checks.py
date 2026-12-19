@@ -20,6 +20,8 @@ SLOTS = ("main_hand", "off_hand", "back", "head")
 CARRY_SLOT = "carry"  # Phase 43: held in both arms by a camp member bringing a find home (no item shows one)
 STOCK_SLOT = "stock"  # Phase 44: a camp find left by the fire (no item shows one)
 WARE_SLOT = "ware"  # Phase 49: one of a hawker's goods, lying on the tray (no item shows one)
+COOK_SLOT = "cook"  # Phase 55: a camp's supper over its fire (no item shows one)
+ONE_HAND_GRIPS = ("hang", "tool", "food")  # Phase 54 (Phase 55: food, a supper's portion): held at main_hand
 # Phase 43: where a model holds a carried find when it names no "carry" attachment point of its own: against the
 # chest, from the Mixamo-named Spine2 bone (mirrors CharacterVisual.CARRY_DEFAULT).
 CARRY_BONE = "Spine2"
@@ -436,8 +438,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
         info = scene_info(c.string(v, "scene", w), w)
         if not v.get("scene"):
             c.err(f"{w}: scene is required")
-        if v.get("slot") not in SLOTS + (CARRY_SLOT, STOCK_SLOT, WARE_SLOT):
-            c.err(f"{w}: slot must be one of {', '.join(SLOTS + (CARRY_SLOT, STOCK_SLOT, WARE_SLOT))}")
+        if v.get("slot") not in SLOTS + (CARRY_SLOT, STOCK_SLOT, WARE_SLOT, COOK_SLOT):
+            c.err(f"{w}: slot must be one of {', '.join(SLOTS + (CARRY_SLOT, STOCK_SLOT, WARE_SLOT, COOK_SLOT))}")
         if "places" in v:  # Phase 49: where a hawker's goods lie on it
             if v.get("slot") != CARRY_SLOT or not isinstance(v["places"], list) or not 1 <= len(v["places"]) <= 16:
                 c.err(f"{w}: places must be 1..16 of [x, y, z], on a carry visual")
@@ -446,9 +448,9 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                     vec3(c, at, f"{w}.places[{k}]", -2, 2)
         if "attach_point" in v and (not isinstance(v["attach_point"], str) or not ID_RE.match(v["attach_point"])):
             c.err(f"{w}: attach_point must be an attachment point name")
-        if "grip" in v and (v["grip"] not in ("sides", "hang", "tool") or v.get("slot") != CARRY_SLOT):  # Phase 47 (Phase 54: hang, tool)
-            c.err(f"{w}: grip may only be 'sides', 'hang' or 'tool', on a carry visual")
-        elif v.get("grip") in ("hang", "tool") and v.get("attach_point") != "main_hand":
+        if "grip" in v and (v["grip"] not in ("sides",) + ONE_HAND_GRIPS or v.get("slot") != CARRY_SLOT):  # Phase 47 (Phase 54: hang, tool; 55: food)
+            c.err(f"{w}: grip may only be 'sides', 'hang', 'tool' or 'food', on a carry visual")
+        elif v.get("grip") in ONE_HAND_GRIPS and v.get("attach_point") != "main_hand":
             c.err(f"{w}: a thing held in one hand (grip '{v['grip']}') is held at attach_point main_hand")
         if "seat" in v:  # Phase 48: how high its top is, at scale 1, to sit on
             if not isinstance(v["seat"], (int, float)) or isinstance(v["seat"], bool) or not 0 < v["seat"] <= 3 or v.get("slot") != STOCK_SLOT:
@@ -459,8 +461,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
             vec3(c, v["rotation_deg"], f"{w}.rotation_deg", -360, 360)
         if "scale" in v:
             # Phase 44: a stock visual is drawn at one scale all round (camp_stock.gd; PR #40 review).
-            if v.get("slot") == STOCK_SLOT and (not isinstance(v["scale"], (int, float)) or isinstance(v["scale"], bool)):
-                c.err(f"{w}.scale: a stock visual's scale must be a single number")
+            if v.get("slot") in (STOCK_SLOT, COOK_SLOT) and (not isinstance(v["scale"], (int, float)) or isinstance(v["scale"], bool)):
+                c.err(f"{w}.scale: a stock or cook visual's scale must be a single number")
             else:
                 scale_ok(c, v["scale"], f"{w}.scale")
         _ = info
@@ -480,6 +482,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                 c.err(f"item '{it.get('id')}': visual '{vis}' is left by a camp's fire, not worn")
             elif visual_by[vis].get("slot") == WARE_SLOT:
                 c.err(f"item '{it.get('id')}': visual '{vis}' lies on a hawker's tray, it is not worn")
+            elif visual_by[vis].get("slot") == COOK_SLOT:  # Phase 55
+                c.err(f"item '{it.get('id')}': visual '{vis}' cooks over a camp's fire, it is not worn")
             elif isinstance(it.get("id"), str):
                 item_visual[it["id"]] = vis
     for f, key in (("mobs.json", "mobs"), ("npcs.json", "npcs")):
@@ -498,6 +502,7 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
     town = sdoc.get("town") if isinstance(sdoc, dict) else None
     sets = town.get("barks") if isinstance(town, dict) else None
     finding: set[str] = set()
+    eating: set = set()  # Phase 55: sets whose camps eat supper from the hand
     for b in sets if isinstance(sets, list) else []:
         if not isinstance(b, dict) or not isinstance(b.get("finds"), list):
             continue
@@ -521,17 +526,28 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                 c.err(f"social.town.barks '{b.get('id')}': find '{carry}': its left visual's slot must be stock")
             elif f.get("use") == "sit" and not visual_by[left].get("seat"):  # Phase 48
                 c.err(f"social.town.barks '{b.get('id')}': find '{carry}': its left visual '{left}' has no seat to sit on")
+            meal = f.get("meal")  # Phase 55: cooked over the fire, eaten from the hand
+            if not isinstance(meal, dict):
+                continue  # (social_check reports the shape)
+            wm = f"social.town.barks '{b.get('id')}': find '{carry}': meal "
+            cook, portion = meal.get("cook"), meal.get("portion")
+            if isinstance(cook, str) and cook:
+                if cook not in visual_by:
+                    c.err(wm + f"cook: unknown item visual '{cook}'")
+                elif visual_by[cook].get("slot") != COOK_SLOT:
+                    c.err(wm + f"cook '{cook}': its slot must be cook")
+            if isinstance(portion, str) and portion:
+                if portion not in visual_by:
+                    c.err(wm + f"portion: unknown item visual '{portion}'")
+                elif visual_by[portion].get("slot") != CARRY_SLOT:
+                    c.err(wm + f"portion '{portion}': its slot must be carry")
+                elif visual_by[portion].get("grip") != "food":
+                    c.err(wm + f"portion '{portion}': a portion is eaten from one hand (grip 'food')")
+                elif isinstance(b.get("id"), str):
+                    eating.add(b["id"])
         if b["finds"] and isinstance(b.get("id"), str):
             finding.add(b["id"])
-    mobs = load(content_dir / "mobs.json", c).get("mobs", [])
-    for e in mobs if isinstance(mobs, list) else []:
-        if not isinstance(e, dict) or not isinstance(e.get("barks"), str) or e["barks"] not in finding:  # (validate_content reports a bad one)
-            continue
-        mdl = e.get("model", "humanoid")
-        info = model_info.get(mdl) if isinstance(mdl, str) else None
-        if info is not None and CARRY_SLOT not in model_attachments.get(mdl, {}) and CARRY_BONE not in info.joints:
-            c.err(f"mob '{e.get('id')}': its camp brings finds home, but model '{mdl}' has no carry point or {CARRY_BONE} bone")
-    # Phase 47: so are a townsperson's loads, and its model can hold them.
+
     def held_points(mdl: str) -> set[str] | None:
         """Phase 54: the points model `mdl` holds things at: its attachments, or a placeholder body's (None: unknown)."""
         if model_info.get(mdl) is not None:
@@ -542,6 +558,17 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
         shape = m["placeholder"].get("shape") if isinstance(m.get("placeholder"), dict) else None
         return PLACEHOLDER_POINTS.get(shape) if isinstance(shape, str) else None  # (a bad shape is reported above)
 
+    mobs = load(content_dir / "mobs.json", c).get("mobs", [])
+    for e in mobs if isinstance(mobs, list) else []:
+        if not isinstance(e, dict) or not isinstance(e.get("barks"), str) or e["barks"] not in finding:  # (validate_content reports a bad one)
+            continue
+        mdl = e.get("model", "humanoid")
+        info = model_info.get(mdl) if isinstance(mdl, str) else None
+        if info is not None and CARRY_SLOT not in model_attachments.get(mdl, {}) and CARRY_BONE not in info.joints:
+            c.err(f"mob '{e.get('id')}': its camp brings finds home, but model '{mdl}' has no carry point or {CARRY_BONE} bone")
+        if e["barks"] in eating and isinstance(mdl, str) and (points := held_points(mdl)) is not None and "main_hand" not in points:
+            c.err(f"mob '{e.get('id')}': its camp eats supper from the hand, but model '{mdl}' has no main_hand point")  # Phase 55
+    # Phase 47: so are a townsperson's loads, and its model can hold them.
     for e in mobs if isinstance(mobs, list) else []:
         loads = e.get("loads") if isinstance(e, dict) else None
         if not isinstance(loads, list) or not loads:

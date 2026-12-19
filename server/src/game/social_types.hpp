@@ -76,12 +76,22 @@ struct ChannelRate {
 // (someone busies itself over it, and it is used up) or sit (someone sits on it), with the lines said then.
 enum class CampUse : std::uint8_t { None, Feed, Work, Sit };
 
+// Phase 55: what a find makes for supper, when it is food: cooked over the fire at nightfall (cook: an item visual whose
+// slot is cook, drawn over the campfire), then eaten at the seats from the hand (portion: an item visual whose slot is
+// carry, one-handed), with a line as it is served (serve) and now and then as it is eaten (say).
+struct CampMeal {
+  std::string cook, portion;
+  std::vector<std::string> serve, say;
+};
+
 struct CampFind {
   std::string carry;
   std::vector<std::string> home;
   std::string left;
   CampUse use = CampUse::None;
   std::vector<std::string> say;  // Phase 48: lines said as it is used
+  CampMeal meal;                 // Phase 55: none when its cook is empty
+  bool has_meal() const { return !meal.cook.empty(); }
 };
 
 // Phase 53: what townsfolk see happen in their city, and pass on: a monster fought in its streets, a stranger the watch
@@ -208,6 +218,13 @@ struct SocialRules {
   float camp_use_min = 12.0f;
   float camp_use_max = 25.0f;
   float camp_fire_high = 120.0f;
+  // Phase 55: at nightfall a camp with food by its fire (a find with a meal) has supper before it turns in: once the
+  // fire is built up, one member takes one from the pile to the fire and cooks it there cook_seconds [min, max]; then
+  // all of them eat at their seats supper_seconds [min, max]. Optional (partial test content keeps the defaults).
+  float camp_cook_min = 15.0f;
+  float camp_cook_max = 25.0f;
+  float camp_supper_min = 45.0f;
+  float camp_supper_max = 75.0f;
 
   SocialRules();
 };

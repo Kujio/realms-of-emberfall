@@ -75,6 +75,8 @@ bool Zone::make_charmed(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
   }
   end_errand(m);  // Phase 41: charmed away from a camp's errand (its camp may send another)
   end_chore(m);   // Phase 48: or from what it was at by the fire
+  stop_eating(m);  // Phase 55: or from its supper (a pet does not go about with its portion)
+  m.supping = false;
   m.owner = p.id;
   m.owner_char = p.char_id;
   m.charmed = true;

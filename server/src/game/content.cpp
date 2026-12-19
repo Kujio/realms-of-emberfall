@@ -905,8 +905,8 @@ void validate_visuals(const Content& c, std::vector<std::string>& e) {
   }
   // Phase 43: a "carry" visual is held in both arms by a camp member bringing something home (no item shows one).
   for (const auto& v : c.item_visuals)
-    if (!valid_slot(v.slot) && v.slot != kCarrySlot && v.slot != kStockSlot && v.slot != kWareSlot)
-      e.push_back("item visual '" + v.id + "': slot must be main_hand, off_hand, back, head, carry, stock or ware");
+    if (!valid_slot(v.slot) && v.slot != kCarrySlot && v.slot != kStockSlot && v.slot != kWareSlot && v.slot != kCookSlot)
+      e.push_back("item visual '" + v.id + "': slot must be main_hand, off_hand, back, head, carry, stock, ware or cook");
   for (const auto& v : c.item_visuals) {  // Phase 48
     if (v.seat != 0.0f && v.slot != kStockSlot) e.push_back("item visual '" + v.id + "': only a stock visual has a seat");
     if (v.seat < 0.0f || v.seat > 3.0f) e.push_back("item visual '" + v.id + "': seat must be 0..3");
@@ -919,12 +919,22 @@ void validate_visuals(const Content& c, std::vector<std::string>& e) {
     else if (v->slot == kCarrySlot) e.push_back("item '" + it.id + "': visual '" + it.visual + "' is carried in the arms, not worn");
     else if (v->slot == kStockSlot) e.push_back("item '" + it.id + "': visual '" + it.visual + "' is left by a camp's fire, not worn");
     else if (v->slot == kWareSlot) e.push_back("item '" + it.id + "': visual '" + it.visual + "' lies on a hawker's tray, it is not worn");
+    else if (v->slot == kCookSlot) e.push_back("item '" + it.id + "': visual '" + it.visual + "' cooks over a camp's fire, it is not worn");
   }
   for (const auto& b : c.social.barks)
     for (const auto& f : b.finds) {
       const ItemVisualDef* v = c.find_item_visual(f.carry);
       if (!v) e.push_back("social.town.barks '" + b.id + "': find '" + f.carry + "': unknown item visual");
       else if (v->slot != kCarrySlot) e.push_back("social.town.barks '" + b.id + "': find '" + f.carry + "': its visual's slot must be carry");
+      if (f.has_meal()) {  // Phase 55
+        const std::string wm = "social.town.barks '" + b.id + "': find '" + f.carry + "': meal ";
+        const ItemVisualDef* ck = c.find_item_visual(f.meal.cook);
+        if (!ck) e.push_back(wm + "cook: unknown item visual '" + f.meal.cook + "'");
+        else if (ck->slot != kCookSlot) e.push_back(wm + "cook '" + f.meal.cook + "': its slot must be cook");
+        const ItemVisualDef* po = c.find_item_visual(f.meal.portion);
+        if (!po) e.push_back(wm + "portion: unknown item visual '" + f.meal.portion + "'");
+        else if (po->slot != kCarrySlot) e.push_back(wm + "portion '" + f.meal.portion + "': its slot must be carry");
+      }
       if (f.left.empty()) continue;  // Phase 44: nothing left by the fire
       const ItemVisualDef* l = c.find_item_visual(f.left);
       if (!l) e.push_back("social.town.barks '" + b.id + "': find '" + f.carry + "': unknown left visual '" + f.left + "'");

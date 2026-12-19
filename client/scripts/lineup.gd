@@ -8,7 +8,7 @@
 ## with --worldmap it draws the world map window (Phase 12); with --screens the login, character select
 ## and loading screens and the settings window, over the drawn backdrop (Phase 26); with --carry camp folk
 ## carrying their finds home (Phase 43) and townsfolk their loads (Phase 47); with --stock what each people's camp leaves by its fire (Phase 44)
-## and how they use it, and the loads the towns' folk set down (Phase 48); with --rail each city's mounts for sale at
+## and how they use it, and the loads the towns' folk set down (Phase 48), and supper over the fire (Phase 55); with --rail each city's mounts for sale at
 ## their rail, and a campfire through the day (Phase 50); with --bought townsfolk holding what they bought at a
 ## hawker's tray (Phase 51); with --talking townsfolk saying a line (Phase 52).
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z (--eye M: M metres), looking at TX,TZ;
@@ -810,9 +810,13 @@ func _fire_hours() -> void:
 
 ## Phase 48: what lies by the fire put to use: each giant on its rock (use_sit_<model>.png, from in front and from the
 ## side), each of the other peoples busy at what they work on and with a log for the fire (use_work_<model>.png), the
-## fire low and high by day and by night (use_fire_*.png), and the towns' loads set down (use_loads.png).
+## fire low and high by day and by night (use_fire_*.png), and the towns' loads set down (use_loads.png). Phase 55:
+## each meal cooking over the night fire, banked under it, an eater seated by it (supper_<model>.png).
 const USE_WORKERS: Array = [["pf_forest_bandit", "stock_game"], ["pf_rat_kobold", "stock_sack"], ["pf_bog_fiend", "stock_fish"],
 	["pf_undersea_priest", "stock_reeds"], ["pf_hooded_cultist", "stock_woodpile"], ["pf_orc_brute", "stock_game_large"]]
+## Phase 55: [eater, what cooks, its portion] for the supper shots.
+const SUPPERS: Array = [["pf_forest_bandit", "cook_spit", "portion_meat"], ["pf_rat_kobold", "cook_pot", "portion_bowl"],
+	["pf_bog_fiend", "cook_fish", "portion_fish"], ["pf_frost_giant", "cook_spit", "portion_meat"]]
 const USE_SITTERS: Array = ["pf_orc_brute", "pf_ashen_troll", "pf_frost_giant", "pf_storm_giant"]
 const USE_SCALES: Dictionary = {"pf_rat_kobold": 0.7, "pf_bog_fiend": 1.05, "pf_undersea_priest": 1.05, "pf_orc_brute": 1.3, "pf_ashen_troll": 1.3,
 	"pf_frost_giant": 1.3, "pf_storm_giant": 1.3}
@@ -869,6 +873,30 @@ func _uses(root: Node3D, cs: CampStock, fire: Vector3, z: ZoneData) -> void:
 			_camera.look_at(fire + Vector3(0.0, 0.9, 0.0))
 			await _settle(4)
 			await _save("use_fire_%s_%s.png" % [hour, "high" if high else "low"])
+	# Phase 55: supper by night: each meal over the fire (banked under it), one of its eaters seated by it, portion in hand.
+	if cycle != null:
+		cycle.set_clock(1290.0, 0.0)
+	for s: Array in SUPPERS:
+		cs.apply({"camp": 0, "piles": [{"visual": s[1], "x": fire.x, "z": fire.z, "yaw": 0.0, "count": 1}], "fire_x": fire.x, "fire_z": fire.z,
+			"fire_high": true})
+		var cv: CharacterVisual = CharacterVisual.new()
+		cv.build(VisualLibrary.with_carry(VisualLibrary.mob_look(str(s[0])), str(s[2])), float(USE_SCALES.get(s[0], 1.0)))
+		var who: Node3D = Node3D.new()
+		root.add_child(who)
+		who.add_child(cv)
+		var seat: Vector3 = fire + Vector3(2.2, 0.0, 0.0)
+		who.position = Vector3(seat.x, Surfaces.ground_height(z, seat.x, seat.z), seat.z)
+		who.rotation.y = PI / 2.0  # facing the fire (at -X from the seat)
+		cv.anim.sitting = true
+		cv.busy = cv.can_be_busy()
+		await _pose(cv, who.rotation.y)
+		await _settle(80)
+		_camera.position = fire + Vector3(1.1, 1.9, 3.6)
+		_camera.look_at(fire + Vector3(0.9, 0.7, 0.0))
+		await _settle(4)
+		await _save("supper_%s.png" % str(s[0]).trim_prefix("pf_"))
+		who.queue_free()
+	cs.apply({"camp": 0, "piles": [], "fire_x": fire.x, "fire_z": fire.z})
 	if cycle != null:
 		cycle.set_clock(720.0, 0.0)
 	var loads: Array = []

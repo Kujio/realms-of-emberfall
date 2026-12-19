@@ -239,7 +239,8 @@ for an ordinary stop), as the cities' grooms do (`tools/gen_world.py` `groom_rou
 seconds (1..60), saying one of its bark set's `chores.<say>` lines one time in three; it then carries `then` on (one of
 its loads, or `""` for nothing; left out, what it held). Only a single townsperson (`count` 1) with `loads`, not
 `keeps_load`, may have tasks. `chores` is an object of lists in the bark set, at most 16, each of 1..32 lines that name
-nobody. A load whose item visual has grip `hang` (a bucket) or `tool` (a brush) is held in one hand at `main_hand`.
+nobody. A load whose item visual has grip `hang` (a bucket) or `tool` (a brush) is held in one hand at `main_hand`
+(Phase 55: as is grip `food`, a meal's portion).
 
 ## What camps do with their finds (Phase 48)
 
@@ -256,6 +257,20 @@ Phase 50: the one on watch builds the fire up soon after nightfall, with one of 
 `errand` lines (a camp's people) must have some.
 
 The next one starts `camp.use_gap_seconds` [min, max] after the last. Without a `use`, a pile only lies there.
+
+Phase 55: a find that leaves something by the fire may also be a `meal`, cooked at nightfall before the camp turns in:
+
+```json
+"meal": {"cook": "cook_spit", "portion": "portion_meat",
+         "serve": ["Grub's up..."], "say": ["Pass the salt..."]}
+```
+
+`cook` is an item visual with slot `cook` (drawn over the fire's middle while it cooks, within 1 m of it); `portion`
+one with slot `carry` and grip `food` (held in the right hand at `main_hand`, so every mob of a camp that eats needs
+that point). `serve` (said by the cook) and `say` (said now and then over the meal) each have 1..32 lines that name
+nobody. A find one sits on cannot be a meal. Cooking takes `camp.cook_seconds` and the meal `camp.supper_seconds`
+([min, max] each, 1..300 and 1..600). A day chore never uses up the last of a food pile. Since a camp's cooking is
+sent as one of its piles, `camp.stock_piles` is at most 7.
 
 ## Tuning
 

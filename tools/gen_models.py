@@ -726,6 +726,10 @@ CARRY_MATERIALS = {
     "Cloth": (_srgb(0.25, 0.36, 0.58), 0.0, 0.9),
     "Glass": (_srgb(0.24, 0.58, 0.5), 0.1, 0.2),
     "Brass": (_srgb(0.8, 0.62, 0.28), 0.7, 0.35),
+    # Phase 55: supper.
+    "Roast": (_srgb(0.52, 0.28, 0.12), 0.0, 0.55),
+    "Stew": (_srgb(0.45, 0.3, 0.15), 0.0, 0.3),
+    "Bone": (_srgb(0.88, 0.84, 0.74), 0.0, 0.8),
 }
 
 
@@ -874,6 +878,93 @@ def _brush() -> list[Box]:
 
 CARRIES = {"firewood": _firewood, "game": _game, "fish": _fish, "sack": _sack, "reeds": _reeds, "rock": _rock, "crate": _crate, "keg": _keg,
            "parcels": _parcels, "basket": _basket, "pot": _pot, "tray": _tray, "bucket": _bucket, "brush": _brush}
+
+
+# ----------------------------------------------------------------------------- supper (Phase 55)
+# A camp's portion of its supper, eaten from one hand at its seat (models.json grip "food", attach_point main_hand): the
+# origin is in the fist, held upright (+Y up, +Z ahead), and the hand brings it to the mouth now and then.
+def _portion_meat() -> list[Box]:
+    # A joint off the roast: its bone in the fist, the meat above.
+    return [Box("", (0.0, 0.0, 0.0), (0.028, 0.12, 0.028), "Bone"), Box("", (0.0, -0.07, 0.0), (0.045, 0.03, 0.04), "Bone"),
+            Box("", (0.0, 0.14, 0.0), (0.09, 0.17, 0.085), "Roast", taper=1.25)]
+
+
+def _portion_bowl() -> list[Box]:
+    # A clay bowl of stew on the palm.
+    return [Box("", (0.0, 0.045, 0.0), (0.15, 0.07, 0.15), "Clay", taper=1.3), Box("", (0.0, 0.082, 0.0), (0.17, 0.006, 0.17), "Stew")]
+
+
+def _portion_fish() -> list[Box]:
+    # A fish roasted on a stick, the stick in the fist.
+    return [Box("", (0.0, 0.07, 0.0), (0.016, 0.28, 0.016), "Bark"), Box("", (0.0, 0.16, 0.0), (0.036, 0.19, 0.075), "Roast", taper=0.6),
+            Box("", (0.0, 0.045, 0.0), (0.012, 0.05, 0.08), "Roast", taper=1.6)]
+
+
+PORTIONS = {"meat": _portion_meat, "bowl": _portion_bowl, "fish": _portion_fish}
+
+
+# What cooks over a camp's fire while supper is made and eaten (models.json slot cook; the server sends it as a pile at
+# the fire's middle). The origin is the middle of the fire on the ground; nothing reaches past COOK_HALF from it (well
+# inside the seats round it, social.json camp.seat_radius) or below the ground.
+COOK_HALF = 1.0
+
+
+def _posts(x: float, height: float) -> list[Box]:
+    """Two forked posts either side of the fire (at -x and x), their forks at `height`."""
+    boxes = []
+    for s in (-1, 1):
+        boxes.append(Box("", (s * x, height / 2.0, 0.0), (0.055, height, 0.055), "Bark"))
+        boxes.append(Box("", (s * x, height + 0.04, 0.0), (0.08, 0.06, 0.03), "Bark"))
+    return boxes
+
+
+def _cook_spit() -> list[Box]:
+    # A carcass on a spit across the fire, a crank at one end.
+    return _posts(0.62, 0.74) + [
+        Box("", (0.0, 0.76, 0.0), (1.42, 0.035, 0.035), "Bark"),
+        Box("", (0.74, 0.69, 0.0), (0.03, 0.14, 0.03), "Bark"),
+        Box("", (0.0, 0.76, 0.0), (0.5, 0.2, 0.22), "Roast", taper=0.85),
+        Box("", (-0.29, 0.78, 0.0), (0.1, 0.1, 0.09), "Roast"),
+        Box("", (0.22, 0.68, 0.05), (0.05, 0.12, 0.05), "Roast"),
+        Box("", (0.22, 0.68, -0.05), (0.05, 0.12, 0.05), "Roast"),
+    ]
+
+
+def _cook_pot() -> list[Box]:
+    # A pot of stew hung from a bar over the fire: an iron body, the stew just under its rim.
+    rim, low = 0.68, 0.42
+    top = rim - 0.03
+    boxes = _posts(0.55, 1.0) + [
+        Box("", (0.0, 1.02, 0.0), (1.24, 0.035, 0.035), "Bark"),
+        Box("", (0.0, 0.86, 0.0), (0.015, 0.32, 0.015), "Iron"),
+        Box("", (0.0, (top + low) / 2.0, 0.0), (0.34, top - low, 0.34), "Iron", taper=1.1),
+        Box("", (0.0, top + 0.004, 0.0), (0.33, 0.008, 0.33), "Stew"),
+    ]
+    boxes += [Box("", (s * 0.18, top + 0.015, 0.0), (0.025, 0.03, 0.38), "Iron") for s in (-1, 1)]
+    boxes += [Box("", (0.0, top + 0.015, s * 0.18), (0.38, 0.03, 0.025), "Iron") for s in (-1, 1)]
+    boxes.append(Box("", (0.0, rim + 0.04, 0.0), (0.4, 0.015, 0.015), "Iron"))  # the bail the hook takes
+    return boxes
+
+
+def _cook_fish() -> list[Box]:
+    # Fish on sticks stood in the ground round the fire, leaning their catch to the heat.
+    boxes = []
+    for x, z in ((0.6, 0.0), (-0.6, 0.0), (0.0, 0.6), (0.0, -0.6)):
+        boxes.append(Box("", (x, 0.36, z), (0.025, 0.72, 0.025), "Bark"))
+        boxes.append(Box("", (x * 0.92, 0.6, z * 0.92), (0.06 if x == 0 else 0.04, 0.24, 0.04 if x == 0 else 0.06), "Roast", taper=0.6))
+    return boxes
+
+
+COOKS = {"spit": _cook_spit, "pot": _cook_pot, "fish": _cook_fish}
+
+
+def check_cook(name: str, boxes: list[Box]) -> None:
+    """What cooks over the fire keeps inside the seats round it (and stands on the ground)."""
+    for b in boxes:
+        (cx, cy, cz), (sx, sy, sz) = b.center, b.size
+        wide = max(1.0, b.taper)
+        if max(abs(cx) + sx * wide / 2.0, abs(cz) + sz * wide / 2.0) > COOK_HALF + 1e-6 or cy - sy / 2.0 < -1e-6:
+            raise ValueError(f"cook {name} reaches past {COOK_HALF:g} m from the fire's middle, or below the ground")
 
 
 # ----------------------------------------------------------------------------- a hawker's goods (Phase 49)
@@ -1245,6 +1336,17 @@ def generate() -> dict[str, bytes]:
         used = {b.material for b in boxes}
         out[f"carry_{name}.glb"] = build_static("Carry" + name.capitalize(), boxes,
                                                 {k: v for k, v in CARRY_MATERIALS.items() if k in used})
+    for name, make in PORTIONS.items():  # Phase 55
+        boxes = make()
+        used = {b.material for b in boxes}
+        out[f"portion_{name}.glb"] = build_static("Portion" + name.capitalize(), boxes,
+                                                  {k: v for k, v in CARRY_MATERIALS.items() if k in used})
+    for name, make in COOKS.items():
+        boxes = make()
+        check_cook(name, boxes)
+        used = {b.material for b in boxes}
+        out[f"cook_{name}.glb"] = build_static("Cook" + name.capitalize(), boxes,
+                                               {k: v for k, v in CARRY_MATERIALS.items() if k in used})
     for name, make in STOCKS.items():
         boxes = make()
         check_stock(name, boxes)

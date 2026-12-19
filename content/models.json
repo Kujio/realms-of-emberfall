@@ -2130,6 +2130,9 @@
      "places": [[-0.155, -0.085, 0.172], [0.155, -0.085, 0.172], [-0.155, -0.085, -0.012], [0.155, -0.085, -0.012]]},
     {"id": "carry_bucket", "scene": "res://assets/models/emberfall_basic/carry_bucket.glb", "slot": "carry", "grip": "hang", "attach_point": "main_hand"},
     {"id": "carry_brush", "scene": "res://assets/models/emberfall_basic/carry_brush.glb", "slot": "carry", "grip": "tool", "attach_point": "main_hand"},
+    {"id": "portion_meat", "scene": "res://assets/models/emberfall_basic/portion_meat.glb", "slot": "carry", "grip": "food", "attach_point": "main_hand"},
+    {"id": "portion_bowl", "scene": "res://assets/models/emberfall_basic/portion_bowl.glb", "slot": "carry", "grip": "food", "attach_point": "main_hand"},
+    {"id": "portion_fish", "scene": "res://assets/models/emberfall_basic/portion_fish.glb", "slot": "carry", "grip": "food", "attach_point": "main_hand"},
     {"id": "ware_book_blue", "scene": "res://assets/models/emberfall_basic/ware_book_blue.glb", "slot": "ware"},
     {"id": "ware_book_green", "scene": "res://assets/models/emberfall_basic/ware_book_green.glb", "slot": "ware"},
     {"id": "ware_book_brown", "scene": "res://assets/models/emberfall_basic/ware_book_brown.glb", "slot": "ware"},
@@ -2165,6 +2168,9 @@
     {"id": "stock_fish", "scene": "res://assets/models/emberfall_basic/stock_fish.glb", "slot": "stock"},
     {"id": "stock_sack", "scene": "res://assets/models/emberfall_basic/stock_sack.glb", "slot": "stock"},
     {"id": "stock_reeds", "scene": "res://assets/models/emberfall_basic/stock_reeds.glb", "slot": "stock"},
-    {"id": "stock_rock", "scene": "res://assets/models/emberfall_basic/stock_rock.glb", "slot": "stock", "scale": 1.45, "seat": 0.52}
+    {"id": "stock_rock", "scene": "res://assets/models/emberfall_basic/stock_rock.glb", "slot": "stock", "scale": 1.45, "seat": 0.52},
+    {"id": "cook_spit", "scene": "res://assets/models/emberfall_basic/cook_spit.glb", "slot": "cook"},
+    {"id": "cook_pot", "scene": "res://assets/models/emberfall_basic/cook_pot.glb", "slot": "cook"},
+    {"id": "cook_fish", "scene": "res://assets/models/emberfall_basic/cook_fish.glb", "slot": "cook"}
   ]
 }
