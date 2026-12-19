@@ -3052,8 +3052,9 @@ is another game's race name, and it was replaced.
 - **One hand, not two.** A bucket and a brush are held in the right hand (grips `hang` and `tool`), so the groom walks and
   talks as an empty-handed townsperson does; only the old two-handed carries (`sides`) fill both arms. A 0.46.0 client
   has neither the bucket nor the brush in its bundled visuals, and shows the groom working empty-handed (PR #50 review).
-- **Busy means busy.** In the middle of a task the groom neither stops for a word nor buys at a tray (nor opens a shop,
-  for a townsperson who is one); a hail ends the task (a player comes first), and so do a fight and nightfall.
+- **Busy means busy.** In the middle of a task the groom neither stops for a word nor goes to buy at a tray. A player
+  comes first: a hail ends the task, as would a player opening the shop of a walking vendor given tasks (none is yet);
+  a fight and nightfall call it off.
 - **The layout changes.** The water butt is solid, so the three cities' layout hashes change, and a 0.46.0 client is asked
   to update there; the protocol and the database are as before. It stands at the far end of each rail from the
   stablemaster, so it does not crowd the trade.
