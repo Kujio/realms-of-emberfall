@@ -506,6 +506,9 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                 c.err(f"social.town.barks '{b.get('id')}': find '{carry}': unknown item visual")
             elif visual_by[carry].get("slot") != CARRY_SLOT:
                 c.err(f"social.town.barks '{b.get('id')}': find '{carry}': its visual's slot must be carry")
+            elif visual_by[carry].get("attach_point", CARRY_SLOT) != CARRY_SLOT:  # Phase 54 (PR #50 review)
+                c.err(f"social.town.barks '{b.get('id')}': find '{carry}': a find is carried home in both arms, at the carry point "
+                      f"(not '{visual_by[carry].get('attach_point')}')")
             left = f.get("left") if isinstance(f, dict) else None  # Phase 44: what it leaves by the fire
             if not isinstance(left, str) or left == "":
                 continue

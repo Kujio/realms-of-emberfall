@@ -92,8 +92,8 @@ cities' layouts change (a water butt by each pen), so a 0.46.0 client is asked t
   stop, its time, what is held and faced, the working flag, chore lines), the content's shape, a hail ending a task, the
   brush taken up at the stand when done but not when feared or at nightfall, a purchase put away at a stop without a
   task, the groom running from a fight and going home at night, and broken tasks and chores refused. 17 new client
-  checks (2036): the bucket hangs plumb, the brush stands upright, the pour, the stroke and the free hand's gesture. 19
-  more broken copies in the validator's self-test (348). The autotest's `--stable ZONE,X,Z` watches the groom pour into a trough and brush a mount in the real
+  checks (2036): the bucket hangs plumb, the brush stands upright, the pour, the stroke and the free hand's gesture. 20
+  more broken copies in the validator's self-test (349). The autotest's `--stable ZONE,X,Z` watches the groom pour into a trough and brush a mount in the real
   client (Emberhold, Thornwood and Cragmouth all passed).
 
 **Stubbed / limitations**
