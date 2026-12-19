@@ -1734,6 +1734,7 @@ SELF_TESTS = [
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("chores"))["chores"].__setitem__("Fill Up", ["Up."]), "chores key 'Fill Up' must be"),
     ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "carry_bucket").__setitem__("attach_point", "head"), "is held at attach_point main_hand"),
     ("mobs.json", lambda d: _mob(d, "emberhold_groom").__setitem__("model", "pf_wolf"), "has no attachment point for"),
+    ("mobs.json", lambda d: _mob(d, "emberhold_groom").__setitem__("model", "spider"), "which model 'spider' has no attachment point for"),
     ("mobs.json", lambda d: _mob(d, "emberhold_groom").__setitem__("barks", []), "says 'fill', which its barks have no chores list for"),
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("finds"))["finds"][0].__setitem__("carry", "carry_bucket"), "a find is carried home in both arms"),
     # Phase 40: guards warn off.

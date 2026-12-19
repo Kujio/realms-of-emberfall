@@ -29,6 +29,9 @@ ARMOR_TYPES = ("cloth", "leather", "chain", "plate")
 STATES = ("idle", "combat_idle", "walk", "walk_back", "run", "attack1", "attack2", "cast", "hit", "death", "sit",
           "swim", "fall")
 SHAPES = ("upright", "low")
+# Phase 54: the points a placeholder body (a model with no scene) holds things at, as character_visual.gd's
+# PLACEHOLDER_POINTS and LOW_PLACEHOLDER_POINTS (PR #50 review).
+PLACEHOLDER_POINTS = {"upright": {"main_hand", "off_hand", "off_hand_held", "back", "head", "carry"}, "low": {"head", "back", "carry"}}
 
 
 class GltfInfo:
@@ -529,6 +532,16 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
         if info is not None and CARRY_SLOT not in model_attachments.get(mdl, {}) and CARRY_BONE not in info.joints:
             c.err(f"mob '{e.get('id')}': its camp brings finds home, but model '{mdl}' has no carry point or {CARRY_BONE} bone")
     # Phase 47: so are a townsperson's loads, and its model can hold them.
+    def held_points(mdl: str) -> set[str] | None:
+        """Phase 54: the points model `mdl` holds things at: its attachments, or a placeholder body's (None: unknown)."""
+        if model_info.get(mdl) is not None:
+            return set(model_attachments.get(mdl, {}))
+        m = model_by.get(mdl)
+        if not isinstance(m, dict) or m.get("scene") or m.get("static"):
+            return None  # (a missing scene, or a static model, is reported elsewhere)
+        shape = m["placeholder"].get("shape") if isinstance(m.get("placeholder"), dict) else None
+        return PLACEHOLDER_POINTS.get(shape) if isinstance(shape, str) else None  # (a bad shape is reported above)
+
     for e in mobs if isinstance(mobs, list) else []:
         loads = e.get("loads") if isinstance(e, dict) else None
         if not isinstance(loads, list) or not loads:
@@ -545,7 +558,7 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
             elif visual_by[load_id].get("slot") != CARRY_SLOT:
                 c.err(f"mob '{e.get('id')}': load '{load_id}': its visual's slot must be carry")
             elif isinstance(point := visual_by[load_id].get("attach_point"), str) and point != CARRY_SLOT and isinstance(e.get("model"), str) and \
-                    model_info.get(e["model"]) is not None and point not in model_attachments.get(e["model"], {}):  # (carry falls back to Spine2, below)
+                    (points := held_points(e["model"])) is not None and point not in points:  # (carry falls back to Spine2, below)
                 c.err(f"mob '{e.get('id')}': load '{load_id}' is held at '{point}', which model '{e['model']}' has no attachment point for")  # Phase 54
         mdl = e.get("model", "humanoid")
         info = model_info.get(mdl) if isinstance(mdl, str) else None
