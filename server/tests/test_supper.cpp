@@ -286,6 +286,33 @@ TEST_CASE("Phase 55: a cry calls supper off, and so does the cook struck down, o
     REQUIRE(run_until(zone, sink, t, 40.0f, [&] { return seat_of(zone, other) != 0 && zone.find_mob(seat_of(zone, other))->bedded; }));
     CHECK(eating(zone) == 0);
   }
+  // An eater charmed away from its supper puts its portion down and follows its new master empty-handed.
+  {
+    Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5508);
+    zone.set_night(false);
+    const EntityId p = zone.add_player(with_spells(as_class(at(0, 8, "Charmer", 60), "enchanter"), {"coax_will"}));
+    run(zone, sink, t, 0.1f);
+    zone.leave_find(seat_of(zone, 1), game);
+    run(zone, sink, t, 2.0f);
+    zone.set_night(true);
+    REQUIRE(run_until(zone, sink, t, 150.0f, [&] { return eating(zone) == 3; }));
+    const EntityId eater = seat_of(zone, 2);
+    const Vec3 sits = zone.find_mob(eater)->pos;
+    zone.find(p)->pos = {sits.x * 1.6f, sits.y, sits.z * 1.6f};  // (beside it, out from the fire, which is in the way)
+    zone.set_target(p, eater, sink);
+    for (int tries = 0; tries < 10 && zone.find_mob(eater)->owner != p; ++tries) {
+      run_until(zone, sink, t, 10.0f, [&] { return zone.now() >= zone.find(p)->gcd_until && !zone.find(p)->cast.casting(); });
+      zone.cast_spell(p, 0, eater, sink);
+      run_until(zone, sink, t, 5.0f, [&] { return !zone.find(p)->cast.casting(); });
+    }
+    REQUIRE(zone.find_mob(eater)->owner == p);
+    const MobEntity& pet = *zone.find_mob(eater);
+    CHECK_FALSE(pet.eating);
+    CHECK_FALSE(pet.supping);
+    CHECK_FALSE(pet.working);
+    run(zone, sink, t, 1.1f);
+    CHECK(carry_seen(sink, p, eater) == "");
+  }
   // Dawn while it cooks.
   {
     Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5506);

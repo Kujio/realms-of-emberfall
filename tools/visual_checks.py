@@ -461,8 +461,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
             vec3(c, v["rotation_deg"], f"{w}.rotation_deg", -360, 360)
         if "scale" in v:
             # Phase 44: a stock visual is drawn at one scale all round (camp_stock.gd; PR #40 review).
-            if v.get("slot") == STOCK_SLOT and (not isinstance(v["scale"], (int, float)) or isinstance(v["scale"], bool)):
-                c.err(f"{w}.scale: a stock visual's scale must be a single number")
+            if v.get("slot") in (STOCK_SLOT, COOK_SLOT) and (not isinstance(v["scale"], (int, float)) or isinstance(v["scale"], bool)):
+                c.err(f"{w}.scale: a stock or cook visual's scale must be a single number")
             else:
                 scale_ok(c, v["scale"], f"{w}.scale")
         _ = info

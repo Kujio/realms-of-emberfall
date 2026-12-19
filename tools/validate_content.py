@@ -1815,7 +1815,9 @@ SELF_TESTS = [
     ("social.json", lambda d: d["camp"].__setitem__("stock_radius", 3.5), "stock_radius must be at least seat_radius + 1.5"),
     ("social.json", lambda d: d["camp"].__setitem__("stock_radius", 25.0), "stock_radius must be at least seat_radius + 1.5"),
     ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "stock_rock").__setitem__("scale", [1, 2, 1]),
-     "a stock visual's scale must be a single number"),
+     "a stock or cook visual's scale must be a single number"),
+    ("models.json", lambda d: next(v for v in d["item_visuals"] if v["id"] == "cook_pot").__setitem__("scale", [1, 2, 1]),
+     "a stock or cook visual's scale must be a single number"),
     # Phase 48: what lies by the fire put to use, and loads left lying.
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("finds"))["finds"][0].__setitem__("use", "burn"), "use must be feed, work or sit"),
     ("social.json", lambda d: next(b for b in d["town"]["barks"] if b.get("finds"))["finds"][0].__setitem__("use", "sit"), "has no seat to sit on"),

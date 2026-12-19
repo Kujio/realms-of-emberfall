@@ -90,9 +90,9 @@ the zones' layouts are unchanged; a 0.47.0 client plays on, drawing a plain box 
   (`character_visual.gd`); the campfire is banked low under whatever cooks and does not flare (`camp_fire.gd`
   `set_banked`, `camp_stock.gd`). `lineup --stock` adds `supper_<model>.png`.
 - **Checks**: 6 new server test cases (`test_supper.cpp`: the whole supper, no food, a cry/the cook killed/dawn, a
-  camp of one, the shipped meals, broken meals refused) and the camp tests updated for the food kept for supper;
-  48 new client checks for the cook visuals, the banked fire and the eating pose, on the ground and on a seat (2084); 21 more broken copies in the
-  validator's self-test. The autotest's `--supper ZONE,X,Z` waits for food by a camp's fire, sets the clock to night
+  camp of one, the shipped meals, broken meals refused; 624 in all; an eater charmed away puts its portion down) and
+  the camp tests updated for the food kept for supper; 48 new client checks for the cook visuals, the banked fire and
+  the eating pose, on the ground and on a seat (2084); 22 more broken copies in the validator's self-test (372). The autotest's `--supper ZONE,X,Z` waits for food by a camp's fire, sets the clock to night
   and watches the cooking and the eating in the real client (passed at the Emberglade cutpurse camp).
 
 **Stubbed / limitations**
