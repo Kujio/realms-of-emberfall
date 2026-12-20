@@ -12,6 +12,7 @@ namespace {
 float yaw_toward(float dx, float dz) { return std::atan2(-dx, -dz); }  // forward is -Z at yaw 0
 constexpr float kStokeWithin = 20.0f;  // Phase 50: seconds after dusk within which every camp builds its fire up
 constexpr float kSupperWait = 90.0f;   // Phase 55: seconds after dusk a camp's supper waits for its cook to start
+constexpr float kWakeWithin = 10.0f;   // Phase 57: seconds after dawn within which every camp's watch calls it up
 
 }  // namespace
 
@@ -162,6 +163,19 @@ void Zone::set_night(bool night) {
       if (night && camp_has_food(g)) {
         g.supper = Supper::Due;
         g.supper_until = tick_ + ticks(kSupperWait);
+      }
+      // Phase 57: at dawn what supper left makes breakfast; without any, the watch only calls the others up.
+      g.called = false;
+      g.wake_tick = 0;
+      if (night && g.kept) {  // (a day too short to have seen to it)
+        g.kept = nullptr;
+        g.stock_dirty = true;
+      } else if (!night && g.kept) {
+        g.breakfast = true;
+        g.supper = Supper::Due;
+        g.supper_until = tick_ + ticks(kSupperWait);
+      } else if (!night && g.spawn.camp) {
+        g.wake_tick = tick_ + std::max<std::uint32_t>(1, ticks(static_cast<float>(rng_.uniform()) * kWakeWithin));
       }
     }
   night_known_ = true;

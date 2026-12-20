@@ -858,7 +858,8 @@ func _fire_hours() -> void:
 ## Phase 48: what lies by the fire put to use: each giant on its rock (use_sit_<model>.png, from in front and from the
 ## side), each of the other peoples busy at what they work on and with a log for the fire (use_work_<model>.png), the
 ## fire low and high by day and by night (use_fire_*.png), and the towns' loads set down (use_loads.png). Phase 55:
-## each meal cooking over the night fire, banked under it, an eater seated by it (supper_<model>.png).
+## each meal cooking over the night fire, banked under it, an eater seated by it (supper_<model>.png). Phase 57:
+## what it leaves for breakfast (breakfast_kept.png).
 const USE_WORKERS: Array = [["pf_forest_bandit", "stock_game"], ["pf_rat_kobold", "stock_sack"], ["pf_bog_fiend", "stock_fish"],
 	["pf_undersea_priest", "stock_reeds"], ["pf_hooded_cultist", "stock_woodpile"], ["pf_orc_brute", "stock_game_large"]]
 ## Phase 55: [eater, what cooks, its portion] for the supper shots.
@@ -943,6 +944,17 @@ func _uses(root: Node3D, cs: CampStock, fire: Vector3, z: ZoneData) -> void:
 		await _settle(4)
 		await _save("supper_%s.png" % str(s[0]).trim_prefix("pf_"))
 		who.queue_free()
+	# Phase 57: what supper leaves, kept by the fire till morning, beside a bedroll's place.
+	cs.apply({"camp": 0, "piles": [{"visual": "stock_bundle", "x": fire.x + 2.6, "z": fire.z + 0.8, "yaw": -PI / 2.0, "count": 1},
+		{"visual": "stock_potted", "x": fire.x + 2.6, "z": fire.z - 0.8, "yaw": -PI / 2.0, "count": 1},
+		{"visual": "stock_bundle_large", "x": fire.x + 2.6, "z": fire.z + 1.8, "yaw": -PI / 2.0, "count": 1}], "fire_x": fire.x, "fire_z": fire.z})
+	if cycle != null:
+		cycle.set_clock(400.0, 0.0)
+	await _settle(80)
+	_camera.position = fire + Vector3(0.6, 1.5, 0.5)
+	_camera.look_at(fire + Vector3(2.9, 0.1, 0.5))
+	await _settle(4)
+	await _save("breakfast_kept.png")
 	cs.apply({"camp": 0, "piles": [], "fire_x": fire.x, "fire_z": fire.z})
 	if cycle != null:
 		cycle.set_clock(720.0, 0.0)

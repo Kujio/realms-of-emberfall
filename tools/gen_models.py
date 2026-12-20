@@ -1211,7 +1211,30 @@ def _stock_rock() -> list[Box]:
             Box("", (-0.2, 0.11, 0.24), (0.26, 0.22, 0.22), "Rock", taper=0.7)]
 
 
-STOCKS = {"woodpile": _stock_woodpile, "game": _stock_game, "fish": _stock_fish, "sack": _stock_sack, "reeds": _stock_reeds,
+# Phase 57: what supper left, kept by the fire overnight for breakfast.
+def _stock_bundle() -> list[Box]:
+    # Cold meat or fish wrapped in a cloth on a flat stone, the cloth's corners knotted on top.
+    boxes = [Box("", (0.0, 0.035, 0.0), (0.48, 0.07, 0.42), "Rock", taper=0.92),
+             Box("", (0.0, 0.165, 0.0), (0.34, 0.19, 0.28), "Sack", taper=0.7),
+             Box("", (0.0, 0.275, 0.0), (0.09, 0.04, 0.08), "Cord")]
+    boxes += [Box("", (sx * 0.055, 0.315, sz * 0.045), (0.07, 0.06, 0.05), "Sack", taper=0.6) for sx, sz in ((-1, -1), (1, -1), (-1, 1), (1, 1))]
+    return boxes
+
+
+def _stock_potted() -> list[Box]:
+    # The stew pot taken off its hook, its lid on against the rats and a stone on the lid.
+    rim = 0.3
+    boxes = [Box("", (s * 0.11, 0.02, z), (0.05, 0.04, 0.05), "Iron") for s in (-1, 1) for z in (-0.11, 0.11)]
+    mid, tall = (rim + 0.04) / 2.0, rim - 0.04
+    for sx, sz in ((0.4, 0.22), (0.22, 0.4), (0.32, 0.32)):  # (round, as the bucket is: crossed boxes)
+        boxes += [Box("", (0.0, mid, 0.0), (sx, tall, sz), "Iron"), Box("", (0.0, rim + 0.012, 0.0), (sx - 0.04, 0.024, sz - 0.04), "Plank")]
+    boxes += [Box("", (0.0, rim + 0.05, 0.0), (0.14, 0.055, 0.11), "Rock", taper=0.75),
+              Box("", (0.0, rim - 0.03, 0.215), (0.34, 0.02, 0.02), "Iron")]  # the bail, folded down before it
+    boxes += [Box("", (s * 0.18, rim - 0.03, 0.12), (0.02, 0.02, 0.2), "Iron") for s in (-1, 1)]
+    return boxes
+
+
+STOCKS = {"bundle": _stock_bundle, "potted": _stock_potted, "woodpile": _stock_woodpile, "game": _stock_game, "fish": _stock_fish, "sack": _stock_sack, "reeds": _stock_reeds,
           "rock": _stock_rock}
 
 

@@ -294,6 +294,7 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
       lines("warn", set.warn);
       lines("errand", set.errand);
       lines("stoke", set.stoke);
+      lines("wake", set.wake);  // Phase 57
       lines("hawk", set.hawk);
       lines("buy", set.buy);    // Phase 51
       lines("sell", set.sell);
@@ -371,8 +372,24 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
                 find.meal.serve = p.str_list(mj, "serve", wm);
                 find.meal.say = p.str_list(mj, "say", wm);
                 if (find.meal.cook.empty()) p.error(wm + ": cook must not be empty");
+                if (mj.contains("breakfast")) {  // Phase 57: optional
+                  const json& bj = mj.at("breakfast");
+                  const std::string wk = wm + ".breakfast";
+                  if (!bj.is_object()) {
+                    p.error(wk + ": must be an object");
+                  } else {
+                    auto& br = find.meal.breakfast;
+                    br.kept = p.str(bj, "kept", wk);
+                    br.serve = p.str_list(bj, "serve", wk);
+                    br.say = p.str_list(bj, "say", wk);
+                    if (br.kept.empty()) p.error(wk + ": kept must not be empty");
+                    for (const auto& [k, v] : bj.items())
+                      if (k != "kept" && k != "serve" && k != "say" && k != "_comment") p.error(wk + ": unknown key '" + k + "'");
+                  }
+                }
                 for (const auto& [k, v] : mj.items())
-                  if (k != "cook" && k != "portion" && k != "serve" && k != "say" && k != "_comment") p.error(wm + ": unknown key '" + k + "'");
+                  if (k != "cook" && k != "portion" && k != "serve" && k != "say" && k != "breakfast" && k != "_comment")
+                    p.error(wm + ": unknown key '" + k + "'");
               }
             }
             for (const auto& [k, v] : fj.items())
@@ -383,7 +400,7 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
         }
       }
       for (const auto& [k, v] : b.items())
-        if (k != "id" && k != "every" && k != "day" && k != "homeward" && k != "night" && k != "hail" && k != "alarm" && k != "warn" && k != "errand" && k != "stoke" &&
+        if (k != "id" && k != "every" && k != "day" && k != "homeward" && k != "night" && k != "hail" && k != "alarm" && k != "warn" && k != "errand" && k != "stoke" && k != "wake" &&
             k != "hawk" && k != "buy" && k != "sell" && k != "greet" && k != "gossip" && k != "answer" && k != "part" && k != "set_down" && k != "finds" &&
             k != "news" && k != "chores" && k != "_comment")
           p.error(wb + ": unknown key '" + k + "'");
@@ -414,11 +431,12 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     // Phase 55: supper (optional here; tools/validate_content.py requires it in the shipped file).
     if (cj.contains("cook_seconds")) span(cj, "cook_seconds", w, s.camp_cook_min, s.camp_cook_max);
     if (cj.contains("supper_seconds")) span(cj, "supper_seconds", w, s.camp_supper_min, s.camp_supper_max);
+    if (cj.contains("breakfast_seconds")) span(cj, "breakfast_seconds", w, s.camp_breakfast_min, s.camp_breakfast_max);  // Phase 57
     for (const auto& [k, v] : cj.items())
       if (k != "seat_radius" && k != "doze_aggro_mult" && k != "rouse_seconds" && k != "errand_gap_seconds" && k != "errand_distance" &&
           k != "errand_linger_seconds" && k != "stock_seconds" && k != "stock_piles" && k != "stock_pile_max" && k != "stock_radius" &&
           k != "use_gap_seconds" && k != "use_seconds" && k != "fire_high_seconds" && k != "cook_seconds" && k != "supper_seconds" &&
-          k != "_comment")
+          k != "breakfast_seconds" && k != "_comment")
         p.error(w + ": unknown key '" + k + "'");
   }
 }
@@ -525,6 +543,8 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
     e.emplace_back("social.camp.cook_seconds must be [min, max] with 1 <= min <= max <= 300");
   if (s.camp_supper_min < 1.0f || s.camp_supper_max < s.camp_supper_min || s.camp_supper_max > 600.0f)
     e.emplace_back("social.camp.supper_seconds must be [min, max] with 1 <= min <= max <= 600");
+  if (s.camp_breakfast_min < 1.0f || s.camp_breakfast_max < s.camp_breakfast_min || s.camp_breakfast_max > 600.0f)  // Phase 57
+    e.emplace_back("social.camp.breakfast_seconds must be [min, max] with 1 <= min <= max <= 600");
   std::set<std::string> bark_ids;
   for (const auto& b : s.barks) {
     const std::string w = "social.town.barks '" + b.id + "': ";
@@ -533,12 +553,12 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
     if (b.every_min < 10.0f || b.every_max < b.every_min || b.every_max > 3600.0f)
       e.push_back(w + "every must be [min, max] seconds with 10 <= min <= max <= 3600");
     if (b.day.empty() && b.homeward.empty() && b.night.empty() && b.hail.empty() && b.alarm.empty() && b.warn.empty() && b.errand.empty() && b.hawk.empty() &&
-        b.set_down.empty() && b.stoke.empty() && b.buy.empty() && b.sell.empty() && b.greet.empty() && b.gossip.empty() && b.answer.empty() && b.part.empty() && !b.has_news() &&
+        b.set_down.empty() && b.stoke.empty() && b.wake.empty() && b.buy.empty() && b.sell.empty() && b.greet.empty() && b.gossip.empty() && b.answer.empty() && b.part.empty() && !b.has_news() &&
         b.chores.empty())
       e.push_back(w + "has no lines");
     const std::pair<const char*, const std::vector<std::string>*> lists[] = {
         {"day", &b.day}, {"homeward", &b.homeward}, {"night", &b.night}, {"hail", &b.hail}, {"alarm", &b.alarm}, {"warn", &b.warn}, {"errand", &b.errand}, {"hawk", &b.hawk},
-        {"set_down", &b.set_down}, {"stoke", &b.stoke}, {"buy", &b.buy}, {"sell", &b.sell},
+        {"set_down", &b.set_down}, {"stoke", &b.stoke}, {"wake", &b.wake}, {"buy", &b.buy}, {"sell", &b.sell},
         {"greet", &b.greet}, {"gossip", &b.gossip}, {"answer", &b.answer}, {"part", &b.part}};
     for (const auto& [name, list] : lists) {
       const std::string names = list == &b.hail || list == &b.warn ? "player" : list == &b.hawk || list == &b.buy || list == &b.sell ? "ware" : "";
@@ -592,8 +612,13 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
       if (f.use == CampUse::Sit) e.push_back(wf + "a find one sits on is no meal");
       if (f.meal.cook.size() > 32) e.push_back(wf + "meal cook must be an item visual id of 1-32 characters");
       if (f.meal.portion.empty() || f.meal.portion.size() > 32) e.push_back(wf + "meal portion must be an item visual id of 1-32 characters");
-      for (const auto* lines : {&f.meal.serve, &f.meal.say}) {
-        const char* what = lines == &f.meal.serve ? "serve" : "say";
+      // Phase 57: what it leaves for breakfast.
+      const CampBreakfast& br = f.meal.breakfast;
+      if (br.kept.size() > 32) e.push_back(wf + "meal breakfast kept must be an item visual id of 1-32 characters");
+      for (const auto* lines : {&f.meal.serve, &f.meal.say, &br.serve, &br.say}) {
+        const bool morning = lines == &br.serve || lines == &br.say;
+        if (morning && !f.meal.has_breakfast()) continue;
+        const std::string what = std::string(morning ? "breakfast " : "") + (lines == &f.meal.serve || lines == &br.serve ? "serve" : "say");
         if (lines->empty()) e.push_back(wf + "meal " + what + " needs at least one line");
         if (lines->size() > 32) e.push_back(wf + "meal " + what + " holds at most 32 lines");
         for (const auto& line : *lines)

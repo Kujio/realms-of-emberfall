@@ -256,7 +256,8 @@ A camp bark set's find (`social.json`) that leaves something by the fire (`left`
 | `sit` | someone sits on it for `camp.use_seconds`; it stays. Its `left` visual needs a `seat` (`models.json`) |
 
 Phase 50: the one on watch builds the fire up soon after nightfall, with one of the set's `stoke` lines. Every set with
-`errand` lines (a camp's people) must have some.
+`errand` lines (a camp's people) must have some. Phase 57: and some `wake` lines, with which the watch calls the others up
+within ten seconds of dawn, when there is no breakfast to call them to.
 
 The next one starts `camp.use_gap_seconds` [min, max] after the last. Without a `use`, a pile only lies there.
 
@@ -271,8 +272,19 @@ Phase 55: a find that leaves something by the fire may also be a `meal`, cooked 
 one with slot `carry` and grip `food` (held in the right hand at `main_hand`, so every mob of a camp that eats needs
 that point). `serve` (said by the cook) and `say` (said now and then over the meal) each have 1..32 lines that name
 nobody. A find one sits on cannot be a meal. Cooking takes `camp.cook_seconds` and the meal `camp.supper_seconds`
-([min, max] each, 1..300 and 1..600). A day chore never uses up the last of a food pile. Since a camp's cooking is
+([min, max] each, 1..300 and 1..600; a meal's time runs from when its cook sits down to it). A day chore never uses up the last of a food pile. Since a camp's cooking is
 sent as one of its piles, `camp.stock_piles` is at most 7.
+
+Phase 57: a meal may leave a `breakfast` (optional):
+
+```json
+"breakfast": {"kept": "stock_bundle", "serve": ["Up, you lot..."], "say": ["Better cold..."]}
+```
+
+Once a supper has been eaten to its end, the `kept` visual (slot `stock`) lies by the fire all night, between the watch's
+seat and the last one. At dawn the watch warms it over the fire (the meal's `cook` visual, for `camp.cook_seconds`) while
+the others sleep on, calls them up with a `serve` line, and all eat the meal's `portion` at their seats for
+`camp.breakfast_seconds` ([min, max], 1..600), now and then with a `say` line (1..32 each, naming nobody).
 
 ## Tuning
 

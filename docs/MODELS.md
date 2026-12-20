@@ -341,6 +341,9 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
   visual with `"grip": "food"` (`portion_*.glb`, `PORTIONS`), held upright in the right hand at `main_hand` and lifted
   to the mouth every few seconds while its holder sits and works. `--lineup DIR --stock` also writes
   `supper_<model>.png` (`lineup.gd` `SUPPERS`).
+- Phase 57: what a supper leaves for breakfast (a meal's `breakfast.kept`) is a `stock` visual like any other:
+  `stock_bundle` (and `stock_bundle_large`, the giants') and `stock_potted`. `--lineup DIR --stock` writes them as
+  `breakfast_kept.png`.
 
 ## 6. Mobs and NPCs
 

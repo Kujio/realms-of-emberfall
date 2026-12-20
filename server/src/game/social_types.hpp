@@ -76,12 +76,21 @@ struct ChannelRate {
 // (someone busies itself over it, and it is used up) or sit (someone sits on it), with the lines said then.
 enum class CampUse : std::uint8_t { None, Feed, Work, Sit };
 
+// Phase 57: what a supper leaves makes breakfast: it is kept by the fire through the night (kept: an item visual whose slot
+// is stock), warmed up at dawn the way it was cooked, and eaten with lines of its own.
+struct CampBreakfast {
+  std::string kept;
+  std::vector<std::string> serve, say;
+};
+
 // Phase 55: what a find makes for supper, when it is food: cooked over the fire at nightfall (cook: an item visual whose
 // slot is cook, drawn over the campfire), then eaten at the seats from the hand (portion: an item visual whose slot is
 // carry, one-handed), with a line as it is served (serve) and now and then as it is eaten (say).
 struct CampMeal {
   std::string cook, portion;
   std::vector<std::string> serve, say;
+  CampBreakfast breakfast;  // Phase 57: none when its kept is empty
+  bool has_breakfast() const { return !breakfast.kept.empty(); }
 };
 
 struct CampFind {
@@ -109,6 +118,7 @@ struct BarkSet {
   float every_max = 150.0f;
   std::vector<std::string> day, homeward, night, hail, alarm, warn, errand;
   std::vector<std::string> stoke;  // Phase 50: a camp's watch building the fire up at dusk
+  std::vector<std::string> wake;   // Phase 57: a camp's watch calling the others up at dawn (with no breakfast to serve)
   std::vector<CampFind> finds;  // Phase 43
   std::vector<std::string> set_down;  // Phase 47: a townsperson setting down, at a stop, the load it carried there
   std::vector<std::string> hawk;  // Phase 46: said by day by one with a tray of wares; "{ware}" is one of today's
@@ -225,6 +235,9 @@ struct SocialRules {
   float camp_cook_max = 25.0f;
   float camp_supper_min = 45.0f;
   float camp_supper_max = 75.0f;
+  // Phase 57: how long breakfast lasts at dawn, on what supper left (it is warmed up as long as supper is cooked).
+  float camp_breakfast_min = 30.0f;
+  float camp_breakfast_max = 50.0f;
 
   SocialRules();
 };

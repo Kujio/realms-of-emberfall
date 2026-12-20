@@ -11,8 +11,8 @@ from pathlib import Path
 
 CHANNELS = ("say", "shout", "ooc", "tell", "group", "guild", "emote", "raid")
 PERMISSIONS = {"invite", "remove", "promote", "demote", "motd", "speak", "disband"}
-BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand", "hawk", "set_down", "stoke", "buy", "sell",
-              "greet", "gossip", "answer", "part")  # Phase 37 (warn: 40; errand: 41; hawk: 46; set_down: 47; stoke: 50; buy, sell: 51; greet..part: 52)
+BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand", "hawk", "set_down", "stoke", "wake", "buy", "sell",
+              "greet", "gossip", "answer", "part")  # Phase 37 (warn: 40; errand: 41; hawk: 46; set_down: 47; stoke: 50; buy, sell: 51; greet..part: 52; wake: 57)
 PLACEHOLDERS = {"hail": "player", "warn": "player", "hawk": "ware", "buy": "ware", "sell": "ware"}  # the one placeholder a list's lines may hold (the rest: none)
 BARK_ID = re.compile(r"[a-z0-9_]{1,32}")
 
@@ -247,6 +247,8 @@ def check_town(c, town) -> None:
             c.err(wb + "has no lines")
         if b.get("errand") and not b.get("stoke"):  # Phase 50: its watch says one as it builds the fire up at dusk
             c.err(wb + "a camp's set (one with errand lines) needs stoke lines")
+        if b.get("errand") and not b.get("wake"):  # Phase 57: and calls the others up at dawn
+            c.err(wb + "a camp's set (one with errand lines) needs wake lines")
 
 
 def _check_finds(c, b: dict, wb: str, where: str) -> None:
@@ -317,7 +319,7 @@ def _check_meal(c, f: dict, wc: str, wf: str) -> None:
         c.err(f"{wm}: must be an object")
         return
     for k in meal:
-        if k not in ("cook", "portion", "serve", "say", "_comment"):
+        if k not in ("cook", "portion", "serve", "say", "breakfast", "_comment"):
             c.err(f"{wm}: unknown key '{k}'")
     cook = c.string(meal, "cook", wm)
     portion = c.string(meal, "portion", wm)
@@ -333,7 +335,23 @@ def _check_meal(c, f: dict, wc: str, wf: str) -> None:
         c.err(wc + "meal cook must be an item visual id of 1-32 characters")
     if not 1 <= len(portion) <= 32:
         c.err(wc + "meal portion must be an item visual id of 1-32 characters")
-    for what, lines in (("serve", serve), ("say", say)):
+    spoken = [("serve", serve), ("say", say)]
+    if "breakfast" in meal:  # Phase 57: what it leaves for the morning
+        morning = meal["breakfast"]
+        wk = wm + ".breakfast"
+        if not isinstance(morning, dict):
+            c.err(f"{wk}: must be an object")
+        else:
+            for k in morning:
+                if k not in ("kept", "serve", "say", "_comment"):
+                    c.err(f"{wk}: unknown key '{k}'")
+            kept = c.string(morning, "kept", wk)
+            if not kept:
+                c.err(f"{wk}: kept must not be empty")
+            if len(kept) > 32:
+                c.err(wc + "meal breakfast kept must be an item visual id of 1-32 characters")
+            spoken += [("breakfast " + k, c.str_list(morning, k, wk)) for k in ("serve", "say")]
+    for what, lines in spoken:
         if not lines:
             c.err(wc + f"meal {what} needs at least one line")
         if len(lines) > 32:
@@ -402,9 +420,12 @@ def check_camp(c, camp) -> None:
     supper = _span(c, camp, "supper_seconds", w)
     if supper and not 1 <= supper[0] <= supper[1] <= 600:
         c.err(f"{w}.supper_seconds must be [min, max] with 1 <= min <= max <= 600")
+    breakfast = _span(c, camp, "breakfast_seconds", w)  # Phase 57
+    if breakfast and not 1 <= breakfast[0] <= breakfast[1] <= 600:
+        c.err(f"{w}.breakfast_seconds must be [min, max] with 1 <= min <= max <= 600")
     for k in camp:
         if k not in ("use_gap_seconds", "use_seconds", "fire_high_seconds", "seat_radius", "doze_aggro_mult", "rouse_seconds", "errand_gap_seconds", "errand_distance", "errand_linger_seconds",
-                     "stock_seconds", "stock_piles", "stock_pile_max", "stock_radius", "cook_seconds", "supper_seconds", "_comment"):
+                     "stock_seconds", "stock_piles", "stock_pile_max", "stock_radius", "cook_seconds", "supper_seconds", "breakfast_seconds", "_comment"):
             c.err(f"{w}: unknown key '{k}'")
 
 

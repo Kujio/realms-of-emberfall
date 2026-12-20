@@ -66,6 +66,8 @@
 ## off from it and wait until something its people eat lies by the fire (game, fish or a sack), then make it 9 at night and
 ## watch: it passes once we have seen supper cooking over the fire and one of them eating it at its seat. With --screenshot
 ## PATH it saves PATH_cook.png and PATH_eat.png. Its `supper` has what cooked and who was seen eating what.
+## --breakfast: Phase 57, with --supper: stay on until what supper left is put by the fire, make it 6 in the morning, and pass
+## once we have seen that warmed over the fire and eaten too (PATH_kept.png, PATH_warm.png, PATH_morning.png; `breakfast`).
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
 ## --raid NAME --partner NAME: Phase 14. Group with --partner, then invite the leader of another group (NAME) to
@@ -172,7 +174,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "",
+		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -1395,6 +1397,7 @@ var _supper_sent: int = 0
 var _supper_night: bool = false
 var _supper_seen: Dictionary = {}  # "cook" -> the cook visual, "eat" -> [name, portion]
 var _supper_told: float = 0.0  # when we last logged what lies by the fire
+var _breakfast: bool = false  # Phase 57: it is morning, and what we see now is breakfast
 
 
 func _supper_run(world: Node, lp: Node3D) -> void:
@@ -1445,13 +1448,25 @@ func _supper_run(world: Node, lp: Node3D) -> void:
 	for n: Node in piles:
 		var at: Vector3 = (n as Node3D).global_position
 		var v: String = str(n.get_meta("visual", ""))
+		if _result.has("supper") and not _breakfast and v in ["stock_bundle", "stock_bundle_large", "stock_potted"] and Vector2(at.x, at.z).distance_to(fire) < 5.0:
+			_log("autotest: at %.0f s supper is over, and %s is kept by the fire: morning" % [_total_time, v])
+			_result["kept"] = v
+			_breakfast = true
+			_supper_seen.clear()
+			if str(opts["screenshot"]) != "":
+				_screenshot_soon(str(opts["screenshot"]).get_basename() + "_kept.png", 0.5)
+			get_tree().create_timer(3.0).timeout.connect(func() -> void: chat.call("say", "/gm time 6"))
+			return
+		if _result.has("supper") and not _breakfast:
+			continue  # (supper goes on)
 		if v.begins_with("cook_") and Vector2(at.x, at.z).distance_to(fire) < 1.0 and not _supper_seen.has("cook"):
 			_supper_seen["cook"] = v
 			_log("autotest: at %.0f s cooking over the fire: %s" % [_total_time, v])
 			if str(opts["screenshot"]) != "":
-				_screenshot_soon(str(opts["screenshot"]).get_basename() + "_cook.png", 1.0)
+				_screenshot_soon(str(opts["screenshot"]).get_basename() + ("_warm.png" if _breakfast else "_cook.png"), 1.0)
+	# (In the morning only once it has been warmed: a moment after supper someone may still have its supper in hand.)
 	for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
-		if _supper_seen.has("eat") or r.kind != RemoteEntity.KIND_MOB or Vector2(r.position.x, r.position.z).distance_to(fire) > 5.0:
+		if _supper_seen.has("eat") or (_result.has("supper") and not (_breakfast and _supper_seen.has("cook"))) or r.kind != RemoteEntity.KIND_MOB or Vector2(r.position.x, r.position.z).distance_to(fire) > 5.0:
 			continue
 		var cv: CharacterVisual = r.visual
 		if cv == null or not r.carry.begins_with("portion_") or not cv.anim.sitting or not cv.busy or not cv.attached.has("carry"):
@@ -1459,12 +1474,15 @@ func _supper_run(world: Node, lp: Node3D) -> void:
 		_supper_seen["eat"] = [r.display_name, r.carry]
 		_log("autotest: at %.0f s %s eats at its seat (%s)" % [_total_time, r.display_name, r.carry])
 		if str(opts["screenshot"]) != "":
-			_screenshot_soon(str(opts["screenshot"]).get_basename() + "_eat.png", 1.5)
+			_screenshot_soon(str(opts["screenshot"]).get_basename() + ("_morning.png" if _breakfast else "_eat.png"), 4.0 if _breakfast else 1.5)
 	if _supper_seen.size() < 2:
 		return
-	_result["supper"] = [_supper_seen["cook"], _supper_seen["eat"]]
+	_result["breakfast" if _breakfast else "supper"] = [_supper_seen["cook"], _supper_seen["eat"]]
+	if str(opts["breakfast"]) == "true" and not _breakfast:
+		_supper_seen.clear()
+		return
 	_items_goto("done")
-	get_tree().create_timer(3.5).timeout.connect(func() -> void:
+	get_tree().create_timer(6.0 if _breakfast else 3.5).timeout.connect(func() -> void:
 		_phase = "report"
 		_capture_and_report())
 

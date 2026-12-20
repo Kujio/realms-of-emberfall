@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22...4.3)
 
 project(emberfall
-  VERSION 0.49.0
+  VERSION 0.50.0
   DESCRIPTION "Realms of Emberfall game server and tools"
   LANGUAGES C CXX)
 

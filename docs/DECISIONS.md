@@ -3100,3 +3100,34 @@ is another game's race name, and it was replaced.
   with no neck bone, does not drink: the stag beetle only goes with the brush and looks about.
 - **Guards already hear.** Phase 55's Next list had "a stranger warned off at one gate is known at the other". Warnings have
   been kept per city, not per guard, since Phase 40, so there was nothing left to build.
+
+## Phase 57: Breakfast at dawn
+
+- **Breakfast is what supper left.** A night lasts 30 real minutes and a find by the fire 8 to 15, so nothing brought home by
+  day is still there at dawn. Instead a supper eaten to its end leaves something (`meal.breakfast.kept`), which keeps until
+  morning however long that is. A supper called off leaves nothing, and a camp that had none has no breakfast.
+- **Breakfast is a supper.** It runs through the same steps (due, cooking, eating) with the same cook visual and portions, and is
+  called off the same ways (a cry, its cook struck down, the hour turning, nobody at it within 90 s). Only who cooks, the
+  lines and the length differ. What was kept never outlasts the morning, eaten or not.
+- **The watch makes it.** It is the one already up. The others sleep on at their seats, as easy to creep past as by night,
+  until it is warm; then they rise one right after another (within 3 s) instead of in their own time (1 to 20 s). With the
+  watch struck down in the night, the first of the others gets up to see to it.
+- **The watch calls the camp up anyway.** With no breakfast it says one of the set's new `wake` lines within 10 s of dawn, so
+  the cult, which has no meals, has a morning too. A watch that is dead, fighting, stunned or asleep by a spell calls nobody
+  and the camp gets up as it did before. The validator requires `wake` lines of every camp's set, as it does `stoke`; the
+  server does without.
+- **No new messages.** What is kept is one more `CampStock` pile. It never lies there while something cooks, so a camp still
+  sends at most eight. A 0.49.0 client draws a plain box for it.
+- **Where the cook stands.** The kept food lies nearer the fire than the piles do, and the nav grid's 2 m cells may call the
+  side toward the fire blocked, so the cook takes the first open side of it. A test plays a night and a morning at every camp
+  in the world and checks that each one that had supper has breakfast.
+- **A meal's time runs from when its cook sits down to it.** This holds at supper and at breakfast. The others eat from when it
+  is served, so a slow cook, or one held up on the way back to its seat, never misses its own meal however short the content
+  makes it. A cook struck down or off to a fight is not waited for, and the hour turning still ends any meal. Reckoning the
+  walk when the meal was served was tried first, but no reckoning knows how long a stun or a snare will last.
+- **Leftovers are of the meal that was cooked.** The camp remembers the very find its cook made supper of, so it makes no
+  difference if another of the set's finds shares its `left` visual, or if the cook is a named rare with a set of its own; if that
+  meal has no `breakfast`, nothing is kept.
+- **No breakfast, no lying in.** Should nobody left in the camp have a breakfast of what was kept (its rare cooked it, and has
+  gone or been charmed away), or nobody get to it in time, or the cook be lost at it, the food is thrown out and the watch calls
+  the camp up as on any other morning, within 3 s.

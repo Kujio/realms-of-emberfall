@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 57: Breakfast at dawn (what a camp's supper leaves is kept by its fire overnight; at dawn the watch warms it up while the others sleep on, calls them up, and all eat before the day's errands; a camp without any is called up all the same; version 0.50.0, protocol v33)
 - [x] Phase 56: At the trough (the mounts for sale answer the groom: they step up and drink where a trough has been filled, come to the rail to be brushed and shake themselves after, and look at whoever walks up; client only; version 0.49.0, protocol v33)
 - [x] Phase 55: Supper by the fire (at nightfall a wild camp with food by its fire cooks it before turning in: one takes it to the fire, now banked low, and cooks it on a spit, in a pot or on sticks; then all eat at their seats, a portion in hand raised to the mouth, talking over the meal; a cry, dawn or the cook struck down calls it off; the last of the food is kept for supper; version 0.48.0, protocol v33)
 - [x] Phase 54: Seeing to the animals (a groom in each starting city works a round at the stablemaster's rail all day: fills a bucket at a new water butt and pours it into each trough, then takes a brush from the stand and brushes each mount in turn, holding each in one hand, bent to the work and now and then saying so; version 0.47.0, protocol v33)
@@ -67,6 +68,36 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 57: Breakfast at dawn (completed 2026-12-20, version 0.50.0)
+
+Chosen from Phase 56's Next list: its first line. The protocol (v33), the database (schema v13) and the zones' layouts are
+unchanged; a 0.49.0 client plays on, drawing a plain box for what is kept by the fire.
+
+**Done**
+- **Leftovers** (`CampBreakfast` on a meal, `social_types.hpp`; `SpawnGroup::kept`, `Zone::keep_leftovers`): a supper eaten to
+  its end leaves a cloth bundle on a stone (brigands, mirefolk, giants) or a lidded pot (kobolds) by the fire all night,
+  sent as a `CampStock` pile; newcomers are told of it.
+- **Breakfast** (`zone_camps.cpp`, through Phase 55's supper steps): at dawn the watch takes it to the fire and warms it
+  `cook_seconds` while the others sleep on, calls them with a serve line of the morning's own, and all eat at their seats for
+  `camp.breakfast_seconds` (30-50 s), then start the day. No errand or chore starts before it is over. Without a watch the first
+  of the others does it; a cry, the cook struck down, nightfall or 90 s without a cook calls it off.
+- **The morning call** (`Zone::call_up`, bark lists `wake`): without breakfast the watch calls the camp up within 10 s of dawn;
+  called up, they rise within 3 s of each other.
+- **Models**: `stock_bundle`, `stock_potted` (`tools/gen_models.py`), `stock_bundle_large`.
+- **Checks**: 6 new server cases, one of which plays a night and a morning at every camp in the world; 3 new client checks
+  (2170); 11 more broken copies in the validator's self-test (386). `--lineup DIR --stock` also writes
+  `breakfast_kept.png`; the autotest's `--supper ZONE,X,Z --breakfast` stays on through the night to see it warmed and eaten.
+
+**Stubbed / limitations**
+- The cult has no meals: it is only called up.
+- What is warmed over the fire looks as it did at supper (a whole roast on the spit).
+- Nobody can take what a camp keeps by its fire.
+
+**Next**
+- A smith at an anvil, a washer at a well: the groom's tasks for other trades in the cities.
+- A won or bought mount with manners of its own when its rider stands still: it looks about and shakes itself.
+- Sleepers who stretch as they get up, and a watch that nods off now and then before dawn.
 
 ### Phase 56: At the trough (completed 2026-12-19, version 0.49.0)
 

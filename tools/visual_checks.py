@@ -552,6 +552,13 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                     c.err(wm + f"portion '{portion}': a portion is eaten from one hand (grip 'food')")
                 elif isinstance(b.get("id"), str):
                     eating.add(b["id"])
+            morning = meal.get("breakfast")  # Phase 57: what supper leaves, kept by the fire till dawn
+            kept = morning.get("kept") if isinstance(morning, dict) else None
+            if isinstance(kept, str) and kept:
+                if kept not in visual_by:
+                    c.err(wm + f"breakfast kept: unknown item visual '{kept}'")
+                elif visual_by[kept].get("slot") != STOCK_SLOT:
+                    c.err(wm + f"breakfast kept '{kept}': its slot must be stock")
         if b["finds"] and isinstance(b.get("id"), str):
             finding.add(b["id"])
 
