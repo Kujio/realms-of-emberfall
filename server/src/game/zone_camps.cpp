@@ -555,7 +555,7 @@ void Zone::end_supper(SpawnGroup& g) {
   g.cook = 0;
   g.server = 0;
   g.cooking = nullptr;
-  g.meal_left = nullptr;
+  g.meal = nullptr;
   g.supper_until = 0;
   g.supper_say_tick = 0;
 }
@@ -575,17 +575,18 @@ int Zone::breakfast_find(const BarkSet& set, const SpawnGroup& g) {
 }
 
 void Zone::keep_leftovers(SpawnGroup& g) {
-  if (!g.meal_left || !g.def) return;
-  const auto& sets = content_.social.barks;
-  const int i = g.def->bark_set;
-  if (i < 0 || static_cast<std::size_t>(i) >= sets.size()) return;
-  for (const CampFind& f : sets[static_cast<std::size_t>(i)].finds)
-    if (f.has_meal() && f.left == *g.meal_left) {  // (the meal they ate: start_eating picks it the same way)
-      if (!f.meal.has_breakfast()) return;
-      g.kept = &f;
-      g.stock_dirty = true;
-      return;
-    }
+  if (!g.meal || !g.meal->meal.has_breakfast()) return;  // (the very meal its cook made, whichever set that came from)
+  g.kept = g.meal;
+  g.stock_dirty = true;
+}
+
+bool Zone::can_breakfast(std::size_t group) const {
+  for (const auto& [id, o] : mobs_) {
+    if (o.spawn_index != group || !o.alive() || o.camp_seat < 0) continue;
+    const BarkSet* bs = barks_of(o);
+    if (bs && breakfast_find(*bs, groups_[group]) >= 0) return true;
+  }
+  return false;
 }
 
 void Zone::call_up(std::size_t group, ZoneSink& sink) {
@@ -625,13 +626,13 @@ bool Zone::camp_has_food(const SpawnGroup& g) const {
 
 void Zone::start_eating(MobEntity& m, const SpawnGroup& g) {
   const BarkSet* bs = barks_of(m);
-  if (!bs || !g.meal_left) return;
+  if (!bs || !g.meal) return;
   // Its own share of what was cooked (a rare member may speak from another set: then of whatever meal its own set has).
   int pick = -1;
   for (std::size_t f = 0; f < bs->finds.size(); ++f) {
     const CampFind& find = bs->finds[f];
     if (!find.has_meal()) continue;
-    if (find.left == *g.meal_left) {
+    if (find.left == g.meal->left) {
       pick = static_cast<int>(f);
       break;
     }
@@ -981,7 +982,7 @@ bool Zone::camp_chore(MobEntity& m, ZoneSink& sink) {
         m.working = true;
         g.supper = Supper::Cooking;  // (still)
         g.cooking = &find.meal.cook;
-        g.meal_left = &find.left;
+        g.meal = &find;
         g.stock_dirty = true;
         m.chore_until = tick_ + std::max<std::uint32_t>(1, ticks(c.camp_cook_min + static_cast<float>(rng_.uniform()) * (c.camp_cook_max - c.camp_cook_min)));
         break;

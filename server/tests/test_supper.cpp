@@ -728,6 +728,50 @@ TEST_CASE("Phase 57: a camp of one keeps and warms its own breakfast, and no err
     run(zone, sink, t, 1.1f);
     CHECK(pile_of(stock_seen(sink, p), game_find().meal.breakfast.kept) == nullptr);
   }
+  // A named rare with lines (and meals) of its own cooks: what is kept is of its meal, not of the one its camp would have
+  // made of the same food. If it is gone by morning and nobody else has a breakfast of that, the camp just gets up.
+  for (const bool rares : {false, true}) {
+    INFO("the rare's own meal has a breakfast: " << rares);
+    Content mixed = c;
+    const auto base = std::find_if(mixed.social.barks.begin(), mixed.social.barks.end(), [](const BarkSet& b) { return b.id == "brigand_camp"; });
+    REQUIRE(base != mixed.social.barks.end());
+    BarkSet own = *base;
+    own.id = "rare_camp";
+    (rares ? *base : own).finds[static_cast<std::size_t>(meal_find("brigand_camp"))].meal.breakfast = {};
+    mixed.social.barks.push_back(own);  // (base is not used after this)
+    const auto raider = std::find_if(mixed.mobs.begin(), mixed.mobs.end(), [](const MobDef& d) { return d.id == "bandit_raider"; });
+    const auto named = std::find_if(mixed.mobs.begin(), mixed.mobs.end(), [](const MobDef& d) { return d.id != "bandit_raider"; });
+    REQUIRE(raider != mixed.mobs.end());
+    const std::string id = named->id;
+    *named = *raider;
+    named->id = id;
+    named->bark_set = static_cast<int>(mixed.social.barks.size()) - 1;
+    ZoneDef zd = supper_camp("bandit_raider", 1);
+    zd.spawns.back().rare = id;
+    zd.spawns.back().rare_chance = 1.0f;
+    Zone zone(zd, mixed, kDt, 5729);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+    zone.set_night(false);
+    run(zone, sink, t, 0.1f);
+    const EntityId one = seat_of(zone, 0);
+    REQUIRE(zone.find_mob(one)->rare);
+    zone.leave_find(one, meal_find("brigand_camp"));
+    run(zone, sink, t, 2.0f);
+    zone.set_night(true);
+    REQUIRE(run_until(zone, sink, t, 150.0f, [&] { return eating(zone) == 1; }));
+    REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return eating(zone) == 0; }));
+    run(zone, sink, t, 1.1f);
+    const std::string& kept = game_find().meal.breakfast.kept;
+    CHECK((pile_of(stock_seen(sink, p), kept) != nullptr) == rares);
+    if (!rares) continue;
+    zone.find_mob(one)->def = &*raider;  // another of the camp in its place, whose people make no breakfast of it
+    zone.set_night(false);
+    run(zone, sink, t, 1.1f);
+    CHECK(pile_of(stock_seen(sink, p), kept) == nullptr);
+    CHECK_FALSE(run_until(zone, sink, t, 60.0f, [&] { return zone.find_mob(one)->chore_meal || eating(zone) != 0; }));
+  }
   c.social.camp_errand_gap_min = c.social.camp_errand_gap_max = 1.0f;
   Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5711);
   RecordingSink sink;

@@ -877,14 +877,14 @@ class Zone {
     std::uint32_t fire_high_until = 0;
     std::uint32_t stoke_tick = 0;  // Phase 50: when the watch is to build the fire up for the night (0 = it need not)
     // Phase 55: supper at nightfall: due (waiting for the fire to be built up, then for its cook), cooking or being
-    // eaten; its cook (0 = not chosen yet); what cooks over the fire (a cook visual, nullptr = nothing) and the left
-    // visual of the find it was made from (the eaters' portions are of that); when the step ends (Due: given up
+    // eaten; its cook (0 = not chosen yet); what cooks over the fire (a cook visual, nullptr = nothing) and the find
+    // it was made from, in its cook's own set (the eaters' portions are of what looks like that); when the step ends (Due: given up
     // waiting; Eating: supper is over); when the next line is said over it.
     Supper supper = Supper::None;
     EntityId cook = 0;
     EntityId server = 0;  // (Eating) the cook that served it, till it sits down to it too: the meal's time runs from then
     const std::string* cooking = nullptr;
-    const std::string* meal_left = nullptr;
+    const CampFind* meal = nullptr;
     std::uint32_t supper_until = 0;
     std::uint32_t supper_say_tick = 0;
     // Phase 57: what supper left, kept by the fire till morning (the find it was made of, in the content; nullptr = none);
@@ -1021,6 +1021,7 @@ class Zone {
   void keep_leftovers(SpawnGroup& g);
   void call_up(std::size_t group, ZoneSink& sink);
   static bool pile_holds(const SpawnGroup& g, std::size_t place, const std::string& left);
+  bool can_breakfast(std::size_t group) const;  // whether any of its living members makes a breakfast of what was kept
   static int breakfast_find(const BarkSet& set, const SpawnGroup& g);  // which of a set's finds was kept (-1: none of them)
   void start_eating(MobEntity& m, const SpawnGroup& g);
   void stop_eating(MobEntity& m);

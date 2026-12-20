@@ -3125,5 +3125,7 @@ is another game's race name, and it was replaced.
   is served, so a slow cook, or one held up on the way back to its seat, never misses its own meal however short the content
   makes it. A cook struck down or off to a fight is not waited for, and the hour turning still ends any meal. Reckoning the
   walk when the meal was served was tried first, but no reckoning knows how long a stun or a snare will last.
-- **Leftovers are of the meal they ate.** Where two of a set's finds share a `left` visual the first with a `meal` is the one
-  cooked, and so the one whose `breakfast` counts; if that has none, nothing is kept.
+- **Leftovers are of the meal that was cooked.** The camp remembers the very find its cook made supper of, so it makes no
+  difference if another of the set's finds shares its `left` visual, or if the cook is a named rare with a set of its own; if that
+  meal has no `breakfast`, nothing is kept. Should nobody alive at dawn have a breakfast of what was kept (its rare cooked it,
+  and has gone), it is thrown out and the watch calls the camp up as on any other morning.
