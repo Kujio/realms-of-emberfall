@@ -1464,8 +1464,9 @@ func _supper_run(world: Node, lp: Node3D) -> void:
 			_log("autotest: at %.0f s cooking over the fire: %s" % [_total_time, v])
 			if str(opts["screenshot"]) != "":
 				_screenshot_soon(str(opts["screenshot"]).get_basename() + ("_warm.png" if _breakfast else "_cook.png"), 1.0)
+	# (In the morning only once it has been warmed: a moment after supper someone may still have its supper in hand.)
 	for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
-		if _supper_seen.has("eat") or (_result.has("supper") and not _breakfast) or r.kind != RemoteEntity.KIND_MOB or Vector2(r.position.x, r.position.z).distance_to(fire) > 5.0:
+		if _supper_seen.has("eat") or (_result.has("supper") and not (_breakfast and _supper_seen.has("cook"))) or r.kind != RemoteEntity.KIND_MOB or Vector2(r.position.x, r.position.z).distance_to(fire) > 5.0:
 			continue
 		var cv: CharacterVisual = r.visual
 		if cv == null or not r.carry.begins_with("portion_") or not cv.anim.sitting or not cv.busy or not cv.attached.has("carry"):

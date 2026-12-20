@@ -988,7 +988,11 @@ bool Zone::camp_chore(MobEntity& m, ZoneSink& sink) {
         const float eat_min = g.breakfast ? c.camp_breakfast_min : c.camp_supper_min;
         const float eat_max = g.breakfast ? c.camp_breakfast_max : c.camp_supper_max;
         g.supper_until = tick_ + std::max<std::uint32_t>(1, ticks(eat_min + static_cast<float>(rng_.uniform()) * (eat_max - eat_min)));
-        if (g.breakfast) g.supper_until += ticks(kCalledUp);  // (the last of them is up by then, however short it is)
+        // However short the meal, everyone gets to it: the cook back round the fire to its seat at its own pace (PR #53
+        // review), and the last of those called up at dawn.
+        const float pace = std::max(0.1f, m.def->run_speed * 0.4f);
+        const float seated = std::min(60.0f, 2.0f * horizontal_distance(m.pos, camp_seat_point(g, std::max(0, m.camp_seat))) / pace);
+        g.supper_until += ticks(std::max(seated, g.breakfast ? kCalledUp : 0.0f));
         g.supper_say_tick = tick_ + ticks(static_cast<float>(rng_.range(6, 12)));
         g.cook = 0;  // (it eats with the others now)
         m.chore_meal = false;

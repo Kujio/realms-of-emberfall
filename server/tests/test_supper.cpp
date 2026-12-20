@@ -649,6 +649,17 @@ TEST_CASE("Phase 57: a camp of one keeps and warms its own breakfast, and no err
       });
       CHECK(ate.size() == 4);
     }
+    // And for a slow cook to get back to its seat from the far side of the fire, at supper (PR #53 review) as at dawn.
+    brief.social.camp_supper_min = brief.social.camp_supper_max = 1.0f;
+    const auto slow = std::find_if(brief.mobs.begin(), brief.mobs.end(), [](const MobDef& d) { return d.id == "bandit_raider"; });
+    REQUIRE(slow != brief.mobs.end());
+    slow->run_speed = 1.0f;
+    Zone zone(supper_camp("bandit_raider", 1), brief, kDt, 5726);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    sup(zone, sink, t, 0);
+    zone.set_night(false);
+    CHECK(run_until(zone, sink, t, 90.0f, [&] { return eating(zone) == 1; }));
   }
   c.social.camp_errand_gap_min = c.social.camp_errand_gap_max = 1.0f;
   Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5711);
