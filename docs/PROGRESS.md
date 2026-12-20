@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 56: At the trough (the mounts for sale answer the groom: they step up and drink where a trough has been filled, come to the rail to be brushed and shake themselves after, and look at whoever walks up; client only; version 0.49.0, protocol v33)
 - [x] Phase 55: Supper by the fire (at nightfall a wild camp with food by its fire cooks it before turning in: one takes it to the fire, now banked low, and cooks it on a spit, in a pot or on sticks; then all eat at their seats, a portion in hand raised to the mouth, talking over the meal; a cry, dawn or the cook struck down calls it off; the last of the food is kept for supper; version 0.48.0, protocol v33)
 - [x] Phase 54: Seeing to the animals (a groom in each starting city works a round at the stablemaster's rail all day: fills a bucket at a new water butt and pours it into each trough, then takes a brush from the stand and brushes each mount in turn, holding each in one hand, bent to the work and now and then saying so; version 0.47.0, protocol v33)
 - [x] Phase 53: Talk of the town (townsfolk who see a monster fought in their streets, a stranger the watch orders off or a player buying the last of something talk of it for twenty minutes: in a word on their rounds, where it goes round by word of mouth, and to a player who hails them, never the one it is about; version 0.46.0, protocol v33)
@@ -66,6 +67,36 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 56: At the trough (completed 2026-12-19, version 0.49.0)
+
+Chosen from Phase 55's Next list: its first line. Client only: the protocol (v33), the database (schema v13) and the zones'
+layouts are unchanged. Its second line, guards who hear the town's talk, turned out to be there already: a warning has been
+the whole city's since Phase 40.
+
+**Done**
+- **Manners** (`client/scripts/world/rail_manners.gd`): a mount at the rail drinks (13-19 s, looking up now and then) once
+  the groom has finished pouring at the trough beside it; comes up to the rail and lowers its head to be brushed, sways with
+  the strokes and shakes itself after; and turns its head to whoever stands near in front, for a few seconds at a time.
+  `world.gd` `_mind_rails` tells each mount, five times a second, where the groom is, what they are at, and who is nearest.
+- **Reach**: it steps up as far as its neck needs (at most 0.9 m), turned a little to its own end of the trough, and the
+  neck and head bend to put the mouth at the water; its tack, bridle and reins follow, still tied to the rail.
+- **The pen** (`tools/world_props.py` `mount_pen`): the troughs stand under the rail, a metre deep. Its collision is unchanged.
+- **Content**: `tack.bridle.mouth` `[height, z]` for the two wolves and the thorn boar.
+- **Checks**: 83 new client checks (2167), among them that each mouth is at the water of the pen's own troughs; 3 more broken
+  copies in the validator's self-test (375). `--lineup DIR --manners` photographs all of it in one city (about 10 s), as does
+  `--rail` after its own shots; the autotest's `--stable ZONE,X,Z` now also waits for a mount to drink and one to be brushed
+  (passed at Emberhold).
+
+**Stubbed / limitations**
+- The stag beetle has no neck bone: it does not drink.
+- Each client plays the mounts' part for itself, so two players may see a head lifted at different moments.
+- The water in a trough does not go down.
+
+**Next**
+- Breakfast at dawn: the watch wakes the camp and they eat what is left before the day's errands.
+- A smith at an anvil, a washer at a well: the groom's tasks for other trades in the cities.
+- A won or bought mount with manners of its own when its rider stands still: it looks about and shakes itself.
 
 ### Phase 55: Supper by the fire (completed 2026-12-19, version 0.48.0)
 

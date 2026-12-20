@@ -194,7 +194,9 @@ An NPC of role `mount` is a mount standing at the rail: `offers` is the mount it
 same zone who stocks it, and `model` the model that the item's effect calls. The cities' are generated: `tools/gen_world.py`
 `penned_mounts` stands one for each mount in the stablemaster's stock behind the rail of the `mount_pen` prop, which is in
 the city's scene (`client/zones/<city>.tscn`; re-export its collision after moving it, docs/ZONES.md). The content
-check wants the keeper within trading reach of someone beside the mount, and the pen's rail 1.75 m in front of it.
+check wants the keeper within trading reach of someone beside the mount, and the pen's rail 1.75 m in front of it. Phase 56: a mount whose tack has a `mouth` (docs/MODELS.md) drinks
+when the groom has poured at the trough beside it; the client plays it (`rail_manners.gd`), whose numbers for the trough
+must match `mount_pen`'s.
 
 ## Hawkers and porters (Phase 46)
 

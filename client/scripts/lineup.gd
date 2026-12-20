@@ -20,6 +20,7 @@
 ## K1,K2,... in each of those weathers at strength 85 (Phase 24): zone_<id>_<hour>_<weather>.png.
 extends Node3D
 
+const RailManners := preload("res://scripts/world/rail_manners.gd")
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const Surfaces := preload("res://scripts/world/surfaces.gd")
@@ -65,7 +66,7 @@ func _ready() -> void:
 	_camera = Camera3D.new()
 	_camera.fov = 40.0
 	add_child(_camera)
-	if ["--zones", "--stock", "--rail"].any(func(a: String) -> bool: return OS.get_cmdline_user_args().has(a)):
+	if ["--zones", "--stock", "--rail", "--manners"].any(func(a: String) -> bool: return OS.get_cmdline_user_args().has(a)):
 		_run.call_deferred()  # each zone brings its own sky, light and ground (--stock and --rail build some too)
 		return
 	var env: WorldEnvironment = WorldEnvironment.new()
@@ -119,7 +120,7 @@ func _run() -> void:
 	if OS.get_cmdline_user_args().has("--stock"):
 		await _stocks()
 		return
-	if OS.get_cmdline_user_args().has("--rail"):
+	if OS.get_cmdline_user_args().has("--rail") or OS.get_cmdline_user_args().has("--manners"):
 		await _rails()
 		return
 	if OS.get_cmdline_user_args().has("--screens"):
@@ -741,7 +742,8 @@ const FIRE_HOURS: Array = [12.0, 19.2, 20.0, 23.0]
 func _rails() -> void:
 	_camera.fov = 50.0
 	_camera.far = 400.0
-	for city: String in ["emberhold", "thornwood", "cragmouth"]:
+	var only: bool = OS.get_cmdline_user_args().has("--manners")  # Phase 56: just what one city's mounts do there
+	for city: String in ["emberhold"] if only else ["emberhold", "thornwood", "cragmouth"]:
 		var z: ZoneData = ZoneData.new()
 		var root: Node3D = Node3D.new()
 		add_child(root)
@@ -770,19 +772,64 @@ func _rails() -> void:
 		if city == "emberhold":
 			for m: Array in RAIL_MOUNTS:
 				shots.append(["rail_%s" % str(m[0]).trim_prefix("pf_"), Vector3(float(m[1]) - 1.9, 1.7, -2.4), Vector3(float(m[1]), 0.95, 0.9)])
-		for s: Array in shots:
+		for s: Array in [] if only else shots:
 			_camera.global_position = pen.to_global(s[1])
 			_camera.look_at(pen.to_global(s[2]))
 			await _settle(6)
 			await _save(str(s[0]) + ".png")
+		if city == "emberhold":
+			await _rail_manners(pen, stands)
 		root.queue_free()
 		await get_tree().process_frame
-	await _fire_hours()
+	if not only:
+		await _fire_hours()
 	if _failed > 0:
 		get_tree().quit(1)
 		return
 	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
 	get_tree().quit()
+
+
+## Phase 56: the same mounts once the groom has filled the troughs (drink_<model>.png, from the side; drink_all.png),
+## while he brushes each (brushed_<model>.png), and looking at someone who has come up on their left (looking.png).
+const TROUGHS: Array = [-2.3, 2.3]  # tools/gen_world.py
+
+
+func _rail_manners(pen: Node3D, stands: Array[CharacterVisual]) -> void:
+	var live: Callable = func(seconds: float) -> void:
+		for i: int in range(int(seconds * 30.0)):
+			for cv: CharacterVisual in stands:
+				cv.step(1.0 / 30.0, 0.0, false, pen.rotation.y)
+			if i % 4 == 0:
+				await get_tree().process_frame
+	var shoot: Callable = func(label: String, from: Vector3, to: Vector3) -> void:
+		_camera.global_position = pen.to_global(from)
+		_camera.look_at(pen.to_global(to))
+		await _settle(6)
+		await _save(label + ".png")
+	var see: Callable = func(at: Vector3, task: RailManners.Task, near: Vector3) -> void:  # (in the pen's space)
+		for cv: CharacterVisual in stands:
+			var tied: Vector3 = Vector3(float(RAIL_MOUNTS[stands.find(cv)][1]), 0.0, CharacterVisual.RAIL_AHEAD)
+			cv.manners.see(at - tied if at.is_finite() else at, task, near - tied if near.is_finite() else near)
+	await see.call(RailManners.NOBODY, RailManners.Task.NONE, Vector3(-3.0, 0.0, -1.6))
+	await live.call(2.0)
+	await shoot.call("looking", Vector3(-5.2, 1.9, -5.0), Vector3(-1.5, 0.9, 1.0))
+	for i: int in range(stands.size()):
+		var x: float = float(RAIL_MOUNTS[i][1])
+		await see.call(Vector3(x, 0.0, -1.35), RailManners.Task.BRUSH, RailManners.NOBODY)
+		await live.call(2.6)
+		await shoot.call(str(RAIL_MOUNTS[i][0]).replace("pf_", "brushed_"), Vector3(x - 2.2, 1.5, -1.8), Vector3(x, 0.95, 0.9))
+	for t: float in TROUGHS:
+		see.call(Vector3(t, 0.0, -1.35), RailManners.Task.POUR, RailManners.NOBODY)
+		await live.call(0.5)
+	see.call(RailManners.NOBODY, RailManners.Task.NONE, RailManners.NOBODY)
+	await live.call(7.0)
+	await shoot.call("drink_all", Vector3(-3.0, 2.4, -6.5), Vector3(0.0, 0.7, 0.5))
+	for i: int in range(stands.size()):
+		var x: float = float(RAIL_MOUNTS[i][1])
+		print("lineup: %s drinks: dip %.2f, %.2f m up, its mouth %s, the water %s" % [RAIL_MOUNTS[i][0], stands[i].manners.dip(),
+			stands[i].manners.moved().origin.length(), stands[i].call("rail_mouth"), stands[i].manners.water_at()])
+		await shoot.call(str(RAIL_MOUNTS[i][0]).replace("pf_", "drink_"), Vector3(x * 0.9 - 0.9 * signf(x) * (1.0 if absf(x) > 2.0 else -1.0), 0.85, -2.2), Vector3(x, 0.65, 0.3))
 
 
 func _fire_hours() -> void:

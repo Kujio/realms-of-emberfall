@@ -1,4 +1,4 @@
-[gd_scene load_steps=26 format=3]
+[gd_scene load_steps=28 format=3]
 
 [sub_resource type="BoxMesh" id="mesh0"]
 size = Vector3(10, 0.14, 0.14)
@@ -17,16 +17,16 @@ size = Vector3(0.16, 1.2, 0.16)
 size = Vector3(0.16, 1.2, 0.16)
 
 [sub_resource type="BoxMesh" id="mesh4"]
-size = Vector3(0.16, 1.2, 0.16)
+size = Vector3(0.12, 1.1, 0.14)
 
 [sub_resource type="BoxMesh" id="mesh5"]
-size = Vector3(0.16, 1.2, 0.16)
+size = Vector3(0.12, 1.1, 0.14)
 
 [sub_resource type="BoxMesh" id="mesh6"]
-size = Vector3(0.12, 0.12, 4)
+size = Vector3(0.12, 1.1, 0.14)
 
 [sub_resource type="BoxMesh" id="mesh7"]
-size = Vector3(0.12, 0.12, 4)
+size = Vector3(0.12, 1.1, 0.14)
 
 [sub_resource type="BoxMesh" id="mesh8"]
 size = Vector3(0.12, 0.12, 4)
@@ -35,41 +35,47 @@ size = Vector3(0.12, 0.12, 4)
 size = Vector3(0.12, 0.12, 4)
 
 [sub_resource type="BoxMesh" id="mesh10"]
-size = Vector3(10, 0.12, 0.12)
+size = Vector3(0.12, 0.12, 4)
 
 [sub_resource type="BoxMesh" id="mesh11"]
-size = Vector3(10, 0.12, 0.12)
+size = Vector3(0.12, 0.12, 4)
 
 [sub_resource type="BoxMesh" id="mesh12"]
-size = Vector3(0.16, 1.2, 0.16)
+size = Vector3(10, 0.12, 0.12)
 
 [sub_resource type="BoxMesh" id="mesh13"]
-size = Vector3(0.16, 1.2, 0.16)
+size = Vector3(10, 0.12, 0.12)
 
 [sub_resource type="BoxMesh" id="mesh14"]
 size = Vector3(0.16, 1.2, 0.16)
 
 [sub_resource type="BoxMesh" id="mesh15"]
-size = Vector3(1.5, 0.42, 0.5)
+size = Vector3(0.16, 1.2, 0.16)
+
+[sub_resource type="BoxMesh" id="mesh16"]
+size = Vector3(0.16, 1.2, 0.16)
+
+[sub_resource type="BoxMesh" id="mesh17"]
+size = Vector3(1.54, 0.42, 1.04)
 
 [sub_resource type="StandardMaterial3D" id="mat_plank"]
 albedo_color = Color(0.5, 0.38, 0.24, 1)
 roughness = 0.9
 
-[sub_resource type="BoxMesh" id="mesh16"]
-size = Vector3(1.34, 0.04, 0.34)
+[sub_resource type="BoxMesh" id="mesh18"]
+size = Vector3(1.38, 0.04, 0.88)
 
 [sub_resource type="StandardMaterial3D" id="mat_slate"]
 albedo_color = Color(0.3, 0.32, 0.36, 1)
 roughness = 0.9
 
-[sub_resource type="BoxMesh" id="mesh17"]
-size = Vector3(1.5, 0.42, 0.5)
-
-[sub_resource type="BoxMesh" id="mesh18"]
-size = Vector3(1.34, 0.04, 0.34)
-
 [sub_resource type="BoxMesh" id="mesh19"]
+size = Vector3(1.54, 0.42, 1.04)
+
+[sub_resource type="BoxMesh" id="mesh20"]
+size = Vector3(1.38, 0.04, 0.88)
+
+[sub_resource type="BoxMesh" id="mesh21"]
 size = Vector3(9.7, 0.02, 3.8)
 
 [sub_resource type="StandardMaterial3D" id="mat_straw"]
@@ -92,93 +98,103 @@ mesh = SubResource("mesh1")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh2" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -2.3, 0.6, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0.6, 0)
 mesh = SubResource("mesh2")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh3" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0.6, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 4.92, 0.6, 0)
 mesh = SubResource("mesh3")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh4" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 2.3, 0.6, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -3.13, 0.55, 0)
 mesh = SubResource("mesh4")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh5" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 4.92, 0.6, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -1.47, 0.55, 0)
 mesh = SubResource("mesh5")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh6" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -4.92, 0.55, 2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 1.47, 0.55, 0)
 mesh = SubResource("mesh6")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh7" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -4.92, 1.05, 2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 3.13, 0.55, 0)
 mesh = SubResource("mesh7")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh8" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 4.92, 0.55, 2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -4.92, 0.55, 2)
 mesh = SubResource("mesh8")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh9" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 4.92, 1.05, 2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -4.92, 1.05, 2)
 mesh = SubResource("mesh9")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh10" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0.55, 4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 4.92, 0.55, 2)
 mesh = SubResource("mesh10")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh11" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 1.05, 4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 4.92, 1.05, 2)
 mesh = SubResource("mesh11")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh12" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -4.92, 0.6, 4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0.55, 4)
 mesh = SubResource("mesh12")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh13" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0.6, 4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 1.05, 4)
 mesh = SubResource("mesh13")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh14" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 4.92, 0.6, 4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -4.92, 0.6, 4)
 mesh = SubResource("mesh14")
 surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh15" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -2.3, 0.21, -0.36)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0.6, 4)
 mesh = SubResource("mesh15")
-surface_material_override/0 = SubResource("mat_plank")
+surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh16" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -2.3, 0.42, -0.36)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 4.92, 0.6, 4)
 mesh = SubResource("mesh16")
-surface_material_override/0 = SubResource("mat_slate")
+surface_material_override/0 = SubResource("mat_timber")
 
 [node name="Mesh17" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 2.3, 0.21, -0.36)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -2.3, 0.21, -0.06)
 mesh = SubResource("mesh17")
 surface_material_override/0 = SubResource("mat_plank")
 
 [node name="Mesh18" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 2.3, 0.42, -0.36)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, -2.3, 0.42, -0.06)
 mesh = SubResource("mesh18")
 surface_material_override/0 = SubResource("mat_slate")
 
 [node name="Mesh19" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0.01, 2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 2.3, 0.21, -0.06)
 mesh = SubResource("mesh19")
+surface_material_override/0 = SubResource("mat_plank")
+
+[node name="Mesh20" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 2.3, 0.42, -0.06)
+mesh = SubResource("mesh20")
+surface_material_override/0 = SubResource("mat_slate")
+
+[node name="Mesh21" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0.01, 2)
+mesh = SubResource("mesh21")
 surface_material_override/0 = SubResource("mat_straw")
 
 [node name="Collision" type="StaticBody3D" parent="."]

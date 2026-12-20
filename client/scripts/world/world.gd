@@ -26,6 +26,7 @@ const SettingsWindow := preload("res://scripts/ui/settings_window.gd")
 const TargetReticle := preload("res://scripts/world/target_reticle.gd")
 const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
 const CampStock := preload("res://scripts/world/camp_stock.gd")
+const RailManners := preload("res://scripts/world/rail_manners.gd")
 
 ## Remote entities are drawn this far behind the newest snapshot so there are always two to blend.
 const INTERP_DELAY: float = 0.1
@@ -58,6 +59,10 @@ const RESIST_NAMES: Array[String] = ["", "magic", "fire", "cold", "poison", "dis
 var info: Dictionary = {}
 var local_player: LocalPlayer
 var remotes: Dictionary = {}  # entity_id -> RemoteEntity
+## Phase 56: how often the mounts for sale look who is about their rail, and from how far (metres).
+const RAIL_EVERY: float = 0.2
+const RAIL_REACH: float = 7.0
+var _rail_in: float = 0.0
 var chat: ChatWindow
 var hud: Hud
 var bubbles: SpeechBubbles  # Phase 38: say, shout and emote lines over the speaker
@@ -347,6 +352,44 @@ func _apply_raid_marks() -> void:
 		(remotes[eid] as RemoteEntity).set_raid_mark(_raid_mark_of(int(eid)))
 
 
+## Phase 56: each mount for sale is told who is about the rail: the groom (the townsperson with the bucket or the brush,
+## and whether they are at work with it) and the nearest other person it would look at, from where it is
+## tied (rail_manners.gd).
+func _mind_rails(delta: float) -> void:
+	_rail_in -= delta
+	if _rail_in > 0.0:
+		return
+	_rail_in = RAIL_EVERY
+	for m: RemoteEntity in remotes.values():
+		if m.visual == null or m.visual.manners == null or not m.visual.visible:
+			continue
+		var groom: Vector3 = RailManners.NOBODY
+		var task: RailManners.Task = RailManners.Task.NONE
+		var near: Vector3 = _from_rail(m, local_player)
+		if not RailManners.would_see(near):
+			near = RailManners.NOBODY
+		for r: RemoteEntity in remotes.values():
+			if r == m or not r.is_alive() or r.kind == RemoteEntity.KIND_NPC:
+				continue
+			var at: Vector3 = _from_rail(m, r)
+			if not at.is_finite():
+				continue
+			if r.is_civilian() and RailManners.TOOLS.has(r.carry):
+				if not groom.is_finite() or at.length() < groom.length():
+					groom = at
+					task = RailManners.TOOLS[r.carry] as RailManners.Task if r.is_working() else RailManners.Task.NONE
+			elif RailManners.would_see(at) and (not near.is_finite() or at.length() < near.length()):
+				near = at
+		m.visual.manners.see(groom, task, near)
+
+
+## Where someone stands from a mount at the rail, in its own space; NOBODY past RAIL_REACH.
+func _from_rail(m: RemoteEntity, who: Node3D) -> Vector3:
+	var at: Vector3 = who.position - m.position
+	at.y = 0.0
+	return at.rotated(Vector3.UP, -m.rotation.y) if at.length() < RAIL_REACH else RailManners.NOBODY
+
+
 func _process(delta: float) -> void:
 	_update_music(delta)
 	_footsteps()
@@ -359,6 +402,7 @@ func _process(delta: float) -> void:
 		_server_time += float(now - _last_usec) / 1000000.0
 	_last_usec = now
 	var render_time: float = _server_time - INTERP_DELAY
+	_mind_rails(delta)
 	for r: RemoteEntity in remotes.values():
 		r.update_render(render_time)
 		r.update_visual(delta)

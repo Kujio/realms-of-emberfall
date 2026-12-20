@@ -78,6 +78,7 @@
 ## circle, optionally chats and screenshots, writes a JSON result, camps, and quits.
 extends Node
 
+const RailManners := preload("res://scripts/world/rail_manners.gd")
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
 const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
 const RemoteEntity := preload("res://scripts/world/remote_entity.gd")
@@ -93,6 +94,7 @@ var _bubble_seen: bool = false  # Phase 38: our own line was seen over our own h
 var _done: bool = false
 var _world_start_ms: int = 0
 var _frame_ms: PackedFloat32Array = PackedFloat32Array()
+var _longest_ms: float = 0.0  # of any frame since the start, to tell a client that hung from a network that failed
 var _frame_last_us: int = 0  # the previous frame, by the monotonic clock
 var _create_submitted: bool = false
 var _phase: String = ""
@@ -126,6 +128,7 @@ var _next_pet: float = 0.0
 
 func _ready() -> void:
 	opts = _parse_args(OS.get_cmdline_user_args())
+	Net.disconnected.connect(func(reason: String) -> void: _log("autotest: at %.0f s the connection was lost: %s (longest frame %.1f s)" % [_total_time, reason, _longest_ms / 1000.0]))
 	# --no-vsync: uncapped frame rate, for measuring.
 	if str(opts.get("no-vsync", "")) == "true" and DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -336,6 +339,8 @@ func _process(delta: float) -> void:
 	var now_us: int = Time.get_ticks_usec()
 	if _state == "in_world" and _world_start_ms > 0 and Time.get_ticks_msec() - _world_start_ms > 3000 and _frame_last_us > 0:
 		_frame_ms.append(float(now_us - _frame_last_us) / 1000.0)
+	if _frame_last_us > 0:
+		_longest_ms = maxf(_longest_ms, float(now_us - _frame_last_us) / 1000.0)
 	_frame_last_us = now_us
 	if _state == "in_world" and _total_time >= _next_model_note:
 		_next_model_note = _total_time + 1.0
@@ -1293,8 +1298,9 @@ func _town_talk_run(world: Node, lp: Node3D) -> void:
 # ------------------------------------------------------------------------------ seeing to the animals (Phase 54)
 
 var _stable_sent: int = 0
-var _stable_seen: Dictionary = {}  # "pour" / "brush" -> true, once seen
+var _stable_seen: Dictionary = {}  # "pour" / "brush" -> true, once seen; Phase 56: "drink" / "brushed", a mount's answer
 var _stable_at: float = 0.0
+var _stable_hold: float = 0.0  # Phase 56: looking at a mount till then, for its screenshot
 
 
 func _stable_run(world: Node, lp: Node3D) -> void:
@@ -1313,7 +1319,7 @@ func _stable_run(world: Node, lp: Node3D) -> void:
 	if _items_step == "done":
 		return  # (reporting in a moment)
 	if _total_time > float(opts["timeout"]) - float(opts["linger"]) - 10.0:
-		_finish(false, "the groom was not seen at both its tasks in %.0f s (seen %s; is the account a game master's?)" % [_total_time, _stable_seen.keys()])
+		_finish(false, "the groom was not seen at both its tasks, and a mount at both of its own, in %.0f s (seen %s; is the account a game master's?)" % [_total_time, _stable_seen.keys()])
 		return
 	if str((world.get("info") as Dictionary).get("zone_id", "")) != where[0] or since < 4.0:
 		return
@@ -1322,6 +1328,24 @@ func _stable_run(world: Node, lp: Node3D) -> void:
 		if r.kind == RemoteEntity.KIND_MOB and r.is_alive() and r.is_civilian() and r.carry in ["carry_bucket", "carry_brush"]:
 			groom = r
 	if groom == null:
+		return
+	if _state_time < _stable_hold:
+		return
+	# Phase 56: a mount drinks once the groom has watered it, and is brushed: look at it till its picture is taken.
+	for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+		if r.visual == null or r.visual.manners == null or r.position.distance_to(lp.position) > 12.0:
+			continue
+		var does: String = "drink" if r.visual.manners.dip() >= 1.0 else "brushed" if r.visual.manners.mode == RailManners.Mode.BRUSHED else ""
+		if does == "" or _stable_seen.has(does):
+			continue
+		_stable_seen[does] = r.display_name
+		_stable_hold = _state_time + 1.5
+		var at: Vector3 = r.position - lp.position
+		lp.set("yaw", atan2(-at.x, -at.z))
+		_log("autotest: at %.0f s %s: %s" % [_total_time, r.display_name, does])
+		if str(opts["screenshot"]) != "":
+			_screenshot_soon(str(opts["screenshot"]).get_basename() + "_%s.png" % does, 1.2)
+		_stable_done()
 		return
 	# Stand off on the road side of it (the pen behind it), looking at it.
 	var off: Vector3 = Vector3(float(where[1]), 0.0, float(where[2])) - groom.position
@@ -1350,9 +1374,13 @@ func _stable_run(world: Node, lp: Node3D) -> void:
 	_log("autotest: at %.0f s %s at work (%s)" % [_total_time, groom.display_name, task])
 	if str(opts["screenshot"]) != "":
 		_screenshot_soon(str(opts["screenshot"]).get_basename() + "_%s.png" % task, 1.2)
-	if _stable_seen.size() < 2:
+	_stable_done()
+
+
+func _stable_done() -> void:
+	if _stable_seen.size() < 4 or _items_step == "done":
 		return
-	_result["stable"] = [groom.display_name, _stable_seen.keys()]
+	_result["stable"] = _stable_seen.keys()
 	_items_goto("done")
 	get_tree().create_timer(3.0).timeout.connect(func() -> void:
 		_phase = "report"

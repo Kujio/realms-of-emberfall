@@ -248,6 +248,11 @@ def check_tack(c, m: dict, w: str) -> None:
     if nb is not None and not (isinstance(nb, list) and len(nb) == 2 and all(type(n) in (int, float) for n in nb)
                                and 0 <= nb[0] < nb[1] <= 4):
         c.err(f"{w}.bridle.noseband must be [low, high] (metres)")
+    # Phase 56: where it drinks from at the rail (client rail_manners.gd); without it, it does not.
+    mouth = b.get("mouth")
+    if mouth is not None and not (isinstance(mouth, list) and len(mouth) == 2 and all(type(n) in (int, float) for n in mouth)
+                                  and 0 <= mouth[0] <= 4 and -3 <= mouth[1] < 0):
+        c.err(f"{w}.bridle.mouth must be [height, z] (metres, z in front: below 0)")
 
 
 def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict]) -> None:
@@ -363,6 +368,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
         bridle = m["tack"].get("bridle") if isinstance(m.get("tack"), dict) else None
         if info is not None and isinstance(bridle, dict) and isinstance(bridle.get("bone"), str) and bridle["bone"] not in info.joints:
             c.err(f"{w}.tack.bridle: the model has no bone '{bridle['bone']}'")
+        if info is not None and isinstance(bridle, dict) and "mouth" in bridle and not {"Neck", "Head"} <= set(info.joints):
+            c.err(f"{w}.tack.bridle.mouth: it drinks with its neck and head, and the model has no bones 'Neck' and 'Head'")
         for key, lo, hi in (("scale", 0.05, 20), ("nameplate_height", 0.2, 30), ("collision_radius", 0.05, 15)):
             if key == "scale" and key not in m:
                 continue

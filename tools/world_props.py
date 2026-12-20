@@ -87,15 +87,17 @@ PROPS: dict[str, dict] = {
                        ("box", (0.2, 1.3, 0.2), (-3.9, 0.65, 0), "timber"), ("box", (0.2, 1.3, 0.2), (3.9, 0.65, 0), "timber")],
               "collision": [("box", 8, 0.4, 0, 0, 0)]},
     # Phase 50: the pen beside a city's stablemaster: a rail the mounts for sale are tied to (its front, at z 0, facing
-    # -z), with posts between them and two troughs under it, and a fence round the rest. Nobody walks in: the whole pen
-    # is solid. tools/gen_world.py stands the mounts in it.
+    # -z), and a fence round the rest. Nobody walks in: the whole pen is solid. tools/gen_world.py stands the mounts in it.
+    # Phase 56: the two troughs stand right under the rail, between two mounts each, so the groom fills them from in front
+    # and the mounts drink from behind (client rail_manners.gd WATER_HIGH, WATER_BACK); the rail's posts are at their ends.
     "mount_pen": {"mesh": [("box", (10, 0.14, 0.14), (0, 1.05, 0), "timber")] +
-                          [("box", (0.16, 1.2, 0.16), (x, 0.6, 0), "timber") for x in (-4.92, -2.3, 0, 2.3, 4.92)] +
+                          [("box", (0.16, 1.2, 0.16), (x, 0.6, 0), "timber") for x in (-4.92, 0, 4.92)] +
+                          [("box", (0.12, 1.1, 0.14), (x, 0.55, 0), "timber") for x in (-3.13, -1.47, 1.47, 3.13)] +
                           [("box", (0.12, 0.12, 4), (x, y, 2), "timber") for x in (-4.92, 4.92) for y in (0.55, 1.05)] +
                           [("box", (10, 0.12, 0.12), (0, y, 4), "timber") for y in (0.55, 1.05)] +
                           [("box", (0.16, 1.2, 0.16), (x, 0.6, 4), "timber") for x in (-4.92, 0, 4.92)] +
-                          [part for x in (-2.3, 2.3) for part in (("box", (1.5, 0.42, 0.5), (x, 0.21, -0.36), "plank"),
-                                                                 ("box", (1.34, 0.04, 0.34), (x, 0.42, -0.36), "slate"))] +
+                          [part for x in (-2.3, 2.3) for part in (("box", (1.54, 0.42, 1.04), (x, 0.21, -0.06), "plank"),
+                                                                 ("box", (1.38, 0.04, 0.88), (x, 0.42, -0.06), "slate"))] +
                           [("box", (9.7, 0.02, 3.8), (0, 0.01, 2), "straw")],
                   "collision": [("box", 10.2, 4.8, 0, 1.75, 0)]},
     # Phase 54: by the far end of the pen's rail, where the city's groom fills a bucket for the troughs: a water butt

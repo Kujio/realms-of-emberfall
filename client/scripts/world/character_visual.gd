@@ -81,9 +81,13 @@ const SEAT_DEPTH: float = 0.05
 var mount: Node3D = null  # a CharacterVisual
 ## Phase 50: a mount for sale (look["at_rail"]): no rider, its tack on, tied by the reins to the rail RAIL_AHEAD of its
 ## middle and RAIL_HIGH up (tools/gen_world.py stands it there; the rail is the mount_pen prop's).
-const RAIL_AHEAD: float = 1.75
+const RailManners := preload("res://scripts/world/rail_manners.gd")
+const RAIL_AHEAD: float = RailManners.RAIL_AHEAD
 const RAIL_HIGH: float = 1.05
 var _at_rail: bool = false
+var manners: RailManners = null  # Phase 56: what it does there (drinks, is brushed, looks at who comes), null elsewhere
+var _manners_ready: bool = false
+var _rail_moved: Transform3D = Transform3D.IDENTITY  # where that has taken it from where it is tied
 var _ride_lift: float = 0.0
 var _seat: Vector2 = SEAT
 ## Phase 35: riding astride. After the clips have posed the body (the sitting clip), each thigh is turned to hang
@@ -243,6 +247,7 @@ func build(a_look: Dictionary, a_entity_scale: float = 1.0) -> void:
 			_tack = MountTack.make(model_def, _seat, MountTack.RIDER_HEIGHT)
 			if _tack != null:
 				add_child(_tack)
+			manners = RailManners.new()
 
 
 func _build_mount(ride: Dictionary) -> void:
@@ -595,6 +600,10 @@ static func _vec3(v: Variant, fallback: Vector3) -> Vector3:
 ## face_yaw: the yaw to face while standing (NAN = the root yaw).
 func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw: float = NAN) -> void:
 	_time += delta
+	if manners != null:  # Phase 56: it walks up to the trough and back by itself
+		manners.update(delta)
+		speed = manners.speed()
+		backward = manners.backing()
 	anim.speed = speed
 	anim.backward = backward
 	var state: String = anim.update(delta)
@@ -646,6 +655,8 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 			_talk(delta, state)  # Phase 52
 		else:
 			talk_pass(delta)  # (riding or perched: a line said meanwhile runs out all the same)
+	if _at_rail and not is_placeholder:
+		_mind_manners()
 	if _at_rail and _tack != null:
 		_stand_tied()
 	_hop(delta)
@@ -663,6 +674,8 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 		_yaw_ready = true
 	_vis_yaw = lerp_angle(_vis_yaw, desired, 1.0 - exp(-TURN_RATE * delta))
 	rotation.y = wrapf(_vis_yaw - root_yaw, -PI, PI)
+	if manners != null:
+		rotation.y += _rail_moved.basis.get_euler().y
 
 
 ## Runs the animation by `delta`, on every lod_step-th frame only (time adds up in between).
@@ -941,7 +954,34 @@ func _stand_tied() -> void:
 	if _back_bone == -2:
 		_back_bone = _find_back_bone(_skeleton)
 	_pose_tack(_skeleton, _bone_moved(_skeleton, _back_bone) if _back_bone >= 0 else Transform3D.IDENTITY)
-	_tack.call("tie", Vector3(0.0, RAIL_HIGH, -RAIL_AHEAD))
+	_tack.call("tie", _rail_moved.affine_inverse() * Vector3(0.0, RAIL_HIGH, -RAIL_AHEAD))
+
+
+## Phase 56: up at the trough or back where it is tied, its neck and head as RailManners has them over the idle clip.
+func _mind_manners() -> void:
+	if _skeleton == null or not _skeleton.is_inside_tree() or not is_inside_tree():
+		return
+	var to_here: Transform3D = global_transform.affine_inverse() * _skeleton.global_transform
+	if not _manners_ready:
+		_manners_ready = true
+		var bridle: Variant = _tack_def().get("bridle")
+		manners.setup(_skeleton, to_here, (bridle as Dictionary).get("mouth") if bridle is Dictionary else null)
+	var now: Transform3D = manners.moved()
+	position += now.origin - _rail_moved.origin  # (whoever placed us keeps us where they did, but for this)
+	_rail_moved = now
+	manners.pose(_skeleton, to_here)
+
+
+## How far a mount at the rail is drawn from where it is tied, in the space of whoever placed it (zero for everyone else).
+func stepped() -> Vector3:
+	return _rail_moved.origin
+
+
+## Where its mouth is now, in its own space; for tests (Vector3.INF: it does not drink).
+func rail_mouth() -> Vector3:
+	if manners == null or not _manners_ready or not manners.can_drink():
+		return Vector3.INF
+	return manners.mouth_at(_skeleton, global_transform.affine_inverse() * _skeleton.global_transform)
 
 
 ## Phase 45: the tack goes with the mount's back, its bridle with the bone it names (whatever the mount's other bones
