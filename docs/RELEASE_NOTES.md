@@ -1,3 +1,36 @@
+# Realms of Emberfall 0.51.0
+
+Trades and quiet moments. The protocol (v33) and the database schema (v13) are unchanged, but the three starting cities'
+layouts are not: a 0.50.0 client still connects to a 0.51.0 server, but in those cities it says its copy differs and asks
+to be updated. Until it is, it does not draw the smithy or the wash place and stutters against them, and the smith and the
+washer go about their work with things it does not know in hand.
+
+## Downloads
+
+- `EmberfallSetup-0.51.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.51.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **A smith in every starting city.** By day, at a smithy with a glowing hearth, the smith heats the iron with the tongs,
+  beats it on the anvil and quenches it in the tub, with a word now and then.
+- **A washer too.** Water drawn at the city's well, the washing scrubbed on the board and hung out on the line.
+- **A mount with a mind of its own.** Sit still in the saddle a moment and your mount looks about, and now and then shakes
+  itself.
+- **Mornings in the wild.** Those sleeping by a camp's fire doze with their heads down, and stretch as they get up at dawn.
+  Late in the night the one on watch nods off now and then, and comes to with a start: a chance to slip past.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- The smith's iron and the washer's washing are only the props' own.
+- A mount under a still rider neither grazes nor paws the ground.
+
 # Realms of Emberfall 0.50.0
 
 Breakfast at dawn. The protocol (v33), the database schema (v13) and the zones' layouts are unchanged, so 0.49.0 and 0.50.0

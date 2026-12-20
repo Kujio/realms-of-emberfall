@@ -970,9 +970,23 @@
    "scene": "res://assets/models/emberfall_basic/carry_game.glb",
    "slot": "carry"
   },
+  "carry_hammer": {
+   "attach_point": "main_hand",
+   "grip": "hammer",
+   "id": "carry_hammer",
+   "scene": "res://assets/models/emberfall_basic/carry_hammer.glb",
+   "slot": "carry"
+  },
   "carry_keg": {
    "id": "carry_keg",
    "scene": "res://assets/models/emberfall_basic/carry_keg.glb",
+   "slot": "carry"
+  },
+  "carry_linen": {
+   "attach_point": "main_hand",
+   "grip": "linen",
+   "id": "carry_linen",
+   "scene": "res://assets/models/emberfall_basic/carry_linen.glb",
    "slot": "carry"
   },
   "carry_parcels": {
@@ -998,6 +1012,13 @@
   "carry_sack": {
    "id": "carry_sack",
    "scene": "res://assets/models/emberfall_basic/carry_sack.glb",
+   "slot": "carry"
+  },
+  "carry_tongs": {
+   "attach_point": "main_hand",
+   "grip": "tongs",
+   "id": "carry_tongs",
+   "scene": "res://assets/models/emberfall_basic/carry_tongs.glb",
    "slot": "carry"
   },
   "carry_tray": {
@@ -1031,6 +1052,13 @@
     0.0
    ],
    "scene": "res://assets/models/emberfall_basic/carry_tray.glb",
+   "slot": "carry"
+  },
+  "carry_washboard": {
+   "attach_point": "main_hand",
+   "grip": "scrub",
+   "id": "carry_washboard",
+   "scene": "res://assets/models/emberfall_basic/carry_washboard.glb",
    "slot": "carry"
   },
   "cook_fish": {

@@ -269,7 +269,8 @@ def guard_row(gid: str, name: str, faction: str) -> dict:
 # attacked and never fighting (civilian), so they carry no loot, aggro or assist. (kind, noun, model)
 TOWNSFOLK = [("townsman", "townsman", "pf_villager"), ("townswoman", "townswoman", "pf_townswoman"), ("farmhand", "farmhand", "pf_farmer"),
              ("gardener", "gardener", "pf_village_gardener"), ("merchant", "merchant", "pf_merchant"), ("porter", "porter", "pf_tradesman"),
-             ("hawker", "hawker", "pf_street_vendor"), ("groom", "groom", "pf_villager")]  # Phase 54: the stablemaster's
+             ("hawker", "hawker", "pf_street_vendor"), ("groom", "groom", "pf_villager"),  # Phase 54: the stablemaster's
+             ("smith", "smith", "pf_black_smith"), ("washer", "washer", "pf_townswoman")]  # Phase 58: the city's trades
 TRADERS = {"merchant", "hawker"}  # Phase 37: they cry their wares (the city's traders barks); the rest gossip (its folk)
 TOWNS = [("emberhold", "Emberhold", "emberhold_watch"), ("thornwood", "Thornwood", "thornwood_wardens"), ("cragmouth", "Cragmouth", "cragmouth_guard")]
 

@@ -106,6 +106,15 @@ func setup(sk: Skeleton3D, to_mount: Transform3D, mouth: Variant) -> void:
 	_reach = _neck_rest.distance_to(head_rest) + head_rest.distance_to(_mouth)
 
 
+## Phase 58: shakes itself now (a mount ridden, its rider standing still, does so now and then).
+func shake() -> void:
+	_shake = SHAKE_FOR
+
+
+func shaking() -> bool:
+	return _shake > 0.0
+
+
 func can_drink() -> bool:
 	return _mouth.is_finite()
 

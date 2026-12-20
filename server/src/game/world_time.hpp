@@ -50,6 +50,8 @@ std::int64_t game_minutes(std::int64_t unix_seconds, const WorldRules& w, std::i
 inline int minute_of_day(std::int64_t total) { return static_cast<int>(total % kMinutesPerDay); }
 inline std::int64_t day_of(std::int64_t total) { return total / kMinutesPerDay; }
 bool is_night(int minute, const WorldRules& w);
+// Phase 58: how far through the night it is at `minute` (0 at dusk .. 1 at dawn; 0 by day).
+float night_part(int minute, const WorldRules& w);
 
 // "7:05 AM", "12:00 PM", "12:30 AM".
 std::string clock_text(int minute);

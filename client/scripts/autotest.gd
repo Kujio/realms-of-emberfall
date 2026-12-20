@@ -68,6 +68,15 @@
 ## PATH it saves PATH_cook.png and PATH_eat.png. Its `supper` has what cooked and who was seen eating what.
 ## --breakfast: Phase 57, with --supper: stay on until what supper left is put by the fire, make it 6 in the morning, and pass
 ## once we have seen that warmed over the fire and eaten too (PATH_kept.png, PATH_warm.png, PATH_morning.png; `breakfast`).
+## --trades ZONE,X,Z: Phase 58, for a game master's account: go to X,Z in a city at 10 in the morning (between its smithy
+## and its wash place) and watch until we have seen its smith at work with the hammer and with the tongs, and its washer
+## scrubbing at the board and hanging the washing out (going to stand 4 m off whichever we wait on, toward X,Z). It passes then; with --screenshot PATH it saves PATH_hammer.png,
+## PATH_tongs.png, PATH_scrub.png and PATH_hang.png. Its `trades` has who was seen at what.
+## --morning ZONE,X,Z: Phase 58, for a game master's account: go to the camp whose fire is at X,Z at 2 in the morning and
+## watch: one up by the fire (the watch) sits down and nods off, and wakes with a start; then make it 6 and see one get
+## up and stretch. It passes then; with --screenshot PATH it saves PATH_nod.png and PATH_stretch.png. Its `morning` has them.
+## --ride-still true: Phase 58, for a game master's account: get a mount, ride it, and stand still; it passes once our mount
+## has looked about and shaken itself (PATH_look.png, PATH_shake.png; `ride_still`).
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
 ## --raid NAME --partner NAME: Phase 14. Group with --partner, then invite the leader of another group (NAME) to
@@ -174,7 +183,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "",
+		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -267,6 +276,18 @@ func _goto(state: String) -> void:
 				return
 			if str(opts["supper"]) != "":
 				_phase = "supper"
+				_items_goto("settle")
+				return
+			if str(opts["trades"]) != "":  # Phase 58
+				_phase = "trades"
+				_items_goto("settle")
+				return
+			if str(opts["morning"]) != "":
+				_phase = "morning"
+				_items_goto("settle")
+				return
+			if str(opts["ride-still"]) == "true":
+				_phase = "ride_still"
 				_items_goto("settle")
 				return
 			if str(opts["craft"]) == "true":
@@ -472,6 +493,15 @@ func _combat_step() -> void:
 		return
 	if _phase == "supper":
 		_supper_run(world, lp)
+		return
+	if _phase == "trades":
+		_trades_run(world, lp)
+		return
+	if _phase == "morning":
+		_morning_run(world, lp)
+		return
+	if _phase == "ride_still":
+		_ride_still_run(world, lp)
 		return
 	if _phase == "craft":
 		_craft_run(world, lp)
@@ -1387,6 +1417,166 @@ func _stable_done() -> void:
 	get_tree().create_timer(3.0).timeout.connect(func() -> void:
 		_phase = "report"
 		_capture_and_report())
+
+
+# ------------------------------------------------------------------------------ the city's trades, camp mornings, a mount at rest (Phase 58)
+
+## What each tool in hand at work shows (models.json carry visuals of the smith and washer).
+const TRADE_TASKS: Dictionary = {"carry_hammer": "hammer", "carry_tongs": "tongs", "carry_washboard": "scrub", "carry_linen": "hang"}
+var _p58_sent: int = 0
+var _p58_seen: Dictionary = {}
+var _p58_hold: float = 0.0
+var _p58_awake: Dictionary = {}  # (the morning) entity id -> true: seen up and about at night
+var _p58_nodder: int = 0
+var _p58_dawn: bool = false
+var _p58_at: float = 0.0
+
+
+## Sends `orders` one at a time, 1.5 s apart; true once all are sent and we have been in ZONE a moment.
+func _p58_orders(world: Node, orders: Array[String], zone: String) -> bool:
+	var since: float = _state_time - _items_t
+	if _p58_sent < orders.size():
+		if since > 1.5 * float(_p58_sent + 1):
+			(world.get("chat") as Node).call("say", orders[_p58_sent])
+			_p58_sent += 1
+		return false
+	return str((world.get("info") as Dictionary).get("zone_id", "")) == zone and since > 1.5 * float(orders.size()) + 4.0
+
+
+func _p58_seen_now(what: String, who: String, lp: Node3D, at: Vector3, shot: String, after: float = 1.2) -> void:
+	_p58_seen[what] = who
+	_p58_hold = _state_time + 1.5
+	var to: Vector3 = at - lp.position
+	lp.set("yaw", atan2(-to.x, -to.z))
+	_log("autotest: at %.0f s %s: %s" % [_total_time, who, what])
+	if str(opts["screenshot"]) != "" and shot != "":
+		_screenshot_soon(str(opts["screenshot"]).get_basename() + "_%s.png" % shot, after)
+
+
+func _p58_done(key: String, need: int) -> void:
+	if _p58_seen.size() < need or _items_step == "done":
+		return
+	_result[key] = _p58_seen
+	_items_goto("done")
+	get_tree().create_timer(3.0).timeout.connect(func() -> void:
+		_phase = "report"
+		_capture_and_report())
+
+
+func _trades_run(world: Node, lp: Node3D) -> void:
+	var where: PackedStringArray = str(opts["trades"]).split(",")
+	if where.size() != 3:
+		_finish(false, "--trades wants ZONE,X,Z")
+		return
+	if not _p58_orders(world, ["/gm time 10", "/gm tp %s %s %s" % [where[0], where[1], where[2]]], where[0]) or _items_step == "done":
+		return
+	if _total_time > float(opts["timeout"]) - float(opts["linger"]) - 10.0:
+		_finish(false, "the smith and the washer were not seen at all four of their tasks in %.0f s (seen %s)" % [_total_time, _p58_seen.keys()])
+		return
+	if _state_time < _p58_hold:
+		return
+	# The one we still wait on (the smith first): stand off toward X,Z from it, looking at it.
+	var smith_left: bool = not (_p58_seen.has("hammer") and _p58_seen.has("tongs"))
+	var tools: Array = ["carry_hammer", "carry_tongs"] if smith_left else ["carry_washboard", "carry_linen", "carry_bucket"]
+	for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+		if r.kind != RemoteEntity.KIND_MOB or not r.is_alive() or not r.is_civilian() or not r.carry in tools:
+			continue
+		if r.carry == "carry_bucket" and r.position.distance_to(lp.position) > 30.0:
+			continue  # (the groom's, at the stable)
+		var off: Vector3 = Vector3(float(where[1]), 0.0, float(where[2])) - r.position
+		off.y = 0.0
+		off = off.normalized() * 4.0 if off.length() > 0.1 else Vector3(0.0, 0.0, -4.0)
+		if lp.position.distance_to(r.position) > 7.0 and _state_time >= _p58_at:
+			_p58_at = _state_time + 4.0
+			(world.get("chat") as Node).call("say", "/gm tp %s %.1f %.1f" % [where[0], r.position.x + off.x, r.position.z + off.z])
+			return
+		var to: Vector3 = r.position - lp.position
+		lp.set("yaw", atan2(-to.x, -to.z))
+		break
+	for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+		if r.kind != RemoteEntity.KIND_MOB or not r.is_alive() or not r.is_civilian() or not TRADE_TASKS.has(r.carry) or not r.carry in tools:
+			continue
+		if r.position.distance_to(lp.position) > 7.5:
+			continue  # (seen close up, for its picture)
+		var cv: CharacterVisual = r.visual
+		var task: String = str(TRADE_TASKS[r.carry])
+		if _p58_seen.has(task) or cv == null or not r.is_working() or not cv.busy or not cv.attached.has("carry"):
+			continue
+		_p58_seen_now(task, r.display_name, lp, r.position, task)
+		_p58_done("trades", 4)
+		return
+
+
+func _morning_run(world: Node, lp: Node3D) -> void:
+	var where: PackedStringArray = str(opts["morning"]).split(",")
+	if where.size() != 3:
+		_finish(false, "--morning wants ZONE,X,Z")
+		return
+	var fire: Vector2 = Vector2(float(where[1]), float(where[2]))
+	if not _p58_orders(world, ["/gm setlevel 60", "/gm time 2", "/gm tp %s %.1f %.1f" % [where[0], fire.x, fire.y - 10.0]], where[0]) or _items_step == "done":
+		return
+	if _total_time > float(opts["timeout"]) - float(opts["linger"]) - 10.0:
+		_finish(false, "the camp's morning was not seen in %.0f s (seen %s)" % [_total_time, _p58_seen.keys()])
+		return
+	lp.set("yaw", PI)  # toward the fire (+Z)
+	if _state_time >= _supper_told:  # (now and then, who is about the fire and how, for the log)
+		_supper_told = _state_time + 10.0
+		var folk: Array[String] = []
+		for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+			if r.kind == RemoteEntity.KIND_MOB and r.visual != null and Vector2(r.position.x, r.position.z).distance_to(fire) < 12.0:
+				folk.append("%d%s doze %.1f stretch %.1f" % [r.entity_id, " sits" if (r.flags & RemoteEntity.FLAG_SITTING) != 0 else "", r.visual.dozed(), r.visual.stretching()])
+		_log("autotest: at %.0f s (night %s) %s" % [_total_time, CharacterVisual.night, folk])
+	if _state_time < _p58_hold:
+		return
+	for r: RemoteEntity in (world.get("remotes") as Dictionary).values():
+		if r.kind != RemoteEntity.KIND_MOB or not r.is_alive() or r.visual == null or Vector2(r.position.x, r.position.z).distance_to(fire) > 8.0:
+			continue
+		var sits: bool = (r.flags & RemoteEntity.FLAG_SITTING) != 0
+		if not _p58_dawn:
+			if not sits:
+				_p58_awake[r.entity_id] = true
+			elif _p58_awake.has(r.entity_id) and r.visual.dozed() > 0.9 and not _p58_seen.has("nod"):
+				_p58_nodder = r.entity_id
+				_p58_seen_now("nod", r.display_name, lp, r.position, "nod")
+				return
+		if not _p58_dawn and r.entity_id == _p58_nodder and r.visual.started() > 0.0 and _p58_seen.has("nod") and not _p58_seen.has("start"):
+			_p58_seen_now("start", r.display_name, lp, r.position, "")
+			_p58_dawn = true
+			_p58_at = _state_time
+			(world.get("chat") as Node).call("say", "/gm time 6")
+			return
+		if _p58_dawn and _state_time > _p58_at + 2.0 and r.visual.stretching() > 0.8 and not _p58_seen.has("stretch"):
+			_p58_seen_now("stretch", r.display_name, lp, r.position, "stretch")
+			_p58_done("morning", 3)
+			return
+
+
+func _ride_still_run(world: Node, lp: Node3D) -> void:
+	if not _p58_orders(world, ["/gm setlevel 60", "/gm time 10", "/gm item duskrunner_harness"], str((world.get("info") as Dictionary).get("zone_id", ""))):
+		return
+	if _items_step == "done":
+		return
+	if _total_time > float(opts["timeout"]) - float(opts["linger"]) - 10.0:
+		_finish(false, "our mount was not seen to look about and shake itself in %.0f s (seen %s)" % [_total_time, _p58_seen.keys()])
+		return
+	var cv: CharacterVisual = lp.get("visual") as CharacterVisual
+	var mount: CharacterVisual = cv.mount as CharacterVisual if cv != null else null
+	if mount == null:
+		if _state_time >= _p58_at:
+			_p58_at = _state_time + 6.0
+			var at: int = int(_items_ui(world).call("find_item", "duskrunner_harness", false))
+			_log("autotest: at %.0f s mounting (the harness at %d)" % [_total_time, at])
+			if at >= 0:
+				world.call("use_item", at)
+		return
+	if mount.ridden_manners == null or _state_time < _p58_hold:
+		return
+	var front: Vector3 = lp.position + Basis(Vector3.UP, float(lp.get("yaw"))) * Vector3(0.0, 0.0, -2.0)
+	if mount.ridden_manners.mode == RailManners.Mode.LOOK and not _p58_seen.has("look"):
+		_p58_seen_now("look", "our mount", lp, front, "look")
+	elif mount.ridden_manners.shaking() and not _p58_seen.has("shake"):
+		_p58_seen_now("shake", "our mount", lp, front, "shake", 0.1)  # (a shake is over in under a second)
+	_p58_done("ride_still", 2)
 
 
 # ------------------------------------------------------------------------------ supper by the fire (Phase 55)

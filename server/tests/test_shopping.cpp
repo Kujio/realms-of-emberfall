@@ -5,9 +5,11 @@
 #include <algorithm>
 #include <cmath>
 #include <deque>
+#include <limits>
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 #include "zone_support.hpp"
 
@@ -92,6 +94,12 @@ struct Meeting {
     hawker = living(c.zone, hawker_mob);
     REQUIRE(shopper != 0);
     REQUIRE(hawker != 0);
+    // Nobody else in town buys from it meanwhile (Phase 58: the smith and the washer work by its rounds, and may).
+    std::vector<EntityId> others;
+    c.zone.for_each_mob([&](const MobEntity& m) {
+      if (m.id != shopper && m.id != hawker) others.push_back(m.id);
+    });
+    for (const EntityId id : others) c.zone.find_mob(id)->next_shop_tick = std::numeric_limits<std::uint32_t>::max();
   }
   // Ticks until the shopper sets off for the tray (false: it never did in `seconds`).
   bool bring_together(float seconds) {
@@ -126,6 +134,7 @@ TEST_CASE("Phase 51: a townsperson stops at the hawker's tray, buys one, carries
   const auto before = city.tray(meet.hawker);
   city.sink.clear();
   REQUIRE(meet.bring_together(600.0f));
+  city.sink.clear();  // (Phase 58: what it carried about before, told on the way here, is not what it buys)
   const MobEntity& s = *city.zone.find_mob(meet.shopper);
   const MobEntity& h = *city.zone.find_mob(meet.hawker);
   CHECK(h.serving == meet.shopper);

@@ -244,6 +244,14 @@ its loads, or `""` for nothing; left out, what it held). Only a single townspers
 nobody. A load whose item visual has grip `hang` (a bucket) or `tool` (a brush) is held in one hand at `main_hand`
 (Phase 55: as is grip `food`, a meal's portion).
 
+Phase 58: so are a smith's and a washer's tools, each with a working motion of its own: grip `hammer` (raised and brought
+down on the anvil), `tongs` (held out over the hearth or the tub), `scrub` (pushed up and down the board) and `linen` (held
+up to the line). The cities' smiths and washers are generated like the grooms (`tools/gen_world.py` `smith_round`,
+`washer_round`): a smith works at the `smithy` prop (hearth, anvil, quench tub; `SMITHIES`), a washer between the city's
+well and the `wash_place` prop (tub and washboard, a line between two posts; `WASH_PLACES`, `WASH_WELL`). Both props are in
+the city's scene; re-export its collision after moving one (docs/ZONES.md), and keep a smith's line of work, 1.15 m in front
+of the smithy, in the server's open 2 m path cells, or its walk back from the tub to the hearth may stall.
+
 ## What camps do with their finds (Phase 48)
 
 A camp bark set's find (`social.json`) that leaves something by the fire (`left`) may say how it is put to `use`, with
@@ -257,7 +265,12 @@ A camp bark set's find (`social.json`) that leaves something by the fire (`left`
 
 Phase 50: the one on watch builds the fire up soon after nightfall, with one of the set's `stoke` lines. Every set with
 `errand` lines (a camp's people) must have some. Phase 57: and some `wake` lines, with which the watch calls the others up
-within ten seconds of dawn, when there is no breakfast to call them to.
+within ten seconds of dawn, when there is no breakfast to call them to. Phase 58: and some `startle` lines, said by a watch
+that has nodded off at its seat and comes to with a start. From `camp.nod_from` (0..1, how far through the night; 0.5) it
+sits down to nod off now and then for `camp.nod_seconds` ([min, max], 1..120 real seconds; [20, 45]), every
+`camp.nod_gap_seconds` ([min, max], 5..3600; [90, 240]) between. A cry, a fight or dawn ends a nod without a start. All
+three settings may be left out. The client shows anyone sitting at night dozing, and one who slept stretching as it gets up
+by day.
 
 The next one starts `camp.use_gap_seconds` [min, max] after the last. Without a `use`, a pile only lies there.
 

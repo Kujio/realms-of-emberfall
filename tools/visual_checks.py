@@ -21,7 +21,7 @@ CARRY_SLOT = "carry"  # Phase 43: held in both arms by a camp member bringing a 
 STOCK_SLOT = "stock"  # Phase 44: a camp find left by the fire (no item shows one)
 WARE_SLOT = "ware"  # Phase 49: one of a hawker's goods, lying on the tray (no item shows one)
 COOK_SLOT = "cook"  # Phase 55: a camp's supper over its fire (no item shows one)
-ONE_HAND_GRIPS = ("hang", "tool", "food")  # Phase 54 (Phase 55: food, a supper's portion): held at main_hand
+ONE_HAND_GRIPS = ("hang", "tool", "food", "hammer", "tongs", "scrub", "linen")  # Phase 54 (55: food, a supper's portion; 58: a smith's and a washer's things): held at main_hand
 # Phase 43: where a model holds a carried find when it names no "carry" attachment point of its own: against the
 # chest, from the Mixamo-named Spine2 bone (mirrors CharacterVisual.CARRY_DEFAULT).
 CARRY_BONE = "Spine2"
@@ -455,8 +455,8 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                     vec3(c, at, f"{w}.places[{k}]", -2, 2)
         if "attach_point" in v and (not isinstance(v["attach_point"], str) or not ID_RE.match(v["attach_point"])):
             c.err(f"{w}: attach_point must be an attachment point name")
-        if "grip" in v and (v["grip"] not in ("sides",) + ONE_HAND_GRIPS or v.get("slot") != CARRY_SLOT):  # Phase 47 (Phase 54: hang, tool; 55: food)
-            c.err(f"{w}: grip may only be 'sides', 'hang', 'tool' or 'food', on a carry visual")
+        if "grip" in v and (v["grip"] not in ("sides",) + ONE_HAND_GRIPS or v.get("slot") != CARRY_SLOT):  # Phase 47 (Phase 54: hang, tool; 55: food; 58)
+            c.err(f"{w}: grip may only be 'sides', 'hang', 'tool', 'food', 'hammer', 'tongs', 'scrub' or 'linen', on a carry visual")
         elif v.get("grip") in ONE_HAND_GRIPS and v.get("attach_point") != "main_hand":
             c.err(f"{w}: a thing held in one hand (grip '{v['grip']}') is held at attach_point main_hand")
         if "seat" in v:  # Phase 48: how high its top is, at scale 1, to sit on

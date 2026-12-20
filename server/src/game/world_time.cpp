@@ -51,6 +51,14 @@ bool is_night(int minute, const WorldRules& w) {
   return m < w.dawn_minute || m >= w.dusk_minute;  // content checks 0 <= dawn < dusk < 1440
 }
 
+float night_part(int minute, const WorldRules& w) {
+  if (!is_night(minute, w)) return 0.0f;
+  const int m = ((minute % kMinutesPerDay) + kMinutesPerDay) % kMinutesPerDay;
+  const int since = (m - w.dusk_minute + kMinutesPerDay) % kMinutesPerDay;
+  const int length = (w.dawn_minute - w.dusk_minute + kMinutesPerDay) % kMinutesPerDay;
+  return length > 0 ? std::min(1.0f, static_cast<float>(since) / static_cast<float>(length)) : 0.0f;
+}
+
 std::string clock_text(int minute) {
   const int m = ((minute % kMinutesPerDay) + kMinutesPerDay) % kMinutesPerDay;
   const int h24 = m / 60;

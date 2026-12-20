@@ -726,6 +726,8 @@ CARRY_MATERIALS = {
     "Cloth": (_srgb(0.25, 0.36, 0.58), 0.0, 0.9),
     "Glass": (_srgb(0.24, 0.58, 0.5), 0.1, 0.2),
     "Brass": (_srgb(0.8, 0.62, 0.28), 0.7, 0.35),
+    "Linen": (_srgb(0.86, 0.83, 0.74), 0.0, 0.95),  # Phase 58: the washer's
+    "Hot": (_srgb(1.0, 0.42, 0.1), 0.2, 0.4),  # and the iron in the smith's tongs, red hot
     # Phase 55: supper.
     "Roast": (_srgb(0.52, 0.28, 0.12), 0.0, 0.55),
     "Stew": (_srgb(0.45, 0.3, 0.15), 0.0, 0.3),
@@ -876,8 +878,39 @@ def _brush() -> list[Box]:
             Box("", (0.0, -0.035, 0.13), (0.065, 0.04, 0.155), "Bark")]
 
 
+# Phase 58: a smith's and a washer's things, held the same way (grips "hammer", "tongs", "scrub", "linen").
+def _hammer() -> list[Box]:
+    # A smith's hammer: its haft in the fist, the head across the top of it (its face ahead and behind).
+    return [Box("", (0.0, 0.0, 0.1), (0.03, 0.03, 0.32), "Plank"), Box("", (0.0, 0.0, 0.27), (0.05, 0.16, 0.055), "Iron"),
+            Box("", (0.0, 0.085, 0.27), (0.06, 0.02, 0.065), "Iron")]
+
+
+def _tongs() -> list[Box]:
+    # Long tongs, their handles in the fist, an iron bar red hot in their jaws.
+    boxes = [Box("", (s * 0.014, 0.0, 0.2), (0.014, 0.014, 0.48), "Iron") for s in (-1, 1)]
+    boxes += [Box("", (0.0, 0.0, 0.02), (0.05, 0.02, 0.02), "Iron"), Box("", (0.0, 0.0, 0.45), (0.05, 0.035, 0.03), "Iron"),
+              Box("", (0.0, 0.0, 0.52), (0.03, 0.03, 0.12), "Hot")]
+    return boxes
+
+
+def _washboard() -> list[Box]:
+    # A washboard held by its top: a frame round a ribbed face, the ribs across it.
+    boxes = [Box("", (0.0, -0.2, 0.0), (0.24, 0.42, 0.02), "Plank"), Box("", (0.0, 0.0, 0.0), (0.27, 0.035, 0.035), "Bark"),
+             Box("", (0.0, -0.41, 0.0), (0.27, 0.03, 0.035), "Bark")]
+    boxes += [Box("", (s * 0.125, -0.2, 0.0), (0.025, 0.42, 0.035), "Bark") for s in (-1, 1)]
+    boxes += [Box("", (0.0, -0.06 - 0.045 * i, 0.012), (0.22, 0.012, 0.012), "Iron") for i in range(7)]
+    return boxes
+
+
+def _linen() -> list[Box]:
+    # A wet sheet, folded over the hand: a fold on top, the ends hanging down before and behind.
+    return [Box("", (0.0, 0.025, 0.0), (0.3, 0.05, 0.09), "Linen"), Box("", (0.0, -0.12, 0.04), (0.3, 0.26, 0.012), "Linen"),
+            Box("", (0.0, -0.09, -0.04), (0.3, 0.2, 0.012), "Linen")]
+
+
 CARRIES = {"firewood": _firewood, "game": _game, "fish": _fish, "sack": _sack, "reeds": _reeds, "rock": _rock, "crate": _crate, "keg": _keg,
-           "parcels": _parcels, "basket": _basket, "pot": _pot, "tray": _tray, "bucket": _bucket, "brush": _brush}
+           "parcels": _parcels, "basket": _basket, "pot": _pot, "tray": _tray, "bucket": _bucket, "brush": _brush,
+           "hammer": _hammer, "tongs": _tongs, "washboard": _washboard, "linen": _linen}
 
 
 # ----------------------------------------------------------------------------- supper (Phase 55)

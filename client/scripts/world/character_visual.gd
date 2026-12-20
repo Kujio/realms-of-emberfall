@@ -88,6 +88,21 @@ var _at_rail: bool = false
 var manners: RailManners = null  # Phase 56: what it does there (drinks, is brushed, looks at who comes), null elsewhere
 var _manners_ready: bool = false
 var _rail_moved: Transform3D = Transform3D.IDENTITY  # where that has taken it from where it is tied
+## Phase 58: a mount ridden, its rider standing still: after STILL_AFTER seconds it looks about now and then (at a spot
+## picked LOOK_PICK seconds apart, somewhere in front or to the side), and every SHAKE_EVERY seconds shakes itself.
+## RailManners does the looking and the shaking, as it does for a mount at the rail (nobody there to drink or brush).
+var ridden_manners: RailManners = null
+var rider_still: bool = false  # the rider says so each frame (standing, not fighting)
+var _ridden_ready: bool = false
+var _still_for: float = 0.0
+var _look_pick: float = 0.0
+var _shake_in: float = 0.0
+var _looking_at: Vector3 = Vector3(INF, INF, INF)
+const STILL_AFTER: float = 2.0
+const LOOK_PICK := Vector2(4.0, 9.0)
+const LOOK_SPOT := Vector2(2.5, 5.0)  # metres off
+const LOOK_SIDE: float = 1.15  # radians round, at most
+const SHAKE_EVERY := Vector2(14.0, 30.0)
 var _ride_lift: float = 0.0
 var _seat: Vector2 = SEAT
 ## Phase 35: riding astride. After the clips have posed the body (the sitting clip), each thigh is turned to hang
@@ -181,7 +196,32 @@ const EAT_MOUTH_ARM: Vector3 = Vector3(0.05, 0.75, 0.66)
 const EAT_MOUTH_FOREARM: Vector3 = Vector3(-0.6, -0.1, -0.79)
 const EAT_EVERY: float = 3.4
 const EAT_BITE: float = 1.2
-const ONE_HAND_GRIPS: Array = ["hang", "tool", "food"]
+## Phase 58: a smith's and a washer's things, held in one hand the same way. At work: a hammer (grip "hammer") raised and
+## brought down on the anvil every HAMMER_EVERY seconds, the other hand low on the work; tongs ("tongs") held out low in
+## both hands, into the coals or the tub, stirring a little; a washboard ("scrub") down in the tub in both hands, the
+## washing rubbed up and down it; the washing ("linen") held up in both hands to the line, pegged out a little at a time.
+const HAMMER_ARM: Vector3 = Vector3(0.2, 0.6, 0.6)
+const HAMMER_UP: Vector3 = Vector3(-0.1, 0.35, -0.93)  # the forearm, raised
+const HAMMER_DOWN: Vector3 = Vector3(-0.2, 0.92, 0.33)  # and at the blow
+const HAMMER_EVERY: float = 0.95
+const HAMMER_TILT: Vector2 = Vector2(-0.3, 1.4)  # the hammer's tilt ahead (raised, at the blow); hanging head down, HANG_TILT
+const HANG_TILT: float = 2.6
+const HOLD_ARM: Vector3 = Vector3(0.25, 0.75, 0.6)  # the other hand, on the work
+const HOLD_FOREARM: Vector3 = Vector3(-0.2, 0.95, 0.2)
+const TONGS_ARM: Vector3 = Vector3(0.12, 0.7, 0.7)
+const TONGS_FOREARM: Vector3 = Vector3(-0.35, 0.9, 0.25)
+const TONGS_TILT: Vector2 = Vector2(1.3, 0.5)  # their tilt down (carried, at work)
+const TONGS_STIR: float = 0.12
+const SCRUB_ARM: Vector3 = Vector3(0.15, 0.6, 0.78)
+const SCRUB_FOREARM: Vector3 = Vector3(-0.3, 0.8, 0.5)
+const SCRUB_REACH: float = 0.3
+const SCRUB_RATE: float = 7.0
+const SCRUB_TILT: float = -1.1  # the board, its foot ahead in the tub
+const LINE_ARM: Vector3 = Vector3(0.12, 0.55, -0.83)
+const LINE_FOREARM: Vector3 = Vector3(0.0, 0.5, -0.87)
+const LINE_BOB: float = 0.12
+const LINE_RATE: float = 2.2
+const ONE_HAND_GRIPS: Array = ["hang", "tool", "food", "hammer", "tongs", "scrub", "linen"]
 var _perch_t: float = 0.0
 var _perch_lift: float = 0.0
 var _perch_shift: Vector3 = Vector3.ZERO
@@ -257,6 +297,8 @@ func _build_mount(ride: Dictionary) -> void:
 	m.call("build", ride, mount_size(md))
 	add_child(m)
 	mount = m
+	if not bool(m.get("is_placeholder")):
+		m.set("ridden_manners", RailManners.new())  # Phase 58
 	_read_seat(md)
 	if not bool(m.get("is_placeholder")):
 		_tack = MountTack.make(md, _seat, _rider_height())  # Phase 45
@@ -609,6 +651,7 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 	var state: String = anim.update(delta)
 	if mount != null and state != "death":
 		state = "sit"  # in the saddle (the mount does the running)
+		mount.set("rider_still", speed < 0.05 and not anim.in_combat and not anim.casting)  # Phase 58
 		mount.call("step", delta, speed, backward, root_yaw)
 		mount.rotation.y = 0.0  # it turns with us
 		_stride(delta, speed)
@@ -655,8 +698,11 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 			_talk(delta, state)  # Phase 52
 		else:
 			talk_pass(delta)  # (riding or perched: a line said meanwhile runs out all the same)
+		_morning(delta, state)  # Phase 58
 	if _at_rail and not is_placeholder:
 		_mind_manners()
+	if ridden_manners != null and not is_placeholder:
+		_mind_ridden(delta)
 	if _at_rail and _tack != null:
 		_stand_tied()
 	_hop(delta)
@@ -958,6 +1004,42 @@ func _stand_tied() -> void:
 
 
 ## Phase 56: up at the trough or back where it is tied, its neck and head as RailManners has them over the idle clip.
+## Phase 58: ridden, standing still a while, it looks about and now and then shakes itself; moving, it looks ahead.
+func _mind_ridden(delta: float) -> void:
+	if _skeleton == null or not _skeleton.is_inside_tree() or not is_inside_tree():
+		return
+	var to_here: Transform3D = global_transform.affine_inverse() * _skeleton.global_transform
+	if not _ridden_ready:
+		_ridden_ready = true
+		_shake_in = ridden_manners.rng.randf_range(SHAKE_EVERY.x, SHAKE_EVERY.y)
+		var bridle: Variant = _tack_def().get("bridle")
+		ridden_manners.setup(_skeleton, to_here, (bridle as Dictionary).get("mouth") if bridle is Dictionary else null)
+	_still_for = _still_for + delta if rider_still else 0.0
+	var idle: bool = _still_for >= STILL_AFTER
+	if idle:
+		_look_pick -= delta
+		if _look_pick <= 0.0 or not _looking_at.is_finite():
+			_look_pick = ridden_manners.rng.randf_range(LOOK_PICK.x, LOOK_PICK.y)
+			var yaw: float = ridden_manners.rng.randf_range(-LOOK_SIDE, LOOK_SIDE)
+			var off: float = ridden_manners.rng.randf_range(LOOK_SPOT.x, LOOK_SPOT.y)
+			_looking_at = Vector3(-sin(yaw) * off, 0.0, -cos(yaw) * off)
+		_shake_in -= delta
+		if _shake_in <= 0.0:
+			_shake_in = ridden_manners.rng.randf_range(SHAKE_EVERY.x, SHAKE_EVERY.y)
+			ridden_manners.shake()
+	else:
+		_looking_at = RailManners.NOBODY
+		_look_pick = 0.0
+	ridden_manners.see(RailManners.NOBODY, RailManners.Task.NONE, _looking_at)
+	ridden_manners.update(delta)
+	ridden_manners.pose(_skeleton, to_here)
+
+
+## Whether, ridden, it is looking about or shaking itself now (for tests).
+func ridden_idle() -> bool:
+	return ridden_manners != null and (ridden_manners.mode == RailManners.Mode.LOOK or ridden_manners.shaking())
+
+
 func _mind_manners() -> void:
 	if _skeleton == null or not _skeleton.is_inside_tree() or not is_inside_tree():
 		return
@@ -1112,7 +1194,7 @@ func _work(delta: float, still: bool) -> void:
 		return
 	_busy_t = move_toward(_busy_t, 1.0 if at_it else 0.0, delta / BUSY_SECONDS)
 	var held: String = _grip if attached.has("carry") else ""
-	var lean: float = 0.0 if held == "food" else BRUSH_LEAN if held == "tool" else BUSY_LEAN  # (Phase 55: one eats sitting up)
+	var lean: float = 0.0 if held in ["food", "linen"] else BRUSH_LEAN if held in ["tool", "hammer"] else BUSY_LEAN  # (Phase 55: one eats sitting up)
 	_lean = lean * smoothstep(0.0, 1.0, _busy_t)
 	_lean_in()
 	if not at_it:
@@ -1127,9 +1209,28 @@ func _work(delta: float, still: bool) -> void:
 		var stroke: float = sin(_time * BRUSH_RATE) * BRUSH_REACH
 		_aim_arm(_arms[0] as Array, STEADY_ARM, STEADY_FOREARM)
 		_aim_arm(_arms[1] as Array, BRUSH_ARM, BRUSH_FOREARM + Vector3(0.0, 0.0, stroke))
+	elif held == "hammer" and _arms.size() == 2 and _skeleton != null and _skeleton.is_inside_tree() and _instance.is_inside_tree():
+		_aim_arm(_arms[0] as Array, HOLD_ARM, HOLD_FOREARM)  # Phase 58
+		_aim_arm(_arms[1] as Array, HAMMER_ARM, HAMMER_DOWN.slerp(HAMMER_UP, hammer_lift()).normalized())
+	elif held == "tongs":
+		_hold_arms(TONGS_ARM, TONGS_FOREARM, sin(_time * BRUSH_RATE) * TONGS_STIR)
+	elif held == "scrub":
+		_hold_arms(SCRUB_ARM, (SCRUB_FOREARM + Vector3(0.0, sin(_time * SCRUB_RATE) * SCRUB_REACH, 0.0)).normalized())
+	elif held == "linen":
+		_hold_arms(LINE_ARM, (LINE_FOREARM + Vector3(0.0, 0.0, sin(_time * LINE_RATE) * LINE_BOB)).normalized())
 	else:
 		var beat: float = sin(_time * BUSY_RATE) * BUSY_REACH
 		_hold_arms(BUSY_ARM, BUSY_FOREARM, beat)
+
+
+## Phase 58: how far the hammer is raised (1) or down on the anvil (0): lifted slowly, brought down fast, rested a moment.
+func hammer_lift() -> float:
+	var t: float = fmod(_time, HAMMER_EVERY) / HAMMER_EVERY
+	if t < 0.65:
+		return smoothstep(0.0, 1.0, t / 0.65)
+	if t < 0.8:
+		return 1.0 - smoothstep(0.0, 1.0, (t - 0.65) / 0.15)
+	return 0.0
 
 
 ## Phase 55: how far the hand with its portion is on its way to the mouth (0 held in front, 1 at the mouth).
@@ -1192,6 +1293,91 @@ func hand_free() -> bool:
 
 ## Time passes for a line being said, whether it is shown or not (riding, perched, or too far off to be drawn): one
 ## said meanwhile is not gestured late.
+# ------------------------------------------------------------------------------ dozing and waking (Phase 58)
+
+## A mob sitting with nothing in hand at night (a camp's sleepers, and its watch nodding off at its seat) lets its head
+## sink, and it nods with its breath. Getting up from that sleep: by day (called up at dawn) it stretches, both arms up
+## over its head and its head back; still at night or into a fight (the watch waking with a start, or a cry) it starts,
+## its head jerked up.
+static var night: bool = false  # what the sky says (World sets it)
+var sleeper: bool = false  # whether this one dozes so: a mob (RemoteEntity sets it)
+const DOZE_SINK: float = 0.42  # radians the head sinks
+const DOZE_BREATHE: float = 0.06  # and how far it nods with each breath
+const DOZE_RATE: float = 1.1  # radians a second
+const DOZE_EASE: float = 2.5  # seconds to sink, and (DOZE_LIFT) to lift on getting up
+const DOZE_LIFT: float = 0.4
+const DOZE_DEEP: float = 0.6  # this far sunk, it has slept (it stretches or starts on getting up)
+const STRETCH_FOR: float = 2.6
+const STRETCH_ARM: Vector3 = Vector3(0.3, 0.12, -0.95)  # (outward, forward, down) shares: up over its head
+const STRETCH_FOREARM: Vector3 = Vector3(0.05, 0.1, -0.99)
+const STRETCH_HEAD: float = -0.3  # (back)
+const STRETCH_EASE: float = 0.3  # seconds to let go of it, walking off
+const START_FOR: float = 0.7
+const START_HEAD: float = -0.32
+var _doze_t: float = 0.0
+var _slept: bool = false
+var _stretch_left: float = 0.0
+var _stretch_k: float = 0.0
+var _start_left: float = 0.0
+var _wake_head: bool = false  # whether it set the head last frame (once more, back to the clip's)
+
+
+func _morning(delta: float, state: String) -> void:
+	var dozing: bool = sleeper and night and state == "sit" and mount == null and not attached.has("carry") and not anim.stunned
+	_doze_t = move_toward(_doze_t, 1.0 if dozing else 0.0, delta / (DOZE_EASE if dozing or state == "sit" else DOZE_LIFT))
+	if _doze_t >= DOZE_DEEP:
+		_slept = true
+	if _slept and state != "sit":
+		_slept = false
+		if state == "death":
+			pass
+		elif night or anim.in_combat:
+			_start_left = START_FOR
+		else:
+			_stretch_left = STRETCH_FOR
+	var head: float = smoothstep(0.0, 1.0, _doze_t) * (DOZE_SINK + DOZE_BREATHE * sin(_time * DOZE_RATE))
+	_stretch_left = maxf(0.0, _stretch_left - delta)
+	var t: float = 1.0 - _stretch_left / STRETCH_FOR
+	var want: float = smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.7, 1.0, t)) if _stretch_left > 0.0 and state == "idle" else 0.0
+	if state != "idle":
+		_stretch_left = 0.0  # (off it goes: it lets go of the stretch)
+	_stretch_k = want if want > _stretch_k else move_toward(_stretch_k, want, delta / STRETCH_EASE)
+	if _stretch_k > 0.0:
+		head += STRETCH_HEAD * _stretch_k
+		if not arms_full():
+			_hold_arms(STRETCH_ARM, STRETCH_FOREARM, 0.0, _stretch_k)
+	_start_left = maxf(0.0, _start_left - delta)
+	if _start_left > 0.0:
+		head += START_HEAD * pow(_start_left / START_FOR, 2.0)
+	if head != 0.0 or _wake_head:
+		_nod(head)
+	_wake_head = head != 0.0
+
+
+## Out of sight (not stepped): one that slept and has got up meanwhile is not seen to stretch or start once it comes back
+## into sight, nor to lift its head from a doze it is no longer in.
+func morning_pass() -> void:
+	if not anim.sitting:
+		_slept = false
+		_stretch_left = 0.0
+		_start_left = 0.0
+		_doze_t = 0.0
+
+
+## How far it has dozed off (0..1) and is stretching (0..1), for tests.
+func dozed() -> float:
+	return _doze_t
+
+
+func stretching() -> float:
+	return _stretch_k
+
+
+## How much is left of a start (seconds; 0 when it is not starting awake), for tests.
+func started() -> float:
+	return _start_left
+
+
 func talk_pass(delta: float) -> void:
 	_talk_left = maxf(0.0, _talk_left - delta)
 	_talk_t = move_toward(_talk_t, 0.0, delta / TALK_EASE)
@@ -1260,7 +1446,7 @@ func _hold_reins() -> void:
 ## Aims both arms in the model's own frame: each upper arm along `arm_dir` and each forearm along `fore_dir`, as
 ## (outward, forward, down) shares (Phase 42's reins; Phase 43's arms round something carried).
 ## `apart`: how much lower the first forearm is held than it says, and the second higher (Phase 48's work).
-func _hold_arms(arm_dir: Vector3, fore_dir: Vector3, apart: float = 0.0) -> void:
+func _hold_arms(arm_dir: Vector3, fore_dir: Vector3, apart: float = 0.0, k: float = 1.0) -> void:
 	if _skeleton == null or _arms.is_empty() or not _skeleton.is_inside_tree() or not _instance.is_inside_tree():
 		return
 	var to_skel: Basis = _skeleton.global_transform.basis.inverse() * _instance.global_transform.basis
@@ -1276,8 +1462,8 @@ func _hold_arms(arm_dir: Vector3, fore_dir: Vector3, apart: float = 0.0) -> void
 		if out.length() < 0.001:
 			continue
 		out = out.normalized()
-		_aim_bone(upper, int(arm[1]), (out * arm_dir.x + fwd * arm_dir.y - up * arm_dir.z).normalized())
-		_aim_bone(int(arm[1]), int(arm[2]), (out * fore_dir.x + fwd * fore_dir.y - up * (fore_dir.z + lower)).normalized())
+		_aim_bone(upper, int(arm[1]), (out * arm_dir.x + fwd * arm_dir.y - up * arm_dir.z).normalized(), k)
+		_aim_bone(int(arm[1]), int(arm[2]), (out * fore_dir.x + fwd * fore_dir.y - up * (fore_dir.z + lower)).normalized(), k)
 		lower = -apart
 
 
@@ -1319,6 +1505,16 @@ func _hold_one_handed() -> void:
 		want = want.rotated(Vector3.RIGHT, POUR_TIP * smoothstep(0.0, 1.0, _busy_t))  # (its top toward the front)
 	elif _grip == "food":
 		pass  # Phase 55: upright, a bowl level
+	elif _grip == "hammer":  # Phase 58: haft up, swung ahead at the blow; carried head down
+		var at_work: float = smoothstep(0.0, 1.0, _busy_t)
+		var tilt: float = lerpf(HAMMER_TILT.y, HAMMER_TILT.x, hammer_lift())
+		want = Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP).rotated(Vector3.RIGHT, lerpf(HANG_TILT, tilt, at_work))
+	elif _grip == "tongs":  # pointing ahead, down into the coals or the tub
+		want = want.rotated(Vector3.RIGHT, lerpf(TONGS_TILT.x, TONGS_TILT.y, smoothstep(0.0, 1.0, _busy_t)))
+	elif _grip == "scrub":  # hanging by its top; at work, its foot ahead in the tub
+		want = want.rotated(Vector3.RIGHT, SCRUB_TILT * smoothstep(0.0, 1.0, _busy_t))
+	elif _grip == "linen":
+		pass  # folded over the hand
 	else:
 		want = Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP)  # handle up, bristles (-Y) ahead
 	holder.basis = hand.inverse() * want * Basis.from_scale(holder.scale)
@@ -1367,12 +1563,15 @@ func _aim_legs(thigh_to: Vector3, shin_to: Vector3) -> void:
 
 
 ## Turns `bone` (the least turn) so that its child `tip` lies along `want` (skeleton space) from it.
-func _aim_bone(bone: int, tip: int, want: Vector3) -> void:
+## (`k` < 1: only that share of the way from where the clip has it; Phase 58)
+func _aim_bone(bone: int, tip: int, want: Vector3, k: float = 1.0) -> void:
 	var g: Transform3D = _skeleton.get_bone_global_pose(bone)
 	var now: Vector3 = _skeleton.get_bone_global_pose(tip).origin - g.origin
 	if now.length() < 0.0001:
 		return
 	now = now.normalized()
+	if k < 1.0:
+		want = now.slerp(want, clampf(k, 0.0, 1.0)).normalized()
 	if now.dot(want) > 0.9999:
 		return
 	var axis: Vector3 = now.cross(want)

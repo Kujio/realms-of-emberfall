@@ -11,7 +11,7 @@ from pathlib import Path
 
 CHANNELS = ("say", "shout", "ooc", "tell", "group", "guild", "emote", "raid")
 PERMISSIONS = {"invite", "remove", "promote", "demote", "motd", "speak", "disband"}
-BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand", "hawk", "set_down", "stoke", "wake", "buy", "sell",
+BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand", "hawk", "set_down", "stoke", "wake", "startle", "buy", "sell",
               "greet", "gossip", "answer", "part")  # Phase 37 (warn: 40; errand: 41; hawk: 46; set_down: 47; stoke: 50; buy, sell: 51; greet..part: 52; wake: 57)
 PLACEHOLDERS = {"hail": "player", "warn": "player", "hawk": "ware", "buy": "ware", "sell": "ware"}  # the one placeholder a list's lines may hold (the rest: none)
 BARK_ID = re.compile(r"[a-z0-9_]{1,32}")
@@ -249,6 +249,8 @@ def check_town(c, town) -> None:
             c.err(wb + "a camp's set (one with errand lines) needs stoke lines")
         if b.get("errand") and not b.get("wake"):  # Phase 57: and calls the others up at dawn
             c.err(wb + "a camp's set (one with errand lines) needs wake lines")
+        if b.get("errand") and not b.get("startle"):  # Phase 58: and wakes with a start from nodding off
+            c.err(wb + "a camp's set (one with errand lines) needs startle lines")
 
 
 def _check_finds(c, b: dict, wb: str, where: str) -> None:
@@ -423,9 +425,19 @@ def check_camp(c, camp) -> None:
     breakfast = _span(c, camp, "breakfast_seconds", w)  # Phase 57
     if breakfast and not 1 <= breakfast[0] <= breakfast[1] <= 600:
         c.err(f"{w}.breakfast_seconds must be [min, max] with 1 <= min <= max <= 600")
+    nod_from = camp.get("nod_from")  # Phase 58: the watch nodding off
+    if nod_from is None or isinstance(nod_from, bool) or not isinstance(nod_from, (int, float)) or not 0 <= nod_from <= 1:
+        c.err(f"{w}.nod_from must be a number 0..1")
+    nod = _span(c, camp, "nod_seconds", w)
+    if nod and not 1 <= nod[0] <= nod[1] <= 120:
+        c.err(f"{w}.nod_seconds must be [min, max] with 1 <= min <= max <= 120")
+    nod_gap = _span(c, camp, "nod_gap_seconds", w)
+    if nod_gap and not 5 <= nod_gap[0] <= nod_gap[1] <= 3600:
+        c.err(f"{w}.nod_gap_seconds must be [min, max] with 5 <= min <= max <= 3600")
     for k in camp:
         if k not in ("use_gap_seconds", "use_seconds", "fire_high_seconds", "seat_radius", "doze_aggro_mult", "rouse_seconds", "errand_gap_seconds", "errand_distance", "errand_linger_seconds",
-                     "stock_seconds", "stock_piles", "stock_pile_max", "stock_radius", "cook_seconds", "supper_seconds", "breakfast_seconds", "_comment"):
+                     "stock_seconds", "stock_piles", "stock_pile_max", "stock_radius", "cook_seconds", "supper_seconds", "breakfast_seconds",
+                     "nod_from", "nod_seconds", "nod_gap_seconds", "_comment"):
             c.err(f"{w}: unknown key '{k}'")
 
 

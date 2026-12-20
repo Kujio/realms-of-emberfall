@@ -85,6 +85,9 @@ func _run() -> void:
 	_test_rail_manners()
 	await _test_carried_finds()
 	await _test_one_handed()
+	await _test_trade_poses()
+	await _test_mornings()
+	await _test_ridden_manners()
 	_test_camp_stock()
 	await _test_supper()
 	await _test_sky_and_weather()
@@ -2077,7 +2080,7 @@ func _test_roads_speed() -> void:
 	check(Routes.step_factor(roads, 20, 0, true, false, 25.0) == 1.0, "nor one in a fight or sneaking")
 	check(Routes.step_factor(roads, 20, 0, false, true, 25.0) == 1.0, "nor a fear's run")
 	# Zones with roads hash them; the server pins the same numbers (test_world.cpp "shipped roads").
-	var pinned: Dictionary = {"emberhold": 1011607569, "thornwood": 3783393319, "cragmouth": 2381766171, "emberglade": 1654745890}
+	var pinned: Dictionary = {"emberhold": 900708446, "thornwood": 4161374195, "cragmouth": 3039988507, "emberglade": 1654745890}
 	for zid: String in pinned.keys():
 		var zz: ZoneData = ZoneData.new()
 		zz.load_file(zid)
@@ -3772,6 +3775,240 @@ func _test_reticle_and_tags() -> void:
 	check(tip.contains("Recipe book (Smithing): use it to read"), "a recipe book's tooltip says what to do: %s" % tip)
 	check(str(IconsLib.for_item(ItemDb.item("smithing_book_2"))[0]) == "scroll", "books have an icon")
 	check(ItemUi.KINDS.has("book"), "books can be searched for at the auction board")
+
+
+## Phase 58: a smith's hammer and tongs and a washer's board and linen, held in the right hand. Carried, the hammer
+## hangs head down; at work it is raised and brought down hard. The tongs point down into the coals or the tub, held
+## in both hands; the board goes down into the tub in both hands; the linen is held up high to the line.
+func _test_trade_poses() -> void:
+	section("the trades' tools")
+	VisualLibrary.override_data(null)
+	for f: String in ["carry_hammer", "carry_tongs", "carry_washboard", "carry_linen"]:
+		var v: Dictionary = VisualLibrary.visual_by_id(f)
+		check(str(v.get("slot", "")) == "carry" and str(v.get("attach_point", "")) == "main_hand", "the %s is carried in the right hand" % f.trim_prefix("carry_"))
+	var at: Callable = func(v: CharacterVisual, bone: String) -> Vector3:
+		var s3: Skeleton3D = v.skeleton()
+		return (v.global_transform.affine_inverse() * s3.global_transform) * s3.get_bone_global_pose(s3.find_bone(bone)).origin
+	var held: Callable = func(v: CharacterVisual) -> Node3D:
+		return ((v.attached["carry"] as Node3D).get_child(0) as Node3D)
+	var run: Callable = func(v: CharacterVisual, seconds: float, speed: float) -> void:
+		for i: int in range(int(seconds * 30.0)):
+			v.step(1.0 / 30.0, speed, false, 0.0)
+	var smith: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look("pf_black_smith"), "carry_hammer"))
+	await process_frame
+	check(not smith.is_placeholder and smith.attached.has("carry") and not smith.arms_full(), "a smith holds a hammer in one hand")
+	var ahead: Vector3 = smith.global_transform.basis * Vector3.FORWARD  # (characters face -Z)
+	run.call(smith, 1.0, 1.6)
+	await process_frame
+	var haft: Vector3 = (held.call(smith) as Node3D).global_basis.z.normalized()
+	check(haft.y < -0.6, "walking, it carries the hammer head down (its haft %s)" % haft)
+	smith.busy = true
+	var low: float = INF
+	var high: float = -INF
+	var tilt_lo: float = INF
+	var tilt_hi: float = -INF
+	for i: int in range(60):
+		smith.step(1.0 / 30.0, 0.0, false, 0.0)
+		await process_frame
+		var y: float = (at.call(smith, "RightHand") as Vector3).y
+		low = minf(low, y)
+		high = maxf(high, y)
+		var h: Vector3 = (held.call(smith) as Node3D).global_basis.z.normalized()
+		var lean: float = atan2(h.dot(ahead), h.y)  # (0 upright, toward 90 degrees swung ahead)
+		tilt_lo = minf(tilt_lo, lean)
+		tilt_hi = maxf(tilt_hi, lean)
+	check(high - low > 0.2, "hammering, its right hand goes up and comes down (%.2f m)" % (high - low))
+	check(rad_to_deg(tilt_hi - tilt_lo) > 60.0, "and the hammer swings from raised to the blow (%.0f degrees)" % rad_to_deg(tilt_hi - tilt_lo))
+	var chest: Vector3 = at.call(smith, "Spine2")
+	check((at.call(smith, "LeftHand") as Vector3).z < chest.z - 0.2, "its left hand is out on the work")
+	smith.busy = false
+	smith.set_carry(VisualLibrary.visual_by_id("carry_tongs"))
+	smith.busy = true
+	run.call(smith, 1.5, 0.0)
+	await process_frame
+	chest = at.call(smith, "Spine2")
+	for side: String in ["Left", "Right"]:
+		var hand: Vector3 = at.call(smith, side + "Hand")
+		check(hand.z < chest.z - 0.2 and hand.y < chest.y, "at the fire, its %s hand is out in front, low (%s from the chest)" % [side.to_lower(), hand - chest])
+	var tongs: Vector3 = (held.call(smith) as Node3D).global_basis.z.normalized()
+	check(tongs.y < -0.3 and tongs.dot(ahead) > 0.3, "the tongs point ahead and down into it (%s)" % tongs)
+	smith.busy = false
+	var washer: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look("pf_townswoman"), "carry_washboard"))
+	await process_frame
+	check(not washer.is_placeholder and not washer.arms_full(), "a washer holds a washboard in one hand")
+	washer.busy = true
+	low = INF
+	high = -INF
+	for i: int in range(60):
+		washer.step(1.0 / 30.0, 0.0, false, 0.0)
+		await process_frame
+		var z: float = (at.call(washer, "RightHand") as Vector3).z
+		low = minf(low, z)
+		high = maxf(high, z)
+	chest = at.call(washer, "Spine2")
+	for side: String in ["Left", "Right"]:
+		var hand: Vector3 = at.call(washer, side + "Hand")
+		check(hand.z < chest.z - 0.2 and hand.y < chest.y - 0.1, "scrubbing, its %s hand is down in the tub (%s from the chest)" % [side.to_lower(), hand - chest])
+	check(high - low > 0.05, "and rubs to and fro (%.2f m)" % (high - low))
+	var board: Vector3 = -(held.call(washer) as Node3D).global_basis.y.normalized()
+	check(board.dot(washer.global_transform.basis * Vector3.FORWARD) > 0.5, "the board's foot is ahead, in the tub (%s)" % board)
+	washer.busy = false
+	washer.set_carry(VisualLibrary.visual_by_id("carry_linen"))
+	washer.busy = true
+	run.call(washer, 1.5, 0.0)
+	await process_frame
+	chest = at.call(washer, "Spine2")
+	var head: Vector3 = at.call(washer, "Head")
+	for side: String in ["Left", "Right"]:
+		var hand: Vector3 = at.call(washer, side + "Hand")
+		check(hand.y > head.y - 0.05 and hand.z < chest.z - 0.1, "hanging it out, its %s hand is up at the line (%s from the head)" % [side.to_lower(), hand - head])
+	washer.busy = false
+	smith.queue_free()
+	washer.queue_free()
+
+
+## Phase 58: a mob sitting at night with nothing in hand dozes, its head sunk; getting up by day it stretches, arms up;
+## at night it only starts. A player, one holding something, or one sitting by day does not doze.
+func _test_mornings() -> void:
+	section("dozing and stretching")
+	VisualLibrary.override_data(null)
+	var top: Callable = func(v: CharacterVisual) -> Vector3:  # (a point at the top of the head, in the body's own space)
+		var sk: Skeleton3D = v.skeleton()
+		return (v.global_transform.affine_inverse() * sk.global_transform) * (sk.get_bone_global_pose(sk.find_bone("Head")) * Vector3(0.0, 0.25, 0.0))
+	var at: Callable = func(v: CharacterVisual, bone: String) -> Vector3:
+		var s3: Skeleton3D = v.skeleton()
+		return (v.global_transform.affine_inverse() * s3.global_transform) * s3.get_bone_global_pose(s3.find_bone(bone)).origin
+	var run: Callable = func(v: CharacterVisual, seconds: float) -> void:
+		for i: int in range(int(seconds * 30.0)):
+			v.step(1.0 / 30.0, 0.0, false, 0.0)
+	CharacterVisual.night = true
+	var m: CharacterVisual = _add(VisualLibrary.mob_look("pf_villager"))
+	m.sleeper = true
+	m.anim.sitting = true
+	run.call(m, 0.5)
+	await process_frame
+	var awake: Vector3 = top.call(m)
+	run.call(m, 4.0)
+	await process_frame
+	check(m.dozed() > 0.95, "sitting at night, a mob dozes off (%.2f)" % m.dozed())
+	var sunk: Vector3 = top.call(m)
+	check(sunk.y < awake.y - 0.03, "its head sinks (%.3f m)" % (awake.y - sunk.y))
+	# By day it gets up and stretches: both hands up over its head, then down again.
+	CharacterVisual.night = false
+	m.anim.sitting = false
+	var most: float = 0.0
+	var over: bool = false
+	for i: int in range(45):
+		m.step(1.0 / 30.0, 0.0, false, 0.0)
+		await process_frame
+		most = maxf(most, m.stretching())
+		if m.stretching() > 0.8:
+			var h: float = (at.call(m, "Head") as Vector3).y
+			over = over or ((at.call(m, "LeftHand") as Vector3).y > h and (at.call(m, "RightHand") as Vector3).y > h)
+	check(most > 0.9, "up by day, it stretches (%.2f)" % most)
+	check(over, "both hands up over its head")
+	run.call(m, 3.0)
+	check(m.stretching() == 0.0 and m.dozed() == 0.0, "and is done with it, awake")
+	# Woken at night (a start, or a cry), it does not stretch.
+	CharacterVisual.night = true
+	m.anim.sitting = true
+	run.call(m, 4.0)
+	m.anim.sitting = false
+	most = 0.0
+	var start: float = 0.0
+	for i: int in range(60):
+		m.step(1.0 / 30.0, 0.0, false, 0.0)
+		most = maxf(most, m.stretching())
+		start = maxf(start, m.started())
+	check(most == 0.0, "up at night, it does not stretch")
+	check(start > 0.5, "but starts awake (%.2f s)" % start)
+	# Up while out of sight (not stepped), it neither stretches nor starts once it is seen again.
+	run.call(m, 3.0)
+	m.anim.sitting = true
+	run.call(m, 4.0)
+	CharacterVisual.night = false
+	m.anim.sitting = false
+	m.morning_pass()
+	most = 0.0
+	start = 0.0
+	for i: int in range(45):
+		m.step(1.0 / 30.0, 0.0, false, 0.0)
+		most = maxf(most, m.stretching())
+		start = maxf(start, m.started())
+	check(most == 0.0 and start == 0.0 and m.dozed() == 0.0, "up out of sight, it is just up when seen")
+	CharacterVisual.night = true
+	# Walking off at once, it lets go of the stretch.
+	m.anim.sitting = true
+	run.call(m, 4.0)
+	CharacterVisual.night = false
+	m.anim.sitting = false
+	run.call(m, 0.5)
+	for i: int in range(12):
+		m.step(1.0 / 30.0, 2.0, false, 0.0)
+	check(m.stretching() < 0.1, "walking off, it lets go of its stretch (%.2f)" % m.stretching())
+	# Nobody else dozes: a player, one with something in hand, one sitting by day.
+	CharacterVisual.night = true
+	var p: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior"))
+	p.anim.sitting = true
+	var eater: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look("pf_villager"), "portion_meat"))
+	eater.sleeper = true
+	eater.anim.sitting = true
+	run.call(p, 4.0)
+	run.call(eater, 4.0)
+	check(p.dozed() == 0.0, "a player sitting at night does not doze")
+	check(eater.dozed() == 0.0, "nor does one with something in hand (eating)")
+	CharacterVisual.night = false
+	var day: CharacterVisual = _add(VisualLibrary.mob_look("pf_villager"))
+	day.sleeper = true
+	day.anim.sitting = true
+	run.call(day, 4.0)
+	check(day.dozed() == 0.0, "nor one sitting by day")
+	for v: CharacterVisual in [m, p, eater, day]:
+		v.queue_free()
+
+
+## Phase 58: a mount under a rider who stands still: after a moment it looks about now and then, and shakes itself;
+## moving, or its rider in a fight, it does neither.
+func _test_ridden_manners() -> void:
+	section("a ridden mount's manners")
+	VisualLibrary.override_data(null)
+	var rider: CharacterVisual = _add(VisualLibrary.with_mount(VisualLibrary.player_look("highlander", 1, "warrior"), "pf_wolf"))
+	await process_frame
+	var mount: CharacterVisual = rider.mount as CharacterVisual
+	check(mount != null and mount.ridden_manners != null, "a ridden mount has its manners")
+	if mount == null or mount.ridden_manners == null:
+		return
+	mount.ridden_manners.rng.seed = 58
+	var head: Callable = func() -> Vector3:
+		var sk: Skeleton3D = mount.skeleton()
+		return (mount.global_transform.affine_inverse() * sk.global_transform) * (sk.get_bone_global_pose(sk.find_bone("Head")) * Vector3(0.0, 0.0, 0.3))
+	var idle: bool = false
+	for i: int in range(int(1.5 * 30.0)):
+		rider.step(1.0 / 30.0, 0.0, false, 0.0)
+		idle = idle or mount.ridden_idle()
+	check(not idle, "standing a moment, it stands")
+	var rest: Vector3 = head.call()
+	var looked: float = 0.0
+	var shook: bool = false
+	for i: int in range(int(40.0 * 30.0)):
+		rider.step(1.0 / 30.0, 0.0, false, 0.0)
+		if i % 15 == 0:
+			looked = maxf(looked, (head.call() as Vector3).distance_to(rest))
+		shook = shook or mount.ridden_manners.shaking()
+	check(looked > 0.05, "standing on, it looks about (its head moves %.2f m)" % looked)
+	check(shook, "and shakes itself now and then")
+	var busy: bool = false
+	for i: int in range(int(3.0 * 30.0)):
+		rider.step(1.0 / 30.0, 6.0, false, 0.0)
+		busy = busy or (i > 40 and mount.ridden_idle())
+	check(not busy, "under way, it keeps its head to the road")
+	rider.anim.in_combat = true
+	busy = false
+	for i: int in range(int(8.0 * 30.0)):
+		rider.step(1.0 / 30.0, 0.0, false, 0.0)
+		busy = busy or (i > 30 and mount.ridden_idle())
+	check(not busy, "its rider in a fight, it minds the fight")
+	rider.queue_free()
 
 
 ## Phase 17: the ranged auto-attack's controls, thrown weapons, and other players seen at work.

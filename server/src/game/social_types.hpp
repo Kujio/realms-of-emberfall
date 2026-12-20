@@ -119,6 +119,7 @@ struct BarkSet {
   std::vector<std::string> day, homeward, night, hail, alarm, warn, errand;
   std::vector<std::string> stoke;  // Phase 50: a camp's watch building the fire up at dusk
   std::vector<std::string> wake;   // Phase 57: a camp's watch calling the others up at dawn (with no breakfast to serve)
+  std::vector<std::string> startle;  // Phase 58: a camp's watch waking with a start from nodding off at its seat
   std::vector<CampFind> finds;  // Phase 43
   std::vector<std::string> set_down;  // Phase 47: a townsperson setting down, at a stop, the load it carried there
   std::vector<std::string> hawk;  // Phase 46: said by day by one with a tray of wares; "{ware}" is one of today's
@@ -238,6 +239,13 @@ struct SocialRules {
   // Phase 57: how long breakfast lasts at dawn, on what supper left (it is warmed up as long as supper is cooked).
   float camp_breakfast_min = 30.0f;
   float camp_breakfast_max = 50.0f;
+  // Phase 58: once nod_from of the night is past (0..1), the watch nods off at its seat now and then: nod_seconds
+  // [min, max] at a time, nod_gap_seconds [min, max] apart. Nodding, it notices a player only as the sleepers do.
+  float camp_nod_from = 0.5f;
+  float camp_nod_min = 20.0f;
+  float camp_nod_max = 45.0f;
+  float camp_nod_gap_min = 90.0f;
+  float camp_nod_gap_max = 240.0f;
 
   SocialRules();
 };

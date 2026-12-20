@@ -3131,3 +3131,30 @@ is another game's race name, and it was replaced.
 - **No breakfast, no lying in.** Should nobody left in the camp have a breakfast of what was kept (its rare cooked it, and has
   gone or been charmed away), or nobody get to it in time, or the cook be lost at it, the food is thrown out and the watch calls
   the camp up as on any other morning, within 3 s.
+
+## Phase 58: Trades and quiet moments
+
+- **Three features in one change.** At the user's request a phase now bundles more, so each review round covers more: the
+  city trades, a ridden mount's manners and a camp's mornings were the three lines of Phase 57's Next list.
+- **A smith and a washer are grooms of other trades.** Their rounds are Phase 54's route tasks, generated in
+  `tools/gen_world.py` like the groom's, so the server needed nothing new for them. Each works by day; the washer's round runs
+  between the city's well and its wash place, so `WASH_WELL` says how far the well stands in front of the tub (Cragmouth's
+  well stands in its main street, so its wash place keeps 7 m off rather than 5).
+- **Where they work.** The smithies and wash places keep clear of the cities' walls, their streets (Emberhold's smithy first
+  stood on its north street, beside where the dead rise), the other townsfolk and their rounds. A smith's line of work lies
+  1.15 m in front of the smithy, only 0.05 m wider than a body; where that falls in a 2 m path cell the server calls blocked, a
+  walk longer than a step (from the quench tub back to the hearth) looks for a path and can stall, so each smithy sits where
+  its line of work is in open cells. The grooms' round test now runs every smith and washer too.
+- **Those who work a round do not go shopping.** A washer between the line and the well bought a garnet off the hawker and
+  carried it to the tub. Grooms, smiths and washers never go to a hawker's tray now; the other townsfolk still do, and the
+  shopping tests keep everyone but the one they watch from buying meanwhile.
+- **Dozing is drawn, not sent.** Any creature that sits at night with nothing in hand is drawn dozing, and one that dozed
+  stretches as it gets up by day (or starts, if woken at night). The server already says who sits and whether it is night,
+  so no message changed; a creature resting at night for some other reason dozes too.
+- **The watch nods off late in the night.** The game server tells each zone how far through the night it is (`night_part`,
+  0 at dusk, 1 at dawn), so a zone loaded at 3 AM knows it is late. From `camp.nod_from` the watch now and then sits at its
+  own seat and nods off, as fast asleep as the sleepers are (hailed, it is asleep; one can creep past). Its nod's time runs
+  from when it is seated, the walk there only an upper bound. Only a nod that runs out on its own ends with a start and a
+  `startle` line; a cry, a fight, charm or dawn ends it plainly.
+- **A still rider's mount.** The client alone decides it: still for 2 s, out of a fight and not casting, the mount looks
+  about (the rail manners' look) and now and then shakes itself; it stops as soon as the rider moves.

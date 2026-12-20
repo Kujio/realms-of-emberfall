@@ -70,6 +70,7 @@ bool Zone::camp_evening(MobEntity& m) {
   }
   if (m.eating && g->supper != Supper::Eating) stop_eating(m);  // Phase 55: supper is over (or called off)
   if (!calm_state(m.state)) {  // a fight gets it up; still turned in, it goes back to its seat after
+    m.nod_until = 0;  // (Phase 58: and wide awake)
     m.supping = false;
     stand_up(m);
     m.camp_turn_tick = 0;
@@ -80,6 +81,8 @@ bool Zone::camp_evening(MobEntity& m) {
   // Phase 57: and it sleeps on at dawn until the watch calls it up (once breakfast is warm, if there is any).
   const bool lies_in = m.bedded && !night_ && m.id != g->cook && (g->wake_tick != 0 || (g->breakfast && g->supper != Supper::None && g->supper != Supper::Eating));
   const bool bed = m.camp_seat > 0 && !roused && ((night_ && g->supper == Supper::None) || lies_in);
+  // Phase 58: the watch nodding off goes and sits at its seat (a cry or the hour turning has it up: tick_nod).
+  const bool nodding = m.nod_until > tick_ && night_ && !roused && m.camp_seat == 0;
   if (bed != m.bedded) {
     // The hour turned: each turns in (or gets up) a little apart from the others. A roused camp is up at once.
     if (roused) {
@@ -103,7 +106,7 @@ bool Zone::camp_evening(MobEntity& m) {
   // and eats once it is served.
   const bool at_supper = !m.bedded && g->supper != Supper::None && !roused && m.chore == CampChore::None && m.id != g->cook &&
                          m.errand == CampErrand::None && !(m.camp_seat == 0 && g->stoke_tick != 0);
-  if (!m.bedded && !at_supper) {
+  if (!m.bedded && !at_supper && !nodding) {
     if (!m.supping) return false;
     if (bed) return true;  // (sat at supper, it stays on its seat to turn in)
     m.supping = false;
@@ -599,6 +602,55 @@ void Zone::give_up_meal(SpawnGroup& g) {
   if (morning) g.wake_tick = tick_ + std::max<std::uint32_t>(1, ticks(static_cast<float>(rng_.uniform()) * kCalledUp));
 }
 
+void Zone::tick_nod(std::size_t group, ZoneSink& sink) {
+  SpawnGroup& g = groups_[group];
+  if (!g.spawn.camp) return;
+  const auto& c = content_.social;
+  const auto gap = [&] { return ticks(c.camp_nod_gap_min + static_cast<float>(rng_.uniform()) * (c.camp_nod_gap_max - c.camp_nod_gap_min)); };
+  if (g.nodder != 0) {
+    MobEntity* w = find_mob(g.nodder);
+    const bool woken = !w || !w->alive() || !camp_of(*w) || w->nod_until == 0;  // (struck, charmed, or up for a fight or a cry)
+    if (!woken && night_ && tick_ < w->nod_until && tick_ >= g.roused_until) {
+      if (!w->sitting && tick_ < g.nod_seat_by) w->nod_until = tick_ + g.nod_ticks + 1;  // (its nod begins on its seat)
+      return;
+    }
+    g.nodder = 0;
+    g.nod_tick = night_ ? tick_ + gap() : 0;
+    if (!w || !w->alive()) return;
+    const bool startled = !woken && night_ && tick_ >= w->nod_until && tick_ >= g.roused_until;  // (up with the dawn or a cry, it is just up)
+    w->nod_until = 0;
+    if (w->camp_seat == 0 && camp_of(*w) && calm_state(w->state)) {
+      stand_up(*w);
+      if (w->state == AiState::Idle) w->next_wander_tick = tick_ + ticks(static_cast<float>(rng_.range(2, 6)));
+    }
+    if (const BarkSet* bs = barks_of(*w); startled && bs && !bs->startle.empty())
+      say_near(*w, bs->startle[static_cast<std::size_t>(rng_.range(0, static_cast<int>(bs->startle.size()) - 1))], sink);
+    return;
+  }
+  if (!night_ || night_part_ < c.camp_nod_from) {  // (not yet so late)
+    g.nod_tick = 0;
+    return;
+  }
+  if (g.nod_tick == 0) g.nod_tick = tick_ + gap();
+  if (tick_ < g.nod_tick) return;
+  MobEntity* w = nullptr;
+  for (auto& [id, o] : mobs_)
+    if (o.spawn_index == group && o.alive() && o.camp_seat == 0 && camp_of(o)) w = &o;
+  // Only one at peace with the camp asleep about it: no supper, chore or errand, the fire built up, nobody stirred.
+  const bool able = w && w->state == AiState::Idle && w->chore == CampChore::None && w->errand == CampErrand::None && !w->bedded &&
+                    g.supper == Supper::None && g.stoke_tick == 0 && tick_ >= g.roused_until && w->stunned_until <= tick_ &&
+                    (control_bits(w->buffs) & kControlMez) == 0;
+  if (!able) {
+    g.nod_tick = tick_ + ticks(5.0f);  // (it looks again in a moment)
+    return;
+  }
+  const float nod = c.camp_nod_min + static_cast<float>(rng_.uniform()) * (c.camp_nod_max - c.camp_nod_min);
+  g.nod_ticks = std::max<std::uint32_t>(1, ticks(nod));
+  g.nod_seat_by = tick_ + ticks(errand_walk_seconds(*w, camp_seat_point(g, 0)));  // (kept from its seat that long, it nods where it is)
+  w->nod_until = tick_ + g.nod_ticks + 1;
+  g.nodder = w->id;
+}
+
 void Zone::call_up(std::size_t group, ZoneSink& sink) {
   SpawnGroup& g = groups_[group];
   if (g.wake_tick == 0) return;
@@ -729,6 +781,7 @@ bool Zone::start_cooking(MobEntity& m, SpawnGroup& g) {
 void Zone::tick_suppers(ZoneSink& sink) {
   for (std::size_t gi = 0; gi < groups_.size(); ++gi) {
     SpawnGroup& g = groups_[gi];
+    tick_nod(gi, sink);  // Phase 58
     if (g.supper == Supper::None) {
       call_up(gi, sink);
       continue;
