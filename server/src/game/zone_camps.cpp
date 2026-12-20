@@ -569,7 +569,7 @@ bool Zone::pile_holds(const SpawnGroup& g, std::size_t place, const std::string&
 int Zone::breakfast_find(const BarkSet& set, const SpawnGroup& g) {
   if (!g.kept) return -1;
   for (std::size_t f = 0; f < set.finds.size(); ++f)
-    if (set.finds[f].meal.has_breakfast() && set.finds[f].left == g.kept->left) return static_cast<int>(f);
+    if (set.finds[f].has_meal() && set.finds[f].left == g.kept->left) return set.finds[f].meal.has_breakfast() ? static_cast<int>(f) : -1;
   return -1;
 }
 
@@ -579,7 +579,8 @@ void Zone::keep_leftovers(SpawnGroup& g) {
   const int i = g.def->bark_set;
   if (i < 0 || static_cast<std::size_t>(i) >= sets.size()) return;
   for (const CampFind& f : sets[static_cast<std::size_t>(i)].finds)
-    if (f.meal.has_breakfast() && f.left == *g.meal_left) {
+    if (f.has_meal() && f.left == *g.meal_left) {  // (the meal they ate: start_eating picks it the same way)
+      if (!f.meal.has_breakfast()) return;
       g.kept = &f;
       g.stock_dirty = true;
       return;
@@ -990,8 +991,9 @@ bool Zone::camp_chore(MobEntity& m, ZoneSink& sink) {
         g.supper_until = tick_ + std::max<std::uint32_t>(1, ticks(eat_min + static_cast<float>(rng_.uniform()) * (eat_max - eat_min)));
         // However short the meal, everyone gets to it: the cook back round the fire to its seat at its own pace (PR #53
         // review), and the last of those called up at dawn.
-        const float pace = std::max(0.1f, m.def->run_speed * 0.4f);
-        const float seated = std::min(60.0f, 2.0f * horizontal_distance(m.pos, camp_seat_point(g, std::max(0, m.camp_seat))) / pace);
+        // (As errand_walk_seconds: however slow its pace, capped at a day; the hour turning ends any meal before that.)
+        const float pace = std::max(1e-4f, m.def->run_speed * 0.4f);
+        const float seated = std::min(86400.0f, 2.0f * horizontal_distance(m.pos, camp_seat_point(g, std::max(0, m.camp_seat))) / pace);
         g.supper_until += ticks(std::max(seated, g.breakfast ? kCalledUp : 0.0f));
         g.supper_say_tick = tick_ + ticks(static_cast<float>(rng_.range(6, 12)));
         g.cook = 0;  // (it eats with the others now)

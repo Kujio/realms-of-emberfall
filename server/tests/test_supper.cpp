@@ -653,13 +653,53 @@ TEST_CASE("Phase 57: a camp of one keeps and warms its own breakfast, and no err
     brief.social.camp_supper_min = brief.social.camp_supper_max = 1.0f;
     const auto slow = std::find_if(brief.mobs.begin(), brief.mobs.end(), [](const MobDef& d) { return d.id == "bandit_raider"; });
     REQUIRE(slow != brief.mobs.end());
-    slow->run_speed = 1.0f;
-    Zone zone(supper_camp("bandit_raider", 1), brief, kDt, 5726);
+    for (const float speed : {1.0f, 0.1f}) {
+      INFO("run_speed " << speed);
+      slow->run_speed = speed;
+      Zone zone(supper_camp("bandit_raider", 1), brief, kDt, 5726);
+      RecordingSink sink;
+      std::uint32_t t = 0;
+      zone.set_night(false);
+      run(zone, sink, t, 0.1f);
+      const EntityId one = seat_of(zone, 0);
+      const auto put = [&](float x) {  // (set by the fire: a stroll there would outlast the 90 s a meal waits for its cook)
+        zone.find_mob(one)->pos = {x, 0.0f, 0.0f};
+        zone.find_mob(one)->home = {x, 0.0f, 0.0f};
+      };
+      zone.leave_find(one, meal_find("brigand_camp"));
+      run(zone, sink, t, 2.0f);
+      put(-1.8f);
+      zone.set_night(true);
+      REQUIRE(run_until(zone, sink, t, 900.0f, [&] { return eating(zone) == 1; }));
+      REQUIRE(run_until(zone, sink, t, 900.0f, [&] { return eating(zone) == 0; }));
+      run(zone, sink, t, 2.0f);
+      put(2.6f);  // by its seat, east of the fire; what was kept lies west of it, and it warms it there
+      zone.set_night(false);
+      CHECK(run_until(zone, sink, t, 900.0f, [&] { return eating(zone) == 1; }));
+    }
+  }
+  // Two finds that look alike by the fire: what is kept is of the meal they ate, and that one leaves nothing.
+  {
+    Content twins = c;
+    for (auto& b : twins.social.barks)
+      if (b.id == "brigand_camp") {
+        CampFind plain = b.finds[static_cast<std::size_t>(meal_find("brigand_camp"))];
+        plain.meal.breakfast = {};
+        b.finds.insert(b.finds.begin(), plain);
+      }
+    Zone zone(supper_camp("bandit_raider", 2), twins, kDt, 5727);
     RecordingSink sink;
     std::uint32_t t = 0;
-    sup(zone, sink, t, 0);
+    const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
     zone.set_night(false);
-    CHECK(run_until(zone, sink, t, 90.0f, [&] { return eating(zone) == 1; }));
+    run(zone, sink, t, 0.1f);
+    zone.leave_find(seat_of(zone, 0), 0);
+    run(zone, sink, t, 2.0f);
+    zone.set_night(true);
+    REQUIRE(run_until(zone, sink, t, 150.0f, [&] { return eating(zone) == 2; }));
+    REQUIRE(run_until(zone, sink, t, 40.0f, [&] { return eating(zone) == 0; }));
+    run(zone, sink, t, 1.1f);
+    CHECK(pile_of(stock_seen(sink, p), game_find().meal.breakfast.kept) == nullptr);
   }
   c.social.camp_errand_gap_min = c.social.camp_errand_gap_max = 1.0f;
   Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5711);
