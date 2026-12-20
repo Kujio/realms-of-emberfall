@@ -23,7 +23,10 @@ const RAIL_AHEAD: float = 1.75
 ## mount drinks from it.
 const WATER_HIGH: float = 0.44
 const WATER_BACK: float = 0.3
-## A trough stands between two mounts: one drinks this far short of the middle of it, from its own end.
+## A trough stands midway between two mounts (tools/gen_world.py PEN_PLACES, TROUGHS): this far to one side of each,
+## wherever just the groom stopped to fill it.
+const TROUGH_BESIDE: float = 1.15
+## One drinks this far short of the middle of it, from its own end.
 const OWN_END: float = 0.5
 ## The groom is at the trough beside this mount when it is between these to one side, and at the mount when nearer.
 const BESIDE_MIN: float = 0.6
@@ -120,7 +123,7 @@ func update(delta: float) -> void:
 	var close: bool = _groom.is_finite() and _groom.z < 0.0 and -_groom.z < GROOM_NEAR
 	if close and _task == Task.POUR and absf(_groom.x) > BESIDE_MIN and absf(_groom.x) < BESIDE_MAX:
 		if not _poured and mode != Mode.DRINK:
-			_side = _groom.x
+			_side = signf(_groom.x) * TROUGH_BESIDE
 			_poured = can_drink()
 	elif _poured:
 		_poured = false

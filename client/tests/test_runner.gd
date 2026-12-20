@@ -1910,7 +1910,7 @@ func _test_rail_manners() -> void:
 		cv.manners.see(nobody, RailManners.Task.NONE, nobody)
 		run.call(4.0)
 		check(cv.manners.mode != RailManners.Mode.DRINK, "%s: nor at the other trough's" % id)
-		cv.manners.see(Vector3(beside, 0.0, -3.1), RailManners.Task.POUR, nobody)
+		cv.manners.see(Vector3(beside - signf(beside) * 0.4, 0.0, -3.1), RailManners.Task.POUR, nobody)  # (the groom stops a little short)
 		run.call(3.0)
 		check(cv.manners.mode != RailManners.Mode.DRINK, "%s waits while it is poured" % id)
 		cv.manners.see(nobody, RailManners.Task.NONE, nobody)
