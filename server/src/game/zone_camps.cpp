@@ -6,6 +6,7 @@
 // and walks back. Phase 43: carrying something home. Phase 44: which is left by the fire a while, in piles.
 // Phase 48: and put to use: a log on the fire, the deer skinned, a giant's rest on its rock.
 // Phase 55: and at nightfall, what is food is cooked over the fire and eaten round it before they turn in.
+// Phase 57: what supper leaves is kept by the fire; at dawn the watch warms it up, calls the others, and they breakfast.
 #include <algorithm>
 #include <cmath>
 
@@ -20,6 +21,7 @@ float facing(float dx, float dz) { return std::atan2(-dx, -dz); }  // as zone_mo
 bool calm_state(AiState s) { return s == AiState::Idle || s == AiState::Wander; }
 
 constexpr float kArrived = 0.5f;  // as the AI's own at_destination
+constexpr float kCalledUp = 3.0f;  // Phase 57: seconds within which a camp called up at dawn is up
 constexpr float kAtFire = 1.75f;  // where one stands to feed the fire (the campfire is solid, 0.9 m round)
 
 }  // namespace
@@ -75,13 +77,16 @@ bool Zone::camp_evening(MobEntity& m) {
   }
   // Night, the camp not roused, and not the one keeping watch: it turns in (Phase 55: once supper is over).
   const bool roused = tick_ < g->roused_until;
-  const bool bed = night_ && m.camp_seat > 0 && !roused && g->supper == Supper::None;
+  // Phase 57: and it sleeps on at dawn until the watch calls it up (once breakfast is warm, if there is any).
+  const bool lies_in = m.bedded && !night_ && m.id != g->cook && (g->wake_tick != 0 || (g->breakfast && g->supper != Supper::None && g->supper != Supper::Eating));
+  const bool bed = m.camp_seat > 0 && !roused && ((night_ && g->supper == Supper::None) || lies_in);
   if (bed != m.bedded) {
     // The hour turned: each turns in (or gets up) a little apart from the others. A roused camp is up at once.
     if (roused) {
       m.camp_turn_tick = tick_;
     } else if (m.camp_turn_tick == 0) {
-      m.camp_turn_tick = tick_ + std::max<std::uint32_t>(1, ticks(1.0f + 19.0f * static_cast<float>(rng_.uniform())));
+      const float within = !bed && g->called ? kCalledUp - 1.0f : 19.0f;  // (called up, they are up one right after another)
+      m.camp_turn_tick = tick_ + std::max<std::uint32_t>(1, ticks(1.0f + within * static_cast<float>(rng_.uniform())));
     }
     if (tick_ >= m.camp_turn_tick) {
       m.bedded = bed;
@@ -217,6 +222,7 @@ bool Zone::start_errand(MobEntity& m, SpawnGroup& g, ZoneSink& sink) {
     return false;
   }
   if (tick_ < g.next_errand_tick) return false;
+  if (g.supper != Supper::None) return false;  // Phase 57: not before breakfast
   // Who goes: one up and about by day (never the watch), with someone left by the fire, the camp not roused.
   if (m.chore != CampChore::None) return false;  // Phase 48: busy by the fire
   if (night_ || m.camp_seat <= 0 || m.bedded || m.sitting || m.state != AiState::Idle || tick_ < g.roused_until || g.alive < 2) return false;
@@ -398,6 +404,10 @@ proto::CampStock Zone::camp_stock_msg(std::size_t group) const {
   for (const auto& l : g.laid)  // Phase 48: a townsperson's loads along its round
     msg.piles.push_back({g.def->loads[static_cast<std::size_t>(l.load)], l.pos.x, l.pos.z, l.yaw, 1});
   if (g.cooking) msg.piles.push_back({*g.cooking, g.spawn.x, g.spawn.z, 0.0f, 1});  // Phase 55: over the fire
+  if (g.kept) {  // Phase 57: what supper left (never while something cooks: a camp has one place for the two of them)
+    const Vec3 at = pile_point(g, kKeptPlace);
+    msg.piles.push_back({g.kept->meal.breakfast.kept, at.x, at.z, std::atan2(g.spawn.x - at.x, g.spawn.z - at.z), 1});
+  }
   const std::size_t places = g.stock.size();
   for (std::size_t k = 0; k < places; ++k) {
     const SpawnGroup::StockPile& s = g.stock[k];
@@ -415,6 +425,11 @@ proto::CampStock Zone::camp_stock_msg(std::size_t group) const {
 }
 
 Vec3 Zone::pile_point(const SpawnGroup& g, std::size_t place) const {
+  if (place == kKeptPlace) {  // Phase 57: between the watch's seat and the last one, a little behind them
+    const float half = kPi / static_cast<float>(std::max(1, g.spawn.count));
+    const float out = content_.social.camp_seat_radius + 0.4f;
+    return {g.spawn.x + std::cos(half) * out, 0.0f, g.spawn.z - std::sin(half) * out};
+  }
   // Its place on the ring: evenly round the fire, the first a half step on from due east (+x, seat 0's way).
   const float a = 2.0f * kPi * (static_cast<float>(place) + 0.5f) / static_cast<float>(std::max<std::size_t>(1, g.stock.size()));
   const float radius = content_.social.camp_stock_radius;
@@ -456,7 +471,7 @@ void Zone::tick_camp_stock(ZoneSink& sink) {
     p.stock_known = true;
     for (std::size_t gi = 0; gi < groups_.size(); ++gi) {
       const SpawnGroup& g = groups_[gi];
-      if (g.laid.empty() && g.fire_high_until == 0 && !g.cooking &&
+      if (g.laid.empty() && g.fire_high_until == 0 && !g.cooking && !g.kept &&
           std::none_of(g.stock.begin(), g.stock.end(), [](const SpawnGroup::StockPile& s) { return s.left != nullptr; }))
         continue;
       proto::encode_packet_into(camp_stock_msg(gi), send_buf_);
@@ -468,6 +483,11 @@ void Zone::tick_camp_stock(ZoneSink& sink) {
 // ------------------------------------------------------------------ Phase 48: put to use
 
 void Zone::take_from_pile(SpawnGroup& g, std::size_t place) {
+  if (place == kKeptPlace) {  // Phase 57
+    if (g.kept) g.stock_dirty = true;
+    g.kept = nullptr;
+    return;
+  }
   if (place >= g.stock.size() || g.stock[place].until.empty()) return;
   auto& s = g.stock[place];
   s.until.erase(s.until.begin());  // the oldest
@@ -528,13 +548,65 @@ bool Zone::start_stoking(MobEntity& m, SpawnGroup& g) {
 
 void Zone::end_supper(SpawnGroup& g) {
   if (g.supper == Supper::None) return;
-  if (g.cooking) g.stock_dirty = true;
+  if (g.cooking || (g.breakfast && g.kept)) g.stock_dirty = true;
+  if (g.breakfast) g.kept = nullptr;  // Phase 57: called off, nobody eats it later
+  g.breakfast = false;
   g.supper = Supper::None;
   g.cook = 0;
   g.cooking = nullptr;
   g.meal_left = nullptr;
   g.supper_until = 0;
   g.supper_say_tick = 0;
+}
+
+// ------------------------------------------------------------------ Phase 57: breakfast
+
+bool Zone::pile_holds(const SpawnGroup& g, std::size_t place, const std::string& left) {
+  if (place == kKeptPlace) return g.kept && g.kept->left == left;
+  return place < g.stock.size() && g.stock[place].left && *g.stock[place].left == left;
+}
+
+int Zone::breakfast_find(const BarkSet& set, const SpawnGroup& g) {
+  if (!g.kept) return -1;
+  for (std::size_t f = 0; f < set.finds.size(); ++f)
+    if (set.finds[f].meal.has_breakfast() && set.finds[f].left == g.kept->left) return static_cast<int>(f);
+  return -1;
+}
+
+void Zone::keep_leftovers(SpawnGroup& g) {
+  if (!g.meal_left || !g.def) return;
+  const auto& sets = content_.social.barks;
+  const int i = g.def->bark_set;
+  if (i < 0 || static_cast<std::size_t>(i) >= sets.size()) return;
+  for (const CampFind& f : sets[static_cast<std::size_t>(i)].finds)
+    if (f.meal.has_breakfast() && f.left == *g.meal_left) {
+      g.kept = &f;
+      g.stock_dirty = true;
+      return;
+    }
+}
+
+void Zone::call_up(std::size_t group, ZoneSink& sink) {
+  SpawnGroup& g = groups_[group];
+  if (g.wake_tick == 0) return;
+  MobEntity* watch = nullptr;
+  for (auto& [id, o] : mobs_)
+    if (o.spawn_index == group && o.alive() && o.camp_seat == 0 && camp_of(o)) watch = &o;
+  const BarkSet* bs = watch ? barks_of(*watch) : nullptr;
+  const bool able = watch && bs && !bs->wake.empty() && calm_state(watch->state) && tick_ >= g.roused_until && watch->stunned_until <= tick_ &&
+                    (control_bits(watch->buffs) & kControlMez) == 0;
+  if (!able) {  // nobody to call them (or they are up already): each gets up in its own time
+    g.wake_tick = 0;
+    return;
+  }
+  if (tick_ < g.wake_tick) return;
+  g.wake_tick = 0;
+  g.called = true;
+  for (const auto& [id, o] : mobs_)
+    if (o.spawn_index == group && o.alive() && o.bedded) {  // (a camp of one has nobody to call)
+      say_near(*watch, bs->wake[static_cast<std::size_t>(rng_.range(0, static_cast<int>(bs->wake.size()) - 1))], sink);
+      return;
+    }
 }
 
 bool Zone::camp_has_food(const SpawnGroup& g) const {
@@ -579,7 +651,7 @@ void Zone::stop_eating(MobEntity& m) {
 }
 
 bool Zone::start_cooking(MobEntity& m, SpawnGroup& g) {
-  if (g.supper != Supper::Due || g.cook != m.id || g.stoke_tick != 0 || !night_) return false;
+  if (g.supper != Supper::Due || g.cook != m.id || g.stoke_tick != 0 || night_ == g.breakfast) return false;
   if (m.errand != CampErrand::None || m.bedded || m.state != AiState::Idle || tick_ < g.roused_until) return false;
   if (g.chore_member != 0 && g.chore_member != m.id) {
     const MobEntity* o = find_mob(g.chore_member);
@@ -590,7 +662,10 @@ bool Zone::start_cooking(MobEntity& m, SpawnGroup& g) {
   // Which pile: any with something its people make a meal of.
   std::array<std::pair<std::size_t, int>, 8> choices{};
   int n = 0;
-  for (std::size_t k = 0; k < g.stock.size(); ++k) {
+  if (g.breakfast) {  // Phase 57: what was kept of last night's supper
+    if (const int f = breakfast_find(*bs, g); f >= 0) choices[static_cast<std::size_t>(n++)] = {kKeptPlace, f};
+  }
+  for (std::size_t k = 0; !g.breakfast && k < g.stock.size(); ++k) {
     const auto& s = g.stock[k];
     if (!s.left || s.until.empty()) continue;
     for (std::size_t f = 0; f < bs->finds.size(); ++f)
@@ -609,8 +684,15 @@ bool Zone::start_cooking(MobEntity& m, SpawnGroup& g) {
   const float dz = g.spawn.z - at.z;
   const float d = std::max(0.001f, std::sqrt(dx * dx + dz * dz));
   constexpr float kStands = 0.95f;  // between it and the fire (as start_chore)
+  const Vec3 pile = at;
   at.x += dx / d * kStands;
   at.z += dz / d * kStands;
+  // Phase 57: what was kept lies nearer the fire than the piles do, where the (coarse) nav grid may call that side of it
+  // blocked: then from wherever beside it there is room.
+  for (int turn = 1; place == kKeptPlace && turn < 8 && !nav_.walkable(at.x, at.z); ++turn) {
+    const float a = std::atan2(dz, dx) + static_cast<float>(turn % 2 == 1 ? (turn + 1) / 2 : -turn / 2) * kPi / 4.0f;
+    at = {pile.x + std::cos(a) * kStands, 0.0f, pile.z + std::sin(a) * kStands};
+  }
   if (!nav_.walkable(at.x, at.z)) {
     end_supper(g);  // (something stands there: no supper tonight rather than a cook stuck trying)
     return false;
@@ -621,7 +703,7 @@ bool Zone::start_cooking(MobEntity& m, SpawnGroup& g) {
   m.chore_meal = true;
   m.chore_find = find;
   m.chore_place = place;
-  m.chore_count = g.stock[place].until.size();
+  m.chore_count = 0;  // (only one on a sitting rock counts them)
   m.chore_at = at;
   m.chore_until = tick_ + std::max<std::uint32_t>(1, ticks(errand_walk_seconds(m, at)));
   g.chore_member = m.id;
@@ -632,9 +714,14 @@ bool Zone::start_cooking(MobEntity& m, SpawnGroup& g) {
 void Zone::tick_suppers(ZoneSink& sink) {
   for (std::size_t gi = 0; gi < groups_.size(); ++gi) {
     SpawnGroup& g = groups_[gi];
-    if (g.supper == Supper::None) continue;
-    // Called off: day, a cry from the camp, nobody started cooking in time, or supper is over.
-    if (!night_ || tick_ < g.roused_until || (g.supper != Supper::Cooking && tick_ >= g.supper_until)) {
+    if (g.supper == Supper::None) {
+      call_up(gi, sink);
+      continue;
+    }
+    // Called off: day (or, at breakfast, night), a cry from the camp, nobody started cooking in time, or supper is over.
+    const bool off = night_ == g.breakfast || tick_ < g.roused_until;
+    if (off || (g.supper != Supper::Cooking && tick_ >= g.supper_until)) {
+      if (!off && g.supper == Supper::Eating && !g.breakfast) keep_leftovers(g);  // Phase 57
       end_supper(g);
       continue;
     }
@@ -651,9 +738,12 @@ void Zone::tick_suppers(ZoneSink& sink) {
       g.cook = 0;
       int best = 1 << 30;
       for (const auto& [id, o] : mobs_) {
-        if (o.spawn_index != gi || !o.alive() || o.camp_seat < 0 || !camp_of(o) || !calm_state(o.state) || o.bedded) continue;
+        if (o.spawn_index != gi || !o.alive() || o.camp_seat < 0 || !camp_of(o) || !calm_state(o.state)) continue;
         if (o.chore != CampChore::None || o.errand != CampErrand::None) continue;
-        const int rank = o.camp_seat == 0 ? 1 << 20 : o.camp_seat;
+        // Phase 57: at dawn it is the watch that is up (without one, whoever is first gets up to see to it).
+        const BarkSet* bs = barks_of(o);
+        if (g.breakfast ? !bs || breakfast_find(*bs, g) < 0 : o.bedded) continue;
+        const int rank = o.camp_seat == 0 && !g.breakfast ? 1 << 20 : o.camp_seat;
         if (rank < best) {
           best = rank;
           g.cook = id;
@@ -671,7 +761,8 @@ void Zone::tick_suppers(ZoneSink& sink) {
     if (!speaker) continue;
     const BarkSet* bs = barks_of(*speaker);
     if (!bs || static_cast<std::size_t>(speaker->carry) >= bs->finds.size()) continue;
-    const auto& lines = bs->finds[static_cast<std::size_t>(speaker->carry)].meal.say;
+    const CampMeal& meal = bs->finds[static_cast<std::size_t>(speaker->carry)].meal;
+    const auto& lines = g.breakfast ? meal.breakfast.say : meal.say;
     if (!lines.empty()) say_near(*speaker, lines[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines.size()) - 1))], sink);
   }
 }
@@ -792,7 +883,7 @@ bool Zone::camp_chore(MobEntity& m, ZoneSink& sink) {
   const Vec3 fire{g.spawn.x, 0.0f, g.spawn.z};
   const auto& c = content_.social;
   // The pile it is at (or going to) has gone, or another kind lies in its place.
-  const bool there = m.chore_place < g.stock.size() && g.stock[m.chore_place].left && *g.stock[m.chore_place].left == find.left;
+  const bool there = pile_holds(g, m.chore_place, find.left);
   if ((m.chore == CampChore::ToPile || m.chore == CampChore::AtPile) && !there) {
     end_chore(m);
     stand();
@@ -890,10 +981,14 @@ bool Zone::camp_chore(MobEntity& m, ZoneSink& sink) {
       stand();
       if (tick_ < m.chore_until) break;
       if (m.chore_meal) {  // Phase 55: cooked: supper is served, and the cook sits down to it with the rest
-        const auto& serve = find.meal.serve;
+        const auto& serve = g.breakfast ? find.meal.breakfast.serve : find.meal.serve;
         if (!serve.empty()) say_near(m, serve[static_cast<std::size_t>(rng_.range(0, static_cast<int>(serve.size()) - 1))], sink);
         g.supper = Supper::Eating;
-        g.supper_until = tick_ + std::max<std::uint32_t>(1, ticks(c.camp_supper_min + static_cast<float>(rng_.uniform()) * (c.camp_supper_max - c.camp_supper_min)));
+        g.called = g.breakfast;  // Phase 57: (and calls the others up to it)
+        const float eat_min = g.breakfast ? c.camp_breakfast_min : c.camp_supper_min;
+        const float eat_max = g.breakfast ? c.camp_breakfast_max : c.camp_supper_max;
+        g.supper_until = tick_ + std::max<std::uint32_t>(1, ticks(eat_min + static_cast<float>(rng_.uniform()) * (eat_max - eat_min)));
+        if (g.breakfast) g.supper_until += ticks(kCalledUp);  // (the last of them is up by then, however short it is)
         g.supper_say_tick = tick_ + ticks(static_cast<float>(rng_.range(6, 12)));
         g.cook = 0;  // (it eats with the others now)
         m.chore_meal = false;

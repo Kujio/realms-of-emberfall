@@ -934,6 +934,11 @@ void validate_visuals(const Content& c, std::vector<std::string>& e) {
         const ItemVisualDef* po = c.find_item_visual(f.meal.portion);
         if (!po) e.push_back(wm + "portion: unknown item visual '" + f.meal.portion + "'");
         else if (po->slot != kCarrySlot) e.push_back(wm + "portion '" + f.meal.portion + "': its slot must be carry");
+        if (const std::string& kept = f.meal.breakfast.kept; !kept.empty()) {  // Phase 57
+          const ItemVisualDef* kv = c.find_item_visual(kept);
+          if (!kv) e.push_back(wm + "breakfast kept: unknown item visual '" + kept + "'");
+          else if (kv->slot != kStockSlot) e.push_back(wm + "breakfast kept '" + kept + "': its slot must be stock");
+        }
       }
       if (f.left.empty()) continue;  // Phase 44: nothing left by the fire
       const ItemVisualDef* l = c.find_item_visual(f.left);

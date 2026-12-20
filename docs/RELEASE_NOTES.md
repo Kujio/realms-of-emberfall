@@ -1,3 +1,34 @@
+# Realms of Emberfall 0.50.0
+
+Breakfast at dawn. The protocol (v33), the database schema (v13) and the zones' layouts are unchanged, so 0.49.0 and 0.50.0
+clients and servers work with each other. A 0.49.0 client draws a plain box for what a camp keeps by its fire overnight.
+
+## Downloads
+
+- `EmberfallSetup-0.50.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.50.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Supper leaves something for the morning.** When a wild camp has eaten its supper, what is left lies by the fire all night:
+  meat or fish tied up in a cloth, or the kobolds' stew with a lid and a stone on it.
+- **Breakfast at dawn.** The one on watch warms it over the fire while the rest sleep on, then calls them up. They eat at their
+  seats with a word or two, and only then start the day's errands.
+- **The watch wakes the camp.** A camp with nothing left is called up at dawn all the same, in its people's own voice, and
+  gets up together rather than one by one.
+- A fight calls breakfast off, as it does supper. Until the call the sleepers stay as easy to creep past as they are by night.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- The cultists have no meals: what they bring home is an offering for their flame.
+- Nobody can take what a camp keeps by its fire.
+
 # Realms of Emberfall 0.49.0
 
 At the trough. Only the client changes: the protocol (v33), the database schema (v13) and the zones' layouts are as they

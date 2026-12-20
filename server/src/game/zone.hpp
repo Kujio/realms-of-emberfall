@@ -886,6 +886,13 @@ class Zone {
     const std::string* meal_left = nullptr;
     std::uint32_t supper_until = 0;
     std::uint32_t supper_say_tick = 0;
+    // Phase 57: what supper left, kept by the fire till morning (the find it was made of, in the content; nullptr = none);
+    // whether the meal going on (supper, above) is breakfast, made of it at dawn; when the watch calls the camp up of a
+    // morning without one (0 = it need not); and whether it has been called up (they rise together, not in their own time).
+    const CampFind* kept = nullptr;
+    bool breakfast = false;
+    std::uint32_t wake_tick = 0;
+    bool called = false;
     // Phase 48: townsfolk: the loads set down along the route, oldest first (load: an index into the group's
     // definition's loads). fresh: set down on the visit its bearer is still making, so not the one taken up next.
     struct LaidLoad {
@@ -1006,6 +1013,14 @@ class Zone {
   bool camp_has_food(const SpawnGroup& g) const;  // a camp's piles hold something its people make a meal of
   bool start_cooking(MobEntity& m, SpawnGroup& g);
   void end_supper(SpawnGroup& g);
+  // Phase 57: breakfast, a supper of what the last one left (SpawnGroup::kept), at dawn while the others sleep on.
+  // keep_leftovers: supper is eaten, and what is left of it put by. call_up: the watch calls the camp up of a morning
+  // without one, once it is time. pile_holds: something a find `left` lies at a pile's place (or is kept: kKeptPlace).
+  static constexpr std::size_t kKeptPlace = static_cast<std::size_t>(-1);
+  void keep_leftovers(SpawnGroup& g);
+  void call_up(std::size_t group, ZoneSink& sink);
+  static bool pile_holds(const SpawnGroup& g, std::size_t place, const std::string& left);
+  static int breakfast_find(const BarkSet& set, const SpawnGroup& g);  // which of a set's finds was kept (-1: none of them)
   void start_eating(MobEntity& m, const SpawnGroup& g);
   void stop_eating(MobEntity& m);
   void end_chore(MobEntity& m);

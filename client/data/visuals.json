@@ -1100,6 +1100,17 @@
    "scene": "res://assets/models/emberfall_basic/staff.glb",
    "slot": "main_hand"
   },
+  "stock_bundle": {
+   "id": "stock_bundle",
+   "scene": "res://assets/models/emberfall_basic/stock_bundle.glb",
+   "slot": "stock"
+  },
+  "stock_bundle_large": {
+   "id": "stock_bundle_large",
+   "scale": 1.45,
+   "scene": "res://assets/models/emberfall_basic/stock_bundle.glb",
+   "slot": "stock"
+  },
   "stock_fish": {
    "id": "stock_fish",
    "scene": "res://assets/models/emberfall_basic/stock_fish.glb",
@@ -1114,6 +1125,11 @@
    "id": "stock_game_large",
    "scale": 1.45,
    "scene": "res://assets/models/emberfall_basic/stock_game.glb",
+   "slot": "stock"
+  },
+  "stock_potted": {
+   "id": "stock_potted",
+   "scene": "res://assets/models/emberfall_basic/stock_potted.glb",
    "slot": "stock"
   },
   "stock_reeds": {

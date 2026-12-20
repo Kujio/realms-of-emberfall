@@ -3864,6 +3864,9 @@ func _test_supper() -> void:
 	for f: String in ["cook_spit", "cook_pot", "cook_fish"]:
 		var v: Dictionary = VisualLibrary.visual_by_id(f)
 		check(str(v.get("slot", "")) == "cook" and VisualLibrary.load_scene(str(v.get("scene", ""))) != null, "%s cooks over the fire, and loads" % f)
+	for f: String in ["stock_bundle", "stock_bundle_large", "stock_potted"]:  # Phase 57
+		var v: Dictionary = VisualLibrary.visual_by_id(f)
+		check(str(v.get("slot", "")) == "stock" and VisualLibrary.load_scene(str(v.get("scene", ""))) != null, "%s is kept by the fire for breakfast, and loads" % f)
 	var z: ZoneData = ZoneData.new()
 	z.load_file("redrock_badlands")
 	var cs: CampStock = CampStock.new()

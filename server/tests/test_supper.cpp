@@ -2,12 +2,15 @@
 // turns in: once the watch has built the fire up, one member takes one from the pile to the fire and cooks it there
 // (the meal's cook visual over the fire), serves it with a word, and all of them eat at their seats, each with its
 // portion in hand; then they turn in. A cry, dawn or the cook struck down calls it off.
+// Phase 57: and breakfast at dawn. What supper left is kept by the fire; the watch warms it up while the others sleep on,
+// calls them up, and all eat before the day begins. Without any, the watch only calls them up.
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -35,6 +38,7 @@ Content supper_content() {
   c.social.camp_errand_gap_min = c.social.camp_errand_gap_max = 3000.0f;
   c.social.camp_cook_min = c.social.camp_cook_max = 5.0f;
   c.social.camp_supper_min = c.social.camp_supper_max = 30.0f;
+  c.social.camp_breakfast_min = c.social.camp_breakfast_max = 25.0f;
   return c;
 }
 
@@ -156,6 +160,25 @@ int said_of(const RecordingSink& sink, EntityId to, const std::vector<std::strin
     if (m.channel == kChatSay && std::find(lines.begin(), lines.end(), m.text) != lines.end()) ++n;
   return n;
 }
+
+// Phase 57: a camp at its game, through supper and into bed, with what is left of it by the fire.
+void sup(Zone& zone, RecordingSink& sink, std::uint32_t& t, int members_in_bed) {
+  zone.set_night(false);
+  run(zone, sink, t, 0.1f);
+  zone.leave_find(seat_of(zone, 0), meal_find("brigand_camp"));
+  run(zone, sink, t, 2.0f);
+  zone.set_night(true);
+  REQUIRE(run_until(zone, sink, t, 150.0f, [&] { return eating(zone) == members_in_bed + 1; }));
+  REQUIRE(run_until(zone, sink, t, 40.0f, [&] { return eating(zone) == 0; }));
+  REQUIRE(run_until(zone, sink, t, 40.0f, [&] {
+    int asleep = 0;
+    for (EntityId id : members(zone)) asleep += zone.find_mob(id)->bedded && zone.find_mob(id)->sitting ? 1 : 0;
+    return asleep == members_in_bed;
+  }));
+  run(zone, sink, t, 1.1f);
+}
+
+const CampFind& game_find() { return bark_set("brigand_camp").finds[static_cast<std::size_t>(meal_find("brigand_camp"))]; }
 
 }  // namespace
 
@@ -367,7 +390,363 @@ TEST_CASE("Phase 55: every camp's people but the cult make a meal of something t
     CHECK(portion->slot == kCarrySlot);
     CHECK_FALSE(meal->meal.serve.empty());
     CHECK_FALSE(meal->meal.say.empty());
+    // Phase 57: and breakfast of what is left.
+    REQUIRE(meal->meal.has_breakfast());
+    const ItemVisualDef* kept = content().find_item_visual(meal->meal.breakfast.kept);
+    REQUIRE(kept != nullptr);
+    CHECK(kept->slot == kStockSlot);
+    CHECK_FALSE(meal->meal.breakfast.serve.empty());
+    CHECK_FALSE(meal->meal.breakfast.say.empty());
   }
+  // Phase 57: every camp's watch, the cult's too, has something to call the others up with.
+  for (const auto& b : content().social.barks) CHECK(b.errand.empty() == b.wake.empty());
+}
+
+TEST_CASE("Phase 57: what supper leaves is kept by the fire, and at dawn the watch warms it up and wakes the camp to it", "[zone][camp][supper][breakfast]") {
+  const Content c = supper_content();
+  Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5701);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+  const CampFind& food = game_find();
+  const std::string& kept = food.meal.breakfast.kept;
+  sup(zone, sink, t, 2);
+  // Put by as supper ends, once (not one to a head), off to the side of the fire between two seats.
+  CHECK(stock_count(sink, p, kept) == 1);
+  const auto night = stock_seen(sink, p);
+  const proto::CampPile* bundle = pile_of(night, kept);
+  REQUIRE(bundle != nullptr);
+  const float out = std::hypot(bundle->x, bundle->z);
+  CHECK(out > 2.0f);
+  CHECK(out < 4.0f);
+  for (int s = 0; s < 3; ++s) CHECK(horizontal_distance(Vec3{bundle->x, 0, bundle->z}, seat_point(s, 3)) > 1.0f);
+  // It keeps all night, however long the piles' own finds last; and someone who comes by then is told of it.
+  run(zone, sink, t, c.social.camp_stock_max + 60.0f);
+  CHECK(stock_count(sink, p, food.left) == 0);
+  const EntityId late = zone.add_player(at(0, 9, "Latecomer", 60));
+  run(zone, sink, t, 1.1f);
+  CHECK(stock_count(sink, late, kept) == 1);
+  CHECK(cook_of(zone) == 0);
+
+  zone.set_night(false);
+  const EntityId watch = seat_of(zone, 0);
+  REQUIRE(run_until(zone, sink, t, 20.0f, [&] { return cook_of(zone) != 0; }));
+  CHECK(cook_of(zone) == watch);
+  // It is warmed the way it was cooked, and the others sleep on meanwhile.
+  REQUIRE(run_until(zone, sink, t, 30.0f, [&] { return pile_of(stock_seen(sink, p), food.meal.cook) != nullptr; }));
+  CHECK(pile_of(stock_seen(sink, p), kept) == nullptr);
+  CHECK(zone.find_mob(watch)->working);
+  for (int s : {1, 2}) {
+    CHECK(zone.find_mob(seat_of(zone, s))->bedded);
+    CHECK(zone.find_mob(seat_of(zone, s))->sitting);
+  }
+  // Warm: it calls them, and they are up and eating within moments, at their seats.
+  REQUIRE(run_until(zone, sink, t, 10.0f, [&] { return said_of(sink, p, food.meal.breakfast.serve) == 1; }));
+  REQUIRE(run_until(zone, sink, t, 12.0f, [&] { return eating(zone) == 3; }));
+  run(zone, sink, t, 0.5f);
+  for (EntityId id : members(zone)) {
+    const MobEntity& m = *zone.find_mob(id);
+    INFO("seat " << m.camp_seat);
+    CHECK(m.sitting);
+    CHECK_FALSE(m.bedded);
+    CHECK(horizontal_distance(m.pos, seat_point(m.camp_seat, 3)) < 0.6f);
+    CHECK(carry_seen(sink, p, id) == food.meal.portion);
+  }
+  CHECK(said_of(sink, p, bark_set("brigand_camp").wake) == 0);  // (the one call is enough)
+  REQUIRE(run_until(zone, sink, t, 20.0f, [&] { return said_of(sink, p, food.meal.breakfast.say) > 0; }));
+  CHECK(said_of(sink, p, food.meal.serve) == 1);  // (supper's own lines were last night's)
+  // And up to the day: nothing in hand, nothing over the fire, nothing kept.
+  REQUIRE(run_until(zone, sink, t, 30.0f, [&] { return eating(zone) == 0; }));
+  run(zone, sink, t, 1.1f);
+  CHECK(pile_of(stock_seen(sink, p), food.meal.cook) == nullptr);
+  CHECK(pile_of(stock_seen(sink, p), kept) == nullptr);
+  for (EntityId id : members(zone)) {
+    CHECK_FALSE(zone.find_mob(id)->sitting);
+    CHECK_FALSE(zone.find_mob(id)->working);
+    CHECK(carry_seen(sink, p, id) == "");
+  }
+  CHECK_FALSE(run_until(zone, sink, t, 120.0f, [&] { return cook_of(zone) != 0 || eating(zone) > 0; }));
+}
+
+TEST_CASE("Phase 57: without leftovers the watch calls the camp up at dawn, and they rise together", "[zone][camp][breakfast]") {
+  const Content c = supper_content();
+  Zone zone(supper_camp("bandit_raider", 4), c, kDt, 5702);
+  zone.set_night(false);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+  run(zone, sink, t, 1.0f);
+  const auto asleep = [&] {
+    int n = 0;
+    for (EntityId id : members(zone)) n += zone.find_mob(id)->bedded ? 1 : 0;
+    return n;
+  };
+  const auto& wake = bark_set("brigand_camp").wake;
+  zone.set_night(true);
+  REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return asleep() == 3; }));
+  zone.set_night(false);
+  while (said_of(sink, p, wake) == 0 && asleep() == 3 && t < 20 * 200) zone.tick(++t, sink);
+  CHECK(said_of(sink, p, wake) == 1);
+  CHECK(asleep() == 3);  // nobody is up before the call
+  CHECK(says_one_of(sink, p, zone.find_mob(seat_of(zone, 0))->def->name, wake));
+  REQUIRE(run_until(zone, sink, t, 4.0f, [&] { return asleep() == 0; }));
+  CHECK_FALSE(run_until(zone, sink, t, 60.0f, [&] { return cook_of(zone) != 0 || eating(zone) > 0; }));
+  CHECK(said_of(sink, p, wake) == 1);
+
+  // The watch held fast (or struck down) calls nobody: they get up in their own time.
+  zone.set_night(true);
+  REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return asleep() == 3; }));
+  zone.find_mob(seat_of(zone, 0))->stunned_until = t + 20 * 60;
+  zone.set_night(false);
+  REQUIRE(run_until(zone, sink, t, 25.0f, [&] { return asleep() == 0; }));
+  CHECK(said_of(sink, p, wake) == 1);
+
+  // A camp of one has nobody to call.
+  Zone lone(supper_camp("bandit_raider", 1), c, kDt, 5703);
+  RecordingSink alone;
+  std::uint32_t u = 0;
+  lone.set_night(false);
+  const EntityId q = lone.add_player(at(0, 8, "Birdwatcher", 60));
+  run(lone, alone, u, 1.0f);
+  lone.set_night(true);
+  run(lone, alone, u, 40.0f);
+  lone.set_night(false);
+  run(lone, alone, u, 30.0f);
+  CHECK(said_of(alone, q, wake) == 0);
+}
+
+TEST_CASE("Phase 57: breakfast is called off by a cry, the cook struck down, or nightfall; and is made without a watch", "[zone][camp][supper][breakfast]") {
+  const Content c = supper_content();
+  const CampFind& food = game_find();
+  const std::string& kept = food.meal.breakfast.kept;
+  // A cry while it warms: everyone is up at once, and nothing is left of it.
+  {
+    Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5704);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+    sup(zone, sink, t, 2);
+    zone.set_night(false);
+    REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return pile_of(stock_seen(sink, p), food.meal.cook) != nullptr; }));
+    const EntityId watch = seat_of(zone, 0);
+    zone.add_player(at(zone.find_mob(watch)->pos.x + 2.0f, zone.find_mob(watch)->pos.z, "Intruder", 5));
+    REQUIRE(run_until(zone, sink, t, 5.0f, [&] { return !zone.find_mob(seat_of(zone, 1))->sitting && !zone.find_mob(seat_of(zone, 2))->sitting; }));
+    run(zone, sink, t, 1.1f);
+    CHECK(pile_of(stock_seen(sink, p), food.meal.cook) == nullptr);
+    CHECK(pile_of(stock_seen(sink, p), kept) == nullptr);
+    CHECK(eating(zone) == 0);
+  }
+  // A cry in the night does not spoil it; one that still has them up at dawn does: they have no stomach for it.
+  {
+    Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5705);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+    sup(zone, sink, t, 2);
+    const Vec3 near = zone.find_mob(seat_of(zone, 0))->pos;
+    const EntityId q = zone.add_player(at(near.x + 1.5f, near.z, "Intruder", 5));
+    REQUIRE(run_until(zone, sink, t, 5.0f, [&] { return said_of(sink, p, bark_set("brigand_camp").alarm) > 0; }));
+    zone.remove_player(q, sink);
+    run(zone, sink, t, 5.0f);
+    CHECK(pile_of(stock_seen(sink, p), kept) != nullptr);
+    zone.set_night(false);
+    run(zone, sink, t, 1.1f);
+    CHECK(pile_of(stock_seen(sink, p), kept) == nullptr);
+    CHECK_FALSE(run_until(zone, sink, t, 60.0f, [&] { return cook_of(zone) != 0 || eating(zone) > 0; }));
+  }
+  // The watch struck down in the night: whoever is first of the others gets up at dawn to warm it.
+  {
+    Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5706);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+    sup(zone, sink, t, 2);
+    zone.gm_kill_mob(seat_of(zone, 0), sink);
+    run(zone, sink, t, 1.0f);
+    REQUIRE(seat_of(zone, 0) == 0);
+    zone.set_night(false);
+    REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return cook_of(zone) != 0; }));
+    CHECK(zone.find_mob(cook_of(zone))->camp_seat == 1);
+    REQUIRE(run_until(zone, sink, t, 40.0f, [&] { return eating(zone) >= 2; }));
+    CHECK(says_one_of(sink, p, zone.find_mob(seat_of(zone, 1))->def->name, food.meal.breakfast.serve));
+  }
+  // The cook struck down over it.
+  {
+    Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5707);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+    sup(zone, sink, t, 2);
+    zone.set_night(false);
+    REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return pile_of(stock_seen(sink, p), food.meal.cook) != nullptr; }));
+    zone.gm_kill_mob(cook_of(zone), sink);
+    run(zone, sink, t, 1.1f);
+    CHECK(pile_of(stock_seen(sink, p), food.meal.cook) == nullptr);
+    CHECK_FALSE(run_until(zone, sink, t, 40.0f, [&] { return eating(zone) > 0; }));
+    CHECK_FALSE(zone.find_mob(seat_of(zone, 1))->bedded);
+  }
+  // Night again (a GM's clock) before anyone has seen to it: gone, and the camp sleeps.
+  {
+    Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5708);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+    sup(zone, sink, t, 2);
+    zone.set_night(false);
+    run(zone, sink, t, 0.1f);
+    zone.set_night(true);
+    run(zone, sink, t, 1.1f);
+    CHECK(pile_of(stock_seen(sink, p), kept) == nullptr);
+    CHECK(zone.find_mob(seat_of(zone, 1))->bedded);
+    CHECK_FALSE(run_until(zone, sink, t, 60.0f, [&] { return cook_of(zone) != 0 || eating(zone) > 0; }));
+  }
+  // Supper called off leaves nothing: dawn comes before it is eaten up.
+  {
+    Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5709);
+    zone.set_night(false);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+    run(zone, sink, t, 0.1f);
+    zone.leave_find(seat_of(zone, 1), meal_find("brigand_camp"));
+    run(zone, sink, t, 2.0f);
+    zone.set_night(true);
+    REQUIRE(run_until(zone, sink, t, 150.0f, [&] { return eating(zone) == 3; }));
+    zone.set_night(false);
+    run(zone, sink, t, 1.1f);
+    CHECK(pile_of(stock_seen(sink, p), kept) == nullptr);
+    CHECK_FALSE(run_until(zone, sink, t, 60.0f, [&] { return cook_of(zone) != 0 || eating(zone) > 0; }));
+  }
+}
+
+TEST_CASE("Phase 57: a camp of one keeps and warms its own breakfast, and no errand starts before it is eaten", "[zone][camp][supper][breakfast]") {
+  Content c = supper_content();
+  {
+    Zone zone(supper_camp("bandit_raider", 1), c, kDt, 5710);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    sup(zone, sink, t, 0);
+    zone.set_night(false);
+    const EntityId watch = seat_of(zone, 0);
+    REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return zone.find_mob(watch)->eating; }));
+    REQUIRE(run_until(zone, sink, t, 40.0f, [&] { return !zone.find_mob(watch)->eating; }));
+  }
+  // The shortest breakfast the content allows is still long enough for everyone to get up to it.
+  {
+    Content brief = c;
+    brief.social.camp_breakfast_min = brief.social.camp_breakfast_max = 1.0f;
+    for (std::uint64_t seed = 5720; seed < 5726; ++seed) {
+      Zone zone(supper_camp("bandit_raider", 4), brief, kDt, seed);
+      RecordingSink sink;
+      std::uint32_t t = 0;
+      sup(zone, sink, t, 3);
+      zone.set_night(false);
+      std::set<EntityId> ate;
+      run_until(zone, sink, t, 40.0f, [&] {
+        for (EntityId id : members(zone))
+          if (zone.find_mob(id)->eating) ate.insert(id);
+        return ate.size() == 4;
+      });
+      CHECK(ate.size() == 4);
+    }
+  }
+  c.social.camp_errand_gap_min = c.social.camp_errand_gap_max = 1.0f;
+  Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5711);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  zone.set_night(false);
+  run(zone, sink, t, 0.1f);
+  zone.leave_find(seat_of(zone, 0), meal_find("brigand_camp"));
+  zone.set_night(true);
+  REQUIRE(run_until(zone, sink, t, 150.0f, [&] { return eating(zone) == 3; }));
+  run(zone, sink, t, 60.0f);
+  zone.set_night(false);
+  const auto out = [&] {
+    for (EntityId id : members(zone))
+      if (zone.find_mob(id)->errand != CampErrand::None) return true;
+    return false;
+  };
+  REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return out() || eating(zone) == 3; }));
+  CHECK_FALSE(out());
+  CHECK(eating(zone) == 3);
+  CHECK_FALSE(run_until(zone, sink, t, 15.0f, out));
+  CHECK(run_until(zone, sink, t, 90.0f, out));
+}
+
+TEST_CASE("Phase 57: every camp in the world that has supper has its breakfast too", "[content][zone][camp][breakfast][world]") {
+  Content c = supper_content();
+  c.social.camp_supper_min = c.social.camp_supper_max = 10.0f;
+  int camps = 0;
+  std::uint64_t seed = 5750;
+  for (const auto& zd : c.zones) {
+    if (std::none_of(zd.spawns.begin(), zd.spawns.end(), [](const MobSpawn& s) { return s.camp; })) continue;
+    ZoneDef only = zd;  // (its camps alone: nobody passing through to pick a fight, and quicker)
+    std::erase_if(only.spawns, [](const MobSpawn& s) { return !s.camp; });
+    Zone zone(only, c, kDt, seed++);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    zone.set_night(false);
+    run(zone, sink, t, 0.1f);
+    std::set<std::size_t> fed, supped, breakfasted;
+    zone.for_each_mob([&](const MobEntity& e) {
+      if (e.camp_seat < 0 || fed.count(e.spawn_index) != 0) return;
+      const int bi = e.def->bark_set;
+      if (bi < 0) return;
+      const auto& finds = c.social.barks[static_cast<std::size_t>(bi)].finds;
+      for (std::size_t f = 0; f < finds.size(); ++f)
+        if (finds[f].meal.has_breakfast()) {
+          fed.insert(e.spawn_index);
+          zone.leave_find(e.id, static_cast<int>(f));
+          return;
+        }
+    });
+    const auto watch_them = [&](float seconds, std::set<std::size_t>& who) {
+      run_until(zone, sink, t, seconds, [&] {
+        zone.for_each_mob([&](const MobEntity& e) {
+          if (e.eating) who.insert(e.spawn_index);
+        });
+        return false;
+      });
+    };
+    zone.set_night(true);
+    watch_them(130.0f, supped);
+    zone.set_night(false);
+    watch_them(60.0f, breakfasted);
+    INFO(zd.id << ": " << fed.size() << " camps with food, " << supped.size() << " had supper, " << breakfasted.size() << " breakfast");
+    CHECK(supped == fed);
+    CHECK(breakfasted == supped);
+    camps += static_cast<int>(fed.size());
+  }
+  CHECK(camps > 30);
+}
+
+TEST_CASE("Phase 57: broken breakfasts are refused", "[content][camp][breakfast]") {
+  auto with = [](const std::function<void(json& social, json& breakfast)>& change) {
+    ContentDocs d = read_content_docs(EF_CONTENT_DIR);
+    for (auto& b : d.social["town"]["barks"])
+      if (b["id"] == "brigand_camp")
+        for (auto& f : b["finds"])
+          if (f.contains("meal")) change(d.social, f["meal"]["breakfast"]);
+    try {
+      (void)parse_content(d);
+    } catch (const std::exception& e) {
+      return std::string(e.what());
+    }
+    return std::string{};
+  };
+  auto has = [](const std::string& err, const char* what) {
+    INFO(err);
+    return err.find(what) != std::string::npos;
+  };
+  CHECK(with([](json&, json&) {}).empty());
+  CHECK(has(with([](json&, json& b) { b["kept"] = "stock_crumbs"; }), "meal breakfast kept: unknown item visual 'stock_crumbs'"));
+  CHECK(has(with([](json&, json& b) { b["kept"] = "portion_meat"; }), "meal breakfast kept 'portion_meat': its slot must be stock"));
+  CHECK(has(with([](json&, json& b) { b["kept"] = ""; }), "breakfast: kept must not be empty"));
+  CHECK(has(with([](json&, json& b) { b["serve"] = json::array(); }), "meal breakfast serve needs at least one line"));
+  CHECK(has(with([](json&, json& b) { b["say"] = {"Morning, {player}."}; }), "meal breakfast say line 'Morning, {player}.'"));
+  CHECK(has(with([](json&, json& b) { b["eggs"] = 2; }), "unknown key 'eggs'"));
+  CHECK(has(with([](json&, json& b) { b = "eggs"; }), "breakfast: must be an object"));
+  CHECK(has(with([](json& s, json&) { s["camp"]["breakfast_seconds"] = {50, 20}; }), "social.camp.breakfast_seconds must be [min, max] with 1"));
 }
 
 TEST_CASE("Phase 55: broken meals are refused", "[content][camp][supper]") {
