@@ -272,7 +272,7 @@ Phase 55: a find that leaves something by the fire may also be a `meal`, cooked 
 one with slot `carry` and grip `food` (held in the right hand at `main_hand`, so every mob of a camp that eats needs
 that point). `serve` (said by the cook) and `say` (said now and then over the meal) each have 1..32 lines that name
 nobody. A find one sits on cannot be a meal. Cooking takes `camp.cook_seconds` and the meal `camp.supper_seconds`
-([min, max] each, 1..300 and 1..600). A day chore never uses up the last of a food pile. Since a camp's cooking is
+([min, max] each, 1..300 and 1..600; a meal's time runs from when its cook sits down to it). A day chore never uses up the last of a food pile. Since a camp's cooking is
 sent as one of its piles, `camp.stock_piles` is at most 7.
 
 Phase 57: a meal may leave a `breakfast` (optional):

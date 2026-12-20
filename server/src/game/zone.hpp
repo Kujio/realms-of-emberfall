@@ -882,6 +882,7 @@ class Zone {
     // waiting; Eating: supper is over); when the next line is said over it.
     Supper supper = Supper::None;
     EntityId cook = 0;
+    EntityId server = 0;  // (Eating) the cook that served it, till it sits down to it too: the meal's time runs from then
     const std::string* cooking = nullptr;
     const std::string* meal_left = nullptr;
     std::uint32_t supper_until = 0;

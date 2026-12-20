@@ -553,6 +553,7 @@ void Zone::end_supper(SpawnGroup& g) {
   g.breakfast = false;
   g.supper = Supper::None;
   g.cook = 0;
+  g.server = 0;
   g.cooking = nullptr;
   g.meal_left = nullptr;
   g.supper_until = 0;
@@ -718,6 +719,16 @@ void Zone::tick_suppers(ZoneSink& sink) {
     if (g.supper == Supper::None) {
       call_up(gi, sink);
       continue;
+    }
+    // The meal's time stands still until the cook that served it sits down to it, however long it is on the way (slow, or
+    // held up); struck down or off to a fight, it is not waited for.
+    if (g.supper == Supper::Eating && g.server != 0) {
+      const MobEntity* c = find_mob(g.server);
+      if (c && c->alive() && !c->eating && c->spawn_index == gi && calm_state(c->state) && camp_of(*c)) {
+        ++g.supper_until;
+      } else {
+        g.server = 0;
+      }
     }
     // Called off: day (or, at breakfast, night), a cry from the camp, nobody started cooking in time, or supper is over.
     const bool off = night_ == g.breakfast || tick_ < g.roused_until;
@@ -989,12 +1000,10 @@ bool Zone::camp_chore(MobEntity& m, ZoneSink& sink) {
         const float eat_min = g.breakfast ? c.camp_breakfast_min : c.camp_supper_min;
         const float eat_max = g.breakfast ? c.camp_breakfast_max : c.camp_supper_max;
         g.supper_until = tick_ + std::max<std::uint32_t>(1, ticks(eat_min + static_cast<float>(rng_.uniform()) * (eat_max - eat_min)));
-        // However short the meal, everyone gets to it: the cook back round the fire to its seat at its own pace (PR #53
-        // review), and the last of those called up at dawn.
-        // (As errand_walk_seconds: however slow its pace, capped at a day; the hour turning ends any meal before that.)
-        const float pace = std::max(1e-4f, m.def->run_speed * 0.4f);
-        const float seated = std::min(86400.0f, 2.0f * horizontal_distance(m.pos, camp_seat_point(g, std::max(0, m.camp_seat))) / pace);
-        g.supper_until += ticks(std::max(seated, g.breakfast ? kCalledUp : 0.0f));
+        // However short the meal, everyone gets to it: the last of those called up at dawn, and the cook, whose walk back
+        // round the fire does not count (tick_suppers; PR #53 review).
+        if (g.breakfast) g.supper_until += ticks(kCalledUp);
+        g.server = m.id;
         g.supper_say_tick = tick_ + ticks(static_cast<float>(rng_.range(6, 12)));
         g.cook = 0;  // (it eats with the others now)
         m.chore_meal = false;

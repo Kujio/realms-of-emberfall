@@ -678,6 +678,33 @@ TEST_CASE("Phase 57: a camp of one keeps and warms its own breakfast, and no err
       CHECK(run_until(zone, sink, t, 900.0f, [&] { return eating(zone) == 1; }));
     }
   }
+  // Or for one held up on its way there (stunned as it serves); drawn off, it is not waited for.
+  for (const bool drawn_off : {false, true}) {
+    INFO("drawn off " << drawn_off);
+    Content brief = c;
+    brief.social.camp_breakfast_min = brief.social.camp_breakfast_max = 1.0f;
+    Zone zone(supper_camp("bandit_raider", 2), brief, kDt, 5728);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    sup(zone, sink, t, 1);
+    zone.set_night(false);
+    const EntityId watch = seat_of(zone, 0);
+    const EntityId other = seat_of(zone, 1);
+    REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return zone.find_mob(watch)->chore_meal; }));
+    REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return !zone.find_mob(watch)->chore_meal; }));  // served
+    zone.find_mob(watch)->stunned_until = t + 400;  // 20 s
+    REQUIRE(run_until(zone, sink, t, 10.0f, [&] { return zone.find_mob(other)->eating; }));
+    run(zone, sink, t, 8.0f);
+    CHECK(zone.find_mob(other)->eating);  // (a second's meal, and the 3 s for getting up, long gone)
+    CHECK_FALSE(zone.find_mob(watch)->eating);
+    if (drawn_off) {
+      zone.find_mob(watch)->state = AiState::Leash;  // (back from a chase: neither calm nor at the meal)
+      CHECK(run_until(zone, sink, t, 6.0f, [&] { return !zone.find_mob(other)->eating; }));
+    } else {
+      CHECK(run_until(zone, sink, t, 40.0f, [&] { return zone.find_mob(watch)->eating; }));
+      CHECK(run_until(zone, sink, t, 6.0f, [&] { return eating(zone) == 0; }));  // and then it is over as ever
+    }
+  }
   // Two finds that look alike by the fire: what is kept is of the meal they ate, and that one leaves nothing.
   {
     Content twins = c;

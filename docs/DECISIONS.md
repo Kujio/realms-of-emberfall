@@ -3121,3 +3121,9 @@ is another game's race name, and it was replaced.
 - **Where the cook stands.** The kept food lies nearer the fire than the piles do, and the nav grid's 2 m cells may call the
   side toward the fire blocked, so the cook takes the first open side of it. A test plays a night and a morning at every camp
   in the world and checks that each one that had supper has breakfast.
+- **A meal's time runs from when its cook sits down to it.** This holds at supper and at breakfast. The others eat from when it
+  is served, so a slow cook, or one held up on the way back to its seat, never misses its own meal however short the content
+  makes it. A cook struck down or off to a fight is not waited for, and the hour turning still ends any meal. Reckoning the
+  walk when the meal was served was tried first, but no reckoning knows how long a stun or a snare will last.
+- **Leftovers are of the meal they ate.** Where two of a set's finds share a `left` visual the first with a `meal` is the one
+  cooked, and so the one whose `breakfast` counts; if that has none, nothing is kept.
