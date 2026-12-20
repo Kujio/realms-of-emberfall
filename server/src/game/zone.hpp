@@ -1021,7 +1021,10 @@ class Zone {
   void keep_leftovers(SpawnGroup& g);
   void call_up(std::size_t group, ZoneSink& sink);
   static bool pile_holds(const SpawnGroup& g, std::size_t place, const std::string& left);
-  bool can_breakfast(std::size_t group) const;  // whether any of its living members makes a breakfast of what was kept
+  // can_breakfast: whether any living member still of the camp makes a breakfast of what was kept. give_up_meal: nobody
+  // can (or would) see to the meal; a camp still lying in for its breakfast is called up instead.
+  bool can_breakfast(std::size_t group) const;
+  void give_up_meal(SpawnGroup& g);
   static int breakfast_find(const BarkSet& set, const SpawnGroup& g);  // which of a set's finds was kept (-1: none of them)
   void start_eating(MobEntity& m, const SpawnGroup& g);
   void stop_eating(MobEntity& m);

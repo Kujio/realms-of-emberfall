@@ -155,8 +155,7 @@ void Zone::set_night(bool night) {
   if (!night_known_) indoors_at_once_ = true;  // just loaded: nobody is watching anyone walk home
   // Phase 50: at dusk each camp's watch builds its fire up (camp_chore), not every camp at the same moment.
   if (night_known_ && night != night_)
-    for (std::size_t gi = 0; gi < groups_.size(); ++gi) {
-      SpawnGroup& g = groups_[gi];
+    for (auto& g : groups_) {
       g.stoke_tick = night && g.spawn.camp ? tick_ + std::max<std::uint32_t>(1, ticks(static_cast<float>(rng_.uniform()) * kStokeWithin)) : 0;
       // Phase 55: and has supper, if there is anything by it to eat (its cook looks: night falls on a camp with its
       // fire built up within kStokeWithin, and given up kSupperWait after dusk if nobody has started cooking by then).
@@ -168,11 +167,10 @@ void Zone::set_night(bool night) {
       // Phase 57: at dawn what supper left makes breakfast; without any, the watch only calls the others up.
       g.called = false;
       g.wake_tick = 0;
-      if (g.kept && (night || !can_breakfast(gi))) {  // (a day too short to have seen to it; or its rare cooked it, and has gone)
+      if (night && g.kept) {  // (a day too short to have seen to it)
         g.kept = nullptr;
         g.stock_dirty = true;
-      }
-      if (!night && g.kept) {
+      } else if (!night && g.kept) {
         g.breakfast = true;
         g.supper = Supper::Due;
         g.supper_until = tick_ + ticks(kSupperWait);

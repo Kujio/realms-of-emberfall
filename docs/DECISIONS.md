@@ -3127,5 +3127,7 @@ is another game's race name, and it was replaced.
   walk when the meal was served was tried first, but no reckoning knows how long a stun or a snare will last.
 - **Leftovers are of the meal that was cooked.** The camp remembers the very find its cook made supper of, so it makes no
   difference if another of the set's finds shares its `left` visual, or if the cook is a named rare with a set of its own; if that
-  meal has no `breakfast`, nothing is kept. Should nobody alive at dawn have a breakfast of what was kept (its rare cooked it,
-  and has gone), it is thrown out and the watch calls the camp up as on any other morning.
+  meal has no `breakfast`, nothing is kept.
+- **No breakfast, no lying in.** Should nobody left in the camp have a breakfast of what was kept (its rare cooked it, and has
+  gone or been charmed away), or nobody get to it in time, or the cook be lost at it, the food is thrown out and the watch calls
+  the camp up as on any other morning, within 3 s.

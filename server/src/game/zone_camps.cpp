@@ -569,9 +569,13 @@ bool Zone::pile_holds(const SpawnGroup& g, std::size_t place, const std::string&
 
 int Zone::breakfast_find(const BarkSet& set, const SpawnGroup& g) {
   if (!g.kept) return -1;
-  for (std::size_t f = 0; f < set.finds.size(); ++f)
-    if (set.finds[f].has_meal() && set.finds[f].left == g.kept->left) return set.finds[f].meal.has_breakfast() ? static_cast<int>(f) : -1;
-  return -1;
+  int like = -1;  // (the first that looks like it, for a member whose set is not its cook's)
+  for (std::size_t f = 0; f < set.finds.size(); ++f) {
+    const CampFind& find = set.finds[f];
+    if (&find == g.kept) return static_cast<int>(f);
+    if (like < 0 && find.has_meal() && find.meal.has_breakfast() && find.left == g.kept->left) like = static_cast<int>(f);
+  }
+  return like;
 }
 
 void Zone::keep_leftovers(SpawnGroup& g) {
@@ -582,11 +586,17 @@ void Zone::keep_leftovers(SpawnGroup& g) {
 
 bool Zone::can_breakfast(std::size_t group) const {
   for (const auto& [id, o] : mobs_) {
-    if (o.spawn_index != group || !o.alive() || o.camp_seat < 0) continue;
+    if (o.spawn_index != group || !o.alive() || !camp_of(o)) continue;  // (one charmed away from it makes it nothing)
     const BarkSet* bs = barks_of(o);
     if (bs && breakfast_find(*bs, groups_[group]) >= 0) return true;
   }
   return false;
+}
+
+void Zone::give_up_meal(SpawnGroup& g) {
+  const bool morning = g.breakfast;
+  end_supper(g);
+  if (morning) g.wake_tick = tick_ + std::max<std::uint32_t>(1, ticks(static_cast<float>(rng_.uniform()) * kCalledUp));
 }
 
 void Zone::call_up(std::size_t group, ZoneSink& sink) {
@@ -629,14 +639,16 @@ void Zone::start_eating(MobEntity& m, const SpawnGroup& g) {
   if (!bs || !g.meal) return;
   // Its own share of what was cooked (a rare member may speak from another set: then of whatever meal its own set has).
   int pick = -1;
+  int best = -1;
   for (std::size_t f = 0; f < bs->finds.size(); ++f) {
     const CampFind& find = bs->finds[f];
     if (!find.has_meal()) continue;
-    if (find.left == g.meal->left) {
+    const bool like = find.left == g.meal->left;  // (and at breakfast better one with something to say over it)
+    const int fits = &find == g.meal ? 3 : like && (!g.breakfast || find.meal.has_breakfast()) ? 2 : like ? 1 : 0;
+    if (fits > best) {
+      best = fits;
       pick = static_cast<int>(f);
-      break;
     }
-    if (pick < 0) pick = static_cast<int>(f);
   }
   if (pick < 0) return;  // (nothing it eats: it sits with the others)
   m.carry = pick;
@@ -678,7 +690,7 @@ bool Zone::start_cooking(MobEntity& m, SpawnGroup& g) {
       }
   }
   if (n == 0) {  // nothing to eat after all (gone stale since dusk, or nothing its people cook)
-    end_supper(g);
+    give_up_meal(g);
     return false;
   }
   const auto [place, find] = choices[static_cast<std::size_t>(rng_.range(0, n - 1))];
@@ -697,7 +709,7 @@ bool Zone::start_cooking(MobEntity& m, SpawnGroup& g) {
     at = {pile.x + std::cos(a) * kStands, 0.0f, pile.z + std::sin(a) * kStands};
   }
   if (!nav_.walkable(at.x, at.z)) {
-    end_supper(g);  // (something stands there: no supper tonight rather than a cook stuck trying)
+    give_up_meal(g);  // (something stands there: no supper tonight rather than a cook stuck trying)
     return false;
   }
   stand_up(m);
@@ -735,12 +747,16 @@ void Zone::tick_suppers(ZoneSink& sink) {
     const bool off = night_ == g.breakfast || tick_ < g.roused_until;
     if (off || (g.supper != Supper::Cooking && tick_ >= g.supper_until)) {
       if (!off && g.supper == Supper::Eating && !g.breakfast) keep_leftovers(g);  // Phase 57
-      end_supper(g);
+      if (!off && g.supper == Supper::Due) {
+        give_up_meal(g);
+      } else {
+        end_supper(g);
+      }
       continue;
     }
     if (g.supper == Supper::Cooking) {  // its cook struck down (or charmed away) at it
       const MobEntity* c = find_mob(g.cook);
-      if (!c || !c->alive() || !c->chore_meal || c->spawn_index != gi) end_supper(g);
+      if (!c || !c->alive() || !c->chore_meal || c->spawn_index != gi) give_up_meal(g);
       continue;
     }
     if (g.supper == Supper::Due) {
@@ -762,6 +778,7 @@ void Zone::tick_suppers(ZoneSink& sink) {
           g.cook = id;
         }
       }
+      if (g.breakfast && g.cook == 0 && !can_breakfast(gi)) give_up_meal(g);  // (a rare cooked it, and has gone: no use waiting)
       continue;
     }
     // Eating: now and then one of them says something over it.

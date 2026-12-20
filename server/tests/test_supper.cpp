@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -772,6 +773,108 @@ TEST_CASE("Phase 57: a camp of one keeps and warms its own breakfast, and no err
     CHECK(pile_of(stock_seen(sink, p), kept) == nullptr);
     CHECK_FALSE(run_until(zone, sink, t, 60.0f, [&] { return zone.find_mob(one)->chore_meal || eating(zone) != 0; }));
   }
+  // The one member who could make it is charmed away, before dawn or as it warms it: the watch calls the others up at once.
+  for (const bool at_it : {false, true}) {
+    INFO("charmed as it warms it: " << at_it);
+    Content mixed = c;
+    const auto base = std::find_if(mixed.social.barks.begin(), mixed.social.barks.end(), [](const BarkSet& b) { return b.id == "brigand_camp"; });
+    REQUIRE(base != mixed.social.barks.end());
+    BarkSet own = *base;
+    own.id = "rare_camp";
+    const auto food = static_cast<std::size_t>(meal_find("brigand_camp"));
+    base->finds[food].meal.breakfast = {};
+    mixed.social.barks.push_back(own);  // (base is not used after this)
+    const auto raider = std::find_if(mixed.mobs.begin(), mixed.mobs.end(), [](const MobDef& d) { return d.id == "bandit_raider"; });
+    const auto named = std::find_if(mixed.mobs.begin(), mixed.mobs.end(), [](const MobDef& d) { return d.id != "bandit_raider"; });
+    REQUIRE(raider != mixed.mobs.end());
+    const std::string id = named->id;
+    *named = *raider;
+    named->id = id;
+    named->bark_set = static_cast<int>(mixed.social.barks.size()) - 1;
+    Zone zone(supper_camp("bandit_raider", 3), mixed, kDt, 5730);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+    zone.set_night(false);
+    run(zone, sink, t, 0.1f);
+    const EntityId cook = seat_of(zone, 1);  // (the first of those who are not the watch cooks supper)
+    zone.find_mob(cook)->def = &*named;
+    zone.leave_find(cook, static_cast<int>(food));
+    run(zone, sink, t, 2.0f);
+    zone.set_night(true);
+    REQUIRE(run_until(zone, sink, t, 150.0f, [&] { return eating(zone) == 3; }));
+    REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return eating(zone) == 0; }));
+    run(zone, sink, t, 30.0f);
+    REQUIRE(zone.find_mob(seat_of(zone, 2))->bedded);
+    REQUIRE(pile_of(stock_seen(sink, p), game_find().meal.breakfast.kept) != nullptr);
+    const auto charm = [&] {  // (as Zone::make_charmed leaves it, and for good)
+      MobEntity& m = *zone.find_mob(cook);
+      ActiveBuff b;
+      b.ability_id = b.name = b.stack_group = "charm";
+      b.beneficial = false;
+      b.expires_tick = ~0u;
+      ControlLine line;
+      line.bit = kControlCharm;
+      line.expires_tick = ~0u;
+      b.controls.push_back(line);
+      m.buffs.push_back(b);
+      m.owner = p;
+      m.charmed = true;
+      m.next_charm_check = ~0u;
+      m.chore = CampChore::None;
+      m.chore_meal = false;
+      m.working = false;
+      m.carry = -1;
+      zone.find(p)->pet = cook;
+    };
+    if (!at_it) charm();
+    zone.set_night(false);
+    if (at_it) {
+      REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return zone.find_mob(cook)->chore_meal; }));
+      CHECK(zone.find_mob(seat_of(zone, 2))->bedded);
+      charm();
+    }
+    run(zone, sink, t, 7.0f);  // (3 s to be called in, and 3 to get up)
+    CHECK(said_of(sink, p, bark_set("brigand_camp").wake) == 1);
+    CHECK_FALSE(zone.find_mob(seat_of(zone, 2))->bedded);
+    CHECK(pile_of(stock_seen(sink, p), game_find().meal.breakfast.kept) == nullptr);
+    CHECK(eating(zone) == 0);
+    CHECK(zone.find_mob(cook)->alive());
+    CHECK(zone.find_mob(cook)->owner == p);  // (charmed all along)
+  }
+  // A camp whose set has two meals that look alike, the first without a breakfast, still makes one of what another left it.
+  {
+    Content twins = c;
+    BarkSet own;
+    for (auto& b : twins.social.barks)
+      if (b.id == "brigand_camp") {
+        own = b;
+        CampFind plain = b.finds[static_cast<std::size_t>(meal_find("brigand_camp"))];
+        plain.meal.breakfast = {};
+        b.finds.insert(b.finds.begin(), plain);
+      }
+    own.id = "rare_camp";
+    twins.social.barks.push_back(own);
+    const auto raider = std::find_if(twins.mobs.begin(), twins.mobs.end(), [](const MobDef& d) { return d.id == "bandit_raider"; });
+    REQUIRE(raider != twins.mobs.end());
+    MobDef named = *raider;
+    named.bark_set = static_cast<int>(twins.social.barks.size()) - 1;
+    Zone zone(supper_camp("bandit_raider", 1), twins, kDt, 5731);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    zone.set_night(false);
+    run(zone, sink, t, 0.1f);
+    const EntityId one = seat_of(zone, 0);
+    zone.find_mob(one)->def = &named;
+    zone.leave_find(one, meal_find("brigand_camp"));
+    zone.set_night(true);
+    REQUIRE(run_until(zone, sink, t, 150.0f, [&] { return eating(zone) == 1; }));
+    REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return eating(zone) == 0; }));
+    zone.find_mob(one)->def = &*raider;
+    zone.set_night(false);
+    REQUIRE(run_until(zone, sink, t, 60.0f, [&] { return eating(zone) == 1; }));
+    CHECK(twins.social.barks[static_cast<std::size_t>(raider->bark_set)].finds[static_cast<std::size_t>(zone.find_mob(one)->carry)].meal.has_breakfast());
+  }
   c.social.camp_errand_gap_min = c.social.camp_errand_gap_max = 1.0f;
   Zone zone(supper_camp("bandit_raider", 3), c, kDt, 5711);
   RecordingSink sink;
@@ -809,7 +912,8 @@ TEST_CASE("Phase 57: every camp in the world that has supper has its breakfast t
     std::uint32_t t = 0;
     zone.set_night(false);
     run(zone, sink, t, 0.1f);
-    std::set<std::size_t> fed, supped, breakfasted;
+    std::set<std::size_t> fed;
+    std::map<std::size_t, std::set<EntityId>> everyone, supped, breakfasted;  // by camp
     zone.for_each_mob([&](const MobEntity& e) {
       if (e.camp_seat < 0 || fed.count(e.spawn_index) != 0) return;
       const int bi = e.def->bark_set;
@@ -822,10 +926,13 @@ TEST_CASE("Phase 57: every camp in the world that has supper has its breakfast t
           return;
         }
     });
-    const auto watch_them = [&](float seconds, std::set<std::size_t>& who) {
+    zone.for_each_mob([&](const MobEntity& e) {
+      if (e.alive() && fed.count(e.spawn_index) != 0) everyone[e.spawn_index].insert(e.id);
+    });
+    const auto watch_them = [&](float seconds, std::map<std::size_t, std::set<EntityId>>& who) {
       run_until(zone, sink, t, seconds, [&] {
         zone.for_each_mob([&](const MobEntity& e) {
-          if (e.eating) who.insert(e.spawn_index);
+          if (e.eating) who[e.spawn_index].insert(e.id);
         });
         return false;
       });
@@ -835,8 +942,9 @@ TEST_CASE("Phase 57: every camp in the world that has supper has its breakfast t
     zone.set_night(false);
     watch_them(60.0f, breakfasted);
     INFO(zd.id << ": " << fed.size() << " camps with food, " << supped.size() << " had supper, " << breakfasted.size() << " breakfast");
-    CHECK(supped == fed);
-    CHECK(breakfasted == supped);
+    CHECK(everyone.size() == fed.size());
+    CHECK(supped == everyone);  // every member of every camp, not just some of it
+    CHECK(breakfasted == everyone);
     camps += static_cast<int>(fed.size());
   }
   CHECK(camps > 30);
