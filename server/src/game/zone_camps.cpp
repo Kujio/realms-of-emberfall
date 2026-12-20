@@ -512,9 +512,9 @@ void Zone::end_chore(MobEntity& m) {
   if (!m.bedded) stand_up(m);
   if (m.spawn_index >= groups_.size()) return;
   SpawnGroup& g = groups_[m.spawn_index];
-  if (m.chore_meal) {  // Phase 55: the cook called away before it was cooked: no supper tonight
+  if (m.chore_meal) {  // Phase 55: the cook called away before it was cooked: no supper tonight (or breakfast: Phase 57)
     m.chore_meal = false;
-    if (g.supper == Supper::Cooking && g.cook == m.id) end_supper(g);
+    if (g.supper == Supper::Cooking && g.cook == m.id) give_up_meal(g);
   }
   if (g.chore_member != m.id) return;
   g.chore_member = 0;

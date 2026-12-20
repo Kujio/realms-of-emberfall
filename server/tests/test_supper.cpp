@@ -791,10 +791,16 @@ TEST_CASE("Phase 57: a camp of one keeps and warms its own breakfast, and no err
     *named = *raider;
     named->id = id;
     named->bark_set = static_cast<int>(mixed.social.barks.size()) - 1;
+    // A charm that takes, holds, and is over the caster's lips before the food is warm.
+    const auto spell = std::find_if(mixed.spells.begin(), mixed.spells.end(), [](const AbilityDef& a) { return a.id == "coax_will"; });
+    REQUIRE(spell != mixed.spells.end());
+    spell->cast_time = 1.0f;
+    for (auto& e : spell->effects) e.max_target_level = 0;
+    mixed.rules.pets.charm_break_base = mixed.rules.pets.min_charm_break = mixed.rules.pets.max_charm_break = 0.0f;
     Zone zone(supper_camp("bandit_raider", 3), mixed, kDt, 5730);
     RecordingSink sink;
     std::uint32_t t = 0;
-    const EntityId p = zone.add_player(at(0, 8, "Birdwatcher", 60));
+    const EntityId p = zone.add_player(with_spells(as_class(at(0, 8, "Birdwatcher", 60), "enchanter"), {"coax_will"}));
     zone.set_night(false);
     run(zone, sink, t, 0.1f);
     const EntityId cook = seat_of(zone, 1);  // (the first of those who are not the watch cooks supper)
@@ -807,25 +813,11 @@ TEST_CASE("Phase 57: a camp of one keeps and warms its own breakfast, and no err
     run(zone, sink, t, 30.0f);
     REQUIRE(zone.find_mob(seat_of(zone, 2))->bedded);
     REQUIRE(pile_of(stock_seen(sink, p), game_find().meal.breakfast.kept) != nullptr);
-    const auto charm = [&] {  // (as Zone::make_charmed leaves it, and for good)
-      MobEntity& m = *zone.find_mob(cook);
-      ActiveBuff b;
-      b.ability_id = b.name = b.stack_group = "charm";
-      b.beneficial = false;
-      b.expires_tick = ~0u;
-      ControlLine line;
-      line.bit = kControlCharm;
-      line.expires_tick = ~0u;
-      b.controls.push_back(line);
-      m.buffs.push_back(b);
-      m.owner = p;
-      m.charmed = true;
-      m.next_charm_check = ~0u;
-      m.chore = CampChore::None;
-      m.chore_meal = false;
-      m.working = false;
-      m.carry = -1;
-      zone.find(p)->pet = cook;
+    const auto charm = [&] {  // the spell itself: what it ends of a camp's doings is half of what is tested here
+      zone.set_target(p, cook, sink);
+      zone.cast_spell(p, 0, cook, sink);
+      run_until(zone, sink, t, 3.0f, [&] { return zone.find_mob(cook)->charmed; });
+      REQUIRE(zone.find_mob(cook)->charmed);
     };
     if (!at_it) charm();
     zone.set_night(false);
