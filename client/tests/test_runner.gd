@@ -18,6 +18,7 @@ const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const MountTackLib := preload("res://scripts/world/mount_tack.gd")
 const CampStock := preload("res://scripts/world/camp_stock.gd")
+const RailManners := preload("res://scripts/world/rail_manners.gd")
 const Surfaces := preload("res://scripts/world/surfaces.gd")
 const ZoneBuilder := preload("res://scripts/world/zone_builder.gd")
 const CameraRig := preload("res://scripts/world/camera_rig.gd")
@@ -81,6 +82,7 @@ func _run() -> void:
 	_test_dungeon_ceilings()
 	_test_routes()
 	_test_roads_speed()
+	_test_rail_manners()
 	await _test_carried_finds()
 	await _test_one_handed()
 	_test_camp_stock()
@@ -1871,6 +1873,182 @@ func _test_routes() -> void:
 	var roll: Node3D = (load("res://zones/props/bedroll.tscn") as PackedScene).instantiate() as Node3D
 	check(roll.get_node_or_null("Collision") == null, "a bedroll blocks nobody")
 	roll.free()
+
+
+## Phase 56: the mounts for sale drink where the groom has poured, come up to be brushed, and look at who comes.
+func _test_rail_manners() -> void:
+	section("manners at the rail")
+	var nobody: Vector3 = RailManners.NOBODY
+	# The trough they drink from is the one the pen has: its water where they put their mouths, under the rail.
+	var pen: Node3D = (load("res://zones/props/mount_pen.tscn") as PackedScene).instantiate() as Node3D
+	var waters: Array[AABB] = []
+	for mi: Node in pen.find_children("*", "MeshInstance3D", true, false):
+		var box: BoxMesh = (mi as MeshInstance3D).mesh as BoxMesh
+		if box != null and absf(box.size.x - 1.38) < 0.01:
+			waters.append(AABB((mi as MeshInstance3D).position - box.size * 0.5, box.size))
+	check(waters.size() == 2, "the pen has two troughs of water")
+	pen.free()
+	for m: Array in [["pf_thorn_boar", -3.45, -2.3], ["pf_wolf", -1.15, -2.3], ["pf_frost_wolf", 1.15, 2.3], ["pf_stag_beetle", 3.45, 2.3]]:
+		var id: String = m[0]
+		var beside: float = float(m[2]) - float(m[1])
+		var cv: CharacterVisual = _add(VisualLibrary.rail_look(id))
+		cv.manners.rng.seed = 56
+		var run: Callable = func(seconds: float) -> void:
+			for i: int in range(int(seconds * 20.0)):
+				cv.step(0.05, 0.0, false, 0.0)
+		run.call(1.0)
+		var drinks: bool = id != "pf_stag_beetle"
+		check(cv.manners.can_drink() == drinks, "%s %s" % [id, "can drink" if drinks else "has no neck to drink with"])
+		# The bucket is carried past, then emptied beside it.
+		cv.manners.see(Vector3(beside, 0.0, -3.1), RailManners.Task.NONE, nobody)
+		run.call(1.0)
+		cv.manners.see(nobody, RailManners.Task.NONE, nobody)
+		run.call(4.0)
+		check(cv.manners.mode != RailManners.Mode.DRINK and cv.position == Vector3.ZERO, "%s: no water, no drinking" % id)
+		cv.manners.see(Vector3(beside * 3.0, 0.0, -3.1), RailManners.Task.POUR, nobody)
+		run.call(1.0)
+		cv.manners.see(nobody, RailManners.Task.NONE, nobody)
+		run.call(4.0)
+		check(cv.manners.mode != RailManners.Mode.DRINK, "%s: nor at the other trough's" % id)
+		cv.manners.see(Vector3(beside, 0.0, -3.1), RailManners.Task.POUR, nobody)
+		run.call(3.0)
+		check(cv.manners.mode != RailManners.Mode.DRINK, "%s waits while it is poured" % id)
+		cv.manners.see(nobody, RailManners.Task.NONE, nobody)
+		var down: float = 0.0
+		var off: float = INF
+		var rose: bool = false
+		var slid: float = 0.0
+		var lowest: float = INF
+		var at: Vector3 = cv.position
+		for i: int in range(600):
+			cv.step(0.05, 0.0, false, 0.0)
+			slid = maxf(slid, cv.position.distance_to(at) / 0.05)
+			at = cv.position
+			if cv.manners.dip() >= 1.0:
+				down += 0.05
+				var mouth: Vector3 = cv.transform * (cv.call("rail_mouth") as Vector3)  # from where it is tied
+				off = minf(off, 1.0) if off < INF else 0.0
+				off = maxf(off, (cv.call("rail_mouth") as Vector3).distance_to(cv.manners.water_at()))
+				lowest = minf(lowest, mouth.y)
+				var in_pen: Vector3 = mouth + Vector3(float(m[1]), 0.0, RailManners.RAIL_AHEAD)
+				var in_water: bool = waters.any(func(w: AABB) -> bool: return w.grow(0.03).has_point(in_pen))
+				if not in_water:
+					off = maxf(off, 1.0)
+			elif down > 0.0 and cv.manners.dip() > 0.4 and cv.manners.dip() < 0.5:
+				rose = true
+		if drinks:
+			check(down > 6.0 and off < 0.02, "%s drinks: its mouth at the water for %.1f s (off by %.3f m)" % [id, down, off])
+			check(rose, "%s looks up now and then" % id)
+			check(slid <= RailManners.STEP_SPEED + 0.01, "%s walks up, it does not jump (%.2f m/s)" % [id, slid])
+			var tack: Node3D = cv.get_node("Tack") as Node3D
+			check((tack.get_node("Reins") as Node3D).visible, "%s is still tied" % id)
+		else:
+			check(down == 0.0, "%s does not drink" % id)
+		check(cv.manners.mode != RailManners.Mode.DRINK and cv.position.length() < 0.001 and absf(cv.rotation.y) < 0.001, "%s is back where it is tied" % id)
+		# Brushed: the head goes down into it and with the strokes; another mount's brushing is nothing to it.
+		var head: Callable = func() -> Vector3:
+			var sk: Skeleton3D = cv.skeleton()
+			return sk.global_transform * (sk.get_bone_global_pose(sk.find_bone("Head")) * Vector3(0.0, 0.0, 1.0))
+		cv.manners.see(Vector3(2.3, 0.0, -3.1), RailManners.Task.BRUSH, nobody)
+		run.call(1.0)
+		check(cv.manners.mode != RailManners.Mode.BRUSHED, "%s: the next one is being brushed" % id)
+		cv.manners.see(Vector3(0.0, 0.0, -3.1), RailManners.Task.BRUSH, nobody)
+		run.call(3.0)
+		check(cv.manners.speed() == 0.0 and cv.playing == "idle", "%s stands while it is brushed" % id)
+		var a: Vector3 = head.call() as Vector3
+		var moved: float = 0.0
+		for i: int in range(30):
+			cv.step(0.05, 0.0, false, 0.0)
+			moved = maxf(moved, (head.call() as Vector3).distance_to(a))
+		check(cv.manners.mode == RailManners.Mode.BRUSHED and moved > 0.0, "%s goes with the brush" % id)
+		check(cv.position.z <= 0.0 and cv.position.z > -RailManners.STEP_MAX - 0.001, "%s is on its own side of the rail" % id)
+		# Someone comes up in front to its left: its head turns that way; behind it or far off, it does not.
+		cv.manners.see(nobody, RailManners.Task.NONE, nobody)
+		var walked: Vector3 = Vector3.ZERO  # (by the speed it walks at, which is what moves its feet)
+		var from: Vector3 = cv.position
+		for i: int in range(120):
+			cv.step(0.05, 0.0, false, 0.0)
+			walked.z += cv.manners.speed() * 0.05 * (1.0 if cv.manners.backing() else -1.0)
+		check(cv.position.length() < 0.001, "%s steps back when it is done" % id)
+		check((from + walked).length() < 0.001, "%s walks just as far as it moves" % id)
+		cv.manners.see(nobody, RailManners.Task.NONE, Vector3(-2.0, 0.0, -2.5))
+		run.call(1.5)
+		check(cv.manners.mode == RailManners.Mode.LOOK and (cv.manners.get("_aim") as Vector2).x > 0.4, "%s looks at who comes up on its left" % id)
+		run.call(20.0)
+		var looks: int = 0
+		for i: int in range(400):
+			cv.step(0.05, 0.0, false, 0.0)
+			looks += 1 if cv.manners.mode == RailManners.Mode.LOOK else 0
+		check(looks > 40 and looks < 360, "%s looks for a while, then away (%d of 400)" % [id, looks])
+		for away: Vector3 in [Vector3(1.0, 0.0, 3.0), Vector3(0.0, 0.0, -6.5)]:
+			cv.manners.see(nobody, RailManners.Task.NONE, away)
+			run.call(1.0)
+			check(cv.manners.mode == RailManners.Mode.STAND, "%s does not look at someone at %s" % [id, away])
+		cv.queue_free()
+	# A head turned by +yaw faces the mount's left (-x): the bone itself, not only the number.
+	var wolf: CharacterVisual = _add(VisualLibrary.rail_look("pf_wolf"))
+	for i: int in range(20):
+		wolf.step(0.05, 0.0, false, 0.0)
+	var ahead: Vector3 = wolf.call("rail_mouth") as Vector3
+	wolf.manners.see(nobody, RailManners.Task.NONE, Vector3(-2.0, 0.0, -2.0))
+	for i: int in range(30):
+		wolf.step(0.05, 0.0, false, 0.0)
+	var turned: Vector3 = wolf.call("rail_mouth") as Vector3
+	check(turned.x < ahead.x - 0.15, "its muzzle goes toward them (%.2f m)" % (ahead.x - turned.x))
+	wolf.queue_free()
+	# The world tells each mount who is about: the groom with the bucket at work, the player, from its own place.
+	var world: Node3D = (load("res://scripts/world/world.gd") as GDScript).new() as Node3D
+	var me: Node3D = (load("res://scripts/world/local_player.gd") as GDScript).new() as Node3D
+	var spawn: Dictionary = {"entity_id": 5, "kind": 3, "name": "Duskrunner", "race": "pf_wolf", "class_id": "mount", "level": 10, "x": 10.0, "y": 0.0, "z": 20.0,
+		"yaw": PI, "hp_pct": 100, "flags": 0, "scale": 1.0}
+	var mount: RemoteEntity = RemoteEntity.new()
+	mount.setup(spawn, 0.0)
+	root.add_child(mount)
+	var groom: RemoteEntity = RemoteEntity.new()
+	groom.setup({"entity_id": 6, "kind": 1, "name": "Groom", "race": "highlander", "class_id": "", "level": 10, "x": 8.85, "y": 0.0, "z": 23.1, "yaw": 0.0,
+		"hp_pct": 100, "flags": 0, "flags2": RemoteEntity.FLAG2_CIVILIAN | RemoteEntity.FLAG2_WORKING, "scale": 1.0, "carry": "carry_bucket"}, 0.0)
+	root.add_child(groom)
+	world.set("local_player", me)
+	(world.get("remotes") as Dictionary).merge({5: mount, 6: groom})
+	me.position = Vector3(10.0, 0.0, 23.0)
+	world.call("_mind_rails", 1.0)
+	check(mount.visual.manners != null and (mount.visual.manners.get("_groom") as Vector3).distance_to(Vector3(1.15, 0.0, -3.1)) < 0.01
+		and int(mount.visual.manners.get("_task")) == RailManners.Task.POUR, "a mount is told of the groom at the trough, from its own place")
+	check((mount.visual.manners.get("_near") as Vector3).distance_to(Vector3(0.0, 0.0, -3.0)) < 0.01, "and of the player in front of it")
+	var behind: RemoteEntity = RemoteEntity.new()
+	behind.setup({"entity_id": 7, "kind": 0, "name": "Passerby", "race": "highlander", "class_id": "warrior", "level": 10, "x": 10.0, "y": 0.0, "z": 19.0,
+		"yaw": 0.0, "hp_pct": 100, "flags": 0, "scale": 1.0}, 0.0)
+	(world.get("remotes") as Dictionary)[7] = behind
+	world.call("_mind_rails", 1.0)
+	check((mount.visual.manners.get("_near") as Vector3).distance_to(Vector3(0.0, 0.0, -3.0)) < 0.01, "not of someone nearer, but behind it")
+	(world.get("remotes") as Dictionary).erase(7)
+	behind.free()
+	# Up at the trough, its tag, the ring under it and where a click finds it go with it; its own place does not.
+	groom.call("_sync_flags", false)
+	var stays: Vector3 = mount.position
+	groom.flags2 = RemoteEntity.FLAG2_CIVILIAN
+	for i: int in range(140):
+		mount.update_visual(0.05)
+		if i == 10:
+			groom.call("_sync_flags", false)
+			world.call("_mind_rails", 1.0)
+	var body: Vector3 = mount.visual.global_position
+	var ring: Node3D = TargetReticle.new()
+	root.add_child(ring)
+	ring.call("follow", mount, 0.05)
+	var flat: Callable = func(p: Vector3) -> Vector3: return Vector3(p.x, 0.0, p.z)
+	check(mount.position == stays and flat.call(body).distance_to(flat.call(stays)) > 0.5, "a mount at the trough is drawn there, and is still where the server has it")
+	for p: Vector3 in [mount.pick_point(), ring.global_position, (mount.get("_tag") as Node3D).global_position]:
+		check(flat.call(p).distance_to(flat.call(body)) < 0.01, "what marks it is where it is drawn (%s)" % p)
+	ring.free()
+	groom.flags2 = RemoteEntity.FLAG2_CIVILIAN
+	groom.call("_sync_flags", false)
+	me.position = Vector3(40.0, 0.0, 23.0)
+	world.call("_mind_rails", 1.0)
+	check(int(mount.visual.manners.get("_task")) == RailManners.Task.NONE and not (mount.visual.manners.get("_near") as Vector3).is_finite(),
+		"a groom only walking by is at nothing, and a player far off is not about")
+	for n: Node in [mount, groom, me, world]:
+		n.free()
 
 
 ## Phase 33: roads speed walkers (the server's on_road and road bonus, line for line), mounts ride under their

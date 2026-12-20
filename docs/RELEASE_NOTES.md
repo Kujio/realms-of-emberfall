@@ -1,3 +1,33 @@
+# Realms of Emberfall 0.49.0
+
+At the trough. Only the client changes: the protocol (v33), the database schema (v13) and the zones' layouts are as they
+were, so 0.48.0 and 0.49.0 clients and servers work with each other. A 0.48.0 client sees the mounts stand as before.
+
+## Downloads
+
+- `EmberfallSetup-0.49.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.49.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **The mounts drink.** When the groom has poured water into a trough, the boar or wolf on either side of it steps up, lowers
+  its head and drinks, looks up now and then, and steps back to its place.
+- **They like the brush.** A mount being brushed comes up to the rail, holds its head down and goes with the strokes,
+  then shakes itself.
+- **They look at you.** Walk up to the rail and the mounts turn their heads to look, for a while.
+- The troughs now stand right under the rail, so they can be filled from one side and drunk from on the other.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- The stag beetle has no neck to lower: it does not drink.
+- The water in a trough does not go down, and two players may see a mount lift its head at different moments.
+
 # Realms of Emberfall 0.48.0
 
 Supper by the fire. The protocol (v33), the database schema (v13) and the zones' layouts are unchanged, so a 0.47.0

@@ -1964,6 +1964,10 @@ SELF_TESTS = [
     ("models.json", lambda d: _tack(d)["bridle"].__setitem__("bone", "Snout"), "has no bone 'Snout'"),
     ("models.json", lambda d: _tack(d)["bridle"].__setitem__("bit", [0.1, 1.0]), "bridle.bit must be"),
     ("models.json", lambda d: _tack(d)["bridle"].__setitem__("noseband", [1.3, 1.0]), "bridle.noseband must be"),
+    ("models.json", lambda d: _tack(d)["bridle"].__setitem__("mouth", [1.1]), "bridle.mouth must be"),  # Phase 56
+    ("models.json", lambda d: _tack(d)["bridle"].__setitem__("mouth", [1.1, 0.9]), "bridle.mouth must be"),
+    ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_stag_beetle")["tack"]["bridle"].__setitem__("mouth", [1.1, -0.9]),
+     "no bones 'Neck' and 'Head'"),
     ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_wolf").pop("seat"), "only a model with a seat"),
     ("zones/hollowmere_crypts.json", lambda d: d.__setitem__("climate", "temperate"), "a dungeon has no weather"),
     ("zones/emberglade.json", lambda d: d.__setitem__("climate", "monsoon"), "unknown climate 'monsoon'"),

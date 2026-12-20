@@ -90,7 +90,8 @@ func follow(target: Node3D, delta: float) -> void:
 	if target.has_method("radius"):
 		r = ring_radius(float(target.call("radius")))
 	radius = r
-	global_position = target.global_position + Vector3(0.0, HEIGHT, 0.0)
+	var at: Vector3 = target.call("drawn_at") as Vector3 if target.has_method("drawn_at") else target.global_position
+	global_position = at + Vector3(0.0, HEIGHT, 0.0)
 	_ring.scale = Vector3(r, 0.15, r)
 	_marks.scale = Vector3(r, 1.0, r)
 	_marks.rotation.y = wrapf(_marks.rotation.y + delta * SPIN_SPEED, -PI, PI)

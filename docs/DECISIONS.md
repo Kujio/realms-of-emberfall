@@ -3083,3 +3083,20 @@ is another game's race name, and it was replaced.
   does not show the fed fire's flare, so the spit or pot can be seen; the server's fire state is untouched.
 - **Times are content.** `camp.cook_seconds` (1..300) and `camp.supper_seconds` (1..600) are spans in `social.json`,
   15-25 s and 45-75 s as shipped.
+
+## Phase 56: At the trough
+
+- **The client sees for itself.** Nothing new is sent. A mount at the rail is an NPC that never moves on the server; what it
+  answers (the groom at work with a bucket or a brush, someone in front of it) is already on every client's screen. So the
+  scene needs no protocol change, and costs the server nothing. The price: two players may see a head lifted at different
+  moments, and one who arrives after the pouring does not see the drinking.
+- **The troughs go under the rail.** They stood on the groom's side, out of any mount's reach. Now each is a metre deep and
+  stands under the rail, with the rail's posts at its ends. The pen's collision is one box round all of it, unchanged, so
+  the cities' layouts are too.
+- **They step up.** A wolf's neck is too short to reach the water from where it is tied, so a mount works out how far it
+  must step and turn for its mouth to come down to the water (at most 0.9 m), walks there, and walks back. The neck and
+  head are then posed as two bones reaching for a point, over the idle clip, so it goes on breathing and swaying.
+- **`mouth` in the tack's bridle.** Where a mount drinks from is content, beside the bit (`models.json`). One without it, or
+  with no neck bone, does not drink: the stag beetle only goes with the brush and looks about.
+- **Guards already hear.** Phase 55's Next list had "a stranger warned off at one gate is known at the other". Warnings have
+  been kept per city, not per guard, since Phase 40, so there was nothing left to build.

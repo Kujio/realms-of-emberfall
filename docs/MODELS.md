@@ -260,7 +260,7 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
     "cloth": "#2f4a6b",
     "rings": [{"z": -0.09, "at": [[0.0, 1.16], [0.11, 1.16], [0.2, 1.1]]}, {"z": 0.39, "at": [[0.0, 1.15], [0.11, 1.13], [0.2, 1.08]]}],
     "girth": {"z": 0.15, "at": [[0.0, 1.16], [0.24, 0.86], [0.0, 0.64]]},
-    "bridle": {"bone": "Head", "bit": [0.1, 1.17, -0.85], "noseband": [1.08, 1.3], "past": [0.26, 1.2, -0.5]}
+    "bridle": {"bone": "Head", "bit": [0.1, 1.17, -0.85], "noseband": [1.08, 1.3], "past": [0.26, 1.2, -0.5], "mouth": [1.11, -0.97]}
   }
   ```
 
@@ -271,6 +271,8 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
   `godot --headless --path client --script ../tools/godot_convert/fit_tack.gd -- MODEL_ID [HALF_LENGTH [DROP_DEG [GIRTH_Z]]]`:
   it prints `rings` and `girth` to paste in, and slices of the front to pick the bridle from. Then check
   `tack_*.png` from `--lineup DIR --mounts`.
+  Phase 56: `mouth` (`[height, z]`, optional) is where it drinks from when it stands for sale at a rail; the model needs
+  bones `Neck` and `Head`. `--lineup DIR --manners` photographs each mount drinking (`drink_*.png`) and being brushed.
 - Phase 49: `"fine": true` in a `tack` gives dark leather, `saddle_fine.glb`, gilt stirrups and bit, and a gold hem, band
   and fringe. A mount whose item has a `source` (won) must have it, and one sold by a stablemaster must not
   (`tools/validate_content.py` `check_mount_tack`). Stirrups need no data: their straps follow the ring nearest the

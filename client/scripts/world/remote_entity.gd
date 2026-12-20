@@ -324,10 +324,15 @@ func radius() -> float:
 	return visual.collision_radius() if visual != null else 0.5 * scale_factor
 
 
+## Where its body is drawn: its own place, but for a mount that has stepped up to the trough (Phase 56).
+func drawn_at() -> Vector3:
+	return global_transform * visual.stepped() if visual != null else global_position
+
+
 ## The point to aim at when picking or projecting: mid-body.
 func pick_point() -> Vector3:
 	var h: float = visual.nameplate_height() if visual != null else 1.8 * scale_factor
-	return global_position + Vector3(0.0, h * (0.2 if kind == KIND_CORPSE else 0.45), 0.0)
+	return drawn_at() + Vector3(0.0, h * (0.2 if kind == KIND_CORPSE else 0.45), 0.0)
 
 
 func set_selected(selected: bool) -> void:
@@ -515,6 +520,8 @@ func update_visual(delta: float) -> void:
 		visual.step(delta, _speed, _backward, rotation.y, face_yaw())
 		if _tag != null and kind != KIND_CORPSE and (was_changing or visual.height_changing()):  # Phase 35: the tag rides with the seat
 			_tag.position.y = visual.nameplate_height()
+		if _tag != null and visual.manners != null:
+			_tag.position = Vector3(visual.stepped().x, _tag.position.y, visual.stepped().z)
 
 
 ## Phase 48: how high the top of what a mob sits on is (a giant on its rock by the fire); NAN on the ground, or standing.
