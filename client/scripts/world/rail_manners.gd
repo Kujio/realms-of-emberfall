@@ -111,6 +111,11 @@ func shake() -> void:
 	_shake = SHAKE_FOR
 
 
+## Phase 58: a shake cut short (its rider is off again): the head goes back to the clip's at once.
+func stop_shake() -> void:
+	_shake = 0.0
+
+
 func shaking() -> bool:
 	return _shake > 0.0
 

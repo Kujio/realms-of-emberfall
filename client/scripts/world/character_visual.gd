@@ -1030,6 +1030,7 @@ func _mind_ridden(delta: float) -> void:
 	else:
 		_looking_at = RailManners.NOBODY
 		_look_pick = 0.0
+		ridden_manners.stop_shake()  # (it stops as soon as the rider moves)
 	ridden_manners.see(RailManners.NOBODY, RailManners.Task.NONE, _looking_at)
 	ridden_manners.update(delta)
 	ridden_manners.pose(_skeleton, to_here)
@@ -1360,6 +1361,7 @@ func morning_pass() -> void:
 	if not anim.sitting:
 		_slept = false
 		_stretch_left = 0.0
+		_stretch_k = 0.0
 		_start_left = 0.0
 		_doze_t = 0.0
 

@@ -268,8 +268,9 @@ Phase 50: the one on watch builds the fire up soon after nightfall, with one of 
 within ten seconds of dawn, when there is no breakfast to call them to. Phase 58: and some `startle` lines, said by a watch
 that has nodded off at its seat and comes to with a start. From `camp.nod_from` (0..1, how far through the night; 0.5) it
 sits down to nod off now and then for `camp.nod_seconds` ([min, max], 1..120 real seconds; [20, 45]), every
-`camp.nod_gap_seconds` ([min, max], 5..3600; [90, 240]) between. A cry, a fight or dawn ends a nod without a start. All
-three settings may be left out. The client shows anyone sitting at night dozing, and one who slept stretching as it gets up
+`camp.nod_gap_seconds` ([min, max], 5..3600; [90, 240]) between. A cry, a fight or dawn ends a nod without a start. The
+server falls back to these defaults when the settings are left out, but `tools/validate_content.py` wants all three in the
+shipped `social.json`, so keep them there. The client shows anyone sitting at night dozing, and one who slept stretching as it gets up
 by day.
 
 The next one starts `camp.use_gap_seconds` [min, max] after the last. Without a `use`, a pile only lies there.

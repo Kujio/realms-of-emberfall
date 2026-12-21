@@ -77,6 +77,7 @@
 ## up and stretch. It passes then; with --screenshot PATH it saves PATH_nod.png and PATH_stretch.png. Its `morning` has them.
 ## --ride-still true: Phase 58, for a game master's account: get a mount, ride it, and stand still; it passes once our mount
 ## has looked about and shaken itself (PATH_look.png, PATH_shake.png; `ride_still`).
+## Without --timeout, --morning has 300 s and --trades and --ride-still 120 s, not 60.
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
 ## --raid NAME --partner NAME: Phase 14. Group with --partner, then invite the leader of another group (NAME) to
@@ -197,6 +198,13 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 			else:
 				o[key] = "true"
 		i += 1
+	# Phase 58: runs that wait on the clock get longer by default than the usual 60 s (a camp's first nod comes 90 s and
+	# more into the night; a still mount shakes itself 14 to 30 s apart). An explicit --timeout stands.
+	if not args.has("--timeout"):
+		if str(o["morning"]) != "":
+			o["timeout"] = "300"
+		elif str(o["trades"]) != "" or str(o["ride-still"]) == "true":
+			o["timeout"] = "120"
 	return o
 
 

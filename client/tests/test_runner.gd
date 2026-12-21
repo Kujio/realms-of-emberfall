@@ -3997,6 +3997,9 @@ func _test_ridden_manners() -> void:
 		shook = shook or mount.ridden_manners.shaking()
 	check(looked > 0.05, "standing on, it looks about (its head moves %.2f m)" % looked)
 	check(shook, "and shakes itself now and then")
+	mount.ridden_manners.shake()
+	rider.step(1.0 / 30.0, 6.0, false, 0.0)
+	check(not mount.ridden_manners.shaking(), "off again, it stops shaking at once")
 	var busy: bool = false
 	for i: int in range(int(3.0 * 30.0)):
 		rider.step(1.0 / 30.0, 6.0, false, 0.0)
