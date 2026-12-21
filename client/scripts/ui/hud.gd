@@ -114,6 +114,7 @@ func _ready() -> void:
 	add_child(world_ui)
 	items = ItemUi.new()
 	add_child(items)
+	world_ui.set("worn_source", Callable(items, "worn_by_index"))  # Phase 59: rewards compare with what is worn
 	items.connect("notice", func(t: String) -> void: notice.emit(t))
 	items.connect("loot_take", func(i: int) -> void: loot_take.emit(i))
 	items.connect("loot_close", func() -> void: loot_close.emit())
@@ -575,6 +576,7 @@ func set_inventory(inv: Dictionary) -> void:
 	inventory_items = inv["items"]
 	spells.call("set_coin", inventory_coin)
 	items.call("set_inventory", inv)
+	world_ui.call("refresh_rewards")
 
 
 static func format_coin(copper: int) -> String:

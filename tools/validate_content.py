@@ -279,6 +279,7 @@ RULE_SECTIONS = {
                 "auction_max_listings", "auction_page_size", "loot_roll_seconds", "round_robin_free_seconds", "loot_party_max"),
     "content": ("min_class_abilities", "max_level_gap", "min_items"),
     "world": ("real_ms_per_game_minute", "epoch_minute", "dawn_hour", "dusk_hour"),
+    "quests": ("daily_offers", "daily_reset_hour"),
 }
 ITEM_KINDS = {"weapon", "armor", "shield", "jewelry", "ammo", "consumable", "scroll", "bag", "loot", "quest", "tradeskill", "book", "mount"}
 WORN_KINDS = {"weapon", "armor", "shield", "jewelry", "ammo"}
@@ -525,7 +526,12 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
     """Phase 2 data: stats, skills, abilities, items, loot tables, mobs, and spawns."""
     max_level = rules.get("max_level", 60) if isinstance(rules.get("max_level"), int) else 60
     integer_fields = {("economy", k) for k in ("buyback_slots", "bank_slots", "auction_min_fee", "auction_max_listings", "auction_page_size",
-                                               "loot_party_max")} | {("content", k) for k in RULE_SECTIONS["content"]} |         {("world", k) for k in RULE_SECTIONS["world"]}
+                                               "loot_party_max")} | {("content", k) for k in RULE_SECTIONS["content"]} |         {("world", k) for k in RULE_SECTIONS["world"]} | \
+        {("quests", k) for k in RULE_SECTIONS["quests"]}
+    for key, lo, hi in (("daily_offers", 1, 8), ("daily_reset_hour", 0, 23)):  # Phase 59, as the server checks
+        v = c.obj(rules.get("quests"), "rules.quests").get(key)
+        if isinstance(v, int) and not lo <= v <= hi:
+            c.err(f"rules.quests.{key} must be {lo}..{hi}")
     for sec, keys in RULE_SECTIONS.items():
         d = c.obj(rules.get(sec), f"rules.{sec}")
         for k in keys:
@@ -1526,6 +1532,18 @@ def _rounds(d: dict) -> dict:
     return next(q for q in d["quests"] if q["id"] == "emberhold_rounds")
 
 
+def _quest(d, qid: str) -> dict:
+    return next(q for q in d["quests"] if q["id"] == qid)
+
+
+def _seals_from_themselves(d) -> None:
+    """Only the trade of copper seals pays copper seals."""
+    for q in d["quests"]:
+        if q.get("daily"):
+            q["rewards"].pop("items", None)
+    _quest(d, "seals_redrock")["rewards"]["items"] = [{"item": "bounty_seal_copper", "count": 1}]
+
+
 SELF_TESTS = [
     # (file, mutation on the parsed JSON, an error message the validator must report)
     ("zones/emberglade.json", lambda d: d["zone_lines"].__setitem__(0, {**d["zone_lines"][0], "to": "nowhere"}), "leads to unknown zone 'nowhere'"),
@@ -1615,6 +1633,21 @@ SELF_TESTS = [
     ("quests.json", lambda d: d["quests"][0].__setitem__("prereqs", [d["quests"][1]["id"]]) or d["quests"][1].__setitem__("prereqs", [d["quests"][0]["id"]]),
      "prerequisites loop"),
     ("quests.json", lambda d: d["quests"][0].__setitem__("giver", "banker_odell"), "must have role questgiver"),
+    # Phase 59: bounties, seals and rewards to choose from.
+    ("rules.json", lambda d: d["quests"].__setitem__("daily_offers", 0), "rules.quests.daily_offers must be 1..8"),
+    ("rules.json", lambda d: d["quests"].__setitem__("daily_reset_hour", 24), "rules.quests.daily_reset_hour must be 0..23"),
+    ("rules.json", lambda d: d.pop("quests"), "rules.quests"),
+    ("quests.json", lambda d: _quest(d, "redrock_payroll").__setitem__("prereqs", ["bounty_redrock_outlaws"]), "is repeatable, which never counts as done"),
+    ("quests.json", lambda d: _quest(d, "bounty_redrock_outlaws").__setitem__("daily", "yes"), "daily must be true or false"),
+    ("quests.json", lambda d: [q["rewards"].pop("items", None) for q in d["quests"] if q.get("daily")], "has no 'drops_from' and no other quest rewards it"),
+    ("quests.json", lambda d: _seals_from_themselves(d), "has no 'drops_from' and no other quest rewards it"),
+    ("quests.json", lambda d: _quest(d, "seals_redrock")["rewards"]["choices"].__setitem__(0, "no_such_item"), "offers unknown item 'no_such_item'"),
+    ("quests.json", lambda d: _quest(d, "seals_redrock")["rewards"]["choices"].__setitem__(0, _quest(d, "seals_redrock")["rewards"]["choices"][1]), "twice"),
+    ("quests.json", lambda d: _quest(d, "seals_redrock")["rewards"].__setitem__("choices", ["bounty_red_dust_shawl"]), "a choice of rewards is of 2..8"),
+    ("quests.json", lambda d: _quest(d, "seals_redrock")["rewards"].__setitem__("choices", "bounty_red_dust_shawl"), "choices must be a list of item ids"),
+    ("quests.json", lambda d: _quest(d, "seals_redrock")["rewards"].__setitem__("items", [{"item": "bounty_red_dust_shawl", "count": 1}]), "may be granted only once"),
+    ("quests.json", lambda d: _quest(d, "seals_redrock").__setitem__("id", "a_trade_of_seals_with_a_long_long_long_name"), "are too long together"),
+    ("quests.json", lambda d: _quest(d, "redrock_orders")["rewards"]["choices"].__setitem__(0, "plate_t8_chest"), "above the quest's own"),
     ("quests.json", lambda d: d.__setitem__("quests", [q for q in d["quests"] if q.get("classes") != ["monk"]]), "class 'monk': no epic quest chain"),
     ("loot.json", lambda d: d["loot_tables"][0]["drops"].append({"item": "no_such_item", "chance": 0.5}), "no_such_item"),
     ("npcs.json", lambda d: next(n for n in d["npcs"] if n["role"] == "vendor")["stock"].append({"item": "no_such_item"}), "no_such_item"),
@@ -2028,24 +2061,34 @@ def _only_unspawned(loot: dict, item: str) -> None:
     viper.setdefault("pools", []).append({"entries": [{"item": item}]})
 
 
-def self_test() -> int:
-    """Breaks a copy of the content in each SELF_TESTS way and checks the validator notices."""
+def _self_test_one(n: int) -> str:
+    """Breaks a copy of the content in the nth SELF_TESTS way: "" if the validator noticed, else what went wrong."""
     import shutil
     import tempfile
-    failures = 0
-    for rel, mutate, expect in SELF_TESTS:
-        with tempfile.TemporaryDirectory() as tmp:
-            copy = Path(tmp) / "content"
-            shutil.copytree(ROOT / "content", copy)
-            for r2, m2 in (rel if isinstance(rel, list) else [(rel, mutate)]):
-                path = copy / r2
-                doc = json.loads(path.read_text(encoding="utf-8"))
-                m2(doc)
-                path.write_text(json.dumps(doc), encoding="utf-8")
-            errors = validate(copy)
-            if not any(expect in e for e in errors):
-                failures += 1
-                print(f"self-test FAILED: breaking {rel} should report '{expect}'; got: {errors[:3]}", file=sys.stderr)
+    rel, mutate, expect = SELF_TESTS[n]
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "content"
+        shutil.copytree(ROOT / "content", copy)
+        for r2, m2 in (rel if isinstance(rel, list) else [(rel, mutate)]):
+            path = copy / r2
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            m2(doc)
+            path.write_text(json.dumps(doc), encoding="utf-8")
+        errors = validate(copy)
+    if any(expect in e for e in errors):
+        return ""
+    names = [r for r, _ in rel] if isinstance(rel, list) else rel
+    return f"self-test FAILED: breaking {names} should report '{expect}'; got: {errors[:3]}"
+
+
+def self_test() -> int:
+    """Checks that the validator notices every way of SELF_TESTS, each on a copy of its own, a process per spare core."""
+    import os
+    from concurrent.futures import ProcessPoolExecutor
+    with ProcessPoolExecutor(max_workers=min(16, max(1, (os.cpu_count() or 2) - 1))) as pool:
+        failures = [r for r in pool.map(_self_test_one, range(len(SELF_TESTS)), chunksize=4) if r]
+    for f in failures:
+        print(f, file=sys.stderr)
     if failures:
         return 1
     print(f"validator self-test: {len(SELF_TESTS)} broken copies, every one caught")

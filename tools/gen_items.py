@@ -539,9 +539,31 @@ def named(effects: dict) -> list[dict]:
 
 def quest_items_and_epics(effects: dict) -> list[dict]:
     """Quest items and each class's epic weapon (defined in tools/gen_quests.py, the quests that hand them out)."""
-    from gen_quests import EPICS, QUEST_ITEMS
+    from gen_quests import BOUNTY_GEAR, BOARDS, EPICS, QUEST_ITEMS, SEAL_LEVEL, SEALS
     rows = [{"id": iid, "name": name, "kind": "quest", "stack": 10, "value": 0, "no_trade": True, "description": desc}
             for iid, name, desc in QUEST_ITEMS]
+    # Phase 59: bounty seals, and the gear the bounty clerks trade them for: half as strong again as a rare piece of
+    # its level, one of each, worth nothing to a merchant (seals are free but for the work).
+    rows += [{"id": iid, "name": name, "kind": "quest", "stack": 100, "value": 0, "no_trade": True, "description": desc} for iid, name, desc in SEALS.values()]
+    for board, slots in BOUNTY_GEAR.items():
+        blvl = SEAL_LEVEL[BOARDS[board][5]]
+        for slot, mystic, martial in slots:
+            for flavor, (iid, name, desc) in (("mystic", mystic), ("martial", martial)):
+                share = SLOT_SHARE[slot]
+                row = {"id": iid, "name": name, "kind": "jewelry", "stack": 1, "value": 0, "rarity": "rare", "slots": [slot], "req_level": blvl,
+                       "magic": True, "lore": True, "no_trade": True, "source": "quest"}
+                if slot in ("back", "face"):
+                    row["ac"] = max(1, int(round(share * (0.5 * blvl + 2) * 1.5)))
+                stats, hp, mana = stat_block(budget_for(blvl, "rare", share * 1.5), FLAVOR[flavor])
+                if stats:
+                    row["stats"] = stats
+                if hp:
+                    row["hp"] = hp
+                if mana:
+                    row["mana"] = mana
+                row["resists"] = {RESIST_CYCLE[(len(board) + len(slot)) % 5]: 5 + blvl // 4}
+                row["description"] = desc
+                rows.append(row)
     lvl = 46
     splits = {"melee": [("str", 0.35), ("dex", 0.25), ("sta", 0.25), ("hp", 0.15)],
               "hybrid": [("str", 0.3), ("sta", 0.25), ("wis", 0.2), ("hp", 0.15), ("mana", 0.1)],
@@ -753,6 +775,10 @@ def main() -> None:
     gen = TRAINING + armor() + weapons(effects) + shields() + jewelry() + ammo() + consumables(effects) + mounts(effects) + bags() + named(effects) + \
         quest_items_and_epics(effects) + material_items()
     gen_ids = {i["id"] for i in gen}
+    # Phase 59: a new quest item must not take a trade loot item's id (and with it what drops and buys that item).
+    trades = {i["id"] for i in trade_loot} | {m["trade"] for m in read("mobs.json")["mobs"] if m.get("trade")}
+    if clash := sorted(trades & {i["id"] for i in gen if i["kind"] == "quest"}):
+        sys.exit(f"gen_items: quest items use the ids of trade loot: {clash}")
     trade_loot = [i for i in trade_loot if i["id"] not in gen_ids]
     trade_loot += trade_items(read("mobs.json")["mobs"], gen_ids | {i["id"] for i in trade_loot})
     for i in trade_loot:

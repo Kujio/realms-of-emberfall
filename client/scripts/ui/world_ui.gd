@@ -10,7 +10,10 @@ signal quest_abandoned(quest_id: String)
 
 const UIArt := preload("res://scripts/ui/ui_art.gd")
 const WorldMap := preload("res://scripts/ui/world_map.gd")
+const ItemDb := preload("res://scripts/ui/item_db.gd")
 const REGARDS: Array[String] = ["Ally", "Warmly", "Kindly", "Amiably", "Indifferent", "Apprehensive", "Dubious", "Threatening", "Scowls"]
+const DIALOG_AT: Vector2 = Vector2(40.0, -200.0)  # the dialogue window's place: from the left, and from the middle
+const HOTBAR_HEIGHT: float = 115.0  # what the hotbar, the experience bar and the key hints take up at the bottom
 const MINIMAP_SIZE: float = 180.0
 const MINIMAP_RANGE: float = 90.0  # metres from centre to edge
 
@@ -47,6 +50,10 @@ var _world: Dictionary = {}
 ## Phase 12: the drawn world map and the line describing the zone picked on it.
 var world_map: Control
 var _world_details: Label
+## Phase 59: what the player wears, for comparing rewards with it: a Callable returning slot index -> item (item_ui.gd).
+var worn_source: Callable
+## Phase 59: the chat window's rectangle on the screen (a Callable returning Rect2, set by the world): talk keeps clear of it.
+var chat_rect: Callable
 ## The player's level, for colouring the map's level bands (set by world.gd).
 var level_source: Callable
 
@@ -184,7 +191,8 @@ func _build_dialog_window() -> void:
 	var w: Array = _window("", 420.0)
 	_dialog_win = w[0]
 	_dialog_win.name = "DialogWindow"
-	place(_dialog_win, Control.PRESET_CENTER_LEFT, 40.0, -200.0)
+	place(_dialog_win, Control.PRESET_CENTER_LEFT, DIALOG_AT.x, DIALOG_AT.y)
+	_dialog_win.resized.connect(_fit_dialog)
 	var box: VBoxContainer = w[1]
 	_dialog_title = w[2]
 	_dialog_text = Label.new()
@@ -210,6 +218,7 @@ func show_dialog(msg: Dictionary) -> void:
 		b.text = str(od["label"])
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var key: String = str(od["key"])
+		_dress_option(b, key)
 		b.pressed.connect(func() -> void: choose(key))
 		_dialog_list.add_child(b)
 	if (msg["options"] as Array).is_empty():
@@ -218,6 +227,64 @@ func show_dialog(msg: Dictionary) -> void:
 		bye.pressed.connect(close_dialog)
 		_dialog_list.add_child(bye)
 	_dialog_win.visible = true
+	_fit_dialog()
+
+
+## Phase 59: a long list of options must not reach behind the chat window (which is drawn over it), nor down to the hotbar:
+## such a window moves to the chat's right, and up as far as it needs.
+func _fit_dialog() -> void:
+	var tall: Vector2 = _dialog_win.get_combined_minimum_size()
+	var at: Vector2 = Vector2(DIALOG_AT.x, size.y * 0.5 + DIALOG_AT.y)
+	var chat: Rect2 = chat_rect.call() as Rect2 if chat_rect.is_valid() else Rect2()
+	if chat.has_area() and Rect2(at, tall).intersects(chat):
+		at.x = chat.end.x + 10.0
+	at.y = maxf(8.0, minf(at.y, size.y - HOTBAR_HEIGHT - tall.y))
+	place(_dialog_win, Control.PRESET_CENTER_LEFT, at.x, at.y - size.y * 0.5)
+
+
+## Phase 59: the item a reward option ("choose:QUEST:ITEM") would give, or "".
+static func reward_of(key: String) -> String:
+	var parts: PackedStringArray = key.split(":")
+	return parts[2] if parts.size() == 3 and parts[0] == "choose" else ""
+
+
+## Phase 59: a reward reads as the item it is (its rarity's colour, what it is, and its tooltip against what is worn); a
+## bounty in gold, one done for today greyed.
+func _dress_option(b: Button, key: String) -> void:
+	var item: String = reward_of(key)
+	var tint: Color = Color.WHITE
+	if item != "" and not ItemDb.item(item).is_empty():
+		var it: Dictionary = ItemDb.item(item)
+		b.text = "%s  (%s)" % [b.text, _reward_kind(it)]
+		b.set_meta("reward", item)
+		b.tooltip_text = _reward_tooltip(item)
+		tint = ItemDb.rarity_color(item)
+	elif b.text.begins_with("[Done today]"):
+		tint = Color(0.6, 0.6, 0.58)
+	elif b.text.begins_with("Bounty:"):
+		tint = Color(1.0, 0.85, 0.4)
+	else:
+		return
+	for state: String in ["font_color", "font_hover_color", "font_focus_color"]:
+		b.add_theme_color_override(state, tint)
+
+
+func _reward_tooltip(item: String) -> String:
+	var worn: Dictionary = worn_source.call() as Dictionary if worn_source.is_valid() else {}
+	return ItemDb.tooltip(item, 1, ItemDb.comparison_item(ItemDb.item(item), worn))
+
+
+## What is worn has changed: the rewards on show compare with it anew.
+func refresh_rewards() -> void:
+	for c: Node in _dialog_list.get_children():
+		if c.has_meta("reward"):
+			(c as Button).tooltip_text = _reward_tooltip(str(c.get_meta("reward")))
+
+
+static func _reward_kind(it: Dictionary) -> String:
+	var slots: Array = it.get("slots", []) as Array
+	var what: String = str(slots[0]) if not slots.is_empty() else str(it.get("kind", ""))
+	return ("%s %s" % [str(it.get("armor", "")), what]).strip_edges()
 
 
 func choose(key: String) -> void:
@@ -321,6 +388,8 @@ func _refresh_tracker() -> void:
 		var qd: Dictionary = q as Dictionary
 		var l: Label = Label.new()
 		l.text = "%s\n  %s" % [str(qd["name"]), quest_line(qd)]
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # (Phase 59: a long step ran off the screen)
+		l.custom_minimum_size = Vector2(280.0, 0.0)
 		l.add_theme_font_size_override("font_size", 13)
 		l.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4) if bool(qd["ready"]) else Color(0.92, 0.92, 0.88))
 		l.add_theme_color_override("font_outline_color", Color(0, 0, 0))

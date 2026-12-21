@@ -3158,3 +3158,23 @@ is another game's race name, and it was replaced.
   `startle` line; a cry, a fight, charm or dawn ends it plainly.
 - **A still rider's mount.** The client alone decides it: still for 2 s, out of a fight and not casting, the mount looks
   about (the rail manners' look) and now and then shakes itself; it stops as soon as the rider moves.
+
+## Phase 59: Quests and bounties
+
+- **No protocol change.** Offers, choices and bounties are all dialogue options with a key ("choose:QUEST:ITEM"), which the
+  protocol already carried; a key is at most 64 characters, so the content check adds up the quest's and the item's ids. A
+  0.51 client can therefore take bounties and choose rewards, by name only.
+- **Dailies are kept in the quest book**, as the day each was last done, and forgotten once a later day's is recorded: at
+  most a day's worth is saved. A clock set back gives no second go (a day counts as done if that or a later one was).
+- **Three bounties in turn, the same for everyone.** The board shows the next three of its list each day rather than a
+  random draw, so friends see the same ones, none is missing for weeks, and nothing has to be saved. A bounty taken one day
+  can be turned in on another, and uses up the day it is turned in.
+- **Seals in three tiers**, so that a level 60 cannot farm level 20 bounties for level 50 gear. The seals and what they buy
+  cannot be traded or sold. Boards of one tier pay the same seal: a clerk takes copper earned in another zone.
+- **The gear seals buy** is half as strong again as a rare piece of its level, and only jewelry, cloaks and masks, so that
+  dungeon armor and weapons stay the reason to go into dungeons. One of each; a duplicate is refused before anything is taken.
+- **A choice shows only what one can use**; when nothing is usable, everything is shown (better a gift to a friend than nothing),
+  and when one thing is, it is given without asking.
+- **Ten older boss quests** gave one fixed chest piece, useless to most classes. They give a choice of the four kinds now.
+- **Outposts are placed last**, clearing only trees and rocks within their own ring, so a zone's camps, roads and seeds stay
+  as they were. Hollowpine's stands west of the crossing, because an ogre camp is 39 m from the middle.

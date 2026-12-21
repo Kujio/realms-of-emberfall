@@ -8,6 +8,7 @@ come from tools/gen_world.py), so the quests always point at real camps. Every c
 chain of three quests ending in its epic weapon (defined below; tools/gen_items.py creates the items).
 Phase 16: every tradeskill has a two-quest chain at a city's crafting yard ("craft" steps count successful
 combines), rewarding the tradeskill's recipe books, volumes II and III (tools/gen_crafts.py).
+Phase 59: the outposts' quests, bounty boards and seal rewards for levels 20-60 are in tools/frontier_quests.py.
 
   python3 tools/gen_quests.py          # write
   python3 tools/gen_quests.py --check  # exit 1 if a committed file is stale
@@ -20,6 +21,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from frontier_quests import (  # noqa: E402
+    BOARDS, BOUNTIES, BOUNTY_GEAR, FRONTIER, FRONTIER_GIVERS, FRONTIER_ITEMS, GIVER_WORDS, SEAL_LEVEL, SEAL_PRICE, SEALS)
 from npc_order import render as render_npcs  # noqa: E402
 from town_roster import NAMES  # noqa: E402
 
@@ -41,7 +44,7 @@ QUEST_ITEMS = [
     ("ancient_shard", "Ancient Shard", "A fragment of a power older than the realm. It hums in your hand."),
     ("drakeling_egg", "Drakeling Egg", "A warm, speckled egg from a steppe drake's clutch. Something inside is kicking."),  # Phase 35
     ("lost_parcel", "Lost Parcel", "A parcel in brown paper, the string cut and tied again by clumsy hands. The label says where it should be."),  # Phase 46
-]
+] + FRONTIER_ITEMS
 
 # Epic weapons: class -> (id, name, weapon type, delay, slots, visual, proc school, stats emphasis). Level 46, epic, lore, no trade.
 EPICS = {
@@ -149,13 +152,22 @@ EPIC_TRIALS = {
 Q = []
 
 
+def coin_for(level: int) -> int:
+    return round(5 + level * level * 0.8)
+
+
 # kind rounds (Phase 46): arg = [(npc id, journal text, what they say)], talked to in turn.
 # kind craft (Phase 16): (recipe id), count = successful combines of it.
 def quest(qid, name, giver, level, zone, kind, arg, count=1, xp=0.35, coin=None, faction=None, prereqs=None, items=None,
-          offer="", done="", step_text="", say="", min_level=None):
+          choices=None, offer="", done="", step_text="", say="", min_level=None):
     Q.append(dict(id=qid, name=name, giver=giver, level=level, zone=zone, kind=kind, arg=arg, count=count, xp=xp,
-                  coin=coin if coin is not None else round(5 + level * level * 0.8), faction=faction or {}, prereqs=prereqs or [],
-                  items=items or [], offer=offer, done=done, step_text=step_text, say=say, min_level=min_level))
+                  coin=coin if coin is not None else coin_for(level), faction=faction or {}, prereqs=prereqs or [],
+                  items=items or [], choices=choices or [], offer=offer, done=done, step_text=step_text, say=say, min_level=min_level))
+
+
+def chest(tier: int) -> list[str]:
+    """Phase 59: a boss's reward is a choice of a chest piece in each kind of armor."""
+    return [f"{kind}_t{tier}_chest" for kind in ("cloth", "leather", "chain", "plate")]
 
 
 # 1-15
@@ -226,7 +238,7 @@ quest("warren_bones", "Bones Beneath the Glade", "captain_brack", 8, "rattlebone
       offer="Something is digging up the old battlefield. The Rattlebone Warren, in the east of the glade. Break eight of the dead.",
       done="Eight fewer. But something commands them.")
 quest("the_rattle_king", "The Rattle King", "captain_brack", 11, "rattlebone_warren", "boss", "the_rattle_king", prereqs=["warren_bones"], xp=0.7,
-      faction={"emberhold_watch": 60}, items=[("leather_t2_chest", 1)],
+      faction={"emberhold_watch": 60}, choices=chest(2),
       offer="The dead have a king, they say: the Rattle King, in the deepest pit of the warren. End him.", done="The Rattle King, broken at last. Take this, with the Watch's thanks.")
 quest("briarwatch_wolves", "Wolves of Briarwatch", "warden_sael", 4, "briarwatch_wood", "kill", ["wolf", "skulk"], 8, faction={"thornwood_wardens": 25},
       offer="Wolves and worse are running bold in Briarwatch Wood, north of our gate. Cull eight.", done="The wood is quieter. Thank you.")
@@ -244,7 +256,7 @@ quest("fen_idols", "The Serpent Idols", "fenwatcher_orla", 13, "saltmarsh_fens",
       offer="The mirefolk carry idols of their serpent god. Bring me three; I want to know what they worship.", done="So it is true. They worship something in the Hollow.")
 quest("the_mirefang", "Mirefang", "fenwatcher_orla", 17, "mirefang_hollow", "boss", "mirefang", prereqs=["fen_idols"], xp=0.7, faction={"thornwood_wardens": 60},
       offer="Their god is real: a serpent grown huge in the drowned cave they call Mirefang Hollow, in the west of the fens. Kill it.",
-      done="The Mirefang is dead? Then the fens may be ours again.", items=[("chain_t3_chest", 1)])
+      done="The Mirefang is dead? Then the fens may be ours again.", choices=chest(3))
 quest("fen_birds", "Herons of Ill Omen", "fenwatcher_orla", 10, "saltmarsh_fens", "kill", ["bird", "rat"], 8,
       offer="Herons and crows pick at the dead in the fens and carry the sickness. Eight of them, please.", done="Thank you. The camp cook is relieved.")
 # 15-30
@@ -254,19 +266,19 @@ quest("lens_shards", "The Broken Lens", "keeper_lowell", 19, "duskmere_shore", "
       offer="The great lens shattered when the light failed. The shore folk have picked over the shards; take four back from them.", done="Four. It is a start. One day the light will shine again.")
 quest("the_drowned_admiral", "The Drowned Admiral", "keeper_lowell", 24, "sunken_bastion", "boss", "admiral_grell", prereqs=["lens_shards"], xp=0.7,
       offer="Admiral Grell went down with the Bastion, and he still keeps its watch. The fort lies in the east of the shore. Give him rest.",
-      done="Rest, old admiral. Thank you, friend.", items=[("plate_t4_chest", 1)])
+      done="Rest, old admiral. Thank you, friend.", choices=chest(4))
 quest("redrock_ogres", "The Ogre Clans", "keeper_lowell", 23, "redrock_badlands", "kill", ["giant", "golem"], 8,
       offer="The Redrock ogres are pushing toward the shore. East of here, in the badlands. Push back: eight of them.", done="The badlands will be quieter.")
 quest("the_cinder_foreman", "The Cinder Foreman", "keeper_lowell", 27, "cinderdeep_mines", "boss", "the_cinder_foreman", prereqs=["redrock_ogres"], xp=0.7,
       offer="The ogres work slaves in the Cinderdeep Mines, in the badlands' far corner, under a brute they call the Foreman. Break his whip.",
-      done="Free, all of them. You did a good thing.", items=[("leather_t4_chest", 1)])
+      done="Free, all of them. You did a good thing.", choices=chest(4))
 quest("hollowpine_treants", "The Waking Trees", "elder_mirrin", 23, "hollowpine_forest", "kill", ["treant", "spider"], 8, faction={"thornwood_wardens": 40},
       offer="The trees of Hollowpine are waking angry, and spiders nest in them. West of the Duskmere. Calm eight, any way you can.", done="The forest sighs. Thank you.")
 quest("gloomfen_horrors", "Horrors of the Gloomfen", "brother_hamm", 26, "gloomfen_bog", "kill", ["horror", "treant", "spider"], 8, faction={"cragmouth_guard": 40},
       offer="North of Hollowpine lies the Gloomfen, where horrors breed in the black water. Eight fewer, and the Flame will be pleased.", done="The Flame is pleased.")
 quest("the_pale_abbot", "The Pale Abbot", "brother_hamm", 33, "hollowmere_crypts", "boss", "the_pale_abbot", prereqs=["gloomfen_horrors"], xp=0.8,
       faction={"cragmouth_guard": 60}, offer="Beneath the Gloomfen sleeps the abbey of Hollowmere, and its abbot does not sleep at all. End his vigil.",
-      done="The abbot rests. The Flame thanks you, and so do I.", items=[("plate_t5_chest", 1)])
+      done="The abbot rests. The Flame thanks you, and so do I.", choices=chest(5))
 # 30-45
 quest("steppe_cultists", "Ash on the Wind", "outrider_vashti", 33, "shattered_steppe", "kill", ["cultist", "knight"], 10,
       faction={"emberhold_watch": 30, "thornwood_wardens": 30, "cragmouth_guard": 30},
@@ -283,12 +295,12 @@ quest("drakeling_eggs", "A Drakeling of Your Own", "outrider_vashti", 34, "shatt
       done="Three, and all of them kicking. This one hatched while you were away. It already knows your smell: take its harness.")
 quest("the_storm_herald", "The Storm Herald", "outrider_vashti", 41, "stormspire_ruins", "boss", "the_storm_herald", prereqs=["steppe_cultists"], xp=0.8,
       offer="Their leader calls the lightning from the Stormspire Ruins, in the steppe's far corner. Silence the Storm Herald.",
-      done="The storm breaks. Well done.", items=[("chain_t6_chest", 1)])
+      done="The storm breaks. Well done.", choices=chest(6))
 quest("frost_essences", "Essence of Frost", "outrider_vashti", 39, "frostveil_tundra", "gather", ("frost_essence", ["wraith", "wolf", "giant"]), 4,
       offer="North of the steppe, the Frostveil's creatures carry a cold that never melts. Bring me four essences; the alchemists pay well.", done="Cold as the grave. Perfect.")
 quest("the_root_mother", "The Root Mother", "outrider_vashti", 46, "gloomroot_caverns", "boss", "the_root_mother", prereqs=["frost_essences"], xp=0.8,
       offer="Beneath the Frostveil, warm caves; in them, roots; at their heart, something that feeds. Kill the Root Mother.",
-      done="The roots wither. The tundra will freeze clean again.", items=[("leather_t6_chest", 1)])
+      done="The roots wither. The tundra will freeze clean again.", choices=chest(6))
 quest("cinder_cores", "Cores of the Cinderspire", "outrider_vashti", 41, "cinderspire_wastes", "gather", ("cinder_core", ["imp", "beetle", "cultist"]), 4,
       offer="East of the steppe, the Cinderspire's creatures burn from within. Four of their cores, and our forges will never go cold.", done="Still burning. Wonderful.")
 quest("cinder_zealots", "The Burning Faithful", "outrider_vashti", 42, "cinderspire_wastes", "kill", ["cultist", "drake"], 10,
@@ -301,16 +313,16 @@ quest("ashen_dead", "The Deathless Vigil", "ashwarden_kell", 49, "ashen_reach", 
       offer="The deathless keep their vigil across the reach. Break ten of them.", done="Ten more at rest.")
 quest("high_priest_vaurn", "High Priest Vaurn", "ashwarden_kell", 53, "deathless_sanctum", "boss", "high_priest_vaurn", prereqs=["ashen_dead"], xp=0.8,
       offer="The Deathless Sanctum lies in the east of the reach. Its high priest would make the whole realm deathless. Stop him.",
-      done="Vaurn is dead. Truly dead. I did not think it could be done.", items=[("plate_t7_chest", 1)])
+      done="Vaurn is dead. Truly dead. I did not think it could be done.", choices=chest(7))
 quest("the_obsidian_tyrant", "The Obsidian Tyrant", "ashwarden_kell", 58, "obsidian_citadel", "boss", "the_obsidian_tyrant", prereqs=["high_priest_vaurn"],
       xp=1.0, offer="The Obsidian Citadel, in the west of the reach: a fortress of black glass, and a tyrant who rules it. Gather a raid. Break him.",
-      done="The citadel is shattered. The realm will sing of this.", items=[("chain_t8_chest", 1)])
+      done="The citadel is shattered. The realm will sing of this.", choices=chest(8))
 quest("stormcrown_drakes", "Drakes Above the Clouds", "ashwarden_kell", 56, "stormcrown_peaks", "kill", ["drake", "golem", "bird"], 10,
       offer="North of the reach, the Stormcrown. The Emberwyrm's children nest on its peaks. Ten of them.", done="Ten. The mother will notice.")
 quest("the_emberwyrm", "The Emberwyrm", "ashwarden_kell", 60, "emberwyrm_lair", "boss", "the_emberwyrm", prereqs=["stormcrown_drakes"], xp=1.0,
       faction={"emberhold_watch": 100, "thornwood_wardens": 100, "cragmouth_guard": 100},
       offer="She sleeps in the burning heart of the Stormcrown, on a hoard a thousand years old. The Emberwyrm. Gather everyone you trust.",
-      done="The Emberwyrm is slain. The fires that scarred the reach are cold at last. You are a legend.", items=[("plate_t8_chest", 1)])
+      done="The Emberwyrm is slain. The fires that scarred the reach are cold at last. You are a legend.", choices=chest(8))
 
 
 # Phase 16: crafting chains. (tradeskill, giver, hub, first: (id, name, level, recipe, count, offer, done),
@@ -366,6 +378,78 @@ for _ts, _giver, _hub, _first, _second in CRAFT_CHAINS:
         quest(_qid, _name, _giver, _lvl, _hub, "craft", _recipe, _count, xp=0.25, faction={HUB_FACTION[_hub]: 10},
               prereqs=[_first[0]] if _vol == 3 else None, items=[(f"{_ts}_book_{_vol}", 1)], offer=_offer, done=_done,
               step_text=f"Make {_recipe.replace('_', ' ')} at the {CRAFT_STATIONS[_ts]}, {_count} times")
+
+
+def step_mobs(zones: dict, mobs: dict, zone_id: str, names: list[str], w: str) -> list[str]:
+    """Phase 59: mob ids for a frontier step: families that spawn in the zone, and mobs by id."""
+    out = [n for n in names if n in mobs]
+    for fam in [n for n in names if n not in mobs]:
+        ids = family_mobs(zones, mobs, zone_id, [fam])
+        if not ids:
+            sys.exit(f"gen_quests: {w}: no {fam} spawns in {zone_id}")
+        out += ids
+    return sorted(set(out))
+
+
+def frontier_step(zones: dict, mobs: dict, step: tuple, w: str) -> dict:
+    kind, zone, arg, count, text = step
+    if kind == "kill":
+        return {"type": "kill", "mobs": step_mobs(zones, mobs, zone, arg, w), "count": count, "text": text}
+    if kind == "gather":
+        item, names, chance = arg
+        return {"type": "collect", "item": item, "count": count, "drops_from": step_mobs(zones, mobs, zone, names, w), "chance": chance, "text": text}
+    if kind == "collect":
+        return {"type": "collect", "item": arg, "count": count, "text": text}
+    if kind == "talk":
+        npc, say = arg
+        return {"type": "talk", "npc": npc, "text": text, "say": say}
+    sys.exit(f"gen_quests: {w}: unknown step kind '{kind}'")
+
+
+GEAR_NOUN = {"back": "a cloak", "finger": "a ring", "neck": "a necklace", "face": "a mask", "ear": "an earring"}
+
+
+def frontier(zones: dict, mobs: dict) -> list[dict]:
+    """Phase 59: the outposts' quests, then each board's bounties and its trade of seals for gear."""
+    out = []
+    for q in FRONTIER:
+        accepted, progress = GIVER_WORDS[q["giver"]]
+        qd = {"id": q["id"], "name": q["name"], "giver": q["giver"], "level": q["level"]}
+        if q["prereqs"]:
+            qd["prereqs"] = q["prereqs"]
+        qd |= {"zone": q["zone"], "offer": q["offer"], "accepted": accepted, "progress": progress, "complete": q["done"]}
+        if "letter" in q:
+            item, to, text, say = q["letter"]
+            qd["give"] = [{"item": item, "count": 1}]
+            qd["steps"] = [{"type": "deliver", "npc": to, "item": item, "text": text, "say": say}]
+            qd["turn_in"] = to
+            qd["progress"] = "Have you something for me?"
+        else:
+            qd["steps"] = [frontier_step(zones, mobs, s, q["id"]) for s in q["steps"]]
+        qd["rewards"] = {"xp": q["xp"], "coin": coin_for(q["level"])}
+        for key, rows in (("items", [{"item": i, "count": n} for i, n in q["items"]]), ("choices", q["choices"]), ("faction", q["faction"])):
+            if rows:
+                qd["rewards"][key] = rows
+        out.append(qd)
+    for board, rows in BOUNTIES.items():
+        gid, _, _, _, _, tier, _ = BOARDS[board]
+        seal, seal_name, _ = SEALS[tier]
+        for key, name, level, step, seals, xp, offer in rows:
+            out.append({"id": f"bounty_{board}_{key}", "name": f"Bounty: {name}", "giver": gid, "level": level, "daily": True, "zone": step[1], "offer": offer,
+                        "accepted": "Your name is on it. Bring me word when it is done.", "progress": "Not done yet? The paper keeps until you are.",
+                        "complete": "Done, and witnessed. Here is your pay.",
+                        "steps": [frontier_step(zones, mobs, step, f"bounty_{board}_{key}")],
+                        "rewards": {"xp": xp, "coin": coin_for(level) // 2, "items": [{"item": seal, "count": seals}]}})
+        level = SEAL_LEVEL[tier]
+        out.append({"id": f"seals_{board}", "name": f"The Clerk's Chest ({SEAL_PRICE} {tier} seals)", "giver": gid, "level": level, "repeatable": True,
+                    "zone": BOARDS[board][2],
+                    "offer": f"{SEAL_PRICE} {tier} seals, and you may take one thing from the chest: {GEAR_NOUN[BOUNTY_GEAR[board][0][0]]} or "
+                             f"{GEAR_NOUN[BOUNTY_GEAR[board][1][0]]}, for those who cast or for those who fight. Come back with more seals and you may take another.",
+                    "accepted": "Count them out for me.", "progress": f"{SEAL_PRICE} {tier} seals. The board pays them, I collect them.",
+                    "complete": "All there. The chest is open.",
+                    "steps": [{"type": "collect", "item": seal, "count": SEAL_PRICE, "text": f"Bring {SEAL_PRICE} {seal_name}s"}],
+                    "rewards": {"xp": 0.0, "choices": [i[0] for _, mystic, martial in BOUNTY_GEAR[board] for i in (mystic, martial)]}})
+    return out
 
 
 def family_mobs(zones: dict, mobs: dict, zone_id: str, families: list[str]) -> list[str]:
@@ -426,10 +510,13 @@ def build(zones: dict, mobs: dict) -> list[dict]:
         rewards = {"xp": q["xp"], "coin": q["coin"]}
         if q["items"]:
             rewards["items"] = [{"item": i, "count": n} for i, n in q["items"]]
+        if q["choices"]:
+            rewards["choices"] = q["choices"]
         if q["faction"]:
             rewards["faction"] = q["faction"]
         qd["rewards"] = rewards
         out.append(qd)
+    out += frontier(zones, mobs)
     # Epic chains: the summons (a writ to deliver), the trial (shards from a dungeon's depths), the reckoning (its boss).
     classes = json.loads((CONTENT / "classes.json").read_text(encoding="utf-8"))["classes"]
     for cl in classes:
@@ -471,7 +558,8 @@ def build(zones: dict, mobs: dict) -> list[dict]:
 
 def givers() -> list[dict]:
     out = []
-    for gid, name, zone, x, z, yaw, faction, greet in GIVERS:
+    clerks = [(gid, name, zone, x, z, 3.1, "", greet) for gid, name, zone, x, z, _, greet in BOARDS.values()]
+    for gid, name, zone, x, z, yaw, faction, greet in GIVERS + FRONTIER_GIVERS + clerks:
         row = {"id": gid, "name": name, "role": "questgiver", "model": "humanoid", "level": 50, "zone": zone, "x": x, "z": z, "yaw": yaw, "greeting": greet}
         if faction:
             row["faction"] = faction

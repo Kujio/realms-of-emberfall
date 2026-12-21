@@ -162,7 +162,7 @@ void parse_rules(Parser& p, const json& rules, Rules& r) {
 
   // The remaining sections are optional in the parser (defaults match content/rules.json);
   // tools/validate_content.py requires them in the shipped files. Present but malformed is an error.
-  for (const char* key : {"xp", "con", "combat", "death", "mob_scaling", "spells", "pets", "songs", "stealth", "economy", "content", "world"})
+  for (const char* key : {"xp", "con", "combat", "death", "mob_scaling", "spells", "pets", "songs", "stealth", "economy", "content", "world", "quests"})
     if (rules.is_object() && rules.contains(key) && !rules.at(key).is_object())
       p.errors().push_back(std::string("rules: '") + key + "' must be an object");
   for (const auto& [outer, inner] : {std::pair{"xp", "con_multipliers"}, std::pair{"combat", "regen"}})
@@ -364,6 +364,10 @@ void parse_rules(Parser& p, const json& rules, Rules& r) {
   er.loot_roll_seconds = p.opt(ec, "loot_roll_seconds", wec, er.loot_roll_seconds);
   er.round_robin_free_seconds = p.opt(ec, "round_robin_free_seconds", wec, er.round_robin_free_seconds);
   er.loot_party_max = p.integer(ec, "loot_party_max", wec, er.loot_party_max, false);
+
+  const auto& qr = section(rules, "quests");
+  r.quests.daily_offers = p.integer(qr, "daily_offers", "rules.quests", r.quests.daily_offers, false);
+  r.quests.daily_reset_hour = p.integer(qr, "daily_reset_hour", "rules.quests", r.quests.daily_reset_hour, false);
 
   const auto& cn = section(rules, "content");
   r.content.min_class_abilities = p.integer(cn, "min_class_abilities", "rules.content", r.content.min_class_abilities, false);
@@ -1867,6 +1871,8 @@ std::vector<std::string> validate_content(const Content& c) {
     if (E.loot_roll_seconds < 5.0f || E.loot_roll_seconds > 300.0f) e.emplace_back("rules.economy.loot_roll_seconds must be 5..300");
     if (E.round_robin_free_seconds < 10.0f) e.emplace_back("rules.economy.round_robin_free_seconds must be >= 10");
     if (E.loot_party_max < 1 || E.loot_party_max > 6) e.emplace_back("rules.economy.loot_party_max must be 1..6");
+    if (R.quests.daily_offers < 1 || R.quests.daily_offers > 8) e.emplace_back("rules.quests.daily_offers must be 1..8");
+    if (R.quests.daily_reset_hour < 0 || R.quests.daily_reset_hour > 23) e.emplace_back("rules.quests.daily_reset_hour must be 0..23");
     if (cr.ranged_weapon_share < 0.0f || cr.ranged_weapon_share > 2.0f) e.emplace_back("rules.combat.ranged_weapon_share must be 0..2");
   }
 

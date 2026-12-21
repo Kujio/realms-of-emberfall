@@ -7,12 +7,17 @@
 //            quest's next NPC). A quest item with `drops_from` falls only while you are on the step.
 //   talk     speak to `npc` (deliver: also hand over `item`); Phase 46: a merchant, banker or soulbinder will do too
 // After the last step the quest is turned in at `turn_in` (default: the giver) for its rewards.
+//
+// Phase 59: a *daily* quest (a bounty) can be done again, but once a day: real days, turning at
+// rules.quests.daily_reset_hour UTC. A giver shows rules.quests.daily_offers of its dailies each day, in turn.
+// And a quest may offer a choice of reward, one of which the player picks when turning it in.
 #pragma once
 
 #include <cstdint>
 #include <string>
 #include <string_view>
 #include <functional>
+#include <utility>
 #include <vector>
 
 namespace ef::game {
@@ -51,6 +56,7 @@ struct QuestDef {
   std::vector<std::string> classes;  // empty = any class (epic chains name one)
   std::vector<std::string> prereqs;  // quests that must be done first
   bool repeatable = false;
+  bool daily = false;     // Phase 59: a bounty, once a day (repeatable too)
   std::string zone;       // where it happens (journal hint)
   std::string offer;      // the giver's pitch
   std::string accepted;   // said on accepting
@@ -62,6 +68,7 @@ struct QuestDef {
   double xp_levels = 0.0;  // XP reward as a fraction of the XP needed to level at `level` (0.5 = half a level)
   int coin = 0;
   std::vector<QuestRewardItem> items;
+  std::vector<std::string> choices;  // Phase 59: the player picks one of these items besides
   std::vector<std::pair<std::string, int>> faction;
   bool epic = false;      // a class epic chain's step
   const std::string& turn_in_npc() const { return turn_in.empty() ? giver : turn_in; }
@@ -73,7 +80,7 @@ struct ActiveQuest {
   int count = 0;  // kills (or combines) so far on a kill (or craft) step
 };
 
-enum class QuestRefusal : std::uint8_t { None, Unknown, Level, Class, Prereq, Active, Done, Full };
+enum class QuestRefusal : std::uint8_t { None, Unknown, Level, Class, Prereq, Active, Done, Full, Today };  // Today: a daily already done
 
 class QuestBook {
  public:
@@ -84,8 +91,10 @@ class QuestBook {
   const ActiveQuest* find(std::string_view id) const;
   bool is_done(std::string_view id) const;
 
-  // Why a character of `level` and `class_id` may not take the quest (None = they may).
-  QuestRefusal can_accept(const QuestDef& q, int level, std::string_view class_id) const;
+  // Why a character of `level` and `class_id` may not take the quest on quest day `day` (None = they may).
+  QuestRefusal can_accept(const QuestDef& q, int level, std::string_view class_id, std::int64_t day = 0) const;
+  // Phase 59: whether daily quest `id` was turned in on `day` (or later: a clock set back gives no second go).
+  bool done_on(std::string_view id, std::int64_t day) const;
   bool accept(const QuestDef& q);
   bool abandon(std::string_view id);
   // A kill of `mob_id`: advances every kill step it counts for. Returns the quests that moved.
@@ -98,10 +107,12 @@ class QuestBook {
   bool try_talk(const QuestDef& q, std::string_view npc_id, bool has_item);
   // Every step done: ready to turn in at q.turn_in_npc().
   bool ready(const QuestDef& q) const;
-  // Turns the quest in (it must be ready). Repeatable quests do not count as done.
-  bool complete(const QuestDef& q);
+  // Turns the quest in on quest day `day` (it must be ready). Repeatable quests do not count as done; a daily
+  // one is remembered until the day is over.
+  bool complete(const QuestDef& q, std::int64_t day = 0);
 
-  // {"active":[{"id":..,"step":..,"count":..}],"done":[..]}. Parsing drops anything malformed.
+  // {"active":[{"id":..,"step":..,"count":..}],"done":[..],"daily":{"id":day}} ("daily" only when there are
+  // any). Parsing drops anything malformed.
   std::string to_json() const;
   static QuestBook from_json(std::string_view text);
 
@@ -111,7 +122,23 @@ class QuestBook {
   ActiveQuest* find_mut(std::string_view id);
   std::vector<ActiveQuest> active_;
   std::vector<std::string> done_;
+  std::vector<std::pair<std::string, std::int64_t>> daily_;  // Phase 59: dailies turned in -> the quest day
 };
+
+// Phase 59: the quest day at unix time `unix_seconds`, a new one starting at `reset_hour` (0..23, UTC), and
+// the seconds left of it (1..86400).
+std::int64_t quest_day(std::int64_t unix_seconds, int reset_hour);
+std::int64_t quest_day_left(std::int64_t unix_seconds, int reset_hour);
+
+// Phase 59: which of `giver`'s dailies are up on `day`: `count` of them, a different run each day, so that all
+// come round in turn (all of them when there are no more than that).
+std::vector<const QuestDef*> daily_offers(const std::vector<QuestDef>& quests, std::string_view giver, std::int64_t day, int count);
+
+// Phase 59: the giver's window option that picks `item` as the reward (at most 64 characters: the content checks it).
+inline constexpr std::size_t kMaxQuestChoices = 8;
+inline std::string quest_choice_key(std::string_view quest_id, std::string_view item) {
+  return "choose:" + std::string(quest_id) + ":" + std::string(item);
+}
 
 // The XP a quest grants: xp_levels of the step from its level to the next.
 std::uint64_t quest_xp(double xp_levels, std::uint64_t xp_for_next_level);

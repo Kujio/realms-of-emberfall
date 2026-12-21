@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "game/crafting.hpp"
+#include "game/lockouts.hpp"
 #include "game/zone.hpp"
 
 namespace ef::game {
@@ -113,6 +114,27 @@ void Zone::npc_talk(EntityId player, EntityId npc, ZoneSink& sink) {
   send_dialog(p, *n, n->def->greeting, sink);
 }
 
+// Phase 59: a daily is on offer on the days its giver's turn comes round to it; the rest always.
+bool Zone::quest_on_offer(const QuestDef& q) const {
+  if (!q.daily) return true;
+  const auto up = daily_offers(content_.quests, q.giver, today(), rules_.quests.daily_offers);
+  return std::find(up.begin(), up.end(), &q) != up.end();
+}
+
+std::string Zone::bounties_change_in() const { return format_span(quest_day_left(wall_now_, rules_.quests.daily_reset_hour)); }
+
+// Phase 59: what the player may pick from: the choices their race and class can use, or all if they can use none.
+std::vector<const ItemDef*> Zone::quest_choices(const PlayerEntity& p, const QuestDef& q) const {
+  std::vector<const ItemDef*> all;
+  std::vector<const ItemDef*> mine;
+  for (const auto& id : q.choices)
+    if (const ItemDef* d = content_.find_item(id)) {
+      all.push_back(d);
+      if (p.race_def && p.class_def && usable_by(*d, *p.race_def, *p.class_def)) mine.push_back(d);
+    }
+  return mine.empty() ? all : mine;
+}
+
 void Zone::send_dialog(PlayerEntity& p, const NpcEntity& n, const std::string& text, ZoneSink& sink) {
   proto::NpcDialog d;
   d.npc_id = n.id;
@@ -126,11 +148,14 @@ void Zone::send_dialog(PlayerEntity& p, const NpcEntity& n, const std::string& t
     if (p.quests.ready(*q)) add("complete:" + q->id, "[Complete] " + q->name);
     else add("status:" + q->id, "[In progress] " + q->name);
   }
+  const auto bounties = daily_offers(content_.quests, n.def->id, today(), rules_.quests.daily_offers);
+  if (!bounties.empty() && text == n.def->greeting) d.text = cut(text + "\n\n(New bounties go up in " + bounties_change_in() + ".)", 1024);
   for (const auto& q : content_.quests) {
-    if (q.giver != n.def->id) continue;
-    const QuestRefusal r = p.quests.can_accept(q, p.level, p.class_id);
+    if (q.giver != n.def->id || (q.daily && std::find(bounties.begin(), bounties.end(), &q) == bounties.end())) continue;
+    const QuestRefusal r = p.quests.can_accept(q, p.level, p.class_id, today());
+    if (r == QuestRefusal::Today) add("offer:" + q.id, "[Done today] " + q.name);
     // Offers you can take now, and (to tell you there is more) ones only a few levels away.
-    if (r == QuestRefusal::None) add("offer:" + q.id, q.name + " (level " + std::to_string(q.level) + ")");
+    else if (r == QuestRefusal::None) add("offer:" + q.id, q.name + " (level " + std::to_string(q.level) + ")");
     else if (r == QuestRefusal::Level && q.min_level <= p.level + 3) add("offer:" + q.id, q.name + " (from level " + std::to_string(q.min_level) + ")");
   }
   send(sink, p, d);
@@ -147,17 +172,24 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
   walker_attend(npc, p);
   const auto colon = key.find(':');
   const std::string_view verb = key.substr(0, colon);
-  const std::string_view qid = colon == std::string_view::npos ? std::string_view{} : key.substr(colon + 1);
+  std::string_view qid = colon == std::string_view::npos ? std::string_view{} : key.substr(colon + 1);
+  std::string_view picked;  // Phase 59: "choose:QUEST:ITEM"
+  if (verb == "choose")
+    if (const auto at = qid.find(':'); at != std::string_view::npos) {
+      picked = qid.substr(at + 1);
+      qid = qid.substr(0, at);
+    }
   const QuestDef* q = qid.empty() ? nullptr : content_.find_quest(qid);
   auto back = [&](const std::string& text) { send_dialog(p, *n, text, sink); };
   if (verb == "back" || !q) return back(n->def->greeting);
   if (verb == "offer") {
-    if (q->giver != n->def->id) return back(n->def->greeting);
+    if (q->giver != n->def->id || !quest_on_offer(*q)) return back(n->def->greeting);
     proto::NpcDialog d;
     d.npc_id = n->id;
     d.name = cut(n->def->name, 64);
     std::string text = q->offer;
-    const QuestRefusal r = p.quests.can_accept(*q, p.level, p.class_id);
+    const QuestRefusal r = p.quests.can_accept(*q, p.level, p.class_id, today());
+    if (r == QuestRefusal::Today) text = "That one is done for today, and paid for. New bounties go up in " + bounties_change_in() + ".";
     if (r == QuestRefusal::Level) text += "\n\n(Come back when you are level " + std::to_string(q->min_level) + ".)";
     d.text = cut(text, 1024);
     if (r == QuestRefusal::None) d.options.push_back({cut("accept:" + q->id, 64), "I will do it."});
@@ -165,8 +197,8 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
     return send(sink, p, d);
   }
   if (verb == "accept") {
-    if (q->giver != n->def->id) return back(n->def->greeting);
-    const QuestRefusal r = p.quests.can_accept(*q, p.level, p.class_id);
+    if (q->giver != n->def->id || !quest_on_offer(*q)) return back(n->def->greeting);
+    const QuestRefusal r = p.quests.can_accept(*q, p.level, p.class_id, today());
     if (r == QuestRefusal::Full) return back("Your mind is already full of errands. Finish or abandon one first.");
     if (r != QuestRefusal::None) return back(n->def->greeting);
     // Phase 19 (audit M11): a lore item they already have is not handed over again.
@@ -197,29 +229,44 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
   }
   if (verb == "complete") {
     if (q->turn_in_npc() != n->def->id || !p.quests.ready(*q)) return back(n->def->greeting);
-    complete_quest(p, *n, *q, sink);
-    return;
+    const auto choices = quest_choices(p, *q);
+    if (choices.size() <= 1) return complete_quest(p, *n, *q, choices.empty() ? std::string_view{} : std::string_view(choices.front()->id), sink);
+    proto::NpcDialog d;  // Phase 59: which of them will it be?
+    d.npc_id = n->id;
+    d.name = cut(n->def->name, 64);
+    d.text = cut(q->complete + "\n\nChoose your reward:", 1024);
+    for (const ItemDef* it : choices) d.options.push_back({quest_choice_key(q->id, it->id), cut(it->name, 96)});
+    d.options.push_back({"back", "Let me think about it."});
+    return send(sink, p, d);
+  }
+  if (verb == "choose") {
+    if (q->turn_in_npc() != n->def->id || !p.quests.ready(*q)) return back(n->def->greeting);
+    const auto choices = quest_choices(p, *q);
+    if (std::none_of(choices.begin(), choices.end(), [&](const ItemDef* it) { return it->id == picked; })) return back(n->def->greeting);
+    return complete_quest(p, *n, *q, picked, sink);
   }
   back(n->def->greeting);
 }
 
-void Zone::complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q, ZoneSink& sink) {
-  for (const auto& r : q.items)  // Phase 19 (audit M11): a lore reward they already hold waits
+void Zone::complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q, std::string_view choice, ZoneSink& sink) {
+  std::vector<QuestRewardItem> rewards = q.items;
+  if (!choice.empty()) rewards.push_back({std::string(choice), 1});
+  for (const auto& r : rewards)  // Phase 19 (audit M11): a lore reward they already hold waits
     if (const ItemDef* d = content_.find_item(r.item); d && lore_conflict(p.inv, *d))
       return send_dialog(p, n, "You already hold " + d->name + ", and there can be only one. Part with it, then come back.", sink);
   Inventory trial = p.inv;
-  for (const auto& r : q.items) {
+  for (const auto& r : rewards) {
     ItemStackState st{r.item, r.count, 0};
     if (!game::give_item(trial, content_, st)) return send_dialog(p, n, "Make room in your pack for your reward, then come back.", sink);
   }
-  if (!p.quests.complete(q)) return;
+  if (!p.quests.complete(q, today())) return;
   send(sink, p, proto::ChatMessage{kChatSystem, "", "You have completed the quest: " + q.name + "!"});
-  for (const auto& r : q.items) {
+  for (const auto& r : rewards) {
     ItemStackState st{r.item, r.count, 0};
     give_item(p, st);
     send(sink, p, proto::ChatMessage{kChatSystem, "", "You receive " + (r.count > 1 ? std::to_string(r.count) + " " : std::string()) + item_name(r.item) + "."});
   }
-  if (!q.items.empty()) mark_inventory(p);
+  if (!rewards.empty()) mark_inventory(p);
   if (q.coin > 0) add_coin(p.id, static_cast<std::uint64_t>(q.coin), sink);
   for (const auto& [f, v] : q.faction) adjust_faction(p.id, f, v, sink);
   // Phase 18: a quest of the top level is sized on the last level that still has a step (59 to 60), so

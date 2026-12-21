@@ -206,6 +206,11 @@
     "max_level_gap": 3,
     "min_items": 600
   },
+  "quests": {
+    "_comment": "Phase 59: daily quests (bounties). daily_offers: how many of a giver's dailies are up each day, in turn (1..8). daily_reset_hour: the hour, UTC, a new day's go up (0..23); each can be done once a day.",
+    "daily_offers": 3,
+    "daily_reset_hour": 8
+  },
   "world": {
     "_comment": "Phase 24: the world's clock and weather. Game time runs on real time: real_ms_per_game_minute (3000 = a game hour every 3 real minutes, a day every 72), starting at epoch_minute (game minute of the day at unix time 0). Night runs from dusk_hour to dawn_hour (for /time; the client draws the sky from the clock). weather_kinds lists every kind ('clear' first; the client draws each, content/environments.json 'weather'). A zone's weather comes from its climate (the zone's 'climate', else its theme biome's here; dungeons have none): the day is cut into spells of spell_hours game hours, and each spell rolls a kind by the odds (weights), the same for everyone, from the zone id and the time.",
     "real_ms_per_game_minute": 3000,

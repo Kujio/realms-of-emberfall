@@ -121,6 +121,17 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
                  recipes: set | None = None) -> None:
     ids = set()
     by_id = {q.get("id"): q for q in quests}
+    # Phase 59: quest items that quests themselves pay out (bounty seals), so one may ask for them without a drop: item ->
+    # the quests that pay it, but for those that ask for it themselves without one.
+    rewarded: dict[str, set] = {}
+    for q in quests:
+        r = q.get("rewards") if isinstance(q.get("rewards"), dict) else {}
+        wants = {s.get("item") for s in q.get("steps", []) if isinstance(s, dict) and not s.get("drops_from")}
+        paid = [i.get("item") for i in r.get("items") or [] if isinstance(i, dict)]
+        paid += [i for i in r.get("choices") or [] if isinstance(i, str)] if isinstance(r.get("choices"), list) else []
+        for item in paid:
+            if item not in wants:
+                rewarded.setdefault(item, set()).add(q.get("id"))
 
     def qnpc(w: str, nid, what: str) -> None:
         n = npcs.get(nid or "")
@@ -159,7 +170,7 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
         for pre in q.get("prereqs", []):
             if pre not in by_id:
                 c.err(f"{w}: unknown prerequisite '{pre}'")
-            elif by_id[pre].get("repeatable"):
+            elif by_id[pre].get("repeatable") or by_id[pre].get("daily"):
                 c.err(f"{w}: prerequisite '{pre}' is repeatable, which never counts as done")
         steps = q.get("steps", [])
         if not 1 <= len(steps) <= 12:
@@ -184,8 +195,8 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
                         c.err(f"{w}: drops_from names unknown mob '{m}'")
                 if s.get("drops_from") and it is not None and it.get("kind") != "quest":
                     c.err(f"{w}: only quest items drop from 'drops_from'")
-                if not s.get("drops_from") and it is not None and it.get("kind") == "quest":
-                    c.err(f"{w}: quest item '{s.get('item')}' has no 'drops_from', so nothing ever drops it")
+                if not s.get("drops_from") and it is not None and it.get("kind") == "quest" and s.get("item") not in rewarded:
+                    c.err(f"{w}: quest item '{s.get('item')}' has no 'drops_from' and no other quest rewards it, so nobody can have it")
             elif t in ("talk", "deliver"):
                 talk_npc(w, s.get("npc"))
                 if s.get("item") and s["item"] not in items:
@@ -215,6 +226,26 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
         for it in r.get("items", []):
             if it.get("item") not in items:
                 c.err(f"{w}: rewards unknown item '{it.get('item')}'")
+        if not isinstance(q.get("daily", False), bool):
+            c.err(f"{w}: daily must be true or false")
+        choices = r.get("choices", [])  # Phase 59: the player picks one, as the server checks
+        if not isinstance(choices, list) or not all(isinstance(i, str) for i in choices):
+            c.err(f"{w}: choices must be a list of item ids")
+            choices = []
+        elif "choices" in r and not 2 <= len(choices) <= 8:
+            c.err(f"{w}: a choice of rewards is of 2..8")
+        for n, iid in enumerate(choices):
+            it = items.get(iid)
+            if it is None:
+                c.err(f"{w}: offers unknown item '{iid}'")
+            elif int(it.get("req_level", 1)) > lvl:
+                c.err(f"{w}: offers '{iid}' of level {it.get('req_level')}, above the quest's own {lvl}")
+            elif it.get("lore") and any(g.get("item") == iid for g in r.get("items", []) + q.get("give", [])):
+                c.err(f"{w}: lore item '{iid}' may be granted only once, one at a time")
+            if iid in choices[:n]:
+                c.err(f"{w}: offers '{iid}' twice")
+            if len(f"choose:{qid}:{iid}") > 64:
+                c.err(f"{w}: its id and the offered item '{iid}' are too long together")
         seen: set = set()  # across the gift and the reward too (a carried lore gift would block the reward)
         for grants in (q.get("give", []), r.get("items", [])):  # Phase 19, as the server checks
             for g in grants:
