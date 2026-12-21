@@ -25,14 +25,15 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 - **Bounty seals.** Bounties pay in coin and in copper, silver or gold seals. Bring the clerk eight and choose something from
   the chest: 32 new rings, cloaks, masks, necklaces and earrings that are found nowhere else.
 - **Choose your reward.** The last quest of a chain, and every dungeon boss quest from the Rattle King to the Emberwyrm, lets
-  you choose from what your class can wear, with the item's details against what you have on.
+  you choose from what your class can wear, with the item's details against what you have on. When only one
+  of them is for your class, you are simply given it.
+- **Abandon without loss.** Giving up a quest returns the trade goods or seals you had already handed over for it.
 
 ## Known limitations
 
 - The Known limitations of earlier releases still apply, except those a later release lists as fixed:
   see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
 - Boss quests already done under an earlier version cannot be done again for a choice.
-- A quest whose items have been handed over does not give them back if it is abandoned: choose the reward first.
 
 # Realms of Emberfall 0.51.0
 

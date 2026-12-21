@@ -3165,14 +3165,18 @@ is another game's race name, and it was replaced.
   protocol already carried; a key is at most 64 characters, so the content check adds up the quest's and the item's ids. A
   0.51 client can therefore take bounties and choose rewards, by name only.
 - **Dailies are kept in the quest book**, as the day each was last done, and forgotten once a later day's is recorded: at
-  most a day's worth is saved. A clock set back gives no second go (a day counts as done if that or a later one was).
+  most a day's worth is saved. A clock set back gives no second go: once a daily is done on a day, every earlier day is
+  closed, to taking and to turning in, until the clock has caught up.
 - **Three bounties in turn, the same for everyone.** The board shows the next three of its list each day rather than a
   random draw, so friends see the same ones, none is missing for weeks, and nothing has to be saved. A bounty taken one day
   can be turned in on another, and uses up the day it is turned in.
 - **Seals in three tiers**, so that a level 60 cannot farm level 20 bounties for level 50 gear. The seals and what they buy
   cannot be traded or sold. Boards of one tier pay the same seal: a clerk takes copper earned in another zone.
 - **The gear seals buy** is half as strong again as a rare piece of its level, and only jewelry, cloaks and masks, so that
-  dungeon armor and weapons stay the reason to go into dungeons. One of each; a duplicate is refused before anything is taken.
+  dungeon armor and weapons stay the reason to go into dungeons. One of each: choosing a duplicate is refused, and another
+  can be chosen.
+- **Abandoning gives back goods already handed over** (trade loot, seals), since the clerk takes the seals before showing the
+  chest; not what the quest had creatures drop for it. Without room for them the quest is kept.
 - **A choice shows only what one can use**; when nothing is usable, everything is shown (better a gift to a friend than nothing),
   and when one thing is, it is given without asking.
 - **Ten older boss quests** gave one fixed chest piece, useless to most classes. They give a choice of the four kinds now.

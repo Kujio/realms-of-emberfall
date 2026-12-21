@@ -249,6 +249,8 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
 }
 
 void Zone::complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q, std::string_view choice, ZoneSink& sink) {
+  if (q.daily && p.quests.done_on(q.id, today()))  // (only a clock set back brings this about)
+    return send_dialog(p, n, "That one is paid for today. Come back when new bounties go up.", sink);
   std::vector<QuestRewardItem> rewards = q.items;
   if (!choice.empty()) rewards.push_back({std::string(choice), 1});
   for (const auto& r : rewards)  // Phase 19 (audit M11): a lore reward they already hold waits
@@ -287,7 +289,26 @@ void Zone::quest_abandon(EntityId player, std::string_view quest_id, ZoneSink& s
   PlayerEntity* p = find(player);
   if (!p) return;
   const QuestDef* q = content_.find_quest(quest_id);
-  if (!q || !p->quests.abandon(quest_id)) return;
+  const ActiveQuest* a = q ? p->quests.find(quest_id) : nullptr;
+  if (!a) return;
+  // Phase 59: goods of the player's own already handed over (trade loot, bounty seals) are given back; what the quest
+  // itself had creatures drop is not. All or nothing: with no room for them, the quest is kept.
+  Inventory back = p->inv;
+  bool returned = false;
+  for (std::size_t i = 0; i < q->steps.size() && static_cast<int>(i) < a->step; ++i) {
+    const QuestStepDef& s = q->steps[i];
+    if (s.type != QuestStepType::Collect || !s.drops_from.empty()) continue;
+    ItemStackState st{s.item, s.count, 0};
+    if (!game::give_item(back, content_, st))
+      return send(sink, *p, proto::ChatMessage{kChatSystem, "", "Make room in your pack for what you handed over, then abandon it."});
+    returned = true;
+  }
+  if (!p->quests.abandon(quest_id)) return;
+  if (returned) {
+    p->inv = std::move(back);
+    mark_inventory(*p);
+    send(sink, *p, proto::ChatMessage{kChatSystem, "", "You are given back what you handed over for it."});
+  }
   // Phase 19 (audit M11): what the giver handed over goes back with the errand (as much as is still
   // carried or banked), or accepting and abandoning again would mint it without end. Gifts are no-trade
   // (the content checks it), so the pack and the bank are everywhere they can be.

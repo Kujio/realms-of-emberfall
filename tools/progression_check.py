@@ -124,6 +124,7 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
     # Phase 59: quest items that quests themselves pay out (bounty seals), so one may ask for them without a drop: item ->
     # the quests that pay it, but for those that ask for it themselves without one.
     rewarded: dict[str, set] = {}
+    given: dict[str, str] = {}  # what a giver hands over -> the quest: two alike, and abandoning one takes the other's
     for q in quests:
         r = q.get("rewards") if isinstance(q.get("rewards"), dict) else {}
         wants = {s.get("item") for s in q.get("steps", []) if isinstance(s, dict) and not s.get("drops_from")}
@@ -213,6 +214,8 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
             if not s.get("text"):
                 c.err(f"{w}: each step needs a journal text")
         for g in q.get("give", []):
+            if given.setdefault(g.get("item", ""), qid) != qid and not q.get("epic"):
+                c.err(f"{w}: hands over '{g.get('item')}', as '{given[g.get('item', '')]}' does: abandoning one would take the other's")
             if items.get(g.get("item", ""), {}).get("kind") != "quest":
                 c.err(f"{w}: only quest items are handed out on accepting ('{g.get('item')}')")
             elif not items.get(g.get("item", ""), {}).get("no_trade"):

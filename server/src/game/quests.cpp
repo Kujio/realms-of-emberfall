@@ -32,7 +32,7 @@ ActiveQuest* QuestBook::find_mut(std::string_view id) {
 bool QuestBook::is_done(std::string_view id) const { return std::find(done_.begin(), done_.end(), id) != done_.end(); }
 
 bool QuestBook::done_on(std::string_view id, std::int64_t day) const {
-  return std::any_of(daily_.begin(), daily_.end(), [&](const auto& d) { return d.first == id && d.second >= day; });
+  return std::any_of(daily_.begin(), daily_.end(), [&](const auto& d) { return d.second > day || (d.second == day && d.first == id); });
 }
 
 QuestRefusal QuestBook::can_accept(const QuestDef& q, int level, std::string_view class_id, std::int64_t day) const {
@@ -116,10 +116,10 @@ bool QuestBook::ready(const QuestDef& q) const {
 }
 
 bool QuestBook::complete(const QuestDef& q, std::int64_t day) {
-  if (!ready(q)) return false;
+  if (!ready(q) || (q.daily && done_on(q.id, day))) return false;
   abandon(q.id);
   if (q.daily) {  // Phase 59: earlier days' are done with
-    std::erase_if(daily_, [&](const auto& d) { return d.second < day || d.first == q.id; });
+    std::erase_if(daily_, [&](const auto& d) { return d.second < day; });
     daily_.emplace_back(q.id, day);  // (at most one for each daily there is)
   }
   if (!q.repeatable && !is_done(q.id)) done_.push_back(q.id);

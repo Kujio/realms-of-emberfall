@@ -760,6 +760,7 @@
   "drowned_prayer": {"description": "Prayer beads of the monks of Hollowmere, worn smooth and still wet.", "id": "drowned_prayer", "kind": "quest", "name": "Drowned Prayer Beads", "no_trade": true, "stack": 10, "value": 0},
   "bogwarden_report": {"description": "Hesper Lune's report on the abbey under the bog. The ink has run, but not enough.", "id": "bogwarden_report", "kind": "quest", "name": "Bogwarden's Report", "no_trade": true, "stack": 10, "value": 0},
   "outrider_letter": {"description": "A letter of introduction in Outrider Vashti's square hand.", "id": "outrider_letter", "kind": "quest", "name": "Outriders' Letter", "no_trade": true, "stack": 10, "value": 0},
+  "outrider_orders": {"description": "Orders for the scout in the Cinderspire, in Outrider Vashti's square hand.", "id": "outrider_orders", "kind": "quest", "name": "Outriders' Orders", "no_trade": true, "stack": 10, "value": 0},
   "frozen_journal": {"description": "A page from a lost expedition's journal, stiff with ice.", "id": "frozen_journal", "kind": "quest", "name": "Frozen Journal Page", "no_trade": true, "stack": 10, "value": 0},
   "giant_rune": {"description": "A stone the size of a loaf, cut with a frost giant's rune.", "id": "giant_rune", "kind": "quest", "name": "Giant's Rune-Stone", "no_trade": true, "stack": 10, "value": 0},
   "root_sample": {"description": "A cutting from the Gloomroot. It has not stopped growing.", "id": "root_sample", "kind": "quest", "name": "Pale Root Cutting", "no_trade": true, "stack": 10, "value": 0},

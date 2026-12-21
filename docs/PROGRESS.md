@@ -88,15 +88,15 @@ six zones' layouts are not, so a 0.51.0 client says its copy differs there and a
 - **Seals**: copper (levels 20-30), silver (30-46) and gold (46-60), eight for one of a clerk's four pieces (32 new items).
 - **A choice of reward** (`QuestDef::choices`, `Zone::quest_choices`): what the player's race and class can use, picked in the
   dialogue; the ten older boss quests now give a choice of chest piece in place of one fixed for one kind of armor.
+- **Abandoning** a quest gives back trade goods and seals already handed over for it (`Zone::quest_abandon`).
 - **Client**: a reward option is coloured by rarity, says its slot and has the item's tooltip against what is worn; bounties
   are gold, those done today grey.
-- **Checks**: 8 new server cases, a new client section, 14 more broken copies in the validator's self-test, and
+- **Checks**: 8 new server cases, a new client section, 15 more broken copies in the validator's self-test, and
   `gen_items.py` refuses a quest item that takes a trade loot item's id. The autotest has `--bounty ZONE,CLERK,BOARD`.
 
 **Stubbed / limitations**
 - The boards are the clerks' dialogue: there is no board prop to click, and bounties are not shown on the map.
 - Boss quests done before this version cannot be repeated for a choice.
-- An abandoned trade of seals does not give back seals already handed over (as for every collect quest).
 
 **Next**
 - Boss fights: a signature mechanic for each dungeon boss, with a warning on the ground before it lands.

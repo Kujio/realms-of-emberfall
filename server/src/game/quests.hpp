@@ -93,7 +93,8 @@ class QuestBook {
 
   // Why a character of `level` and `class_id` may not take the quest on quest day `day` (None = they may).
   QuestRefusal can_accept(const QuestDef& q, int level, std::string_view class_id, std::int64_t day = 0) const;
-  // Phase 59: whether daily quest `id` was turned in on `day` (or later: a clock set back gives no second go).
+  // Phase 59: whether daily quest `id` was turned in on `day`, or any daily on a later one: a day that is over stays
+  // over, so a clock set back gives no second go (none is on until the clock has caught up).
   bool done_on(std::string_view id, std::int64_t day) const;
   bool accept(const QuestDef& q);
   bool abandon(std::string_view id);
@@ -107,8 +108,8 @@ class QuestBook {
   bool try_talk(const QuestDef& q, std::string_view npc_id, bool has_item);
   // Every step done: ready to turn in at q.turn_in_npc().
   bool ready(const QuestDef& q) const;
-  // Turns the quest in on quest day `day` (it must be ready). Repeatable quests do not count as done; a daily
-  // one is remembered until the day is over.
+  // Turns the quest in on quest day `day` (it must be ready, and a daily one not done_on the day already).
+  // Repeatable quests do not count as done; a daily one is remembered until a later day's is done.
   bool complete(const QuestDef& q, std::int64_t day = 0);
 
   // {"active":[{"id":..,"step":..,"count":..}],"done":[..],"daily":{"id":day}} ("daily" only when there are

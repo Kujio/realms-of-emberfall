@@ -395,8 +395,18 @@ TEST_CASE("a daily quest can be done once a day, and the book remembers across a
   back.on_kill({&q}, "ember_rat");
   REQUIRE(back.complete(q, 102));
   CHECK(back.can_accept(q, 10, "warrior", 102) == QuestRefusal::Today);
-  // Another day's are forgotten once a later one is done.
+  // Another day's are forgotten once a later one is done, and a day gone by stays closed: to this one, to others, and to
+  // one already in hand.
+  REQUIRE(back.can_accept(q, 10, "warrior", 103) == QuestRefusal::None);
+  REQUIRE(back.accept(q));
+  back.on_kill({&q}, "ember_rat");
+  CHECK_FALSE(back.complete(q, 102));
+  CHECK(back.ready(q));  // kept, for a later day
   REQUIRE(do_daily(back, other, 103));
+  CHECK(back.can_accept(other, 10, "warrior", 102) == QuestRefusal::Today);
+  CHECK(QuestBook::from_json(back.to_json()).done_on("never_done", 102));
+  CHECK_FALSE(back.complete(q, 102));
+  REQUIRE(back.abandon("rats"));
   CHECK(back.to_json().find("rats") == std::string::npos);
   // However many there are, none is done without being remembered.
   QuestBook busy;
@@ -410,8 +420,8 @@ TEST_CASE("a daily quest can be done once a day, and the book remembers across a
   CHECK(QuestBook{}.to_json().find("daily") == std::string::npos);
   const QuestBook odd = QuestBook::from_json(R"({"daily":{"":5,"a":"x","b":1.5,"c":7}})");
   CHECK(odd.done_on("c", 7));
-  CHECK_FALSE(odd.done_on("a", 0));
-  CHECK_FALSE(odd.done_on("b", 0));
+  CHECK_FALSE(odd.done_on("a", 7));
+  CHECK_FALSE(odd.done_on("b", 7));
   CHECK_FALSE(QuestBook::from_json(R"({"daily":[1,2]})").done_on("c", 0));
 }
 
@@ -601,6 +611,22 @@ TEST_CASE("seals are traded for a reward of the player's choosing, one they can 
   town.zone->npc_choose(town.p, clerk, quest_choice_key(q->id, pick), town.sink);
   CHECK(has(pick) == 1);
   REQUIRE(town.zone->find(town.p)->quests.find(q->id));
+  // Thought better of: the seals come back, once.
+  const int left = has("bounty_seal_copper");
+  town.zone->quest_abandon(town.p, q->id, town.sink);
+  CHECK(has("bounty_seal_copper") == left + price);
+  town.zone->quest_abandon(town.p, q->id, town.sink);
+  CHECK(has("bounty_seal_copper") == left + price);
+  town.zone->npc_choose(town.p, clerk, "accept:seals_redrock", town.sink);
+  CHECK(has("bounty_seal_copper") == left);
+  // With no room for them the trade stands.
+  Inventory& inv = town.zone->find(town.p)->inv;
+  const Inventory before = inv;
+  for (auto& st : inv.general)
+    if (st.empty() || st.item_id == "bounty_seal_copper") st = {pick, 1, 0};
+  town.zone->quest_abandon(town.p, q->id, town.sink);
+  CHECK(town.zone->find(town.p)->quests.find(q->id));
+  inv = before;
   town.zone->npc_choose(town.p, clerk, quest_choice_key(q->id, q->choices[3]), town.sink);
   CHECK(has(q->choices[3]) == 1);
 }

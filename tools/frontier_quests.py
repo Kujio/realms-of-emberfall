@@ -23,6 +23,7 @@ FRONTIER_ITEMS = [
     ("drowned_prayer", "Drowned Prayer Beads", "Prayer beads of the monks of Hollowmere, worn smooth and still wet."),
     ("bogwarden_report", "Bogwarden's Report", "Hesper Lune's report on the abbey under the bog. The ink has run, but not enough."),
     ("outrider_letter", "Outriders' Letter", "A letter of introduction in Outrider Vashti's square hand."),
+    ("outrider_orders", "Outriders' Orders", "Orders for the scout in the Cinderspire, in Outrider Vashti's square hand."),
     ("frozen_journal", "Frozen Journal Page", "A page from a lost expedition's journal, stiff with ice."),
     ("giant_rune", "Giant's Rune-Stone", "A stone the size of a loaf, cut with a frost giant's rune."),
     ("root_sample", "Pale Root Cutting", "A cutting from the Gloomroot. It has not stopped growing."),
@@ -287,8 +288,8 @@ letter("steppe_north", "North, Where It Is Quiet", "outrider_vashti", 36, "frost
        "Carry Vashti's letter to Pathfinder Torvald in the Frostveil Tundra",
        "An old friend of mine, Torvald, has a camp in the middle of the Frostveil. He is looking for people who do not die easily. Give him this.",
        "Vashti says you do not die easily. We shall see. No, no, come to the fire first.", prereqs=["steppe_barrows"])
-letter("steppe_east", "East, Where It Burns", "outrider_vashti", 38, "cinderspire_wastes", "outrider_letter", "ashscout_merrin",
-       "Carry Vashti's letter to Ashscout Merrin in the Cinderspire Wastes",
+letter("steppe_east", "East, Where It Burns", "outrider_vashti", 38, "cinderspire_wastes", "outrider_orders", "ashscout_merrin",
+       "Carry Vashti's orders to Ashscout Merrin in the Cinderspire Wastes",
        "The cult's roads all lead east, to the Cinderspire. I have one scout there, Merrin, and she has stopped joking in her reports. Take her this, and lend her a hand.",
        "Vashti sent help? She must be worried. Good. So am I.", prereqs=["steppe_sigils"])
 

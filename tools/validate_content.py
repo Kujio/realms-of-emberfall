@@ -1537,10 +1537,12 @@ def _quest(d, qid: str) -> dict:
 
 
 def _seals_from_themselves(d) -> None:
-    """Only the trade of copper seals pays copper seals."""
+    """Only the Redrock's trade of copper seals pays copper seals (the other tiers' bounties still pay theirs)."""
     for q in d["quests"]:
-        if q.get("daily"):
-            q["rewards"].pop("items", None)
+        if q.get("daily") and q["rewards"]["items"][0]["item"] == "bounty_seal_copper":
+            q["rewards"].pop("items")
+        elif q["id"] in ("seals_hollowpine", "seals_gloomfen"):
+            q["steps"][0]["item"] = "bounty_seal_silver"
     _quest(d, "seals_redrock")["rewards"]["items"] = [{"item": "bounty_seal_copper", "count": 1}]
 
 
@@ -1640,7 +1642,8 @@ SELF_TESTS = [
     ("quests.json", lambda d: _quest(d, "redrock_payroll").__setitem__("prereqs", ["bounty_redrock_outlaws"]), "is repeatable, which never counts as done"),
     ("quests.json", lambda d: _quest(d, "bounty_redrock_outlaws").__setitem__("daily", "yes"), "daily must be true or false"),
     ("quests.json", lambda d: [q["rewards"].pop("items", None) for q in d["quests"] if q.get("daily")], "has no 'drops_from' and no other quest rewards it"),
-    ("quests.json", lambda d: _seals_from_themselves(d), "has no 'drops_from' and no other quest rewards it"),
+    ("quests.json", _seals_from_themselves, "quest item 'bounty_seal_copper' has no 'drops_from' and no other quest rewards it"),
+    ("quests.json", lambda d: _quest(d, "steppe_east")["give"][0].__setitem__("item", "outrider_letter"), "abandoning one would take the other's"),
     ("quests.json", lambda d: _quest(d, "seals_redrock")["rewards"]["choices"].__setitem__(0, "no_such_item"), "offers unknown item 'no_such_item'"),
     ("quests.json", lambda d: _quest(d, "seals_redrock")["rewards"]["choices"].__setitem__(0, _quest(d, "seals_redrock")["rewards"]["choices"][1]), "twice"),
     ("quests.json", lambda d: _quest(d, "seals_redrock")["rewards"].__setitem__("choices", ["bounty_red_dust_shawl"]), "a choice of rewards is of 2..8"),

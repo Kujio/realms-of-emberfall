@@ -443,9 +443,30 @@ def off_routes(x: float, z: float, roads: list, rivers: list) -> bool:
     return all(line_distance(x, z, r["points"]) >= reach(r) + 3.0 for r in rivers)
 
 
-def build_outpost(b: "ZoneBuild", npcs: list[dict], zid: str, fx: float, fz: float, arg: str) -> None:
+OUTPOST_TENTS = [(-12.0, -8.0), (12.0, -8.0), (-12.0, 10.0), (12.0, 10.0)]  # from its fire
+
+
+def tents_off_roads(zid: str, fx: float, fz: float, roads: list[dict]) -> list[tuple[float, float]]:
+    """Phase 59: OUTPOST_TENTS, each moved the least it takes to stand clear of the zone's roads, of the others and of the
+    people round the fire (the quest giver and the bounty clerk stand at (8, 8) and (-8, 8))."""
+    out: list[tuple[float, float]] = []
+
+    def clear(x: float, z: float) -> bool:
+        return all(line_distance(fx + x, fz + z, r["points"]) >= r["width"] / 2 + 4.0 for r in roads) and \
+            all(math.hypot(x - ox, z - oz) >= 9.0 for ox, oz in out) and \
+            all(math.hypot(x - ox, z - oz) >= 4.4 for ox, oz in ((8.0, 8.0), (-8.0, 8.0)))
+    ring = [(r1(math.cos(math.radians(a)) * r), r1(math.sin(math.radians(a)) * r)) for r in (12.0, 14.0, 16.0, 18.0, 20.0) for a in range(0, 360, 10)]
+    for dx, dz in OUTPOST_TENTS:
+        spots = [p for p in [(dx, dz), *sorted(ring, key=lambda p: math.hypot(p[0] - dx, p[1] - dz))] if clear(*p)]
+        if not spots:
+            raise SystemExit(f"{zid}: no room for a tent off the roads at the outpost ({fx:.0f}, {fz:.0f}); move it")
+        out.append(spots[0])
+    return out
+
+
+def build_outpost(b: "ZoneBuild", npcs: list[dict], zid: str, fx: float, fz: float, arg: str, tents: list[tuple[float, float]] | None = None) -> None:
     """Tents round a fire, with the NPCs of OUTPOSTS[arg] in a ring about it."""
-    for i, (dx, dz) in enumerate([(-12, -8), (12, -8), (-12, 10), (12, 10)]):
+    for i, (dx, dz) in enumerate(tents or OUTPOST_TENTS):
         b.place("tent", fx + dx, fz + dz, (math.pi / 2) * (i % 2))
     b.place("brazier", fx, fz, 0.0)
     b.clear.append((fx, fz, OUTPOST_CLEAR))
@@ -478,7 +499,7 @@ def late_outpost(spec: dict, b: "ZoneBuild", scattered: int, npcs: list[dict], r
         roads.append({"kind": "path", "width": PATH_WIDTH, "points": road((0.0, 0.0), (fx, fz), random.Random(f"outpost:{zid}"))})
     b.drop(scattered, lambda p: math.hypot(p["x"] - fx, p["z"] - fz) >= OUTPOST_CLEAR and off_routes(p["x"], p["z"], roads, rivers)
            if p["prop"] not in ("campfire", "bedroll", "tent") else True)
-    build_outpost(b, npcs, zid, fx, fz, arg)
+    build_outpost(b, npcs, zid, fx, fz, arg, tents_off_roads(zid, fx, fz, roads))
 
 
 def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) -> dict:
