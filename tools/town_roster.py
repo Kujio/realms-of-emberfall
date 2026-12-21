@@ -6,9 +6,10 @@ from __future__ import annotations
 
 # The townsfolk kinds (gen_mobs.py TOWNSFOLK) who have a name of their own, by city.
 NAMES: dict[str, dict[str, str]] = {
-    "emberhold": {"hawker": "Jory Pepperday", "porter": "Bram Tolliver", "groom": "Wat Hollin"},
-    "thornwood": {"hawker": "Linnet Hazelwick", "porter": "Osric Barrowby", "groom": "Pip Thistledown"},
-    "cragmouth": {"hawker": "Tibb Hobnail", "porter": "Greta Stonehaul", "groom": "Dagny Hearthrock"},
+    "emberhold": {"hawker": "Jory Pepperday", "porter": "Bram Tolliver", "groom": "Wat Hollin", "smith": "Hob Cinderhand", "washer": "Maud Fairwater"},
+    "thornwood": {"hawker": "Linnet Hazelwick", "porter": "Osric Barrowby", "groom": "Pip Thistledown", "smith": "Ansel Birchmallet",
+                  "washer": "Elsie Brookmere"},
+    "cragmouth": {"hawker": "Tibb Hobnail", "porter": "Greta Stonehaul", "groom": "Dagny Hearthrock", "smith": "Brokk Emberjaw", "washer": "Hilde Coldspring"},
 }
 
 # Phase 47: what each kind of townsfolk carries about between the stops of their rounds (models.json item visuals whose
@@ -22,6 +23,8 @@ LOADS: dict[str, list[str]] = {
     "townswoman": ["carry_basket", "carry_parcels"],
     "townsman": ["carry_firewood", "carry_keg"],
     "groom": ["carry_bucket", "carry_brush"],  # Phase 54: in one hand, at a task of its round (never at random)
+    "smith": ["carry_tongs", "carry_hammer"],  # Phase 58: the same
+    "washer": ["carry_bucket", "carry_washboard", "carry_linen"],
 }
 KEEPS_LOAD = {"hawker"}
 

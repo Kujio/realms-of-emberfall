@@ -6,6 +6,7 @@ extends Node3D
 const Proto := preload("res://scripts/net/protocol.gd")
 const LocalPlayer := preload("res://scripts/world/local_player.gd")
 const RemoteEntity := preload("res://scripts/world/remote_entity.gd")
+const CharacterVisual := preload("res://scripts/world/character_visual.gd")
 const Effects := preload("res://scripts/world/effects.gd")
 const ScreenCues := preload("res://scripts/ui/screen_cues.gd")
 const CreditsWindow := preload("res://scripts/ui/credits_window.gd")
@@ -180,6 +181,7 @@ func _ready() -> void:
 		sky.night_changed.connect(_on_night_changed)
 		if not Session.world_time.is_empty():
 			_apply_world_time(Session.world_time)
+	CharacterVisual.night = sky != null and sky.is_night  # Phase 58 (afresh in each zone: the last one's is not this one's)
 
 	var me: Dictionary = _my_character()
 	my_level = int(me.get("level", 1))
@@ -251,6 +253,7 @@ func _apply_world_time(msg: Dictionary) -> void:
 ## Phase 24: some places sound different at night (content/audio.json "ambience_night"); others keep
 ## their daytime ambience.
 func _on_night_changed(night: bool) -> void:
+	CharacterVisual.night = night  # Phase 58: those sitting by a camp's fire doze off
 	var biome: String = str(zone.theme.get("biome", ""))
 	var ev: String = Audio.zone_event("ambience_night", zone.id, biome) if night else ""
 	if ev == "":

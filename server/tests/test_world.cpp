@@ -975,7 +975,7 @@ TEST_CASE("roads: a walker is on one within half its width; one point is a plaza
 // (client/tests/test_runner.gd _test_roads_speed), so the two sides read the roads alike.
 TEST_CASE("shipped roads: layout hashes pinned for the client", "[world][roads][content]") {
   const std::vector<std::pair<std::string, std::uint32_t>> pinned = {
-      {"emberhold", 1011607569u}, {"thornwood", 3783393319u}, {"cragmouth", 2381766171u}, {"emberglade", 1654745890u}};
+      {"emberhold", 900708446u}, {"thornwood", 4161374195u}, {"cragmouth", 3039988507u}, {"emberglade", 1654745890u}};
   for (const auto& [id, hash] : pinned) {
     const ZoneDef* z = content().find_zone(id);
     REQUIRE(z != nullptr);

@@ -344,6 +344,10 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
 - Phase 57: what a supper leaves for breakfast (a meal's `breakfast.kept`) is a `stock` visual like any other:
   `stock_bundle` (and `stock_bundle_large`, the giants') and `stock_potted`. `--lineup DIR --stock` writes them as
   `breakfast_kept.png`.
+- Phase 58: the smith's and washer's tools are `carry` visuals like the groom's bucket and brush (`tools/gen_models.py`
+  `CARRIES`): `carry_hammer` (grip `hammer`), `carry_tongs` (`tongs`, a glowing bar in its jaws), `carry_washboard`
+  (`scrub`) and `carry_linen` (`linen`), each held at `main_hand` with its handle at the origin. Their props, `smithy`
+  and `wash_place`, come from `tools/world_props.py` like the stable's.
 
 ## 6. Mobs and NPCs
 

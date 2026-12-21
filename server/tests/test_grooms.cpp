@@ -1,6 +1,7 @@
 // Phase 54: each starting city's groom sees to the mounts at the stablemaster's rail by day, round and round: fills a
 // bucket at the water butt, waters the two troughs, takes a brush from the stand and brushes each mount in turn, with
 // what each task holds in its hand, turned to what it works at, now and then saying so (a route's `tasks`).
+// Phase 58: and each city's smith and washer work rounds of their own the same way (by the crafting yard; by the well).
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
@@ -19,22 +20,23 @@ namespace {
 
 constexpr std::uint32_t kLater = 1u << 30;
 const char* const kCities[] = {"emberhold", "thornwood", "cragmouth"};
+const char* const kTrades[] = {"groom", "smith", "washer"};  // Phase 58: the smith and the washer
 
-EntityId groom_of(const Zone& zone, const std::string& city) {
+EntityId groom_of(const Zone& zone, const std::string& city, const std::string& kind = "groom") {
   EntityId id = 0;
   zone.for_each_mob([&](const MobEntity& m) {
-    if (m.alive() && !m.away && m.def->id == city + "_groom") id = m.id;
+    if (m.alive() && !m.away && m.def->id == city + "_" + kind) id = m.id;
   });
   return id;
 }
 
 // (By pointer: a reference returned from a call given a temporary string reads as dangling to the compiler.)
-const MobSpawn* round_of(const std::string& city) {
+const MobSpawn* round_of(const std::string& city, const std::string& kind = "groom") {
   const ZoneDef* z = content().find_zone(city);
   REQUIRE(z != nullptr);
   for (const auto& sp : z->spawns)
-    if (sp.mob == city + "_groom") return &sp;
-  FAIL("no groom in " << city);
+    if (sp.mob == city + "_" + kind) return &sp;
+  FAIL("no " << kind << " in " << city);
   return nullptr;
 }
 
@@ -64,11 +66,13 @@ struct Stable {
   std::uint32_t t = 0;
   EntityId p = 0;
   std::string city;
+  std::string kind;
 
-  explicit Stable(const std::string& id) : zone(*content().find_zone(id), content(), kDt, 54), city(id) {
+  explicit Stable(const std::string& id, std::string trade = "groom")
+      : zone(*content().find_zone(id), content(), kDt, 54), city(id), kind(std::move(trade)) {
     zone.set_night(false);
     zone.set_day(7);
-    const MobSpawn& sp = *round_of(id);
+    const MobSpawn& sp = *round_of(id, kind);
     p = zone.add_player(at(sp.route[0], sp.route[1] - 4.0f, "Onlooker", 5));  // (on the road side of the rail)
     tick();
   }
@@ -84,7 +88,7 @@ struct Stable {
     return false;
   }
   MobEntity& groom() {
-    const EntityId id = groom_of(zone, city);
+    const EntityId id = groom_of(zone, city, kind);
     REQUIRE(id != 0);
     return *zone.find_mob(id);
   }
@@ -101,11 +105,13 @@ struct Stable {
 }  // namespace
 
 TEST_CASE("Phase 54: each city's groom fills a bucket, waters the troughs, then brushes each mount, round and round", "[zone][town][grooms]") {
-  for (const char* city : kCities) {
-    INFO(city);
-    Stable s(city);
-    const MobSpawn& sp = *round_of(city);
-    const BarkSet& b = *barks_of(std::string(city) + "_groom");
+  // (Phase 58: and its smith and washer work their rounds the same way.)
+  for (const char* city : kCities)
+  for (const char* kind : kTrades) {
+    INFO(city << " " << kind);
+    Stable s(city, kind);
+    const MobSpawn& sp = *round_of(city, kind);
+    const BarkSet& b = *barks_of(std::string(city) + "_" + kind);
     REQUIRE(sp.tasks.size() == sp.route.size() / 2);
     std::map<int, int> done;  // stop -> times worked at
     std::map<int, float> lasted;  // stop -> seconds worked, the last time
@@ -120,7 +126,7 @@ TEST_CASE("Phase 54: each city's groom fills a bucket, waters the troughs, then 
       s.tick();
       MobEntity& g = s.groom();
       CHECK_FALSE((g.working && g.chat != ChatStep::None));  // never talking at its work
-      CHECK_FALSE((g.working && g.shop != ShopStep::None));
+      CHECK(g.shop == ShopStep::None);  // (Phase 58: at its work or between, it never goes to a hawker's tray)
       if (g.working && !was_working) {
         at = g.patrol_at;
         REQUIRE(at >= 0);
@@ -193,6 +199,51 @@ TEST_CASE("Phase 54: the groom holds a bucket at the butt and troughs and a brus
         for (std::size_t k = 0; k < sp.tasks.size(); ++k)
           if (sp.tasks[k].say == "brush" && std::hypot(sp.tasks[k].face_x - n.x, sp.tasks[k].face_z - n.z) < 1.6f) ++mounts;
     CHECK(mounts == 4);
+  }
+}
+
+TEST_CASE("Phase 58: the smith heats, hammers and quenches at its smithy; the washer draws, fills, scrubs and hangs out", "[content][town][grooms]") {
+  for (const char* city : kCities) {
+    INFO(city);
+    {
+      const MobSpawn& sp = *round_of(city, "smith");
+      const MobDef& def = *content().find_mob(std::string(city) + "_smith");
+      CHECK(def.civilian);
+      CHECK(def.model == "pf_black_smith");
+      CHECK(def.loads == std::vector<std::string>{"carry_tongs", "carry_hammer"});
+      CHECK((sp.linger && sp.loop && sp.hours == SpawnHours::Day));
+      std::vector<std::string> says;
+      for (const auto& task : sp.tasks) {
+        REQUIRE(task.set);
+        CHECK(task.hold == (task.say == "hammer" ? "carry_hammer" : "carry_tongs"));
+        says.push_back(task.say);
+      }
+      CHECK(says == std::vector<std::string>{"heat", "hammer", "heat", "hammer", "quench"});
+    }
+    {
+      const MobSpawn& sp = *round_of(city, "washer");
+      const MobDef& def = *content().find_mob(std::string(city) + "_washer");
+      CHECK(def.civilian);
+      CHECK(def.loads == std::vector<std::string>{"carry_bucket", "carry_washboard", "carry_linen"});
+      CHECK((sp.linger && sp.loop && sp.hours == SpawnHours::Day));
+      std::vector<std::string> says;
+      std::vector<std::string> holds;
+      for (const auto& task : sp.tasks) {
+        REQUIRE(task.set);
+        says.push_back(task.say);
+        holds.push_back(task.hold);
+      }
+      CHECK(says == std::vector<std::string>{"draw", "tub", "scrub", "hang", "hang"});
+      CHECK(holds == std::vector<std::string>{"carry_bucket", "carry_bucket", "carry_washboard", "carry_linen", "carry_linen"});
+      CHECK((sp.tasks[1].has_then && sp.tasks[1].then == "carry_washboard"));  // (the bucket left by the tub, the board taken up)
+      CHECK((sp.tasks[2].has_then && sp.tasks[2].then == "carry_linen"));
+      CHECK((sp.tasks[4].has_then && sp.tasks[4].then.empty()));  // (back to the well with nothing: the bucket is there)
+      // It draws its water at the city's well: the first task faces the well's wall.
+      bool at_well = false;
+      for (const auto& o : content().find_zone(city)->obstacles)
+        if (std::abs(o.radius - 1.4f) < 0.01f && std::hypot(sp.tasks[0].face_x - o.x, sp.tasks[0].face_z - o.z) < o.radius) at_well = true;
+      CHECK(at_well);
+    }
   }
 }
 

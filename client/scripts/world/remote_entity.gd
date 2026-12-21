@@ -513,8 +513,10 @@ func update_visual(delta: float) -> void:
 	if _tag != null:
 		_tag.visible = shown
 	visual.perch = _seat_under()
+	visual.sleeper = kind == KIND_MOB  # Phase 58: dozes sitting at night (a camp's sleepers, its watch nodding off)
 	if not shown:
 		visual.talk_pass(delta)  # Phase 52: a line said out of sight is not gestured once it comes into sight
+		visual.morning_pass()  # Phase 58: nor a waking it missed
 	if shown:
 		var was_changing: bool = visual.height_changing()  # so the step that ends a hop still moves the tag
 		visual.step(delta, _speed, _backward, rotation.y, face_yaw())

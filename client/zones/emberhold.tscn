@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="PackedScene" path="res://zones/props/wall_segment.tscn" id="1"]
 [ext_resource type="PackedScene" path="res://zones/props/wall_tower.tscn" id="2"]
@@ -20,6 +20,8 @@
 [ext_resource type="PackedScene" path="res://zones/props/brazier.tscn" id="18"]
 [ext_resource type="PackedScene" path="res://zones/props/mount_pen.tscn" id="19"]
 [ext_resource type="PackedScene" path="res://zones/props/water_butt.tscn" id="20"]
+[ext_resource type="PackedScene" path="res://zones/props/smithy.tscn" id="21"]
+[ext_resource type="PackedScene" path="res://zones/props/wash_place.tscn" id="22"]
 
 [sub_resource type="BoxShape3D" id="line_east"]
 size = Vector3(12, 6, 40)
@@ -391,6 +393,14 @@ position = Vector3(164.4, 0, 7)
 
 [node name="water_butt" parent="Props" instance=ExtResource("20")]
 position = Vector3(170.3, 0, 6.7)
+
+[node name="smithy" parent="Props" instance=ExtResource("21")]
+position = Vector3(-13.1, 0, 9.1)
+rotation = Vector3(0, -1.5708, 0)
+
+[node name="wash_place" parent="Props" instance=ExtResource("22")]
+position = Vector3(19.0, 0, 10.0)
+rotation = Vector3(0, 1.5708, 0)
 
 [node name="Markers" type="Node3D" parent="."]
 

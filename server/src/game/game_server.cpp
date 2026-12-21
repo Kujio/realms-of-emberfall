@@ -160,6 +160,7 @@ Zone* GameServer::ensure_zone(const std::string& id) {
   z->set_tick(tick_);  // before anything is restored into it
   z->set_wall_clock(unix_now() + wall_offset_);  // Phase 15: right from the start, not only from its first tick
   z->set_night(is_night(minute_of_day(game_now()), content_.rules.world));  // Phase 36: the hour it loads at
+  z->set_night_part(night_part(minute_of_day(game_now()), content_.rules.world));  // Phase 58
   z->set_day(day_of(game_now()));
   zones_.emplace(id, std::move(zone));
   zone_empty_since_[id] = tick_;

@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 58: Trades and quiet moments (a smith at a smithy and a washer at a wash place in each starting city; a ridden mount looks about and shakes itself while its rider sits still; a camp's sleepers doze and stretch as they get up, and late at night its watch nods off now and then; version 0.51.0, protocol v33)
 - [x] Phase 57: Breakfast at dawn (what a camp's supper leaves is kept by its fire overnight; at dawn the watch warms it up while the others sleep on, calls them up, and all eat before the day's errands; a camp without any is called up all the same; version 0.50.0, protocol v33)
 - [x] Phase 56: At the trough (the mounts for sale answer the groom: they step up and drink where a trough has been filled, come to the rail to be brushed and shake themselves after, and look at whoever walks up; client only; version 0.49.0, protocol v33)
 - [x] Phase 55: Supper by the fire (at nightfall a wild camp with food by its fire cooks it before turning in: one takes it to the fire, now banked low, and cooks it on a spit, in a pot or on sticks; then all eat at their seats, a portion in hand raised to the mouth, talking over the meal; a cry, dawn or the cook struck down calls it off; the last of the food is kept for supper; version 0.48.0, protocol v33)
@@ -68,6 +69,45 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 58: Trades and quiet moments (completed 2026-12-20, version 0.51.0)
+
+Chosen from Phase 57's Next list: all three of its lines, in one larger change. The protocol (v33) and the database (schema
+v13) are unchanged; the three starting cities' layouts are not (a smithy and a wash place in each), so a 0.50.0 client says
+its copy differs there and asks to be updated.
+
+**Done**
+- **City trades** (`tools/gen_world.py` `smith_round`, `washer_round`, through Phase 54's route tasks): each starting city
+  has a smith and a washer working by day. The smith heats the iron in the hearth with the tongs, beats it on the anvil, heats
+  and beats it again, and quenches it in the tub; the washer draws water at the well, fills the tub, scrubs the washing on the
+  board and hangs it out on the line. Each says a line at its work now and then (`chores` `heat`, `hammer`, `quench`, `draw`,
+  `tub`, `scrub`, `hang`). New props `smithy` (with a glowing hearth) and `wash_place` (`tools/world_props.py`), new tools
+  `carry_hammer`, `carry_tongs`, `carry_washboard`, `carry_linen` (`tools/gen_models.py`) with working motions of their
+  own (`character_visual.gd` grips `hammer`, `tongs`, `scrub`, `linen`). Names in `tools/town_roster.py`.
+- **Mount manners** (`character_visual.gd` `_mind_ridden`, `rail_manners.gd`): a mount whose rider has stood still for 2 s,
+  out of a fight and not casting, looks about now and then, and every 14 to 30 s shakes itself.
+- **Camp mornings**: the client shows anyone sitting at night by a camp's fire dozing, head sunk and breathing, and one that
+  slept stretching both arms over its head as it gets up by day, or starting awake if it is woken at night. From halfway
+  through the night (`camp.nod_from`, the game server's `night_part`) the watch now and then sits at its seat and nods off
+  for 20 to 45 s (`camp.nod_seconds`), 90 to 240 s apart (`camp.nod_gap_seconds`): asleep as the sleepers are, so hailing it
+  says it is asleep and one can creep past it. Nodding off on its own, it wakes with a start and one of the set's new
+  `startle` lines; a cry, a fight or dawn has it up without one (`Zone::tick_nod`).
+- **Checks**: 4 new server cases (`test_mornings.cpp`) and the grooms' cases now also run every smith and washer (who
+  never go shopping); 3 new client sections (dozing, stretching and starting awake, also out of sight; the trades' grips; a
+  ridden mount's manners; 2207 checks); 5 more broken copies in the validator's self-test (391: startle lines, nod
+  settings, grips). The three cities' pinned layout hashes are updated on both sides. The autotest has `--trades ZONE,X,Z`, `--morning ZONE,X,Z` and
+  `--ride-still true`; all three passed in the real client (Emberhold's trades, the Redrock outlaws' camp, a Duskrunner in
+  Emberhold).
+
+**Stubbed / limitations**
+- The smith's iron and the washer's washing are not drawn on the anvil or the line apart from the props themselves.
+- The client draws any creature that sits at night with nothing in hand dozing, whatever it sat down for.
+- A mount under a still rider looks about and shakes itself, but neither grazes nor paws the ground.
+
+**Next**
+- Lamplighters who light the city's lamps at dusk and put them out at dawn.
+- Children who play tag in the city square by day.
+- A camp's sleepers who turn over in their sleep now and then.
 
 ### Phase 57: Breakfast at dawn (completed 2026-12-20, version 0.50.0)
 

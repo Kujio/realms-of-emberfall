@@ -454,6 +454,8 @@ bool Zone::start_shop(MobEntity& m) {
     return false;
   }
   if (tick_ < m.next_shop_tick || m.task_until != 0) return false;  // (Phase 54: nor from its work)
+  // Phase 58: nor at all, one whose round is its work (a groom, a smith, a washer): its hands are full of it.
+  if (const SpawnGroup* g = patrol_of(m); g && !g->spawn.tasks.empty()) return false;
   m.next_shop_tick = tick_ + ticks(kShopLook);
   const BarkSet* mine = barks_of(m);
   if (!mine || mine->buy.empty()) return false;

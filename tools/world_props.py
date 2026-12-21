@@ -30,6 +30,7 @@ C = {
     "gold": (0.80, 0.64, 0.25), "rune": (0.35, 0.65, 1.0), "plank": (0.50, 0.38, 0.24), "marble": (0.85, 0.84, 0.80),
     "deadwood": (0.40, 0.36, 0.30), "frost": (0.80, 0.88, 0.95), "ash": (0.25, 0.23, 0.22), "reed": (0.55, 0.58, 0.30),
     "mushroom": (0.55, 0.30, 0.45), "straw": (0.40, 0.31, 0.16),
+    "linen": (0.86, 0.83, 0.74), "cord": (0.55, 0.47, 0.33),  # Phase 58
 }
 
 # Meshes: (kind, size/params, position, colour, extra). kinds: box (sx, sy, sz), cyl (r_top, r_bottom, h), sphere (r, h),
@@ -122,6 +123,27 @@ PROPS: dict[str, dict] = {
     "ruin_wall": {"mesh": [("box", (10, 3.5, 1.6), (0, 1.75, 0), "stone"), ("box", (4, 1.5, 1.6), (-3, 4.2, 0), "stone")],
                   "collision": [("box", 10, 1.6, 0, 0, 0)]},
     "tent": {"mesh": [("prism", (4, 3, 5), (0, 1.5, 0), "canvas")], "collision": [("box", 4, 5, 0, 0, 0)]},
+    # Phase 58: a city smith's corner by its crafting yard: a hearth of glowing coals under a chimney (-x), an anvil on a
+    # stump (middle) and a quench tub (+x), side by side; the smith works its round in front of them (-z), and tools/gen_world.py
+    # SMITHIES places it in the city's scene. One solid block, so nobody walks between.
+    "smithy": {"mesh": [("box", (1.3, 0.85, 1.1), (-1.4, 0.425, 0), "stone"), ("box", (1.0, 0.08, 0.8), (-1.4, 0.89, 0), "ember", "glow"),
+                        ("box", (0.6, 2.4, 0.5), (-1.4, 2.05, 0.3), "darkstone"),
+                        ("cyl", (0.3, 0.34, 0.62), (0, 0.31, 0), "bark"), ("box", (0.3, 0.12, 0.18), (0, 0.68, 0), "darkstone"),
+                        ("box", (0.64, 0.16, 0.26), (0, 0.82, 0), "darkstone"), ("box", (0.18, 0.08, 0.12), (0.4, 0.84, 0), "darkstone"),
+                        ("cyl", (0.42, 0.38, 0.6), (1.4, 0.3, 0), "plank"), ("cyl", (0.43, 0.43, 0.05), (1.4, 0.45, 0), "darkstone"),
+                        ("cyl", (0.38, 0.38, 0.02), (1.4, 0.6, 0), "slate")],
+               "collision": [("box", 4.0, 1.2, -0.05, 0, 0)], "light": (-1.4, 1.3, -0.2, "ember", 1.6, 9.0)},
+    # Phase 58: a city washer's place by its well: a wash tub on a stand (middle), a washboard leaning in it, and (+x) a line
+    # between two posts with the washing hanging on it; the washer works in front of them (-z), on the well's side (the well
+    # stands WASH_WELL in front of the tub: tools/gen_world.py WASH_PLACES places it in the city's scene).
+    "wash_place": {"mesh": [("box", (1.0, 0.3, 1.0), (0, 0.15, 0), "timber"), ("cyl", (0.55, 0.48, 0.5), (0, 0.55, 0), "plank"),
+                            ("cyl", (0.56, 0.56, 0.05), (0, 0.7, 0), "darkstone"), ("cyl", (0.5, 0.5, 0.02), (0, 0.8, 0), "frost"),
+                            ("box", (0.26, 0.46, 0.03), (0.28, 0.95, 0.3), "plank", "", 20),
+                            ("box", (0.12, 2.0, 0.12), (1.6, 1.0, 0), "timber"), ("box", (0.12, 2.0, 0.12), (4.6, 1.0, 0), "timber"),
+                            ("box", (3.0, 0.02, 0.02), (3.1, 1.86, 0), "cord"),
+                            ("box", (0.7, 0.8, 0.02), (2.3, 1.45, 0), "linen"), ("box", (0.6, 0.6, 0.02), (3.15, 1.55, 0), "canvas"),
+                            ("box", (0.7, 0.75, 0.02), (3.95, 1.47, 0), "linen")],
+                   "collision": [("box", 1.2, 1.2, 0, 0, 0), ("box", 3.4, 0.5, 3.1, 0, 0)]},
     "brazier": {"mesh": [("cyl", (0.8, 0.5, 1.2), (0, 0.6, 0), "darkstone"), ("sphere", (0.6, 0.8), (0, 1.4, 0), "ember", "glow")],
                 "collision": [("cyl", 0.8, 0, 0)], "light": (0, 2.0, 0, "ember", 2.0, 12.0)},
     # Phase 39: a wild camp's fire (logs crossed on a ring of hearth stones, over coals; the flames are the client's camp_fire.gd, by the hour) and the bedrolls round it

@@ -748,9 +748,10 @@ def hub_spawns(hid: str) -> list[dict]:
     for kind, pts in HUB_TOWNSFOLK[hid].items():
         out.append({"mob": f"{hid}_{kind}", "x": float(pts[0][0]), "z": float(pts[0][1]), "count": 1, "radius": 0.0,
                     "patrol": {"route": [[float(x), float(z)] for x, z in pts], "linger": True}, "hours": "day"})
-    route, tasks = groom_round(hid)  # Phase 54
-    out.append({"mob": f"{hid}_groom", "x": route[0][0], "z": route[0][1], "count": 1, "radius": 0.0,
-                "patrol": {"route": route, "loop": True, "linger": True, "tasks": tasks}, "hours": "day"})
+    for kind, make in (("groom", groom_round), ("smith", smith_round), ("washer", washer_round)):  # Phase 54 (58: the trades)
+        route, tasks = make(hid)
+        out.append({"mob": f"{hid}_{kind}", "x": route[0][0], "z": route[0][1], "count": 1, "radius": 0.0,
+                    "patrol": {"route": route, "loop": True, "linger": True, "tasks": tasks}, "hours": "day"})
     return out
 # Phase 25: each city's cobbled streets, laid by hand around its hand-built scene (walls, houses, the
 # fountain): from the zone line through the gate to the plaza, and on to the waystone and the docks. A
@@ -857,6 +858,60 @@ def groom_round(hid: str) -> tuple[list[list[float]], list[dict]]:
     for along in sorted(PEN_PLACES, key=lambda a: -s * a):  # then the mounts, from the butt's end along
         stop(along, (along, HEAD_BACK), 6.0, "carry_brush", "brush")
     return route, tasks
+
+
+# Phase 58: the city's trades. A smith works a round at a smithy by the crafting yard (prop smithy, placed in the city's
+# scene at SMITHIES: x, z, yaw; its front, where the smith stands, toward the yard): the iron heated in the hearth, beaten
+# on the anvil, heated again and beaten again, and quenched in the tub. A washer works one at a wash place by the city's
+# well (prop wash_place at WASH_PLACES, its front toward the well, which stands WASH_WELL in front of its tub): water drawn
+# at the well and poured into the tub, the washing scrubbed on the board, and hung on the line. Both by day, like the groom.
+# (Each clear of the city's walls and streets, where the dead rise, its other folk and their rounds; and a smith's line
+# of work lies in the server's open 2 m path cells, so it walks straight from the quench tub back to the hearth.)
+SMITHIES = {"emberhold": (-13.1, 9.1, -1.5708), "thornwood": (8.9, 7.1, 1.5708), "cragmouth": (10.1, 15.1, 0.0)}
+WASH_PLACES = {"emberhold": (19.0, 10.0, 1.5708), "thornwood": (-14.0, 15.0, 0.0), "cragmouth": (7.0, 75.0, 1.5708)}
+# The well's middle, this far in front of the tub's (each city's scene well_1; Cragmouth's stands in its street).
+WASH_WELL = {"emberhold": 5.0, "thornwood": 5.0, "cragmouth": 7.0}
+TRADE_STAND = 1.15    # where the smith or washer stands, this far in front of the middle of what it works at
+HEARTH, ANVIL, QUENCH = -1.4, 0.0, 1.4  # along the smithy (world_props.py smithy)
+LINE_SPOTS = (2.4, 3.9)  # along the wash place's line
+
+
+def prop_point(spot: tuple[float, float, float], along: float, back: float) -> tuple[float, float]:
+    """A point `along` the prop's x and `back` along its z (its front is -z), in the city."""
+    px, pz, yaw = spot
+    return (round(px + math.cos(yaw) * along + math.sin(yaw) * back, 2), round(pz - math.sin(yaw) * along + math.cos(yaw) * back, 2))
+
+
+def _trade_round(spot: tuple[float, float, float], stops: list[tuple]) -> tuple[list[list[float]], list[dict]]:
+    route, tasks = [], []
+    for (along, back), (face_along, face_back), work, hold, say, then in stops:
+        route.append(list(prop_point(spot, along, back)))
+        tasks.append({"face": list(prop_point(spot, face_along, face_back)), "work": work, **({"hold": hold} if hold else {}),
+                      **({"say": say} if say else {}), **({"then": then} if then is not None else {})})
+    return route, tasks
+
+
+def smith_round(hid: str) -> tuple[list[list[float]], list[dict]]:
+    """The smith's waypoints in front of the smithy, and the task at each."""
+    s = -TRADE_STAND
+    return _trade_round(SMITHIES[hid], [
+        ((HEARTH, s), (HEARTH, -0.35), 8.0, "carry_tongs", "heat", None),
+        ((ANVIL, s), (ANVIL, -0.1), 10.0, "carry_hammer", "hammer", None),
+        ((HEARTH + 0.3, s), (HEARTH + 0.3, -0.35), 6.0, "carry_tongs", "heat", None),
+        ((ANVIL + 0.3, s), (ANVIL + 0.3, -0.1), 10.0, "carry_hammer", "hammer", None),
+        ((QUENCH, s), (QUENCH, -0.2), 4.0, "carry_tongs", "quench", None)])
+
+
+def washer_round(hid: str) -> tuple[list[list[float]], list[dict]]:
+    """The washer's waypoints between the well and the wash place, and the task at each."""
+    s = -TRADE_STAND
+    well = -(WASH_WELL[hid] - 1.9)  # (the well's wall is 1.4 m round: world_props.py well)
+    return _trade_round(WASH_PLACES[hid], [
+        ((0.0, well), (0.0, well - 0.9), 6.0, "carry_bucket", "draw", None),
+        ((-0.45, s), (-0.2, -0.3), 4.0, "carry_bucket", "tub", "carry_washboard"),
+        ((0.25, s), (0.1, -0.3), 12.0, "carry_washboard", "scrub", "carry_linen"),
+        ((LINE_SPOTS[0], -0.95), (LINE_SPOTS[0], -0.1), 5.0, "carry_linen", "hang", None),
+        ((LINE_SPOTS[1], -0.95), (LINE_SPOTS[1], -0.1), 5.0, "carry_linen", "hang", "")])
 
 
 def hub_npcs(spec: dict) -> list[dict]:

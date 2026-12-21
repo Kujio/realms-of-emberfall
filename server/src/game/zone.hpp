@@ -3,6 +3,7 @@
 // the zone is testable without sockets or a database. Game rules live in rules.hpp (pure).
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -356,6 +357,7 @@ struct MobEntity {
   bool bedded = false;
   bool sitting = false;
   std::uint32_t camp_turn_tick = 0;
+  std::uint32_t nod_until = 0;  // Phase 58: the watch nodding off at its seat till then (0 = awake)
   bool cry_pending = false;
   // Phase 41: a camp member's day errand: walking out to errand_point, lingering there, or walking back to
   // errand_home (its own home, which it takes up again once back; meanwhile its leash is anchored where it walks).
@@ -808,6 +810,7 @@ class Zone {
   // Phase 36: whether it is night (the game server tells each zone once a second). The first call, when the zone has
   // just loaded, sends anyone out of their hours indoors at once instead of walking home.
   void set_night(bool night);
+  void set_night_part(float part) { night_part_ = std::clamp(part, 0.0f, 1.0f); }  // Phase 58: how far through the night (0..1)
   bool night() const { return night_; }
   // Phase 46: which day of the world it is (told along with the hour): a new day's goods are on the hawkers' trays.
   void set_day(std::int64_t day);
@@ -894,6 +897,12 @@ class Zone {
     bool breakfast = false;
     std::uint32_t wake_tick = 0;
     bool called = false;
+    // Phase 58: when its watch may next nod off (0 = not yet timed tonight), the one nodding now (0 = none), how long
+    // its nod lasts once it is down on its seat, and till when it may take getting there.
+    std::uint32_t nod_tick = 0;
+    EntityId nodder = 0;
+    std::uint32_t nod_ticks = 0;
+    std::uint32_t nod_seat_by = 0;
     // Phase 48: townsfolk: the loads set down along the route, oldest first (load: an index into the group's
     // definition's loads). fresh: set down on the visit its bearer is still making, so not the one taken up next.
     struct LaidLoad {
@@ -952,7 +961,8 @@ class Zone {
   void camp_cry(MobEntity& m, ZoneSink& sink);  // it spotted (or was set on by) someone: a cry, and the camp is up
   void rouse_camp(const MobEntity& m);          // the camp is up (no line: a member struck down before it could cry)
   float aggro_reach(const MobEntity& m) const;  // its aggro radius, shorter asleep
-  static bool dozing(const MobEntity& m) { return m.sitting && m.bedded; }  // Phase 48: one on a sitting rock is awake
+  // (Phase 58: or the watch nodding off at its seat)
+  bool dozing(const MobEntity& m) const { return m.sitting && (m.bedded || m.nod_until > tick_); }  // Phase 48: one on a sitting rock is awake
   // Phase 41 (zone_camps.cpp): a camp member's day errand. camp_errand sends one out when its camp is due one and
   // walks it there, lingers and back: true while it is out (the AI's own wandering waits). end_errand: home again
   // (or called home by nightfall, or charmed away), its own home taken up again and the camp's next errand timed.
@@ -1020,6 +1030,8 @@ class Zone {
   static constexpr std::size_t kKeptPlace = static_cast<std::size_t>(-1);
   void keep_leftovers(SpawnGroup& g);
   void call_up(std::size_t group, ZoneSink& sink);
+  // Phase 58: the watch nods off at its seat now and then late in the night, and wakes with a start.
+  void tick_nod(std::size_t group, ZoneSink& sink);
   static bool pile_holds(const SpawnGroup& g, std::size_t place, const std::string& left);
   // can_breakfast: whether any living member still of the camp makes a breakfast of what was kept. give_up_meal: nobody
   // can (or would) see to the meal; a camp still lying in for its breakfast is called up instead.
@@ -1062,6 +1074,7 @@ class Zone {
   void guard_warn(const MobEntity& g, const PlayerEntity& p, ZoneSink& sink);
   bool night_ = false;
   bool night_known_ = false;
+  float night_part_ = 0.0f;  // Phase 58: how far through the night it is (0 by day; the game server says)
   std::int64_t day_ = 0;  // Phase 46: the day of the world (the hawkers' trays)
   bool indoors_at_once_ = false;  // the zone just learned the hour: the off-duty go indoors without walking home
 
