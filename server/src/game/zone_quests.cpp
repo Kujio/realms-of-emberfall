@@ -200,16 +200,27 @@ void Zone::quest_share(EntityId player, std::string_view quest_id, ZoneSink& sin
   const Group* g = group_of(*p);
   if (!g) return tell("You are not in a group.");
   int offered = 0;
+  int busy = 0;
   for (const auto& mate : g->members) {
     PlayerEntity* o = mate.char_id == p->char_id ? nullptr : find_by_char(mate.char_id);
-    if (!o || !could_take(*o, *q)) continue;
+    if (!o || !could_take(*o, *q) || sink.zone_ignores(*o, *p)) continue;
+    // An offer they have not answered stays: their answer names no quest, so it must not change under them.
+    if (o->shared.quest && tick_ < o->shared.expires_tick) {
+      if (o->shared.quest == q) {
+        ++offered;  // asked already
+      } else {
+        ++busy;
+        tell(o->name + " is still thinking over another quest.");
+      }
+      continue;
+    }
     ++offered;
-    if (o->shared.quest == q && o->shared.from_char == p->char_id && tick_ < o->shared.expires_tick) continue;  // asked already
     const float seconds = content_.social.group_invite_seconds;
     o->shared = {q, p->char_id, tick_ + ticks(seconds)};
     send(sink, *o, proto::SocialInvite{3, p->name, q->name, static_cast<std::uint32_t>(std::lround(seconds * 1000.0f))});
     send(sink, *o, proto::ChatMessage{kChatSystem, "", p->name + " shares a quest with you: " + q->name + ". (/questaccept to take it, /questdecline to refuse)"});
   }
+  if (offered == 0 && busy > 0) return;
   if (offered == 0) return tell("Nobody else of your group here could take on " + q->name + ".");
   tell("You share " + q->name + " with your group.");
 }

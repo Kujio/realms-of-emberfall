@@ -278,6 +278,26 @@ TEST_CASE("a strike is called off when the creature dies, is stopped, or gives u
     CHECK_FALSE(end->landed);
     CHECK(d.struck(0) == 0);
   }
+  SECTION("rooted before it could charge") {
+    Duel d("the_glass_marshal", {{6, 0}});
+    AbilityDef root;
+    root.id = root.name = root.stack_group = "test_root";
+    root.spell = true;
+    root.target = TargetType::Enemy;
+    EffectDef hold;
+    hold.type = EffectType::Root;
+    hold.duration = 30.0f;
+    root.effects.push_back(hold);
+    d.wind_up();
+    const float x = d.b().pos.x;
+    d.zone.force_effect(d.boss, root, 60, d.sink);
+    REQUIRE((control_bits(d.b().buffs) & kControlRoot) != 0);
+    const auto end = d.run_out();
+    REQUIRE(end);
+    CHECK_FALSE(end->landed);
+    CHECK(d.b().pos.x == x);
+    CHECK(d.struck(0) == 0);
+  }
   SECTION("its foe is gone") {
     Duel d("the_rattle_king", {{2, 0}});
     d.wind_up();
@@ -287,6 +307,60 @@ TEST_CASE("a strike is called off when the creature dies, is stopped, or gives u
     REQUIRE(end);
     CHECK_FALSE(end->landed);
   }
+}
+
+TEST_CASE("no swing comes with a strike's warning, and two creatures never mark the same ground", "[strikes][zone]") {
+  Duel d("the_rattle_king", {{2, 0}});
+  const auto swings = [&] {
+    const auto all = d.sink.all<proto::CombatEvent>(d.heroes[0]);
+    return std::count_if(all.begin(), all.end(), [&](const auto& e) { return e.source_id == d.boss && e.ability.empty(); });
+  };
+  d.zone.set_target(d.heroes[0], d.boss, d.sink);
+  d.zone.set_auto_attack(d.heroes[0], true, d.sink);  // (it ripostes, too)
+  int wound = 0;
+  for (int i = 0; i < 900; ++i) {
+    d.b().hp = d.b().stats.max_hp;
+    d.b().swing_ready_tick = d.t;  // always ready to swing
+    const auto before = swings();
+    d.run(1);
+    if (d.b().windup.id == 0) continue;
+    ++wound;
+    CHECK(swings() == before);
+  }
+  CHECK(wound > 0);
+  CHECK(swings() > 0);
+
+  Duel two("the_rattle_king", {{2, 0}});
+  const EntityId other = two.zone.spawn_mob(mob("the_rattle_king"), {4, 0, 0});
+  two.zone.find_mob(other)->threat.add(two.heroes[0], 1000.0);
+  int first = 0;
+  int second = 0;
+  for (int i = 0; i < 1200; ++i) {
+    two.run(1);
+    const bool a = two.b().windup.id != 0;
+    const bool b = two.zone.find_mob(other)->windup.id != 0;
+    CHECK_FALSE((a && b));
+    first += a ? 1 : 0;
+    second += b ? 1 : 0;
+  }
+  CHECK(first > 0);  // each has its turn
+  CHECK(second > 0);
+}
+
+TEST_CASE("a line reaches its far corners, and spares who came into the zone too late for the warning", "[strikes][zone]") {
+  const StrikeArea line{StrikeShape::Line, 0, 0, -kPi / 2.0f, 30, 7};
+  CHECK(in_strike(line, 29.9f, 3));
+  CHECK(strike_reach(line) >= std::hypot(29.9f, 3.0f));
+  CHECK(strikes_may_touch(line, {StrikeShape::Circle, 33, 0, 0, 4, 0}));
+  CHECK(strikes_may_touch({StrikeShape::Circle, 0, 0, 0, 1, 0}, {StrikeShape::Circle, 2, 0, 0, 1, 0}));  // one point in common
+  CHECK_FALSE(strikes_may_touch(line, {StrikeShape::Circle, 40, 0, 0, 4, 0}));
+
+  Duel d("the_rattle_king", {{2, 0}});
+  const auto w = d.wind_up();
+  d.heroes.push_back(d.zone.add_player(at(w.areas[0].x, w.areas[0].z, "Latecomer", 11)));
+  d.run_out();
+  CHECK(d.struck(0) == 1);
+  CHECK(d.struck(1) == 0);
 }
 
 TEST_CASE("who comes to see the creature mid-strike is told of it, with the time left", "[strikes][zone]") {

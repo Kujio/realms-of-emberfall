@@ -1633,9 +1633,12 @@ func _strike_run(world: Node, lp: Node3D) -> void:
 		return
 	var marks: Node = world.get("strike_marks") as Node
 	var s: Dictionary = {}  # the strike it is winding up, if any (others may be fighting near by)
-	for each: Dictionary in (marks.get("strikes") as Dictionary).values():
+	var sid: int = 0
+	for id: Variant in (marks.get("strikes") as Dictionary):
+		var each: Dictionary = (marks.get("strikes") as Dictionary)[id]
 		if int(each["entity"]) == _items_npc:
 			s = each
+			sid = int(id)
 	var shot: String = str(opts["screenshot"]).get_basename()
 	if _result.has("strikes") and _items_step == "settle":  # (a new zone starts the steps afresh)
 		_items_goto("finish")
@@ -1665,7 +1668,10 @@ func _strike_run(world: Node, lp: Node3D) -> void:
 				_next_attack = _state_time + 1.0
 				world.call("toggle_auto_attack")  # one blow is enough: it is to live through two strikes
 			if s.is_empty():
-				if _strike_id != 0:  # it has landed
+				if _strike_id != 0 and not bool((marks.get("ended") as Dictionary).get(_strike_id, false)):
+					_log("autotest: %s was called off: waiting for the next" % str(_result["strike"]))
+					_strike_id = 0
+				elif _strike_id != 0:  # it has landed
 					var hit: bool = _strike_lines(world, str(_result["strike"])) > _strike_hits
 					var dodged: bool = _items_step == "dodge"
 					if since < 1.0 or (hit == dodged and since < 3.0):
@@ -1686,8 +1692,8 @@ func _strike_run(world: Node, lp: Node3D) -> void:
 				else:
 					lp.set("goto_active", false)
 				return
-			if _strike_id == 0:
-				_strike_id = 1
+			if _strike_id != sid:
+				_strike_id = sid
 				_strike_shots = 0
 				_result["strike"] = str(s["ability"])
 				_strike_hits = _strike_lines(world, str(s["ability"]))

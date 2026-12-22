@@ -32,7 +32,7 @@ var completed_quests: int = 0
 ## Phase 60: where the quests take us (QuestGuide.goals), the quests whose goals we hid, and whether we are in a group
 ## (a Callable returning bool, set by the world): then a quest can be shared.
 var goals: Array = []
-var hidden_quests: Dictionary = {}
+var hidden_quests: Dictionary = {}  # (the world hands us the session's own, which outlives a zone)
 var grouped: Callable
 var _shares: Array = []  # the journal's Share buttons: [Button, whether its quest is an epic one]
 var _far: Dictionary = {}  # quest id -> the name of the zone its step is in, when not here
@@ -617,13 +617,13 @@ class MapView extends Control:
 	## Phase 60: hunting grounds as gold rounds, people and ways out as gold diamonds; on the minimap, a quest with
 	## nothing in sight has an arrow at the edge towards the nearest of its goals. Names only on the zone's map.
 	func _draw_goals(goals: Array, to_px: Callable, scale_k: float, me: Vector2) -> void:
-		var in_view: Dictionary = {}  # quest -> something of it is on the map
-		var nearest: Dictionary = {}  # quest -> its goal nearest us
+		var in_view: Dictionary = {}  # quest id (two quests may share a name) -> something of it is on the map
+		var nearest: Dictionary = {}  # quest id -> its goal nearest us
 		var view: Rect2 = Rect2(Vector2.ZERO, size)
 		var named: Dictionary = {}
 		for g: Variant in goals:
 			var gd: Dictionary = g
-			var quest: String = str(gd["quest"])
+			var quest: String = str(gd["quest_id"])
 			var at: Vector2 = Vector2(float(gd["x"]), float(gd["z"]))
 			var p: Vector2 = to_px.call(at.x, at.y)
 			var r: float = float(gd["radius"]) * scale_k
@@ -653,7 +653,7 @@ class MapView extends Control:
 					while named.has("%s|%d" % [str(p.round()), line]):
 						line += 1
 					named["%s|%d" % [str(p.round()), line]] = true
-					var title: String = quest if int(gd["kind"]) != GOAL_WAY_OUT else "%s (%s)" % [quest, str(gd["label"])]
+					var title: String = str(gd["quest"]) if int(gd["kind"]) != GOAL_WAY_OUT else "%s (%s)" % [str(gd["quest"]), str(gd["label"])]
 					var wide: float = ThemeDB.fallback_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 					var tp: Vector2 = Vector2(clampf(p.x + 9.0, 2.0, maxf(2.0, size.x - wide - 4.0)), clampf(p.y + 16.0 + 14.0 * float(line), 14.0, size.y - 4.0))
 					draw_string_outline(ThemeDB.fallback_font, tp, title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color.BLACK)

@@ -229,6 +229,15 @@ TEST_CASE("a quest shared with the group is taken by whoever says yes", "[guide]
   CHECK(wild.sink.all<proto::SocialInvite>(stranger).empty());
   wild.zone.quest_share(a, q.id, wild.sink);  // asked twice, told once
   CHECK(wild.sink.all<proto::SocialInvite>(b).size() == 1);
+  // A second quest does not take the place of one still waiting for its answer (the yes below is to the first).
+  const auto second = std::find_if(content().quests.begin(), content().quests.end(), [&](const QuestDef& x) {
+    return &x != &q && !x.daily && !x.epic && x.min_level <= q.min_level && x.prereqs.empty() && x.classes.empty();
+  });
+  REQUIRE(second != content().quests.end());
+  wild.zone.find(a)->quests.accept(*second);
+  wild.zone.quest_share(a, second->id, wild.sink);
+  CHECK(wild.sink.all<proto::SocialInvite>(b).size() == 1);
+  CHECK(wild.sink.chat_count(a, "Berto is still thinking over another quest") == 1);
 
   wild.zone.quest_share_answer(stranger, true, wild.sink);
   CHECK_FALSE(wild.zone.find(stranger)->quests.find(q.id));
@@ -251,6 +260,13 @@ TEST_CASE("a quest shared with the group is taken by whoever says yes", "[guide]
     CHECK(wild.sink.chat_count(a, "Nobody else of your group here could take on") == 2);
     wild.zone.adjust_faction(b, giver->faction, 9000, wild.sink);
   }
+
+  // Whoever ignores the one who shares it is not asked.
+  wild.sink.ignoring.insert(b);
+  const auto asked = wild.sink.all<proto::SocialInvite>(b).size();
+  wild.zone.quest_share(a, q.id, wild.sink);
+  CHECK(wild.sink.all<proto::SocialInvite>(b).size() == asked);
+  wild.sink.ignoring.clear();
 
   // Refused, and run out.
   wild.zone.quest_share(a, q.id, wild.sink);

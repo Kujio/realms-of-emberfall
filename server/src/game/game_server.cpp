@@ -1639,6 +1639,11 @@ bool GameServer::zone_hears(const PlayerEntity& to, std::uint8_t channel) const 
   return it == sessions_.end() || it->second.social.hears(static_cast<ChatChannel>(channel));
 }
 
+bool GameServer::zone_ignores(const PlayerEntity& to, const PlayerEntity& from) const {
+  const auto it = sessions_.find(to.session);
+  return it != sessions_.end() && it->second.social.ignores(from.name);
+}
+
 void GameServer::zone_player_died(const PlayerEntity& p, const CorpseEntity& corpse) {
   std::string zone_id;
   Zone* z = zone_of_player(p, &zone_id);

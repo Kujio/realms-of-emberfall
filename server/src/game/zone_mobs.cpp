@@ -560,6 +560,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
         const EntityId mid = m.id;
         mob_specials(m, tid, sink);
         if (!find_mob(mid) || !m.alive()) break;
+        if (m.windup.id != 0) break;  // Phase 60: it has just begun to wind up: no swing on top of the warning
       }
       // Phase 18: no swings through walls, checked again where the mob now stands (it may have moved).
       if (tick_ >= m.swing_ready_tick && horizontal_distance(m.pos, tpos) <= r && collision_.segment_clear(m.pos, tpos)) {

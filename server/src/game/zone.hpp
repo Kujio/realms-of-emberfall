@@ -479,6 +479,7 @@ struct MobEntity {
   struct Windup {
     std::uint32_t id = 0;
     std::size_t special = 0;
+    std::uint32_t start_tick = 0;
     std::uint32_t land_tick = 0;
     std::vector<StrikeArea> areas;
   };
@@ -608,6 +609,8 @@ class ZoneSink {
   virtual void zone_mob_died(const std::string& /*zone*/, EntityId /*mob*/) {}
   // Phase 37: whether the player listens on a chat channel (/channel say off silences town chatter too).
   virtual bool zone_hears(const PlayerEntity& /*to*/, std::uint8_t /*channel*/) const { return true; }
+  // Phase 60: whether the player ignores the other: then nothing the other shares reaches them.
+  virtual bool zone_ignores(const PlayerEntity& /*to*/, const PlayerEntity& /*from*/) const { return false; }
 };
 
 enum class InputResult { Queued, Stale, QueueFull, UnknownEntity };

@@ -37,6 +37,10 @@ bool in_strike(const StrikeArea& a, float px, float pz);
 // The most metres anyone has to walk to be out of an attack of `arms` such shapes, evenly round one point.
 float strike_escape(StrikeShape shape, float range, float width, int arms);
 
+// How far from (a.x, a.z) any of it lies, and whether two areas could touch (judged by those rounds: never a false no).
+float strike_reach(const StrikeArea& a);
+bool strikes_may_touch(const StrikeArea& a, const StrikeArea& b);
+
 // How long a wind-up has to be at the least: the time to notice, and to walk out at `run_speed`.
 inline constexpr float kStrikeNotice = 1.0f;
 float strike_least_warning(StrikeShape shape, float range, float width, int arms, float run_speed);

@@ -36,6 +36,14 @@ bool in_strike(const StrikeArea& a, float px, float pz) {
   return false;
 }
 
+float strike_reach(const StrikeArea& a) {
+  return a.shape == StrikeShape::Line ? std::hypot(a.range, a.width * 0.5f) : a.range;  // (a line's far corners)
+}
+
+bool strikes_may_touch(const StrikeArea& a, const StrikeArea& b) {
+  return std::hypot(a.x - b.x, a.z - b.z) <= strike_reach(a) + strike_reach(b);
+}
+
 float strike_escape(StrikeShape shape, float range, float width, int arms) {
   switch (shape) {
     case StrikeShape::Circle: return range;
@@ -53,7 +61,7 @@ float strike_escape(StrikeShape shape, float range, float width, int arms) {
 }
 
 float strike_least_warning(StrikeShape shape, float range, float width, int arms, float run_speed) {
-  return kStrikeNotice + strike_escape(shape, range, width, arms) / std::max(0.1f, run_speed);
+  return kStrikeNotice + strike_escape(shape, range, width, arms) / std::max(1e-6f, run_speed);
 }
 
 std::vector<StrikeArea> strike_arms(StrikeShape shape, float x, float z, float yaw, float range, float width, int arms) {

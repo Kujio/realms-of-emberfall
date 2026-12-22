@@ -1863,6 +1863,7 @@ func _build_hud() -> void:
 	hud.world_ui.connect("dialog_chosen", dialog_choose)
 	hud.world_ui.connect("quest_abandoned", quest_abandon)
 	hud.world_ui.connect("quest_shared", quest_share)
+	hud.world_ui.set("hidden_quests", Session.hidden_quests)
 	hud.world_ui.set("grouped", func() -> bool: return (group_state.get("members", []) as Array).size() > 1)
 	hud.world_ui.set("level_source", func() -> int: return my_level)
 	hud.world_ui.call("set_map_source", map_snapshot, str(info["zone_id"]))

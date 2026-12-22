@@ -576,7 +576,8 @@ void Zone::player_swing(PlayerEntity& p, MobEntity& m, ZoneSink& sink, bool coun
   } else {
     engage(m, p, 1.0, sink);
   }
-  if (out.result == SwingResult::Riposte && !counter && m.alive() && m.stunned_until <= tick_) mob_swing(m, p, sink, true);
+  if (out.result == SwingResult::Riposte && !counter && m.alive() && m.stunned_until <= tick_ && m.windup.id == 0)
+    mob_swing(m, p, sink, true);  // (Phase 60: nor does it strike back while it winds up)
 }
 
 void Zone::mob_swing(MobEntity& m, PlayerEntity& p, ZoneSink& sink, bool counter) {

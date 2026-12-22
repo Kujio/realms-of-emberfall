@@ -283,6 +283,8 @@ func _draw() -> void:
 			Color(0.1, 0.1, 0.1), 1.0)
 		var dr: Rect2 = Rect2(p - Vector2(d, d), Vector2(d, d) * 2.0)
 		_boxes[id] = dr  # dungeons can be clicked too
+		if goals.has(id):
+			_star(p + Vector2(-d * 2.2, 0.0), d * 1.2)
 		if id == current or id == selected:
 			draw_rect(dr.grow(3.0), Color(1.0, 0.85, 0.3) if id == current else Color(1, 1, 1), false, 2.0)
 

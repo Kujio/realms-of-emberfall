@@ -3793,6 +3793,8 @@ func _test_quest_guide() -> void:
 		{"quest_id": "q1", "kind": 2, "x": 300.0, "z": 0.0, "radius": 12.0, "npc_id": 0, "zone": "emberglade", "label": ""},
 		{"quest_id": "q2", "kind": 3, "x": 0.0, "z": -400.0, "radius": 4.0, "npc_id": 0, "zone": "ashen_reach", "label": "The Ashen Reach"},
 		{"quest_id": "gone", "kind": 1, "x": 0.0, "z": 0.0, "radius": 0.0, "npc_id": 9, "zone": "emberglade", "label": "Nobody"}]
+	var kept: Dictionary = {}
+	ui.set("hidden_quests", kept)
 	ui.call("set_goals", goals)
 	await process_frame
 	var shown: Array = ui.call("shown_goals")
@@ -3816,6 +3818,7 @@ func _test_quest_guide() -> void:
 	check((ui.get("_world_details") as Label).text.contains("Your quests here: Rats"), "a zone picked on the world map tells of our quests there")
 	ui.call("track_quest", "q1", false)
 	check((ui.call("shown_goals") as Array).size() == 1, "a quest can be left off the maps")
+	check(kept.has("q1"), "and the session remembers it for the next zone")
 	check(not (ui.get("_world_details") as Label).text.contains("Rats"), "at once, the picked zone's words too")
 	ui.call("track_quest", "q1", true)
 	check((ui.call("shown_goals") as Array).size() == 3, "and put back")

@@ -3192,7 +3192,10 @@ is another game's race name, and it was replaced.
 - **A strike must leave a second to notice it** and be escapable at a plain run, with nobody's speed buffs. This is a rule in the
   content, checked in three places, not advice: a boss that cannot be avoided would teach players to ignore the marks.
 - **Marks under several foes never overlap.** Whoever stands too near another's mark gets none of their own: six run together
-  could be wider than anyone can leave in time.
+  could be wider than anyone can leave in time. For the same reason a creature waits to wind up while another's strike may touch
+  the ground it would mark (judged by the round about each, so sometimes a little too careful).
+- **Whoever comes into the zone while a strike winds up is spared by it**: they had less than the full warning, or none.
+- **A root calls off a charge**, before it starts or while it winds up. Other strikes need no legs and land all the same.
 - **The creature stands still and does not swing while it winds up.** Its next swing comes later by as long, so a strike is a
   pause in the fight and not extra damage on the one holding it.
 - **Pets are spared.** They cannot be told to step aside, and a pet class would lose its pet to every boss.
@@ -3202,5 +3205,6 @@ is another game's race name, and it was replaced.
   depends on faction, level, earlier quests and the day, and the client knows none of it for certain.
 - **Hunting grounds are camps, not creatures.** Tracking stays the rangers' skill.
 - **Any quest but an epic can be shared**, with those who could take it from the giver themselves. Bounties must be up that day.
-  The epics stay a class's own walk.
-- **What is shown on the maps is chosen per session**, not saved: it is a view, and a forgotten one would look like a fault.
+  The epics stay a class's own walk. An offer not yet answered is not replaced by another (the answer names no quest), and one
+  who ignores the sharer is not asked.
+- **What is shown on the maps is chosen per session** (kept from zone to zone, until one leaves the world), not saved: it is a view, and a forgotten one would look like a fault.

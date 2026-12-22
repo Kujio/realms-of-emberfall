@@ -17,6 +17,8 @@ const FLASH_SECONDS: float = 0.35
 var geom: RefCounted
 ## strike id -> {"entity", "ability", "school", "warn", "left" (seconds), "areas": [Dictionary], "nodes": [MeshInstance3D]}
 var strikes: Dictionary = {}
+## strike id -> whether it landed (or was called off), of the last few.
+var ended: Dictionary = {}
 
 
 ## Unit vector a yaw faces, as (x, z): yaw 0 is -Z.
@@ -63,6 +65,9 @@ func finish(id: int, landed: bool) -> Dictionary:
 		return {}
 	var s: Dictionary = strikes[id]
 	strikes.erase(id)
+	ended[id] = landed
+	if ended.size() > 32:
+		ended.erase(ended.keys()[0])
 	for n: Variant in s["nodes"]:
 		var m: MeshInstance3D = n
 		var mat: ShaderMaterial = m.material_override as ShaderMaterial

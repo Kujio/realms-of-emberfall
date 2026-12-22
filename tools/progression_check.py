@@ -34,7 +34,7 @@ def strike_escape(shape: str, reach: float, width: float, arms: int) -> float:
 def check_strike(c, w: str, s: dict, run_speed: float) -> None:
     """An aoe special with a wind-up is well formed, and everybody can walk out of it."""
     shape = s.get("shape", "circle")
-    if shape not in STRIKE_SHAPES:
+    if not isinstance(shape, str) or shape not in STRIKE_SHAPES:
         c.err(f"{w}: unknown shape '{shape}'")
         return
     if "warn" not in s:
@@ -62,6 +62,7 @@ def check_strike(c, w: str, s: dict, run_speed: float) -> None:
         c.err(f"{w}: a ring's width (its safe middle) must be 2 metres or more and under its range")
     if shape == "cone" and not 10 <= width <= 180:
         c.err(f"{w}: a cone's width must be 10..180 degrees")
+        return
     if shape == "cone" and width * arms > 270:
         c.err(f"{w}: cones may cover at most 270 degrees together")
     if shape == "line" and not 1 <= width <= 20:
@@ -77,7 +78,7 @@ def check_strike(c, w: str, s: dict, run_speed: float) -> None:
         c.err(f"{w}: a cone or line starts at the mob and goes for its target: it has no center")
     if shape == "ring" and not on_self:
         c.err(f"{w}: a ring lies round the mob (center self)")
-    least = STRIKE_NOTICE + strike_escape(shape, reach, width, arms) / max(0.1, run_speed)
+    least = STRIKE_NOTICE + strike_escape(shape, reach, width, arms) / run_speed
     if warn < least - 0.005:
         c.err(f"{w}: nobody could walk out of this strike in time: warn must be at least {least:.2f} seconds")
 
