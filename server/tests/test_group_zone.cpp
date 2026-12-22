@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <set>
 
@@ -40,16 +41,69 @@ MobDef weak(const char* id, int level) {
   return m;
 }
 
+void mind_the_ground(Zone& zone, EntityId who, EntityId foe);
+
 void fight(Zone& zone, RecordingSink& sink, std::uint32_t& t, const std::vector<EntityId>& who, EntityId m) {
   zone.tick(++t, sink);
   for (EntityId p : who) {
     zone.set_target(p, m, sink);
     zone.set_auto_attack(p, true, sink);
   }
+  bool begun = false;
   run(zone, sink, t, 20 * 300, [&] {
+    for (EntityId p : who) mind_the_ground(zone, p, m);
     const MobEntity* x = zone.find_mob(m);
-    return !x || !x->alive();
+    if (!x || !x->alive()) return true;
+    const bool calm = x->threat.empty();  // it has killed them all, or lost them and gone home
+    begun = begun || !calm;
+    return begun && calm;
   });
+}
+
+// Ground to stand on or run over: no wall, and not the way out of the zone.
+bool ground(const Zone& zone, float x, float z) {
+  const auto& exits = zone.def().zone_lines;
+  return zone.nav().walkable(x, z) && std::none_of(exits.begin(), exits.end(), [&](const ZoneLineDef& l) { return l.contains(x, z); });
+}
+
+// The nearest ground to `from`, no nearer than `least`, that `good` likes and no wall cuts off (`from` itself if there is none).
+template <class F>
+Vec3 open_ground(const Zone& zone, const Vec3& from, float least, F good) {
+  for (float r = least; r < 20.0f; r += 0.5f)
+    for (int k = 0; k < 24; ++k) {
+      const float a = static_cast<float>(k) * kPi / 12.0f, x = from.x + std::cos(a) * r, z = from.z + std::sin(a) * r;
+      bool open = ground(zone, x, z) && good(x, z);
+      for (float d = 0.5f; d < r && open; d += 0.5f) open = zone.nav().walkable(from.x + std::cos(a) * d, from.z + std::sin(a) * d);
+      if (open) return {x, from.y, z};
+    }
+  return from;
+}
+
+// Phase 61: one tick of a player who minds the ground: a second after a strike shows (strikes.hpp's time to notice) they
+// run for the nearest clear spot, and once it is over back to the creature they fight. At a plain run, round the walls.
+void mind_the_ground(Zone& zone, EntityId who, EntityId foe) {
+  PlayerEntity* p = zone.find(who);
+  if (!p || p->dead || p->stunned_until > zone.now()) return;
+  std::vector<StrikeArea> seen;
+  zone.for_each_mob([&](const MobEntity& m) {
+    if (m.windup.id == 0 || horizontal_distance(m.pos, p->pos) > 60.0f) return;
+    if (zone.now() - m.windup.start_tick >= zone.ticks(kStrikeNotice)) seen.insert(seen.end(), m.windup.areas.begin(), m.windup.areas.end());
+  });
+  const auto clear = [&](float x, float z) { return std::none_of(seen.begin(), seen.end(), [&](const StrikeArea& a) { return in_strike(a, x, z); }); };
+  const bool leaving = !clear(p->pos.x, p->pos.z);
+  const auto step = [&](float x, float z) {
+    const float dx = x - p->pos.x, dz = z - p->pos.z, d = std::hypot(dx, dz);
+    const float go = std::min(d, content().rules.movement.run_speed * kDt);
+    if (d < 0.01f) return;
+    const float nx = p->pos.x + dx / d * go, nz = p->pos.z + dz / d * go;
+    if (ground(zone, nx, nz) && (leaving || clear(nx, nz))) p->pos = {nx, p->pos.y, nz};
+  };
+  if (leaving) {
+    const Vec3 to = open_ground(zone, p->pos, 0.5f, clear);
+    step(to.x, to.z);
+  } else if (const MobEntity* m = zone.find_mob(foe); m && m->alive() && horizontal_distance(m->pos, p->pos) > 2.5f) {
+    step(m->pos.x, m->pos.z);
+  }
 }
 
 }  // namespace
@@ -161,8 +215,8 @@ TEST_CASE("group-aware threat: a mob that turns on one member notices the member
 TEST_CASE("a group of six clears a dungeon, sharing experience and loot", "[social][group][zone][dungeon]") {
   const ZoneDef* def = content().find_zone("rattlebone_warren");
   REQUIRE(def);
-  // A level-9 party against an 11 boss is a close fight, so the seed matters; Phase 13's material drops
-  // roll more dice per kill, and 77 clears the dungeon with or without them.
+  // A level-9 party against an 11 boss is a close fight for fighters with neither spells nor healers. They fight it as
+  // players would (Phase 61): out of the way of what is about to land, and the boss after everything that guards him.
   Zone zone(*def, content(), kDt, 77);
   RecordingSink sink;
   std::uint32_t t = 0;
@@ -201,15 +255,16 @@ TEST_CASE("a group of six clears a dungeon, sharing experience and loot", "[soci
     });
     std::erase_if(to_kill, [&](EntityId id) { const MobEntity* m = zone.find_mob(id); return !m || !m->alive(); });
     if (to_kill.empty()) break;
-    const EntityId target = *to_kill.begin();
+    const auto minion = std::find_if(to_kill.begin(), to_kill.end(), [&](EntityId id) { return !zone.find_mob(id)->def->boss; });
+    const EntityId target = minion != to_kill.end() ? *minion : *to_kill.begin();
     const Vec3 at_mob = zone.find_mob(target)->pos;
-    for (std::size_t i = 0; i < party.size(); ++i) {
-      PlayerEntity* p = zone.find(party[i]);
-      if (p->dead) zone.respawn(p->id, sink);  // bound inside: back on their feet at the entrance
-      p = zone.find(party[i]);
+    for (EntityId id : party) {
+      if (zone.find(id)->dead) zone.respawn(id, sink);  // bound inside: back on their feet at the entrance
+      PlayerEntity* p = zone.find(id);
       p->hp = p->stats.max_hp;  // rested between pulls
-      p->pos = {at_mob.x + 1.0f + 0.3f * static_cast<float>(i), at_mob.y, at_mob.z + 0.5f};
+      p->pos = open_ground(zone, at_mob, 1.0f, [](float, float) { return true; });  // beside it, on its side of any wall
     }
+    for (EntityId p : party) REQUIRE_FALSE(zone.find(p)->transferring);  // (nobody ran out of the dungeon)
     std::map<EntityId, std::uint64_t> before;
     for (EntityId p : party) before[p] = zone.find(p)->xp;
     const int mob_level = zone.find_mob(target)->def->level;

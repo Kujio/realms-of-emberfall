@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 61: Stages, contracts and titles (boss fights in two or three stages, each with a new strike, announced and marked on the health bar; a strike for every named creature and a small one in each dungeon; a weekly contract for groups at each bounty board; 26 titles, chosen in the journal and shown after the name; version 0.54.0, protocol v35)
 - [x] Phase 60: Boss fights and quest guidance (the great attacks of fourteen bosses and named creatures are shown on the ground before they land, in circles, rings, cones, lines and scattered spots; signs over people with a quest for you or waiting for you; quest goals on the minimap, the zone map and the world map; quests and bounties shared with the group; version 0.53.0, protocol v34)
 - [x] Phase 59: Quests and bounties (outposts with a merchant, a soulbinder and a quest giver in the six outdoor zones that had none; 48 quests for levels 20-60; eight bounty boards with three daily bounties each, paid in seals that buy new gear; a choice of reward for the player's class; version 0.52.0, protocol v33)
 - [x] Phase 58: Trades and quiet moments (a smith at a smithy and a washer at a wash place in each starting city; a ridden mount looks about and shakes itself while its rider sits still; a camp's sleepers doze and stretch as they get up, and late at night its watch nods off now and then; version 0.51.0, protocol v33)
@@ -71,6 +72,40 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 61: Stages, contracts and titles (completed 2026-12-22, version 0.54.0)
+
+All three lines of Phase 60's Next list in one change. The protocol goes to v35, so everyone needs the new client; the
+database (schema v13) and the zones' layouts are unchanged (what is new about a character is kept in the quest book's JSON).
+
+**Done**
+- **Fights in stages** (`MobSpecialType::Stage`, `MobSpecial::from`/`until`, `Zone::advance_stage`): a stage begins when a
+  creature's health first falls to a mark, with a word from it; other specials can be used only from a mark on, or up to one.
+  Judged by the lowest its health has been, so healing it does not go back a stage; giving up the fight does. Seven dungeon
+  bosses have two stages, High Priest Vaurn and the raid bosses three; each stage brings a strike.
+- **52 strikes** (17 before): each of the twelve named creatures that had none, and one kind of ordinary creature in each of
+  the ten dungeons. After one strike a creature leaves two seconds before the next.
+- **Weekly contracts** (`tools/deeds.py`): `"weekly"` quests, done once a quest week (from Monday, at the bounties' reset hour),
+  and `"group"`: kills count only with so many of one group or raid sharing them, and one who is short of it is told. One at
+  each of the eight boards, paying six seals.
+- **Titles** (`zone_titles.cpp`, `quests.json` "titles"): earned by quests, bosses slain, contracts or level; told once when
+  earned, chosen in the journal's new Titles tab or with `/title`, shown on name plates and in `/who`.
+- **Client**: notches and a line for the stage on the target's frame, `stage_banner.gd` for a new one, the Titles tab,
+  contracts in a colour of their own, and in the journal how many of a group they take.
+- **Checks**: server cases for stages, contracts and titles (`test_titles.cpp`), two new client sections, and 23 more broken
+  copies in the validator's self-test. The autotest has `--fight-stages ZONE,X,Z,MOB,TITLE`: a whole boss fight, then the
+  title for it earned and chosen. The six who clear a dungeon in `test_group_zone.cpp` now step out of strikes and leave the
+  boss for last.
+- **Fixed**: the quest tracker and the minimap were drawn over the open journal and hid its close button.
+
+**Stubbed / limitations**
+- Bosses slain before this version are not known, so their titles are earned from now on. Finished quests do count.
+- The balance simulator models neither strikes nor stages.
+
+**Next**
+- Something for the seals' tiers beyond the present chest (their gear is bought out after a few weeks of contracts).
+- Achievements: deeds that count without a title, on a page of their own.
+- Raid finder or a board where groups gather, now that contracts want company.
 
 ### Phase 60: Boss fights and quest guidance (completed 2026-12-22, version 0.53.0)
 

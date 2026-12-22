@@ -171,6 +171,10 @@ into `content/mobs.json`; anything they cast is in `content/mob_spells.json`. A 
 | `rampage` | `chance` | a landed hit also strikes another foe in reach |
 | `summon` | `every`, `range` | a target farther than `range` is pulled back to the mob |
 | `adds` | `at`, `mob`, `count` | at each health fraction in `at`, `count` of `mob` join the fight (they leave if the boss resets) |
+| `stage` | `below`, `name` | Phase 61: from that health on the fight is in its next stage, announced and marked on the health bar |
+
+`from` and `until` (health fractions) keep any but `adds`, `stage` and the enrages to a part of the fight: see
+[CONTENT.md](CONTENT.md).
 
 Each may carry a `message` the mob says aloud. A dungeon spawn may name a `rare` (a named mob) and
 `rare_chance`: a respawn is the rare that often, one at a time. Bosses are `boss` and `named`; their

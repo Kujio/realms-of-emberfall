@@ -95,6 +95,8 @@ func _run() -> void:
 	await _test_world_map()
 	await _test_quest_guide()
 	await _test_strike_marks()
+	await _test_fight_stages()
+	await _test_titles()
 	await _test_craft_ui()
 	await _test_reticle_and_tags()
 	_test_ranged_and_work()
@@ -3871,6 +3873,85 @@ func _test_strike_marks() -> void:
 	alert.call("show_strike", {}, false)
 	check(not alert.visible, "and nothing when nothing is coming")
 	alert.queue_free()
+
+
+## Phase 61: a fight in stages on the target's frame, and the word of a new one.
+func _test_fight_stages() -> void:
+	section("fight stages")
+	var msg: Dictionary = {"entity_id": 9, "stage": 1, "marks": [{"at_pct": 65, "name": "The Unmasking"}, {"at_pct": 30, "name": "The Last Prayer"}]}
+	var hud: Control = (load("res://scripts/ui/hud.gd") as GDScript).new()
+	get_root().add_child(hud)
+	await process_frame
+	check(str(hud.call("stage_line", msg)) == "Stage 1 of 3", "the first stage has no name")
+	msg["stage"] = 3
+	check(str(hud.call("stage_line", msg)) == "Stage 3 of 3: The Last Prayer", "a later one has")
+	check(str(hud.call("stage_line", {})) == "", "and most fights have none")
+	hud.call("set_target", "High Priest Vaurn", 53, 3, 60, 1)
+	hud.call("set_fight_stage", msg)
+	var line: Label = hud.get("_target_stage") as Label
+	check(line.visible and line.text.contains("The Last Prayer"), "the target's frame tells of it")
+	await process_frame  # (its notches are drawn)
+	hud.call("clear_target")
+	check(not line.visible and (hud.get("fight_stage") as Dictionary).is_empty(), "and forgets it with the target")
+	hud.queue_free()
+	var banner: Control = (load("res://scripts/ui/stage_banner.gd") as GDScript).new()
+	get_root().add_child(banner)
+	check(not banner.visible, "nothing to tell at first")
+	banner.call("announce", "High Priest Vaurn", "The Unmasking")
+	check(banner.visible and str(banner.get("text")) == "The Unmasking", "a new stage is announced")
+	banner.queue_free()
+
+
+## Phase 61: titles in the journal, on a name plate, and a contract's look.
+func _test_titles() -> void:
+	section("titles")
+	var ui: Control = (load("res://scripts/ui/world_ui.gd") as GDScript).new()
+	get_root().add_child(ui)
+	await process_frame
+	var list: VBoxContainer = ui.get("_title_list") as VBoxContainer
+	var picked: Array = []
+	ui.connect("title_chosen", func(id: String) -> void: picked.append(id))
+	var titles: Array = [{"id": "outrider", "text": "the Outrider", "how": "Finish every quest.", "earned": false}, {"id": "seasoned", "text": "the Seasoned", "how": "Reach level 20.", "earned": true}]
+	ui.call("set_titles", {"titles": titles, "chosen": ""})
+	check(list.get_child_count() == 4, "a count, no title, the earned and the others")
+	var none: Button = list.get_node("Title_none") as Button
+	var mine: Button = list.get_node("Title_seasoned") as Button
+	check(none.button_pressed and not mine.button_pressed, "none is chosen yet")
+	check((list.get_child(3) as Label).text == "the Outrider: Finish every quest.", "the others say how")
+	mine.pressed.emit()
+	check(picked == ["seasoned"] and not mine.button_pressed, "choosing one asks the server")
+	ui.call("set_titles", {"titles": titles, "chosen": "seasoned"})
+	check((list.get_node("Title_seasoned") as Button).button_pressed, "and it is ours when the server says so")
+	ui.call("set_titles", {"titles": [titles[0]], "chosen": ""})
+	check(list.get_child_count() == 2, "with none earned there is nothing to choose")
+	var b: Button = Button.new()
+	b.text = "Contract: The Cinderdeep Contract (level 26)"
+	ui.call("_dress_option", b, "offer:contract_redrock_mines")
+	check(b.has_theme_color_override("font_color"), "a contract stands out on the board")
+	b.free()
+	var over: int = (ui.get("_journal_win") as Node).get_index()
+	check(over > (ui.get("_tracker") as Node).get_index() and over > (ui.get("_minimap") as Node).get_index(), "the open journal lies over the tracker and the minimap")
+	ui.queue_free()
+
+	var me: Node3D = (load("res://scripts/world/local_player.gd") as GDScript).new()
+	me.set("display_name", "Bram")
+	me.set("_tag", Label3D.new())
+	me.call("go_by", "the Seasoned")
+	check((me.get("_tag") as Label3D).text == "Bram the Seasoned", "our own name plate has our title")
+	me.call("go_by", "")
+	check((me.get("_tag") as Label3D).text == "Bram", "and none once we go by none")
+	(me.get("_tag") as Label3D).free()
+	me.free()
+
+	var r: Node3D = (load("res://scripts/world/remote_entity.gd") as GDScript).new()
+	r.set("kind", 0)
+	r.set("display_name", "Asha")
+	check(str(r.call("_tag_text")) == "Asha", "a name alone")
+	r.set("title", "the Road-Warden")
+	check(str(r.call("_tag_text")) == "Asha the Road-Warden", "with a title")
+	r.set("guild", "Dawn")
+	check(str(r.call("_tag_text")) == "Asha the Road-Warden\n<Dawn>", "and a guild under both")
+	r.free()
 
 
 ## The drawn world map (Phase 12): every place has a cell, roads join them, a route is found, and a

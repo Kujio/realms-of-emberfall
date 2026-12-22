@@ -376,6 +376,7 @@ void Zone::damage_mob_by_mob(MobEntity& victim, MobEntity& attacker, int damage,
   on_mob_damaged(victim, true, sink);
   const int credited = std::min(damage, victim.hp);
   victim.hp -= damage;
+  victim.hurt_to = std::min(victim.hurt_to, victim.hp);  // Phase 61
   victim.changed_tick = tick_;
   if (attacker.def->guard) victim.npc_damage += credited;
   engage_id(victim, attacker.id, static_cast<double>(damage));  // it fights back

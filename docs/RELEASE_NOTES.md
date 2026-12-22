@@ -1,3 +1,39 @@
+# Realms of Emberfall 0.54.0
+
+Boss fights in stages, weekly contracts and titles. The protocol is v35: **both the server and the clients must be updated**;
+an older client is told so when it connects. The database schema (v13) is unchanged.
+
+## Downloads
+
+- `EmberfallSetup-0.54.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.54.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Boss fights change as they go.** Hurt a boss enough and its fight enters a new stage, with a new attack to learn. Most
+  dungeon bosses have two stages; High Priest Vaurn and the two raid bosses have three. The notches on a boss's health bar show
+  where the next one begins.
+- **Every named creature has a move of its own** now, shown on the ground before it lands as the bosses' are: Hissra's lunge,
+  Captain Saltgrave's cutlass, Silkmother Ysk's falling nets and the rest. One kind of ordinary creature in each dungeon has a
+  small one too.
+- **Contracts.** Each bounty clerk has one contract a week, for a group: a dungeon swept from the gate to its boss, or a long
+  hunt. Its kills count only with two or more of your group at them (six for the raiders' one). It pays six seals, coin and
+  experience. New ones go up on Mondays.
+- **Titles.** Twenty-six of them, for finishing an outpost's quests, slaying each boss, your epic, contracts fulfilled and levels
+  reached. Pick yours in the journal (U) under Titles, or with `/title`. Everybody sees it after your name.
+- **Open windows lie on top.** The journal and the other windows of its kind no longer have the quest tracker and the minimap
+  drawn over them.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Bosses slain before this release do not count towards titles; quests finished before it do.
+
 # Realms of Emberfall 0.53.0
 
 Boss fights and quest guidance. The protocol is v34: **both the server and the clients must be updated**; an older client is

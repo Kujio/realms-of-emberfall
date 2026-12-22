@@ -71,6 +71,14 @@ var _face_until: float = 0.0
 var _casting_at: WeakRef = null
 var _now: float = 0.0
 var _tag: Label3D
+var title: String = ""  # what they go by after the name (Phase 61)
+
+
+## Our own name plate says what everyone else reads on it.
+func go_by(new_title: String) -> void:
+	title = new_title
+	if _tag != null:
+		_tag.text = display_name if title == "" else "%s %s" % [display_name, title]
 
 
 func setup(info: Dictionary, char_name: String, char_class: String, char_race: String = "", char_gender: int = 0) -> void:
@@ -114,7 +122,7 @@ func _ready() -> void:
 	visual.build(_look(), 1.0)
 	add_child(visual)
 	_tag = Label3D.new()
-	_tag.text = display_name
+	go_by(title)
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_tag.position = Vector3(0.0, visual.nameplate_height(), 0.0)
 	_tag.font_size = 40

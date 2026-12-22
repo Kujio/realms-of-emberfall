@@ -227,8 +227,15 @@ def validate(content_dir: Path) -> list[str]:
     raw_recipes = crafts_doc.get("recipes") if isinstance(crafts_doc, dict) else None
     # Only well-formed ids here: craft_check.validate_crafts reports the malformed entries.
     recipe_ids = {r["id"] for r in raw_recipes if isinstance(r, dict) and isinstance(r.get("id"), str)} if isinstance(raw_recipes, list) else set()
+    social_doc = load(content_dir / "social.json", c)
+    social_group = social_doc.get("group") if isinstance(social_doc, dict) else None
+    group_max = social_group.get("max_members") if isinstance(social_group, dict) else None
+    if isinstance(group_max, bool) or not isinstance(group_max, int) or not 2 <= group_max <= 6:
+        group_max = 6  # reported by social_check
     progression_check.check_quests(c, quests, {n.get("id"): n for n in npcs}, mobs, items, {f.get("id") for f in factions},
-                                   {cl.get("id") for cl in classes}, max_level, spawned, recipe_ids)
+                                   {cl.get("id") for cl in classes}, max_level, spawned, recipe_ids, group_max)
+    quests_doc = load(content_dir / "quests.json", c)
+    progression_check.check_titles(c, quests_doc.get("titles", []) if isinstance(quests_doc, dict) else [], quests, mobs, max_level)  # Phase 61
     fac_ids = {f.get("id") for f in factions}
     for n in npcs:
         if n.get("faction") and n["faction"] not in fac_ids:
@@ -1543,6 +1550,20 @@ def _strike(d: dict, mob: str) -> dict:
     return next(s for s in next(m for m in d["mobs"] if m["id"] == mob)["specials"] if s["type"] == "aoe")
 
 
+def _special(d: dict, mob: str, kind: str) -> dict:
+    """The first special of this type of a mob in mobs.json (Phase 61)."""
+    return next(s for s in next(m for m in d["mobs"] if m["id"] == mob)["specials"] if s["type"] == kind)
+
+
+def _part(d: dict, mob: str) -> dict:
+    """The first special a mob uses only from some stage of its fight on (Phase 61)."""
+    return next(s for s in next(m for m in d["mobs"] if m["id"] == mob)["specials"] if "from" in s)
+
+
+def _title(d: dict, tid: str) -> dict:
+    return next(t for t in d["titles"] if t["id"] == tid)
+
+
 def _quest(d, qid: str) -> dict:
     return next(q for q in d["quests"] if q["id"] == qid)
 
@@ -1550,7 +1571,7 @@ def _quest(d, qid: str) -> dict:
 def _seals_from_themselves(d) -> None:
     """Only the Redrock's trade of copper seals pays copper seals (the other tiers' bounties still pay theirs)."""
     for q in d["quests"]:
-        if q.get("daily") and q["rewards"]["items"][0]["item"] == "bounty_seal_copper":
+        if (q.get("daily") or q.get("weekly")) and q["rewards"]["items"][0]["item"] == "bounty_seal_copper":
             q["rewards"].pop("items")
         elif q["id"] in ("seals_hollowpine", "seals_gloomfen"):
             q["steps"][0]["item"] = "bounty_seal_silver"
@@ -1652,7 +1673,7 @@ SELF_TESTS = [
     ("rules.json", lambda d: d.pop("quests"), "rules.quests"),
     ("quests.json", lambda d: _quest(d, "redrock_payroll").__setitem__("prereqs", ["bounty_redrock_outlaws"]), "is repeatable, which never counts as done"),
     ("quests.json", lambda d: _quest(d, "bounty_redrock_outlaws").__setitem__("daily", "yes"), "daily must be true or false"),
-    ("quests.json", lambda d: [q["rewards"].pop("items", None) for q in d["quests"] if q.get("daily")], "has no 'drops_from' and no other quest rewards it"),
+    ("quests.json", lambda d: [q["rewards"].pop("items", None) for q in d["quests"] if q.get("daily") or q.get("weekly")], "has no 'drops_from' and no other quest rewards it"),
     ("quests.json", _seals_from_themselves, "quest item 'bounty_seal_copper' has no 'drops_from' and no other quest rewards it"),
     ("quests.json", lambda d: _quest(d, "steppe_east")["give"][0].__setitem__("item", "outrider_letter"), "abandoning one would take the other's"),
     ("quests.json", lambda d: _quest(d, "seals_redrock")["rewards"]["choices"].__setitem__(0, "no_such_item"), "offers unknown item 'no_such_item'"),
@@ -1685,7 +1706,31 @@ SELF_TESTS = [
     ("mobs.json", lambda d: _strike(d, "the_root_mother").pop("warn"), "need a wind-up ('warn')"),
     ("mobs.json", lambda d: next(s for s in next(m for m in d["mobs"] if m["id"] == "admiral_grell")["specials"] if s["type"] == "summon").__setitem__("warn", 2),
      "only an aoe special has a wind-up"),
+    # Phase 61: fights in stages, contracts and titles.
+    ("mobs.json", lambda d: _special(d, "the_emberwyrm", "stage").__setitem__("below", 0.3), "stages need 'below' falling"),
+    ("mobs.json", lambda d: _special(d, "mirefang", "stage").__setitem__("below", 1), "stages need 'below' falling"),
+    ("mobs.json", lambda d: _special(d, "mirefang", "stage").pop("name"), "a stage needs a name"),
+    ("mobs.json", lambda d: _special(d, "mirefang", "proc").__setitem__("name", "Venom"), "only a stage has a name"),
+    ("mobs.json", lambda d: _part(d, "mirefang").__setitem__("until", 0.5), "must satisfy 0 <= until < from <= 1"),
+    ("mobs.json", lambda d: _part(d, "mirefang").__setitem__("from", "half"), "'from' must be a finite number"),
+    ("mobs.json", lambda d: _special(d, "the_root_mother", "adds").__setitem__("from", 0.5), "'from' and 'until' are for what it does over and over"),
+    ("mobs.json", lambda d: _special(d, "the_root_mother", "adds").__setitem__("mob", "root_horror"), "has a strike of its own"),
+    ("mobs.json", lambda d: next(m for m in d["mobs"] if m["id"] == "the_emberwyrm")["specials"].extend([{"type": "rampage", "chance": 0.1}] * 4), "at most 12 specials"),
+    ("quests.json", lambda d: _quest(d, "contract_redrock_mines").__setitem__("weekly", 1), "weekly must be true or false"),
+    ("quests.json", lambda d: _quest(d, "contract_redrock_mines").__setitem__("daily", True), "is daily or weekly, not both"),
+    ("quests.json", lambda d: _quest(d, "contract_redrock_mines").__setitem__("group", 7), "group must be 1..6"),
+    ("quests.json", lambda d: _quest(d, "redrock_payroll").__setitem__("prereqs", ["contract_redrock_mines"]), "is repeatable, which never counts as done"),
+    ("quests.json", lambda d: _title(d, "heir")["any_quest"].append("no_such_quest"), "names unknown quest 'no_such_quest'"),
+    ("quests.json", lambda d: _title(d, "outrider")["quests"].append("contract_steppe_spire"), "which is repeatable and never counts as done"),
+    ("quests.json", lambda d: _title(d, "fang_taker").__setitem__("slain", ["hissra"]), "slain names 'hissra', which is no boss"),
+    ("quests.json", lambda d: _title(d, "proven").pop("level"), "asks for nothing"),
+    ("quests.json", lambda d: _title(d, "proven").__setitem__("level", 61), "level must be 0..max_level"),
+    ("quests.json", lambda d: _title(d, "proven").__setitem__("id", "seasoned"), "title 'seasoned': defined twice"),
+    ("quests.json", lambda d: _title(d, "proven").__setitem__("text", "x" * 49), "text must be 1..48"),
+    ("quests.json", lambda d: _title(d, "proven").__setitem__("how", "\ud800"), "how 1..128 characters"),
+    ("quests.json", lambda d: d.__setitem__("titles", ["the Bold"]), "'titles' must be an array of objects"),
     ("social.json", lambda d: d["group"].__setitem__("max_members", 7), "max_members must be 2..6"),
+    ("social.json", lambda d: d["group"].__setitem__("max_members", 5), "group must be 1..5"),
     ("social.json", lambda d: d["guild"]["ranks"][1]["permissions"].append("disband"), "only the leader may disband"),
     ("social.json", lambda d: d["guild"]["ranks"][0]["permissions"].remove("motd"), "must hold every permission"),
     ("social.json", lambda d: d["chat"]["channels"].pop("ooc"), "channels.ooc: missing"),

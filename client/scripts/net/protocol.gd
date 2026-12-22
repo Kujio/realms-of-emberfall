@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 34
+const PROTOCOL_VERSION: int = 35
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -130,6 +130,9 @@ const AREA_WARNING: int = 157
 const AREA_WARNING_END: int = 158
 const QUEST_GUIDE: int = 159
 const QUEST_SHARE: int = 160
+const FIGHT_STAGE: int = 161
+const TITLE_LIST: int = 162
+const TITLE_CHOOSE: int = 163
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -254,6 +257,9 @@ const NAMES: Dictionary = {
 	158: "AreaWarningEnd",
 	159: "QuestGuide",
 	160: "QuestShare",
+	161: "FightStage",
+	162: "TitleList",
+	163: "TitleChoose",
 }
 
 const CHANNELS: Dictionary = {
@@ -379,6 +385,9 @@ const CHANNELS: Dictionary = {
 	158: 0,
 	159: 0,
 	160: 0,
+	161: 0,
+	162: 0,
+	163: 0,
 }
 
 
@@ -610,6 +619,30 @@ static func _dec_StrikeArea(r: Reader) -> Dictionary:
 	m["yaw"] = r.f32()
 	m["range"] = r.f32()
 	m["width"] = r.f32()
+	return m
+
+static func _enc_StageMark(w: Writer, m: Dictionary) -> void:
+	w.u8(int(m.get("at_pct", 0)))
+	w.text(str(m.get("name", "")), 48)
+
+static func _dec_StageMark(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["at_pct"] = r.u8()
+	m["name"] = r.text(48)
+	return m
+
+static func _enc_TitleEntry(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("id", "")), 32)
+	w.text(str(m.get("text", "")), 48)
+	w.text(str(m.get("how", "")), 128)
+	w.boolean(bool(m.get("earned", false)))
+
+static func _dec_TitleEntry(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["id"] = r.text(32)
+	m["text"] = r.text(48)
+	m["how"] = r.text(128)
+	m["earned"] = r.boolean()
 	return m
 
 static func _enc_QuestMark(w: Writer, m: Dictionary) -> void:
@@ -915,6 +948,7 @@ static func _enc_QuestEntry(w: Writer, m: Dictionary) -> void:
 	w.boolean(bool(m.get("ready", false)))
 	w.boolean(bool(m.get("epic", false)))
 	w.text(str(m.get("turn_in", "")), 64)
+	w.u8(int(m.get("group", 0)))
 
 static func _dec_QuestEntry(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
@@ -930,6 +964,7 @@ static func _dec_QuestEntry(r: Reader) -> Dictionary:
 	m["ready"] = r.boolean()
 	m["epic"] = r.boolean()
 	m["turn_in"] = r.text(64)
+	m["group"] = r.u8()
 	return m
 
 static func _enc_GroupMember(w: Writer, m: Dictionary) -> void:
@@ -1045,6 +1080,7 @@ static func _enc_WhoEntry(w: Writer, m: Dictionary) -> void:
 	w.text(str(m.get("guild", "")), 32)
 	w.boolean(bool(m.get("gm", false)))
 	w.u8(int(m.get("group_size", 0)))
+	w.text(str(m.get("title", "")), 48)
 
 static func _dec_WhoEntry(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
@@ -1056,6 +1092,7 @@ static func _dec_WhoEntry(r: Reader) -> Dictionary:
 	m["guild"] = r.text(32)
 	m["gm"] = r.boolean()
 	m["group_size"] = r.u8()
+	m["title"] = r.text(48)
 	return m
 
 static func encode_hello(m: Dictionary = {}) -> PackedByteArray:
@@ -1442,6 +1479,7 @@ static func encode_entity_spawn(m: Dictionary = {}) -> PackedByteArray:
 	w.u16(cnt_wares)
 	for i in range(cnt_wares):
 		w.text(str(arr_wares[i]), 32)
+	w.text(str(m.get("title", "")), 48)
 	return w.data()
 
 static func _dec_msg_40(r: Reader) -> Dictionary:
@@ -1480,6 +1518,7 @@ static func _dec_msg_40(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["wares"] = arr_wares
+	m["title"] = r.text(48)
 	return m
 
 static func encode_entity_despawn(m: Dictionary = {}) -> PackedByteArray:
@@ -3512,6 +3551,69 @@ static func _dec_msg_160(r: Reader) -> Dictionary:
 	m["quest_id"] = r.text(48)
 	return m
 
+static func encode_fight_stage(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(161)
+	w.u32(int(m.get("entity_id", 0)))
+	w.u8(int(m.get("stage", 0)))
+	var arr_marks: Array = m.get("marks", [])
+	var cnt_marks: int = mini(arr_marks.size(), 6)
+	w.u16(cnt_marks)
+	for i in range(cnt_marks):
+		_enc_StageMark(w, arr_marks[i])
+	return w.data()
+
+static func _dec_msg_161(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["entity_id"] = r.u32()
+	m["stage"] = r.u8()
+	var cnt_marks: int = r.u16()
+	if cnt_marks > 6:
+		r.ok = false
+	var arr_marks: Array = []
+	for _i in range(cnt_marks if r.ok else 0):
+		arr_marks.append(_dec_StageMark(r))
+		if not r.ok:
+			break
+	m["marks"] = arr_marks
+	return m
+
+static func encode_title_list(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(162)
+	var arr_titles: Array = m.get("titles", [])
+	var cnt_titles: int = mini(arr_titles.size(), 64)
+	w.u16(cnt_titles)
+	for i in range(cnt_titles):
+		_enc_TitleEntry(w, arr_titles[i])
+	w.text(str(m.get("chosen", "")), 32)
+	return w.data()
+
+static func _dec_msg_162(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	var cnt_titles: int = r.u16()
+	if cnt_titles > 64:
+		r.ok = false
+	var arr_titles: Array = []
+	for _i in range(cnt_titles if r.ok else 0):
+		arr_titles.append(_dec_TitleEntry(r))
+		if not r.ok:
+			break
+	m["titles"] = arr_titles
+	m["chosen"] = r.text(32)
+	return m
+
+static func encode_title_choose(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(163)
+	w.text(str(m.get("id", "")), 32)
+	return w.data()
+
+static func _dec_msg_163(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["id"] = r.text(32)
+	return m
+
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
 ## fields plus "_id" (int) and "_name" (String).
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -3765,6 +3867,12 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_159(r)
 		160:
 			m = _dec_msg_160(r)
+		161:
+			m = _dec_msg_161(r)
+		162:
+			m = _dec_msg_162(r)
+		163:
+			m = _dec_msg_163(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

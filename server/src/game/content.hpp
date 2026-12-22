@@ -496,9 +496,13 @@ struct LootTable {
 //   rampage      a landed hit also strikes another foe in reach, `chance` of the time
 //   summon       every `every` seconds, a target farther than `range` is pulled to the mob
 //   adds         at each health fraction in `at`, `count` of mob `mob` join the fight beside it
+//   stage        Phase 61: when its health first falls to `below`, the fight's next stage begins: `name` is announced
+//                and shown on its health bar. What changes with it are the specials below that name the same health
+// Phase 61: any but enrages, adds and stages may hold only for part of the fight: from when its health first falls to
+// `from`, until it first falls to `until`. (By the lowest its health has been: healed up again, it does not go back.)
 // `message` is said aloud when it fires.
 // Phase 15: Support heals or buffs an ally in the fight (a friendly mob spell).
-enum class MobSpecialType : std::uint8_t { Proc, Cast, Aoe, Enrage, EnrageTimer, Rampage, Summon, Adds, Support };
+enum class MobSpecialType : std::uint8_t { Proc, Cast, Aoe, Enrage, EnrageTimer, Rampage, Summon, Adds, Support, Stage };
 struct MobSpecial {
   MobSpecialType type = MobSpecialType::Proc;
   std::string effect;  // content/mob_spells.json id
@@ -520,7 +524,14 @@ struct MobSpecial {
   int spots = 1;
   bool charge = false;
   std::string message;
+  // Phase 61: fights in stages
+  std::string name;    // stage: what it is called
+  float from = 1.0f;   // the special is used once health has been this low ...
+  float until = 0.0f;  // ... and until it has been this low
+  bool on_at(float lowest) const { return lowest <= from && lowest > until; }
 };
+inline constexpr std::size_t kMaxMobSpecials = 12;
+inline constexpr std::size_t kMaxFightStages = 6;  // after the first (FightStage carries as many)
 
 struct MobDef {
   std::string id;
@@ -936,6 +947,7 @@ struct Content {
   std::vector<AbilityDef> mob_spells;         // content/mob_spells.json: what mob specials cast
   std::vector<FactionDef> factions;           // content/factions.json
   std::vector<QuestDef> quests;               // content/quests.json
+  std::vector<TitleDef> titles;               // Phase 61: the same file's "titles"
   SocialRules social;                         // content/social.json (Phase 7)
   CraftContent crafts;                        // content/crafts.json (Phase 13)
 
@@ -962,6 +974,7 @@ struct Content {
   const AbilityDef* find_mob_spell(std::string_view id) const;
   const FactionDef* find_faction(std::string_view id) const;
   const QuestDef* find_quest(std::string_view id) const;
+  const TitleDef* find_title(std::string_view id) const;
   // Rebuilds the id index find_item uses (parse_content calls it; tests that edit `items` may too).
   void index_items();
   // Abilities of one class, ordered by level then file order.

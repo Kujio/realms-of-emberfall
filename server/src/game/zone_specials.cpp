@@ -1,16 +1,22 @@
 // Mob special abilities and boss mechanics (Phase 6): procs and casts through the spell engine,
 // area attacks that punish a crowd, enrage below a health threshold, enrage timers, rampage,
 // summoning a fleeing target, and add phases.
+// Phase 61: fights in stages, and what is used only in part of a fight.
 // Phase 60: strikes, the area attacks that show where they will land (shapes in strikes.hpp).
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
+#include <utility>
 
 #include "game/zone.hpp"
 
 namespace ef::game {
 
 namespace {
+constexpr float kStageOpens = 3.0f;   // Phase 61: after a stage begins, before the first of what it brings
+constexpr float kStrikePause = 2.0f;  // and after one strike lands, before the next may be wound up
+
 // A stun held for `ticks` whole ticks, in ms: what the target really waits (a longer stun it already had
 // included), not the content's seconds.
 std::uint32_t stun_ms(std::uint32_t ticks, float dt) { return static_cast<std::uint32_t>(std::lround(static_cast<float>(ticks) * dt * 1000.0f)); }
@@ -93,6 +99,9 @@ void Zone::reset_specials(MobEntity& m, ZoneSink& sink) {
   m.enrage_pct = 0.0f;
   m.enraged = false;
   m.timer_enraged = false;
+  m.lowest = 1.0f;
+  m.hurt_to = std::numeric_limits<int>::max();
+  if (std::exchange(m.stage, 1) != 1) tell_watchers(m.id, stage_msg(m), sink);
   stop_strike(m, sink);
   // A boss that resets takes its summoned helpers with it.
   dismiss_adds(m, sink);
@@ -114,8 +123,11 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
   PlayerEntity* tp = find(target);
   const float hp_frac = static_cast<float>(m.hp) / static_cast<float>(std::max(1, m.stats.max_hp));
   const float fight_s = static_cast<float>(tick_ - m.fight_start) * dt_;
+  const int hurt_to = std::min(m.hp, std::exchange(m.hurt_to, std::numeric_limits<int>::max()));
+  advance_stage(m, static_cast<float>(hurt_to) / static_cast<float>(std::max(1, m.stats.max_hp)), sink);
   for (std::size_t i = 0; i < specials.size(); ++i) {
     const MobSpecial& s = specials[i];
+    if (!s.on_at(m.lowest)) continue;
     switch (s.type) {
       case MobSpecialType::Enrage:
         if (!m.enraged && hp_frac <= s.below) {
@@ -220,8 +232,43 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
       case MobSpecialType::Proc:
       case MobSpecialType::Rampage:
         break;  // on a landed hit (mob_swing)
+      case MobSpecialType::Stage:
+        break;  // advance_stage
     }
   }
+}
+
+// ------------------------------------------------------------------ stages (Phase 61)
+
+void Zone::advance_stage(MobEntity& m, float hp_frac, ZoneSink& sink) {
+  if (hp_frac >= m.lowest) return;
+  const float before = std::exchange(m.lowest, hp_frac);
+  const auto& specials = m.def->specials;
+  const MobSpecial* begun = nullptr;
+  int stage = 1;
+  for (std::size_t i = 0; i < specials.size(); ++i) {
+    const MobSpecial& s = specials[i];
+    if (s.type == MobSpecialType::Stage) {
+      if (hp_frac > s.below) continue;
+      ++stage;
+      if (before > s.below) begun = &s;  // (a great blow may carry it past two: the last of them is the one it is in)
+    } else if (s.from < 1.0f && before > s.from && hp_frac <= s.from) {
+      m.special_ready[i] = tick_ + ticks(kStageOpens);
+    }
+  }
+  if (!begun) return;
+  m.stage = stage;
+  mob_say(m, begun->message, sink);
+  tell_watchers(m.id, stage_msg(m), sink);
+}
+
+proto::FightStage Zone::stage_msg(const MobEntity& m) const {
+  proto::FightStage msg;
+  msg.entity_id = m.id;
+  msg.stage = static_cast<std::uint8_t>(m.stage);
+  for (const MobSpecial& s : m.def->specials)
+    if (s.type == MobSpecialType::Stage) msg.marks.push_back({static_cast<std::uint8_t>(std::lround(s.below * 100.0f)), s.name});
+  return msg;
 }
 
 // ------------------------------------------------------------------ strikes (Phase 60)
@@ -321,6 +368,9 @@ void Zone::land_strike(MobEntity& m, ZoneSink& sink) {
   const EntityId mid = m.id;
   tell_watchers(mid, proto::AreaWarningEnd{w.id, true}, sink);
   const MobSpecial& s = m.def->specials[w.special];
+  // Phase 61: time to look about before the next: a creature with several of them never runs one into another.
+  for (std::size_t i = 0; i < m.def->specials.size() && i < m.special_ready.size(); ++i)
+    if (m.def->specials[i].warn > 0.0f) m.special_ready[i] = std::max(m.special_ready[i], tick_ + ticks(kStrikePause));
   const AbilityDef* a = content_.find_mob_spell(s.effect);
   if (!a) return;
   // Everyone standing in it, once each; walls shelter from it. (Pets are spared: they cannot be told to step aside. So
@@ -414,6 +464,7 @@ void Zone::mob_on_hit(MobEntity& m, PlayerEntity& p, ZoneSink& sink) {
   const EntityId pid = p.id;
   for (const MobSpecial& s : m.def->specials) {
     if (!m.alive() || !find(pid) || p.dead) return;
+    if (!s.on_at(m.lowest)) continue;
     if (s.type == MobSpecialType::Proc && rng_.chance(s.chance)) {
       if (const AbilityDef* a = content_.find_mob_spell(s.effect)) {
         mob_say(m, s.message, sink);
@@ -431,6 +482,7 @@ void Zone::mob_on_hit_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink) {
   for (const MobSpecial& s : m.def->specials) {
     MobEntity* still = find_mob(pid);
     if (!m.alive() || !still || !still->alive() || !still->is_pet()) return;
+    if (!s.on_at(m.lowest)) continue;
     if (s.type == MobSpecialType::Proc && rng_.chance(s.chance)) {
       if (const AbilityDef* a = content_.find_mob_spell(s.effect)) {
         mob_say(m, s.message, sink);

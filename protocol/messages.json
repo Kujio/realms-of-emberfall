@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 34,
+  "version": 35,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -50,6 +50,16 @@
       {"name": "yaw", "type": "f32", "_comment": "which way a cone or line goes (0 = -Z, as entities face)"},
       {"name": "range", "type": "f32", "_comment": "metres out from there"},
       {"name": "width", "type": "f32", "_comment": "ring: the safe middle's radius; cone: its full angle in degrees; line: its width in metres"}
+    ],
+    "StageMark": [
+      {"name": "at_pct", "type": "u8", "_comment": "the stage begins when its health first falls to this"},
+      {"name": "name", "type": "string", "max": 48}
+    ],
+    "TitleEntry": [
+      {"name": "id", "type": "string", "max": 32},
+      {"name": "text", "type": "string", "max": 48, "_comment": "follows the name: 'the Road-Warden'"},
+      {"name": "how", "type": "string", "max": 128, "_comment": "how it is earned"},
+      {"name": "earned", "type": "bool"}
     ],
     "QuestMark": [
       {"name": "npc_id", "type": "u32"},
@@ -191,7 +201,8 @@
       {"name": "need", "type": "u16"},
       {"name": "ready", "type": "bool"},
       {"name": "epic", "type": "bool"},
-      {"name": "turn_in", "type": "string", "max": 64, "_comment": "who to see next"}
+      {"name": "turn_in", "type": "string", "max": 64, "_comment": "who to see next"},
+      {"name": "group", "type": "u8", "_comment": "Phase 61: kills count only with this many of a group at them (1 = alone will do)"}
     ],
     "GroupMember": [
       {"name": "name", "type": "string", "max": 15},
@@ -247,7 +258,8 @@
       {"name": "zone", "type": "string", "max": 64},
       {"name": "guild", "type": "string", "max": 32},
       {"name": "gm", "type": "bool"},
-      {"name": "group_size", "type": "u8", "_comment": "0 = not grouped"}
+      {"name": "group_size", "type": "u8", "_comment": "0 = not grouped"},
+      {"name": "title", "type": "string", "max": 48, "_comment": "the title they go by (\"\" = none) (v35)"}
     ]
   },
   "messages": [
@@ -379,7 +391,8 @@
       {"name": "head", "type": "string", "max": 32},
       {"name": "mount", "type": "string", "max": 32, "_comment": "players: the model id of the mount ridden (\"\" = on foot) (v27)"},
       {"name": "carry", "type": "string", "max": 32, "_comment": "mobs: the item visual id of what it carries home in its arms (\"\" = nothing) (v30)"},
-      {"name": "wares", "type": "array", "of": "string", "max": 16, "max_len": 32, "_comment": "mobs: a hawker's goods of the day as they lie on the tray it carries: an item visual id for each place, \"\" where one is sold out (v33)"}
+      {"name": "wares", "type": "array", "of": "string", "max": 16, "max_len": 32, "_comment": "mobs: a hawker's goods of the day as they lie on the tray it carries: an item visual id for each place, \"\" where one is sold out (v33)"},
+      {"name": "title", "type": "string", "max": 48, "_comment": "players: the title they go by, after their name (\"\" = none) (v35)"}
     ]},
     {"id": 41, "name": "EntityDespawn", "dir": "s2c", "channel": 0, "fields": [
       {"name": "entity_id", "type": "u32"}
@@ -932,6 +945,18 @@
     ]},
     {"id": 160, "name": "QuestShare", "dir": "c2s", "channel": 0, "_comment": "Phase 60: offer a quest you are on to the rest of your group in your zone. Each who could take it gets a SocialInvite of kind 3 and answers with /questaccept or /questdecline.", "fields": [
       {"name": "quest_id", "type": "string", "max": 48}
+    ]},
+    {"id": 161, "name": "FightStage", "dir": "s2c", "channel": 0, "_comment": "Phase 61: a creature whose fight goes in stages: where they begin and which it is in. Sent to one who comes to see it, and to all who see it when the stage changes (back to 1 when it gives up the fight).", "fields": [
+      {"name": "entity_id", "type": "u32"},
+      {"name": "stage", "type": "u8", "_comment": "1 at first; then 1 + how many of the marks it has passed"},
+      {"name": "marks", "type": "array", "of": "StageMark", "max": 6, "_comment": "in order, from full health down"}
+    ]},
+    {"id": 162, "name": "TitleList", "dir": "s2c", "channel": 0, "_comment": "Phase 61: every title there is, whether you have earned it, and the one you go by.", "fields": [
+      {"name": "titles", "type": "array", "of": "TitleEntry", "max": 64},
+      {"name": "chosen", "type": "string", "max": 32, "_comment": "its id (\"\" = none)"}
+    ]},
+    {"id": 163, "name": "TitleChoose", "dir": "c2s", "channel": 0, "_comment": "Phase 61: go by this title from now on, or by none.", "fields": [
+      {"name": "id", "type": "string", "max": 32}
     ]}
   ]
 }

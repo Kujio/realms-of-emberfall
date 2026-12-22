@@ -3209,3 +3209,27 @@ is another game's race name, and it was replaced.
   The epics stay a class's own walk. An offer not yet answered is not replaced by another (the answer names no quest), and one
   who ignores the sharer is not asked.
 - **What is shown on the maps is chosen per session** (kept from zone to zone, until one leaves the world), not saved: it is a view, and a forgotten one would look like a fault.
+- **Reconnecting in the middle of a strike spares nobody** (review of PR 56). Only one who comes into the zone from elsewhere is
+  spared; a player who drops and returns stands where they stood, or pulling the plug would be a way to dodge.
+
+## Phase 61: Stages, contracts and titles
+
+- **A stage is latched to the lowest health reached**, not the health now. A healer among a boss's helpers would otherwise
+  flicker it between two stages, and announce the second again each time.
+- **What a stage brings waits three seconds**, so nobody is asked to read an announcement and leave a red circle at once. For
+  the same reason a creature with several strikes leaves two seconds between them.
+- **One blow through two marks ends in the last stage** and only that is announced.
+- **New strikes, not more damage.** The stages add no rage beyond what a boss had: while it winds up it does not swing, so a
+  fight with more strikes is no harder on the one holding it, only on those who stand still.
+- **A boss's helpers have no strikes.** Creatures wait for each other's marks, so a helper's would hold up the boss's. The
+  content check refuses it.
+- **A contract's kills ask for two of a group**, not a full one: finding one other is possible on a quiet server, finding five is not.
+  The raiders' contract asks for six, since both its zones are built for raids. It wants a captain and not a boss, because the
+  daily raid bounty and the lockout already belong to those.
+- **Contracts turn on Mondays at the bounties' hour (UTC)**, for everybody alike: a week counted from each one's own last turn-in
+  would drift apart within a group.
+- **The Cinderspire's contract is out of doors.** Its zone has no dungeon of its own, and two boards for one dungeon would be the
+  same evening twice.
+- **Titles are worked out from what is on record**, never stored as earned: a changed rule applies at once, and a level lost
+  takes a level's title with it until it is regained. Only the choice, the bosses slain and the count of contracts are saved.
+- **Titles follow the name and carry no bonus.** They are for others to see; a title worth points would be no choice at all.

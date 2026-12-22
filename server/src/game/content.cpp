@@ -1264,7 +1264,7 @@ Content parse_content(const ContentDocs& docs) {
               {"proc", MobSpecialType::Proc},       {"cast", MobSpecialType::Cast},        {"aoe", MobSpecialType::Aoe},
               {"enrage", MobSpecialType::Enrage},   {"enrage_timer", MobSpecialType::EnrageTimer},
               {"rampage", MobSpecialType::Rampage}, {"summon", MobSpecialType::Summon},    {"adds", MobSpecialType::Adds},
-              {"support", MobSpecialType::Support}};
+              {"support", MobSpecialType::Support}, {"stage", MobSpecialType::Stage}};
           MobSpecial s;
           const std::string type = p.str(sp[k], "type", ws);
           bool known = false;
@@ -1289,6 +1289,9 @@ Content parse_content(const ContentDocs& docs) {
           s.arms = p.integer(sp[k], "arms", ws, 1, false);
           s.spots = p.integer(sp[k], "spots", ws, 1, false);
           s.charge = p.boolean(sp[k], "charge", ws, false, false);
+          s.name = p.str(sp[k], "name", ws, false);
+          s.from = p.opt(sp[k], "from", ws, 1.0f);
+          s.until = p.opt(sp[k], "until", ws, 0.0f);
           if (const std::string shape = p.str(sp[k], "shape", ws, false, "circle"); !parse_strike_shape(shape, s.shape))
             errors.push_back(ws + ": unknown shape '" + shape + "'");
           s.message = p.str(sp[k], "message", ws, false);

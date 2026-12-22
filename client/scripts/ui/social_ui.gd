@@ -794,7 +794,8 @@ func show_who(msg: Dictionary) -> void:
 		var l: Label = Label.new()
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var g: String = " <%s>" % str(ed["guild"]) if str(ed["guild"]) != "" else ""
-		l.text = "%s[%d %s] %s (%s)%s  %s%s" % ["*GM* " if bool(ed["gm"]) else "", int(ed["level"]), str(ed["class_id"]).capitalize(), str(ed["name"]),
+		l.text = "%s[%d %s] %s (%s)%s  %s%s" % ["*GM* " if bool(ed["gm"]) else "", int(ed["level"]), str(ed["class_id"]).capitalize(),
+			str(ed["name"]) + (" " + str(ed["title"]) if str(ed.get("title", "")) != "" else ""),
 			str(ed["race"]).capitalize(), g, str(ed["zone"]), "  LFG" if int(ed["group_size"]) == 0 else "  grouped"]
 		l.add_theme_font_size_override("font_size", 12)
 		row.add_child(l)

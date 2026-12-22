@@ -51,7 +51,7 @@ const char* const kHelp[] = {
     ("Guilds: /guildcreate NAME /guildinvite [NAME] /guildjoin /guilddecline /guildleave /guildremove NAME /guildpromote NAME "
      "/guilddemote NAME /guildleader NAME /guildmotd [TEXT] /guilddisband /guild."),
     "Social: /friend [NAME] /ignore [NAME] /channel NAME on|off /who [all] [NAME] [CLASS] [RACE] [N-M] [ZONE] [guild NAME].",
-    "Other: /assist [NAME] (no name: your target, or the raid's main assist) /loc /time /sit /stand /con /target NAME.",
+    "Other: /assist [NAME] (no name: your target, or the raid's main assist) /title [NAME|off] /loc /time /sit /stand /con /target NAME.",
 };
 
 }  // namespace
@@ -362,6 +362,10 @@ void GameServer::command(Session& s, const Command& c) {
   if (is({"assist"})) return assist(s, c);
   if (is({"questaccept", "questdecline"})) {  // Phase 60: a group mate's shared quest
     if (Zone* z = zone_for(s)) z->quest_share_answer(s.entity, is({"questaccept"}), *this);
+    return;
+  }
+  if (is({"title", "titles"})) {  // Phase 61
+    if (Zone* z = zone_for(s)) z->title_command(s.entity, c.rest, *this);
     return;
   }
   if (is({"time"})) return time_command(s);  // Phase 24
@@ -1122,8 +1126,9 @@ void GameServer::who(Session& s, const Command& c) {
     if (!who_matches(q, cand, s.zone_id)) continue;
     ++total;
     const Group* grp = groups_.group_of(o.char_id);
+    const Zone* z = zone_for(o);
     found.push_back({o.char_name, static_cast<std::uint8_t>(std::clamp(p->level, 1, 255)), p->class_id, o.race, zone_display(o.zone_id), cand.guild,
-                     o.is_admin, static_cast<std::uint8_t>(grp ? grp->members.size() : 0)});
+                     o.is_admin, static_cast<std::uint8_t>(grp ? grp->members.size() : 0), z ? z->title_of(*p) : std::string()});
   }
   std::sort(found.begin(), found.end(), [](const proto::WhoEntry& a, const proto::WhoEntry& b) { return a.name < b.name; });
   if (found.size() > static_cast<std::size_t>(content_.social.who_max_results)) found.resize(static_cast<std::size_t>(content_.social.who_max_results));

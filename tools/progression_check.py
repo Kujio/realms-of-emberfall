@@ -8,7 +8,9 @@ import math
 
 # How far a camp may stray from its zone's band (bosses and named rares may sit at the top of it).
 BAND_SLACK = 2
-SPECIAL_TYPES = {"proc", "cast", "aoe", "enrage", "enrage_timer", "rampage", "summon", "adds", "support"}
+SPECIAL_TYPES = {"proc", "cast", "aoe", "enrage", "enrage_timer", "rampage", "summon", "adds", "support", "stage"}
+MAX_SPECIALS = 12  # of one mob, and of those
+MAX_STAGES = 6  # (Phase 61) so many stages
 MOB_SPELL_EFFECTS = {"damage", "dot", "debuff", "slow", "snare", "root", "stun", "fear", "mez"}
 SUPPORT_SPELL_EFFECTS = {"heal", "hot", "buff"}  # Phase 15: friendly mob spells, cast by support specials
 
@@ -17,6 +19,14 @@ SUPPORT_SPELL_EFFECTS = {"heal", "hot", "buff"}  # Phase 15: friendly mob spells
 STRIKE_SHAPES = {"circle", "ring", "cone", "line"}
 MAX_STRIKE_AREAS = 8
 STRIKE_NOTICE = 1.0
+
+
+def utf8_len(text: str) -> int:
+    """Its length as the server counts it; 0 (never allowed where this is asked) for a lone surrogate, which has none."""
+    try:
+        return len(text.encode())
+    except UnicodeEncodeError:
+        return 0
 
 
 def strike_escape(shape: str, reach: float, width: float, arms: int) -> float:
@@ -81,6 +91,35 @@ def check_strike(c, w: str, s: dict, run_speed: float) -> None:
     least = STRIKE_NOTICE + strike_escape(shape, reach, width, arms) / run_speed
     if warn < least - 0.005:
         c.err(f"{w}: nobody could walk out of this strike in time: warn must be at least {least:.2f} seconds")
+
+
+def check_stages(c, mid: str, specials: list[dict]) -> None:
+    """Phase 61: a fight's stages come in order, and what is used only in part of a fight names a part there is."""
+    w = f"mob '{mid}'"
+    if len(specials) > MAX_SPECIALS:
+        c.err(f"{w}: at most {MAX_SPECIALS} specials")
+    last, stages = 1.0, 0
+    for s in specials:
+        t = s.get("type")
+        if t == "stage":
+            stages += 1
+            below = c.number(s, "below", f"{w} stage")
+            if not 0 < below < last:
+                c.err(f"{w}: stages need 'below' falling from under 1 toward 0, in the order listed")
+            else:
+                last = below
+            if not isinstance(s.get("name"), str) or not 1 <= utf8_len(s["name"]) <= 48:
+                c.err(f"{w}: a stage needs a name of at most 48 characters")
+        elif s.get("name", "") != "":
+            c.err(f"{w}: only a stage has a name")
+        since = c.number(s, "from", f"{w} {t}") if "from" in s else 1.0
+        until = c.number(s, "until", f"{w} {t}") if "until" in s else 0.0
+        if (since != 1 or until != 0) and t in ("stage", "adds", "enrage", "enrage_timer"):
+            c.err(f"{w}: 'from' and 'until' are for what it does over and over (not stage, adds, enrage or enrage_timer)")
+        if not 0 <= until < since <= 1:
+            c.err(f"{w}: 'from' and 'until' must satisfy 0 <= until < from <= 1")
+    if stages > MAX_STAGES:
+        c.err(f"{w}: at most {MAX_STAGES} stages")
 
 
 def check_bands(c, zones: list[dict], mobs: dict, max_level: int) -> None:
@@ -153,6 +192,7 @@ def check_mobs(c, mobs: dict, mob_spells: list[dict], factions: list[dict], race
             c.err(f"mob '{mid}': unknown faction '{m.get('faction')}'")
         if m.get("boss") and not m.get("named"):
             c.err(f"mob '{mid}': a boss must also be named")
+        check_stages(c, mid, m.get("specials", []))
         for s in m.get("specials", []):
             t = s.get("type")
             if t not in SPECIAL_TYPES:
@@ -181,6 +221,8 @@ def check_mobs(c, mobs: dict, mob_spells: list[dict], factions: list[dict], race
                     c.err(f"mob '{mid}': adds name unknown mob '{s.get('mob')}'")
                 elif add.get("boss"):
                     c.err(f"mob '{mid}': adds cannot be bosses")
+                elif any("warn" in x for x in add.get("specials", [])):  # Phase 61
+                    c.err(f"mob '{mid}': its helper '{s.get('mob')}' has a strike of its own, which would hold up this one's")
                 at = s.get("at", [])
                 if not at or any(not 0 < float(a) < 1 for a in at) or any(at[i] >= at[i - 1] for i in range(1, len(at))):
                     c.err(f"mob '{mid}': adds 'at' must fall from below 1 toward 0")
@@ -191,7 +233,7 @@ def check_mobs(c, mobs: dict, mob_spells: list[dict], factions: list[dict], race
 
 
 def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, factions: set, classes: set, max_level: int, spawned: set,
-                 recipes: set | None = None) -> None:
+                 recipes: set | None = None, group_max: int = 6) -> None:
     ids = set()
     by_id = {q.get("id"): q for q in quests}
     # Phase 59: quest items that quests themselves pay out (bounty seals), so one may ask for them without a drop: item ->
@@ -244,7 +286,7 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
         for pre in q.get("prereqs", []):
             if pre not in by_id:
                 c.err(f"{w}: unknown prerequisite '{pre}'")
-            elif by_id[pre].get("repeatable") or by_id[pre].get("daily"):
+            elif by_id[pre].get("repeatable") or by_id[pre].get("daily") or by_id[pre].get("weekly"):
                 c.err(f"{w}: prerequisite '{pre}' is repeatable, which never counts as done")
         steps = q.get("steps", [])
         if not 1 <= len(steps) <= 12:
@@ -304,6 +346,12 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
                 c.err(f"{w}: rewards unknown item '{it.get('item')}'")
         if not isinstance(q.get("daily", False), bool):
             c.err(f"{w}: daily must be true or false")
+        if not isinstance(q.get("weekly", False), bool):  # Phase 61
+            c.err(f"{w}: weekly must be true or false")
+        elif q.get("weekly") and q.get("daily"):
+            c.err(f"{w}: is daily or weekly, not both")
+        if "group" in q and not 1 <= c.integer(q, "group", w) <= group_max:
+            c.err(f"{w}: group must be 1..{group_max}")
         choices = r.get("choices", [])  # Phase 59: the player picks one, as the server checks
         if not isinstance(choices, list) or not all(isinstance(i, str) for i in choices):
             c.err(f"{w}: choices must be a list of item ids")
@@ -365,3 +413,42 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
                     c.err(f"quest '{q['id']}': the epic reward '{it.get('item')}' must be an epic item for {cl} alone")
                 if not 46 <= int(item.get("req_level", 0)) <= 50:
                     c.err(f"quest '{q['id']}': the epic reward should be for level 46-50")
+
+
+def check_titles(c, titles, quests: list[dict], mobs: dict, max_level: int) -> None:
+    """Phase 61: titles (quests.json), each earned by something that can be done; as content_quests.cpp checks them."""
+    if not isinstance(titles, list) or not all(isinstance(t, dict) for t in titles):
+        c.err("quests.json: 'titles' must be an array of objects")
+        return
+    if len(titles) > 64:
+        c.err("quests.json: at most 64 titles")
+    by_id = {q.get("id"): q for q in quests}
+    seen = set()
+    for t in titles:
+        w = f"title '{t.get('id')}'"
+        tid, text, how = (c.string(t, k, w) for k in ("id", "text", "how"))
+        if tid in seen:
+            c.err(f"{w}: defined twice")
+        seen.add(tid)
+        if not 1 <= utf8_len(tid) <= 32:
+            c.err(f"{w}: id must be 1..32 characters")
+        if not 1 <= utf8_len(text) <= 48 or not 1 <= utf8_len(how) <= 128:
+            c.err(f"{w}: text must be 1..48 and how 1..128 characters")
+        lists = {k: c.str_list(t, k, w) if k in t else [] for k in ("quests", "any_quest", "slain")}
+        contracts = c.integer(t, "contracts", w) if "contracts" in t else 0
+        level = c.integer(t, "level", w) if "level" in t else 0
+        if not any(lists.values()) and contracts == 0 and level == 0:
+            c.err(f"{w}: asks for nothing")
+        for qid in lists["quests"] + lists["any_quest"]:
+            q = by_id.get(qid)
+            if q is None:
+                c.err(f"{w}: names unknown quest '{qid}'")
+            elif q.get("repeatable") or q.get("daily") or q.get("weekly"):
+                c.err(f"{w}: names '{qid}', which is repeatable and never counts as done")
+        for mid in lists["slain"]:
+            if not mobs.get(mid, {}).get("boss"):
+                c.err(f"{w}: slain names '{mid}', which is no boss")
+        if not 0 <= contracts <= 10000:
+            c.err(f"{w}: contracts must be 0..10000")
+        if not 0 <= level <= max_level:
+            c.err(f"{w}: level must be 0..max_level")

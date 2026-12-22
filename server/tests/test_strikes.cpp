@@ -4,6 +4,8 @@
 
 #include <cmath>
 #include <optional>
+#include <set>
+#include <utility>
 
 #include "game/strikes.hpp"
 #include "zone_support.hpp"
@@ -136,7 +138,7 @@ TEST_CASE("every shipped strike can be walked out of, from anywhere in it, befor
       CHECK(stuck == 0);
     }
   }
-  CHECK(strikes >= 14);
+  CHECK(strikes >= 48);  // Phase 61: every named creature, every boss twice, and one kind in each dungeon
 }
 
 TEST_CASE("a strike is shown, then hits who stayed and spares who stepped out", "[strikes][zone]") {
@@ -383,4 +385,137 @@ TEST_CASE("who comes to see the creature mid-strike is told of it, with the time
   CHECK(w->strike_id == d.b().windup.id);
   CHECK(w->land_ms < w->warn_ms);
   CHECK(w->land_ms > 0);
+}
+
+// ------------------------------------------------------------------ Phase 61: fights in stages
+
+TEST_CASE("every shipped boss fights in stages, and every dungeon has its strikes", "[strikes][stages][content]") {
+  for (const auto& z : content().zones) {
+    if (z.kind != "dungeon") continue;
+    INFO(z.id);
+    CHECK(std::any_of(z.spawns.begin(), z.spawns.end(), [](const MobSpawn& s) {
+      const MobDef* m = content().find_mob(s.mob);
+      return m && !m->named && strike_of(*m) != nullptr;
+    }));
+  }
+  for (const auto& m : content().mobs) {
+    INFO(m.id);
+    if (m.named) CHECK(strike_of(m) != nullptr);
+    std::vector<float> marks;
+    for (const auto& s : m.specials)
+      if (s.type == MobSpecialType::Stage) marks.push_back(s.below);
+    if (!m.boss) {
+      CHECK(marks.empty());
+      continue;
+    }
+    CHECK(!marks.empty());
+    // Each brings something: some special begins with it, and nothing begins or ends but with a stage.
+    for (const float b : marks) CHECK(std::any_of(m.specials.begin(), m.specials.end(), [&](const MobSpecial& s) { return s.type != MobSpecialType::Stage && s.from == b; }));
+    for (const auto& s : m.specials) {
+      if (s.from != 1.0f) CHECK(std::find(marks.begin(), marks.end(), s.from) != marks.end());
+      if (s.until != 0.0f) CHECK(std::find(marks.begin(), marks.end(), s.until) != marks.end());
+    }
+  }
+}
+
+TEST_CASE("a boss's next stage is announced, brings its new strike, and does not go back while the fight lasts", "[strikes][stages][zone]") {
+  Duel d("mirefang", {{3, 0}});
+  const auto stage = [&] { return d.sink.last<proto::FightStage>(d.heroes[0]); };
+  REQUIRE(stage());  // told on seeing it
+  CHECK(stage()->entity_id == d.boss);
+  CHECK(stage()->stage == 1);
+  REQUIRE(stage()->marks.size() == 1);
+  CHECK(stage()->marks[0].at_pct == 50);
+  CHECK(stage()->marks[0].name == "Maddened by Pain");
+  const auto health = [&](int pct) { d.b().hp = d.b().stats.max_hp * pct / 100; };
+  const auto tails = [&] {
+    int n = 0;
+    std::set<std::uint32_t> seen;
+    for (const auto& w : d.sink.all<proto::AreaWarning>(d.heroes[0]))
+      if (w.ability == "Thrashing Tail" && seen.insert(w.strike_id).second) ++n;
+    return n;
+  };
+  for (int i = 0; i < 1200; ++i) {  // a minute of the first stage: only the first stage's strike
+    health(80);
+    d.run(1);
+  }
+  CHECK(tails() == 0);
+  CHECK(d.sink.all<proto::FightStage>(d.heroes[0]).size() == 1);
+  health(49);
+  d.run(2);
+  CHECK(stage()->stage == 2);
+  CHECK(d.b().stage == 2);
+  CHECK(d.sink.chat_count(d.heroes[0], "thrashes until the hollow shakes") == 1);
+  CHECK(tails() == 0);  // not at once
+  // A blow healed again before the creature next thinks has been struck all the same.
+  d.b().hurt_to = d.b().stats.max_hp * 40 / 100;
+  health(90);
+  d.run(1);
+  CHECK(d.b().lowest < 0.41f);
+  for (int i = 0; i < 1200; ++i) {
+    health(90);  // healed back up: it is no calmer for that
+    d.run(1);
+  }
+  CHECK(tails() >= 2);
+  CHECK(d.b().stage == 2);
+  CHECK(d.sink.all<proto::FightStage>(d.heroes[0]).size() == 2);
+  // Who comes to see it now is told where the fight stands.
+  const EntityId late = d.zone.add_player(at(0, 6, "Late", 17));
+  d.run(2);
+  REQUIRE(d.sink.last<proto::FightStage>(late));
+  CHECK(d.sink.last<proto::FightStage>(late)->stage == 2);
+  d.zone.remove_player(late, d.sink);
+  // It gives up: from the beginning again.
+  d.hero(0).pos = {450, 0, 450};
+  for (int i = 0; i < 2000 && d.b().state != AiState::Leash; ++i) d.run(1);
+  REQUIRE(d.b().state == AiState::Leash);
+  d.run(2);
+  CHECK(d.b().stage == 1);
+  CHECK(d.b().lowest == 1.0f);
+  d.hero(0).pos = d.b().pos;  // (come back to see it)
+  d.run(2);
+  CHECK(stage()->stage == 1);
+}
+
+TEST_CASE("one blow through two stages ends up in the last, and what ends with a stage ends", "[strikes][stages][zone]") {
+  Duel d("high_priest_vaurn", {{3, 0}});
+  d.run(20);
+  d.b().hp = d.b().stats.max_hp / 5;
+  d.run(2);
+  CHECK(d.b().stage == 3);
+  const auto st = d.sink.last<proto::FightStage>(d.heroes[0]);
+  REQUIRE(st);
+  CHECK(st->stage == 3);
+  CHECK(st->marks.size() == 2);
+  CHECK(d.sink.chat_count(d.heroes[0], "lend me all of it") == 1);
+  CHECK(d.sink.chat_count(d.heroes[0], "mask of flesh") == 0);
+  d.run(100);  // (one begun before may still land)
+  d.sink.clear();
+  std::set<std::size_t> arms;
+  for (int i = 0; i < 1600; ++i) {
+    d.b().hp = d.b().stats.max_hp / 5;
+    d.run(1);
+  }
+  for (const auto& w : d.sink.all<proto::AreaWarning>(d.heroes[0]))
+    if (w.ability == "Deathless Judgement") arms.insert(w.areas.size());
+  CHECK(arms == std::set<std::size_t>{6});  // the cross of four is over
+}
+
+TEST_CASE("a creature with several strikes leaves a moment between one and the next", "[strikes][stages][zone]") {
+  Duel d("the_emberwyrm", {{6, 0}});
+  std::uint32_t landed = 0;
+  std::uint32_t last = 0;  // the strike it wound up last
+  int pairs = 0;
+  for (int i = 0; i < 4000; ++i) {
+    d.b().hp = d.b().stats.max_hp / 4;
+    const std::uint32_t before = d.b().windup.id;
+    d.run(1);
+    const std::uint32_t now = d.b().windup.id;
+    if (before != 0 && now != before) landed = d.t;  // (even if another took its place at once)
+    if (now != 0 && std::exchange(last, now) != now && landed != 0) {
+      ++pairs;
+      CHECK(d.t - landed >= d.zone.ticks(1.9f));
+    }
+  }
+  CHECK(pairs >= 8);
 }
