@@ -49,6 +49,8 @@ const TAG_MAX_SCALE: float = 1.5
 var entity_id: int = 0
 var kind: int = KIND_PLAYER
 var display_name: String = ""
+var quest_mark: int = 0  # Phase 60: 1 a quest for us, 2 a bounty, 3 waiting for us (QuestGuide)
+var _sign: Label3D
 var raid_mark: int = 0  # Phase 15: the raid's mark on this mob (1..3), 0 = none
 ## Players: the race id. Mobs, NPCs and mob corpses: the model id.
 var model: String = ""
@@ -196,6 +198,7 @@ func _ready() -> void:
 	_tag.modulate = _tag_color()
 	_tag.no_depth_test = true
 	add_child(_tag)
+	_sync_quest_sign()
 	if kind == KIND_CORPSE:
 		visual.anim.set_dead(true, not fresh_death)
 	_sync_flags(true)
@@ -209,6 +212,45 @@ func set_raid_mark(slot: int) -> void:
 	if _tag != null:
 		_tag.text = _tag_text()
 		_tag.modulate = _tag_color()
+
+
+## Phase 60: a sign over the name of one with a quest for us (1: gold "!", 2, a bounty: blue "!") or waiting for us
+## (3: gold "?"); 0 takes it off.
+func set_quest_mark(mark: int) -> void:
+	if mark == quest_mark:
+		return
+	quest_mark = mark
+	_sync_quest_sign()
+
+
+func _sync_quest_sign() -> void:
+	if _tag == null:
+		return
+	if quest_mark == 0:
+		if _sign != null:
+			_sign.queue_free()
+			_sign = null
+		return
+	if _sign == null:
+		_sign = Label3D.new()
+		_sign.name = "QuestSign"
+		_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_sign.font_size = 110
+		_sign.outline_size = 26
+		_sign.no_depth_test = true
+		_sign.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		_tag.add_child(_sign)  # it grows and shrinks with the name it stands on
+	_sign.position = Vector3(0.0, 0.05 + 0.13 * float(_tag.text.count("\n") + 1), 0.0)
+	_sign.text = quest_sign(quest_mark)
+	_sign.modulate = quest_color(quest_mark)
+
+
+static func quest_sign(mark: int) -> String:
+	return "?" if mark == 3 else ("!" if mark > 0 else "")
+
+
+static func quest_color(mark: int) -> Color:
+	return Color(0.45, 0.78, 1.0) if mark == 2 else Color(1.0, 0.82, 0.2)
 
 
 func _tag_text() -> String:

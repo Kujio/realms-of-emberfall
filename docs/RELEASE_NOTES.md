@@ -1,3 +1,38 @@
+# Realms of Emberfall 0.53.0
+
+Boss fights and quest guidance. The protocol is v34: **both the server and the clients must be updated**; an older client is
+told so when it connects. The database schema (v13) is unchanged.
+
+## Downloads
+
+- `EmberfallSetup-0.53.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.53.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Watch the ground.** When a boss gathers itself for its great attack, the ground it will hit turns red and fills up. Be off
+  it when it is full and you are not touched. Every dungeon boss has one of its own, from the Rattle King's storm of bones to
+  the Emberwyrm's breath, and so do Chief Grubb, the Tunnel Queen, the Rusted Sentinel and the Glass Marshal.
+- **They hit harder.** What can be avoided hurts more if it is not. The name of the attack and the time left are shown at your
+  feet, in red while you stand where it will land.
+- **Who has work for you.** A gold "!" over someone's head means a quest for you, a blue "!" a bounty, and a gold "?" that they
+  are waiting for you.
+- **Where to go.** Hunting grounds, people to see and the ways to other zones are gold on the minimap and the map (M), and the
+  world map has a star on each zone your quests take you to. Untick "Show on the maps" in the journal (U) to leave one out.
+- **The low-health glow** surrounds the whole screen now (it showed in one corner), and a level gained flashes gold again.
+- **Share a quest.** In a group, Share in the journal offers a quest or a bounty to your friends nearby. Epic quests are yours alone.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Pets are not hit by the attacks shown on the ground.
+- Quests hidden from the maps are shown again the next time you log in.
+
 # Realms of Emberfall 0.52.0
 
 Quests and bounties. The protocol (v33) and the database schema (v13) are unchanged, but the layouts of six zones are not

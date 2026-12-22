@@ -27,6 +27,8 @@ const SettingsWindow := preload("res://scripts/ui/settings_window.gd")
 const TargetReticle := preload("res://scripts/world/target_reticle.gd")
 const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
 const CampStock := preload("res://scripts/world/camp_stock.gd")
+const StrikeMarks := preload("res://scripts/world/strike_marks.gd")
+const StrikeAlert := preload("res://scripts/ui/strike_alert.gd")
 const RailManners := preload("res://scripts/world/rail_manners.gd")
 
 ## Remote entities are drawn this far behind the newest snapshot so there are always two to blend.
@@ -73,6 +75,10 @@ var bubbles_seen: Array = []  # [speaker name, bubble text, entity id drawn over
 var fx: Effects
 ## Phase 16: the ring under the current target.
 var reticle: TargetReticle
+var strike_marks: StrikeMarks  # Phase 60: the ground a creature's strike will hit
+var strike_alert: StrikeAlert
+## Phase 60: who in the zone has a quest for us or waits for us (entity id -> QuestMark.kind), from QuestGuide.
+var quest_marks: Dictionary = {}
 var camp_stock: CampStock  # Phase 44: what lies by the wild camps' fires
 var cues: ScreenCues
 var _credits: Control
@@ -103,6 +109,7 @@ var pet_status: Dictionary = {}
 var song: Dictionary = {}
 var pet_commands_sent: int = 0
 var songs_started: int = 0
+var strikes_landed: int = 0  # Phase 60
 # Phase 5: items. The autotest reads these.
 var sheet: Dictionary = {}
 var last_vendor: Dictionary = {}
@@ -203,6 +210,10 @@ func _ready() -> void:
 	camp_stock.name = "CampStock"
 	camp_stock.zone = zone
 	add_child(camp_stock)
+	strike_marks = StrikeMarks.new()
+	strike_marks.name = "StrikeMarks"
+	strike_marks.geom = zone.geom
+	add_child(strike_marks)
 
 	_camera_rig = CameraRig.new()
 	_camera_rig.target = local_player
@@ -428,6 +439,8 @@ func _process(delta: float) -> void:
 	if target_id != 0 and remotes.has(target_id):
 		hud.set_target_hp((remotes[target_id] as RemoteEntity).hp_pct)
 	reticle.follow(_anchor_of(target_id) if target_id != 0 else null, delta)
+	var coming: Dictionary = strike_marks.over(local_player.position.x, local_player.position.z) if (flags & FLAG_DEAD) == 0 else {}
+	strike_alert.show_strike(coming if not coming.is_empty() else strike_marks.soonest(), not coming.is_empty())
 	_hud_label.text = "%s   pos %.1f, %.1f   nearby: %d   ping: %d ms   fps: %d" % [
 		str(info["zone_name"]), local_player.position.x, local_player.position.z, remotes.size(),
 		Net.round_trip_ms(), Engine.get_frames_per_second()]
@@ -783,6 +796,11 @@ func quest_abandon(quest_id: String) -> void:
 	Net.send(Proto.encode_quest_abandon({"quest_id": quest_id}))
 
 
+## Phase 60: offers a quest we are on to our group mates here.
+func quest_share(quest_id: String) -> void:
+	Net.send(Proto.encode_quest_share({"quest_id": quest_id}))
+
+
 ## An NPC's dot on the maps: quest givers gold, the rest green.
 static func npc_dot(role: String) -> Color:
 	return Color(1.0, 0.85, 0.3) if role == "questgiver" else Color(0.45, 0.95, 0.45)
@@ -810,13 +828,24 @@ func map_snapshot() -> Dictionary:
 				elif r.is_civilian():  # Phase 46: one who trades or gives quests shows as an NPC does
 					c = npc_dot(r.class_id) if r.service_role() != "" else RemoteEntity.CIVILIAN_COLOR
 		dots.append([r.position, c])
+	var signs: Array = []  # Phase 60
+	for eid: int in quest_marks:
+		if remotes.has(eid):
+			signs.append([(remotes[eid] as RemoteEntity).position, RemoteEntity.quest_sign(int(quest_marks[eid])), RemoteEntity.quest_color(int(quest_marks[eid]))])
+	var goals: Array = hud.world_ui.call("shown_goals") if hud != null else []
+	for g: Variant in goals:  # someone on their rounds is where we see them
+		var gd: Dictionary = g
+		if remotes.has(int(gd["npc_id"])):
+			gd["x"] = (remotes[int(gd["npc_id"])] as RemoteEntity).position.x
+			gd["z"] = (remotes[int(gd["npc_id"])] as RemoteEntity).position.z
 	var lines: Array = []
 	for l: Variant in zone.zone_lines():
 		var ld: Dictionary = (l as Dictionary).duplicate()
 		ld["label"] = str(ld.get("to", "")).replace("_", " ").capitalize()
 		lines.append(ld)
 	var m: Dictionary = {"pos": local_player.position, "yaw": local_player.yaw, "dots": dots, "lines": lines, "bounds": zone.bounds,
-		"zone": str(info["zone_name"]), "walls": zone.geom.boxes, "circles": zone.geom.circles}
+		"zone": str(info["zone_name"]), "walls": zone.geom.boxes, "circles": zone.geom.circles,
+		"signs": signs, "goals": goals}
 	if zone.dungeon != null:
 		m["tiles"] = {"cell": zone.dungeon.cell, "origin": zone.dungeon.origin, "w": zone.dungeon.w, "solid": zone.dungeon.solid}
 	return m
@@ -1089,6 +1118,36 @@ func speech_bubble(channel: int, from_name: String, text: String, speaker: int) 
 
 # ------------------------------------------------------------------------------ server messages
 
+## Phase 60: a creature winds up a strike: the ground it will hit is marked, and it is named in the combat log.
+func _on_strike(msg: Dictionary) -> void:
+	strike_marks.apply(msg)
+	var eid: int = int(msg["entity_id"])
+	chat.add_combat("%s readies %s." % [_cap(_name_of(eid, true)), str(msg["ability"])], Color(1.0, 0.7, 0.35))
+	Audio.play_school("cast", int(msg["school"]))
+	var who: Node3D = _anchor_of(eid)
+	fx.cast(who, int(msg["school"]), str(msg["ability"]), true)
+	if who != null:
+		who.call("on_cast_start", null)
+
+
+func _on_strike_end(msg: Dictionary) -> void:
+	var landed: bool = bool(msg["landed"])
+	var s: Dictionary = strike_marks.finish(int(msg["strike_id"]), landed)
+	if s.is_empty():
+		return
+	var who: Node3D = _anchor_of(int(s["entity"]))
+	fx.cast(who, 0, "", false)
+	if who != null:
+		who.call("on_cast_end", landed, true)
+	if not landed:
+		return
+	strikes_landed += 1
+	Audio.play_school("impact", int(s["school"]))
+	var burst: String = Effects.impact_for("spell_hit", str(s["ability"]))
+	for p: Vector3 in strike_marks.points(s, 10):
+		fx.burst(burst, p, int(s["school"]))
+
+
 func _on_world_message(msg: Dictionary) -> void:
 	var id: int = msg["_id"]
 	match id:
@@ -1108,6 +1167,7 @@ func _on_world_message(msg: Dictionary) -> void:
 			add_child(r)
 			remotes[eid] = r
 			r.set_raid_mark(_raid_mark_of(eid))
+			r.set_quest_mark(int(quest_marks.get(eid, 0)))
 			if r.kind == RemoteEntity.KIND_PLAYER:
 				seen_names[str(msg["name"])] = true
 			if eid == target_id:
@@ -1119,6 +1179,7 @@ func _on_world_message(msg: Dictionary) -> void:
 				r.queue_free()
 				remotes.erase(eid)
 			_voice_engaged.erase(eid)
+			strike_marks.forget(eid)
 			if eid == target_id:
 				target_id = 0
 				hud.clear_target()
@@ -1300,6 +1361,17 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.QUEST_JOURNAL:
 			quest_journal = msg
 			hud.world_ui.call("set_journal", msg)
+		Proto.QUEST_GUIDE:
+			quest_marks.clear()
+			for q: Dictionary in msg["marks"]:
+				quest_marks[int(q["npc_id"])] = int(q["kind"])
+			for eid: int in remotes:
+				(remotes[eid] as RemoteEntity).set_quest_mark(int(quest_marks.get(eid, 0)))
+			hud.world_ui.call("set_goals", msg["goals"])
+		Proto.AREA_WARNING:
+			_on_strike(msg)
+		Proto.AREA_WARNING_END:
+			_on_strike_end(msg)
 		Proto.TRAVEL_OPTIONS:
 			last_travel = msg
 			hud.crafts.call("close_windows")
@@ -1341,6 +1413,7 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.GROUP_STATE:
 			group_state = msg
 			hud.social.call("set_group", msg)
+			hud.world_ui.call("refresh_sharing")
 		Proto.SOCIAL_INVITE:
 			UI.sound("invite")
 			last_invite = msg
@@ -1766,6 +1839,8 @@ func _build_hud() -> void:
 	cues = ScreenCues.new()
 	cues.name = "ScreenCues"
 	root.add_child(cues)  # under the HUD's windows and bars
+	strike_alert = StrikeAlert.new()
+	root.add_child(strike_alert)
 	hud = Hud.new()
 	root.add_child(hud)
 	hud.slot_used.connect(use_slot)
@@ -1787,6 +1862,9 @@ func _build_hud() -> void:
 	hud.world_ui.connect("travel_chosen", travel_choose)
 	hud.world_ui.connect("dialog_chosen", dialog_choose)
 	hud.world_ui.connect("quest_abandoned", quest_abandon)
+	hud.world_ui.connect("quest_shared", quest_share)
+	hud.world_ui.set("hidden_quests", Session.hidden_quests)
+	hud.world_ui.set("grouped", func() -> bool: return (group_state.get("members", []) as Array).size() > 1)
 	hud.world_ui.set("level_source", func() -> int: return my_level)
 	hud.world_ui.call("set_map_source", map_snapshot, str(info["zone_id"]))
 	hud.social.connect("command", send_command)

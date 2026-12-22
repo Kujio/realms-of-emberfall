@@ -186,7 +186,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "",
+		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "strike": "",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -298,6 +298,10 @@ func _goto(state: String) -> void:
 				return
 			if str(opts["bounty"]) != "":  # Phase 59
 				_phase = "bounty"
+				_items_goto("settle")
+				return
+			if str(opts["strike"]) != "":  # Phase 60
+				_phase = "strike"
 				_items_goto("settle")
 				return
 			if str(opts["ride-still"]) == "true":
@@ -519,6 +523,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "bounty":
 		_bounty_run(world, lp)
+		return
+	if _phase == "strike":
+		_strike_run(world, lp)
 		return
 	if _phase == "craft":
 		_craft_run(world, lp)
@@ -926,6 +933,11 @@ func _quest_run(world: Node, lp: Node3D) -> void:
 			_walk_to_npc(world, lp, "questgiver", "Brack", "dialog")
 		"dialog":
 			if _dialog_has(wui, "offer:" + QUEST_ID):
+				# Phase 60: the captain wears a sign for it.
+				var brack: RemoteEntity = (world.get("remotes") as Dictionary).get(_items_npc) as RemoteEntity
+				if brack == null or brack.quest_mark != 1:
+					_finish(false, "the quest giver wears no sign (mark %d)" % (brack.quest_mark if brack != null else -1))
+					return
 				_result["quest_offered"] = QUEST_ID
 				wui.call("choose", "offer:" + QUEST_ID)
 				_items_goto("offer")
@@ -943,6 +955,11 @@ func _quest_run(world: Node, lp: Node3D) -> void:
 				_items_goto("windows")
 		"windows":
 			if since > 1.0:
+				var goals: Array = wui.call("shown_goals")  # Phase 60: and the way to it is on the maps
+				_result["quest_goals"] = goals.size()
+				if goals.is_empty():
+					_finish(false, "the quest has no goal on the maps")
+					return
 				_result["journal_shown"] = bool(wui.call("journal_visible"))
 				_result["map_shown"] = bool(wui.call("map_visible"))
 				_result["minimap"] = (wui.get("_minimap") as Control).visible
@@ -1569,6 +1586,135 @@ func _bounty_run(world: Node, lp: Node3D) -> void:
 				_items_goto("done")
 				_phase = "report"
 				_capture_and_report()
+
+
+## Phase 60: a creature's strikes: the first is walked out of, the second stood in.
+var _strike_id: int = 0
+var _strike_hits: int = 0  # combat lines naming the strike that landed on us, before this one
+var _strike_shots: int = 0
+
+
+func _strike_lines(world: Node, ability: String) -> int:
+	var n: int = 0
+	for l: Variant in (world.get("chat") as Node).get("combat_lines"):
+		var line: String = str(l).to_lower()
+		if line.contains(ability.to_lower()) and line.contains("you") and not line.contains("readies"):
+			n += 1
+	return n
+
+
+## The nearest spot well clear of every area of `s`, or (`inside`) well within one.
+func _clear_of(world: Node, s: Dictionary, from: Vector3, inside: bool = false) -> Vector3:
+	var marks: Node = world.get("strike_marks") as Node
+	for d: int in range(1, 60):
+		for k: int in 24:
+			var at: Vector3 = from + Vector3(cos(TAU * k / 24.0), 0.0, sin(TAU * k / 24.0)) * float(d) * 0.5
+			var clear: bool = true
+			var within: bool = true
+			for off: Vector2 in [Vector2.ZERO, Vector2(0.8, 0), Vector2(-0.8, 0), Vector2(0, 0.8), Vector2(0, -0.8)]:
+				var hit: bool = false
+				for a: Variant in s["areas"]:
+					hit = hit or bool(marks.call("contains", a, at.x + off.x, at.z + off.y))
+				clear = clear and not hit
+				within = within and hit
+			if within if inside else clear:
+				return at
+	return from
+
+
+func _strike_run(world: Node, lp: Node3D) -> void:
+	var want: PackedStringArray = str(opts["strike"]).split(",")
+	if want.size() != 4:
+		_finish(false, "--strike wants ZONE,X,Z,MOB")
+		return
+	var since: float = _state_time - _items_t
+	if since > 60.0 and _items_step != "done":
+		_finish(false, "strike run stuck at step '%s'" % _items_step)
+		return
+	var marks: Node = world.get("strike_marks") as Node
+	var s: Dictionary = {}  # the strike it is winding up, if any (others may be fighting near by)
+	var sid: int = 0
+	for id: Variant in (marks.get("strikes") as Dictionary):
+		var each: Dictionary = (marks.get("strikes") as Dictionary)[id]
+		if int(each["entity"]) == _items_npc:
+			s = each
+			sid = int(id)
+	var shot: String = str(opts["screenshot"]).get_basename()
+	if _result.has("strikes") and _items_step == "settle":  # (a new zone starts the steps afresh)
+		_items_goto("finish")
+	match _items_step:
+		"settle":
+			if _p58_orders(world, ["/gm setlevel 60", "/gm time 11", "/gm tp %s %s %s" % [want[0], want[1], want[2]], "/gm spawn %s" % want[3]], want[0]):
+				_items_goto("attack")
+		"attack":
+			var boss: int = int(world.call("nearest", 1, func(r: Node3D) -> bool:
+				return bool(r.call("is_alive")) and str(r.get("display_name")).to_lower() == want[3].replace("_", " "), 40.0))
+			if boss != 0 and since > 1.0:
+				_items_npc = boss
+				world.call("set_target", boss)
+				world.call("toggle_auto_attack")
+				_items_goto("dodge")
+		"finish":  # (nobody may leave the world in the middle of a fight)
+			if str((world.get("info") as Dictionary).get("zone_id", "")) == "emberhold" and since > 3.0:
+				_items_goto("done")
+				_phase = "report"
+				_capture_and_report()
+		"dodge", "stand":
+			var boss: RemoteEntity = (world.get("remotes") as Dictionary).get(_items_npc) as RemoteEntity
+			if boss == null:
+				_finish(false, "the creature is gone")
+				return
+			if boss.hp_pct < 100 and bool((world.get("stats") as Dictionary).get("auto_attack", false)) and _state_time >= _next_attack:
+				_next_attack = _state_time + 1.0
+				world.call("toggle_auto_attack")  # one blow is enough: it is to live through two strikes
+			if s.is_empty():
+				if _strike_id != 0 and not bool((marks.get("ended") as Dictionary).get(_strike_id, false)):
+					_log("autotest: %s was called off: waiting for the next" % str(_result["strike"]))
+					_strike_id = 0
+				elif _strike_id != 0:  # it has landed
+					var hit: bool = _strike_lines(world, str(_result["strike"])) > _strike_hits
+					var dodged: bool = _items_step == "dodge"
+					if since < 1.0 or (hit == dodged and since < 3.0):
+						return
+					if hit == dodged:
+						_finish(false, "the strike %s" % ("hit us though we were clear of it" if hit else "missed us though we stood in it"))
+						return
+					_log("autotest: %s: %s" % [str(_result["strike"]), "walked out of" if dodged else "stood in, and hit"])
+					_strike_id = 0
+					if dodged:
+						_items_goto("stand")
+					else:
+						_result["strikes"] = 2
+						(world.get("chat") as Node).call("say", "/gm tp emberhold 0 0")
+						_items_goto("finish")
+				elif lp.position.distance_to(boss.position) > 4.0:
+					_go(lp, boss.position, 3.0)
+				else:
+					lp.set("goto_active", false)
+				return
+			if _strike_id != sid:
+				_strike_id = sid
+				_strike_shots = 0
+				_result["strike"] = str(s["ability"])
+				_strike_hits = _strike_lines(world, str(s["ability"]))
+				_log("autotest: %s readies %s (%.1f s)" % [boss.display_name, str(s["ability"]), float(s["warn"])])
+			_items_t = _state_time
+			var part: float = 1.0 - float(s["left"]) / float(s["warn"])
+			if _strike_shots == 0 and part > 0.25:
+				_strike_shots = 1
+				if _items_step == "dodge" and str(opts["screenshot"]) != "":
+					_screenshot_soon(shot + "_warned.png", 0.0)
+			elif _strike_shots == 1 and _items_step == "stand" and part > 0.85:
+				_strike_shots = 2
+				if str(opts["screenshot"]) != "":
+					_screenshot_soon(shot + "_lands.png", 0.05 + float(s["left"]))
+			# (The picture first, then away: with a person's second to notice.)
+			if _items_step == "dodge" and part > 0.28 and not (marks.call("over", lp.position.x, lp.position.z) as Dictionary).is_empty():
+				_go(lp, _clear_of(world, s, lp.position), 0.3)
+			elif _items_step == "stand" and (marks.call("over", lp.position.x, lp.position.z) as Dictionary).is_empty():
+				_go(lp, _clear_of(world, s, lp.position, true), 0.3)  # (beside it is a ring's safe middle)
+			elif part > 0.28:
+				lp.set("goto_active", false)
 
 
 func _trades_run(world: Node, lp: Node3D) -> void:

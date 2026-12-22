@@ -4,11 +4,83 @@ content_quests.cpp) so a broken file fails in CI before a server ever starts.
 """
 from __future__ import annotations
 
+import math
+
 # How far a camp may stray from its zone's band (bosses and named rares may sit at the top of it).
 BAND_SLACK = 2
 SPECIAL_TYPES = {"proc", "cast", "aoe", "enrage", "enrage_timer", "rampage", "summon", "adds", "support"}
 MOB_SPELL_EFFECTS = {"damage", "dot", "debuff", "slow", "snare", "root", "stun", "fear", "mez"}
 SUPPORT_SPELL_EFFECTS = {"heal", "hot", "buff"}  # Phase 15: friendly mob spells, cast by support specials
+
+
+# Phase 60: strikes (server/src/game/strikes.hpp).
+STRIKE_SHAPES = {"circle", "ring", "cone", "line"}
+MAX_STRIKE_AREAS = 8
+STRIKE_NOTICE = 1.0
+
+
+def strike_escape(shape: str, reach: float, width: float, arms: int) -> float:
+    """The most metres anyone has to walk to be out of a strike (strikes.cpp strike_escape)."""
+    if shape == "ring":
+        return max(0.0, reach - width) * 0.5
+    if shape == "cone":
+        s = math.sin(math.radians(min(width * 0.5, 90.0)))
+        return reach * s / (1.0 + s)
+    if shape == "line":
+        return width * 0.5 if arms <= 1 else width * 0.5 / math.sin(math.pi / arms)
+    return reach
+
+
+def check_strike(c, w: str, s: dict, run_speed: float) -> None:
+    """An aoe special with a wind-up is well formed, and everybody can walk out of it."""
+    shape = s.get("shape", "circle")
+    if not isinstance(shape, str) or shape not in STRIKE_SHAPES:
+        c.err(f"{w}: unknown shape '{shape}'")
+        return
+    if "warn" not in s:
+        if any(k in s for k in ("shape", "width", "arms", "spots", "charge")):
+            c.err(f"{w}: shape, width, arms, spots and charge need a wind-up ('warn')")
+        return
+    if s.get("type") != "aoe":
+        c.err(f"{w}: only an aoe special has a wind-up ('warn')")
+        return
+    warn, reach = c.number(s, "warn", w), c.number(s, "range", w)
+    width = c.number(s, "width", w) if "width" in s else 0.0
+    arms = c.integer(s, "arms", w) if "arms" in s else 1
+    spots = c.integer(s, "spots", w) if "spots" in s else 1
+    charge = s.get("charge", False)
+    on_self = s.get("center", "target") == "self"
+    if not isinstance(charge, bool):
+        c.err(f"{w}: charge must be true or false")
+    if not 1 <= warn <= 6:
+        c.err(f"{w}: warn must be 1..6 seconds")
+    elif warn >= c.number(s, "every", w):
+        c.err(f"{w}: warn must be shorter than 'every'")
+    if shape == "circle" and width != 0:
+        c.err(f"{w}: a circle has no width")
+    if shape == "ring" and not 2 <= width < reach:
+        c.err(f"{w}: a ring's width (its safe middle) must be 2 metres or more and under its range")
+    if shape == "cone" and not 10 <= width <= 180:
+        c.err(f"{w}: a cone's width must be 10..180 degrees")
+        return
+    if shape == "cone" and width * arms > 270:
+        c.err(f"{w}: cones may cover at most 270 degrees together")
+    if shape == "line" and not 1 <= width <= 20:
+        c.err(f"{w}: a line's width must be 1..20 metres")
+    if not 1 <= arms <= MAX_STRIKE_AREAS or (shape in ("circle", "ring") and arms != 1):
+        c.err(f"{w}: a cone or line may have 1..8 arms, other shapes one")
+        return
+    if not 1 <= spots <= MAX_STRIKE_AREAS or (spots != 1 and (shape != "circle" or on_self)):
+        c.err(f"{w}: a circle round the target may mark 1..8 spots, other strikes one")
+    if charge and (shape != "line" or arms != 1):
+        c.err(f"{w}: a charge is a line with one arm")
+    if shape in ("cone", "line") and on_self:
+        c.err(f"{w}: a cone or line starts at the mob and goes for its target: it has no center")
+    if shape == "ring" and not on_self:
+        c.err(f"{w}: a ring lies round the mob (center self)")
+    least = STRIKE_NOTICE + strike_escape(shape, reach, width, arms) / run_speed
+    if warn < least - 0.005:
+        c.err(f"{w}: nobody could walk out of this strike in time: warn must be at least {least:.2f} seconds")
 
 
 def check_bands(c, zones: list[dict], mobs: dict, max_level: int) -> None:
@@ -39,7 +111,7 @@ def check_bands(c, zones: list[dict], mobs: dict, max_level: int) -> None:
         c.err(f"no outdoor zone or dungeon covers levels {gaps[0]}..{gaps[-1]} (a dead end in the 1-{max_level} path)")
 
 
-def check_mobs(c, mobs: dict, mob_spells: list[dict], factions: list[dict], races: set) -> None:
+def check_mobs(c, mobs: dict, mob_spells: list[dict], factions: list[dict], races: set, run_speed: float = 7.0) -> None:
     fac_ids = set()
     for f in factions:
         fid = f.get("id")
@@ -102,6 +174,7 @@ def check_mobs(c, mobs: dict, mob_spells: list[dict], factions: list[dict], race
                 c.err(f"mob '{mid}': {t} needs a chance in (0, 1]")
             if t in ("cast", "aoe", "summon") and not 2 <= float(s.get("every", 0)) <= 600:
                 c.err(f"mob '{mid}': {t} needs 'every' of 2..600 seconds")
+            check_strike(c, f"mob '{mid}' {t}", s, run_speed)
             if t == "adds":
                 add = mobs.get(s.get("mob", ""))
                 if add is None:

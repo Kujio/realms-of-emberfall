@@ -1260,6 +1260,10 @@ void GameServer::handle(Session& s, const proto::QuestAbandon& m) {
   if (Zone* z = world_action(s, "quest abandon in wrong state")) z->quest_abandon(s.entity, m.quest_id, *this);
 }
 
+void GameServer::handle(Session& s, const proto::QuestShare& m) {
+  if (Zone* z = world_action(s, "quest share in wrong state")) z->quest_share(s.entity, m.quest_id, *this);
+}
+
 void GameServer::handle(Session& s, const proto::TravelOpen& m) {
   if (Zone* z = world_action(s, "travel in wrong state")) z->travel_open(s.entity, m.npc_id, *this);
 }
@@ -1633,6 +1637,11 @@ void GameServer::zone_send(const PlayerEntity& to, std::uint8_t channel, std::sp
 bool GameServer::zone_hears(const PlayerEntity& to, std::uint8_t channel) const {
   const auto it = sessions_.find(to.session);
   return it == sessions_.end() || it->second.social.hears(static_cast<ChatChannel>(channel));
+}
+
+bool GameServer::zone_ignores(const PlayerEntity& to, const PlayerEntity& from) const {
+  const auto it = sessions_.find(to.session);
+  return it != sessions_.end() && it->second.social.ignores(from.name);
 }
 
 void GameServer::zone_player_died(const PlayerEntity& p, const CorpseEntity& corpse) {

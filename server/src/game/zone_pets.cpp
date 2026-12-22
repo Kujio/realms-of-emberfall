@@ -124,6 +124,7 @@ void Zone::break_charm(MobEntity& m, bool hostile, ZoneSink& sink) {
 }
 
 void Zone::remove_pet_entity(MobEntity& pet, ZoneSink& sink) {
+  stop_strike(pet, sink);
   for (auto& [id, o] : mobs_) {
     o.threat.remove(pet.id);
     if (o.is_pet() && o.pet_target == pet.id) o.pet_target = 0;

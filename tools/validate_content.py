@@ -53,7 +53,8 @@ class Checker:
 
     def number(self, d: dict, key: str, where: str) -> float:
         v = d.get(key)
-        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        # (A bound instead of math.isfinite, which overflows on a huge int; NaN and infinities fail it too.)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not abs(v) <= 1e300:
             self.err(f"{where}: '{key}' must be a finite number")
             return 0.0
         return float(v)
@@ -215,7 +216,12 @@ def validate(content_dir: Path) -> list[str]:
     mob_spells = c.list_of(load(content_dir / "mob_spells.json", c), "spells", "mob_spells.json")
     quests = c.list_of(load(content_dir / "quests.json", c), "quests", "quests.json")
     progression_check.check_bands(c, zones, mobs, max_level)
-    progression_check.check_mobs(c, mobs, mob_spells, factions, {r.get("id") for r in races})
+    movement = rules.get("movement") if isinstance(rules, dict) else None
+    run_speed = movement.get("run_speed") if isinstance(movement, dict) else None
+    if isinstance(run_speed, bool) or not isinstance(run_speed, (int, float)) or not 0 < run_speed <= 50:
+        run_speed = 7.0  # reported above
+    progression_check.check_mobs(c, mobs, mob_spells, factions, {r.get("id") for r in races},
+                                 float(run_speed))
     spawned = {mid for z in zones for sp in z.get("spawns", []) for mid in (sp.get("mob"), sp.get("rare")) if mid}
     crafts_doc = load(content_dir / "crafts.json", c)
     raw_recipes = crafts_doc.get("recipes") if isinstance(crafts_doc, dict) else None
@@ -1532,6 +1538,11 @@ def _rounds(d: dict) -> dict:
     return next(q for q in d["quests"] if q["id"] == "emberhold_rounds")
 
 
+def _strike(d: dict, mob: str) -> dict:
+    """The first strike (an aoe with a wind-up) of a mob in mobs.json (Phase 60)."""
+    return next(s for s in next(m for m in d["mobs"] if m["id"] == mob)["specials"] if s["type"] == "aoe")
+
+
 def _quest(d, qid: str) -> dict:
     return next(q for q in d["quests"] if q["id"] == qid)
 
@@ -1657,6 +1668,23 @@ SELF_TESTS = [
     ("mobs.json", lambda d: next(m for m in d["mobs"] if m.get("specials"))["specials"].append({"type": "cast", "effect": "nope", "every": 5}),
      "unknown mob spell 'nope'"),
     ("mobs.json", lambda d: d["mobs"][0].__setitem__("faction", "nobody"), "unknown faction 'nobody'"),
+    # Phase 60: strikes.
+    ("mobs.json", lambda d: _strike(d, "the_rattle_king").__setitem__("warn", 1.5), "nobody could walk out of this strike in time"),
+    ("mobs.json", lambda d: _strike(d, "mirefang").__setitem__("width", 200), "a cone's width must be 10..180 degrees"),
+    ("mobs.json", lambda d: _strike(d, "the_rusted_sentinel").__setitem__("arms", 5), "cones may cover at most 270 degrees"),
+    ("mobs.json", lambda d: _strike(d, "the_pale_abbot").__setitem__("width", 20), "a ring's width (its safe middle)"),
+    ("mobs.json", lambda d: _strike(d, "the_pale_abbot").pop("center"), "a ring lies round the mob"),
+    ("mobs.json", lambda d: _strike(d, "the_glass_marshal").__setitem__("arms", 2), "a charge is a line with one arm"),
+    ("mobs.json", lambda d: _strike(d, "the_storm_herald").__setitem__("spots", 9), "may mark 1..8 spots"),
+    ("mobs.json", lambda d: _strike(d, "the_storm_herald").__setitem__("shape", "star"), "unknown shape 'star'"),
+    ("mobs.json", lambda d: _strike(d, "the_storm_herald").__setitem__("shape", []), "unknown shape '[]'"),
+    ("mobs.json", lambda d: _strike(d, "mirefang").__setitem__("width", -180), "a cone's width must be 10..180 degrees"),
+    ("mobs.json", lambda d: _strike(d, "mirefang").__setitem__("warn", 10**400), "'warn' must be a finite number"),
+    ("rules.json", lambda d: d.__setitem__("movement", "bad"), "rules.movement: must be an object"),
+    ("mobs.json", lambda d: _strike(d, "the_root_mother").__setitem__("warn", 7), "warn must be 1..6 seconds"),
+    ("mobs.json", lambda d: _strike(d, "the_root_mother").pop("warn"), "need a wind-up ('warn')"),
+    ("mobs.json", lambda d: next(s for s in next(m for m in d["mobs"] if m["id"] == "admiral_grell")["specials"] if s["type"] == "summon").__setitem__("warn", 2),
+     "only an aoe special has a wind-up"),
     ("social.json", lambda d: d["group"].__setitem__("max_members", 7), "max_members must be 2..6"),
     ("social.json", lambda d: d["guild"]["ranks"][1]["permissions"].append("disband"), "only the leader may disband"),
     ("social.json", lambda d: d["guild"]["ranks"][0]["permissions"].remove("motd"), "must hold every permission"),

@@ -25,7 +25,7 @@ const SecureLogin := preload("res://scripts/net/secure_login.gd")
 const SETTINGS_PATH: String = "user://settings.cfg"
 const KNOWN_SERVERS_PATH: String = "user://known_servers.cfg"
 const DEFAULT_PORT: int = 7777
-const CLIENT_BUILD: String = "emberfall-client 0.52.0"
+const CLIENT_BUILD: String = "emberfall-client 0.53.0"
 
 var server_address: String = "127.0.0.1:7777"
 var last_username: String = ""
@@ -39,6 +39,9 @@ var world_info: Dictionary = {}
 var world_time: Dictionary = {}
 var world_time_at: int = 0
 var in_world: bool = false
+## Phase 60: the quests we left off the maps and the tracker (id -> true), from entering the world until leaving it: the
+## world's screens are built anew in every zone.
+var hidden_quests: Dictionary = {}
 var entering_char_id: int = -1
 var authenticated: bool = false
 var server_status: Dictionary = {}
@@ -264,6 +267,8 @@ func _on_message(msg: Dictionary) -> void:
 			if bool(msg["ok"]):
 				if bool(msg.get("zone_change", false)):
 					world_loading.emit(str(msg.get("zone_name", "")))
+				else:
+					hidden_quests = {}
 				world_info = msg
 				world_time = {}  # the new zone's WorldTime comes right after
 				in_world = true

@@ -642,6 +642,7 @@ void Zone::update_interest(PlayerEntity& p, ZoneSink& sink) {
     if (spawn_message(id, spawn)) {
       send(sink, p, spawn);
       ref.sent_tick = tick_;  // the spawn carries the current state
+      if (ref.mob && ref.mob->windup.id != 0) send(sink, p, strike_msg(*ref.mob));  // Phase 60: and what it is about to do
     }
     scratch_known_ref_.push_back(ref);
   }
@@ -801,6 +802,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
   }
   lap(0);
   for (auto& [id, m] : mobs_) {
+    if (m.windup.id != 0 && !still_winding(m)) stop_strike(m, sink);  // Phase 60
     if (!m.alive()) continue;
     tick_mob_effects(m, sink);
     if (!m.alive()) continue;
@@ -851,13 +853,18 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
   flush_buff_lists(sink);
   send_snapshots(sink);
   lap(5);
+  const std::uint32_t guide_every = std::max<std::uint32_t>(1, ticks(1.0f));
   for (auto& [id, p] : players_) {
     send_player_stats(p, sink, false);
     send_pet_status(p, sink, false);
     if (p.inv_dirty) send_inventory(p, sink);
     send_character_sheet(p, sink, false);
     if (p.factions_dirty) send_factions(p, sink);
-    if (p.journal_dirty) send_journal(p, sink);
+    if (p.journal_dirty) {
+      send_journal(p, sink);
+      p.guide_dirty = true;
+    }
+    if (p.guide_dirty || (tick_ + p.id) % guide_every == 0) send_quest_guide(p, sink);
   }
   lap(6);
 }

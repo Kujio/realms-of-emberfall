@@ -43,7 +43,7 @@ std::uint32_t ms(float seconds) { return static_cast<std::uint32_t>(std::lround(
 // Each line fits one chat message (ChatMessage.text carries 256 bytes).
 const char* const kHelp[] = {
     "Chat: /say /shout /ooc /tell NAME /reply /gsay /rsay /guildsay /emote.",
-    "Groups: /invite [NAME] /join /decline /disband /kick NAME /makeleader NAME /lootrule ng|rr.",
+    "Groups: /invite [NAME] /join /decline /disband /kick NAME /makeleader NAME /lootrule ng|rr; a shared quest: /questaccept /questdecline.",
     ("Raids (whole groups): /raidinvite [NAME] (a group leader) /raidaccept /raiddecline /raidleave /raidkick NAME /raidleader NAME "
      "/raidloot master|ng /raiddisband /raid /lockouts."),
     ("Raid roles: /raidassist [NAME|clear] /maintank [1-3] [NAME|clear] /puller [NAME|clear] /tmt [1-3] (target a main tank) "
@@ -360,6 +360,10 @@ void GameServer::command(Session& s, const Command& c) {
   if (is({"channel", "chan"})) return channel_toggle(s, c);
   if (is({"who"})) return who(s, c);
   if (is({"assist"})) return assist(s, c);
+  if (is({"questaccept", "questdecline"})) {  // Phase 60: a group mate's shared quest
+    if (Zone* z = zone_for(s)) z->quest_share_answer(s.entity, is({"questaccept"}), *this);
+    return;
+  }
   if (is({"time"})) return time_command(s);  // Phase 24
   if (is({"gm"})) return gm_command(s, c);
   if (raid_command(s, c)) return;

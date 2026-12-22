@@ -18,6 +18,7 @@
 
 #include "game/dungeon_gen.hpp"
 #include "game/quests.hpp"
+#include "game/strikes.hpp"
 #include "game/craft_types.hpp"
 #include "game/social_types.hpp"
 #include "game/world_geom.hpp"
@@ -484,7 +485,12 @@ struct LootTable {
 //   proc         a landed melee hit casts `effect` on the target, `chance` of the time
 //   cast         every `every` seconds in a fight, cast `effect` on the target within `range`
 //   aoe          every `every` seconds, `effect` on every player within `range` of the target (center
-//                "target", punishing a crowd) or of the mob (center "self"): spread out or step back
+//                "target", punishing a crowd) or of the mob (center "self"): spread out or step back.
+//                Phase 60: with `warn` seconds of wind-up it is a strike (strikes.hpp): the mob stands still while
+//                its `shape` shows on the ground, and only who still stands in it is hit. ring, cone and line start
+//                at the mob; `width` is a ring's safe middle, a cone's degrees or a line's metres; `arms` of a cone or
+//                line go evenly round it; a circle round the target marks up to `spots` foes; a `charge` along a
+//                line takes the mob to its end
 //   enrage       below `below` health, melee damage +`value`%
 //   enrage_timer after `seconds` of fighting, melee damage +`value`% (a fight that runs long is lost)
 //   rampage      a landed hit also strikes another foe in reach, `chance` of the time
@@ -506,6 +512,13 @@ struct MobSpecial {
   std::string mob;
   int count = 1;
   bool on_self = false;  // aoe centred on the mob instead of its target
+  // Phase 60: strikes (aoe with a wind-up)
+  float warn = 0.0f;
+  StrikeShape shape = StrikeShape::Circle;
+  float width = 0.0f;
+  int arms = 1;
+  int spots = 1;
+  bool charge = false;
   std::string message;
 };
 

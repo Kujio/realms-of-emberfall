@@ -32,6 +32,7 @@ struct RecordingSink final : ZoneSink {
   int corpses_removed = 0;
   int saves = 0;
   std::set<EntityId> say_off;  // Phase 37: players who switched Say off
+  std::set<EntityId> ignoring;  // Phase 60: players who ignore everybody
 
   void zone_send(const PlayerEntity& to, std::uint8_t /*channel*/, std::span<const std::uint8_t> bytes) override {
     std::vector<std::uint8_t> pkt(bytes.begin(), bytes.end());
@@ -43,6 +44,7 @@ struct RecordingSink final : ZoneSink {
     else if (proto::decode_packet(pkt, sn)) last_snapshot[to.id] = sn;
     packets[to.id].push_back(std::move(pkt));
   }
+  bool zone_ignores(const PlayerEntity& to, const PlayerEntity&) const override { return ignoring.count(to.id) != 0; }
   void zone_correction(const PlayerEntity& to, const char* r) override { corrections.emplace_back(to.id, r); }
   void zone_violation(const PlayerEntity& who, const char* r) override { violations.emplace_back(who.id, r); }
   void zone_player_died(const PlayerEntity&, const CorpseEntity&) override { ++deaths_persisted; }

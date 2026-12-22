@@ -159,8 +159,8 @@ TEST_CASE("enrage timers and low-health enrage raise a mob's damage", "[dungeons
   CHECK(g.b().enrage_pct > 0.0f);
 }
 
-TEST_CASE("a spread-out area attack hits everyone near the target and no one far away", "[dungeons][specials]") {
-  // Mirefang sprays venom around its target: the two players standing together are both hit.
+TEST_CASE("an area attack at the target hits those beside it too, and no one far away", "[dungeons][specials]") {
+  // Mirefang sprays venom at its target (Phase 60: a strike they do not step out of): the two standing together are both hit.
   Fight f("mirefang", {{2, 0}, {3.5f, 1}, {2, 25}});
   const MobSpecial* spray = special(mob("mirefang"), MobSpecialType::Aoe);
   REQUIRE(spray);
@@ -178,13 +178,14 @@ TEST_CASE("a spread-out area attack hits everyone near the target and no one far
 }
 
 TEST_CASE("a boss's dread pulse frightens everyone close to it", "[dungeons][specials]") {
-  Fight f("the_pale_abbot", {{2, 0}, {30, 0}});
+  Fight f("the_pale_abbot", {{8, 0}, {30, 0}});  // (Phase 60: a ring: close in is safe, and he stands while he calls it)
   const MobSpecial* pulse = special(mob("the_pale_abbot"), MobSpecialType::Aoe);
   REQUIRE(pulse);
   CHECK(pulse->on_self);
   f.zone.find_mob(f.boss)->threat.add(f.players[0], 1000.0);
   bool feared = false;
   for (int i = 0; i < f.T(pulse->every * 4.0f) && !feared; ++i) {
+    if (f.b().windup.id != 0) f.zone.find(f.players[0])->pos = {f.b().pos.x + 10.0f, 0, f.b().pos.z};
     f.run(1);
     feared = (control_bits(f.zone.find(f.players[0])->buffs) & kControlFear) != 0;
   }
@@ -455,7 +456,7 @@ TEST_CASE("a boss's adds leave when it dies, and a blast around it lands even wh
   CHECK(f.adds() == 0);
 
   // The Pale Abbot's dread pulse is centred on himself: it fires with a pet on top of his hate list.
-  Fight g("the_pale_abbot", {{3, 0}});
+  Fight g("the_pale_abbot", {{9, 0}});
   g.zone.restore_pet(g.players[0], content().pets.front().id, 33, 1.0f, g.sink);
   const EntityId pet = g.zone.find(g.players[0])->pet;
   REQUIRE(pet != 0);
@@ -464,6 +465,14 @@ TEST_CASE("a boss's adds leave when it dies, and a blast around it lands even wh
   REQUIRE(pulse);
   const AbilityDef* a = content().find_mob_spell(pulse->effect);
   REQUIRE(a);
-  g.run(g.T(pulse->every * 3.0f) + 10);
+  std::uint32_t pulses = 0;  // the last one's id
+  for (int i = 0; i < g.T(pulse->every * 3.0f) + 10; ++i) {
+    g.run(1);
+    if (g.b().windup.id == 0) continue;
+    pulses = g.b().windup.id;
+    // (Phase 60: a ring that spares whoever stands close, as the pet's owner does; here the owner stands in it.)
+    g.zone.find(g.players[0])->pos = {g.b().pos.x + 9.0f, 0, g.b().pos.z};
+  }
+  CHECK(pulses != 0);
   CHECK(g.hits_on(g.players[0], a->name.c_str()) >= 1);
 }

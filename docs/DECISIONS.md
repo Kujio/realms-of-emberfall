@@ -3182,3 +3182,30 @@ is another game's race name, and it was replaced.
 - **Ten older boss quests** gave one fixed chest piece, useless to most classes. They give a choice of the four kinds now.
 - **Outposts are placed last**, clearing only trees and rocks within their own ring, so a zone's camps, roads and seeds stay
   as they were. Hollowpine's stands west of the crossing, because an ogre camp is 39 m from the middle.
+
+## Phase 60: Boss fights and quest guidance
+
+- **One colour for every strike's ground**, whatever its school. Red ground means "get off it"; the school shows in the burst
+  when it lands. Colours per school would have to be learnt, and several lie close to grass, snow or lava.
+- **The server judges by where one stands as it lands**, not when it began. The mark is drawn from the numbers the server uses,
+  and the client's own test of a shape is checked against the same cases.
+- **A strike must leave a second to notice it** and be escapable at a plain run, with nobody's speed buffs. This is a rule in the
+  content, checked in three places, not advice: a boss that cannot be avoided would teach players to ignore the marks.
+- **Marks under several foes never overlap.** Whoever stands too near another's mark gets none of their own: six run together
+  could be wider than anyone can leave in time. For the same reason a creature waits to wind up while another's strike may touch
+  the ground it would mark (judged by the round about each, so sometimes a little too careful).
+- **Whoever comes into the zone while a strike winds up is spared by it**: they had less than the full warning, or none.
+  So is one who cannot see the creature, however far its strike reaches: nobody is hit by what they were never shown.
+- **A root calls off a charge**, before it starts or while it winds up. Other strikes need no legs and land all the same.
+- **The creature stands still and does not swing while it winds up.** Its next swing comes later by as long, so a strike is a
+  pause in the fight and not extra damage on the one holding it.
+- **Pets are spared.** They cannot be told to step aside, and a pet class would lose its pet to every boss.
+- **Harder hits than before**: the old area attacks could not be avoided and were weighed for that. The new ones hurt but do not
+  kill a healthy player of the level outright.
+- **Guidance is worked out on the server**, once a second at most and sent only when it changes: what a character may take on
+  depends on faction, level, earlier quests and the day, and the client knows none of it for certain.
+- **Hunting grounds are camps, not creatures.** Tracking stays the rangers' skill.
+- **Any quest but an epic can be shared**, with those who could take it from the giver themselves. Bounties must be up that day.
+  The epics stay a class's own walk. An offer not yet answered is not replaced by another (the answer names no quest), and one
+  who ignores the sharer is not asked.
+- **What is shown on the maps is chosen per session** (kept from zone to zone, until one leaves the world), not saved: it is a view, and a forgotten one would look like a fault.

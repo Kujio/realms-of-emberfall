@@ -18,6 +18,7 @@ const RAID_LOOT_RULES: Array[String] = ["Master loot", "Need before greed"]
 const INVITE_GROUP: int = 0
 const INVITE_GUILD: int = 1
 const INVITE_RAID: int = 2
+const INVITE_QUEST: int = 3  # Phase 60: a group mate shares a quest (guild_name is the quest's)
 ## GuildRankInfo.permissions bits (server game/social_types.hpp GuildPerm).
 const PERM_INVITE: int = 1
 const PERM_REMOVE: int = 2
@@ -826,12 +827,14 @@ func _build_invite() -> void:
 	_button(row, "Decline", func() -> void: answer_invite(false))
 
 
-## A SocialInvite message (kind 0 = group, 1 = guild, 2 = raid).
+## A SocialInvite message (kind 0 = group, 1 = guild, 2 = raid, 3 = a shared quest).
 func show_invite(msg: Dictionary) -> void:
 	invite = msg
 	_invite_expires = Time.get_ticks_msec() / 1000.0 + float(msg["expires_ms"]) / 1000.0
 	if int(msg["kind"]) == INVITE_GUILD:
 		_invite_text.text = "%s invites you to join the guild <%s>." % [str(msg["from_name"]), str(msg["guild_name"])]
+	elif int(msg["kind"]) == INVITE_QUEST:
+		_invite_text.text = "%s shares a quest with you: %s. Take it on?" % [str(msg["from_name"]), str(msg["guild_name"])]
 	elif int(msg["kind"]) == INVITE_RAID:
 		_invite_text.text = "%s invites your group to join a raid." % str(msg["from_name"])
 	else:
@@ -845,6 +848,8 @@ func answer_invite(accept: bool) -> void:
 	var kind: int = int(invite["kind"])
 	if kind == INVITE_GUILD:
 		send_command("guildjoin" if accept else "guilddecline")
+	elif kind == INVITE_QUEST:
+		send_command("questaccept" if accept else "questdecline")
 	elif kind == INVITE_RAID:
 		send_command("raidaccept" if accept else "raiddecline")
 	else:

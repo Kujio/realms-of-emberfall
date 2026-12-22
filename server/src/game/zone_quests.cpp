@@ -161,6 +161,90 @@ void Zone::send_dialog(PlayerEntity& p, const NpcEntity& n, const std::string& t
   send(sink, p, d);
 }
 
+std::string Zone::take_quest(PlayerEntity& p, const QuestDef& q, ZoneSink& sink) {
+  // Phase 19 (audit M11): a lore item they already have is not handed over again.
+  for (const auto& g : q.give)
+    if (const ItemDef* d = content_.find_item(g.item); d && lore_conflict(p.inv, *d))
+      return "You already carry " + d->name + ", and there can be only one.";
+  // Whatever the giver hands over must fit; nothing is given unless all of it does.
+  Inventory trial = p.inv;
+  for (const auto& g : q.give) {
+    ItemStackState st{g.item, g.count, 0};
+    if (!game::give_item(trial, content_, st)) return "You have no room for what I would give you. Make some space first.";
+  }
+  for (const auto& g : q.give) {
+    ItemStackState st{g.item, g.count, 0};
+    give_item(p, st);
+  }
+  if (!q.give.empty()) mark_inventory(p);
+  p.quests.accept(q);
+  p.journal_dirty = true;
+  p.save_dirty = true;
+  send(sink, p, proto::ChatMessage{kChatSystem, "", "You have accepted the quest: " + q.name + "."});
+  return {};
+}
+
+bool Zone::could_take(const PlayerEntity& p, const QuestDef& q) const {
+  if (!quest_on_offer(q) || p.quests.can_accept(q, p.level, p.class_id, today()) != QuestRefusal::None) return false;
+  const NpcDef* giver = content_.find_npc(q.giver);
+  return !giver || giver->faction.empty() || !content_.find_faction(giver->faction) || !refuses_service(regard(p, giver->faction));
+}
+
+void Zone::quest_share(EntityId player, std::string_view quest_id, ZoneSink& sink) {
+  PlayerEntity* p = find(player);
+  const QuestDef* q = p ? content_.find_quest(quest_id) : nullptr;
+  if (!q || !p->quests.find(quest_id)) return;
+  const auto tell = [&](const std::string& text) { send(sink, *p, proto::ChatMessage{kChatSystem, "", text}); };
+  if (q->epic) return tell("That task is yours alone.");
+  if (!quest_on_offer(*q)) return tell("That bounty is no longer up.");  // taken on another day
+  const Group* g = group_of(*p);
+  if (!g) return tell("You are not in a group.");
+  int offered = 0;
+  int busy = 0;
+  for (const auto& mate : g->members) {
+    PlayerEntity* o = mate.char_id == p->char_id ? nullptr : find_by_char(mate.char_id);
+    if (!o || !could_take(*o, *q) || sink.zone_ignores(*o, *p)) continue;
+    // An offer they have not answered stays: their answer names no quest, so it must not change under them.
+    if (o->shared.quest && tick_ < o->shared.expires_tick) {
+      if (o->shared.quest == q) {
+        ++offered;  // asked already
+      } else {
+        ++busy;
+        tell(o->name + " is still thinking over another quest.");
+      }
+      continue;
+    }
+    ++offered;
+    const float seconds = content_.social.group_invite_seconds;
+    o->shared = {q, p->char_id, tick_ + ticks(seconds)};
+    send(sink, *o, proto::SocialInvite{3, p->name, q->name, static_cast<std::uint32_t>(std::lround(seconds * 1000.0f))});
+    send(sink, *o, proto::ChatMessage{kChatSystem, "", p->name + " shares a quest with you: " + q->name + ". (/questaccept to take it, /questdecline to refuse)"});
+  }
+  if (offered == 0 && busy > 0) return;
+  if (offered == 0) return tell("Nobody else of your group here could take on " + q->name + ".");
+  tell("You share " + q->name + " with your group.");
+}
+
+void Zone::quest_share_answer(EntityId player, bool accept, ZoneSink& sink) {
+  PlayerEntity* p = find(player);
+  if (!p) return;
+  const auto tell = [&](PlayerEntity& to, const std::string& text) { send(sink, to, proto::ChatMessage{kChatSystem, "", text}); };
+  const PlayerEntity::SharedQuest s = std::exchange(p->shared, {});
+  if (!s.quest || tick_ >= s.expires_tick) return tell(*p, "Nobody is sharing a quest with you.");
+  const QuestDef& q = *s.quest;
+  PlayerEntity* from = find_by_char(s.from_char);
+  if (!accept) {
+    if (from) tell(*from, p->name + " does not take on " + q.name + ".");
+    return tell(*p, "You leave " + q.name + " to them.");
+  }
+  if (p->dead) return tell(*p, "You are dead.");
+  // It may have changed since they were asked: the day, their level, their journal, their name with the giver's people.
+  if (!could_take(*p, q))
+    return tell(*p, "You cannot take on " + q.name + " now.");
+  if (!take_quest(*p, q, sink).empty()) return tell(*p, "You have no room for what comes with " + q.name + ", or carry it already.");
+  if (from) tell(*from, p->name + " takes on " + q.name + ".");
+}
+
 void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneSink& sink) {
   PlayerEntity* pp = find(player);
   if (!pp) return;
@@ -201,25 +285,7 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
     const QuestRefusal r = p.quests.can_accept(*q, p.level, p.class_id, today());
     if (r == QuestRefusal::Full) return back("Your mind is already full of errands. Finish or abandon one first.");
     if (r != QuestRefusal::None) return back(n->def->greeting);
-    // Phase 19 (audit M11): a lore item they already have is not handed over again.
-    for (const auto& g : q->give)
-      if (const ItemDef* d = content_.find_item(g.item); d && lore_conflict(p.inv, *d))
-        return back("You already carry " + d->name + ", and there can be only one.");
-    // Whatever the giver hands over must fit; nothing is given unless all of it does.
-    Inventory trial = p.inv;
-    for (const auto& g : q->give) {
-      ItemStackState st{g.item, g.count, 0};
-      if (!game::give_item(trial, content_, st)) return back("You have no room for what I would give you. Make some space first.");
-    }
-    for (const auto& g : q->give) {
-      ItemStackState st{g.item, g.count, 0};
-      give_item(p, st);
-    }
-    if (!q->give.empty()) mark_inventory(p);
-    p.quests.accept(*q);
-    p.journal_dirty = true;
-    p.save_dirty = true;
-    send(sink, p, proto::ChatMessage{kChatSystem, "", "You have accepted the quest: " + q->name + "."});
+    if (const std::string why = take_quest(p, *q, sink); !why.empty()) return back(why);
     advance_at_npc(p, *n, sink);  // a first step that is "talk to me" is already done
     return back(q->accepted.empty() ? n->def->greeting : q->accepted);
   }
