@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 59: Quests and bounties (outposts with a merchant, a soulbinder and a quest giver in the six outdoor zones that had none; 48 quests for levels 20-60; eight bounty boards with three daily bounties each, paid in seals that buy new gear; a choice of reward for the player's class; version 0.52.0, protocol v33)
 - [x] Phase 58: Trades and quiet moments (a smith at a smithy and a washer at a wash place in each starting city; a ridden mount looks about and shakes itself while its rider sits still; a camp's sleepers doze and stretch as they get up, and late at night its watch nods off now and then; version 0.51.0, protocol v33)
 - [x] Phase 57: Breakfast at dawn (what a camp's supper leaves is kept by its fire overnight; at dawn the watch warms it up while the others sleep on, calls them up, and all eat before the day's errands; a camp without any is called up all the same; version 0.50.0, protocol v33)
 - [x] Phase 56: At the trough (the mounts for sale answer the groom: they step up and drink where a trough has been filled, come to the rail to be brushed and shake themselves after, and look at whoever walks up; client only; version 0.49.0, protocol v33)
@@ -69,6 +70,38 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 59: Quests and bounties (completed 2026-12-21, version 0.52.0)
+
+The user asked for gameplay work and chose this over boss fights. Quests were thin past level 10 and none could be done
+again. The protocol (v33) and the database (schema v13) are unchanged (the dailies done are kept in the quest book's JSON);
+six zones' layouts are not, so a 0.51.0 client says its copy differs there and asks to be updated.
+
+**Done**
+- **Outposts** (`tools/gen_world.py` `late_outpost`): a fire, tents, a merchant and a soulbinder in Redrock, Hollowpine,
+  Gloomfen, Frostveil, Cinderspire and Stormcrown. They are laid out after everything else in a zone, so camps, roads and
+  props elsewhere have not moved.
+- **48 quests** (`tools/frontier_quests.py`): six new givers and the two outriders' and ashwardens' camps, of up to three
+  steps, some across zones, with letters from one outpost to the next. Finales lead into the band's dungeon.
+- **Bounties** (`quests.cpp` `quest_day`, `daily_offers`; `QuestDef::daily`): eight boards with seven or eight each, three up
+  a day in turn, each once a day from 08:00 UTC (`rules.json` `quests`). 57 in all, for families, dungeons and named monsters.
+- **Seals**: copper (levels 20-30), silver (30-46) and gold (46-60), eight for one of a clerk's four pieces (32 new items).
+- **A choice of reward** (`QuestDef::choices`, `Zone::quest_choices`): what the player's race and class can use, picked in the
+  dialogue; the ten older boss quests now give a choice of chest piece in place of one fixed for one kind of armor.
+- **Abandoning** a quest gives back trade goods and seals already handed over for it (`Zone::quest_abandon`).
+- **Client**: a reward option is coloured by rarity, says its slot and has the item's tooltip against what is worn; bounties
+  are gold, those done today grey.
+- **Checks**: 8 new server cases, a new client section, 15 more broken copies in the validator's self-test, and
+  `gen_items.py` refuses a quest item that takes a trade loot item's id. The autotest has `--bounty ZONE,CLERK,BOARD`.
+
+**Stubbed / limitations**
+- The boards are the clerks' dialogue: there is no board prop to click, and bounties are not shown on the map.
+- Boss quests done before this version cannot be repeated for a choice.
+
+**Next**
+- Boss fights: a signature mechanic for each dungeon boss, with a warning on the ground before it lands.
+- Weekly bounties for groups, and titles for finishing an outpost's quests.
+- Quest markers over the heads of those with something to offer or to receive.
 
 ### Phase 58: Trades and quiet moments (completed 2026-12-20, version 0.51.0)
 

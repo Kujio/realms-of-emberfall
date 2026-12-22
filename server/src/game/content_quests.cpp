@@ -52,7 +52,8 @@ void parse_quests(Parser& p, const ContentDocs& docs, Content& c) {
     q.min_level = p.integer(j, "min_level", w, std::max(1, q.level - 5), false);
     if (j.is_object() && j.contains("classes")) q.classes = p.str_list(j, "classes", w);
     if (j.is_object() && j.contains("prereqs")) q.prereqs = p.str_list(j, "prereqs", w);
-    q.repeatable = p.boolean(j, "repeatable", w, false, false);
+    q.daily = p.boolean(j, "daily", w, false, false);
+    q.repeatable = p.boolean(j, "repeatable", w, false, false) || q.daily;
     q.epic = p.boolean(j, "epic", w, false, false);
     q.zone = p.str(j, "zone", w, false);
     q.offer = p.str(j, "offer", w);
@@ -91,6 +92,7 @@ void parse_quests(Parser& p, const ContentDocs& docs, Content& c) {
       q.xp_levels = p.dbl(r, "xp", wr, 0.0);
       q.coin = p.integer(r, "coin", wr, 0, false);
       q.items = reward_items(p, r, "items", wr);
+      if (r.is_object() && r.contains("choices")) q.choices = p.str_list(r, "choices", wr);
       if (r.is_object() && r.contains("faction")) {
         const auto& f = r.at("faction");
         if (!f.is_object()) p.error(wr + ": faction must be an object of faction -> change");
@@ -178,6 +180,18 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
       if (r.count < 1 || r.count > 100) e.push_back(w + "reward counts must be 1..100");
     }
     if (q.items.size() > 4) e.push_back(w + "at most 4 reward items");
+    // Phase 59: a choice of one among these. Each is an option in the giver's window ("choose:QUEST:ITEM").
+    if (!q.choices.empty() && (q.choices.size() < 2 || q.choices.size() > kMaxQuestChoices)) e.push_back(w + "a choice of rewards is of 2.." + std::to_string(kMaxQuestChoices));
+    std::set<std::string> choice_ids;
+    for (const auto& id : q.choices) {
+      const ItemDef* it = c.find_item(id);
+      if (!it) e.push_back(w + "offers unknown item '" + id + "'");
+      else if (const auto same = [&](const QuestRewardItem& r) { return r.item == id; };
+               it->lore && (std::any_of(q.items.begin(), q.items.end(), same) || std::any_of(q.give.begin(), q.give.end(), same)))
+        e.push_back(w + "lore item '" + id + "' may be granted only once, one at a time");
+      if (!choice_ids.insert(id).second) e.push_back(w + "offers '" + id + "' twice");
+      if (quest_choice_key(q.id, id).size() > 64) e.push_back(w + "its id and the offered item '" + id + "' are too long together");
+    }
     // Phase 19 (PR #13 review): a lore item is granted one at a time (the check at accepting and at the
     // reward compares with what is carried, so a grant must never add two). Across the gift and the reward
     // too: a lore gift still carried would block the same item as a reward, leaving the quest unfinishable.

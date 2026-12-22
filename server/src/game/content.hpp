@@ -866,6 +866,12 @@ struct EconomyRules {
   int loot_party_max = 6;
 };
 
+// Phase 59: daily quests (bounties).
+struct QuestRules {
+  int daily_offers = 3;      // how many of a giver's dailies are up each day
+  int daily_reset_hour = 8;  // the hour (UTC) a new day's go up
+};
+
 // Content-shape requirements checked at load (0 = off; content/rules.json turns them on).
 struct ContentRules {
   int min_class_abilities = 0;  // every class with content has at least this many abilities + spells
@@ -890,6 +896,7 @@ struct Rules {
   EconomyRules economy;
   ContentRules content;
   WorldRules world;  // Phase 24: the clock and the weather
+  QuestRules quests;  // Phase 59
 };
 
 struct Content {

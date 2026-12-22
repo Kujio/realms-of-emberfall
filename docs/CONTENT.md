@@ -183,10 +183,21 @@ successful combines of it: made, not bought). `rewards.xp` is a fraction of a le
 quest's level (0.35 = a third of a level); rewards can also give `items`, `coin` and `faction`. Chains
 list the quests that must be done first in `prereqs`.
 
+Phase 59: `rewards.choices` lists 2 to 8 items of which the player picks one when turning the quest in. They are shown
+those their race and class can use (all of them if none is), and one that is the only usable one is simply given; the content
+check wants at least one usable for every class. `"daily": true` makes a quest a bounty: it can be done once a day, a day
+starting at `quests.daily_reset_hour` (UTC, `rules.json`), and its giver shows `quests.daily_offers` of their dailies a day,
+taking the next ones in file order each day. A daily never counts as a prerequisite. `"repeatable": true` alone can be done
+over and over. A quest item needs a `drops_from`, or a quest that rewards it (the bounty seals).
+
 **To add one**, write a short spec in `tools/gen_quests.py`'s list (giver, level, zone, step): kill
 steps resolve to the mobs of that family that actually spawn in the zone, so quests always point at
 real camps. The generator also writes the giver into `npcs.json`. Class epics are a separate table in
 the same file, and so are the crafting chains (`CRAFT_CHAINS`).
+
+**The frontier** (levels 20-60, Phase 59) is `tools/frontier_quests.py`: quests of several steps (`FRONTIER`), the letters
+between outposts, each board's bounties (`BOUNTIES`), and the gear its clerk takes seals for (`BOUNTY_GEAR`, made by
+`gen_items.py` at `SEAL_LEVEL`, for `SEAL_PRICE` seals). Neighbours in a board's list are up on the same day, so vary them.
 
 ## Mounts for sale (Phase 50)
 

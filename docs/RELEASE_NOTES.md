@@ -1,3 +1,40 @@
+# Realms of Emberfall 0.52.0
+
+Quests and bounties. The protocol (v33) and the database schema (v13) are unchanged, but the layouts of six zones are not
+(Redrock Badlands, Hollowpine Forest, Gloomfen Bog, Frostveil Tundra, Cinderspire Wastes, Stormcrown Peaks): a 0.51.0 client
+still connects to a 0.52.0 server, but in those zones it says its copy differs and asks to be updated. Until it is, it does
+not draw the new camps' tents and stutters against them, and shows the new items without their icons and details.
+
+## Downloads
+
+- `EmberfallSetup-0.52.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.52.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Six new outposts.** The Redrock, the Hollowpine, the Gloomfen, the Frostveil, the Cinderspire and the Stormcrown each have
+  a camp in the wilds, with a fire, a merchant, a soulbinder and someone who needs help.
+- **48 new quests for levels 20 to 60.** They lead from outpost to outpost and into the dungeons of their levels, and tell
+  what is eating the forests from below, and who is calling the Emberwyrm by name.
+- **Bounty boards.** Eight clerks post three bounties a day each, for beasts, dungeons and named monsters. Each can be done
+  once a day; new ones go up at 08:00 UTC.
+- **Bounty seals.** Bounties pay in coin and in copper, silver or gold seals. Bring the clerk eight and choose something from
+  the chest: 32 new rings, cloaks, masks, necklaces and earrings that are found nowhere else.
+- **Choose your reward.** The last quest of a chain, and every dungeon boss quest from the Rattle King to the Emberwyrm, lets
+  you choose from what your class can wear, with the item's details against what you have on. When only one
+  of them is for your class, you are simply given it.
+- **Abandon without loss.** Giving up a quest returns the trade goods or seals you had already handed over for it.
+
+## Known limitations
+
+- The Known limitations of earlier releases still apply, except those a later release lists as fixed:
+  see the full notes in [docs/RELEASE_NOTES.md](https://github.com/Kujio/realms-of-emberfall/blob/main/docs/RELEASE_NOTES.md).
+- Boss quests already done under an earlier version cannot be done again for a choice.
+
 # Realms of Emberfall 0.51.0
 
 Trades and quiet moments. The protocol (v33) and the database schema (v13) are unchanged, but the three starting cities'

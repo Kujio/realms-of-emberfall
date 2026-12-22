@@ -1249,7 +1249,12 @@ class Zone {
   void send_dialog(PlayerEntity& p, const NpcEntity& n, const std::string& text, ZoneSink& sink);
   // Phase 50: a mount at the rail is asked about: what it is, and its keeper's goods if they are near enough to trade.
   void mount_look(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
-  void complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q, ZoneSink& sink);
+  // Phase 59: `choice` is the item picked where the quest offers one ("" = none to pick).
+  void complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q, std::string_view choice, ZoneSink& sink);
+  std::vector<const ItemDef*> quest_choices(const PlayerEntity& p, const QuestDef& q) const;
+  std::int64_t today() const { return quest_day(wall_now_, rules_.quests.daily_reset_hour); }
+  bool quest_on_offer(const QuestDef& q) const;
+  std::string bounties_change_in() const;
   void quest_on_kill(PlayerEntity& p, const MobDef& m, ZoneSink& sink);
   void quest_on_craft(PlayerEntity& p, const RecipeDef& r, ZoneSink& sink);  // Phase 16
   void quest_progress(PlayerEntity& p, const std::vector<std::string>& moved, ZoneSink& sink);

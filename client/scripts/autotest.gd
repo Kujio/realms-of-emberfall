@@ -77,6 +77,8 @@
 ## up and stretch. It passes then; with --screenshot PATH it saves PATH_nod.png and PATH_stretch.png. Its `morning` has them.
 ## --ride-still true: Phase 58, for a game master's account: get a mount, ride it, and stand still; it passes once our mount
 ## has looked about and shaken itself (PATH_look.png, PATH_shake.png; `ride_still`).
+## --bounty ZONE,CLERK,BOARD: Phase 59, for a game master's account: go to the outpost in ZONE, see the board of CLERK (part of
+## their name), take a bounty, then trade BOARD's seals for a reward of our choosing (PATH_board.png, PATH_choice.png; `bounty`).
 ## Without --timeout, --morning has 300 s and --trades and --ride-still 120 s, not 60.
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
@@ -184,7 +186,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false",
+		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -292,6 +294,10 @@ func _goto(state: String) -> void:
 				return
 			if str(opts["morning"]) != "":
 				_phase = "morning"
+				_items_goto("settle")
+				return
+			if str(opts["bounty"]) != "":  # Phase 59
+				_phase = "bounty"
 				_items_goto("settle")
 				return
 			if str(opts["ride-still"]) == "true":
@@ -510,6 +516,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "ride_still":
 		_ride_still_run(world, lp)
+		return
+	if _phase == "bounty":
+		_bounty_run(world, lp)
 		return
 	if _phase == "craft":
 		_craft_run(world, lp)
@@ -1469,6 +1478,97 @@ func _p58_done(key: String, need: int) -> void:
 	get_tree().create_timer(3.0).timeout.connect(func() -> void:
 		_phase = "report"
 		_capture_and_report())
+
+
+## Phase 59: a bounty board and its clerk's chest.
+const BOARD_SEALS: Dictionary = {"redrock": "copper", "hollowpine": "copper", "gloomfen": "copper", "steppe": "silver", "frostveil": "silver",
+	"cinderspire": "silver", "ashen": "gold", "stormcrown": "gold"}
+var _bounty_id: String = ""
+var _bounty_pick: String = ""
+var _bounty_seals: int = 0  # carried before the trade
+
+
+func _first_option(wui: Node, prefix: String) -> String:
+	if bool(wui.call("dialog_visible")):
+		for o: Variant in wui.call("dialog_options"):
+			if str((o as Dictionary)["key"]).begins_with(prefix):
+				return str((o as Dictionary)["key"])
+	return ""
+
+
+func _items_held(world: Node, item: String) -> int:
+	var n: int = 0
+	for it: Variant in (world.get("hud") as Node).get("inventory_items"):
+		if str((it as Dictionary)["item_id"]) == item:
+			n += int((it as Dictionary)["count"])
+	return n
+
+
+func _bounty_run(world: Node, lp: Node3D) -> void:
+	var want: PackedStringArray = str(opts["bounty"]).split(",")
+	if want.size() != 3 or not BOARD_SEALS.has(want[2]):
+		_finish(false, "--bounty wants ZONE,CLERK,BOARD")
+		return
+	var wui: Node = (world.get("hud") as Node).get("world_ui") as Node
+	var since: float = _state_time - _items_t
+	var trade: String = "seals_" + want[2]
+	if since > 40.0 and _items_step != "done":
+		_finish(false, "bounty run stuck at step '%s'" % _items_step)
+		return
+	match _items_step:
+		"settle":
+			# Beside the outpost's fire (tools/gen_world.py OUTPOSTS).
+			var at: String = "-50 4" if want[2] == "hollowpine" else ("-200 154" if want[2] == "ashen" else "0 4")
+			if _p58_orders(world, ["/gm setlevel 60", "/gm item bounty_seal_%s 8" % BOARD_SEALS[want[2]], "/gm tp %s %s" % [want[0], at]], want[0]):
+				_items_goto("walk")
+		"walk":
+			_walk_to_npc(world, lp, "questgiver", want[1], "board")
+		"board":
+			_bounty_id = _first_option(wui, "offer:bounty_").trim_prefix("offer:")
+			if _bounty_id != "" and since > 1.0:
+				_result["bounties_up"] = (wui.call("dialog_options") as Array).filter(func(o: Variant) -> bool: return str((o as Dictionary)["key"]).begins_with("offer:bounty_")).size()
+				_screenshot_soon(str(opts["screenshot"]).get_basename() + "_board.png", 0.1)
+				_items_goto("offer")
+		"offer":
+			if since > 1.0 and not _dialog_has(wui, "accept:" + _bounty_id):
+				wui.call("choose", "offer:" + _bounty_id)
+				_items_goto("accept")
+		"accept":
+			if _dialog_has(wui, "accept:" + _bounty_id):
+				wui.call("choose", "accept:" + _bounty_id)
+				_items_goto("taken")
+		"taken":
+			if _journal_has(world, _bounty_id):
+				_log("autotest: bounty in the journal: " + _bounty_id)
+				_bounty_seals = _items_held(world, "bounty_seal_" + str(BOARD_SEALS[want[2]]))
+				wui.call("choose", "accept:" + trade)
+				_items_goto("trade")
+		"trade":
+			if _dialog_has(wui, "complete:" + trade):
+				wui.call("choose", "complete:" + trade)
+				_items_goto("choice")
+		"choice":
+			# One we do not have yet: there can be only one of each, and holding it already would prove nothing.
+			_bounty_pick = ""
+			for o: Variant in wui.call("dialog_options") if bool(wui.call("dialog_visible")) else []:
+				var k: String = str((o as Dictionary)["key"])
+				if _bounty_pick == "" and k.begins_with("choose:" + trade) and _items_held(world, k.get_slice(":", 2)) == 0:
+					_bounty_pick = k
+			if _bounty_pick != "" and since > 1.0:
+				_screenshot_soon(str(opts["screenshot"]).get_basename() + "_choice.png", 0.1)
+				_items_goto("pick")
+		"pick":
+			if since > 1.0:
+				wui.call("choose", _bounty_pick)
+				_items_goto("paid")
+		"paid":
+			var item: String = _bounty_pick.get_slice(":", 2)
+			if _items_held(world, item) == 1 and _items_held(world, "bounty_seal_" + str(BOARD_SEALS[want[2]])) == _bounty_seals - 8:
+				_result["bounty"] = {"taken": _bounty_id, "reward": item}
+				_log("autotest: %s taken, %s chosen" % [_bounty_id, item])
+				_items_goto("done")
+				_phase = "report"
+				_capture_and_report()
 
 
 func _trades_run(world: Node, lp: Node3D) -> void:

@@ -1824,6 +1824,7 @@ func _build_hud() -> void:
 	root.add_child(chat)
 	chat.command.connect(_on_command)
 	hud.notice.connect(chat.add_system)
+	hud.world_ui.set("chat_rect", Callable(chat, "get_global_rect"))  # Phase 59
 
 	_menu = PanelContainer.new()
 	_menu.visible = false

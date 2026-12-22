@@ -3624,6 +3624,51 @@ func _radial_below_head(m: Mesh, top: float = DungeonArch.HEAD) -> Vector2:
 
 
 ## The world HUD (Phase 6f): dialogue, journal and tracker, factions, map views.
+## Phase 59: bounties and the rewards a quest lets you choose from, in the dialogue window.
+func _test_reward_options(WorldUi: GDScript, ui: Control) -> void:
+	const ItemDb := preload("res://scripts/ui/item_db.gd")
+	check(WorldUi.reward_of("choose:seals_redrock:bounty_red_dust_shawl") == "bounty_red_dust_shawl", "a reward option names its item")
+	check(WorldUi.reward_of("offer:q1") == "" and WorldUi.reward_of("choose:q1") == "" and WorldUi.reward_of("back") == "", "other options name none")
+	var shawl: String = "bounty_red_dust_shawl"
+	var worn: Dictionary = {ItemDb.equip_slots_of(ItemDb.item(shawl))[0]: "mystic_back_t4"}
+	ui.set("worn_source", func() -> Dictionary: return worn)
+	ui.call("show_dialog", {"npc_id": 7, "name": "Clerk", "text": "Choose.", "options": [
+		{"key": "choose:seals_redrock:" + shawl, "label": "Red Dust Shawl"}, {"key": "choose:q:no_such_item", "label": "Something new"},
+		{"key": "offer:b1", "label": "Bounty: Ogres (level 25)"}, {"key": "offer:b2", "label": "[Done today] Bounty: Wolves"}, {"key": "back", "label": "Let me think."}]})
+	await process_frame
+	var b: Array[Button] = []
+	for c: Node in (ui.get("_dialog_list") as Node).get_children():
+		if c is Button and not c.is_queued_for_deletion():
+			b.append(c as Button)
+	check(b.size() == 5, "every option has its button (%d)" % b.size())
+	check(b[0].text == "Red Dust Shawl  (back)" and b[0].get_theme_color("font_color") == ItemDb.rarity_color(shawl), "a reward says what it is, in its rarity's colour")
+	check(b[0].tooltip_text.contains("Red Dust Shawl") and b[0].tooltip_text == ItemDb.tooltip(shawl, 1, ItemDb.item("mystic_back_t4")), "and its tooltip compares it with what is worn")
+	ui.set("worn_source", func() -> Dictionary: return {})
+	ui.call("refresh_rewards")
+	check(b[0].tooltip_text == ItemDb.tooltip(shawl, 1, {}), "and again when what is worn changes")
+	check(b[1].text == "Something new" and b[1].tooltip_text == "", "an item this client does not know keeps the server's words")
+	check(b[2].get_theme_color("font_color") != b[4].get_theme_color("font_color") and b[3].get_theme_color("font_color") != b[2].get_theme_color("font_color"),
+		"a bounty stands out, one done for today does not")
+	ui.set("worn_source", Callable())
+	# A long list stays clear of the chat window and the hotbar; a short one stays where it always was.
+	var chat: Rect2 = Rect2(12, 460, 380, 236)
+	ui.set("chat_rect", func() -> Rect2: return chat)
+	var opts: Array = []
+	for i: int in range(9):
+		opts.append({"key": "offer:q%d" % i, "label": "Something to do, number %d (level 20)" % i})
+	ui.call("show_dialog", {"npc_id": 7, "name": "Clerk", "text": "A good many words to say about it all, so that it takes some lines. ".repeat(3), "options": opts})
+	for i: int in range(3):
+		await process_frame
+	var win: Rect2 = (ui.get("_dialog_win") as Control).get_global_rect()
+	check(not win.intersects(chat) and win.position.y >= 0.0 and win.end.y <= 720.0 - 100.0, "a long dialogue keeps clear of the chat and the hotbar (%s)" % win)
+	ui.call("show_dialog", {"npc_id": 7, "name": "Clerk", "text": "Hello.", "options": [{"key": "offer:q1", "label": "Rats (level 2)"}]})
+	for i: int in range(3):
+		await process_frame
+	win = (ui.get("_dialog_win") as Control).get_global_rect()
+	check(win.position == Vector2(40, 160) and not win.intersects(chat), "a short one is at its usual place (%s)" % win)
+	ui.set("chat_rect", Callable())
+
+
 func _test_world_ui() -> void:
 	section("world ui")
 	var WorldUi: GDScript = load("res://scripts/ui/world_ui.gd")
@@ -3639,12 +3684,22 @@ func _test_world_ui() -> void:
 	check(bool(ui.call("dialog_visible")), "dialogue opens")
 	ui.call("choose", "offer:q1")
 	check(chosen.size() == 1 and int(chosen[0][0]) == 7 and str(chosen[0][1]) == "offer:q1", "a choice is sent back with its key")
+	await _test_reward_options(WorldUi, ui)
 	var q: Dictionary = {"id": "q1", "name": "Rats", "level": 2, "zone": "emberglade", "step": 0, "steps": 1, "text": "Slay 8 in The Emberglade",
 		"have": 3, "need": 8, "ready": false, "epic": false, "turn_in": "Captain"}
 	check(WorldUi.quest_line(q) == "Slay 8 in The Emberglade (3/8)", "journal line shows progress")
 	ui.call("set_journal", {"quests": [q], "completed": 4})
 	await process_frame
 	check((ui.get("_tracker") as Control).get_child_count() == 1, "the tracker lists the quest")
+	var long: Dictionary = q.duplicate()
+	long["text"] = "Slay Silkmother Ysk or Old Gnarl in the Gloomroot Caverns, whichever of them is there today"
+	ui.call("set_journal", {"quests": [long], "completed": 4})
+	for i: int in range(2):
+		await process_frame
+	var tracked: Rect2 = (ui.get("_tracker") as Control).get_global_rect()
+	check(tracked.end.x <= 1280.0 and tracked.size.y > 40.0, "a long step wraps inside the screen (%s)" % tracked)
+	ui.call("set_journal", {"quests": [q], "completed": 4})
+	await process_frame
 	ui.call("set_factions", [{"id": "emberhold_watch", "name": "The Emberhold Watch", "standing": 320, "regard": 3}])
 	await process_frame
 	check((ui.get("_faction_list") as Control).get_child_count() == 1, "the factions tab lists standings")

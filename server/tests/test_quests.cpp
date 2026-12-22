@@ -3,7 +3,10 @@
 // rewards, abandoning, and progress that survives a save.
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <map>
 #include <set>
+#include <string>
 
 #include "zone_support.hpp"
 
@@ -349,4 +352,325 @@ TEST_CASE("abandoning a quest hands back what its giver gave", "[quests][zone][a
   town.zone->quest_abandon(town.p, "letter_to_thornwood", town.sink);
   CHECK(inv.bank[0].empty());
   CHECK(town.zone->carried(*town.zone->find(town.p), "sealed_letter") == 0);
+}
+
+// ------------------------------------------------------------------ Phase 59: bounties and rewards to choose from
+
+namespace {
+
+constexpr std::int64_t kDay = 86400;
+
+QuestDef daily_quest(const char* id, const char* giver) {
+  QuestDef q = kill_quest(id, "ember_rat", 1);
+  q.giver = giver;
+  q.daily = q.repeatable = true;
+  return q;
+}
+
+// Accepts, does and turns in `q` on `day`; false if any of it was refused.
+bool do_daily(QuestBook& b, const QuestDef& q, std::int64_t day) {
+  if (b.can_accept(q, 10, "warrior", day) != QuestRefusal::None || !b.accept(q)) return false;
+  b.on_kill({&q}, "ember_rat");
+  return b.complete(q, day);
+}
+
+}  // namespace
+
+TEST_CASE("a daily quest can be done once a day, and the book remembers across a save", "[quests][daily]") {
+  const QuestDef q = daily_quest("rats", "clerk");
+  const QuestDef other = daily_quest("bats", "clerk");
+  QuestBook b;
+  REQUIRE(do_daily(b, q, 100));
+  CHECK_FALSE(b.is_done("rats"));  // never among the finished ones
+  CHECK(b.done().empty());
+  CHECK(b.can_accept(q, 10, "warrior", 100) == QuestRefusal::Today);
+  CHECK(b.can_accept(q, 10, "warrior", 99) == QuestRefusal::Today);  // a clock set back gives no second go
+  CHECK(b.can_accept(other, 10, "warrior", 100) == QuestRefusal::None);
+  QuestBook back = QuestBook::from_json(b.to_json());
+  CHECK(back.done_on("rats", 100));
+  CHECK(back.can_accept(q, 10, "warrior", 100) == QuestRefusal::Today);
+  CHECK(back.can_accept(q, 10, "warrior", 101) == QuestRefusal::None);
+  // Taken yesterday, turned in today: today's is used up.
+  REQUIRE(back.accept(q));
+  back.on_kill({&q}, "ember_rat");
+  REQUIRE(back.complete(q, 102));
+  CHECK(back.can_accept(q, 10, "warrior", 102) == QuestRefusal::Today);
+  // Another day's are forgotten once a later one is done, and a day gone by stays closed: to this one, to others, and to
+  // one already in hand.
+  REQUIRE(back.can_accept(q, 10, "warrior", 103) == QuestRefusal::None);
+  REQUIRE(back.accept(q));
+  back.on_kill({&q}, "ember_rat");
+  CHECK_FALSE(back.complete(q, 102));
+  CHECK(back.ready(q));  // kept, for a later day
+  REQUIRE(do_daily(back, other, 103));
+  CHECK(back.can_accept(other, 10, "warrior", 102) == QuestRefusal::Today);
+  CHECK(QuestBook::from_json(back.to_json()).done_on("never_done", 102));
+  CHECK_FALSE(back.complete(q, 102));
+  REQUIRE(back.abandon("rats"));
+  CHECK(back.to_json().find("rats") == std::string::npos);
+  // However many there are, none is done without being remembered.
+  QuestBook busy;
+  for (int i = 0; i < 300; ++i) {
+    const QuestDef d = daily_quest(("b" + std::to_string(i)).c_str(), "clerk");
+    REQUIRE(do_daily(busy, d, 7));
+    REQUIRE(busy.done_on(d.id, 7));
+  }
+  CHECK(QuestBook::from_json(busy.to_json()).done_on("b299", 7));
+  // A book with none says nothing about them, and garbage is dropped.
+  CHECK(QuestBook{}.to_json().find("daily") == std::string::npos);
+  const QuestBook odd = QuestBook::from_json(R"({"daily":{"":5,"a":"x","b":1.5,"c":7}})");
+  CHECK(odd.done_on("c", 7));
+  CHECK_FALSE(odd.done_on("a", 7));
+  CHECK_FALSE(odd.done_on("b", 7));
+  CHECK_FALSE(QuestBook::from_json(R"({"daily":[1,2]})").done_on("c", 0));
+}
+
+TEST_CASE("quest days turn at the reset hour, before 1970 too", "[quests][daily]") {
+  CHECK(quest_day(8 * 3600 - 1, 8) == -1);
+  CHECK(quest_day(8 * 3600, 8) == 0);
+  CHECK(quest_day(8 * 3600 + kDay - 1, 8) == 0);
+  CHECK(quest_day(8 * 3600 + kDay, 8) == 1);
+  CHECK(quest_day(-1, 0) == -1);
+  CHECK(quest_day_left(8 * 3600 - 1, 8) == 1);
+  CHECK(quest_day_left(8 * 3600, 8) == kDay);
+  CHECK(quest_day_left(-1, 0) == 1);
+}
+
+TEST_CASE("a giver's dailies come round in turn, a few a day", "[quests][daily]") {
+  std::vector<QuestDef> quests;
+  for (int i = 0; i < 7; ++i) quests.push_back(daily_quest(("d" + std::to_string(i)).c_str(), "clerk"));
+  quests.push_back(kill_quest("plain", "ember_rat", 1));
+  quests.back().giver = "clerk";
+  quests.push_back(daily_quest("elsewhere", "other"));
+  std::map<std::string, int> seen;
+  for (std::int64_t day = -3; day < 4; ++day) {  // seven days running
+    const auto up = daily_offers(quests, "clerk", day, 3);
+    REQUIRE(up.size() == 3);
+    CHECK(std::set<const QuestDef*>(up.begin(), up.end()).size() == 3);
+    CHECK(up == daily_offers(quests, "clerk", day, 3));  // the same for everyone, all day
+    CHECK(up != daily_offers(quests, "clerk", day + 1, 3));
+    for (const auto* q : up) ++seen[q->id];
+  }
+  CHECK(seen.size() == 7);  // every one of them, equally often
+  for (const auto& [id, n] : seen) CHECK(n == 3);
+  CHECK(daily_offers(quests, "other", 5, 3).size() == 1);
+  CHECK(daily_offers(quests, "nobody", 5, 3).empty());
+}
+
+TEST_CASE("the shipped boards: full, paid in seals that buy something every class can use", "[quests][daily][content]") {
+  const Content& c = content();
+  std::map<std::string, std::vector<const QuestDef*>> boards;
+  std::set<std::string> paid;
+  for (const auto& q : c.quests)
+    if (q.daily) {
+      INFO(q.id);
+      boards[q.giver].push_back(&q);
+      CHECK(q.repeatable);
+      REQUIRE(q.items.size() == 1);
+      const ItemDef* seal = c.find_item(q.items[0].item);
+      REQUIRE(seal);
+      CHECK(seal->no_trade);
+      paid.insert(seal->id);
+    }
+  CHECK(boards.size() == 8);
+  CHECK(paid.size() == 3);
+  for (const auto& [giver, pool] : boards) {
+    INFO(giver);
+    CHECK(static_cast<int>(pool.size()) > c.rules.quests.daily_offers);  // so that the board changes
+    // The clerk takes back the seal they pay.
+    CHECK(std::any_of(c.quests.begin(), c.quests.end(), [&, g = giver, seal = pool.front()->items[0].item](const QuestDef& q) {
+      return q.giver == g && q.repeatable && !q.daily && !q.choices.empty() && q.steps.size() == 1 && q.steps[0].item == seal;
+    }));
+  }
+  int with_choice = 0;
+  for (const auto& q : c.quests) {
+    if (q.choices.empty()) continue;
+    ++with_choice;
+    for (const auto& cl : c.classes) {
+      if (!q.classes.empty() && std::find(q.classes.begin(), q.classes.end(), cl.id) == q.classes.end()) continue;
+      INFO(q.id << " for a " << cl.id);
+      bool any = false;
+      for (const auto& r : c.races)
+        for (const auto& id : q.choices) any = any || usable_by(*c.find_item(id), r, cl);
+      CHECK(any);
+    }
+  }
+  CHECK(with_choice >= 30);
+}
+
+TEST_CASE("quests for every level from 20 to 60, and every outdoor zone past the starters has a camp", "[quests][content]") {
+  const Content& c = content();
+  for (int band = 20; band < 60; band += 5) {
+    INFO("levels " << band << " to " << band + 5);
+    int n = 0;
+    for (const auto& q : c.quests)
+      if (!q.epic && !q.repeatable && q.level >= band && q.level <= band + 5) ++n;
+    CHECK(n >= 6);
+  }
+  for (const auto& z : c.zones) {
+    if (z.kind != "outdoor" || z.level_min < 8) continue;
+    INFO(z.id);
+    std::set<std::string> roles;
+    for (const auto& n : c.npcs)
+      if (n.zone == z.id) roles.insert(n.role);
+    CHECK(roles.contains("binder"));
+    CHECK(roles.contains("vendor"));
+    CHECK(roles.contains("questgiver"));
+  }
+}
+
+TEST_CASE("a bounty from the board to its pay, once a day", "[quests][daily][zone]") {
+  QuestTown town(26);
+  const std::int64_t noon = 20000 * kDay + 12 * 3600;
+  town.zone->set_wall_clock(noon);
+  const int hour = town.c.rules.quests.daily_reset_hour;
+  const EntityId clerk = town.npc("bounty_redrock");
+  REQUIRE(clerk);
+  // The first day on which the outlaws are up.
+  std::int64_t now = noon;
+  const QuestDef* q = town.c.find_quest("bounty_redrock_outlaws");
+  REQUIRE(q);
+  const auto up = [&] {
+    const auto offers = daily_offers(town.c.quests, "bounty_redrock", quest_day(now, hour), town.c.rules.quests.daily_offers);
+    return std::find(offers.begin(), offers.end(), q) != offers.end();
+  };
+  // A day without them first: neither shown nor to be had by asking.
+  while (up()) now += kDay;
+  town.zone->set_wall_clock(now);
+  town.zone->npc_talk(town.p, clerk, town.sink);
+  CHECK_FALSE(town.option("offer:bounty_redrock_outlaws"));
+  town.zone->npc_choose(town.p, clerk, "accept:bounty_redrock_outlaws", town.sink);
+  CHECK_FALSE(town.zone->find(town.p)->quests.find(q->id));
+  while (!up()) now += kDay;
+  town.zone->set_wall_clock(now);
+  town.zone->npc_talk(town.p, clerk, town.sink);
+  REQUIRE(town.option("offer:bounty_redrock_outlaws"));
+  const auto board = town.sink.last<proto::NpcDialog>(town.p);
+  INFO(board->text);
+  CHECK(board->text.find("New bounties go up in 20h") != std::string::npos);  // noon to 8 the next day
+  int shown = 0;
+  for (const auto& o : board->options) shown += o.key.starts_with("offer:bounty_") ? 1 : 0;
+  CHECK(shown == town.c.rules.quests.daily_offers);
+  town.zone->npc_choose(town.p, clerk, "accept:bounty_redrock_outlaws", town.sink);
+  REQUIRE(town.zone->find(town.p)->quests.find(q->id));
+  for (int i = 0; i < q->steps[0].count; ++i) town.kill(q->steps[0].mobs.front().c_str());
+  town.zone->npc_choose(town.p, clerk, "complete:bounty_redrock_outlaws", town.sink);
+  CHECK(town.zone->carried(*town.zone->find(town.p), "bounty_seal_copper") == q->items[0].count);
+  // Done for today: it says so, and is not given again.
+  town.zone->npc_talk(town.p, clerk, town.sink);
+  REQUIRE(town.option("offer:bounty_redrock_outlaws"));
+  const auto d = town.sink.last<proto::NpcDialog>(town.p);
+  CHECK(std::any_of(d->options.begin(), d->options.end(), [](const auto& o) { return o.label.starts_with("[Done today]"); }));
+  town.zone->npc_choose(town.p, clerk, "offer:bounty_redrock_outlaws", town.sink);
+  CHECK_FALSE(town.option("accept:bounty_redrock_outlaws"));
+  town.zone->npc_choose(town.p, clerk, "accept:bounty_redrock_outlaws", town.sink);
+  CHECK_FALSE(town.zone->find(town.p)->quests.find(q->id));
+  // And up again another day.
+  do now += kDay;
+  while (!up());
+  town.zone->set_wall_clock(now);
+  town.zone->npc_choose(town.p, clerk, "accept:bounty_redrock_outlaws", town.sink);
+  CHECK(town.zone->find(town.p)->quests.find(q->id));
+}
+
+TEST_CASE("seals are traded for a reward of the player's choosing, one they can use", "[quests][zone]") {
+  QuestTown town(30);
+  town.zone->set_wall_clock(20000 * kDay);
+  const EntityId clerk = town.npc("bounty_redrock");
+  const QuestDef* q = town.c.find_quest("seals_redrock");
+  REQUIRE(q);
+  const int price = q->steps[0].count;
+  auto pay = [&](int n) { REQUIRE(town.zone->give(town.p, "bounty_seal_copper", n, town.sink)); };
+  auto has = [&](const std::string& id) { return town.zone->carried(*town.zone->find(town.p), id); };
+  pay(price - 1);
+  town.zone->npc_choose(town.p, clerk, "accept:seals_redrock", town.sink);
+  CHECK(town.option("status:seals_redrock"));  // one short: nothing taken
+  CHECK(has("bounty_seal_copper") == price - 1);
+  pay(3);
+  town.zone->npc_talk(town.p, clerk, town.sink);
+  CHECK(has("bounty_seal_copper") == 2);
+  REQUIRE(town.option("complete:seals_redrock"));
+  // Which one? Nothing is given before it is said, and nothing that is not on offer is.
+  town.zone->npc_choose(town.p, clerk, "complete:seals_redrock", town.sink);
+  for (const auto& id : q->choices) CHECK(town.option(quest_choice_key(q->id, id).c_str()));
+  CHECK(town.zone->find(town.p)->quests.find(q->id));
+  for (const char* bad : {"choose:seals_redrock:epic_warrior", "choose:seals_redrock:", "choose:seals_redrock", "choose::", "choose:"})
+    town.zone->npc_choose(town.p, clerk, bad, town.sink);
+  CHECK(town.zone->find(town.p)->quests.find(q->id));
+  CHECK(has("epic_warrior") == 0);
+  const std::string pick = q->choices[1];
+  town.zone->npc_choose(town.p, clerk, quest_choice_key(q->id, pick), town.sink);
+  CHECK(has(pick) == 1);
+  CHECK(has(q->choices[0]) == 0);
+  CHECK_FALSE(town.zone->find(town.p)->quests.find(q->id));
+  town.zone->npc_choose(town.p, clerk, quest_choice_key(q->id, q->choices[0]), town.sink);  // not twice for one payment
+  CHECK(has(q->choices[0]) == 0);
+  // Again, with more seals: the one they hold is refused (there is only one), and another is given.
+  pay(price);
+  town.zone->npc_choose(town.p, clerk, "accept:seals_redrock", town.sink);
+  town.zone->npc_choose(town.p, clerk, quest_choice_key(q->id, pick), town.sink);
+  CHECK(has(pick) == 1);
+  REQUIRE(town.zone->find(town.p)->quests.find(q->id));
+  // Thought better of: the seals come back, once.
+  const int left = has("bounty_seal_copper");
+  town.zone->quest_abandon(town.p, q->id, town.sink);
+  CHECK(has("bounty_seal_copper") == left + price);
+  town.zone->quest_abandon(town.p, q->id, town.sink);
+  CHECK(has("bounty_seal_copper") == left + price);
+  town.zone->npc_choose(town.p, clerk, "accept:seals_redrock", town.sink);
+  CHECK(has("bounty_seal_copper") == left);
+  // With no room for them the trade stands.
+  Inventory& inv = town.zone->find(town.p)->inv;
+  const Inventory before = inv;
+  for (auto& st : inv.general)
+    if (st.empty() || st.item_id == "bounty_seal_copper") st = {pick, 1, 0};
+  town.zone->quest_abandon(town.p, q->id, town.sink);
+  CHECK(town.zone->find(town.p)->quests.find(q->id));
+  inv = before;
+  town.zone->npc_choose(town.p, clerk, quest_choice_key(q->id, q->choices[3]), town.sink);
+  CHECK(has(q->choices[3]) == 1);
+}
+
+TEST_CASE("a choice shows only what the player's class can wear, and a lone one is simply given", "[quests][zone]") {
+  QuestTown town(30);
+  Content& c = town.c;
+  QuestDef* q = nullptr;
+  for (auto& it : c.quests)
+    if (it.id == "redrock_orders") q = &it;
+  REQUIRE(q);
+  q->prereqs.clear();
+  q->steps = {kill_quest("x", q->steps[0].drops_from.front().c_str(), 1).steps[0]};
+  // The zone holds its own view of the content: a second one, with the quest as changed.
+  Zone zone(test_zone(), c, kDt, 43);
+  RecordingSink sink;
+  const EntityId warrior = zone.add_player(as_class(at(0, 0, "Plated", 30), "warrior"));
+  const EntityId wizard = zone.add_player(as_class(at(0, 0, "Robed", 30), "wizard"));
+  std::uint32_t t = 0;
+  zone.tick(++t, sink);
+  EntityId imke = 0;
+  zone.for_each_npc([&](const NpcEntity& e) {
+    if (e.def->id == q->giver) imke = e.id;
+  });
+  REQUIRE(imke);
+  const MobDef* dead = c.find_mob(q->steps[0].mobs.front());
+  for (EntityId who : {warrior, wizard}) {
+    zone.npc_choose(who, imke, "accept:redrock_orders", sink);
+    REQUIRE(zone.find(who)->quests.find(q->id));
+    zone.find(who)->quests.on_kill({q}, dead->id);
+    zone.npc_choose(who, imke, "complete:redrock_orders", sink);
+  }
+  // The wizard can wear the cloth piece only, so there was nothing to ask.
+  CHECK(zone.carried(*zone.find(wizard), "cloth_t4_legs") == 1);
+  // The warrior is asked, about what warriors wear.
+  const auto d = sink.last<proto::NpcDialog>(warrior);
+  REQUIRE(d);
+  std::set<std::string> offered;
+  for (const auto& o : d->options)
+    if (o.key.starts_with("choose:")) offered.insert(o.key.substr(std::string("choose:redrock_orders:").size()));
+  std::set<std::string> can;
+  const PlayerEntity& w = *zone.find(warrior);
+  for (const auto& id : q->choices)
+    if (usable_by(*c.find_item(id), *w.race_def, *w.class_def)) can.insert(id);
+  REQUIRE(can.size() >= 2);
+  CHECK(offered == can);
 }

@@ -7,6 +7,16 @@
 
 namespace ef::game {
 
+namespace {
+
+constexpr std::int64_t kDaySeconds = 86400;
+
+// Division rounding down, and the remainder that goes with it (never negative).
+std::int64_t floor_div(std::int64_t a, std::int64_t b) { return a / b - (a % b < 0 ? 1 : 0); }
+std::int64_t floor_mod(std::int64_t a, std::int64_t b) { return a - floor_div(a, b) * b; }
+
+}  // namespace
+
 const ActiveQuest* QuestBook::find(std::string_view id) const {
   for (const auto& a : active_)
     if (a.id == id) return &a;
@@ -21,9 +31,14 @@ ActiveQuest* QuestBook::find_mut(std::string_view id) {
 
 bool QuestBook::is_done(std::string_view id) const { return std::find(done_.begin(), done_.end(), id) != done_.end(); }
 
-QuestRefusal QuestBook::can_accept(const QuestDef& q, int level, std::string_view class_id) const {
+bool QuestBook::done_on(std::string_view id, std::int64_t day) const {
+  return std::any_of(daily_.begin(), daily_.end(), [&](const auto& d) { return d.second > day || (d.second == day && d.first == id); });
+}
+
+QuestRefusal QuestBook::can_accept(const QuestDef& q, int level, std::string_view class_id, std::int64_t day) const {
   if (find(q.id)) return QuestRefusal::Active;
   if (!q.repeatable && is_done(q.id)) return QuestRefusal::Done;
+  if (q.daily && done_on(q.id, day)) return QuestRefusal::Today;
   // Class and prerequisites first: a "come back at level N" hint is only for quests you could take then.
   if (!q.classes.empty() && std::find(q.classes.begin(), q.classes.end(), class_id) == q.classes.end()) return QuestRefusal::Class;
   for (const auto& pre : q.prereqs)
@@ -100,9 +115,13 @@ bool QuestBook::ready(const QuestDef& q) const {
   return a && a->step >= static_cast<int>(q.steps.size());
 }
 
-bool QuestBook::complete(const QuestDef& q) {
-  if (!ready(q)) return false;
+bool QuestBook::complete(const QuestDef& q, std::int64_t day) {
+  if (!ready(q) || (q.daily && done_on(q.id, day))) return false;
   abandon(q.id);
+  if (q.daily) {  // Phase 59: earlier days' are done with
+    std::erase_if(daily_, [&](const auto& d) { return d.second < day; });
+    daily_.emplace_back(q.id, day);  // (at most one for each daily there is)
+  }
   if (!q.repeatable && !is_done(q.id)) done_.push_back(q.id);
   return true;
 }
@@ -112,6 +131,10 @@ std::string QuestBook::to_json() const {
   j["active"] = nlohmann::json::array();
   for (const auto& a : active_) j["active"].push_back({{"id", a.id}, {"step", a.step}, {"count", a.count}});
   j["done"] = done_;
+  if (!daily_.empty()) {
+    j["daily"] = nlohmann::json::object();
+    for (const auto& [id, day] : daily_) j["daily"][id] = day;
+  }
   return j.dump();
 }
 
@@ -132,7 +155,27 @@ QuestBook QuestBook::from_json(std::string_view text) {
   if (j.contains("done") && j.at("done").is_array())
     for (const auto& d : j.at("done"))
       if (d.is_string() && !d.get<std::string>().empty() && b.done_.size() < 4096 && !b.is_done(d.get<std::string>())) b.done_.push_back(d.get<std::string>());
+  if (j.contains("daily") && j.at("daily").is_object())
+    for (const auto& [id, day] : j.at("daily").items())
+      if (!id.empty() && id.size() <= 48 && day.is_number_integer() && b.daily_.size() < 4096) b.daily_.emplace_back(id, day.get<std::int64_t>());
   return b;
+}
+
+std::int64_t quest_day(std::int64_t unix_seconds, int reset_hour) { return floor_div(unix_seconds - std::int64_t{reset_hour} * 3600, kDaySeconds); }
+
+std::int64_t quest_day_left(std::int64_t unix_seconds, int reset_hour) {
+  return kDaySeconds - floor_mod(unix_seconds - std::int64_t{reset_hour} * 3600, kDaySeconds);
+}
+
+std::vector<const QuestDef*> daily_offers(const std::vector<QuestDef>& quests, std::string_view giver, std::int64_t day, int count) {
+  std::vector<const QuestDef*> pool;
+  for (const auto& q : quests)
+    if (q.daily && q.giver == giver) pool.push_back(&q);
+  const auto n = static_cast<std::int64_t>(pool.size());
+  if (n <= count) return pool;
+  std::vector<const QuestDef*> out;
+  for (std::int64_t i = 0; i < count; ++i) out.push_back(pool[static_cast<std::size_t>(floor_mod(floor_mod(day, n) * count + i, n))]);
+  return out;
 }
 
 std::uint64_t quest_xp(double xp_levels, std::uint64_t xp_for_next_level) {
