@@ -135,8 +135,18 @@ jobs:
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker tag emberfall-server:${{ needs.version.outputs.version }} "$IMAGE:${{ needs.version.outputs.version }}"
           docker tag emberfall-server:${{ needs.version.outputs.version }} "$IMAGE:latest"
-          docker push "$IMAGE:${{ needs.version.outputs.version }}"
-          docker push "$IMAGE:latest"
+          # The registry sometimes breaks an upload off with "unknown blob". Trying again in this job keeps
+          # the layers that did arrive; a rerun of the job builds new ones and starts from nothing.
+          push() {
+            for try in 1 2 3 4 5 6; do
+              if docker push "$1"; then return 0; fi
+              echo "::warning::pushing $1 failed (try $try of 6)"
+              if [ "$try" -lt 6 ]; then sleep $((try * 15)); fi
+            done
+            return 1
+          }
+          push "$IMAGE:${{ needs.version.outputs.version }}"
+          push "$IMAGE:latest"
       - name: Save the image as a release asset
         run: docker save emberfall-server:${{ needs.version.outputs.version }} | gzip > emberfall-server-${{ needs.version.outputs.version }}-docker.tar.gz
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
