@@ -435,7 +435,7 @@ void Zone::quest_on_kill(PlayerEntity& p, const MobDef& m, int party, ZoneSink& 
   auto defs = active_quest_defs(p);
   // Phase 61: a contract for a group moves only with enough of one at the kill; say so when this one would have counted.
   std::erase_if(defs, [&](const QuestDef* q) {
-    if (party >= q->group) return false;
+    if (q->group <= 1 || party >= q->group) return false;  // (one of their own counts however far off the kill is)
     const ActiveQuest* a = p.quests.find(q->id);
     if (a && a->step >= 0 && a->step < static_cast<int>(q->steps.size())) {
       const QuestStepDef& s = q->steps[static_cast<std::size_t>(a->step)];

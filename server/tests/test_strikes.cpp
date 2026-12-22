@@ -519,3 +519,45 @@ TEST_CASE("a creature with several strikes leaves a moment between one and the n
   }
   CHECK(pairs >= 8);
 }
+
+TEST_CASE("what a creature's blows do in its next stage waits a moment too", "[strikes][stages][zone]") {
+  MobDef m = mob("the_rattle_king");
+  m.attack_delay = 0.5f;
+  m.damage_mult = 0.01f;
+  MobSpecial stage;
+  stage.type = MobSpecialType::Stage;
+  stage.name = "Test";
+  stage.below = 0.5f;
+  MobSpecial proc;
+  proc.type = MobSpecialType::Proc;
+  proc.effect = "plague_8";
+  proc.chance = 1.0f;
+  proc.message = "always";
+  MobSpecial late = proc;
+  late.from = 0.5f;
+  late.message = "only later";
+  m.specials = {stage, proc, late};
+  Zone zone(test_zone(), content(), kDt, 61);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId hero = zone.add_player(at(2, 0, "Hero", 11));
+  const EntityId id = zone.spawn_mob(m, {0, 0, 0});
+  const auto run = [&](int n) {
+    for (int i = 0; i < n; ++i) {
+      zone.find(hero)->hp = zone.find(hero)->stats.max_hp;
+      zone.tick(++t, sink);
+    }
+  };
+  run(1);
+  zone.find_mob(id)->threat.add(hero, 1000.0);
+  run(200);
+  CHECK(sink.chat_count(hero, "always") > 0);
+  CHECK(sink.chat_count(hero, "only later") == 0);
+  zone.find_mob(id)->hp = zone.find_mob(id)->stats.max_hp / 4;
+  sink.clear();
+  run(55);
+  CHECK(sink.chat_count(hero, "always") > 0);  // (this one was there before)
+  CHECK(sink.chat_count(hero, "only later") == 0);
+  run(200);
+  CHECK(sink.chat_count(hero, "only later") > 0);
+}

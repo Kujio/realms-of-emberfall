@@ -190,8 +190,15 @@ TEST_CASE("a contract moves only with a group at the kill, and is paid once a we
   f.zone->find(f.b)->pos = {400, 0, 400};  // out of reach: Anna is as good as alone
   f.kill(q.steps[0].mobs.front(), f.a);
   CHECK(count(f.a) == 1);
-  // Nor does the one who strikes the blow count from afar.
+  // Nor does the one who strikes the blow count from afar; but a quest of their own moves all the same.
   {
+    const QuestDef* own = nullptr;
+    for (const QuestDef& d : f.c.quests)
+      if (!own && !d.weekly && d.group == 1 && !d.steps.empty() && d.steps[0].type == QuestStepType::Kill && d.steps[0].count > 1 &&
+          std::find(d.steps[0].mobs.begin(), d.steps[0].mobs.end(), q.steps[0].mobs.front()) != d.steps[0].mobs.end())
+        own = &d;
+    REQUIRE(own);
+    f.zone->find(f.a)->quests.accept(*own);
     const EntityId m = f.zone->spawn_mob(zt::mob(q.steps[0].mobs.front().c_str()), {400, 0, 401});
     f.tick();
     AbilityDef bane;
@@ -208,6 +215,7 @@ TEST_CASE("a contract moves only with a group at the kill, and is paid once a we
     REQUIRE((!f.zone->find_mob(m) || !f.zone->find_mob(m)->alive()));
     CHECK(count(f.a) == 1);
     CHECK(count(f.b) == 1);
+    CHECK(f.zone->find(f.a)->quests.find(own->id)->count == 1);
   }
   f.zone->find(f.b)->pos = {1, 0, 0};
   for (const auto& s : q.steps)

@@ -233,6 +233,7 @@ void Zone::remove_player(EntityId id, ZoneSink& sink) {
 void Zone::send_initial_state(EntityId id, ZoneSink& sink) {
   PlayerEntity* p = find(id);
   if (!p) return;
+  p->titles_dirty = true;  // Phase 61: this client has none of their titles yet (they may be back after a dropped connection)
   proto::AbilityList list;
   for (const AbilityDef* a : content_.abilities_for(p->class_id)) {
     proto::AbilityInfo info;

@@ -230,10 +230,9 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
         break;
       }
       case MobSpecialType::Proc:
-      case MobSpecialType::Rampage:
-        break;  // on a landed hit (mob_swing)
-      case MobSpecialType::Stage:
-        break;  // advance_stage
+      case MobSpecialType::Rampage:  // both on a landed hit (mob_swing)
+      case MobSpecialType::Stage:    // advance_stage
+        break;
     }
   }
 }
@@ -460,11 +459,18 @@ void Zone::mob_support(MobEntity& m, const AbilityDef& a, MobEntity& ally, ZoneS
   }
 }
 
+// Phase 61: whether a special of its blows may be used at the stage it is in (one that came with the stage waits a moment).
+bool Zone::on_hit_ready(const MobEntity& m, std::size_t special) const {
+  const MobSpecial& s = m.def->specials[special];
+  return s.on_at(m.lowest) && (s.from >= 1.0f || special >= m.special_ready.size() || tick_ >= m.special_ready[special]);
+}
+
 void Zone::mob_on_hit(MobEntity& m, PlayerEntity& p, ZoneSink& sink) {
   const EntityId pid = p.id;
-  for (const MobSpecial& s : m.def->specials) {
+  for (std::size_t i = 0; i < m.def->specials.size(); ++i) {
+    const MobSpecial& s = m.def->specials[i];
     if (!m.alive() || !find(pid) || p.dead) return;
-    if (!s.on_at(m.lowest)) continue;
+    if (!on_hit_ready(m, i)) continue;
     if (s.type == MobSpecialType::Proc && rng_.chance(s.chance)) {
       if (const AbilityDef* a = content_.find_mob_spell(s.effect)) {
         mob_say(m, s.message, sink);
@@ -479,10 +485,11 @@ void Zone::mob_on_hit(MobEntity& m, PlayerEntity& p, ZoneSink& sink) {
 // Phase 20 (audit H10): the same on a pet's hit, so tanking a boss with a pet dodges none of its mechanics.
 void Zone::mob_on_hit_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink) {
   const EntityId pid = pet.id;  // `pet` may be gone after a proc: looked up again each time
-  for (const MobSpecial& s : m.def->specials) {
+  for (std::size_t i = 0; i < m.def->specials.size(); ++i) {
+    const MobSpecial& s = m.def->specials[i];
     MobEntity* still = find_mob(pid);
     if (!m.alive() || !still || !still->alive() || !still->is_pet()) return;
-    if (!s.on_at(m.lowest)) continue;
+    if (!on_hit_ready(m, i)) continue;
     if (s.type == MobSpecialType::Proc && rng_.chance(s.chance)) {
       if (const AbilityDef* a = content_.find_mob_spell(s.effect)) {
         mob_say(m, s.message, sink);
