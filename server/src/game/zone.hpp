@@ -1354,7 +1354,7 @@ class Zone {
   bool still_winding(const MobEntity& m) const;
   proto::AreaWarning strike_msg(const MobEntity& m) const;
   // Phase 61: a fight in stages: `lowest` fell; what it does from here on opens, and a new stage is announced.
-  void advance_stage(MobEntity& m, float hp_frac, ZoneSink& sink);
+  void advance_stage(MobEntity& m, ZoneSink& sink);
   proto::FightStage stage_msg(const MobEntity& m) const;
   template <class M>
   void tell_watchers(EntityId who, const M& msg, ZoneSink& sink) {  // everyone who sees `who`

@@ -1,6 +1,7 @@
 // Zone mobs: spawning, respawning, and driving the AI state machine (mob_ai.hpp).
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 #include "game/zone.hpp"
@@ -240,6 +241,7 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
         // walked home as it was. Phase 18: a mob with specials (a boss) always resets whole: its enrage
         // and adds reset as it leashes, and keeping its wounds would let a feign death strip those for free.
         if (!m.forgot || !m.def->specials.empty()) m.hp = m.stats.max_hp;
+        m.hurt_to = std::numeric_limits<int>::max();  // Phase 61: what still burned it on its way back is over too
         m.fled = false;
         m.forgot = false;
       }

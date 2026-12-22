@@ -123,8 +123,7 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
   PlayerEntity* tp = find(target);
   const float hp_frac = static_cast<float>(m.hp) / static_cast<float>(std::max(1, m.stats.max_hp));
   const float fight_s = static_cast<float>(tick_ - m.fight_start) * dt_;
-  const int hurt_to = std::min(m.hp, std::exchange(m.hurt_to, std::numeric_limits<int>::max()));
-  advance_stage(m, static_cast<float>(hurt_to) / static_cast<float>(std::max(1, m.stats.max_hp)), sink);
+  advance_stage(m, sink);
   for (std::size_t i = 0; i < specials.size(); ++i) {
     const MobSpecial& s = specials[i];
     if (!s.on_at(m.lowest)) continue;
@@ -239,7 +238,10 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
 
 // ------------------------------------------------------------------ stages (Phase 61)
 
-void Zone::advance_stage(MobEntity& m, float hp_frac, ZoneSink& sink) {
+void Zone::advance_stage(MobEntity& m, ZoneSink& sink) {
+  if (!m.alive() || m.special_ready.size() != m.def->specials.size()) return;  // (its first thought of a fight sizes them)
+  const int hurt_to = std::min(m.hp, std::exchange(m.hurt_to, std::numeric_limits<int>::max()));
+  const float hp_frac = static_cast<float>(hurt_to) / static_cast<float>(std::max(1, m.stats.max_hp));
   if (hp_frac >= m.lowest) return;
   const float before = std::exchange(m.lowest, hp_frac);
   const auto& specials = m.def->specials;
@@ -467,6 +469,7 @@ bool Zone::on_hit_ready(const MobEntity& m, std::size_t special) const {
 
 void Zone::mob_on_hit(MobEntity& m, PlayerEntity& p, ZoneSink& sink) {
   const EntityId pid = p.id;
+  advance_stage(m, sink);  // (their shield may just have hurt it)
   for (std::size_t i = 0; i < m.def->specials.size(); ++i) {
     const MobSpecial& s = m.def->specials[i];
     if (!m.alive() || !find(pid) || p.dead) return;
@@ -485,6 +488,7 @@ void Zone::mob_on_hit(MobEntity& m, PlayerEntity& p, ZoneSink& sink) {
 // Phase 20 (audit H10): the same on a pet's hit, so tanking a boss with a pet dodges none of its mechanics.
 void Zone::mob_on_hit_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink) {
   const EntityId pid = pet.id;  // `pet` may be gone after a proc: looked up again each time
+  advance_stage(m, sink);
   for (std::size_t i = 0; i < m.def->specials.size(); ++i) {
     const MobSpecial& s = m.def->specials[i];
     MobEntity* still = find_mob(pid);

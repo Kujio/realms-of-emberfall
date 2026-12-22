@@ -472,6 +472,10 @@ TEST_CASE("a boss's next stage is announced, brings its new strike, and does not
   d.run(2);
   CHECK(d.b().stage == 1);
   CHECK(d.b().lowest == 1.0f);
+  d.b().hurt_to = 1;  // a spell still on it burns it all but dead on its way
+  for (int i = 0; i < 4000 && d.b().state == AiState::Leash; ++i) d.run(1);
+  REQUIRE(d.b().state != AiState::Leash);
+  CHECK(d.b().hurt_to > d.b().stats.max_hp);
   d.hero(0).pos = d.b().pos;  // (come back to see it)
   d.run(2);
   CHECK(stage()->stage == 1);
@@ -560,4 +564,40 @@ TEST_CASE("what a creature's blows do in its next stage waits a moment too", "[s
   CHECK(sink.chat_count(hero, "only later") == 0);
   run(200);
   CHECK(sink.chat_count(hero, "only later") > 0);
+}
+
+TEST_CASE("a shield that burns a creature into its next stage counts before what its blow does", "[strikes][stages][zone]") {
+  MobDef m = mob("the_rattle_king");
+  m.attack_delay = 0.5f;
+  m.damage_mult = 0.01f;
+  MobSpecial proc;
+  proc.type = MobSpecialType::Proc;
+  proc.effect = "plague_8";
+  proc.chance = 1.0f;
+  proc.message = "only before";
+  proc.until = 0.5f;
+  m.specials = {proc};
+  Zone zone(test_zone(), content(), kDt, 62);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId hero = zone.add_player(at(2, 0, "Hero", 11));
+  const EntityId id = zone.spawn_mob(m, {0, 0, 0});
+  AbilityDef thorns;
+  thorns.id = thorns.name = thorns.stack_group = "test_thorns";
+  EffectDef e;
+  e.type = EffectType::Buff;
+  e.stat = BuffStat::DamageShield;
+  e.duration = 600;
+  thorns.effects.push_back(e);
+  zone.tick(++t, sink);
+  MobEntity& b = *zone.find_mob(id);
+  const int half = b.stats.max_hp / 2;
+  thorns.effects[0].value = static_cast<float>(half);  // the first blow that lands costs it more than half
+  zone.force_effect(hero, thorns, 11, sink, hero);
+  b.hp = b.stats.max_hp - 1;
+  b.threat.add(hero, 1000.0);
+  for (int i = 0; i < 400 && b.hp > half; ++i) zone.tick(++t, sink);
+  REQUIRE(b.hp <= half);
+  CHECK(b.lowest <= 0.5f);
+  CHECK(sink.chat_count(hero, "only before") == 0);
 }
