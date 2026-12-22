@@ -1330,7 +1330,7 @@ class Zone {
 
   // --- mob specials (zone_specials.cpp)
   void mob_specials(MobEntity& m, EntityId target, ZoneSink& sink);
-  bool on_hit_ready(const MobEntity& m, std::size_t special) const;
+  bool on_hit_ready(MobEntity& m, std::size_t special, ZoneSink& sink);
   void mob_on_hit(MobEntity& m, PlayerEntity& p, ZoneSink& sink);
   void mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink& sink);
   // Phase 20 (audit H10): a mob's on-hit procs and rampage after a hit on a pet, and a proc's spell on a pet.

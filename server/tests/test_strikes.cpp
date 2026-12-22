@@ -1,6 +1,7 @@
 // Phase 60: strikes, the boss attacks that show where they will land. The shapes and the walk out of them (pure), and
 // a fight: the warning, standing in it, stepping out of it, and what calls it off.
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <cmath>
 #include <optional>
@@ -567,6 +568,8 @@ TEST_CASE("what a creature's blows do in its next stage waits a moment too", "[s
 }
 
 TEST_CASE("a shield that burns a creature into its next stage counts before what its blow does", "[strikes][stages][zone]") {
+  // Whoever's shield it is: the one its blow is for, or another its sweep reaches first.
+  const bool sweep = GENERATE(false, true);
   MobDef m = mob("the_rattle_king");
   m.attack_delay = 0.5f;
   m.damage_mult = 0.01f;
@@ -576,11 +579,16 @@ TEST_CASE("a shield that burns a creature into its next stage counts before what
   proc.chance = 1.0f;
   proc.message = "only before";
   proc.until = 0.5f;
-  m.specials = {proc};
+  MobSpecial rampage;
+  rampage.type = MobSpecialType::Rampage;
+  rampage.chance = 1.0f;
+  if (sweep) m.specials = {rampage, proc};
+  else m.specials = {proc};
   Zone zone(test_zone(), content(), kDt, 62);
   RecordingSink sink;
   std::uint32_t t = 0;
   const EntityId hero = zone.add_player(at(2, 0, "Hero", 11));
+  const EntityId other = zone.add_player(at(2, sweep ? 1.0f : 200.0f, "Other", 11));
   const EntityId id = zone.spawn_mob(m, {0, 0, 0});
   AbilityDef thorns;
   thorns.id = thorns.name = thorns.stack_group = "test_thorns";
@@ -593,11 +601,17 @@ TEST_CASE("a shield that burns a creature into its next stage counts before what
   MobEntity& b = *zone.find_mob(id);
   const int half = b.stats.max_hp / 2;
   thorns.effects[0].value = static_cast<float>(half);  // the first blow that lands costs it more than half
-  zone.force_effect(hero, thorns, 11, sink, hero);
+  zone.force_effect(sweep ? other : hero, thorns, 11, sink, hero);
   b.hp = b.stats.max_hp - 1;
   b.threat.add(hero, 1000.0);
-  for (int i = 0; i < 400 && b.hp > half; ++i) zone.tick(++t, sink);
+  if (sweep) b.threat.add(other, 10.0);
+  int said = 0;  // before the blow that did it (a sweep that misses burns nothing, and the first stage goes on)
+  for (int i = 0; i < 400 && b.hp > half; ++i) {
+    said = sink.chat_count(hero, "only before");
+    zone.tick(++t, sink);
+  }
   REQUIRE(b.hp <= half);
   CHECK(b.lowest <= 0.5f);
-  CHECK(sink.chat_count(hero, "only before") == 0);
+  CHECK(sink.chat_count(hero, "only before") == said);
+  if (!sweep) CHECK(said == 0);
 }

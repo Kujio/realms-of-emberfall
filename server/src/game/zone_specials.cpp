@@ -462,18 +462,19 @@ void Zone::mob_support(MobEntity& m, const AbilityDef& a, MobEntity& ally, ZoneS
 }
 
 // Phase 61: whether a special of its blows may be used at the stage it is in (one that came with the stage waits a moment).
-bool Zone::on_hit_ready(const MobEntity& m, std::size_t special) const {
+// Asked before each: the blow, or the one before it at somebody else, may have run into a shield that hurt it.
+bool Zone::on_hit_ready(MobEntity& m, std::size_t special, ZoneSink& sink) {
+  advance_stage(m, sink);
   const MobSpecial& s = m.def->specials[special];
   return s.on_at(m.lowest) && (s.from >= 1.0f || special >= m.special_ready.size() || tick_ >= m.special_ready[special]);
 }
 
 void Zone::mob_on_hit(MobEntity& m, PlayerEntity& p, ZoneSink& sink) {
   const EntityId pid = p.id;
-  advance_stage(m, sink);  // (their shield may just have hurt it)
   for (std::size_t i = 0; i < m.def->specials.size(); ++i) {
     const MobSpecial& s = m.def->specials[i];
     if (!m.alive() || !find(pid) || p.dead) return;
-    if (!on_hit_ready(m, i)) continue;
+    if (!on_hit_ready(m, i, sink)) continue;
     if (s.type == MobSpecialType::Proc && rng_.chance(s.chance)) {
       if (const AbilityDef* a = content_.find_mob_spell(s.effect)) {
         mob_say(m, s.message, sink);
@@ -488,12 +489,11 @@ void Zone::mob_on_hit(MobEntity& m, PlayerEntity& p, ZoneSink& sink) {
 // Phase 20 (audit H10): the same on a pet's hit, so tanking a boss with a pet dodges none of its mechanics.
 void Zone::mob_on_hit_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink) {
   const EntityId pid = pet.id;  // `pet` may be gone after a proc: looked up again each time
-  advance_stage(m, sink);
   for (std::size_t i = 0; i < m.def->specials.size(); ++i) {
     const MobSpecial& s = m.def->specials[i];
     MobEntity* still = find_mob(pid);
     if (!m.alive() || !still || !still->alive() || !still->is_pet()) return;
-    if (!on_hit_ready(m, i)) continue;
+    if (!on_hit_ready(m, i, sink)) continue;
     if (s.type == MobSpecialType::Proc && rng_.chance(s.chance)) {
       if (const AbilityDef* a = content_.find_mob_spell(s.effect)) {
         mob_say(m, s.message, sink);
