@@ -238,6 +238,15 @@ func spawn(id: String, at: Node3D, school: int) -> void:
 			_area(at.global_position + Vector3(0.0, 0.06, 0.0), float(e.get("size", 3.0)), e, c, school)
 
 
+## Phase 60: effect `id`'s sparks at a point on the ground (where a strike lands), with nobody to hang them on.
+func burst(id: String, pos: Vector3, school: int) -> void:
+	var e: Dictionary = effect(id)
+	if e.is_empty():
+		return
+	played[id] = int(played.get(id, 0)) + 1
+	_particles(pos + Vector3(0.0, 0.4, 0.0), e, color_of(e, school), false, school)
+
+
 func _particles(pos: Vector3, e: Dictionary, c: Color, rising: bool, school: int = 0) -> void:
 	var p: CPUParticles3D = CPUParticles3D.new()
 	p.one_shot = true

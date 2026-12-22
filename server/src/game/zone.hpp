@@ -251,6 +251,13 @@ struct PlayerEntity {
   bool factions_dirty = false;     // send FactionStandings at the end of the tick
   QuestBook quests;                // quest progress (persisted as JSON)
   bool journal_dirty = false;      // send QuestJournal at the end of the tick
+  bool guide_dirty = true;         // Phase 60: work out the QuestGuide at the end of the tick (else once a second)
+  std::vector<std::uint8_t> guide_sent;  // the QuestGuide packet last sent
+  struct SharedQuest {             // Phase 60: a quest a group mate has offered (quest nullptr = none)
+    const QuestDef* quest = nullptr;
+    std::int64_t from_char = 0;
+    std::uint32_t expires_tick = 0;
+  } shared;
   // Phase 7
   std::string guild_tag;           // the guild name others see under this player ("" = none)
   // Phase 15
@@ -468,6 +475,14 @@ struct MobEntity {
   bool timer_enraged = false;
   std::vector<EntityId> adds;                // helpers it called (they leave if it resets)
   EntityId add_of = 0;                       // the boss that called this one
+  // Phase 60: the strike it is winding up (id 0 = none): which of its specials, where it will land, and when.
+  struct Windup {
+    std::uint32_t id = 0;
+    std::size_t special = 0;
+    std::uint32_t land_tick = 0;
+    std::vector<StrikeArea> areas;
+  };
+  Windup windup;
   bool rare = false;                         // a named rare in its spawn group's place
   // Phase 12: guards. Damage the city guards dealt this fight, and whether a guard (or another
   // monster) landed the killing blow: either way, the guards may claim the kill (no XP or loot).
@@ -731,6 +746,9 @@ class Zone {
   void npc_talk(EntityId player, EntityId npc, ZoneSink& sink);
   void npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneSink& sink);
   void quest_abandon(EntityId player, std::string_view quest_id, ZoneSink& sink);
+  // Phase 60: offers a quest the player is on to their group mates in the zone who could take it, and a mate's answer.
+  void quest_share(EntityId player, std::string_view quest_id, ZoneSink& sink);
+  void quest_share_answer(EntityId player, bool accept, ZoneSink& sink);
   // How many of an item the player carries in the pack and its bags.
   int carried(const PlayerEntity& p, std::string_view item_id) const;
   void set_loot_rule(EntityId player, LootRule rule, ZoneSink& sink);
@@ -1259,6 +1277,34 @@ class Zone {
   void quest_on_craft(PlayerEntity& p, const RecipeDef& r, ZoneSink& sink);  // Phase 16
   void quest_progress(PlayerEntity& p, const std::vector<std::string>& moved, ZoneSink& sink);
   void send_journal(PlayerEntity& p, ZoneSink& sink);
+  // Phase 60: takes a quest on (whatever the giver hands over with it included). "" = taken, else why not.
+  std::string take_quest(PlayerEntity& p, const QuestDef& q, ZoneSink& sink);
+  // Whether the quest's giver would let them take it on today, wherever the giver is (sharing asks only those).
+  bool could_take(const PlayerEntity& p, const QuestDef& q) const;
+  // Phase 60 (zone_guide.cpp): the marks and goals a player's maps and name plates show.
+  struct GuidePerson {
+    const NpcDef* def = nullptr;
+    EntityId id = 0;
+    Vec3 pos;
+  };
+  struct Hunt {  // where a kill or collect step is hunted: in this zone, or (none here) in another
+    struct Spot {
+      float x = 0.0f;
+      float z = 0.0f;
+      float radius = 0.0f;
+    };
+    std::vector<Spot> spots;
+    std::string elsewhere;
+  };
+  struct WayOut {
+    std::size_t line = 0;  // index of the zone line to take
+    int steps = 0;         // how many zones off
+  };
+  void refresh_guide_people();
+  const Hunt& hunt_for(const QuestDef& q, const QuestStepDef& s);
+  const WayOut* way_out(const std::string& zone);
+  proto::QuestGuide quest_guide(const PlayerEntity& p);
+  void send_quest_guide(PlayerEntity& p, ZoneSink& sink);
 
   // --- factions (zone_factions.cpp)
   void faction_hits(PlayerEntity& p, const FactionDef& f, ZoneSink& sink);
@@ -1282,6 +1328,20 @@ class Zone {
   void mob_support(MobEntity& m, const AbilityDef& a, MobEntity& ally, ZoneSink& sink);
   void mob_say(const MobEntity& m, const std::string& text, ZoneSink& sink);
   void reset_specials(MobEntity& m, ZoneSink& sink);
+  // Phase 60: strikes. start_strike marks the ground (false: it cannot go off now, nothing begun); the mob stands
+  // while it winds up, and land_strike hits whoever is still inside. stop_strike calls it off: `m` died, reset, or
+  // was stunned, mesmerized, frightened or charmed (still_winding is false).
+  bool start_strike(MobEntity& m, std::size_t special, const Vec3* target, ZoneSink& sink);
+  void land_strike(MobEntity& m, ZoneSink& sink);
+  void stop_strike(MobEntity& m, ZoneSink& sink);
+  bool still_winding(const MobEntity& m) const;
+  proto::AreaWarning strike_msg(const MobEntity& m) const;
+  template <class M>
+  void tell_watchers(EntityId who, const M& msg, ZoneSink& sink) {  // everyone who sees `who`
+    proto::encode_packet_into(msg, send_buf_);
+    for (const auto& [id, p] : players_)
+      if (std::binary_search(p.known.begin(), p.known.end(), who)) sink.zone_send(p, M::kChannel, send_buf_);
+  }
   // A boss's adds leave with it (it died or reset). Safe inside the mob loop: nothing is erased.
   void dismiss_adds(MobEntity& m, ZoneSink& sink);
 
@@ -1422,6 +1482,15 @@ class Zone {
   std::uint32_t tick_ = 0;
   EntityId next_id_ = 1;
   std::uint32_t next_rez_offer_ = 1;
+  std::uint32_t next_strike_ = 1;  // Phase 60
+  // Phase 60: what every player's quest guide is worked out from (zone_guide.cpp).
+  std::vector<GuidePerson> guide_people_;
+  std::uint32_t guide_people_tick_ = 0;
+  std::int64_t guide_day_ = -1;  // none yet
+  std::unordered_map<const NpcDef*, std::vector<const QuestDef*>> guide_offers_;
+  std::unordered_map<const QuestStepDef*, Hunt> guide_hunts_;
+  std::unordered_map<std::string, WayOut> guide_ways_;
+  bool guide_ways_known_ = false;
   std::unordered_map<EntityId, PlayerEntity> players_;
   std::map<EntityId, MobEntity> mobs_;  // ordered: deterministic AI iteration under test
   std::map<EntityId, CorpseEntity> corpses_;

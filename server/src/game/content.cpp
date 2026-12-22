@@ -1284,6 +1284,13 @@ Content parse_content(const ContentDocs& docs) {
           s.mob = p.str(sp[k], "mob", ws, false);
           s.count = p.integer(sp[k], "count", ws, 1, false);
           s.on_self = p.str(sp[k], "center", ws, false, "target") == "self";
+          s.warn = p.opt(sp[k], "warn", ws, 0.0f);
+          s.width = p.opt(sp[k], "width", ws, 0.0f);
+          s.arms = p.integer(sp[k], "arms", ws, 1, false);
+          s.spots = p.integer(sp[k], "spots", ws, 1, false);
+          s.charge = p.boolean(sp[k], "charge", ws, false, false);
+          if (const std::string shape = p.str(sp[k], "shape", ws, false, "circle"); !parse_strike_shape(shape, s.shape))
+            errors.push_back(ws + ": unknown shape '" + shape + "'");
           s.message = p.str(sp[k], "message", ws, false);
           if (sp[k].is_object() && sp[k].contains("at")) {
             const auto& at = sp[k].at("at");

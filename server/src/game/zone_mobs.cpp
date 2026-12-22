@@ -524,6 +524,12 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     }
   }
   if (stunned) return;
+  if (m.windup.id != 0) {  // Phase 60: it stands where it is until its strike lands (or, no longer fighting, is called off)
+    if (!still_winding(m)) return stop_strike(m, sink);
+    ++m.last_melee_tick;  // standing still by its own choice is not being kited
+    if (tick_ >= m.windup.land_tick) land_strike(m, sink);
+    return;
+  }
 
   const float speed = m.def->run_speed;
   switch (m.state) {

@@ -1260,6 +1260,10 @@ void GameServer::handle(Session& s, const proto::QuestAbandon& m) {
   if (Zone* z = world_action(s, "quest abandon in wrong state")) z->quest_abandon(s.entity, m.quest_id, *this);
 }
 
+void GameServer::handle(Session& s, const proto::QuestShare& m) {
+  if (Zone* z = world_action(s, "quest share in wrong state")) z->quest_share(s.entity, m.quest_id, *this);
+}
+
 void GameServer::handle(Session& s, const proto::TravelOpen& m) {
   if (Zone* z = world_action(s, "travel in wrong state")) z->travel_open(s.entity, m.npc_id, *this);
 }

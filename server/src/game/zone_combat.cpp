@@ -681,6 +681,7 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
     if (o.is_pet() && o.pet_target == m.id) o.pet_target = 0;
   }
   if (!m.adds.empty()) dismiss_adds(m, sink);  // with the boss dead, its helpers flee
+  stop_strike(m, sink);
   sink.zone_mob_died(def_.id, m.id);           // Phase 17: raid marks on it clear
   // Loot and XP go to the group (or solo player) that did the most damage and still has someone here,
   // unless the city guards claim the kill (Phase 12): they landed the killing blow or did more damage

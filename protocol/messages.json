@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 33,
+  "version": 34,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -42,6 +42,28 @@
       {"name": "z", "type": "f32", "_comment": "where the pile stands (world metres; the client puts it on the ground)"},
       {"name": "yaw", "type": "f32", "_comment": "radians about +Y: the visual's +Z faces the fire, and copies stand side by side along its X"},
       {"name": "count", "type": "u8", "_comment": "how many lie there, 1.."}
+    ],
+    "StrikeArea": [
+      {"name": "shape", "type": "u8", "_comment": "game/strikes.hpp StrikeShape: 0 circle, 1 ring, 2 cone, 3 line"},
+      {"name": "x", "type": "f32"},
+      {"name": "z", "type": "f32", "_comment": "its middle; a cone's point; where a line starts"},
+      {"name": "yaw", "type": "f32", "_comment": "which way a cone or line goes (0 = -Z, as entities face)"},
+      {"name": "range", "type": "f32", "_comment": "metres out from there"},
+      {"name": "width", "type": "f32", "_comment": "ring: the safe middle's radius; cone: its full angle in degrees; line: its width in metres"}
+    ],
+    "QuestMark": [
+      {"name": "npc_id", "type": "u32"},
+      {"name": "kind", "type": "u8", "_comment": "1 has a quest for you, 2 has a bounty for you, 3 is waiting for you (to turn one in, or for its next step)"}
+    ],
+    "QuestGoal": [
+      {"name": "quest_id", "type": "string", "max": 48},
+      {"name": "kind", "type": "u8", "_comment": "1 a person to see, 2 a place to hunt in, 3 the way out towards another zone"},
+      {"name": "x", "type": "f32"},
+      {"name": "z", "type": "f32"},
+      {"name": "radius", "type": "f32", "_comment": "how far round there (hunting grounds, zone lines); 0 for a person"},
+      {"name": "npc_id", "type": "u32", "_comment": "kind 1: who (one on their rounds is best drawn where you see them)"},
+      {"name": "zone", "type": "string", "max": 32, "_comment": "the zone the step is in"},
+      {"name": "label", "type": "string", "max": 64, "_comment": "the person's name, or the other zone's; empty for a hunting ground"}
     ],
     "EntityState": [
       {"name": "entity_id", "type": "u32"},
@@ -806,9 +828,9 @@
       {"name": "members", "type": "array", "of": "GroupMember", "max": 6}
     ]},
     {"id": 143, "name": "SocialInvite", "dir": "s2c", "channel": 0, "fields": [
-      {"name": "kind", "type": "u8", "_comment": "0 group, 1 guild, 2 raid (Phase 14)"},
+      {"name": "kind", "type": "u8", "_comment": "0 group, 1 guild, 2 raid (Phase 14), 3 a quest shared with you (Phase 60)"},
       {"name": "from_name", "type": "string", "max": 15},
-      {"name": "guild_name", "type": "string", "max": 32},
+      {"name": "guild_name", "type": "string", "max": 64, "_comment": "the guild's name (kind 1), or the quest's (kind 3)"},
       {"name": "expires_ms", "type": "u32"}
     ]},
     {"id": 144, "name": "GuildInfo", "dir": "s2c", "channel": 0, "fields": [
@@ -890,6 +912,26 @@
       {"name": "fire_x", "type": "f32"},
       {"name": "fire_z", "type": "f32", "_comment": "where the camp's fire burns (v32)"},
       {"name": "fire_high", "type": "bool", "_comment": "someone has fed it: it burns high for a while (v32)"}
+    ]},
+    {"id": 157, "name": "AreaWarning", "dir": "s2c", "channel": 0, "_comment": "Phase 60: a creature winds up a strike: whoever stands in one of the areas when it lands is hit. Sent to everyone who sees the creature, and to one who comes to see it meanwhile. AreaWarningEnd always follows, unless you lose sight of the creature first.", "fields": [
+      {"name": "strike_id", "type": "u32"},
+      {"name": "entity_id", "type": "u32", "_comment": "who strikes"},
+      {"name": "ability", "type": "string", "max": 48},
+      {"name": "school", "type": "u8", "_comment": "as CombatEvent.school"},
+      {"name": "warn_ms", "type": "u32", "_comment": "how long the whole wind-up takes"},
+      {"name": "land_ms", "type": "u32", "_comment": "how long until it lands, from now"},
+      {"name": "areas", "type": "array", "of": "StrikeArea", "max": 8}
+    ]},
+    {"id": 158, "name": "AreaWarningEnd", "dir": "s2c", "channel": 0, "_comment": "Phase 60: the strike landed, or was called off (the creature died, was stopped or gave up).", "fields": [
+      {"name": "strike_id", "type": "u32"},
+      {"name": "landed", "type": "bool"}
+    ]},
+    {"id": 159, "name": "QuestGuide", "dir": "s2c", "channel": 0, "_comment": "Phase 60: who in your zone has a quest for you or is waiting for you, and where your quests take you. The whole of it each time, sent when it changes.", "fields": [
+      {"name": "marks", "type": "array", "of": "QuestMark", "max": 128},
+      {"name": "goals", "type": "array", "of": "QuestGoal", "max": 96}
+    ]},
+    {"id": 160, "name": "QuestShare", "dir": "c2s", "channel": 0, "_comment": "Phase 60: offer a quest you are on to the rest of your group in your zone. Each who could take it gets a SocialInvite of kind 3 and answers with /questaccept or /questdecline.", "fields": [
+      {"name": "quest_id", "type": "string", "max": 48}
     ]}
   ]
 }

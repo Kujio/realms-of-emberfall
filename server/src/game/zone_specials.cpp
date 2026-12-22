@@ -1,6 +1,7 @@
 // Mob special abilities and boss mechanics (Phase 6): procs and casts through the spell engine,
 // area attacks that punish a crowd, enrage below a health threshold, enrage timers, rampage,
-// summoning a fleeing target, and add phases. Pure triggers live in mob_specials.hpp.
+// summoning a fleeing target, and add phases.
+// Phase 60: strikes, the area attacks that show where they will land (shapes in strikes.hpp).
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -17,7 +18,9 @@ std::uint32_t stun_ms(std::uint32_t ticks, float dt) { return static_cast<std::u
 
 void Zone::mob_say(const MobEntity& m, const std::string& text, ZoneSink& sink) {
   if (text.empty()) return;
-  broadcast(m.pos, proto::ChatMessage{kChatSay, m.def->name, text, m.id}, sink);
+  // Phase 60: what starts with a small letter is something it does ("inhales deeply."), not something it says.
+  const bool does = text[0] >= 'a' && text[0] <= 'z';
+  broadcast(m.pos, proto::ChatMessage{does ? static_cast<std::uint8_t>(ChatChannel::Emote) : kChatSay, m.def->name, text, m.id}, sink);
 }
 
 void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink& sink) {
@@ -90,6 +93,7 @@ void Zone::reset_specials(MobEntity& m, ZoneSink& sink) {
   m.enrage_pct = 0.0f;
   m.enraged = false;
   m.timer_enraged = false;
+  stop_strike(m, sink);
   // A boss that resets takes its summoned helpers with it.
   dismiss_adds(m, sink);
 }
@@ -166,6 +170,11 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
         }
         const AbilityDef* a = content_.find_mob_spell(s.effect);
         if (!a) break;
+        if (s.type == MobSpecialType::Aoe && s.warn > 0.0f) {
+          if (!start_strike(m, i, tp && !tp->dead ? &tp->pos : nullptr, sink)) break;
+          m.special_ready[i] = tick_ + ticks(s.every);
+          return;  // the rest waits until it has landed
+        }
         if (s.type == MobSpecialType::Cast) {
           if (s.range > 0.0f && d > s.range) break;
           if (!collision_.segment_clear(m.pos, tp->pos)) break;
@@ -212,6 +221,121 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
       case MobSpecialType::Rampage:
         break;  // on a landed hit (mob_swing)
     }
+  }
+}
+
+// ------------------------------------------------------------------ strikes (Phase 60)
+
+bool Zone::still_winding(const MobEntity& m) const {
+  return m.alive() && !m.is_pet() && (m.state == AiState::Chase || m.state == AiState::Aggro) && m.stunned_until <= tick_ &&
+         (control_bits(m.buffs) & (kControlMez | kControlFear)) == 0;
+}
+
+proto::AreaWarning Zone::strike_msg(const MobEntity& m) const {
+  proto::AreaWarning msg;
+  const MobSpecial& s = m.def->specials[m.windup.special];
+  const AbilityDef* a = content_.find_mob_spell(s.effect);
+  msg.strike_id = m.windup.id;
+  msg.entity_id = m.id;
+  msg.ability = a ? a->name : "";
+  msg.school = a ? static_cast<std::uint8_t>(a->resist) : 0;
+  const std::uint32_t left = m.windup.land_tick > tick_ ? m.windup.land_tick - tick_ : 0;
+  msg.land_ms = static_cast<std::uint32_t>(std::lround(static_cast<float>(left) * dt_ * 1000.0f));
+  msg.warn_ms = static_cast<std::uint32_t>(std::lround(s.warn * 1000.0f));
+  for (const StrikeArea& r : m.windup.areas) msg.areas.push_back({static_cast<std::uint8_t>(r.shape), r.x, r.z, r.yaw, r.range, r.width});
+  return msg;
+}
+
+bool Zone::start_strike(MobEntity& m, std::size_t special, const Vec3* target, ZoneSink& sink) {
+  const MobSpecial& s = m.def->specials[special];
+  const AbilityDef* a = content_.find_mob_spell(s.effect);
+  if (!a) return false;
+  std::vector<StrikeArea> areas;
+  if (s.on_self) {  // needs no player target: a pet may be holding it
+    areas = strike_arms(s.shape, m.pos.x, m.pos.z, m.yaw, s.range, s.width, 1);
+  } else {
+    // At its target: within the spell's reach and in sight, as any spell it aims.
+    const float reach_to = a->range > 0.0f ? a->range : 40.0f;
+    const auto aims_at = [&](const Vec3& at) { return horizontal_distance(m.pos, at) <= reach_to && collision_.segment_clear(m.pos, at); };
+    if (!target || !aims_at(*target)) return false;
+    if (s.shape == StrikeShape::Circle) {
+      areas.push_back({s.shape, target->x, target->z, 0.0f, s.range, 0.0f});
+      for (const auto& entry : m.threat.entries()) {  // and under the feet of others it fights
+        if (static_cast<int>(areas.size()) >= s.spots) break;
+        const PlayerEntity* p = find(entry.id);
+        if (!p || p->dead || &p->pos == target || !aims_at(p->pos)) continue;
+        // Marks never overlap: several run together could be too wide to leave in time.
+        const auto overlaps = [&](const StrikeArea& r) { return std::hypot(r.x - p->pos.x, r.z - p->pos.z) < r.range + s.range; };
+        if (std::none_of(areas.begin(), areas.end(), overlaps)) areas.push_back({s.shape, p->pos.x, p->pos.z, 0.0f, s.range, 0.0f});
+      }
+    } else {
+      const float dx = target->x - m.pos.x;
+      const float dz = target->z - m.pos.z;
+      if (dx * dx + dz * dz > 1e-4f) m.yaw = std::atan2(-dx, -dz);
+      m.changed_tick = tick_;
+      float range = s.range;
+      if (s.charge) {
+        // It runs as far as nothing is in its way; a rooted one, or one with no room to run, does not charge.
+        if ((control_bits(m.buffs) & kControlRoot) != 0) return false;
+        const Vec3 f = forward_of(m.yaw);
+        const Bounds b = bounds();
+        range = 0.0f;
+        for (float d = 1.0f; d <= s.range; d += 1.0f) {
+          const Vec3 at{m.pos.x + f.x * d, m.pos.y, m.pos.z + f.z * d};
+          if (at.x < b.min_x || at.x > b.max_x || at.z < b.min_z || at.z > b.max_z) break;
+          if (!collision_.segment_clear(m.pos, at)) break;
+          range = d;
+        }
+        if (range < 4.0f) return false;
+      }
+      areas = strike_arms(s.shape, m.pos.x, m.pos.z, m.yaw, range, s.width, s.arms);
+    }
+  }
+  m.windup = {next_strike_++, special, tick_ + std::max<std::uint32_t>(1, ticks(s.warn)), std::move(areas)};
+  if (next_strike_ == 0) next_strike_ = 1;
+  mob_say(m, s.message, sink);
+  tell_watchers(m.id, strike_msg(m), sink);
+  return true;
+}
+
+void Zone::stop_strike(MobEntity& m, ZoneSink& sink) {
+  if (m.windup.id == 0) return;
+  const std::uint32_t id = m.windup.id;
+  m.windup = {};
+  tell_watchers(m.id, proto::AreaWarningEnd{id, false}, sink);
+}
+
+void Zone::land_strike(MobEntity& m, ZoneSink& sink) {
+  const MobEntity::Windup w = std::move(m.windup);
+  m.windup = {};
+  const EntityId mid = m.id;
+  tell_watchers(mid, proto::AreaWarningEnd{w.id, true}, sink);
+  const MobSpecial& s = m.def->specials[w.special];
+  const AbilityDef* a = content_.find_mob_spell(s.effect);
+  if (!a) return;
+  // Everyone standing in it, once each; walls shelter from it. (Pets are spared: they cannot be told to step aside.)
+  std::vector<EntityId> hit;
+  for (const StrikeArea& r : w.areas) {
+    const Vec3 from{r.x, m.pos.y, r.z};
+    scratch_near_.clear();
+    grid_.query(r.x, r.z, r.range, scratch_near_);
+    for (const EntityId id : scratch_near_)
+      if (const PlayerEntity* p = find(id); p && !p->dead && !p->transferring && in_strike(r, p->pos.x, p->pos.z) &&
+                                            collision_.segment_clear(from, p->pos) && std::find(hit.begin(), hit.end(), id) == hit.end())
+        hit.push_back(id);
+  }
+  if (s.charge && !w.areas.empty()) {
+    const StrikeArea& r = w.areas.front();
+    const Vec3 f = forward_of(r.yaw);
+    m.pos = settle({r.x + f.x * r.range, m.pos.y, r.z + f.z * r.range}, kMobBodyRadius);
+    m.path.clear();
+    m.path_next = 0;
+    m.changed_tick = tick_;
+  }
+  for (const EntityId id : hit) {
+    const MobEntity* still = find_mob(mid);
+    if (!still || !still->alive()) return;
+    if (PlayerEntity* p = find(id)) mob_cast(m, *a, *p, sink);
   }
 }
 

@@ -1,0 +1,67 @@
+#include "game/strikes.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#include "game/class_rules.hpp"
+#include "game/movement.hpp"
+
+namespace ef::game {
+
+namespace {
+constexpr float kRad = kPi / 180.0f;
+}  // namespace
+
+bool parse_strike_shape(std::string_view name, StrikeShape& out) {
+  if (name == "circle") out = StrikeShape::Circle;
+  else if (name == "ring") out = StrikeShape::Ring;
+  else if (name == "cone") out = StrikeShape::Cone;
+  else if (name == "line") out = StrikeShape::Line;
+  else return false;
+  return true;
+}
+
+bool in_strike(const StrikeArea& a, float px, float pz) {
+  const float dx = px - a.x;
+  const float dz = pz - a.z;
+  const float d = std::sqrt(dx * dx + dz * dz);
+  const Vec3 f = forward_of(a.yaw);
+  const float along = dx * f.x + dz * f.z;
+  switch (a.shape) {
+    case StrikeShape::Circle: return d <= a.range;
+    case StrikeShape::Ring: return d >= a.width && d <= a.range;
+    case StrikeShape::Cone: return d <= a.range && (d < 1e-3f || along >= d * std::cos(a.width * 0.5f * kRad) - 1e-4f);
+    case StrikeShape::Line: return along >= 0.0f && along <= a.range && std::abs(dx * f.z - dz * f.x) <= a.width * 0.5f;
+  }
+  return false;
+}
+
+float strike_escape(StrikeShape shape, float range, float width, int arms) {
+  switch (shape) {
+    case StrikeShape::Circle: return range;
+    case StrikeShape::Ring: return std::max(0.0f, range - width) * 0.5f;
+    case StrikeShape::Cone: {
+      // Worst on its middle line, where the way out sideways is as long as the way out past its end.
+      const float s = std::sin(std::min(width * 0.5f, 90.0f) * kRad);
+      return range * s / (1.0f + s);
+    }
+    case StrikeShape::Line:
+      // Worst where the arms meet: out along the middle of the gap between two of them, until it is wide enough.
+      return arms <= 1 ? width * 0.5f : width * 0.5f / std::sin(kPi / static_cast<float>(arms));
+  }
+  return range;
+}
+
+float strike_least_warning(StrikeShape shape, float range, float width, int arms, float run_speed) {
+  return kStrikeNotice + strike_escape(shape, range, width, arms) / std::max(0.1f, run_speed);
+}
+
+std::vector<StrikeArea> strike_arms(StrikeShape shape, float x, float z, float yaw, float range, float width, int arms) {
+  std::vector<StrikeArea> out;
+  const int n = std::clamp(arms, 1, kMaxStrikeAreas);
+  for (int i = 0; i < n; ++i)
+    out.push_back({shape, x, z, wrap_angle(yaw + 2.0f * kPi * static_cast<float>(i) / static_cast<float>(n)), range, width});
+  return out;
+}
+
+}  // namespace ef::game

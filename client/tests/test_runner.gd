@@ -93,6 +93,8 @@ func _run() -> void:
 	await _test_sky_and_weather()
 	await _test_world_ui()
 	await _test_world_map()
+	await _test_quest_guide()
+	await _test_strike_marks()
 	await _test_craft_ui()
 	await _test_reticle_and_tags()
 	_test_ranged_and_work()
@@ -593,14 +595,19 @@ func _test_effects() -> void:
 	check(a.get_node_or_null("FxCast") != null, "casting shows motes")
 	fx.cast(a, 0, "", false)
 	var cues: ScreenCues = ScreenCues.new()
-	root.add_child(cues)
+	var whole: Control = Control.new()
+	whole.size = Vector2(1280, 720)
+	root.add_child(whole)
+	whole.add_child(cues)
 	cues.update_state(0.1, {})
 	await process_frame
+	for part: Control in [cues._edge, cues._flash]:  # (Phase 60: the glow lay in one corner, and the flash had no size)
+		check(part.get_global_rect().size.is_equal_approx(whole.size), "the screen's cues cover it: %s" % part.get_global_rect())
 	check(cues.showing == "low_health", "low health shows the red vignette")
 	cues.update_state(0.9, {"mezzed": true})
 	await process_frame
 	check(cues.showing == "mezzed", "being mezzed tints the screen")
-	for n: Node in [fx, a, b, cues]:
+	for n: Node in [fx, a, b, whole]:
 		n.queue_free()
 
 
@@ -3731,6 +3738,138 @@ func _test_world_ui() -> void:
 	screen.queue_free()
 
 
+## Phase 60: signs over the people with quests, goals on the maps, and sharing a quest.
+func _test_quest_guide() -> void:
+	section("quest guide")
+	var root: Node3D = Node3D.new()
+	get_root().add_child(root)
+	var r: RemoteEntity = RemoteEntity.new()
+	r.setup({"entity_id": 5, "kind": 3, "name": "Captain Brack", "race": "", "class_id": "questgiver", "level": 50, "x": 0.0, "y": 0.0, "z": 0.0,
+		"yaw": 0.0, "hp_pct": 100, "flags": 0, "scale": 1.0, "gender": 0, "flags2": 0, "model": "", "owner_id": 0, "main_hand": "", "off_hand": "",
+		"ranged": "", "guild": "", "chest": "", "head": "", "mount": "", "carry": "", "wares": []}, 0.0)
+	r.set_quest_mark(1)  # told before it is in the scene
+	root.add_child(r)
+	await process_frame
+	var tag_sign: Label3D = r._tag.get_node_or_null("QuestSign") as Label3D
+	check(tag_sign != null and tag_sign.text == "!", "one with a quest for us wears a sign")
+	r.set_quest_mark(2)
+	check(tag_sign.text == "!" and tag_sign.modulate.b > tag_sign.modulate.r, "a bounty's is blue")
+	r.set_quest_mark(3)
+	check(tag_sign.text == "?" and tag_sign.modulate.r > tag_sign.modulate.b, "one waiting for us wears another")
+	check(tag_sign.position.y > 0.2, "above the name")
+	r.set_quest_mark(0)
+	await process_frame
+	check(r._tag.get_node_or_null("QuestSign") == null, "and none when there is nothing")
+	root.queue_free()
+
+	var WorldUi: GDScript = load("res://scripts/ui/world_ui.gd")
+	var screen: Control = Control.new()
+	screen.size = Vector2(1280, 720)
+	get_root().add_child(screen)
+	var ui: Control = WorldUi.new()
+	screen.add_child(ui)
+	await process_frame
+	var in_group: Array = [false]
+	ui.set("grouped", func() -> bool: return bool(in_group[0]))
+	var shared: Array = []
+	ui.connect("quest_shared", func(id: String) -> void: shared.append(id))
+	var q: Dictionary = {"id": "q1", "name": "Rats", "level": 2, "zone": "emberglade", "step": 0, "steps": 1, "text": "Slay 8 rats",
+		"have": 3, "need": 8, "ready": false, "epic": false, "turn_in": "Captain"}
+	var epic: Dictionary = q.duplicate()
+	epic.merge({"id": "q2", "name": "The Long Road", "epic": true}, true)
+	ui.call("set_journal", {"quests": [q, epic], "completed": 0})
+	await process_frame
+	await process_frame
+	var share_of: Callable = func(i: int) -> Button:
+		return ((ui.get("_journal_list") as Control).get_child(i + 1)).find_child("Share", true, false) as Button
+	check((share_of.call(0) as Button).disabled, "alone, there is nobody to share a quest with")
+	in_group[0] = true
+	ui.call("refresh_sharing")
+	check(not (share_of.call(0) as Button).disabled and (share_of.call(1) as Button).disabled, "in a group a quest can be shared, an epic one not")
+	(share_of.call(0) as Button).pressed.emit()
+	check(shared == ["q1"], "and Share says which")
+	var goals: Array = [
+		{"quest_id": "q1", "kind": 2, "x": 20.0, "z": 10.0, "radius": 12.0, "npc_id": 0, "zone": "emberglade", "label": ""},
+		{"quest_id": "q1", "kind": 2, "x": 300.0, "z": 0.0, "radius": 12.0, "npc_id": 0, "zone": "emberglade", "label": ""},
+		{"quest_id": "q2", "kind": 3, "x": 0.0, "z": -400.0, "radius": 4.0, "npc_id": 0, "zone": "ashen_reach", "label": "The Ashen Reach"},
+		{"quest_id": "gone", "kind": 1, "x": 0.0, "z": 0.0, "radius": 0.0, "npc_id": 9, "zone": "emberglade", "label": "Nobody"}]
+	ui.call("set_goals", goals)
+	await process_frame
+	var shown: Array = ui.call("shown_goals")
+	check(shown.size() == 3 and str((shown[0] as Dictionary)["quest"]) == "Rats", "the maps show the goals of quests we have, by name")
+	var map: Control = ui.get("world_map")
+	check((map.get("goals") as Dictionary).has("ashen_reach") and (map.get("goals") as Dictionary).size() == 2, "the world map marks their zones")
+	check(str(map.call("details", "ashen_reach")).contains("Your quests here: The Long Road"), "and says which quest it is")
+	var lines: String = ""
+	for l: Node in (ui.get("_tracker") as Control).get_children():
+		if not l.is_queued_for_deletion():
+			lines += (l as Label).text + "|"
+	check(lines.contains("The Long Road") and lines.contains("(in The Ashen Reach)"), "the tracker names the zone to go to: %s" % lines)
+	ui.call("set_map_source", func() -> Dictionary:
+		return {"pos": Vector3.ZERO, "yaw": 0.0, "dots": [], "lines": [], "bounds": Rect2(-500, -500, 1000, 1000), "zone": "Test", "walls": [], "circles": [],
+			"signs": [[Vector3(5, 0, 5), "!", Color.GOLD]], "goals": ui.call("shown_goals")}, "emberglade")
+	ui.call("open_map")
+	await process_frame
+	await process_frame
+	check(bool(ui.call("map_visible")), "the maps draw goals and signs")
+	map.call("select", "emberglade")
+	check((ui.get("_world_details") as Label).text.contains("Your quests here: Rats"), "a zone picked on the world map tells of our quests there")
+	ui.call("track_quest", "q1", false)
+	check((ui.call("shown_goals") as Array).size() == 1, "a quest can be left off the maps")
+	check(not (ui.get("_world_details") as Label).text.contains("Rats"), "at once, the picked zone's words too")
+	ui.call("track_quest", "q1", true)
+	check((ui.call("shown_goals") as Array).size() == 3, "and put back")
+	screen.queue_free()
+
+
+## Phase 60: the ground a strike will hit: the shapes as the server judges them, the warning's life, and its words.
+func _test_strike_marks() -> void:
+	section("strike marks")
+	var Marks: GDScript = load("res://scripts/world/strike_marks.gd")
+	var area: Callable = func(shape: int, reach: float, width: float, yaw: float = 0.0) -> Dictionary:
+		return {"shape": shape, "x": 0.0, "z": 0.0, "yaw": yaw, "range": reach, "width": width}
+	var cases: Array = [  # as server/tests/test_strikes.cpp
+		[area.call(0, 4.0, 0.0), 4.0, 0.0, true], [area.call(0, 4.0, 0.0), 4.1, 0.0, false],
+		[area.call(1, 12.0, 5.0), 4.9, 0.0, false], [area.call(1, 12.0, 5.0), 0.0, 5.1, true], [area.call(1, 12.0, 5.0), 0.0, 12.1, false],
+		[area.call(2, 10.0, 90.0), 0.0, -9.0, true], [area.call(2, 10.0, 90.0), 4.0, -4.1, true], [area.call(2, 10.0, 90.0), 4.2, -4.0, false],
+		[area.call(2, 10.0, 90.0), 0.0, 3.0, false], [area.call(3, 20.0, 4.0, -PI / 2.0), 19.0, 1.9, true],
+		[area.call(3, 20.0, 4.0, -PI / 2.0), 10.0, 2.1, false], [area.call(3, 20.0, 4.0, -PI / 2.0), -1.0, 0.0, false]]
+	for c: Array in cases:
+		check(bool(Marks.contains(c[0], float(c[1]), float(c[2]))) == bool(c[3]), "shape %d at %.1f, %.1f" % [int((c[0] as Dictionary)["shape"]), float(c[1]), float(c[2])])
+	var marks: Node3D = Marks.new()
+	get_root().add_child(marks)
+	var msg: Dictionary = {"strike_id": 7, "entity_id": 40, "ability": "Bone Storm", "school": 1, "warn_ms": 2500, "land_ms": 1250,
+		"areas": [area.call(0, 8.0, 0.0), area.call(2, 14.0, 70.0), area.call(3, 20.0, 5.0), area.call(1, 16.0, 5.0)]}
+	marks.call("apply", msg)
+	check(marks.get_child_count() == 4, "each area is drawn")
+	var mat: ShaderMaterial = (marks.get_child(0) as MeshInstance3D).material_override as ShaderMaterial
+	check(near(float(mat.get_shader_parameter("fill")), 0.5, 0.05), "one we come to half way is half full")
+	for i: int in 4:
+		var box: AABB = (marks.get_child(i) as MeshInstance3D).mesh.get_aabb()
+		check(box.size.x > 4.0 and box.size.z > 7.0, "its mesh covers it (%s)" % box)
+	check(str((marks.call("over", 0.0, -3.0) as Dictionary).get("ability", "")) == "Bone Storm", "whoever stands in it can be told")
+	check((marks.call("over", 40.0, 0.0) as Dictionary).is_empty(), "and whoever does not")
+	check((marks.call("points", marks.call("soonest"), 12) as PackedVector3Array).size() == 12, "it bursts all over")
+	var done: Dictionary = marks.call("finish", 7, true)
+	check(str(done.get("ability", "")) == "Bone Storm" and (marks.get("strikes") as Dictionary).is_empty(), "it lands once")
+	check((marks.call("finish", 7, true) as Dictionary).is_empty(), "and only once")
+	marks.call("apply", msg)
+	marks.call("forget", 40)
+	check((marks.get("strikes") as Dictionary).is_empty(), "a creature gone takes its strikes with it")
+	marks.queue_free()
+
+	var Alert: GDScript = load("res://scripts/ui/strike_alert.gd")
+	var alert: Control = Alert.new()
+	get_root().add_child(alert)
+	alert.call("show_strike", {"ability": "Bone Storm", "warn": 2.5, "left": 1.0}, true)
+	check(alert.visible and str(alert.get("text")) == "Bone Storm: get clear!" and bool(alert.get("danger")), "standing in it, we are told to move")
+	alert.call("show_strike", {"ability": "Bone Storm", "warn": 2.5, "left": 1.0}, false)
+	check(str(alert.get("text")) == "Bone Storm" and not bool(alert.get("danger")), "standing clear, only what it is")
+	alert.call("show_strike", {}, false)
+	check(not alert.visible, "and nothing when nothing is coming")
+	alert.queue_free()
+
+
 ## The drawn world map (Phase 12): every place has a cell, roads join them, a route is found, and a
 ## click picks the place under the pointer.
 func _test_world_map() -> void:
@@ -4864,6 +5003,9 @@ func _test_social_ui() -> void:
 	check(not (rb["tank"] as Button).disabled and not (rb["puller"] as Button).disabled, "the leader names themselves main tank or puller")
 	check((rb["kick"] as Button).disabled and (rb["leader"] as Button).disabled, "but does not remove or lead-hand to themselves")
 	ui.call("set_raid", {"raid_id": 4, "leader": "Garrick", "loot_rule": 1, "max_groups": 12, "members": raiders})
+	ui.call("show_invite", {"kind": 3, "from_name": "Brenna", "guild_name": "Rats in the Cellar", "expires_ms": 60000})  # Phase 60
+	check((ui.get("_invite_text") as Label).text.contains("Brenna shares a quest with you: Rats in the Cellar"), "a shared quest asks first")
+	ui.call("answer_invite", false)
 	ui.call("show_invite", {"kind": 2, "from_name": "Garrick", "guild_name": "", "expires_ms": 60000})
 	check(str((ui.get("_invite_text") as Label).text).contains("invites your group to join a raid"), "a raid invitation pops up")
 	ui.call("answer_invite", true)

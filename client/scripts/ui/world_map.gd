@@ -17,6 +17,7 @@ const BOX: float = 0.74
 var zones: Dictionary = {}  # id -> zone entry from world.json
 var travel: Array = []      # travel points from world.json
 var current: String = ""
+var goals: Dictionary = {}  # Phase 60: zone id -> names of the quests that take you there
 var selected: String = ""
 var level: int = 1
 var route: PackedStringArray = PackedStringArray()
@@ -38,6 +39,20 @@ func set_current(zone_id: String, player_level: int) -> void:
 	level = maxi(1, player_level)
 	_refresh_route()
 	queue_redraw()
+
+
+## Phase 60: the zones your quests take you to (zone id -> quest names).
+func set_goals(by_zone: Dictionary) -> void:
+	goals = by_zone
+	queue_redraw()
+
+
+## A quest's star at `p`, a little over `r` across.
+func _star(p: Vector2, r: float) -> void:
+	var pts: PackedVector2Array = PackedVector2Array()
+	for i: int in 8:
+		pts.append(p + Vector2.from_angle(TAU * float(i) / 8.0) * (r if i % 2 == 0 else r * 0.42))
+	draw_colored_polygon(pts, Color(1.0, 0.85, 0.25))
 
 
 func select(zone_id: String) -> void:
@@ -144,6 +159,8 @@ func details(zone_id: String) -> String:
 			stops.append(str((t as Dictionary)["name"]))
 	if not stops.is_empty():
 		lines.append("Travel: " + ", ".join(stops))
+	if goals.has(zone_id):
+		lines.append("Your quests here: " + ", ".join(goals[zone_id] as PackedStringArray))
 	if zone_id == current:
 		lines.append("You are here.")
 	elif route.size() >= 2 and route[route.size() - 1] == zone_id:
@@ -246,6 +263,8 @@ func _draw() -> void:
 			band_y += float(fs) + 3.0
 		draw_string(font, r.position + Vector2(5, fs + 3), title, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 10.0, fs, Color(0.95, 0.92, 0.85))
 		draw_string(font, Vector2(r.end.x - band_w - 5, band_y), band, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1, con_c)
+		if goals.has(id):
+			_star(Vector2(r.position.x, r.position.y), clampf(cell * 0.12, 7.0, 12.0))
 	# Dungeons: a diamond where the entrance is, inside the zone's box.
 	for id: String in zones:
 		var m2: Variant = (zones[id] as Dictionary).get("map")

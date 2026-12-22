@@ -7,6 +7,12 @@ extends Control
 signal travel_chosen(npc_id: int, dest: String)
 signal dialog_chosen(npc_id: int, key: String)
 signal quest_abandoned(quest_id: String)
+signal quest_shared(quest_id: String)
+
+## QuestGoal.kind (protocol/messages.json).
+const GOAL_PERSON: int = 1
+const GOAL_HUNT: int = 2
+const GOAL_WAY_OUT: int = 3
 
 const UIArt := preload("res://scripts/ui/ui_art.gd")
 const WorldMap := preload("res://scripts/ui/world_map.gd")
@@ -23,9 +29,17 @@ var dialog_npc: int = 0
 var dialog: Dictionary = {}
 var journal: Array = []
 var completed_quests: int = 0
+## Phase 60: where the quests take us (QuestGuide.goals), the quests whose goals we hid, and whether we are in a group
+## (a Callable returning bool, set by the world): then a quest can be shared.
+var goals: Array = []
+var hidden_quests: Dictionary = {}
+var grouped: Callable
+var _shares: Array = []  # the journal's Share buttons: [Button, whether its quest is an epic one]
+var _far: Dictionary = {}  # quest id -> the name of the zone its step is in, when not here
 var factions: Array = []
 ## Set by the world: a Callable returning {"pos": Vector3, "yaw": float, "dots": [[Vector3, Color], ...],
-## "lines": [Dictionary], "bounds": Rect2, "zone": String, "zone_id": String, "props": Array}.
+## "lines": [Dictionary], "bounds": Rect2, "zone": String, "zone_id": String, "props": Array}. Phase 60: and "signs"
+## ([[Vector3, String, Color], ...], over people with quests) and "goals" ([{"x", "z", "radius", "kind", "quest"}, ...]).
 var map_source: Callable
 
 var _travel_win: PanelContainer
@@ -348,6 +362,7 @@ static func quest_line(q: Dictionary) -> String:
 func set_journal(msg: Dictionary) -> void:
 	journal = msg["quests"] as Array
 	completed_quests = int(msg["completed"])
+	_shares.clear()
 	for c: Node in _journal_list.get_children():
 		c.queue_free()
 	var head: Label = Label.new()
@@ -373,9 +388,92 @@ func set_journal(msg: Dictionary) -> void:
 		ab.text = "Abandon"
 		var qid: String = str(qd["id"])
 		ab.pressed.connect(func() -> void: quest_abandoned.emit(qid))
-		row.add_child(ab)
+		var buttons: HBoxContainer = HBoxContainer.new()
+		buttons.add_child(ab)
+		var share: Button = Button.new()  # Phase 60
+		share.name = "Share"
+		share.text = "Share"
+		share.tooltip_text = "Offer it to your group mates here"
+		_shares.append([share, bool(qd["epic"])])
+		share.pressed.connect(func() -> void: quest_shared.emit(qid))
+		buttons.add_child(share)
+		var track: CheckBox = CheckBox.new()
+		track.name = "Track"
+		track.text = "Show on the maps"
+		track.button_pressed = not hidden_quests.has(qid)
+		track.toggled.connect(func(on: bool) -> void: track_quest(qid, on))
+		buttons.add_child(track)
+		row.add_child(buttons)
 		_journal_list.add_child(row)
+	refresh_sharing()
 	_refresh_tracker()
+	_refresh_world_goals()
+
+
+## Phase 60: shows (or hides) a quest's goals on the maps and its lines beside them.
+func track_quest(quest_id: String, on: bool) -> void:
+	if on:
+		hidden_quests.erase(quest_id)
+	else:
+		hidden_quests[quest_id] = true
+	_refresh_tracker()
+	_refresh_world_goals()
+
+
+## We joined or left a group: quests can be shared, or no longer.
+func refresh_sharing() -> void:
+	var on: bool = grouped.is_valid() and bool(grouped.call())
+	for s: Array in _shares:
+		(s[0] as Button).disabled = bool(s[1]) or not on
+
+
+## A QuestGuide message's goals. (They come again whenever someone they point at has walked on; the lines beside the
+## maps change only when a step leads to another zone.)
+func set_goals(list: Array) -> void:
+	goals = list
+	var far: Dictionary = {}
+	for g: Variant in goals:
+		if int((g as Dictionary)["kind"]) == GOAL_WAY_OUT:
+			far[str((g as Dictionary)["quest_id"])] = str((g as Dictionary)["label"])
+	if far != _far:
+		_far = far
+		_refresh_tracker()
+	_refresh_world_goals()
+
+
+func quest_name(quest_id: String) -> String:
+	for q: Variant in journal:
+		if str((q as Dictionary)["id"]) == quest_id:
+			return str((q as Dictionary)["name"])
+	return ""
+
+
+## The goals the maps show: those of quests we have and did not hide, each with its quest's name.
+func shown_goals() -> Array:
+	var out: Array = []
+	for g: Variant in goals:
+		var gd: Dictionary = g
+		var title: String = quest_name(str(gd["quest_id"]))
+		if title != "" and not hidden_quests.has(str(gd["quest_id"])):
+			var with_name: Dictionary = gd.duplicate()
+			with_name["quest"] = title
+			out.append(with_name)
+	return out
+
+
+func _refresh_world_goals() -> void:
+	var by_zone: Dictionary = {}
+	for g: Variant in shown_goals():
+		var zone: String = str((g as Dictionary)["zone"])
+		var names: PackedStringArray = by_zone.get(zone, PackedStringArray())
+		if not names.has(str((g as Dictionary)["quest"])):
+			names.append(str((g as Dictionary)["quest"]))
+		by_zone[zone] = names
+	if by_zone == world_map.get("goals"):
+		return
+	world_map.call("set_goals", by_zone)
+	if str(world_map.get("selected")) != "":
+		_world_details.text = str(world_map.call("details", str(world_map.get("selected"))))
 
 
 func _refresh_tracker() -> void:
@@ -386,8 +484,13 @@ func _refresh_tracker() -> void:
 		if shown >= 5:
 			break
 		var qd: Dictionary = q as Dictionary
+		if hidden_quests.has(str(qd["id"])):
+			continue
 		var l: Label = Label.new()
 		l.text = "%s\n  %s" % [str(qd["name"]), quest_line(qd)]
+		var far: String = str(_far.get(str(qd["id"]), ""))
+		if far != "":
+			l.text += "\n  (in %s)" % far
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # (Phase 59: a long step ran off the screen)
 		l.custom_minimum_size = Vector2(280.0, 0.0)
 		l.add_theme_font_size_override("font_size", 13)
@@ -428,6 +531,7 @@ func journal_visible() -> bool:
 
 ## Draws what map_source reports: a top-down view around the player (minimap) or of the whole zone.
 class MapView extends Control:
+	const GOLD: Color = Color(1.0, 0.82, 0.25)
 	var source: Callable
 	var whole_zone: bool = false
 	var range_m: float = 90.0
@@ -491,6 +595,15 @@ class MapView extends Control:
 			var dp: Vector2 = to_px.call((da[0] as Vector3).x, (da[0] as Vector3).z)
 			if Rect2(Vector2.ZERO, s).has_point(dp):
 				draw_circle(dp, 3.0 if whole_zone else 2.5, da[1] as Color)
+		_draw_goals(m.get("goals", []) as Array, to_px, scale_k, Vector2(pos.x, pos.z))
+		for q: Variant in m.get("signs", []):  # Phase 60: people with a quest for us, or waiting for us
+			var qa: Array = q
+			var qp: Vector2 = to_px.call((qa[0] as Vector3).x, (qa[0] as Vector3).z)
+			if Rect2(Vector2.ZERO, s).has_point(qp):
+				var fs: int = 20 if whole_zone else 16
+				var at: Vector2 = qp + Vector2(-float(fs) * 0.16, -3.0)
+				draw_string_outline(ThemeDB.fallback_font, at, str(qa[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color.BLACK)
+				draw_string(ThemeDB.fallback_font, at, str(qa[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, qa[2] as Color)
 		# You: an arrow pointing where you face (yaw 0 faces -Z, up on the map).
 		var me: Vector2 = to_px.call(pos.x, pos.z)
 		var yaw: float = float(m["yaw"])
@@ -499,6 +612,61 @@ class MapView extends Control:
 		draw_colored_polygon(PackedVector2Array([me + f * 8.0, me - f * 4.0 + r * 5.0, me - f * 4.0 - r * 5.0]), Color(1.0, 0.9, 0.3))
 		if not whole_zone:
 			draw_string(ThemeDB.fallback_font, Vector2(6, 14), str(m["zone"]), HORIZONTAL_ALIGNMENT_LEFT, s.x - 12, 12, Color(0.95, 0.9, 0.75))
+
+
+	## Phase 60: hunting grounds as gold rounds, people and ways out as gold diamonds; on the minimap, a quest with
+	## nothing in sight has an arrow at the edge towards the nearest of its goals. Names only on the zone's map.
+	func _draw_goals(goals: Array, to_px: Callable, scale_k: float, me: Vector2) -> void:
+		var in_view: Dictionary = {}  # quest -> something of it is on the map
+		var nearest: Dictionary = {}  # quest -> its goal nearest us
+		var view: Rect2 = Rect2(Vector2.ZERO, size)
+		var named: Dictionary = {}
+		for g: Variant in goals:
+			var gd: Dictionary = g
+			var quest: String = str(gd["quest"])
+			var at: Vector2 = Vector2(float(gd["x"]), float(gd["z"]))
+			var p: Vector2 = to_px.call(at.x, at.y)
+			var r: float = float(gd["radius"]) * scale_k
+			if not nearest.has(quest) or me.distance_to(at) < me.distance_to(nearest[quest] as Vector2):
+				nearest[quest] = at
+			var seen: bool = view.grow(-4.0).has_point(p)
+			if int(gd["kind"]) == GOAL_HUNT:  # any of its round in view will do
+				seen = p.distance_to(p.clamp(view.position, view.end)) < r
+			if not seen:
+				continue
+			in_view[quest] = true
+			if int(gd["kind"]) == GOAL_HUNT:
+				r = maxf(r, 4.0)
+				draw_circle(p, r, Color(GOLD.r, GOLD.g, GOLD.b, 0.2))
+				draw_arc(p, r, 0.0, TAU, 32, Color(GOLD.r, GOLD.g, GOLD.b, 0.9), 1.5, true)
+			else:
+				var d: float = 6.0 if whole_zone else 5.0
+				var diamond: PackedVector2Array = PackedVector2Array([p + Vector2(0, -d), p + Vector2(d, 0), p + Vector2(0, d), p + Vector2(-d, 0)])
+				draw_colored_polygon(diamond, GOLD)
+				diamond.append(diamond[0])
+				draw_polyline(diamond, Color.BLACK, 1.0, true)
+			if whole_zone and not named.has(quest + str(p.round())):  # one name for each spot a quest has
+				named[quest + str(p.round())] = true
+				if int(gd["kind"]) != GOAL_HUNT or not named.has(quest):
+					named[quest] = true
+					var line: int = 0
+					while named.has("%s|%d" % [str(p.round()), line]):
+						line += 1
+					named["%s|%d" % [str(p.round()), line]] = true
+					var title: String = quest if int(gd["kind"]) != GOAL_WAY_OUT else "%s (%s)" % [quest, str(gd["label"])]
+					var wide: float = ThemeDB.fallback_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+					var tp: Vector2 = Vector2(clampf(p.x + 9.0, 2.0, maxf(2.0, size.x - wide - 4.0)), clampf(p.y + 16.0 + 14.0 * float(line), 14.0, size.y - 4.0))
+					draw_string_outline(ThemeDB.fallback_font, tp, title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color.BLACK)
+					draw_string(ThemeDB.fallback_font, tp, title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, GOLD)
+		if whole_zone:
+			return
+		for quest: Variant in nearest:
+			if in_view.has(quest):
+				continue
+			var dir: Vector2 = ((nearest[quest] as Vector2) - me).normalized()
+			var tip: Vector2 = size * 0.5 + dir * (minf(size.x, size.y) * 0.5 - 5.0)
+			var across: Vector2 = Vector2(-dir.y, dir.x)
+			draw_colored_polygon(PackedVector2Array([tip, tip - dir * 10.0 + across * 5.0, tip - dir * 10.0 - across * 5.0]), GOLD)
 
 
 ## The minimap: the map view in a bronze bezel with north marked (Phase 27), the bezel outside the view so
@@ -620,6 +788,12 @@ func _fill_world_list(current: String) -> void:
 		if str(zd["id"]) == current:
 			label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 		_world_list.add_child(label)
+
+
+## Phase 60: the zone's own map, opened (for a look at where the quests are).
+func open_map() -> void:
+	if not _map_win.visible:
+		toggle_map()
 
 
 func toggle_map() -> void:

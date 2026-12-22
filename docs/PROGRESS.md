@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 60: Boss fights and quest guidance (the great attacks of fourteen bosses and named creatures are shown on the ground before they land, in circles, rings, cones, lines and scattered spots; signs over people with a quest for you or waiting for you; quest goals on the minimap, the zone map and the world map; quests and bounties shared with the group; version 0.53.0, protocol v34)
 - [x] Phase 59: Quests and bounties (outposts with a merchant, a soulbinder and a quest giver in the six outdoor zones that had none; 48 quests for levels 20-60; eight bounty boards with three daily bounties each, paid in seals that buy new gear; a choice of reward for the player's class; version 0.52.0, protocol v33)
 - [x] Phase 58: Trades and quiet moments (a smith at a smithy and a washer at a wash place in each starting city; a ridden mount looks about and shakes itself while its rider sits still; a camp's sleepers doze and stretch as they get up, and late at night its watch nods off now and then; version 0.51.0, protocol v33)
 - [x] Phase 57: Breakfast at dawn (what a camp's supper leaves is kept by its fire overnight; at dawn the watch warms it up while the others sleep on, calls them up, and all eat before the day's errands; a camp without any is called up all the same; version 0.50.0, protocol v33)
@@ -70,6 +71,42 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 60: Boss fights and quest guidance (completed 2026-12-22, version 0.53.0)
+
+Chosen from Phase 59's Next list, two of its lines in one larger change. The protocol goes to v34, so everyone needs the new
+client; the database (schema v13) and the zones' layouts are unchanged.
+
+**Done**
+- **Strikes** (`strikes.cpp`, `MobSpecial::warn`): a creature's area attack can be shown before it lands. It stands and winds
+  up; the ground it will hit is marked for everyone near (`AreaWarning`); whoever is still on it when the time is up is hit
+  (`AreaWarningEnd`). A circle, a ring with a safe middle, a cone, a line, several of them round the creature (`arms`), or
+  spots under several of its enemies (`spots`); a `charge` carries the creature down its line. Killing it, stunning it
+  or getting away from it calls the strike off.
+- **Fourteen creatures, seventeen strikes** (`tools/gen_mobs.py`): each dungeon and raid boss, Chief Grubb, and the rare
+  Tunnel Queen, Rusted Sentinel and Glass Marshal. They hit harder than the area attacks they replace, since they can be avoided.
+- **Always avoidable**: the server at startup, the content validator and the progression check all refuse a strike that cannot
+  be left on foot in its time, with a second to notice it.
+- **Quest signs** (`zone_guide.cpp`, `QuestGuide`): a gold "!" over whoever has a quest for you, a blue one for a bounty, a gold
+  "?" over whoever is waiting for you.
+- **Quest goals**: hunting grounds, people to see and the ways to other zones on the minimap (with an arrow at its edge when
+  the nearest is out of view) and the zone map, and a star on the world map's zones. A quest can be left off in the journal.
+- **Sharing** (`QuestShare`): the journal's Share offers any quest but the epics to group mates in the zone who could take it.
+- **Client**: `strike_marks.gd` (the marks follow the ground and fill up as the time runs out), `strike_alert.gd` (the attack's
+  name and time, in red while one stands on its ground).
+- **Fixed**: the low-health glow lay in one corner of the screen and the level-up flash had no size, both since Phase 9. What a
+  creature does in a fight ("inhales deeply.") is told as an emote, no longer as something it says.
+- **Checks**: new server cases for strikes and guidance, two new client sections, 11 more broken copies in the validator's
+  self-test. The autotest has `--strike ZONE,X,Z,MOB`: it walks out of one strike and stands in the next.
+
+**Stubbed / limitations**
+- Pets are not hit by strikes, and the balance simulator does not model them.
+- A goal inside another zone is shown as the way there, not as a place in it, until one arrives.
+
+**Next**
+- Weekly bounties for groups, and titles for finishing an outpost's quests.
+- Boss fights with phases: helpers called at half health, a rage at the end.
+- Strikes for the ordinary dungeon elites, in small.
 
 ### Phase 59: Quests and bounties (completed 2026-12-21, version 0.52.0)
 

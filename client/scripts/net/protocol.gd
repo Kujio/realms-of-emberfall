@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 33
+const PROTOCOL_VERSION: int = 34
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -126,6 +126,10 @@ const RAID_STATE: int = 153
 const CRAFT_STARTED: int = 154
 const WORLD_TIME: int = 155
 const CAMP_STOCK: int = 156
+const AREA_WARNING: int = 157
+const AREA_WARNING_END: int = 158
+const QUEST_GUIDE: int = 159
+const QUEST_SHARE: int = 160
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -246,6 +250,10 @@ const NAMES: Dictionary = {
 	154: "CraftStarted",
 	155: "WorldTime",
 	156: "CampStock",
+	157: "AreaWarning",
+	158: "AreaWarningEnd",
+	159: "QuestGuide",
+	160: "QuestShare",
 }
 
 const CHANNELS: Dictionary = {
@@ -367,6 +375,10 @@ const CHANNELS: Dictionary = {
 	154: 0,
 	155: 0,
 	156: 0,
+	157: 0,
+	158: 0,
+	159: 0,
+	160: 0,
 }
 
 
@@ -580,6 +592,56 @@ static func _dec_CampPile(r: Reader) -> Dictionary:
 	m["z"] = r.f32()
 	m["yaw"] = r.f32()
 	m["count"] = r.u8()
+	return m
+
+static func _enc_StrikeArea(w: Writer, m: Dictionary) -> void:
+	w.u8(int(m.get("shape", 0)))
+	w.f32(float(m.get("x", 0.0)))
+	w.f32(float(m.get("z", 0.0)))
+	w.f32(float(m.get("yaw", 0.0)))
+	w.f32(float(m.get("range", 0.0)))
+	w.f32(float(m.get("width", 0.0)))
+
+static func _dec_StrikeArea(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["shape"] = r.u8()
+	m["x"] = r.f32()
+	m["z"] = r.f32()
+	m["yaw"] = r.f32()
+	m["range"] = r.f32()
+	m["width"] = r.f32()
+	return m
+
+static func _enc_QuestMark(w: Writer, m: Dictionary) -> void:
+	w.u32(int(m.get("npc_id", 0)))
+	w.u8(int(m.get("kind", 0)))
+
+static func _dec_QuestMark(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["npc_id"] = r.u32()
+	m["kind"] = r.u8()
+	return m
+
+static func _enc_QuestGoal(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("quest_id", "")), 48)
+	w.u8(int(m.get("kind", 0)))
+	w.f32(float(m.get("x", 0.0)))
+	w.f32(float(m.get("z", 0.0)))
+	w.f32(float(m.get("radius", 0.0)))
+	w.u32(int(m.get("npc_id", 0)))
+	w.text(str(m.get("zone", "")), 32)
+	w.text(str(m.get("label", "")), 64)
+
+static func _dec_QuestGoal(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["quest_id"] = r.text(48)
+	m["kind"] = r.u8()
+	m["x"] = r.f32()
+	m["z"] = r.f32()
+	m["radius"] = r.f32()
+	m["npc_id"] = r.u32()
+	m["zone"] = r.text(32)
+	m["label"] = r.text(64)
 	return m
 
 static func _enc_EntityState(w: Writer, m: Dictionary) -> void:
@@ -2995,7 +3057,7 @@ static func encode_social_invite(m: Dictionary = {}) -> PackedByteArray:
 	w.u16(143)
 	w.u8(int(m.get("kind", 0)))
 	w.text(str(m.get("from_name", "")), 15)
-	w.text(str(m.get("guild_name", "")), 32)
+	w.text(str(m.get("guild_name", "")), 64)
 	w.u32(int(m.get("expires_ms", 0)))
 	return w.data()
 
@@ -3003,7 +3065,7 @@ static func _dec_msg_143(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
 	m["kind"] = r.u8()
 	m["from_name"] = r.text(15)
-	m["guild_name"] = r.text(32)
+	m["guild_name"] = r.text(64)
 	m["expires_ms"] = r.u32()
 	return m
 
@@ -3354,6 +3416,102 @@ static func _dec_msg_156(r: Reader) -> Dictionary:
 	m["fire_high"] = r.boolean()
 	return m
 
+static func encode_area_warning(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(157)
+	w.u32(int(m.get("strike_id", 0)))
+	w.u32(int(m.get("entity_id", 0)))
+	w.text(str(m.get("ability", "")), 48)
+	w.u8(int(m.get("school", 0)))
+	w.u32(int(m.get("warn_ms", 0)))
+	w.u32(int(m.get("land_ms", 0)))
+	var arr_areas: Array = m.get("areas", [])
+	var cnt_areas: int = mini(arr_areas.size(), 8)
+	w.u16(cnt_areas)
+	for i in range(cnt_areas):
+		_enc_StrikeArea(w, arr_areas[i])
+	return w.data()
+
+static func _dec_msg_157(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["strike_id"] = r.u32()
+	m["entity_id"] = r.u32()
+	m["ability"] = r.text(48)
+	m["school"] = r.u8()
+	m["warn_ms"] = r.u32()
+	m["land_ms"] = r.u32()
+	var cnt_areas: int = r.u16()
+	if cnt_areas > 8:
+		r.ok = false
+	var arr_areas: Array = []
+	for _i in range(cnt_areas if r.ok else 0):
+		arr_areas.append(_dec_StrikeArea(r))
+		if not r.ok:
+			break
+	m["areas"] = arr_areas
+	return m
+
+static func encode_area_warning_end(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(158)
+	w.u32(int(m.get("strike_id", 0)))
+	w.boolean(bool(m.get("landed", false)))
+	return w.data()
+
+static func _dec_msg_158(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["strike_id"] = r.u32()
+	m["landed"] = r.boolean()
+	return m
+
+static func encode_quest_guide(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(159)
+	var arr_marks: Array = m.get("marks", [])
+	var cnt_marks: int = mini(arr_marks.size(), 128)
+	w.u16(cnt_marks)
+	for i in range(cnt_marks):
+		_enc_QuestMark(w, arr_marks[i])
+	var arr_goals: Array = m.get("goals", [])
+	var cnt_goals: int = mini(arr_goals.size(), 96)
+	w.u16(cnt_goals)
+	for i in range(cnt_goals):
+		_enc_QuestGoal(w, arr_goals[i])
+	return w.data()
+
+static func _dec_msg_159(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	var cnt_marks: int = r.u16()
+	if cnt_marks > 128:
+		r.ok = false
+	var arr_marks: Array = []
+	for _i in range(cnt_marks if r.ok else 0):
+		arr_marks.append(_dec_QuestMark(r))
+		if not r.ok:
+			break
+	m["marks"] = arr_marks
+	var cnt_goals: int = r.u16()
+	if cnt_goals > 96:
+		r.ok = false
+	var arr_goals: Array = []
+	for _i in range(cnt_goals if r.ok else 0):
+		arr_goals.append(_dec_QuestGoal(r))
+		if not r.ok:
+			break
+	m["goals"] = arr_goals
+	return m
+
+static func encode_quest_share(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(160)
+	w.text(str(m.get("quest_id", "")), 48)
+	return w.data()
+
+static func _dec_msg_160(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["quest_id"] = r.text(48)
+	return m
+
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
 ## fields plus "_id" (int) and "_name" (String).
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -3599,6 +3757,14 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_155(r)
 		156:
 			m = _dec_msg_156(r)
+		157:
+			m = _dec_msg_157(r)
+		158:
+			m = _dec_msg_158(r)
+		159:
+			m = _dec_msg_159(r)
+		160:
+			m = _dec_msg_160(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

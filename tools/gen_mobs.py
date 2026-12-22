@@ -75,21 +75,31 @@ def mob_spell(kind: str, level: int) -> str:
         "wail": ("Wail of Dread", "cc", "magic", [{"type": "fear", "duration": 4}], "A wail that freezes the heart."),
         "weaken": ("Sapping Curse", "debuff", "magic", [{"type": "debuff", "stat": "melee_damage_pct", "value": -15, "duration": 30}],
                    "Your strength drains away."),
-        # Boss area attacks: hit everyone near the target (spread out) or near the boss (step back).
-        "venom_spray": ("Venom Spray", "nuke", "poison", [{"type": "damage", "base": max(4, round(mh * 1.1))},
+        # Boss strikes (Phase 60): each shows where it will land first, and can be walked out of, so it hits hard.
+        "venom_spray": ("Venom Spray", "nuke", "poison", [{"type": "damage", "base": max(4, round(mh * 1.7))},
                                                          {"type": "dot", "base": max(1, round(mh * 0.15)), "duration": 9, "tick": 3}], "A spray of venom."),
-        "bone_storm": ("Bone Storm", "nuke", "magic", [{"type": "damage", "base": max(4, round(mh * 1.0))}], "Splinters of bone whirl around."),
-        "slag_burst": ("Slag Burst", "nuke", "fire", [{"type": "damage", "base": max(4, round(mh * 1.3))}], "Molten slag sprays the ground."),
-        "tidal_crash": ("Tidal Crash", "nuke", "cold", [{"type": "damage", "base": max(4, round(mh * 1.1))}, {"type": "snare", "value": 40, "duration": 6}],
+        "bone_storm": ("Bone Storm", "nuke", "magic", [{"type": "damage", "base": max(4, round(mh * 1.8))}], "Splinters of bone whirl around."),
+        "slag_burst": ("Slag Burst", "nuke", "fire", [{"type": "damage", "base": max(4, round(mh * 2.0))}], "Molten slag sprays the ground."),
+        "tidal_crash": ("Tidal Crash", "nuke", "cold", [{"type": "damage", "base": max(4, round(mh * 1.9))}, {"type": "snare", "value": 40, "duration": 6}],
                         "A wave of black water crashes down."),
-        "chain_lightning": ("Chain Lightning", "nuke", "magic", [{"type": "damage", "base": max(4, round(mh * 1.4))}], "Lightning leaps between foes."),
-        "root_quake": ("Root Quake", "cc", "magic", [{"type": "damage", "base": max(3, round(mh * 0.8))}, {"type": "root", "duration": 5}],
+        "chain_lightning": ("Chain Lightning", "nuke", "magic", [{"type": "damage", "base": max(4, round(mh * 2.1))}], "Lightning leaps between foes."),
+        "root_quake": ("Root Quake", "cc", "magic", [{"type": "damage", "base": max(3, round(mh * 1.5))}, {"type": "root", "duration": 5}],
                        "The ground heaves with roots."),
-        "dread_pulse": ("Dread Pulse", "cc", "magic", [{"type": "damage", "base": max(3, round(mh * 0.7))}, {"type": "fear", "duration": 5}],
+        "dread_pulse": ("Dread Pulse", "cc", "magic", [{"type": "damage", "base": max(3, round(mh * 1.3))}, {"type": "fear", "duration": 5}],
                         "A pulse of pure dread."),
-        "obsidian_shatter": ("Obsidian Shatter", "nuke", "fire", [{"type": "damage", "base": max(5, round(mh * 1.5))}], "Shards of black glass explode outward."),
-        "fire_breath": ("Fire Breath", "nuke", "fire", [{"type": "damage", "base": max(5, round(mh * 1.8))},
+        "obsidian_shatter": ("Obsidian Shatter", "nuke", "fire", [{"type": "damage", "base": max(5, round(mh * 2.3))}], "Shards of black glass explode outward."),
+        "fire_breath": ("Fire Breath", "nuke", "fire", [{"type": "damage", "base": max(5, round(mh * 2.6))},
                                                        {"type": "dot", "base": max(1, round(mh * 0.2)), "duration": 9, "tick": 3}], "A torrent of dragonfire."),
+        "mire_geyser": ("Mire Geyser", "nuke", "poison", [{"type": "damage", "base": max(4, round(mh * 1.5))}, {"type": "snare", "value": 40, "duration": 6}],
+                        "Black mud bursts from the ground."),
+        "burrowing_rush": ("Burrowing Rush", "nuke", "none", [{"type": "damage", "base": max(4, round(mh * 1.7))}, {"type": "stun", "duration": 1.5}],
+                           "Something huge comes through the rock, and everything in its way."),
+        "whirling_gears": ("Whirling Gears", "nuke", "none", [{"type": "damage", "base": max(4, round(mh * 1.9))}], "Rusted blades scythe round."),
+        "deathless_judgement": ("Deathless Judgement", "nuke", "magic", [{"type": "damage", "base": max(5, round(mh * 2.2))}], "Pale fire runs out in a cross."),
+        "glass_charge": ("Glass Charge", "nuke", "none", [{"type": "damage", "base": max(5, round(mh * 2.0))}, {"type": "stun", "duration": 1.5}],
+                         "A wall of black glass comes down the hall."),
+        "molten_tide": ("Molten Tide", "nuke", "fire", [{"type": "damage", "base": max(5, round(mh * 2.5))}], "The floor round the Tyrant runs molten."),
+        "cinder_rain": ("Rain of Cinders", "nuke", "fire", [{"type": "damage", "base": max(5, round(mh * 2.0))}], "Burning stones fall from the roof."),
         # Support (cast on the caster's allies, Phase 15).
         "mend": ("Dark Mending", "heal", "none", [{"type": "heal", "base": max(5, round(hp * 0.25))}], "Shadow knits torn flesh."),
         "renewal": ("Tidal Renewal", "hot", "none", [{"type": "hot", "base": max(2, round(hp * 0.06)), "duration": 12, "tick": 3}],
@@ -288,6 +298,19 @@ def townsfolk_row(town: str, town_name: str, faction: str, kind: str, noun: str,
 
 # ------------------------------------------------------------------------------------------- dungeons
 
+# Phase 60: strikes: an aoe special with a wind-up ("warn" seconds) shows its shape on the ground, and hits whoever is
+# still in it when it lands (server/src/game/strikes.hpp; the content check wants time to walk out of each). Every boss
+# has one of its own, and so do the named creatures that had nothing to tell them from the rest.
+NAMED_STRIKES = {
+    "chief_grubb": [{"type": "aoe", "effect": "mire_geyser", "every": 14, "range": 4, "warn": 2.0, "spots": 3, "message": "stamps, and the mire answers!"}],
+    "the_tunnel_queen": [{"type": "aoe", "effect": "burrowing_rush", "every": 15, "range": 22, "warn": 2.0, "shape": "line", "width": 5, "charge": True,
+                          "message": "lowers her horns and digs in!"}],
+    "the_rusted_sentinel": [{"type": "aoe", "effect": "whirling_gears", "every": 14, "range": 13, "warn": 2.2, "shape": "cone", "width": 60, "arms": 3,
+                             "message": "unfolds its blades with a scream of gears!"}],
+    "the_glass_marshal": [{"type": "aoe", "effect": "glass_charge", "every": 14, "range": 30, "warn": 2.0, "shape": "line", "width": 6, "charge": True,
+                           "message": "Break ranks and die! Charge!"}],
+}
+
 # Per dungeon: trash (id, name, family, level), named rares (id, name, family, level, replaces trash id), a boss.
 # Boss mechanics (CLAUDE.md: adds, an enrage timer, fear, or a spread-out area attack): each boss has at least one.
 DUNGEONS = [
@@ -295,17 +318,19 @@ DUNGEONS = [
                                           ("barrow_ghoul", "a barrow ghoul", "skeleton", 8)],
      "named": [("gnawbone", "Gnawbone", "rat", 8, "warren_rat"), ("old_knucklebones", "Old Knucklebones", "skeleton", 10, "barrow_ghoul")],
      "boss": ("the_rattle_king", "The Rattle King", "skeleton", 11, 1.6, [
+         {"type": "aoe", "effect": "bone_storm", "every": 15, "range": 8, "center": "self", "warn": 2.5, "message": "calls the loose bones of the hall to whirl about him!"},
          {"type": "adds", "at": [0.66, 0.33], "mob": "rattling_skeleton", "count": 2, "message": "Rise, my subjects! Defend your king!"}])},
     {"id": "mirefang_hollow", "trash": [("hollow_mirefolk", "a hollow mirefolk", "mirefolk", 12), ("hollow_viper", "a hollow viper", "snake", 13),
                                         ("mire_tender", "a mire tender", "mirefolk", 15)],
      "named": [("hissra", "Hissra the Coiled", "snake", 16, "hollow_viper"), ("chief_grubb", "Chief Grubb", "mirefolk", 16, "mire_tender")],
      "boss": ("mirefang", "Mirefang", "horror", 17, 1.8, [
-         {"type": "aoe", "effect": "venom_spray", "every": 14, "range": 7, "message": "rears back and sprays venom!"},
+         {"type": "aoe", "effect": "venom_spray", "every": 14, "range": 14, "warn": 2.2, "shape": "cone", "width": 70, "message": "rears back, venom dripping from its jaws!"},
          {"type": "proc", "effect": "venom", "chance": 0.15}])},
     {"id": "sunken_bastion", "trash": [("drowned_sailor", "a drowned sailor", "skeleton", 18), ("bastion_crab", "a bastion crab", "beetle", 19),
                                        ("tidecaller_adept", "a tidecaller adept", "mirefolk", 21)],
      "named": [("captain_saltgrave", "Captain Saltgrave", "skeleton", 22, "drowned_sailor")],
      "boss": ("admiral_grell", "Admiral Grell, the Drowned", "knight", 24, 1.4, [
+         {"type": "aoe", "effect": "tidal_crash", "every": 14, "range": 30, "warn": 2.2, "shape": "line", "width": 7, "message": "raises his cutlass, and black water gathers behind him!"},
          {"type": "summon", "every": 12, "range": 25, "message": "None leave my ship!"},
          {"type": "adds", "at": [0.5], "mob": "drowned_sailor", "count": 3, "message": "All hands! Repel boarders!"}])},
     {"id": "cinderdeep_mines", "trash": [("mine_ogre", "a mine ogre", "giant", 22), ("slag_beetle", "a slag beetle", "beetle", 21),
@@ -314,30 +339,31 @@ DUNGEONS = [
      "boss": ("the_cinder_foreman", "The Cinder Foreman", "giant", 27, 1.6, [
          {"type": "enrage_timer", "seconds": 150, "value": 150, "message": "Enough dawdling! Back to work, all of you!"},
          {"type": "rampage", "chance": 0.12},
-         {"type": "aoe", "effect": "slag_burst", "every": 18, "range": 8, "center": "self", "message": "slams the ground; molten slag sprays out!"}])},
+         {"type": "aoe", "effect": "slag_burst", "every": 18, "range": 10, "center": "self", "warn": 2.8, "message": "heaves his hammer over his head! Molten slag boils up around him!"}])},
     {"id": "hollowmere_crypts", "trash": [("crypt_ghoul", "a crypt ghoul", "skeleton", 27), ("hollowmere_shade", "a hollowmere shade", "wraith", 29),
                                           ("tomb_knight", "a tomb knight", "knight", 30)],
      "named": [("brother_ossian", "Brother Ossian", "skeleton", 31, "crypt_ghoul"), ("the_weeping_lady", "The Weeping Lady", "wraith", 32, "hollowmere_shade")],
      "boss": ("the_pale_abbot", "The Pale Abbot", "wraith", 33, 1.5, [
-         {"type": "aoe", "effect": "dread_pulse", "every": 22, "range": 12, "center": "self", "message": "raises a skeletal hand. Dread washes over you!"},
+         {"type": "aoe", "effect": "dread_pulse", "every": 20, "range": 16, "center": "self", "warn": 3.0, "shape": "ring", "width": 5, "message": "Kneel at my feet, or be lost to dread!"},
          {"type": "adds", "at": [0.6, 0.3], "mob": "crypt_ghoul", "count": 2, "message": "My faithful, rise once more!"}])},
     {"id": "stormspire_ruins", "trash": [("spire_zealot", "a spire zealot", "cultist", 34), ("ruin_golem", "a ruin golem", "golem", 36),
                                          ("spire_drakeling", "a spire drakeling", "drake", 37)],
      "named": [("archon_vessa", "Archon Vessa", "cultist", 39, "spire_zealot"), ("the_rusted_sentinel", "The Rusted Sentinel", "golem", 40, "ruin_golem")],
      "boss": ("the_storm_herald", "The Storm Herald", "cultist", 41, 1.3, [
-         {"type": "aoe", "effect": "chain_lightning", "every": 12, "range": 8, "message": "calls down the storm! Lightning leaps from foe to foe!"},
+         {"type": "aoe", "effect": "chain_lightning", "every": 12, "range": 5, "warn": 2.2, "spots": 5, "message": "calls down the storm! The air crackles over your heads!"},
          {"type": "enrage", "below": 0.2, "value": 60, "message": "The storm will not be denied!"}])},
     {"id": "gloomroot_caverns", "trash": [("gloomroot_spider", "a gloomroot spider", "spider", 40), ("cavern_treant", "a cavern treant", "treant", 42),
                                           ("root_horror", "a root horror", "horror", 43)],
      "named": [("silkmother_ysk", "Silkmother Ysk", "spider", 44, "gloomroot_spider"), ("old_gnarl", "Old Gnarl", "treant", 45, "cavern_treant")],
      "boss": ("the_root_mother", "The Root Mother", "treant", 46, 1.7, [
-         {"type": "aoe", "effect": "root_quake", "every": 16, "range": 10, "center": "self", "message": "The cavern floor heaves with roots!"},
+         {"type": "aoe", "effect": "root_quake", "every": 16, "range": 24, "warn": 2.4, "shape": "line", "width": 4, "arms": 6, "message": "drives her roots through the cavern floor!"},
          {"type": "adds", "at": [0.75, 0.5, 0.25], "mob": "cavern_treant", "count": 1, "message": "Grow, my children!"}])},
     {"id": "deathless_sanctum", "trash": [("sanctum_acolyte", "a sanctum acolyte", "cultist", 47), ("sanctum_knight", "a sanctum knight", "knight", 49),
                                           ("sanctum_wraith", "a sanctum wraith", "wraith", 50)],
      "named": [("confessor_maul", "Confessor Maul", "knight", 52, "sanctum_knight")],
      "boss": ("high_priest_vaurn", "High Priest Vaurn", "cultist", 53, 1.4, [
-         {"type": "aoe", "effect": "dread_pulse", "every": 20, "range": 12, "center": "self", "message": "Kneel before the Deathless!"},
+         {"type": "aoe", "effect": "deathless_judgement", "every": 17, "range": 28, "warn": 2.4, "shape": "line", "width": 5, "arms": 4, "message": "Be judged before the Deathless!"},
+         {"type": "aoe", "effect": "dread_pulse", "every": 27, "range": 10, "center": "self", "warn": 2.6, "message": "Kneel before the Deathless!"},
          {"type": "cast", "effect": "drain", "every": 10, "range": 35},
          {"type": "support", "effect": "mend", "every": 18, "range": 30, "below": 0.5, "message": "The Deathless mend their own!"},
          {"type": "adds", "at": [0.5], "mob": "sanctum_wraith", "count": 2, "message": "Servants, to me!"}])},
@@ -345,7 +371,8 @@ DUNGEONS = [
                                                        ("citadel_flamecaller", "a citadel flamecaller", "cultist", 54)],
      "named": [("the_glass_marshal", "The Glass Marshal", "golem", 56, "obsidian_warden")],
      "boss": ("the_obsidian_tyrant", "The Obsidian Tyrant", "golem", 58, 2.6, [
-         {"type": "aoe", "effect": "obsidian_shatter", "every": 15, "range": 8, "message": "Shatter!"},
+         {"type": "aoe", "effect": "obsidian_shatter", "every": 15, "range": 6, "warn": 2.2, "spots": 6, "message": "Shatter!"},
+         {"type": "aoe", "effect": "molten_tide", "every": 34, "range": 26, "center": "self", "warn": 3.2, "shape": "ring", "width": 8, "message": "Crawl to me, or burn!"},
          {"type": "enrage_timer", "seconds": 300, "value": 200, "message": "You have wasted my time. Now you die."},
          {"type": "adds", "at": [0.7, 0.4], "mob": "citadel_sentinel", "count": 3, "message": "Sentinels! Crush them!"},
          {"type": "summon", "every": 15, "range": 30}])},
@@ -353,9 +380,10 @@ DUNGEONS = [
                                                      ("emberwyrm_brood", "an emberwyrm broodling", "drake", 57)],
      "named": [("scorchwing", "Scorchwing", "drake", 58, "lair_drake")],
      "boss": ("the_emberwyrm", "The Emberwyrm", "drake", 60, 4.0, [
-         {"type": "aoe", "effect": "fire_breath", "every": 13, "range": 12, "center": "self", "message": "inhales deeply... and breathes fire!"},
+         {"type": "aoe", "effect": "fire_breath", "every": 13, "range": 35, "warn": 3.0, "shape": "cone", "width": 80, "message": "inhales deeply. Fire glows between its teeth!"},
+         {"type": "aoe", "effect": "cinder_rain", "every": 23, "range": 5, "warn": 2.4, "spots": 8, "message": "beats its wings, and the roof of the lair begins to burn!"},
          {"type": "summon", "every": 14, "range": 35, "message": "There is no escape from my lair!"},
-         {"type": "enrage_timer", "seconds": 360, "value": 250, "message": "The Emberwyrm's fury knows no bounds!"},
+         {"type": "enrage_timer", "seconds": 360, "value": 250, "message": "roars, and its fury knows no bounds!"},
          {"type": "adds", "at": [0.75, 0.5, 0.25], "mob": "emberwyrm_brood", "count": 2, "message": "My brood! Feed!"}])},
 ]
 
@@ -415,7 +443,8 @@ def main() -> int:
         for mid, name, fk, lvl, rare_of in d["named"]:
             rows.append(row(mid, name, fams[fk], lvl, dungeon=did, biomes=[], named=True, charm_immune=True, respawn_seconds=1800, rare_of=rare_of,
                             hp_mult=round(fams[fk]["hp"] * (4.0 if raid else 1.8), 2), damage_mult=round(fams[fk]["dmg"] * 1.15, 2),
-                            scale=round(fams[fk]["scale"] * 1.2, 2), aggro_radius=20, flee_hp_pct=0.0))
+                            scale=round(fams[fk]["scale"] * 1.2, 2), aggro_radius=20, flee_hp_pct=0.0,
+                            **({"specials": fams[fk]["specials"](lvl) + resolve_specials(NAMED_STRIKES[mid], lvl)} if mid in NAMED_STRIKES else {})))
         bid, bname, fk, lvl, bscale, bspecials = d["boss"]
         rows.append(row(bid, bname, fams[fk], lvl, dungeon=did, biomes=[], boss=True, named=True, charm_immune=True, stun_immune=True,
                         respawn_seconds=7200 if raid else 2700, hp_mult=30.0 if raid else 7.0, damage_mult=2.2 if raid else 1.5,

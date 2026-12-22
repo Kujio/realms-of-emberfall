@@ -62,13 +62,15 @@ half-open logins, and every second flushes saves. `Zone::tick` runs in phases (r
 `/health` as `tick_phase_ms` and printed by the load test):
 
 1. **players** — buff/DoT ticks, queued movement inputs (validated), casting and songs.
-2. **mobs** — effects, AI (idle, aggro, chase, leash, flee) and pathing (A* on a nav grid, budgeted).
+2. **mobs** — effects, AI (idle, aggro, chase, leash, flee) and pathing (A* on a nav grid, budgeted). A strike (Phase 60,
+   `strikes.cpp`: an area attack shown before it lands) is wound up and landed here, its marks sent to everyone in sight.
 3. **combat** — auto-attack swings, avoidance and mitigation, procs, threat, deaths.
 4. **world** — respawns, corpse decay, loot rolls, trades, vendors, travel, regen.
 5. **interest** — each player's visible set from a spatial hash (with hysteresis); spawns/despawns.
 6. **snapshots** — per player, the entities that changed (or have not been sent for a second) on the
    unreliable channel. Each entity's entry is built once per tick and shared by every watcher.
-7. **state** — per-player stats, inventory, sheet, factions and journal, only when changed.
+7. **state** — per-player stats, inventory, sheet, factions and journal, only when changed; and once a second the quest
+   guidance (`zone_guide.cpp`: who has or awaits a quest, where its step leads), likewise.
 
 Game rules (combat math, spell resolution, XP and loot) are pure functions in `rules.cpp`,
 `spells.cpp`, `items.cpp`, `quests.cpp` and friends, unit-tested on their own; zones call them.
@@ -142,7 +144,8 @@ copies. The client bundles a display copy (`client/data/`) written by `tools/syn
   player, interpolated remote entities with data-driven models and animation, the HUD and windows.
   `surfaces.gd` and `shaders/` draw the textured ground (and its skirt past the zone's edge), the
   water, the sky and the dungeon blocks from the zone theme and `data/environments.json`; it is
-  all visual, and none of it collides.
+  all visual, and none of it collides. `strike_marks.gd` draws the ground a strike will hit; the server alone decides
+  who was on it.
 
 ## Testing
 

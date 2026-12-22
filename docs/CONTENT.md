@@ -128,6 +128,20 @@ friendly mob spell (`"target": "friendly"`, only heal, hot and buff effects) on 
 its faction in the fight: heals go to the most hurt ally under `below` of its health, buffs to the
 first who lacks them. The other casting specials name enemy mob spells (harmful effects only).
 
+An `aoe` special with `warn` (1..6 seconds) is a **strike** (Phase 60): the creature stands still while the
+places it will hit show on the ground, and only players still inside when it lands are hit (once each; walls
+shelter; pets are spared). Dying, giving up the chase, or being stunned, mesmerized, frightened or charmed calls it off.
+
+| `shape` | where | `range` | `width` | also |
+|---|---|---|---|---|
+| `circle` (default) | the target, or the mob with `"center": "self"` | radius | none | `spots`: up to 8 foes marked, the target first (never two marks that overlap) |
+| `ring` | the mob (`"center": "self"` is required) | outer radius | radius of the safe middle | |
+| `cone` | from the mob at its target | length | full angle in degrees | `arms`: so many, evenly round it (270 degrees at most together) |
+| `line` | from the mob at its target | length | metres across | `arms`; or `"charge": true`: the mob ends up at the far end |
+
+The content check works out how far anyone could have to walk to be clear and refuses a strike whose `warn`
+is shorter than that walk at `rules.movement.run_speed` plus one second to notice it.
+
 **To add a family** (a new kind of creature with tiers across levels), add it to `FAMILIES` in
 `tools/gen_mobs.py` with its biomes; `gen_world.py` then places its camps in zones of matching biome
 and level band, and `gen_items.py` gives it a loot table. Dungeon trash, named rares and bosses are in

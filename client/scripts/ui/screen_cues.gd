@@ -15,7 +15,7 @@ var showing: String = ""
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var g: Gradient = Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 0))
@@ -30,13 +30,14 @@ func _ready() -> void:
 	tex.height = 256
 	_edge = TextureRect.new()
 	_edge.texture = tex
+	_edge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_edge.stretch_mode = TextureRect.STRETCH_SCALE
-	_edge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_edge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_edge.modulate = Color(1, 1, 1, 0)
 	add_child(_edge)
 	_flash = ColorRect.new()
-	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flash.color = Color(1, 1, 1, 0)
 	add_child(_flash)

@@ -928,6 +928,29 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
         e.push_back(w + "cast, aoe and summon need 'every' of 2..600 seconds");
       if ((s.type == MobSpecialType::Aoe || s.type == MobSpecialType::Summon) && (s.range <= 0.0f || s.range > 100.0f))
         e.push_back(w + "aoe and summon need a range of (0, 100]");
+      // Phase 60: a strike (an aoe with a wind-up) is one everybody can walk out of.
+      const bool plain = s.shape == StrikeShape::Circle && s.width == 0.0f && s.arms == 1 && s.spots == 1 && !s.charge;
+      if (s.warn == 0.0f && !plain) e.push_back(w + "shape, width, arms, spots and charge need a wind-up ('warn')");
+      if (s.warn != 0.0f) {
+        const bool round = s.shape == StrikeShape::Circle || s.shape == StrikeShape::Ring;
+        const bool armed = s.shape == StrikeShape::Cone || s.shape == StrikeShape::Line;
+        if (s.type != MobSpecialType::Aoe) e.push_back(w + "only an aoe special has a wind-up ('warn')");
+        if (!(s.warn >= 1.0f && s.warn <= 6.0f)) e.push_back(w + "warn must be 1..6 seconds");
+        else if (s.warn >= s.every) e.push_back(w + "warn must be shorter than 'every'");
+        if (s.shape == StrikeShape::Circle && s.width != 0.0f) e.push_back(w + "a circle has no width");
+        if (s.shape == StrikeShape::Ring && !(s.width >= 2.0f && s.width < s.range)) e.push_back(w + "a ring's width (its safe middle) must be 2 metres or more and under its range");
+        if (s.shape == StrikeShape::Cone && !(s.width >= 10.0f && s.width <= 180.0f)) e.push_back(w + "a cone's width must be 10..180 degrees");
+        if (s.shape == StrikeShape::Cone && s.width * static_cast<float>(s.arms) > 270.0f) e.push_back(w + "cones may cover at most 270 degrees together");
+        if (s.shape == StrikeShape::Line && !(s.width >= 1.0f && s.width <= 20.0f)) e.push_back(w + "a line's width must be 1..20 metres");
+        if (s.arms < 1 || s.arms > kMaxStrikeAreas || (round && s.arms != 1)) e.push_back(w + "a cone or line may have 1..8 arms, other shapes one");
+        if (s.spots < 1 || s.spots > kMaxStrikeAreas || (s.spots != 1 && (s.shape != StrikeShape::Circle || s.on_self)))
+          e.push_back(w + "a circle round the target may mark 1..8 spots, other strikes one");
+        if (s.charge && (s.shape != StrikeShape::Line || s.arms != 1)) e.push_back(w + "a charge is a line with one arm");
+        if (armed && s.on_self) e.push_back(w + "a cone or line starts at the mob and goes for its target: it has no center");
+        if (s.shape == StrikeShape::Ring && !s.on_self) e.push_back(w + "a ring lies round the mob (center self)");
+        if (const float least = strike_least_warning(s.shape, s.range, s.width, std::max(1, s.arms), c.rules.movement.run_speed); s.warn < least - 0.005f)
+          e.push_back(w + "nobody could walk out of this strike in time: warn must be at least " + std::to_string(least).substr(0, 4) + " seconds");
+      }
       if (s.type == MobSpecialType::Enrage && (s.below <= 0.0f || s.below >= 1.0f)) e.push_back(w + "enrage needs 'below' in (0, 1)");
       if ((s.type == MobSpecialType::Enrage || s.type == MobSpecialType::EnrageTimer) && (s.value <= 0.0f || s.value > 1000.0f))
         e.push_back(w + "enrage value (extra damage %) must be (0, 1000]");

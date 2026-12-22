@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 33;
+inline constexpr std::uint16_t kProtocolVersion = 34;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -145,6 +145,10 @@ enum class MsgId : std::uint16_t {
   CraftStarted = 154,
   WorldTime = 155,
   CampStock = 156,
+  AreaWarning = 157,
+  AreaWarningEnd = 158,
+  QuestGuide = 159,
+  QuestShare = 160,
 };
 
 struct CharSummary {
@@ -283,6 +287,78 @@ struct CampPile {
     if (!r.f32(z)) return false;
     if (!r.f32(yaw)) return false;
     if (!r.u8(count)) return false;
+    return true;
+  }
+};
+
+struct StrikeArea {
+  std::uint8_t shape{};
+  float x{};
+  float z{};
+  float yaw{};
+  float range{};
+  float width{};
+  void encode(Writer& w) const {
+    w.u8(shape);
+    w.f32(x);
+    w.f32(z);
+    w.f32(yaw);
+    w.f32(range);
+    w.f32(width);
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(shape)) return false;
+    if (!r.f32(x)) return false;
+    if (!r.f32(z)) return false;
+    if (!r.f32(yaw)) return false;
+    if (!r.f32(range)) return false;
+    if (!r.f32(width)) return false;
+    return true;
+  }
+};
+
+struct QuestMark {
+  std::uint32_t npc_id{};
+  std::uint8_t kind{};
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+    w.u8(kind);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    if (!r.u8(kind)) return false;
+    return true;
+  }
+};
+
+struct QuestGoal {
+  std::string quest_id;
+  std::uint8_t kind{};
+  float x{};
+  float z{};
+  float radius{};
+  std::uint32_t npc_id{};
+  std::string zone;
+  std::string label;
+  void encode(Writer& w) const {
+    w.str(quest_id, 48);
+    w.u8(kind);
+    w.f32(x);
+    w.f32(z);
+    w.f32(radius);
+    w.u32(npc_id);
+    w.str(zone, 32);
+    w.str(label, 64);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(quest_id, 48)) return false;
+    if (!r.u8(kind)) return false;
+    if (!r.f32(x)) return false;
+    if (!r.f32(z)) return false;
+    if (!r.f32(radius)) return false;
+    if (!r.u32(npc_id)) return false;
+    if (!r.str(zone, 32)) return false;
+    if (!r.str(label, 64)) return false;
     return true;
   }
 };
@@ -3613,13 +3689,13 @@ struct SocialInvite {
   void encode(Writer& w) const {
     w.u8(kind);
     w.str(from_name, 15);
-    w.str(guild_name, 32);
+    w.str(guild_name, 64);
     w.u32(expires_ms);
   }
   bool decode(Reader& r) {
     if (!r.u8(kind)) return false;
     if (!r.str(from_name, 15)) return false;
-    if (!r.str(guild_name, 32)) return false;
+    if (!r.str(guild_name, 64)) return false;
     if (!r.u32(expires_ms)) return false;
     return true;
   }
@@ -4086,6 +4162,132 @@ struct CampStock {
   }
 };
 
+struct AreaWarning {
+  static constexpr MsgId kId = MsgId::AreaWarning;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "AreaWarning";
+  std::uint32_t strike_id{};
+  std::uint32_t entity_id{};
+  std::string ability;
+  std::uint8_t school{};
+  std::uint32_t warn_ms{};
+  std::uint32_t land_ms{};
+  std::vector<StrikeArea> areas;
+  void encode(Writer& w) const {
+    w.u32(strike_id);
+    w.u32(entity_id);
+    w.str(ability, 48);
+    w.u8(school);
+    w.u32(warn_ms);
+    w.u32(land_ms);
+    { const std::size_t count = std::min<std::size_t>(areas.size(), 8);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        areas[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(strike_id)) return false;
+    if (!r.u32(entity_id)) return false;
+    if (!r.str(ability, 48)) return false;
+    if (!r.u8(school)) return false;
+    if (!r.u32(warn_ms)) return false;
+    if (!r.u32(land_ms)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 8) return r.fail();
+      areas.clear();
+      areas.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        StrikeArea v;
+        if (!v.decode(r)) return false;
+        areas.push_back(v);
+      }
+    }
+    return true;
+  }
+};
+
+struct AreaWarningEnd {
+  static constexpr MsgId kId = MsgId::AreaWarningEnd;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "AreaWarningEnd";
+  std::uint32_t strike_id{};
+  bool landed{};
+  void encode(Writer& w) const {
+    w.u32(strike_id);
+    w.boolean(landed);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(strike_id)) return false;
+    if (!r.boolean(landed)) return false;
+    return true;
+  }
+};
+
+struct QuestGuide {
+  static constexpr MsgId kId = MsgId::QuestGuide;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "QuestGuide";
+  std::vector<QuestMark> marks;
+  std::vector<QuestGoal> goals;
+  void encode(Writer& w) const {
+    { const std::size_t count = std::min<std::size_t>(marks.size(), 128);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        marks[i].encode(w);
+      }
+    }
+    { const std::size_t count = std::min<std::size_t>(goals.size(), 96);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        goals[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 128) return r.fail();
+      marks.clear();
+      marks.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        QuestMark v;
+        if (!v.decode(r)) return false;
+        marks.push_back(v);
+      }
+    }
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 96) return r.fail();
+      goals.clear();
+      goals.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        QuestGoal v;
+        if (!v.decode(r)) return false;
+        goals.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
+struct QuestShare {
+  static constexpr MsgId kId = MsgId::QuestShare;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "QuestShare";
+  std::string quest_id;
+  void encode(Writer& w) const {
+    w.str(quest_id, 48);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(quest_id, 48)) return false;
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -4206,6 +4408,10 @@ inline const char* msg_name(std::uint16_t id) {
     case 154: return "CraftStarted";
     case 155: return "WorldTime";
     case 156: return "CampStock";
+    case 157: return "AreaWarning";
+    case 158: return "AreaWarningEnd";
+    case 159: return "QuestGuide";
+    case 160: return "QuestShare";
     default: return "Unknown";
   }
 }
@@ -4331,6 +4537,10 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 154: dir = Direction::ServerToClient; channel = 0; return true;
     case 155: dir = Direction::ServerToClient; channel = 0; return true;
     case 156: dir = Direction::ServerToClient; channel = 0; return true;
+    case 157: dir = Direction::ServerToClient; channel = 0; return true;
+    case 158: dir = Direction::ServerToClient; channel = 0; return true;
+    case 159: dir = Direction::ServerToClient; channel = 0; return true;
+    case 160: dir = Direction::ClientToServer; channel = 0; return true;
     default: return false;
   }
 }
@@ -4495,6 +4705,10 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 154: { CraftStarted m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 155: { WorldTime m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 156: { CampStock m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 157: { AreaWarning m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 158: { AreaWarningEnd m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 159: { QuestGuide m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 160: { QuestShare m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }
