@@ -59,6 +59,7 @@ float strike_least_warning(StrikeShape shape, float range, float width, int arms
 std::vector<StrikeArea> strike_arms(StrikeShape shape, float x, float z, float yaw, float range, float width, int arms) {
   std::vector<StrikeArea> out;
   const int n = std::clamp(arms, 1, kMaxStrikeAreas);
+  out.reserve(static_cast<std::size_t>(n));
   for (int i = 0; i < n; ++i)
     out.push_back({shape, x, z, wrap_angle(yaw + 2.0f * kPi * static_cast<float>(i) / static_cast<float>(n)), range, width});
   return out;

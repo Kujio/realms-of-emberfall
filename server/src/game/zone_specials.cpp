@@ -280,7 +280,8 @@ bool Zone::start_strike(MobEntity& m, std::size_t special, const Vec3* target, Z
         const Vec3 f = forward_of(m.yaw);
         const Bounds b = bounds();
         range = 0.0f;
-        for (float d = 1.0f; d <= s.range; d += 1.0f) {
+        for (int step = 1; static_cast<float>(step) <= s.range; ++step) {
+          const float d = static_cast<float>(step);
           const Vec3 at{m.pos.x + f.x * d, m.pos.y, m.pos.z + f.z * d};
           if (at.x < b.min_x || at.x > b.max_x || at.z < b.min_z || at.z > b.max_z) break;
           if (!collision_.segment_clear(m.pos, at)) break;
