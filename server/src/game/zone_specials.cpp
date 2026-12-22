@@ -324,8 +324,11 @@ void Zone::land_strike(MobEntity& m, ZoneSink& sink) {
   const AbilityDef* a = content_.find_mob_spell(s.effect);
   if (!a) return;
   // Everyone standing in it, once each; walls shelter from it. (Pets are spared: they cannot be told to step aside. So
-  // is whoever came into the zone after it began: they had less than the full warning, or none.)
-  const auto warned = [&](const PlayerEntity& p) { return static_cast<std::int32_t>(p.arrived_tick - w.start_tick) < 0; };
+  // is whoever came into the zone after it began, and had less than the full warning, and whoever was never told, being
+  // too far off to see the creature.)
+  const auto warned = [&](const PlayerEntity& p) {
+    return static_cast<std::int32_t>(p.arrived_tick - w.start_tick) < 0 && std::binary_search(p.known.begin(), p.known.end(), mid);
+  };
   std::vector<EntityId> hit;
   for (const StrikeArea& r : w.areas) {
     const Vec3 from{r.x, m.pos.y, r.z};

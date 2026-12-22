@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "game/class_rules.hpp"
 #include "game/movement.hpp"
@@ -61,7 +62,8 @@ float strike_escape(StrikeShape shape, float range, float width, int arms) {
 }
 
 float strike_least_warning(StrikeShape shape, float range, float width, int arms, float run_speed) {
-  return kStrikeNotice + strike_escape(shape, range, width, arms) / std::max(1e-6f, run_speed);
+  if (!(run_speed > 0.0f)) return std::numeric_limits<float>::infinity();  // (refused with the rules: nobody walks anywhere)
+  return kStrikeNotice + strike_escape(shape, range, width, arms) / run_speed;
 }
 
 std::vector<StrikeArea> strike_arms(StrikeShape shape, float x, float z, float yaw, float range, float width, int arms) {

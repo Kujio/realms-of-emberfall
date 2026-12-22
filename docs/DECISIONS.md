@@ -3195,6 +3195,7 @@ is another game's race name, and it was replaced.
   could be wider than anyone can leave in time. For the same reason a creature waits to wind up while another's strike may touch
   the ground it would mark (judged by the round about each, so sometimes a little too careful).
 - **Whoever comes into the zone while a strike winds up is spared by it**: they had less than the full warning, or none.
+  So is one who cannot see the creature, however far its strike reaches: nobody is hit by what they were never shown.
 - **A root calls off a charge**, before it starts or while it winds up. Other strikes need no legs and land all the same.
 - **The creature stands still and does not swing while it winds up.** Its next swing comes later by as long, so a strike is a
   pause in the fight and not extra damage on the one holding it.

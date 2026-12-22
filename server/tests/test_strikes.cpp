@@ -361,6 +361,15 @@ TEST_CASE("a line reaches its far corners, and spares who came into the zone too
   d.run_out();
   CHECK(d.struck(0) == 1);
   CHECK(d.struck(1) == 0);
+
+  // Nor does it hit one who does not see the creature, and so was never told.
+  Duel far("the_rattle_king", {{2, 0}});
+  far.wind_up();
+  while (far.b().windup.land_tick != far.t + 1) far.run(1);
+  far.zone.reset_interest(far.heroes[0]);
+  far.run(1);
+  CHECK(far.b().windup.id == 0);
+  CHECK(far.struck(0) == 0);
 }
 
 TEST_CASE("who comes to see the creature mid-strike is told of it, with the time left", "[strikes][zone]") {
