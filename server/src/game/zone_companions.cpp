@@ -43,6 +43,20 @@ float companion_mana(const MobEntity& m) {
   return std::clamp(static_cast<float>(m.companion->mana) / static_cast<float>(m.companion->body.max_mana), 0.0f, 1.0f);
 }
 
+// One paid for earlier, as it was when saved.
+HiredCompanion from_saved(const SavedCompanion& s, const CompanionDef& def, const CompanionKindDef& kind, const CompanionRules& rules) {
+  HiredCompanion h;
+  h.def = &def;
+  h.kind = &kind;
+  h.seconds_left = s.seconds_left;
+  h.away_seconds = s.away_seconds;
+  h.hp = s.hp;
+  h.mana = s.mana;
+  h.mode = s.mode == CompanionMode::Hold ? CompanionMode::Follow : s.mode;  // (the spot it held is in another place)
+  h.warned = s.seconds_left <= rules.warn_seconds;
+  return h;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------- hiring
@@ -118,7 +132,7 @@ void Zone::companion_hire(EntityId player, EntityId npc, std::string_view person
   h.kind = cc.find_kind(d->kind);
   h.seconds_left = cc.rules.contract_seconds;
   if (kept != p.companions_kept.end()) {
-    h.seconds_left = kept->seconds_left;
+    h = from_saved(*kept, *d, *h.kind, cc.rules);
     p.companions_kept.erase(kept);
     say(d->name + " still owes you some time, and joins you again.");
   } else {
@@ -156,16 +170,7 @@ void Zone::restore_companions(PlayerEntity& p, const std::string& saved) {
       p.companions_kept.push_back(s);  // (someone since taken off the list, or a lower limit: what was paid for is not lost)
       continue;
     }
-    HiredCompanion h;
-    h.def = d;
-    h.kind = k;
-    h.seconds_left = s.seconds_left;
-    h.away_seconds = s.away_seconds;
-    h.hp = s.hp;
-    h.mana = s.mana;
-    h.mode = s.mode == CompanionMode::Hold ? CompanionMode::Follow : s.mode;  // (the spot it held is in another place)
-    h.warned = s.seconds_left <= content_.companions.rules.warn_seconds;
-    p.companions.push_back(std::move(h));
+    p.companions.push_back(from_saved(s, *d, *k, content_.companions.rules));
   }
 }
 

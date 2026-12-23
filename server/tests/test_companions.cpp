@@ -568,7 +568,15 @@ TEST_CASE("companions: what was paid for outlasts a change of who is for hire", 
   town.p().pos = {n->pos.x + 1.0f, n->pos.y, n->pos.z + 1.0f};
   town.p().coin = 100000;
   town.zone.companion_command(town.me, CompanionOrder::Dismiss, "hale_brannock", 0, town.sink);
+  REQUIRE(town.p().companions_kept.size() == 1);  // (it fell, and had been told to leave things alone)
+  town.p().companions_kept[0].away_seconds = 90.0f;
+  town.p().companions_kept[0].mana = 0.6f;
+  town.p().companions_kept[0].mode = CompanionMode::StandDown;
   town.zone.companion_hire(town.me, n->id, "isolde_marr", town.sink);
+  CHECK(town.p().companions.back().away_seconds > 80.0f);
+  CHECK(town.p().companions.back().entity == 0);
+  CHECK(town.p().companions.back().mana == 0.6f);
+  CHECK(town.p().companions.back().mode == CompanionMode::StandDown);
   CHECK(town.p().coin == 100000);
   CHECK(town.p().companions.size() == 3);
   CHECK(town.p().companions.back().seconds_left <= 600.0f);
