@@ -37,6 +37,12 @@ std::string span_of(float seconds) {
   return std::to_string(minutes) + " minutes";
 }
 
+// The share of its mana a companion has (1 = whole, or it has none to use).
+float companion_mana(const MobEntity& m) {
+  if (!m.companion || m.companion->body.max_mana <= 0) return 1.0f;
+  return std::clamp(static_cast<float>(m.companion->mana) / static_cast<float>(m.companion->body.max_mana), 0.0f, 1.0f);
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------- hiring
@@ -100,7 +106,10 @@ void Zone::companion_hire(EntityId player, EntityId npc, std::string_view person
   if (p.level < cc.rules.min_level) return say("Come back at level " + std::to_string(cc.rules.min_level) + ": nobody signs on with a beginner.");
   if (find_hired(p, d->id)) return say(d->name + " is already with you.");
   if (static_cast<int>(p.companions.size()) >= cc.rules.max_hired) return say("You already have as many companions as you can keep.");
-  const std::uint64_t fee = companion_fee(cc.rules, p.level);
+  // Paid for already, and kept in the save when there was no room for them (restore_companions)?
+  const auto kept = std::find_if(p.companions_kept.begin(), p.companions_kept.end(), [&](const SavedCompanion& s) { return s.id == d->id; });
+  if (kept == p.companions_kept.end() && p.companions.size() + p.companions_kept.size() >= kMostSavedCompanions) return say("You have paid as many people as you can keep track of.");
+  const std::uint64_t fee = kept != p.companions_kept.end() ? 0 : companion_fee(cc.rules, p.level);
   if (p.coin < fee) return say(d->name + " asks " + format_coin(fee) + ", which you do not have.");
   p.coin -= fee;
   p.save_dirty = p.inv_dirty = true;
@@ -108,8 +117,14 @@ void Zone::companion_hire(EntityId player, EntityId npc, std::string_view person
   h.def = d;
   h.kind = cc.find_kind(d->kind);
   h.seconds_left = cc.rules.contract_seconds;
+  if (kept != p.companions_kept.end()) {
+    h.seconds_left = kept->seconds_left;
+    p.companions_kept.erase(kept);
+    say(d->name + " still owes you some time, and joins you again.");
+  } else {
+    say("You pay " + format_coin(fee) + ", and " + d->name + " joins you.");
+  }
   p.companions.push_back(std::move(h));
-  say("You pay " + format_coin(fee) + ", and " + d->name + " joins you.");
   tick_companions(p, 0.0f, sink);
   const HiredCompanion& now = p.companions.back();
   send(sink, p, proto::ChatMessage{kChatSay, d->name, d->greeting, now.entity});
@@ -125,8 +140,10 @@ std::vector<SavedCompanion> Zone::saved_companions(const PlayerEntity& p) const 
   for (const auto& h : p.companions) {
     const auto it = h.entity != 0 ? mobs_.find(h.entity) : mobs_.end();
     const float hp = it != mobs_.end() && it->second.alive() ? static_cast<float>(it->second.hp) / static_cast<float>(std::max(1, it->second.stats.max_hp)) : h.hp;
-    out.push_back({h.def->id, h.seconds_left, h.away_seconds, hp, h.mode});
+    const float mana = it != mobs_.end() && it->second.alive() ? companion_mana(it->second) : h.mana;
+    out.push_back({h.def->id, h.seconds_left, h.away_seconds, hp, h.mode, mana});
   }
+  out.insert(out.end(), p.companions_kept.begin(), p.companions_kept.end());
   return out;
 }
 
@@ -134,13 +151,18 @@ void Zone::restore_companions(PlayerEntity& p, const std::string& saved) {
   for (const auto& s : companions_from_json(saved)) {
     const CompanionDef* d = content_.companions.find(s.id);
     const CompanionKindDef* k = d ? content_.companions.find_kind(d->kind) : nullptr;
-    if (!k || find_hired(p, s.id) || static_cast<int>(p.companions.size()) >= content_.companions.rules.max_hired) continue;
+    if (find_hired(p, s.id)) continue;
+    if (!k || static_cast<int>(p.companions.size()) >= content_.companions.rules.max_hired) {
+      p.companions_kept.push_back(s);  // (someone since taken off the list, or a lower limit: what was paid for is not lost)
+      continue;
+    }
     HiredCompanion h;
     h.def = d;
     h.kind = k;
     h.seconds_left = s.seconds_left;
     h.away_seconds = s.away_seconds;
     h.hp = s.hp;
+    h.mana = s.mana;
     h.mode = s.mode == CompanionMode::Hold ? CompanionMode::Follow : s.mode;  // (the spot it held is in another place)
     h.warned = s.seconds_left <= content_.companions.rules.warn_seconds;
     p.companions.push_back(std::move(h));
@@ -205,6 +227,8 @@ void Zone::call_companion(PlayerEntity& p, HiredCompanion& h, std::size_t place)
   m->guard_pos = m->pos;
   dress_companion(*m, h, p.level);
   m->hp = std::clamp(static_cast<int>(std::lround(static_cast<float>(m->stats.max_hp) * h.hp)), 1, m->stats.max_hp);
+  m->companion->mana = static_cast<int>(std::lround(static_cast<float>(m->companion->body.max_mana) * h.mana));
+  m->companion->cooldowns = h.cooldowns;
   if (h.mode == CompanionMode::Hold) h.mode = CompanionMode::Follow;
   h.entity = id;
 }
@@ -213,6 +237,8 @@ void Zone::send_away(HiredCompanion& h, ZoneSink& sink) {
   if (h.entity == 0) return;
   if (MobEntity* m = find_mob(h.entity); m && m->alive()) {
     h.hp = static_cast<float>(m->hp) / static_cast<float>(std::max(1, m->stats.max_hp));
+    h.mana = companion_mana(*m);
+    if (m->companion) h.cooldowns = m->companion->cooldowns;
     remove_pet_entity(*m, sink);
   }
   h.entity = 0;
@@ -224,6 +250,8 @@ void Zone::companion_falls(MobEntity& m, ZoneSink& sink) {
     if (HiredCompanion* h = find_hired(*p, m.companion->def->id)) {
       h->entity = 0;
       h->hp = 0.5f;
+      h->mana = std::max(0.5f, companion_mana(m));  // (it has rested, too)
+      h->cooldowns.clear();
       h->away_seconds = content_.companions.rules.recover_seconds;
       p->save_dirty = true;
       combat_text(*p, h->def->name + " has fallen, and will be back when the fight is over and the wounds are bound.", sink);
@@ -234,7 +262,7 @@ void Zone::companion_falls(MobEntity& m, ZoneSink& sink) {
 }
 
 int Zone::companion_room(const PlayerEntity& p) {
-  if (def_.raid) return 0;  // Phase 15: a raid is for players
+  if (def_.raid || raid_of(p)) return 0;  // Phase 15: a raid is for players
   const Group* g = group_of(p);
   std::vector<int> wants;
   std::size_t mine = 0;
@@ -300,7 +328,7 @@ void Zone::tick_companions(PlayerEntity& p, float seconds, ZoneSink& sink) {
     } else if (!h.aside) {
       h.aside = true;
       send_away(h, sink);
-      say(h.def->name + (def_.raid ? " waits outside: this is no place for hired hands." : " steps aside: there is no room in your group."));
+      say(h.def->name + (def_.raid ? " waits outside: this is no place for hired hands." : raid_of(p) ? " steps aside: a raid is no place for hired hands." : " steps aside: there is no room in your group."));
     }
     // As strong as whoever hired it.
     if (MobEntity* m = h.entity != 0 ? find_mob(h.entity) : nullptr; m && m->companion && m->companion->body.level != std::clamp(p.level, 1, rules_.max_level)) {
@@ -706,15 +734,14 @@ void Zone::companion_think(MobEntity& m, ZoneSink& sink) {
     c.next_look = tick_ + std::max<std::uint32_t>(1, ticks(kLookSeconds));
     std::vector<EntityId>& party = scratch_party_;
     companion_party(*owner, party);
-    if (c.kind->role == CompanionRole::Healer) {
+    if (c.kind->role == CompanionRole::Healer && h->mode != CompanionMode::StandDown) {  // (told to leave it all alone: a heal draws them into a fight)
       if (const EntityId hurt = companion_patient(m, party); hurt != 0) {
         const float share = health_of(hurt);
         int max_hp = 1;
         if (const PlayerEntity* p = find(hurt)) max_hp = p->stats.max_hp;
         else if (const MobEntity* o = find_mob(hurt)) max_hp = o->stats.max_hp;
         const int missing = static_cast<int>(static_cast<float>(max_hp) * (1.0f - share));
-        const AbilityDef* a = companion_heal(content_, *c.kind, c.body.level, missing, share < 0.4f);
-        if (a && a->cost > c.mana) a = companion_heal(content_, *c.kind, c.body.level, 0, false);  // the least of them, then
+        const AbilityDef* a = companion_heal(content_, *c.kind, c.body.level, missing, share < 0.4f, c.mana);
         if (a && companion_ready(m, *a)) {
           companion_cast(m, *a, hurt, sink);
           return;
@@ -822,12 +849,7 @@ void Zone::companion_fight(MobEntity& m, MobEntity& foe, const std::vector<Strik
     companion_strike(m, fid, sink);
     return;
   }
-  const AbilityDef* a = companion_best(content_, k.nukes, c.body.level);
-  if (a && a->cost > c.mana) {  // what it can still pay for
-    a = nullptr;
-    for (const auto& id : k.nukes)
-      if (const AbilityDef* o = any_ability(id); o && o->level <= c.body.level && o->cost <= c.mana) a = o;
-  }
+  const AbilityDef* a = companion_nuke(content_, k.nukes, c.body.level, c.mana, foe.def->body);
   if (!a || !companion_ready(m, *a)) return;
   // A healer keeps its mana for the wounded.
   if (k.role == CompanionRole::Healer && static_cast<float>(c.mana) < content_.companions.rules.nuke_mana * static_cast<float>(c.body.max_mana)) return;
@@ -841,7 +863,7 @@ void Zone::companion_strike(MobEntity& m, EntityId foe, ZoneSink& sink) {
   const auto& ids = c.kind->strikes;
   for (auto it = ids.rbegin(); it != ids.rend(); ++it) {  // the strongest that is ready
     const AbilityDef* a = any_ability(*it);
-    if (!a || a->level > c.body.level || !companion_ready(m, *a)) continue;
+    if (!a || a->level > c.body.level || !companion_ready(m, *a) || (!a->requires_body.empty() && a->requires_body != t->def->body)) continue;
     if (horizontal_distance(m.pos, t->pos) > std::max(a->range, reach(*t))) continue;
     companion_cast(m, *a, foe, sink);
     return;
@@ -869,6 +891,7 @@ void Zone::companion_command(EntityId player, CompanionOrder order, std::string_
   if (!pp || pp->transferring) return;
   PlayerEntity& p = *pp;
   const auto say = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSystem, "", text}); };
+  if (p.companions.empty()) send_companions(p, sink, true);  // (a panel still showing some has missed the news)
   if (p.companions.empty()) return say("You have no companions. Recruiters in the cities know who is for hire.");
   if (p.dead) return say("You are dead.");
   HiredCompanion* one = person.empty() ? nullptr : find_hired(p, person);
@@ -915,6 +938,7 @@ void Zone::companion_command(EntityId player, CompanionOrder order, std::string_
     if ((one && &h != one) || !m || !m->alive() || !m->companion) continue;
     if (!speaker) speaker = &h;
     Companion& c = *m->companion;
+    const CompanionMode before = h.mode;
     c.ordered = false;
     switch (order) {
       case CompanionOrder::Attack:
@@ -939,6 +963,7 @@ void Zone::companion_command(EntityId player, CompanionOrder order, std::string_
       case CompanionOrder::Dismiss:
       case CompanionOrder::Renew: break;
     }
+    if (h.mode != before) p.save_dirty = true;  // (one told to leave things alone does so after a crash, too)
   }
   if (!speaker) return say("None of them is here to hear you.");
   static constexpr CompanionLine kAnswer[] = {CompanionLine::Attack, CompanionLine::Follow, CompanionLine::Hold, CompanionLine::StandDown};

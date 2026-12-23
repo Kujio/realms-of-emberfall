@@ -218,7 +218,7 @@ func _build_panel() -> void:
 	orders.add_theme_constant_override("separation", 3)
 	box.add_child(orders)
 	for entry: Array in [["Attack", ATTACK, "All of them attack your target"], ["Follow", FOLLOW, "Come along, and fight what fights us"],
-			["Hold", HOLD, "Stay where they stand, and fight what comes near"], ["Stand down", STAND_DOWN, "Follow, and leave everything alone"]]:
+			["Hold", HOLD, "Stay where they stand, and fight what comes near"], ["Stand down", STAND_DOWN, "Follow, and leave everything alone (a mender heals nobody)"]]:
 		var b: Button = Button.new()
 		b.text = str(entry[0])
 		b.tooltip_text = str(entry[2])
@@ -246,6 +246,22 @@ func set_companions(msg: Dictionary) -> void:
 	_panel.visible = not companions.is_empty()
 	(_panel.find_child("Orders", true, false) as Control).visible = not mine().is_empty()
 	_panel.reset_size()
+	if _offer_win.visible:
+		_refresh_offers()
+
+
+## Someone sent home or gone while the recruiter's window is open: there is room for another.
+func _refresh_offers() -> void:
+	var ids: Array = mine().map(func(c: Dictionary) -> String: return str(c["id"]))
+	var changed: bool = int(offers["hired"]) != ids.size() or int(offers["fee"]) != fee
+	for p: Dictionary in offers["people"]:
+		if bool(p["hired"]) != (str(p["id"]) in ids):
+			p["hired"] = str(p["id"]) in ids
+			changed = true
+	if changed:
+		offers["hired"] = ids.size()
+		offers["fee"] = fee
+		show_offers(offers)
 
 
 func mine() -> Array:

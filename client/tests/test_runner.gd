@@ -1261,6 +1261,11 @@ func _test_companion_ui() -> void:
 	msg["hired"] = 3
 	ui.show_offers(msg)
 	check(((ui.get("_offer_list") as Node).find_children("*", "Button", true, false)[0] as Button).disabled, "nobody more when one has as many as one may")
+	ui.set_companions({"fee": 2900, "companions": [_companion("tam"), _companion("isolde")]})  # one of the three has gone home
+	buttons = (ui.get("_offer_list") as Node).find_children("*", "Button", true, false)
+	check(not (buttons[0] as Button).disabled and not (buttons[1] as Button).disabled, "with one gone there is room for another")
+	check((ui.get("_offer_terms") as Label).text.ends_with("(you have 2)."), "and it says so")
+	ui.set_companions({"fee": 2900, "companions": []})
 	ui.close_windows()
 	check(not ui.any_window_open(), "Esc closes it")
 	check(CompanionUi.span(59) == "less than a minute" and CompanionUi.span(60) == "1 minute" and CompanionUi.span(3900) == "1 hour 5 minutes" and CompanionUi.span(7200) == "2 hours", "times in words")

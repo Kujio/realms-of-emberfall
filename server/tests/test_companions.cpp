@@ -4,10 +4,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 
 #include "game/groups.hpp"
+#include "game/raids.hpp"
 #include "game/strikes.hpp"
 #include "zone_support.hpp"
 
@@ -155,6 +157,29 @@ TEST_CASE("companions: the heal fits the wound", "[companions]") {
   std::reverse(turned.heals.begin(), turned.heals.end());
   for (const int missing : {1, 200, 800, 100000})
     for (const bool urgent : {false, true}) CHECK(companion_heal(content(), turned, 60, missing, urgent) == companion_heal(content(), k, 60, missing, urgent));
+}
+
+TEST_CASE("companions: they use what they can pay for, on what it works on", "[companions]") {
+  const CompanionKindDef& k = *cc().find_kind("mender");
+  const auto cost = [](const AbilityDef* a) { return a ? a->cost : -1; };
+  // Hurt to the death, and too little mana for the greatest: the next one down, not the least.
+  const AbilityDef* rich = companion_heal(content(), k, 30, 100000, true);
+  const AbilityDef* poor = companion_heal(content(), k, 30, 100000, true, cost(rich) - 1);
+  const AbilityDef* least = companion_heal(content(), k, 30, 0, false);
+  REQUIRE((rich && poor && least));
+  CHECK(poor->level < rich->level);
+  CHECK(poor->level > least->level);
+  CHECK(companion_heal(content(), k, 30, 100000, true, cost(least) - 1) == nullptr);
+  // A spell against the undead is for the undead.
+  const AbilityDef* undead = companion_nuke(content(), k.nukes, 60, 10000, "undead");
+  const AbilityDef* living = companion_nuke(content(), k.nukes, 60, 10000, "humanoid");
+  REQUIRE((undead && living));
+  CHECK(undead->requires_body == "undead");
+  CHECK(living->requires_body.empty());
+  const AbilityDef* cheaper = companion_nuke(content(), k.nukes, 60, cost(living) - 1, "humanoid");
+  REQUIRE(cheaper);
+  CHECK(cheaper->cost < living->cost);
+  CHECK(companion_nuke(content(), k.nukes, 60, 0, "humanoid") == nullptr);
 }
 
 TEST_CASE("companions: saved and loaded, and nothing malformed gets in", "[companions]") {
@@ -353,6 +378,29 @@ TEST_CASE("companions: a shieldbearer takes what goes for the others", "[compani
   CHECK(camp.until(20 * 30, [&] { return camp.zone.find_mob(a)->threat.top() == tank && camp.zone.find_mob(b)->threat.top() == tank; }));
 }
 
+TEST_CASE("companions: a mender told to stand down heals nobody, and is as spent when it comes back", "[companions][zone]") {
+  Camp camp({"edda_corwen"}, 30);
+  PlayerEntity& p = camp.p();
+  camp.zone.companion_command(camp.me, CompanionOrder::StandDown, "", 0, camp.sink);
+  camp.run(20 * 8, [&] { p.hp = p.stats.max_hp / 3; });
+  CHECK(camp.sink.all<proto::CastStart>(camp.me).empty());
+  camp.zone.companion_command(camp.me, CompanionOrder::Follow, "", 0, camp.sink);
+  camp.run(20 * 4, [&] { p.hp = p.stats.max_hp / 3; });
+  CHECK_FALSE(camp.sink.all<proto::CastStart>(camp.me).empty());
+  p.hp = p.stats.max_hp;
+  camp.c(0)->companion->mana = 0;
+  const auto saved = companions_from_json(companions_to_json(camp.zone.saved_companions(p)));
+  REQUIRE(saved.size() == 1);
+  CHECK(saved[0].mana == 0.0f);
+  auto init = geared(at(5, 5, "Traveller", 30));
+  init.companions = companions_to_json(saved);
+  const auto other = camp.zone.add_player(init);
+  camp.run(25);
+  const MobEntity* back = camp.zone.find_mob(camp.zone.find(other)->companions.at(0).entity);
+  REQUIRE(back != nullptr);
+  CHECK(back->companion->mana < back->companion->body.max_mana / 4);
+}
+
 TEST_CASE("companions: what turns on one of them does not notice a player who is far away", "[companions][zone]") {
   for (const float off : {10.0f, 40.0f}) {
     Camp camp({"hale_brannock"}, 20);
@@ -481,6 +529,60 @@ TEST_CASE("companions: a raid is no place for them", "[companions][zone][raid]")
   CHECK(camp.h(0).entity == 0);
   CHECK(camp.p().companions.size() == 1);
   CHECK(camp.sink.last<proto::CompanionState>(camp.me)->companions[0].state == 1);
+  // Nor when groups join for one out of doors.
+  Camp field({"hale_brannock"});
+  GroupRegistry groups;
+  RaidRegistry raids(12);
+  const std::int64_t mine = field.p().char_id;
+  for (const auto& [a, b] : {std::pair<std::int64_t, std::int64_t>{mine, 902}, {903, 904}}) {
+    groups.invite(a, "A" + std::to_string(a), b, 1e18);
+    groups.accept(b, "B" + std::to_string(b));
+  }
+  field.zone.set_groups(&groups);
+  field.zone.set_raids(&raids);
+  field.run(25);
+  CHECK(field.h(0).entity != 0);
+  Raid r;
+  r.id = 1;
+  r.leader = mine;
+  r.groups = {groups.group_of(mine)->id, groups.group_of(903)->id};
+  REQUIRE(raids.restore(r, groups));
+  field.run(25);
+  CHECK(field.h(0).entity == 0);
+  CHECK(field.sink.chat_count(field.me, "a raid is no place for hired hands") == 1);
+}
+
+TEST_CASE("companions: what was paid for outlasts a change of who is for hire", "[companions][zone]") {
+  Camp camp({"hale_brannock", "someone_retired", "edda_corwen", "rhona_vale", "isolde_marr"});  // (one gone from the list, one too many)
+  CHECK(camp.p().companions.size() == 3);
+  const auto saved = companions_from_json(companions_to_json(camp.zone.saved_companions(camp.p())));
+  REQUIRE(saved.size() == 5);
+  CHECK(std::count_if(saved.begin(), saved.end(), [](const SavedCompanion& s) { return s.id == "someone_retired" && s.seconds_left == 7200.0f; }) == 1);
+  // One of those kept is not paid for twice.
+  Camp town({"hale_brannock", "edda_corwen", "rhona_vale", "isolde_marr"}, 20, hub(), 62, 600.0f);
+  const NpcEntity* n = nullptr;
+  town.zone.for_each_npc([&](const NpcEntity& o) {
+    if (o.def->role == "recruiter") n = &o;
+  });
+  REQUIRE(n);
+  town.p().pos = {n->pos.x + 1.0f, n->pos.y, n->pos.z + 1.0f};
+  town.p().coin = 100000;
+  town.zone.companion_command(town.me, CompanionOrder::Dismiss, "hale_brannock", 0, town.sink);
+  town.zone.companion_hire(town.me, n->id, "isolde_marr", town.sink);
+  CHECK(town.p().coin == 100000);
+  CHECK(town.p().companions.size() == 3);
+  CHECK(town.p().companions.back().seconds_left <= 600.0f);
+  CHECK(town.p().companions_kept.empty());
+  // An order that lasts is saved at once.
+  camp.p().save_dirty = false;
+  camp.zone.companion_command(camp.me, CompanionOrder::StandDown, "", 0, camp.sink);
+  CHECK(camp.p().save_dirty);
+  // Orders to nobody tell a panel that missed it that there is nobody.
+  const auto lone = camp.zone.add_player(at(5, 5, "Lone", 20));
+  camp.run(25);
+  const auto told = camp.sink.all<proto::CompanionState>(lone).size();
+  camp.zone.companion_command(lone, CompanionOrder::Hold, "", 0, camp.sink);
+  CHECK(camp.sink.all<proto::CompanionState>(lone).size() == told + 1);
 }
 
 // ---------------------------------------------------------------- strikes, falling, and the end of it

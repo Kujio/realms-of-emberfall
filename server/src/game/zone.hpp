@@ -149,6 +149,8 @@ struct HiredCompanion {
   float seconds_left = 0.0f;   // of its time (runs only while it is here)
   float away_seconds = 0.0f;   // > 0: fallen, and back after so long out of a fight
   float hp = 1.0f;             // the share of its health it left with
+  float mana = 1.0f;           // ... and of its mana
+  std::vector<std::pair<const AbilityDef*, std::uint32_t>> cooldowns;  // ... and what it had used (Companion::cooldowns)
   CompanionMode mode = CompanionMode::Follow;
   bool warned = false;     // said that its time is nearly up
   bool aside = false;      // told to stand aside (no room)
@@ -304,6 +306,7 @@ struct PlayerEntity {
     std::uint32_t expires_tick = 0;
   } shared;
   std::vector<HiredCompanion> companions;  // Phase 62: hired, whether here or not (persisted)
+  std::vector<SavedCompanion> companions_kept;  // paid for, but not for hire under the content of today: saved again as they were
   std::uint64_t companions_hash = 0;       // ... what they were last told of them (CompanionState)
   std::uint32_t companions_sent_tick = 0;
   std::uint8_t companions_gone = 0;        // how many times it is still to be said that there are none any more

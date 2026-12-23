@@ -3251,6 +3251,9 @@ is another game's race name, and it was replaced.
 - **No companions in raids.** Raids are for many people; a raid of six players and thirty hired hands is not one.
 - **They see strikes a moment late**, and one time in ten too late. Never being hit would make them better than people at the one thing a
   boss fight asks. Class pets are still spared by strikes, as before.
-- **"Stand down" lasts until the next order**, "hold" until one leaves the zone.
+- **"Stand down" lasts until the next order**, "hold" until one leaves the zone. A mender standing down heals nobody: a heal draws whoever
+  hired it into the fight.
+- **What was paid for is never dropped.** Someone taken off the list, or over a lowered limit, stays in the save untouched and comes back
+  with the content that knows them.
 - **What a companion is seen in is set by its kind** (`seen_in`): by its real gear, women in chain and plate share one model, and an archer
   looked like a knight.

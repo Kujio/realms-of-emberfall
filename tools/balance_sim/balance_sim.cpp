@@ -173,6 +173,7 @@ struct Pilot {
   std::uint32_t song_switch = 0;
   std::uint32_t dodging = 0;  // the strike it is on its way out of (Phase 62)
   float to_x = 0.0f, to_z = 0.0f;
+  std::vector<StrikeArea> avoid;  // the strike it knows of: it does not walk back into it
 };
 
 ZonePlayerInit sim_player(const Content& c, const ClassDef& cd, int level, const Kit& kit, std::int64_t char_id, bool gear) {
@@ -249,8 +250,11 @@ void pilot_act(Arena& a, Pilot& pl, EntityId m, const std::vector<EntityId>& par
     }
     if (kit.melee && d > 2.5f) {  // run in at normal speed
       const float step = std::min(content.rules.movement.run_speed * kDt, d - 2.0f);
-      me.pos.x += (mob->pos.x - me.pos.x) / d * step;
-      me.pos.z += (mob->pos.z - me.pos.z) / d * step;
+      const float x = me.pos.x + (mob->pos.x - me.pos.x) / d * step, z = me.pos.z + (mob->pos.z - me.pos.z) / d * step;
+      if (!strikes_cover(pl.avoid, x, z, 0.3f)) {
+        me.pos.x = x;
+        me.pos.z = z;
+      }
     }
     if (d <= 6.0f && !me.auto_attack) zone.set_auto_attack(pl.id, true, a.sink);
   }
@@ -339,7 +343,9 @@ void pilot_act(Arena& a, Pilot& pl, EntityId m, const std::vector<EntityId>& par
 bool pilot_dodge(Arena& a, Pilot& pl, const MobEntity& boss) {
   PlayerEntity& me = a.player(pl.id);
   const auto& w = boss.windup;
+  pl.avoid.clear();
   if (me.dead || w.id == 0 || me.stunned_until > a.zone.now() || a.zone.now() - w.start_tick < a.zone.ticks(kStrikeNotice)) return false;
+  pl.avoid = w.areas;
   if ((control_bits(me.buffs) & (kControlRoot | kControlMez)) != 0) return false;  // (held where it stands)
   if (!strikes_cover(w.areas, me.pos.x, me.pos.z, 0.3f)) return false;
   if (pl.dodging != w.id) {
@@ -680,6 +686,7 @@ BossStats simulate_boss(const Content& content, const std::string& mob_id, const
         last_strike = boss->windup.id;
         ++out.strikes;
       }
+      // (Lost once every player is down, whatever their companions might still do: nobody plays to be carried.)
       if (std::all_of(ids.begin(), ids.end(), [&](EntityId id) { return a.player(id).dead; })) break;
       const bool others = a.t - start >= engage_delay || alone;
       // What it calls to its side goes first, but for whoever holds the boss.

@@ -183,6 +183,7 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
             relocate(*tp, to, tp->yaw, sink, "summoned");
           } else if (MobEntity* c = find_mob(target)) {
             c->pos = settle(to, kMobBodyRadius);
+            grid_.update(c->id, c->pos.x, c->pos.z);
             c->path.clear();
             c->path_next = 0;
             c->changed_tick = tick_;
@@ -401,13 +402,12 @@ void Zone::land_strike(MobEntity& m, ZoneSink& sink) {
     const Vec3 from{r.x, m.pos.y, r.z};
     scratch_near_.clear();
     grid_.query(r.x, r.z, strike_reach(r), scratch_near_);
-    for (const EntityId id : scratch_near_)
-      if (const PlayerEntity* p = find(id); p && !p->dead && !p->transferring && warned(*p) && in_strike(r, p->pos.x, p->pos.z) &&
-                                            collision_.segment_clear(from, p->pos) && std::find(hit.begin(), hit.end(), id) == hit.end())
-        hit.push_back(id);
-      else if (const MobEntity* c = find_mob(id); c && c->alive() && companion_warned(*c, w.id) && in_strike(r, c->pos.x, c->pos.z) &&
-                                                  collision_.segment_clear(from, c->pos) && std::find(hit.begin(), hit.end(), id) == hit.end())
-        hit.push_back(id);
+    for (const EntityId id : scratch_near_) {
+      const Vec3* at = nullptr;  // where someone it can hit stands
+      if (const PlayerEntity* p = find(id); p && !p->dead && !p->transferring && warned(*p)) at = &p->pos;
+      if (const MobEntity* c = find_mob(id); c && c->alive() && companion_warned(*c, w.id)) at = &c->pos;
+      if (at && in_strike(r, at->x, at->z) && collision_.segment_clear(from, *at) && std::find(hit.begin(), hit.end(), id) == hit.end()) hit.push_back(id);
+    }
   }
   if (s.charge && !w.areas.empty()) {
     const StrikeArea& r = w.areas.front();

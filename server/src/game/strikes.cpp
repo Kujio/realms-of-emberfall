@@ -88,8 +88,10 @@ bool step_out(const std::vector<StrikeArea>& areas, float x, float z, float marg
     out_z = z;
     return true;
   }
-  for (float d = kStep; d <= most; d += kStep)
+  const int rounds = static_cast<int>(most / kStep);
+  for (int round = 1; round <= rounds; ++round)
     for (int i = 0; i < kWays; ++i) {
+      const float d = kStep * static_cast<float>(round);
       const float t = 2.0f * kPi * static_cast<float>(i) / static_cast<float>(kWays);
       const float px = x + std::cos(t) * d;
       const float pz = z + std::sin(t) * d;

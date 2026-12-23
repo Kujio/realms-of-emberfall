@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -119,7 +120,10 @@ CompanionBody companion_body(const Content& c, const CompanionDef& who, const Co
 const AbilityDef* companion_best(const Content& c, const std::vector<std::string>& ids, int level);
 // The heal for someone who lacks `missing` health: the greatest that is not mostly wasted, or the greatest there is
 // when `urgent`.
-const AbilityDef* companion_heal(const Content& c, const CompanionKindDef& kind, int level, int missing, bool urgent);
+// Only what `mana` pays for (nullptr: nothing).
+const AbilityDef* companion_heal(const Content& c, const CompanionKindDef& kind, int level, int missing, bool urgent, int mana = std::numeric_limits<int>::max());
+// The best of `ids` for its level that `mana` pays for and that works on a creature of that body ("undead", ...).
+const AbilityDef* companion_nuke(const Content& c, const std::vector<std::string>& ids, int level, int mana, std::string_view body);
 
 // A hired companion as saved with its player.
 struct SavedCompanion {
@@ -128,7 +132,9 @@ struct SavedCompanion {
   float away_seconds = 0.0f;  // > 0: fallen, back after so long
   float hp = 1.0f;            // share of its health
   CompanionMode mode = CompanionMode::Follow;
+  float mana = 1.0f;          // and of its mana
 };
+inline constexpr std::size_t kMostSavedCompanions = 16;  // as many as are read back
 std::string companions_to_json(const std::vector<SavedCompanion>& list);
 std::vector<SavedCompanion> companions_from_json(std::string_view text);  // never throws; what is malformed is left out
 

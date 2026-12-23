@@ -113,7 +113,7 @@ CompanionBody companion_body(const Content& c, const CompanionDef& who, const Co
   b.taunt = cap_of(*cls, "taunt", b.level);
   b.channeling = cap_of(*cls, "channeling", b.level);
   b.meditate = cap_of(*cls, "meditate", b.level);
-  for (std::size_t i = 0; i < b.resists.size() && i < d.resists.size(); ++i) b.resists[i] = d.resists[i];
+  b.resists = d.resists;
   b.held = {equipped(EquipSlot::Primary), equipped(EquipSlot::Secondary), equipped(EquipSlot::Ranged), kind.seen_in.empty() ? equipped(EquipSlot::Chest) : kind.seen_in, equipped(EquipSlot::Head)};
   return b;
 }
@@ -132,14 +132,21 @@ const AbilityDef* companion_best(const Content& c, const std::vector<std::string
   return best;
 }
 
-const AbilityDef* companion_heal(const Content& c, const CompanionKindDef& kind, int level, int missing, bool urgent) {
+const AbilityDef* companion_nuke(const Content& c, const std::vector<std::string>& ids, int level, int mana, std::string_view body) {
+  const AbilityDef* best = nullptr;
+  for (const auto& id : ids)
+    if (const AbilityDef* a = ability_of(c, id); a && a->level <= level && a->cost <= mana && (a->requires_body.empty() || a->requires_body == body) && (!best || a->level >= best->level)) best = a;
+  return best;
+}
+
+const AbilityDef* companion_heal(const Content& c, const CompanionKindDef& kind, int level, int missing, bool urgent, int mana) {
   // The greatest that is not wasted (or the greatest of all, when it is urgent); if every one would be, the least.
   const AbilityDef* pick = nullptr;
   const AbilityDef* least = nullptr;
   float pick_amount = 0.0f, least_amount = 0.0f;
   for (const auto& id : kind.heals) {
     const AbilityDef* a = ability_of(c, id);
-    if (!a || a->level > level) continue;
+    if (!a || a->level > level || a->cost > mana) continue;
     float amount = 0.0f;
     for (const auto& e : a->effects)
       if (e.type == EffectType::Heal) amount += static_cast<float>(effect_amount(e, level)) * kind.heal_mult;
@@ -158,7 +165,7 @@ const AbilityDef* companion_heal(const Content& c, const CompanionKindDef& kind,
 std::string companions_to_json(const std::vector<SavedCompanion>& list) {
   nlohmann::json out = nlohmann::json::array();
   for (const auto& s : list)
-    out.push_back({{"id", s.id}, {"left", std::lround(s.seconds_left)}, {"away", std::lround(s.away_seconds)}, {"hp", std::lround(s.hp * 100.0f)}, {"mode", static_cast<int>(s.mode)}});
+    out.push_back({{"id", s.id}, {"left", std::lround(s.seconds_left)}, {"away", std::lround(s.away_seconds)}, {"hp", std::lround(s.hp * 100.0f)}, {"mana", std::lround(s.mana * 100.0f)}, {"mode", static_cast<int>(s.mode)}});
   return out.dump();
 }
 
@@ -173,13 +180,14 @@ std::vector<SavedCompanion> companions_from_json(std::string_view text) {
     return std::isfinite(v) ? static_cast<float>(std::clamp(v, static_cast<double>(lo), static_cast<double>(hi))) : fallback;
   };
   for (const auto& j : doc) {
-    if (out.size() >= 16) break;
+    if (out.size() >= kMostSavedCompanions) break;
     if (!j.is_object() || !j.contains("id") || !j.at("id").is_string()) continue;
     SavedCompanion s;
     s.id = j.at("id").get<std::string>();
     s.seconds_left = number(j, "left", 0.0f, 0.0f, kMaxSavedSeconds);
     s.away_seconds = number(j, "away", 0.0f, 0.0f, kMaxSavedSeconds);
     s.hp = number(j, "hp", 100.0f, 1.0f, 100.0f) / 100.0f;
+    s.mana = number(j, "mana", 100.0f, 0.0f, 100.0f) / 100.0f;
     s.mode = static_cast<CompanionMode>(static_cast<int>(number(j, "mode", 0.0f, 0.0f, 2.0f)));
     if (s.seconds_left > 0.0f) out.push_back(std::move(s));
   }

@@ -60,7 +60,8 @@ def check_companions(c, doc, classes: list[dict], races: list[dict], npcs: list[
                 c.err(f"{w}: {key} must be over 0 and at most 20")
         if not 0 <= c.number(k, "range", w) <= 60:
             c.err(f"{w}: range must be 0..60")
-        if "seen_in" in k and "chest" not in ((items.get(c.string(k, "seen_in", w)) or {}).get("slots") or []):
+        seen_in = c.string(k, "seen_in", w, required=False)  # ("" = what it fights in)
+        if seen_in and "chest" not in ((items.get(seen_in) or {}).get("slots") or []):
             c.err(f"{w}: seen_in must be something worn on the chest")
         first = {}
         for use, ids in c.obj(k.get("uses"), f"{w}.uses").items():
@@ -83,7 +84,8 @@ def check_companions(c, doc, classes: list[dict], races: list[dict], npcs: list[
                 first.setdefault(use, level)
                 if a.get("target") != target or a.get("type") == "passive":
                     c.err(f"{w}: '{aid}' cannot be used as a {use}")
-                does = {e.get("type") for e in a.get("effects", []) if isinstance(e, dict)}
+                effects = a.get("effects")  # (anything but a list is told of where abilities are checked)
+                does = {e.get("type") for e in effects if isinstance(e, dict)} if isinstance(effects, list) else set()
                 if needs not in does:
                     c.err(f"{w}: '{aid}' does not do what a {use} must")
                 if does - {needs, "threat", "damage"}:

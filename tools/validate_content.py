@@ -91,7 +91,7 @@ class Checker:
         for i, it in enumerate(items):
             iid = self.string(it, "id", f"{kind}[{i}]")
             name = self.string(it, "name", f"{kind}[{i}]")
-            if iid and not ID_RE.match(iid):
+            if (iid or it.get("id") == "") and not ID_RE.match(iid):
                 self.err(f"{kind} id '{iid}' must be 1-32 chars of [a-z0-9_]")
             if iid in seen:
                 self.err(f"duplicate {kind} id '{iid}'")
@@ -1759,6 +1759,8 @@ SELF_TESTS = [
     ("companions.json", lambda d: _in(d, "kinds", "bowhand")["uses"].__setitem__("song", []), "unknown use 'song'"),
     ("companions.json", lambda d: _in(d, "kinds", "bowhand").__setitem__("hp_mult", 0), "hp_mult must be over 0"),
     ("companions.json", lambda d: _in(d, "kinds", "bowhand").__setitem__("seen_in", "no_such_coat"), "seen_in must be something worn on the chest"),
+    ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("id", ""), "companion id '' must be 1-32 chars"),
+    ("spells.json", lambda d: _in(d, "spells", "minor_mending").__setitem__("effects", None), "'minor_mending' does not do what a heal must"),
     ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("kind", "piper"), "unknown kind 'piper'"),
     ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("race", "deepkin"), "a deepkin cannot be a wizard"),
     ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("zone", "greenmeadow"), "no recruiter stands in 'greenmeadow'"),
