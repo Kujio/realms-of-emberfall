@@ -909,9 +909,25 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
   }
   for (const auto& m : c.mobs) {
     const std::string w = "mob '" + m.id + "': ";
-    if (m.specials.size() > 8) e.push_back(w + "at most 8 specials");
+    if (m.specials.size() > kMaxMobSpecials) e.push_back(w + "at most " + std::to_string(kMaxMobSpecials) + " specials");
     if (m.boss && !m.named) e.push_back(w + "a boss must also be named");
+    float last_stage = 1.0f;
+    std::size_t stages = 0;
     for (const auto& s : m.specials) {
+      // Phase 61: stages, in the order they come, and what is used only in part of the fight.
+      if (s.type == MobSpecialType::Stage) {
+        if (!(s.below > 0.0f && s.below < last_stage)) e.push_back(w + "stages need 'below' falling from under 1 toward 0, in the order listed");
+        else last_stage = s.below;
+        if (s.name.empty() || s.name.size() > 48) e.push_back(w + "a stage needs a name of at most 48 characters");
+        if (++stages == kMaxFightStages + 1) e.push_back(w + "at most " + std::to_string(kMaxFightStages) + " stages");
+      } else if (!s.name.empty()) {
+        e.push_back(w + "only a stage has a name");
+      }
+      if (s.from != 1.0f || s.until != 0.0f) {
+        if (s.type == MobSpecialType::Stage || s.type == MobSpecialType::Adds || s.type == MobSpecialType::Enrage || s.type == MobSpecialType::EnrageTimer)
+          e.push_back(w + "'from' and 'until' are for what it does over and over (not stage, adds, enrage or enrage_timer)");
+        if (!(s.until >= 0.0f && s.until < s.from && s.from <= 1.0f)) e.push_back(w + "'from' and 'until' must satisfy 0 <= until < from <= 1");
+      }
       const bool supports = s.type == MobSpecialType::Support;
       const bool casts = s.type == MobSpecialType::Proc || s.type == MobSpecialType::Cast || s.type == MobSpecialType::Aoe || supports;
       const AbilityDef* spell = casts ? c.find_mob_spell(s.effect) : nullptr;
@@ -960,6 +976,9 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
         if (!add) e.push_back(w + "adds name unknown mob '" + s.mob + "'");
         else if (add->boss || std::any_of(add->specials.begin(), add->specials.end(), [](const MobSpecial& x) { return x.type == MobSpecialType::Adds; }))
           e.push_back(w + "adds cannot be bosses or call adds themselves");
+        // Phase 61: creatures wait for each other's strikes, so a helper's would hold up its caller's.
+        else if (std::any_of(add->specials.begin(), add->specials.end(), [](const MobSpecial& x) { return x.warn != 0.0f; }))
+          e.push_back(w + "its helper '" + s.mob + "' has a strike of its own, which would hold up this one's");
         if (s.count < 1 || s.count > 8) e.push_back(w + "adds count must be 1..8");
         if (s.at.empty() || s.at.size() > 6) e.push_back(w + "adds need 1..6 health thresholds in 'at'");
         for (std::size_t k = 0; k < s.at.size(); ++k)

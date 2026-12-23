@@ -30,6 +30,7 @@ const CampStock := preload("res://scripts/world/camp_stock.gd")
 const StrikeMarks := preload("res://scripts/world/strike_marks.gd")
 const StrikeAlert := preload("res://scripts/ui/strike_alert.gd")
 const RailManners := preload("res://scripts/world/rail_manners.gd")
+const StageBanner := preload("res://scripts/ui/stage_banner.gd")
 
 ## Remote entities are drawn this far behind the newest snapshot so there are always two to blend.
 const INTERP_DELAY: float = 0.1
@@ -77,6 +78,8 @@ var fx: Effects
 var reticle: TargetReticle
 var strike_marks: StrikeMarks  # Phase 60: the ground a creature's strike will hit
 var strike_alert: StrikeAlert
+var stage_banner: StageBanner
+var fight_stages: Dictionary = {}  # Phase 61: entity id -> the last FightStage message about it
 ## Phase 60: who in the zone has a quest for us or waits for us (entity id -> QuestMark.kind), from QuestGuide.
 var quest_marks: Dictionary = {}
 var camp_stock: CampStock  # Phase 44: what lies by the wild camps' fires
@@ -137,6 +140,7 @@ var who_results: Dictionary = {}
 var last_invite: Dictionary = {}
 var last_dialog: Dictionary = {}
 var quest_journal: Dictionary = {}
+var title_list: Dictionary = {}  # Phase 61
 ## Faction regard tiers (server game/factions.hpp regard_text).
 const REGARDS: Array[String] = ["regards you as an ally", "looks upon you warmly", "kindly considers you", "judges you amiably",
 	"regards you indifferently", "looks your way apprehensively", "glowers at you dubiously", "glares at you threateningly",
@@ -801,6 +805,11 @@ func quest_share(quest_id: String) -> void:
 	Net.send(Proto.encode_quest_share({"quest_id": quest_id}))
 
 
+## Phase 61: go by this title from now on ("" = none).
+func choose_title(title_id: String) -> void:
+	Net.send(Proto.encode_title_choose({"id": title_id}))
+
+
 ## An NPC's dot on the maps: quest givers gold, the rest green.
 static func npc_dot(role: String) -> Color:
 	return Color(1.0, 0.85, 0.3) if role == "questgiver" else Color(0.45, 0.95, 0.45)
@@ -1180,6 +1189,7 @@ func _on_world_message(msg: Dictionary) -> void:
 				remotes.erase(eid)
 			_voice_engaged.erase(eid)
 			strike_marks.forget(eid)
+			fight_stages.erase(eid)
 			if eid == target_id:
 				target_id = 0
 				hud.clear_target()
@@ -1372,6 +1382,14 @@ func _on_world_message(msg: Dictionary) -> void:
 			_on_strike(msg)
 		Proto.AREA_WARNING_END:
 			_on_strike_end(msg)
+		Proto.FIGHT_STAGE:
+			_on_fight_stage(msg)
+		Proto.TITLE_LIST:
+			title_list = msg
+			for t: Dictionary in [{"id": "", "text": ""}] + (msg["titles"] as Array):
+				if str(t["id"]) == str(msg["chosen"]):
+					local_player.call("go_by", str(t["text"]))
+			hud.world_ui.call("set_titles", msg)
 		Proto.TRAVEL_OPTIONS:
 			last_travel = msg
 			hud.crafts.call("close_windows")
@@ -1432,6 +1450,20 @@ func _on_world_message(msg: Dictionary) -> void:
 			chat.add_system("Roll for %s: Need, Greed or Pass." % ItemDb.name_of(str(msg["item_id"])))
 
 
+## Phase 61: how a creature's fight goes. The first word of one is only where it stands; a later one that is further on
+## is news.
+func _on_fight_stage(msg: Dictionary) -> void:
+	var eid: int = int(msg["entity_id"])
+	var stage: int = int(msg["stage"])
+	var marks: Array = msg["marks"] as Array
+	var before: Dictionary = fight_stages.get(eid, {}) as Dictionary
+	fight_stages[eid] = msg
+	if eid == target_id:
+		hud.set_fight_stage(msg)
+	if not before.is_empty() and stage > int(before["stage"]) and stage - 2 < marks.size():
+		stage_banner.announce(_name_of(eid, true), str((marks[stage - 2] as Dictionary)["name"]))
+
+
 func _on_target_info(msg: Dictionary) -> void:
 	var eid: int = int(msg["entity_id"])
 	if eid == 0:
@@ -1461,6 +1493,7 @@ func _on_target_info(msg: Dictionary) -> void:
 		for_sale = kind == RemoteEntity.KIND_NPC and (remotes[eid] as RemoteEntity).class_id == "mount"
 		talker = (remotes[eid] as RemoteEntity).can_hail()
 	hud.set_target(_cap(str(msg["name"])), int(msg["level"]), target_con, int(msg["hp_pct"]), kind, talker, for_sale)
+	hud.set_fight_stage(fight_stages.get(eid, {}) as Dictionary)
 	reticle.set_color(TargetReticle.color_for(kind, target_con, Hud.CON_COLORS))
 
 
@@ -1841,6 +1874,8 @@ func _build_hud() -> void:
 	root.add_child(cues)  # under the HUD's windows and bars
 	strike_alert = StrikeAlert.new()
 	root.add_child(strike_alert)
+	stage_banner = StageBanner.new()
+	root.add_child(stage_banner)
 	hud = Hud.new()
 	root.add_child(hud)
 	hud.slot_used.connect(use_slot)
@@ -1863,6 +1898,7 @@ func _build_hud() -> void:
 	hud.world_ui.connect("dialog_chosen", dialog_choose)
 	hud.world_ui.connect("quest_abandoned", quest_abandon)
 	hud.world_ui.connect("quest_shared", quest_share)
+	hud.world_ui.connect("title_chosen", choose_title)
 	hud.world_ui.set("hidden_quests", Session.hidden_quests)
 	hud.world_ui.set("grouped", func() -> bool: return (group_state.get("members", []) as Array).size() > 1)
 	hud.world_ui.set("level_source", func() -> int: return my_level)

@@ -173,7 +173,7 @@ proto::QuestGuide Zone::quest_guide(const PlayerEntity& p) {
       for (const QuestDef* q : it->second) {
         if (p.quests.can_accept(*q, p.level, p.class_id, guide_day_) != QuestRefusal::None) continue;
         // What can be done again and again (a clerk's trade for seals) is always on offer: told of only with the goods in hand.
-        if (q->repeatable && !q->daily &&
+        if (q->repeatable && !q->daily && !q->weekly &&
             !std::all_of(q->steps.begin(), q->steps.end(), [&](const QuestStepDef& s) { return !s.item.empty() && carried(p, s.item) >= std::max(1, s.count); }))
           continue;
         mark = q->repeatable ? std::max(mark, kMarkBounty) : kMarkOffer;

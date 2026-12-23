@@ -8,6 +8,7 @@ signal travel_chosen(npc_id: int, dest: String)
 signal dialog_chosen(npc_id: int, key: String)
 signal quest_abandoned(quest_id: String)
 signal quest_shared(quest_id: String)
+signal title_chosen(title_id: String)  # Phase 61: "" = none
 
 ## QuestGoal.kind (protocol/messages.json).
 const GOAL_PERSON: int = 1
@@ -54,6 +55,7 @@ var _journal_win: PanelContainer
 var _journal_list: VBoxContainer
 var _faction_list: VBoxContainer
 var _journal_tabs: TabContainer
+var _title_list: VBoxContainer  # Phase 61
 var _tracker: VBoxContainer
 var _minimap: Control  # the minimap in its bezel (or the bare view, its art missing)
 var _minimap_view: MapView
@@ -78,11 +80,12 @@ func _ready() -> void:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json")) if FileAccess.file_exists("res://data/world.json") else null
 	if parsed is Dictionary:
 		_world = parsed
+	# (The windows last: an open one lies over the tracker and the minimap, not under them.)
+	_build_tracker()
+	_build_minimap()
 	_build_travel_window()
 	_build_dialog_window()
 	_build_journal_window()
-	_build_tracker()
-	_build_minimap()
 	_build_map_window()
 
 
@@ -273,10 +276,12 @@ func _dress_option(b: Button, key: String) -> void:
 		b.set_meta("reward", item)
 		b.tooltip_text = _reward_tooltip(item)
 		tint = ItemDb.rarity_color(item)
-	elif b.text.begins_with("[Done today]"):
+	elif b.text.begins_with("[Done today]") or b.text.begins_with("[Done this week]"):
 		tint = Color(0.6, 0.6, 0.58)
 	elif b.text.begins_with("Bounty:"):
 		tint = Color(1.0, 0.85, 0.4)
+	elif b.text.begins_with("Contract:"):  # Phase 61
+		tint = Color(1.0, 0.66, 0.38)
 	else:
 		return
 	for state: String in ["font_color", "font_hover_color", "font_focus_color"]:
@@ -340,6 +345,13 @@ func _build_journal_window() -> void:
 	_faction_list = VBoxContainer.new()
 	_faction_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fs.add_child(_faction_list)
+	var ts: ScrollContainer = ScrollContainer.new()  # Phase 61
+	ts.name = "Titles"
+	ts.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_journal_tabs.add_child(ts)
+	_title_list = VBoxContainer.new()
+	_title_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ts.add_child(_title_list)
 
 
 func _build_tracker() -> void:
@@ -380,6 +392,12 @@ func set_journal(msg: Dictionary) -> void:
 		step.text = "  Step %d of %d: %s" % [mini(int(qd["step"]) + 1, int(qd["steps"])), int(qd["steps"]), quest_line(qd)]
 		step.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.add_child(step)
+		if int(qd.get("group", 1)) > 1:  # Phase 61
+			var company: Label = Label.new()
+			company.name = "Company"
+			company.text = "  Kills count with %d or more of your group at them." % int(qd["group"])
+			company.add_theme_color_override("font_color", Color(1.0, 0.66, 0.38))
+			row.add_child(company)
 		if str(qd["turn_in"]) != "":
 			var who: Label = Label.new()
 			who.text = "  See: " + str(qd["turn_in"])
@@ -517,6 +535,44 @@ func set_factions(list: Array) -> void:
 		l.text = "%s: %s (%d)" % [str(fd["name"]), REGARDS[clampi(tier, 0, REGARDS.size() - 1)], int(fd["standing"])]
 		l.add_theme_color_override("font_color", Color(0.6, 1.0, 0.6) if tier <= 3 else (Color(1.0, 0.5, 0.45) if tier >= 6 else Color(0.9, 0.9, 0.85)))
 		_faction_list.add_child(l)
+
+
+## Phase 61: a TitleList message: those we have earned first, each to be chosen, then the rest and how to come by them.
+func set_titles(msg: Dictionary) -> void:
+	for c: Node in _title_list.get_children():
+		_title_list.remove_child(c)
+		c.queue_free()
+	var chosen: String = str(msg["chosen"])
+	var all: Array = msg["titles"] as Array
+	var earned: Array = all.filter(func(t: Dictionary) -> bool: return bool(t["earned"]))
+	var head: Label = Label.new()
+	head.text = "%d of %d earned" % [earned.size(), all.size()]
+	_title_list.add_child(head)
+	if not earned.is_empty():
+		_title_list.add_child(_title_button("", "No title", "", chosen == ""))
+	for t: Dictionary in earned:
+		_title_list.add_child(_title_button(str(t["id"]), str(t["text"]), str(t["how"]), chosen == str(t["id"])))
+	for t: Dictionary in all:
+		if bool(t["earned"]):
+			continue
+		var l: Label = Label.new()
+		l.text = "%s: %s" % [str(t["text"]), str(t["how"])]
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_color_override("font_color", Color(0.62, 0.6, 0.56))
+		_title_list.add_child(l)
+
+
+func _title_button(id: String, text: String, how: String, on: bool) -> Button:
+	var b: Button = Button.new()
+	b.name = "Title_" + (id if id != "" else "none")
+	b.toggle_mode = true
+	b.set_pressed_no_signal(on)
+	b.text = text + ("  (yours now)" if on else "")
+	b.tooltip_text = how
+	b.pressed.connect(func() -> void:
+		b.set_pressed_no_signal(on)  # (it is ours when the server says so)
+		title_chosen.emit(id))
+	return b
 
 
 func toggle_journal() -> void:

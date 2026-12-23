@@ -621,6 +621,7 @@ void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double b
   // cannot outweigh the player who did the real work.
   const int credited = std::min(damage, m.hp);
   m.hp -= damage;
+  m.hurt_to = std::min(m.hurt_to, m.hp);  // Phase 61 (its helpers may have healed it before it next thinks)
   m.changed_tick = tick_;
   auto it = std::find_if(m.damage_by.begin(), m.damage_by.end(), [&](const auto& e) { return e.first == attacker.char_id; });
   if (it != m.damage_by.end()) it->second += credited;
@@ -716,8 +717,16 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
     for (std::int64_t cid : party)
       if (PlayerEntity* pp = find_by_char(cid)) faction_hits(*pp, *fd, sink);
   // Quest credit (and quest item drops) for everyone who shares the kill.
+  // Phase 61: a contract counts who was there. (The winner shares a kill from afar too: their spell may finish it.)
+  const auto there = static_cast<int>(std::count_if(party.begin(), party.end(), [&](std::int64_t cid) {
+    const PlayerEntity* pp = find_by_char(cid);
+    return pp && !pp->dead && horizontal_distance(pp->pos, m.pos) <= content_.social.group_xp_range;
+  }));
   for (std::int64_t cid : party)
-    if (PlayerEntity* pp = find_by_char(cid)) quest_on_kill(*pp, *m.def, sink);
+    if (PlayerEntity* pp = find_by_char(cid)) {
+      quest_on_kill(*pp, *m.def, there, sink);
+      if (m.def->boss && pp->quests.slay(m.def->id)) pp->titles_dirty = pp->save_dirty = true;  // Phase 61: titles ask for them
+    }
   // Phase 14: a raid's winner who was too far from the kill is not in its party; whoever is loots it.
   // With nobody from the raid at the kill (a damage-over-time effect finishing it after everyone left),
   // nobody earns it: like the experience and the credit, the loot is not dropped.
@@ -861,6 +870,7 @@ void Zone::recompute_level(PlayerEntity& p, ZoneSink& sink, bool announce, bool 
   // Losing a level can lock gems; their spells stay in the book.
   for (std::size_t g = static_cast<std::size_t>(std::max(0, gem_count(p.level, rules_.spells))); g < kMaxGems; ++g) p.gems[g].clear();
   p.changed_tick = tick_;
+  p.titles_dirty = true;  // Phase 61
   if (announce) {
     if (level > old) {
       send(sink, p, proto::ChatMessage{kChatSystem, "", "You have gained a level! Welcome to level " + std::to_string(level) + "!"});

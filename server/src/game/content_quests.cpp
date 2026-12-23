@@ -16,6 +16,12 @@ const QuestDef* Content::find_quest(std::string_view id) const {
   return nullptr;
 }
 
+const TitleDef* Content::find_title(std::string_view id) const {
+  for (const auto& t : titles)
+    if (t.id == id) return &t;
+  return nullptr;
+}
+
 namespace content_detail {
 
 namespace {
@@ -53,7 +59,9 @@ void parse_quests(Parser& p, const ContentDocs& docs, Content& c) {
     if (j.is_object() && j.contains("classes")) q.classes = p.str_list(j, "classes", w);
     if (j.is_object() && j.contains("prereqs")) q.prereqs = p.str_list(j, "prereqs", w);
     q.daily = p.boolean(j, "daily", w, false, false);
-    q.repeatable = p.boolean(j, "repeatable", w, false, false) || q.daily;
+    q.weekly = p.boolean(j, "weekly", w, false, false);
+    q.group = p.integer(j, "group", w, 1, false);
+    q.repeatable = p.boolean(j, "repeatable", w, false, false) || q.daily || q.weekly;
     q.epic = p.boolean(j, "epic", w, false, false);
     q.zone = p.str(j, "zone", w, false);
     q.offer = p.str(j, "offer", w);
@@ -101,6 +109,23 @@ void parse_quests(Parser& p, const ContentDocs& docs, Content& c) {
     }
     c.quests.push_back(std::move(q));
   }
+  if (!docs.quests.contains("titles")) return;  // Phase 61
+  const auto* titles = p.list(docs.quests, "titles", "quests.json");
+  if (!titles) return;
+  for (std::size_t i = 0; i < titles->size(); ++i) {
+    const auto& j = (*titles)[i];
+    const std::string w = "titles[" + std::to_string(i) + "]";
+    TitleDef t;
+    t.id = p.str(j, "id", w);
+    t.text = p.str(j, "text", w);
+    t.how = p.str(j, "how", w);
+    if (j.is_object() && j.contains("quests")) t.quests = p.str_list(j, "quests", w);
+    if (j.is_object() && j.contains("any_quest")) t.any_quest = p.str_list(j, "any_quest", w);
+    if (j.is_object() && j.contains("slain")) t.slain = p.str_list(j, "slain", w);
+    t.contracts = p.integer(j, "contracts", w, 0, false);
+    t.level = p.integer(j, "level", w, 0, false);
+    c.titles.push_back(std::move(t));
+  }
 }
 
 void validate_quests(const Content& c, std::vector<std::string>& e) {
@@ -134,6 +159,8 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
       if (!pq) e.push_back(w + "unknown prerequisite '" + pre + "'");
       else if (pq->repeatable) e.push_back(w + "prerequisite '" + pre + "' is repeatable, which never counts as done");
     }
+    if (q.daily && q.weekly) e.push_back(w + "is daily or weekly, not both");  // Phase 61
+    if (q.group < 1 || q.group > c.social.group_max) e.push_back(w + "group must be 1.." + std::to_string(c.social.group_max));
     if (q.steps.empty() || q.steps.size() > 12) e.push_back(w + "needs 1..12 steps");
     if (q.offer.size() > 1000 || q.complete.size() > 1000 || q.progress.size() > 1000 || q.accepted.size() > 1000) e.push_back(w + "texts are at most 1000 characters");
     for (const auto& s : q.steps) {
@@ -205,6 +232,26 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
       if (v < -500 || v > 500) e.push_back(w + "faction rewards must be -500..500");
     }
     if (q.xp_levels < 0.0 || q.xp_levels > 3.0 || q.coin < 0 || q.coin > 10000000) e.push_back(w + "xp must be 0..3 levels and coin 0..10000000");
+  }
+  // Phase 61: titles, each earned by something that can be done.
+  std::set<std::string> title_ids;
+  if (c.titles.size() > 64) e.emplace_back("at most 64 titles");
+  for (const auto& t : c.titles) {
+    const std::string w = "title '" + t.id + "': ";
+    if (!title_ids.insert(t.id).second) e.push_back(w + "defined twice");
+    if (t.id.empty() || t.id.size() > 32) e.push_back(w + "id must be 1..32 characters");
+    if (t.text.empty() || t.text.size() > 48 || t.how.empty() || t.how.size() > 128) e.push_back(w + "text must be 1..48 and how 1..128 characters");
+    if (t.quests.empty() && t.any_quest.empty() && t.slain.empty() && t.contracts == 0 && t.level == 0) e.push_back(w + "asks for nothing");
+    for (const auto* list : {&t.quests, &t.any_quest})
+      for (const auto& id : *list) {
+        const QuestDef* q = c.find_quest(id);
+        if (!q) e.push_back(w + "names unknown quest '" + id + "'");
+        else if (q->repeatable) e.push_back(w + "names '" + id + "', which is repeatable and never counts as done");
+      }
+    for (const auto& id : t.slain)
+      if (const MobDef* m = c.find_mob(id); !m || !m->boss) e.push_back(w + "slain names '" + id + "', which is no boss");
+    if (t.contracts < 0 || t.contracts > 10000) e.push_back(w + "contracts must be 0..10000");
+    if (t.level < 0 || t.level > c.rules.max_level) e.push_back(w + "level must be 0..max_level");
   }
   // Prerequisites never form a loop.
   std::map<std::string, int> state;  // 0 unvisited, 1 visiting, 2 done

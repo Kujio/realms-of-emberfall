@@ -75,6 +75,7 @@ var visual: CharacterVisual
 var _buffer: Array[Dictionary] = []
 var _tag: Label3D
 var guild: String = ""  # players: their guild, shown under the name
+var title: String = ""  # players: the title they go by, after the name (Phase 61)
 var _last_pos: Vector3 = Vector3.ZERO
 var _has_last: bool = false
 var _speed: float = 0.0
@@ -111,6 +112,7 @@ func _apply_spawn(spawn: Dictionary) -> void:
 	owner_id = int(spawn.get("owner_id", 0))
 	scale_factor = clampf(float(spawn["scale"]), 0.1, 10.0)
 	guild = str(spawn.get("guild", ""))
+	title = str(spawn.get("title", "")) if kind == KIND_PLAYER else ""
 	if kind == KIND_PLAYER and spawn.has("main_hand"):
 		equipment = {"main_hand": str(spawn["main_hand"]), "off_hand": str(spawn["off_hand"]), "ranged": str(spawn["ranged"]),
 			"chest": str(spawn.get("chest", "")), "head": str(spawn.get("head", ""))}
@@ -262,8 +264,9 @@ func _tag_text() -> String:
 		return "%s\n<charmed>" % display_name
 	if service_role() != "":
 		return "%s\n<%s>" % [display_name, str(WALKER_TITLES.get(class_id, class_id.capitalize()))]
-	if kind == KIND_PLAYER and guild != "":
-		return "%s\n<%s>" % [display_name, guild]
+	if kind == KIND_PLAYER:
+		var known_as: String = display_name if title == "" else "%s %s" % [display_name, title]
+		return known_as if guild == "" else "%s\n<%s>" % [known_as, guild]
 	return display_name
 
 

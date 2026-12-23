@@ -122,6 +122,7 @@ bool Zone::quest_on_offer(const QuestDef& q) const {
 }
 
 std::string Zone::bounties_change_in() const { return format_span(quest_day_left(wall_now_, rules_.quests.daily_reset_hour)); }
+std::string Zone::contracts_change_in() const { return format_span(quest_week_left(wall_now_, rules_.quests.daily_reset_hour)); }
 
 // Phase 59: what the player may pick from: the choices their race and class can use, or all if they can use none.
 std::vector<const ItemDef*> Zone::quest_choices(const PlayerEntity& p, const QuestDef& q) const {
@@ -149,11 +150,15 @@ void Zone::send_dialog(PlayerEntity& p, const NpcEntity& n, const std::string& t
     else add("status:" + q->id, "[In progress] " + q->name);
   }
   const auto bounties = daily_offers(content_.quests, n.def->id, today(), rules_.quests.daily_offers);
-  if (!bounties.empty() && text == n.def->greeting) d.text = cut(text + "\n\n(New bounties go up in " + bounties_change_in() + ".)", 1024);
+  if (!bounties.empty() && text == n.def->greeting) {
+    const bool contract = std::any_of(content_.quests.begin(), content_.quests.end(), [&](const QuestDef& q) { return q.weekly && q.giver == n.def->id; });
+    d.text = cut(text + "\n\n(New bounties go up in " + bounties_change_in() + (contract ? ", contracts in " + contracts_change_in() : "") + ".)", 1024);
+  }
   for (const auto& q : content_.quests) {
     if (q.giver != n.def->id || (q.daily && std::find(bounties.begin(), bounties.end(), &q) == bounties.end())) continue;
     const QuestRefusal r = p.quests.can_accept(q, p.level, p.class_id, today());
     if (r == QuestRefusal::Today) add("offer:" + q.id, "[Done today] " + q.name);
+    else if (r == QuestRefusal::Week) add("offer:" + q.id, "[Done this week] " + q.name);
     // Offers you can take now, and (to tell you there is more) ones only a few levels away.
     else if (r == QuestRefusal::None) add("offer:" + q.id, q.name + " (level " + std::to_string(q.level) + ")");
     else if (r == QuestRefusal::Level && q.min_level <= p.level + 3) add("offer:" + q.id, q.name + " (from level " + std::to_string(q.min_level) + ")");
@@ -274,7 +279,9 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
     std::string text = q->offer;
     const QuestRefusal r = p.quests.can_accept(*q, p.level, p.class_id, today());
     if (r == QuestRefusal::Today) text = "That one is done for today, and paid for. New bounties go up in " + bounties_change_in() + ".";
+    if (r == QuestRefusal::Week) text = "That contract is fulfilled, and paid for. It is up again in " + contracts_change_in() + ".";
     if (r == QuestRefusal::Level) text += "\n\n(Come back when you are level " + std::to_string(q->min_level) + ".)";
+    if (q->group > 1) text += "\n\n(Kills count only with " + std::to_string(q->group) + " or more of your group at them.)";
     d.text = cut(text, 1024);
     if (r == QuestRefusal::None) d.options.push_back({cut("accept:" + q->id, 64), "I will do it."});
     d.options.push_back({"back", "Perhaps another time."});
@@ -317,6 +324,8 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
 void Zone::complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q, std::string_view choice, ZoneSink& sink) {
   if (q.daily && p.quests.done_on(q.id, today()))  // (only a clock set back brings this about)
     return send_dialog(p, n, "That one is paid for today. Come back when new bounties go up.", sink);
+  if (q.weekly && p.quests.done_in(q.id, quest_week(today())))
+    return send_dialog(p, n, "That one is paid for this week. Come back when the contract is up again.", sink);
   std::vector<QuestRewardItem> rewards = q.items;
   if (!choice.empty()) rewards.push_back({std::string(choice), 1});
   for (const auto& r : rewards)  // Phase 19 (audit M11): a lore reward they already hold waits
@@ -346,6 +355,7 @@ void Zone::complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q
     award_xp(p, xp, sink);
   }
   p.journal_dirty = true;
+  p.titles_dirty = true;  // Phase 61
   p.save_dirty = true;
   sink.zone_character_changed(p);
   send_dialog(p, n, q.complete, sink);
@@ -420,9 +430,21 @@ void Zone::quest_on_craft(PlayerEntity& p, const RecipeDef& r, ZoneSink& sink) {
   quest_progress(p, p.quests.on_craft(active_quest_defs(p), r.id), sink);
 }
 
-void Zone::quest_on_kill(PlayerEntity& p, const MobDef& m, ZoneSink& sink) {
+void Zone::quest_on_kill(PlayerEntity& p, const MobDef& m, int party, ZoneSink& sink) {
   if (p.quests.active().empty()) return;
-  const auto defs = active_quest_defs(p);
+  auto defs = active_quest_defs(p);
+  // Phase 61: a contract for a group moves only with enough of one at the kill; say so when this one would have counted.
+  std::erase_if(defs, [&](const QuestDef* q) {
+    if (q->group <= 1 || party >= q->group) return false;  // (one of their own counts however far off the kill is)
+    const ActiveQuest* a = p.quests.find(q->id);
+    if (a && a->step >= 0 && a->step < static_cast<int>(q->steps.size())) {
+      const QuestStepDef& s = q->steps[static_cast<std::size_t>(a->step)];
+      const auto& wanted = s.type == QuestStepType::Kill ? s.mobs : s.drops_from;
+      if (std::find(wanted.begin(), wanted.end(), m.id) != wanted.end())
+        send(sink, p, proto::ChatMessage{kChatSystem, "", q->name + ": this does not count, it takes " + std::to_string(q->group) + " of a group."});
+    }
+    return true;
+  });
   quest_progress(p, p.quests.on_kill(defs, m.id), sink);
   // Quest items fall only for those who need them.
   for (const QuestDef* q : defs) {
@@ -462,6 +484,7 @@ void Zone::send_journal(PlayerEntity& p, ZoneSink& sink) {
     e.step = static_cast<std::uint8_t>(std::clamp(a.step, 0, 255));
     e.ready = a.step >= static_cast<int>(q->steps.size());
     e.epic = q->epic;
+    e.group = static_cast<std::uint8_t>(std::clamp(q->group, 1, 255));
     const NpcDef* ti = content_.find_npc(q->turn_in_npc());
     e.turn_in = ti ? cut(ti->name, 64) : "";
     if (e.ready) {

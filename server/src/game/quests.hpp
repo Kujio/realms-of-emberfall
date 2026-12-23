@@ -11,6 +11,11 @@
 // Phase 59: a *daily* quest (a bounty) can be done again, but once a day: real days, turning at
 // rules.quests.daily_reset_hour UTC. A giver shows rules.quests.daily_offers of its dailies each day, in turn.
 // And a quest may offer a choice of reward, one of which the player picks when turning it in.
+//
+// Phase 61: a *weekly* quest (a contract) likewise, once a week, the weeks turning on Mondays. A quest may ask for a
+// `group`: its kills count only with that many of one group (or raid) at them. And titles: what a character may put
+// after their name, earned by quests done, bosses slain, contracts fulfilled or their level. The book keeps what they
+// are judged by, and the one chosen.
 #pragma once
 
 #include <cstdint>
@@ -57,6 +62,8 @@ struct QuestDef {
   std::vector<std::string> prereqs;  // quests that must be done first
   bool repeatable = false;
   bool daily = false;     // Phase 59: a bounty, once a day (repeatable too)
+  bool weekly = false;    // Phase 61: a contract, once a week (repeatable too)
+  int group = 1;          // Phase 61: how many of a group must be at a kill for it to count
   std::string zone;       // where it happens (journal hint)
   std::string offer;      // the giver's pitch
   std::string accepted;   // said on accepting
@@ -80,11 +87,24 @@ struct ActiveQuest {
   int count = 0;  // kills (or combines) so far on a kill (or craft) step
 };
 
-enum class QuestRefusal : std::uint8_t { None, Unknown, Level, Class, Prereq, Active, Done, Full, Today };  // Today: a daily already done
+enum class QuestRefusal : std::uint8_t { None, Unknown, Level, Class, Prereq, Active, Done, Full, Today, Week };  // Today, Week: a daily or weekly already done
+
+// Phase 61: a title (content/quests.json "titles"), earned when all it asks for is there.
+struct TitleDef {
+  std::string id;
+  std::string text;                     // follows the name ("the Road-Warden")
+  std::string how;                      // how it is earned, in words
+  std::vector<std::string> quests;      // every one of these done
+  std::vector<std::string> any_quest;   // one of these done
+  std::vector<std::string> slain;       // every one of these bosses slain
+  int contracts = 0;                    // so many weekly contracts fulfilled
+  int level = 0;                        // at least this level
+};
 
 class QuestBook {
  public:
   static constexpr std::size_t kMaxActive = 20;
+  static constexpr std::size_t kMaxSlain = 256;
 
   const std::vector<ActiveQuest>& active() const { return active_; }
   const std::vector<std::string>& done() const { return done_; }
@@ -96,6 +116,7 @@ class QuestBook {
   // Phase 59: whether daily quest `id` was turned in on `day`, or any daily on a later one: a day that is over stays
   // over, so a clock set back gives no second go (none is on until the clock has caught up).
   bool done_on(std::string_view id, std::int64_t day) const;
+  bool done_in(std::string_view id, std::int64_t week) const;  // Phase 61: the same of a weekly quest and its week
   bool accept(const QuestDef& q);
   bool abandon(std::string_view id);
   // A kill of `mob_id`: advances every kill step it counts for. Returns the quests that moved.
@@ -112,8 +133,15 @@ class QuestBook {
   // Repeatable quests do not count as done; a daily one is remembered until a later day's is done.
   bool complete(const QuestDef& q, std::int64_t day = 0);
 
-  // {"active":[{"id":..,"step":..,"count":..}],"done":[..],"daily":{"id":day}} ("daily" only when there are
-  // any). Parsing drops anything malformed.
+  // Phase 61: what titles are judged by, and the title gone by ("" = none).
+  int contracts() const { return contracts_; }
+  bool has_slain(std::string_view boss) const;
+  bool slay(std::string_view boss);  // true if it is the first time
+  const std::string& title() const { return title_; }
+  void set_title(std::string_view id) { title_ = std::string(id); }
+
+  // {"active":[{"id":..,"step":..,"count":..}],"done":[..],"daily":{"id":day},"weekly":{"id":week},"contracts":n,
+  // "slain":[..],"title":".."} (those after "done" only when there are any). Parsing drops anything malformed.
   std::string to_json() const;
   static QuestBook from_json(std::string_view text);
 
@@ -124,12 +152,22 @@ class QuestBook {
   std::vector<ActiveQuest> active_;
   std::vector<std::string> done_;
   std::vector<std::pair<std::string, std::int64_t>> daily_;  // Phase 59: dailies turned in -> the quest day
+  std::vector<std::pair<std::string, std::int64_t>> weekly_;  // Phase 61: weeklies turned in -> the quest week
+  int contracts_ = 0;
+  std::vector<std::string> slain_;
+  std::string title_;
 };
 
 // Phase 59: the quest day at unix time `unix_seconds`, a new one starting at `reset_hour` (0..23, UTC), and
 // the seconds left of it (1..86400).
 std::int64_t quest_day(std::int64_t unix_seconds, int reset_hour);
 std::int64_t quest_day_left(std::int64_t unix_seconds, int reset_hour);
+
+// Phase 61: the week quest day `day` is in (they start on Mondays), and the seconds left of the one at `unix_seconds`.
+std::int64_t quest_week(std::int64_t day);
+std::int64_t quest_week_left(std::int64_t unix_seconds, int reset_hour);
+
+bool title_earned(const TitleDef& t, const QuestBook& book, int level);
 
 // Phase 59: which of `giver`'s dailies are up on `day`: `count` of them, a different run each day, so that all
 // come round in turn (all of them when there are no more than that).

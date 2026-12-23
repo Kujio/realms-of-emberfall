@@ -179,13 +179,19 @@ TEST_CASE("a bounty has a mark of its own, gone once it is done for the day", "[
   CHECK(Place::mark(out.guide(p), npc) == kBounty);
   const std::int64_t today = quest_day(kNoon, content().rules.quests.daily_reset_hour);
   std::string daily;
+  std::string weekly;
+  for (const auto& q : content().quests)
+    if (q.weekly) weekly += (weekly.empty() ? "\"" : ",\"") + q.id + "\":" + std::to_string(quest_week(today));
   for (const auto& q : content().quests)
     if (q.daily) daily += (daily.empty() ? "\"" : ",\"") + q.id + "\":" + std::to_string(today);
   out.zone.find(p)->quests = QuestBook::from_json(R"({"active":[],"done":[)" + done + R"(],"daily":{)" + daily + "}}");
   out.zone.find(p)->journal_dirty = true;
+  CHECK(Place::mark(out.guide(p), npc) == kBounty);  // Phase 61: the week's contract is still up
+  out.zone.find(p)->quests = QuestBook::from_json(R"({"active":[],"done":[)" + done + R"(],"daily":{)" + daily + R"(},"weekly":{)" + weekly + "}}");
+  out.zone.find(p)->journal_dirty = true;
   CHECK(Place::mark(out.guide(p), npc) == 0);  // (nor for the trade in seals, always open...)
   // ...until there are enough of them in hand.
-  const auto trade = std::find_if(content().quests.begin(), content().quests.end(), [&](const QuestDef& q) { return q.repeatable && !q.daily && q.giver == giver.id; });
+  const auto trade = std::find_if(content().quests.begin(), content().quests.end(), [&](const QuestDef& q) { return q.repeatable && !q.daily && !q.weekly && q.giver == giver.id; });
   REQUIRE(trade != content().quests.end());
   REQUIRE(out.zone.give(p, trade->steps[0].item, trade->steps[0].count, out.sink));
   CHECK(Place::mark(out.guide(p), npc) == kBounty);

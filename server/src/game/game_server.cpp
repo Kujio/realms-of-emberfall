@@ -1264,6 +1264,10 @@ void GameServer::handle(Session& s, const proto::QuestShare& m) {
   if (Zone* z = world_action(s, "quest share in wrong state")) z->quest_share(s.entity, m.quest_id, *this);
 }
 
+void GameServer::handle(Session& s, const proto::TitleChoose& m) {
+  if (Zone* z = world_action(s, "title in wrong state")) z->title_choose(s.entity, m.id, *this);
+}
+
 void GameServer::handle(Session& s, const proto::TravelOpen& m) {
   if (Zone* z = world_action(s, "travel in wrong state")) z->travel_open(s.entity, m.npc_id, *this);
 }

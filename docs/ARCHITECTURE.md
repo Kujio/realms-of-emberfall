@@ -63,7 +63,7 @@ half-open logins, and every second flushes saves. `Zone::tick` runs in phases (r
 
 1. **players** — buff/DoT ticks, queued movement inputs (validated), casting and songs.
 2. **mobs** — effects, AI (idle, aggro, chase, leash, flee) and pathing (A* on a nav grid, budgeted). A strike (Phase 60,
-   `strikes.cpp`: an area attack shown before it lands) is wound up and landed here, its marks sent to everyone in sight.
+   `strikes.cpp`: an area attack shown before it lands) is wound up and landed here, its marks sent to everyone in sight; so is a fight's next stage (Phase 61) begun.
 3. **combat** — auto-attack swings, avoidance and mitigation, procs, threat, deaths.
 4. **world** — respawns, corpse decay, loot rolls, trades, vendors, travel, regen.
 5. **interest** — each player's visible set from a spatial hash (with hysteresis); spawns/despawns.

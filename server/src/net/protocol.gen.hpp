@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 34;
+inline constexpr std::uint16_t kProtocolVersion = 35;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -149,6 +149,9 @@ enum class MsgId : std::uint16_t {
   AreaWarningEnd = 158,
   QuestGuide = 159,
   QuestShare = 160,
+  FightStage = 161,
+  TitleList = 162,
+  TitleChoose = 163,
 };
 
 struct CharSummary {
@@ -313,6 +316,40 @@ struct StrikeArea {
     if (!r.f32(yaw)) return false;
     if (!r.f32(range)) return false;
     if (!r.f32(width)) return false;
+    return true;
+  }
+};
+
+struct StageMark {
+  std::uint8_t at_pct{};
+  std::string name;
+  void encode(Writer& w) const {
+    w.u8(at_pct);
+    w.str(name, 48);
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(at_pct)) return false;
+    if (!r.str(name, 48)) return false;
+    return true;
+  }
+};
+
+struct TitleEntry {
+  std::string id;
+  std::string text;
+  std::string how;
+  bool earned{};
+  void encode(Writer& w) const {
+    w.str(id, 32);
+    w.str(text, 48);
+    w.str(how, 128);
+    w.boolean(earned);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(id, 32)) return false;
+    if (!r.str(text, 48)) return false;
+    if (!r.str(how, 128)) return false;
+    if (!r.boolean(earned)) return false;
     return true;
   }
 };
@@ -748,6 +785,7 @@ struct QuestEntry {
   bool ready{};
   bool epic{};
   std::string turn_in;
+  std::uint8_t group{};
   void encode(Writer& w) const {
     w.str(id, 48);
     w.str(name, 64);
@@ -761,6 +799,7 @@ struct QuestEntry {
     w.boolean(ready);
     w.boolean(epic);
     w.str(turn_in, 64);
+    w.u8(group);
   }
   bool decode(Reader& r) {
     if (!r.str(id, 48)) return false;
@@ -775,6 +814,7 @@ struct QuestEntry {
     if (!r.boolean(ready)) return false;
     if (!r.boolean(epic)) return false;
     if (!r.str(turn_in, 64)) return false;
+    if (!r.u8(group)) return false;
     return true;
   }
 };
@@ -938,6 +978,7 @@ struct WhoEntry {
   std::string guild;
   bool gm{};
   std::uint8_t group_size{};
+  std::string title;
   void encode(Writer& w) const {
     w.str(name, 15);
     w.u8(level);
@@ -947,6 +988,7 @@ struct WhoEntry {
     w.str(guild, 32);
     w.boolean(gm);
     w.u8(group_size);
+    w.str(title, 48);
   }
   bool decode(Reader& r) {
     if (!r.str(name, 15)) return false;
@@ -957,6 +999,7 @@ struct WhoEntry {
     if (!r.str(guild, 32)) return false;
     if (!r.boolean(gm)) return false;
     if (!r.u8(group_size)) return false;
+    if (!r.str(title, 48)) return false;
     return true;
   }
 };
@@ -1468,6 +1511,7 @@ struct EntitySpawn {
   std::string mount;
   std::string carry;
   std::vector<std::string> wares;
+  std::string title;
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.u8(kind);
@@ -1500,6 +1544,7 @@ struct EntitySpawn {
         w.str(wares[i], 32);
       }
     }
+    w.str(title, 48);
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -1537,6 +1582,7 @@ struct EntitySpawn {
         wares.push_back(std::move(v));
       }
     }
+    if (!r.str(title, 48)) return false;
     return true;
   }
 };
@@ -4288,6 +4334,88 @@ struct QuestShare {
   }
 };
 
+struct FightStage {
+  static constexpr MsgId kId = MsgId::FightStage;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "FightStage";
+  std::uint32_t entity_id{};
+  std::uint8_t stage{};
+  std::vector<StageMark> marks;
+  void encode(Writer& w) const {
+    w.u32(entity_id);
+    w.u8(stage);
+    { const std::size_t count = std::min<std::size_t>(marks.size(), 6);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        marks[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(entity_id)) return false;
+    if (!r.u8(stage)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 6) return r.fail();
+      marks.clear();
+      marks.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        StageMark v;
+        if (!v.decode(r)) return false;
+        marks.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
+struct TitleList {
+  static constexpr MsgId kId = MsgId::TitleList;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "TitleList";
+  std::vector<TitleEntry> titles;
+  std::string chosen;
+  void encode(Writer& w) const {
+    { const std::size_t count = std::min<std::size_t>(titles.size(), 64);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        titles[i].encode(w);
+      }
+    }
+    w.str(chosen, 32);
+  }
+  bool decode(Reader& r) {
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 64) return r.fail();
+      titles.clear();
+      titles.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        TitleEntry v;
+        if (!v.decode(r)) return false;
+        titles.push_back(std::move(v));
+      }
+    }
+    if (!r.str(chosen, 32)) return false;
+    return true;
+  }
+};
+
+struct TitleChoose {
+  static constexpr MsgId kId = MsgId::TitleChoose;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "TitleChoose";
+  std::string id;
+  void encode(Writer& w) const {
+    w.str(id, 32);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(id, 32)) return false;
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -4412,6 +4540,9 @@ inline const char* msg_name(std::uint16_t id) {
     case 158: return "AreaWarningEnd";
     case 159: return "QuestGuide";
     case 160: return "QuestShare";
+    case 161: return "FightStage";
+    case 162: return "TitleList";
+    case 163: return "TitleChoose";
     default: return "Unknown";
   }
 }
@@ -4541,6 +4672,9 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 158: dir = Direction::ServerToClient; channel = 0; return true;
     case 159: dir = Direction::ServerToClient; channel = 0; return true;
     case 160: dir = Direction::ClientToServer; channel = 0; return true;
+    case 161: dir = Direction::ServerToClient; channel = 0; return true;
+    case 162: dir = Direction::ServerToClient; channel = 0; return true;
+    case 163: dir = Direction::ClientToServer; channel = 0; return true;
     default: return false;
   }
 }
@@ -4709,6 +4843,9 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 158: { AreaWarningEnd m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 159: { QuestGuide m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 160: { QuestShare m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 161: { FightStage m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 162: { TitleList m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 163: { TitleChoose m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <span>
@@ -251,6 +252,9 @@ struct PlayerEntity {
   bool factions_dirty = false;     // send FactionStandings at the end of the tick
   QuestBook quests;                // quest progress (persisted as JSON)
   bool journal_dirty = false;      // send QuestJournal at the end of the tick
+  bool titles_dirty = true;        // Phase 61: look at which titles they have earned at the end of the tick
+  std::optional<std::vector<const TitleDef*>> titles;  // ... those they had when last looked (none yet: just arrived)
+  std::optional<std::string> title_shown;  // ... and what those who see them were last told of the one they go by
   bool guide_dirty = true;         // Phase 60: work out the QuestGuide at the end of the tick (else once a second)
   std::vector<std::uint8_t> guide_sent;  // the QuestGuide packet last sent
   struct SharedQuest {             // Phase 60: a quest a group mate has offered (quest nullptr = none)
@@ -473,6 +477,9 @@ struct MobEntity {
   float enrage_pct = 0.0f;                   // extra melee damage from enrages
   bool enraged = false;
   bool timer_enraged = false;
+  float lowest = 1.0f;                       // Phase 61: the lowest its health has been this fight (a fraction) ...
+  int stage = 1;                             // ... and the stage it is in
+  int hurt_to = std::numeric_limits<int>::max();  // its health after the worst blow since its stages were last looked at
   std::vector<EntityId> adds;                // helpers it called (they leave if it resets)
   EntityId add_of = 0;                       // the boss that called this one
   // Phase 60: the strike it is winding up (id 0 = none): which of its specials, where it will land, and when.
@@ -752,6 +759,10 @@ class Zone {
   // Phase 60: offers a quest the player is on to their group mates in the zone who could take it, and a mate's answer.
   void quest_share(EntityId player, std::string_view quest_id, ZoneSink& sink);
   void quest_share_answer(EntityId player, bool accept, ZoneSink& sink);
+  // Phase 61 (zone_titles.cpp): go by a title one has earned ("" = none); "/title ..."; the text after a player's name.
+  void title_choose(EntityId player, std::string_view title_id, ZoneSink& sink);
+  void title_command(EntityId player, std::string_view what, ZoneSink& sink);
+  std::string title_of(const PlayerEntity& p) const;
   // How many of an item the player carries in the pack and its bags.
   int carried(const PlayerEntity& p, std::string_view item_id) const;
   void set_loot_rule(EntityId player, LootRule rule, ZoneSink& sink);
@@ -1276,7 +1287,9 @@ class Zone {
   std::int64_t today() const { return quest_day(wall_now_, rules_.quests.daily_reset_hour); }
   bool quest_on_offer(const QuestDef& q) const;
   std::string bounties_change_in() const;
-  void quest_on_kill(PlayerEntity& p, const MobDef& m, ZoneSink& sink);
+  void quest_on_kill(PlayerEntity& p, const MobDef& m, int party, ZoneSink& sink);  // `party`: how many of theirs were at it
+  std::string contracts_change_in() const;  // Phase 61
+  void refresh_titles(PlayerEntity& p, ZoneSink& sink);
   void quest_on_craft(PlayerEntity& p, const RecipeDef& r, ZoneSink& sink);  // Phase 16
   void quest_progress(PlayerEntity& p, const std::vector<std::string>& moved, ZoneSink& sink);
   void send_journal(PlayerEntity& p, ZoneSink& sink);
@@ -1317,6 +1330,7 @@ class Zone {
 
   // --- mob specials (zone_specials.cpp)
   void mob_specials(MobEntity& m, EntityId target, ZoneSink& sink);
+  bool on_hit_ready(MobEntity& m, std::size_t special, ZoneSink& sink);
   void mob_on_hit(MobEntity& m, PlayerEntity& p, ZoneSink& sink);
   void mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink& sink);
   // Phase 20 (audit H10): a mob's on-hit procs and rampage after a hit on a pet, and a proc's spell on a pet.
@@ -1339,6 +1353,9 @@ class Zone {
   void stop_strike(MobEntity& m, ZoneSink& sink);
   bool still_winding(const MobEntity& m) const;
   proto::AreaWarning strike_msg(const MobEntity& m) const;
+  // Phase 61: a fight in stages: `lowest` fell; what it does from here on opens, and a new stage is announced.
+  void advance_stage(MobEntity& m, ZoneSink& sink);
+  proto::FightStage stage_msg(const MobEntity& m) const;
   template <class M>
   void tell_watchers(EntityId who, const M& msg, ZoneSink& sink) {  // everyone who sees `who`
     proto::encode_packet_into(msg, send_buf_);

@@ -142,6 +142,12 @@ shelter; pets are spared). Dying, giving up the chase, or being stunned, mesmeri
 The content check works out how far anyone could have to walk to be clear and refuses a strike whose `warn`
 is shorter than that walk at `rules.movement.run_speed` plus one second to notice it.
 
+**Fights in stages** (Phase 61): `{"type": "stage", "below": 0.5, "name": "The Shroud Falls", "message": "..."}` begins the
+fight's next stage when the mob's health first falls to half. What comes with it are other specials with `"from": 0.5` (used
+only from then on) and what goes are those with `"until": 0.5` (used only up to then); both go by the lowest its health has
+been in this fight. List stages from the highest `below` down, at most 6, among at most 12 specials. A mob some boss calls with
+`adds` may have no strike of its own: creatures wait for each other's.
+
 **To add a family** (a new kind of creature with tiers across levels), add it to `FAMILIES` in
 `tools/gen_mobs.py` with its biomes; `gen_world.py` then places its camps in zones of matching biome
 and level band, and `gen_items.py` gives it a loot table. Dungeon trash, named rares and bosses are in
@@ -202,12 +208,17 @@ those their race and class can use (all of them if none is), and one that is the
 check wants at least one usable for every class. `"daily": true` makes a quest a bounty: it can be done once a day, a day
 starting at `quests.daily_reset_hour` (UTC, `rules.json`), and its giver shows `quests.daily_offers` of their dailies a day,
 taking the next ones in file order each day. A daily never counts as a prerequisite. `"repeatable": true` alone can be done
-over and over. A quest item needs a `drops_from`, or a quest that rewards it (the bounty seals).
+over and over. `"weekly": true` (Phase 61) makes a contract: once a week, the weeks starting on Mondays at the same hour.
+`"group": 2` lets kills count only with that many of one group or raid sharing them. A quest item needs a `drops_from`, or a quest that rewards it (the bounty seals).
 
 **To add one**, write a short spec in `tools/gen_quests.py`'s list (giver, level, zone, step): kill
 steps resolve to the mobs of that family that actually spawn in the zone, so quests always point at
 real camps. The generator also writes the giver into `npcs.json`. Class epics are a separate table in
 the same file, and so are the crafting chains (`CRAFT_CHAINS`).
+
+**Contracts and titles** (Phase 61) are in `tools/deeds.py`. A title in `quests.json`'s `titles` has an `id`, the `text` that
+follows the name, `how` it is earned in words, and what it asks for, all of it together: `quests` (every one done),
+`any_quest` (one of them), `slain` (bosses), `contracts` (so many fulfilled), `level`.
 
 **The frontier** (levels 20-60, Phase 59) is `tools/frontier_quests.py`: quests of several steps (`FRONTIER`), the letters
 between outposts, each board's bounties (`BOUNTIES`), and the gear its clerk takes seals for (`BOUNTY_GEAR`, made by

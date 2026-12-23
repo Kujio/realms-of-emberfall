@@ -85,6 +85,9 @@ var _target_panel: PanelContainer
 var _target_name: Label
 var _target_jewel: TextureRect
 var _target_hp: ProgressBar
+var _target_marks: Control
+var _target_stage: Label
+var fight_stage: Dictionary = {}  # Phase 61: the target's, as last told ({} = it has no stages)
 var _target_loot: Button
 var _target_train: Button
 var _hotbar_tray: PanelContainer
@@ -219,6 +222,18 @@ func _build_target_frame() -> void:
 	UIArt.style_heading(_target_name, 16)
 	head.add_child(_target_name)
 	_target_hp = _bar(box, Color(0.75, 0.12, 0.1), 16)
+	_target_marks = Control.new()  # Phase 61: where the stages of its fight begin
+	_target_marks.name = "StageMarks"
+	_target_marks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_target_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_target_marks.draw.connect(_draw_stage_marks)
+	_target_hp.add_child(_target_marks)
+	_target_stage = Label.new()
+	_target_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_target_stage.add_theme_font_size_override("font_size", 12)
+	_target_stage.add_theme_color_override("font_color", Color("#e6d8b8"))
+	_target_stage.visible = false
+	box.add_child(_target_stage)
 	_target_loot = Button.new()
 	_target_loot.text = "Loot (L)"
 	_target_loot.pressed.connect(func() -> void: loot_requested.emit())
@@ -384,6 +399,40 @@ func set_target_hp(hp: int) -> void:
 	(_target_hp.get_node("Text") as Label).text = "%d%%" % hp
 
 
+## Phase 61: a FightStage message about the target, {} for a creature whose fight has no stages.
+func set_fight_stage(msg: Dictionary) -> void:
+	fight_stage = msg
+	_target_stage.visible = not msg.is_empty()
+	_target_stage.text = stage_line(msg)
+	_target_marks.queue_redraw()
+
+
+## "Stage 2 of 3: The Unmasking" (the first has no name of its own).
+static func stage_line(msg: Dictionary) -> String:
+	if msg.is_empty():
+		return ""
+	var marks: Array = msg["marks"] as Array
+	var stage: int = int(msg["stage"])
+	var line: String = "Stage %d of %d" % [stage, marks.size() + 1]
+	return line if stage < 2 or stage - 2 >= marks.size() else "%s: %s" % [line, str((marks[stage - 2] as Dictionary)["name"])]
+
+
+## A notch at each health where a stage begins: gold while it is to come, dark once it is past.
+func _draw_stage_marks() -> void:
+	if fight_stage.is_empty():
+		return
+	var marks: Array = fight_stage["marks"] as Array
+	var area: Vector2 = _target_marks.size
+	for i: int in marks.size():
+		var x: float = roundf(area.x * float(int((marks[i] as Dictionary)["at_pct"])) / 100.0)
+		var c: Color = Color(0.35, 0.28, 0.2) if int(fight_stage["stage"]) > i + 1 else Color(1.0, 0.85, 0.4)
+		for from: float in [0.0, 0.72]:  # (above and below the bar's text, never through it)
+			var top: Vector2 = Vector2(x, area.y * from)
+			var end: Vector2 = Vector2(x, area.y * (from + 0.28))
+			_target_marks.draw_line(top, end, Color(0.05, 0.03, 0.02), 4.0)
+			_target_marks.draw_line(top, end, c, 2.0)
+
+
 ## The con colour the target frame shows (its jewel).
 func target_con_color() -> Color:
 	return _target_jewel.self_modulate
@@ -391,6 +440,7 @@ func target_con_color() -> Color:
 
 func clear_target() -> void:
 	target_kind = -1
+	set_fight_stage({})
 	_target_panel.visible = false
 
 

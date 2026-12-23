@@ -123,6 +123,7 @@ TEST_CASE("reconnecting mid-fight reclaims the same character where it stands", 
   for (const auto& sp : h.received<proto::EntitySpawn>(b.peer)) saw_mob = saw_mob || sp.entity_id == mob;
   CHECK(saw_mob);
   CHECK(h.last<proto::Inventory>(b.peer));
+  CHECK(h.last<proto::TitleList>(b.peer));  // Phase 61: its journal and its own name plate start empty too
   // The new connection counts its inputs from 1, below the old connection's count: they must move it.
   const Vec3 before = z->find(ew.entity_id)->pos;
   float pz = before.z;

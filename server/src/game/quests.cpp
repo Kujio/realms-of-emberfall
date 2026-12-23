@@ -35,10 +35,23 @@ bool QuestBook::done_on(std::string_view id, std::int64_t day) const {
   return std::any_of(daily_.begin(), daily_.end(), [&](const auto& d) { return d.second > day || (d.second == day && d.first == id); });
 }
 
+bool QuestBook::done_in(std::string_view id, std::int64_t week) const {
+  return std::any_of(weekly_.begin(), weekly_.end(), [&](const auto& d) { return d.second > week || (d.second == week && d.first == id); });
+}
+
+bool QuestBook::has_slain(std::string_view boss) const { return std::find(slain_.begin(), slain_.end(), boss) != slain_.end(); }
+
+bool QuestBook::slay(std::string_view boss) {
+  if (boss.empty() || has_slain(boss) || slain_.size() >= kMaxSlain) return false;
+  slain_.emplace_back(boss);
+  return true;
+}
+
 QuestRefusal QuestBook::can_accept(const QuestDef& q, int level, std::string_view class_id, std::int64_t day) const {
   if (find(q.id)) return QuestRefusal::Active;
   if (!q.repeatable && is_done(q.id)) return QuestRefusal::Done;
   if (q.daily && done_on(q.id, day)) return QuestRefusal::Today;
+  if (q.weekly && done_in(q.id, quest_week(day))) return QuestRefusal::Week;
   // Class and prerequisites first: a "come back at level N" hint is only for quests you could take then.
   if (!q.classes.empty() && std::find(q.classes.begin(), q.classes.end(), class_id) == q.classes.end()) return QuestRefusal::Class;
   for (const auto& pre : q.prereqs)
@@ -116,11 +129,17 @@ bool QuestBook::ready(const QuestDef& q) const {
 }
 
 bool QuestBook::complete(const QuestDef& q, std::int64_t day) {
-  if (!ready(q) || (q.daily && done_on(q.id, day))) return false;
+  const std::int64_t week = quest_week(day);
+  if (!ready(q) || (q.daily && done_on(q.id, day)) || (q.weekly && done_in(q.id, week))) return false;
   abandon(q.id);
   if (q.daily) {  // Phase 59: earlier days' are done with
     std::erase_if(daily_, [&](const auto& d) { return d.second < day; });
     daily_.emplace_back(q.id, day);  // (at most one for each daily there is)
+  }
+  if (q.weekly) {  // Phase 61
+    std::erase_if(weekly_, [&](const auto& d) { return d.second < week; });
+    weekly_.emplace_back(q.id, week);
+    contracts_ = std::min(contracts_ + 1, 1000000);
   }
   if (!q.repeatable && !is_done(q.id)) done_.push_back(q.id);
   return true;
@@ -135,6 +154,13 @@ std::string QuestBook::to_json() const {
     j["daily"] = nlohmann::json::object();
     for (const auto& [id, day] : daily_) j["daily"][id] = day;
   }
+  if (!weekly_.empty()) {
+    j["weekly"] = nlohmann::json::object();
+    for (const auto& [id, week] : weekly_) j["weekly"][id] = week;
+  }
+  if (contracts_ > 0) j["contracts"] = contracts_;
+  if (!slain_.empty()) j["slain"] = slain_;
+  if (!title_.empty()) j["title"] = title_;
   return j.dump();
 }
 
@@ -158,6 +184,15 @@ QuestBook QuestBook::from_json(std::string_view text) {
   if (j.contains("daily") && j.at("daily").is_object())
     for (const auto& [id, day] : j.at("daily").items())
       if (!id.empty() && id.size() <= 48 && day.is_number_integer() && b.daily_.size() < 4096) b.daily_.emplace_back(id, day.get<std::int64_t>());
+  if (j.contains("weekly") && j.at("weekly").is_object())
+    for (const auto& [id, week] : j.at("weekly").items())
+      if (!id.empty() && id.size() <= 48 && week.is_number_integer() && b.weekly_.size() < 4096) b.weekly_.emplace_back(id, week.get<std::int64_t>());
+  if (j.contains("contracts") && j.at("contracts").is_number_integer())
+    b.contracts_ = static_cast<int>(std::clamp<std::int64_t>(j.at("contracts").get<std::int64_t>(), 0, 1000000));
+  if (j.contains("slain") && j.at("slain").is_array())
+    for (const auto& s : j.at("slain"))
+      if (s.is_string() && s.get_ref<const std::string&>().size() <= 48) b.slay(s.get_ref<const std::string&>());
+  if (j.contains("title") && j.at("title").is_string() && j.at("title").get_ref<const std::string&>().size() <= 32) b.title_ = j.at("title").get<std::string>();
   return b;
 }
 
@@ -165,6 +200,20 @@ std::int64_t quest_day(std::int64_t unix_seconds, int reset_hour) { return floor
 
 std::int64_t quest_day_left(std::int64_t unix_seconds, int reset_hour) {
   return kDaySeconds - floor_mod(unix_seconds - std::int64_t{reset_hour} * 3600, kDaySeconds);
+}
+
+// Day 0 (1970-01-01) was a Thursday: three days after a Monday.
+std::int64_t quest_week(std::int64_t day) { return floor_div(day + 3, 7); }
+
+std::int64_t quest_week_left(std::int64_t unix_seconds, int reset_hour) {
+  return quest_day_left(unix_seconds, reset_hour) + (6 - floor_mod(quest_day(unix_seconds, reset_hour) + 3, 7)) * kDaySeconds;
+}
+
+bool title_earned(const TitleDef& t, const QuestBook& book, int level) {
+  const auto done = [&](const std::string& id) { return book.is_done(id); };
+  return level >= t.level && book.contracts() >= t.contracts && std::all_of(t.quests.begin(), t.quests.end(), done) &&
+         (t.any_quest.empty() || std::any_of(t.any_quest.begin(), t.any_quest.end(), done)) &&
+         std::all_of(t.slain.begin(), t.slain.end(), [&](const std::string& id) { return book.has_slain(id); });
 }
 
 std::vector<const QuestDef*> daily_offers(const std::vector<QuestDef>& quests, std::string_view giver, std::int64_t day, int count) {

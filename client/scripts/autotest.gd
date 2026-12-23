@@ -186,7 +186,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "strike": "",
+		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "strike": "", "fight-stages": "",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -302,6 +302,10 @@ func _goto(state: String) -> void:
 				return
 			if str(opts["strike"]) != "":  # Phase 60
 				_phase = "strike"
+				_items_goto("settle")
+				return
+			if str(opts["fight-stages"]) != "":  # Phase 61
+				_phase = "fight_stages"
 				_items_goto("settle")
 				return
 			if str(opts["ride-still"]) == "true":
@@ -526,6 +530,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "strike":
 		_strike_run(world, lp)
+		return
+	if _phase == "fight_stages":
+		_fight_stages_run(world, lp)
 		return
 	if _phase == "craft":
 		_craft_run(world, lp)
@@ -1715,6 +1722,91 @@ func _strike_run(world: Node, lp: Node3D) -> void:
 				_go(lp, _clear_of(world, s, lp.position, true), 0.3)  # (beside it is a ring's safe middle)
 			elif part > 0.28:
 				lp.set("goto_active", false)
+
+
+var _stages_wanted: int = 0
+
+
+## Phase 61: --fight-stages ZONE,X,Z,MOB,TITLE: a GM of level 60 fights a boss of a lower level through every stage of its
+## fight, earns the title for it, chooses it in the journal and sees it there as theirs.
+func _fight_stages_run(world: Node, lp: Node3D) -> void:
+	var want: PackedStringArray = str(opts["fight-stages"]).split(",")
+	if want.size() != 5:
+		_finish(false, "--fight-stages wants ZONE,X,Z,MOB,TITLE")
+		return
+	var since: float = _state_time - _items_t
+	if since > (float(opts["timeout"]) if _items_step == "fight" else 60.0) and _items_step != "done":
+		_finish(false, "fight-stages run stuck at step '%s'" % _items_step)
+		return
+	var shot: String = str(opts["screenshot"]).get_basename() if str(opts["screenshot"]) != "" else ""
+	var seen: Array = _result.get_or_add("stages", []) as Array
+	var titles: Dictionary = world.get("title_list") as Dictionary
+	var ui: Node = (world.get("hud") as Node).get("world_ui") as Node
+	if not seen.is_empty() and _items_step == "settle":  # (a new zone starts the steps afresh)
+		_items_goto("finish")
+	match _items_step:
+		"settle":
+			if _p58_orders(world, ["/gm setlevel 60", "/gm time 11", "/gm tp %s %s %s" % [want[0], want[1], want[2]], "/gm spawn %s" % want[3]], want[0]):
+				_items_goto("attack")
+		"attack":
+			var boss: int = int(world.call("nearest", 1, func(r: Node3D) -> bool:
+				return bool(r.call("is_alive")) and str(r.get("display_name")).to_lower() == want[3].replace("_", " "), 40.0))
+			if boss != 0 and since > 1.0:
+				_items_npc = boss
+				world.call("set_target", boss)
+				world.call("toggle_auto_attack")
+				_items_goto("fight")
+		"fight":
+			var st: Dictionary = (world.get("fight_stages") as Dictionary).get(_items_npc, {}) as Dictionary
+			if not st.is_empty() and not (str(((world.get("hud") as Node).get("_target_stage") as Label).text) == "" and since < 3.0) and not int(st["stage"]) in seen:
+				seen.append(int(st["stage"]))
+				var line: String = str(((world.get("hud") as Node).get("_target_stage") as Label).text)
+				_log("autotest: %s" % line)
+				_result["stage_line"] = line
+				var marks: Array = st["marks"] as Array
+				_stages_wanted = marks.size() + 1
+				var name_now: String = str((marks[int(st["stage"]) - 2] as Dictionary)["name"]) if int(st["stage"]) > 1 else ""
+				if (name_now != "" and not line.contains(name_now)) or not line.begins_with("Stage %d of %d" % [int(st["stage"]), _stages_wanted]):
+					_finish(false, "stage %d is shown as '%s'" % [int(st["stage"]), line])
+					return
+				if shot != "":
+					_screenshot_soon("%s_stage%d.png" % [shot, int(st["stage"])], 0.6)
+			var b: RemoteEntity = (world.get("remotes") as Dictionary).get(_items_npc) as RemoteEntity
+			if b == null or not b.is_alive():
+				lp.set("goto_active", false)
+				if _stages_wanted < 2 or seen.size() != _stages_wanted:
+					_finish(false, "saw stages %s of %d before it fell" % [seen, _stages_wanted])
+					return
+				_items_goto("earned")
+			elif lp.position.distance_to(b.position) > 4.0:
+				_go(lp, b.position, 3.0)
+			else:
+				lp.set("goto_active", false)
+				var to: Vector3 = b.position - lp.position
+				lp.set("yaw", atan2(-to.x, -to.z))
+		"earned":
+			if (titles.get("titles", []) as Array).any(func(t: Dictionary) -> bool: return str(t["id"]) == want[4] and bool(t["earned"])):
+				ui.call("toggle_journal")
+				var tabs: TabContainer = ui.get("_journal_tabs") as TabContainer
+				tabs.current_tab = tabs.get_child_count() - 1
+				((ui.get("_title_list") as Node).get_node("Title_" + want[4]) as Button).pressed.emit()
+				_items_goto("chosen")
+		"chosen":
+			if str(titles.get("chosen", "")) == want[4] and since > 1.0:
+				_result["title"] = want[4]
+				if shot != "":
+					_screenshot_soon(shot + "_titles.png", 0.0)
+				_items_goto("leave")
+		"leave":
+			if since > 1.5:
+				(world.get("chat") as Node).call("say", "/who")
+				(world.get("chat") as Node).call("say", "/gm tp emberhold 0 0")
+				_items_goto("finish")
+		"finish":  # (nobody may leave the world in the middle of a fight)
+			if str((world.get("info") as Dictionary).get("zone_id", "")) == "emberhold" and since > 3.0:
+				_items_goto("done")
+				_phase = "report"
+				_capture_and_report()
 
 
 func _trades_run(world: Node, lp: Node3D) -> void:
