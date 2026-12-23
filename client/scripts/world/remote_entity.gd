@@ -16,7 +16,7 @@ const KIND_CORPSE: int = 2
 const KIND_NPC: int = 3
 ## NPC role -> the title under its name.
 const ROLE_TITLES: Dictionary = {"binder": "Soulbinder", "teleporter": "Waystone Keeper", "ferry": "Ferry Master", "auctioneer": "Trade Board",
-	"station": "Crafting Station", "mount": "For Sale"}
+	"station": "Crafting Station", "mount": "For Sale", "recruiter": "Companions for Hire"}
 ## Phase 46: a townsperson who trades does so from a tray, out on their rounds.
 const WALKER_TITLES: Dictionary = {"vendor": "Hawker"}
 const NPC_COLOR := Color(0.6, 1.0, 0.7)
@@ -113,7 +113,7 @@ func _apply_spawn(spawn: Dictionary) -> void:
 	scale_factor = clampf(float(spawn["scale"]), 0.1, 10.0)
 	guild = str(spawn.get("guild", ""))
 	title = str(spawn.get("title", "")) if kind == KIND_PLAYER else ""
-	if kind == KIND_PLAYER and spawn.has("main_hand"):
+	if (kind == KIND_PLAYER or is_companion()) and spawn.has("main_hand"):
 		equipment = {"main_hand": str(spawn["main_hand"]), "off_hand": str(spawn["off_hand"]), "ranged": str(spawn["ranged"]),
 			"chest": str(spawn.get("chest", "")), "head": str(spawn.get("head", ""))}
 
@@ -151,11 +151,11 @@ func _rebuild_visual() -> void:
 ## What this entity looks like: players (and fresh player corpses, which carry the owner's class)
 ## by race, gender and class; everything else by its model id.
 func look() -> Dictionary:
-	var is_player_look: bool = kind == KIND_PLAYER or (kind == KIND_CORPSE and class_id != "")
+	var is_player_look: bool = kind == KIND_PLAYER or (kind == KIND_CORPSE and class_id != "") or is_companion()
 	if kind == KIND_PLAYER and illusion_model != "":
 		return VisualLibrary.with_mount(VisualLibrary.mob_look(illusion_model), mount_model)
 	if is_player_look:
-		return VisualLibrary.with_mount(VisualLibrary.player_look(model, gender, class_id, equipment if kind == KIND_PLAYER else null),
+		return VisualLibrary.with_mount(VisualLibrary.player_look(model, gender, class_id, equipment if kind != KIND_CORPSE else null),
 			mount_model)
 	if kind == KIND_NPC and class_id == "mount":
 		return VisualLibrary.rail_look(model)  # Phase 50
@@ -262,6 +262,8 @@ func _tag_text() -> String:
 		return "%s\n<%s>" % [display_name, str(ROLE_TITLES.get(class_id, class_id.capitalize()))]
 	if kind == KIND_MOB and (flags2 & FLAG2_CHARMED) != 0:
 		return "%s\n<charmed>" % display_name
+	if is_companion() and guild != "":
+		return "%s\n<%s>" % [display_name, guild]
 	if service_role() != "":
 		return "%s\n<%s>" % [display_name, str(WALKER_TITLES.get(class_id, class_id.capitalize()))]
 	if kind == KIND_PLAYER:
@@ -317,6 +319,11 @@ func is_alive() -> bool:
 
 func is_pet() -> bool:
 	return kind == KIND_MOB and (flags2 & FLAG2_PET) != 0
+
+
+## Phase 62: someone's hired companion: a pet with a player's race, class and gear.
+func is_companion() -> bool:
+	return is_pet() and class_id != ""
 
 
 ## Phase 36: townsfolk going about their day: never a foe, so Tab and the autotest pass them by.

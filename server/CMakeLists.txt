@@ -33,6 +33,8 @@ add_library(ef_server_core STATIC
   src/game/zone_travel.cpp
   src/game/zone_specials.cpp
   src/game/strikes.cpp
+  src/game/companions.cpp
+  src/game/zone_companions.cpp
   src/game/factions.cpp
   src/game/zone_factions.cpp
   src/game/zone_quests.cpp

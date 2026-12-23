@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 35,
+  "version": 36,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -30,6 +30,30 @@
       {"name": "description", "type": "string", "max": 256},
       {"name": "classes", "type": "array", "of": "string", "max": 32, "max_len": 32},
       {"name": "cities", "type": "array", "of": "string", "max": 8, "max_len": 32}
+    ],
+    "CompanionOffer": [
+      {"name": "id", "type": "string", "max": 32},
+      {"name": "name", "type": "string", "max": 32},
+      {"name": "kind", "type": "string", "max": 32, "_comment": "its name: Shieldbearer, Mender..."},
+      {"name": "kind_text", "type": "string", "max": 160},
+      {"name": "role", "type": "u8", "_comment": "0 tank, 1 healer, 2 caster, 3 archer"},
+      {"name": "text", "type": "string", "max": 160},
+      {"name": "hired", "type": "bool", "_comment": "already with you"}
+    ],
+    "CompanionInfo": [
+      {"name": "id", "type": "string", "max": 32, "_comment": "content/companions.json"},
+      {"name": "name", "type": "string", "max": 32},
+      {"name": "kind", "type": "string", "max": 32},
+      {"name": "role", "type": "u8"},
+      {"name": "owner", "type": "string", "max": 15, "_comment": "whose it is (\"\" = yours)"},
+      {"name": "entity_id", "type": "u32", "_comment": "0 = not here"},
+      {"name": "level", "type": "u8"},
+      {"name": "hp_pct", "type": "u8"},
+      {"name": "mana_pct", "type": "u8", "_comment": "255 = has none"},
+      {"name": "state", "type": "u8", "_comment": "0 here, 1 stands aside (no room in the group, or a raid), 2 fallen"},
+      {"name": "mode", "type": "u8", "_comment": "0 follow, 1 hold, 2 stand down"},
+      {"name": "target_id", "type": "u32"},
+      {"name": "seconds", "type": "u32", "_comment": "state 2: until it is back; else what is left of its time"}
     ],
     "MoveStep": [
       {"name": "move_x", "type": "f32"},
@@ -957,6 +981,33 @@
     ]},
     {"id": 163, "name": "TitleChoose", "dir": "c2s", "channel": 0, "_comment": "Phase 61: go by this title from now on, or by none.", "fields": [
       {"name": "id", "type": "string", "max": 32}
+    ]},
+    {"id": 164, "name": "RecruiterOpen", "dir": "c2s", "channel": 0, "_comment": "Phase 62: ask a recruiter who is for hire.", "fields": [
+      {"name": "npc_id", "type": "u32"}
+    ]},
+    {"id": 165, "name": "CompanionOffers", "dir": "s2c", "channel": 0, "_comment": "Phase 62: who a recruiter offers, and what one costs at your level.", "fields": [
+      {"name": "npc_id", "type": "u32"},
+      {"name": "title", "type": "string", "max": 64},
+      {"name": "text", "type": "string", "max": 256},
+      {"name": "fee", "type": "u32", "_comment": "copper"},
+      {"name": "seconds", "type": "u32", "_comment": "how long one stays for that"},
+      {"name": "hired", "type": "u8", "_comment": "how many you have"},
+      {"name": "most", "type": "u8", "_comment": "how many you may have"},
+      {"name": "min_level", "type": "u8"},
+      {"name": "people", "type": "array", "of": "CompanionOffer", "max": 16}
+    ]},
+    {"id": 166, "name": "CompanionHire", "dir": "c2s", "channel": 0, "fields": [
+      {"name": "npc_id", "type": "u32"},
+      {"name": "person", "type": "string", "max": 32}
+    ]},
+    {"id": 167, "name": "CompanionState", "dir": "s2c", "channel": 1, "_comment": "Phase 62: your companions and those of your group here, whole each time: when something changes, and once a second.", "fields": [
+      {"name": "fee", "type": "u32", "_comment": "what keeping one on costs at your level, in copper"},
+      {"name": "companions", "type": "array", "of": "CompanionInfo", "max": 10}
+    ]},
+    {"id": 168, "name": "CompanionCommand", "dir": "c2s", "channel": 0, "fields": [
+      {"name": "command", "type": "u8", "_comment": "0 attack, 1 follow, 2 hold (here), 3 stand down, 4 dismiss, 5 renew"},
+      {"name": "person", "type": "string", "max": 32, "_comment": "\"\" = all of them (not for dismiss)"},
+      {"name": "target_id", "type": "u32", "_comment": "attack: what (0 = your target)"}
     ]}
   ]
 }

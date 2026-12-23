@@ -9,6 +9,7 @@ const CharacterVisual := preload("res://scripts/world/character_visual.gd")
 const ModelPreview := preload("res://scripts/ui/model_preview.gd")
 const ClassUi := preload("res://scripts/ui/class_ui.gd")
 const RemoteEntity := preload("res://scripts/world/remote_entity.gd")
+const CompanionUi := preload("res://scripts/ui/companion_ui.gd")
 const ItemDb := preload("res://scripts/ui/item_db.gd")
 const ItemUi := preload("res://scripts/ui/item_ui.gd")
 const UI := preload("res://scripts/ui/ui.gd")
@@ -69,6 +70,7 @@ func _run() -> void:
 	await _test_preview()
 	_test_every_race_has_a_look()
 	await _test_class_ui()
+	await _test_companion_ui()
 	await _test_entity_flags2()
 	_test_item_db()
 	await _test_item_ui()
@@ -1229,6 +1231,87 @@ func _test_class_ui() -> void:
 	ui.queue_free()
 
 
+func _companion(id: String, more: Dictionary = {}) -> Dictionary:
+	var c: Dictionary = {"id": id, "name": id.capitalize(), "kind": "Mender", "role": 1, "owner": "", "entity_id": 40, "level": 20, "hp_pct": 80,
+		"mana_pct": 50, "state": 0, "mode": 0, "target_id": 0, "seconds": 7200}
+	c.merge(more, true)
+	return c
+
+
+func _test_companion_ui() -> void:
+	section("companion ui")
+	var ui: CompanionUi = CompanionUi.new()
+	root.add_child(ui)
+	await process_frame
+	check(not ui.offers_visible() and not ui.panel_visible(), "nothing to show at first")
+	# The recruiter.
+	var hires: Array = []
+	ui.hire_chosen.connect(func(npc: int, who: String) -> void: hires.append([npc, who]))
+	var person: Dictionary = {"id": "edda", "name": "Edda", "kind": "Mender", "kind_text": "Heals.", "role": 1, "text": "Bandages.", "hired": false}
+	var other: Dictionary = person.duplicate()
+	other.merge({"id": "hale", "name": "Hale", "hired": true}, true)
+	var msg: Dictionary = {"npc_id": 9, "title": "Gerda", "text": "Hands?", "fee": 2800, "seconds": 7200, "hired": 1, "most": 3, "min_level": 5, "people": [person, other]}
+	ui.show_offers(msg)
+	check(ui.offers_visible() and ui.any_window_open(), "the recruiter's window opens")
+	check(str((ui.get("_offer_terms") as Label).text) == "Each asks 2p 8g for 2 hours at your side. You may keep 3 at once (you have 1).", "with the terms: %s" % (ui.get("_offer_terms") as Label).text)
+	var buttons: Array = (ui.get("_offer_list") as Node).find_children("*", "Button", true, false)
+	check(buttons.size() == 2 and not (buttons[0] as Button).disabled and (buttons[1] as Button).disabled, "one can be hired, one is hired")
+	(buttons[0] as Button).pressed.emit()
+	check(hires == [[9, "edda"]], "Hire asks for that one")
+	msg["hired"] = 3
+	ui.show_offers(msg)
+	check(((ui.get("_offer_list") as Node).find_children("*", "Button", true, false)[0] as Button).disabled, "nobody more when one has as many as one may")
+	ui.close_windows()
+	check(not ui.any_window_open(), "Esc closes it")
+	check(CompanionUi.span(59) == "less than a minute" and CompanionUi.span(60) == "1 minute" and CompanionUi.span(3900) == "1 hour 5 minutes" and CompanionUi.span(7200) == "2 hours", "times in words")
+	# The panel.
+	var orders: Array = []
+	ui.ordered.connect(func(order: int, who: String) -> void: orders.append([order, who]))
+	var picked: Array = []
+	ui.target_requested.connect(func(eid: int) -> void: picked.append(eid))
+	ui.set_companions({"fee": 2800, "companions": [_companion("edda"), _companion("hale", {"mana_pct": 255, "entity_id": 41, "target_id": 3}),
+		_companion("rhona", {"owner": "Matea", "entity_id": 42})]})
+	await process_frame
+	check(ui.panel_visible() and ui.mine().size() == 2, "the panel shows ours and our mates'")
+	var rows: Array = (ui.get("_rows") as Node).get_children()
+	check(rows.size() == 3, "a row each")
+	check(is_equal_approx((rows[0].find_child("Health", true, false) as ProgressBar).value, 80.0), "with their health")
+	check((rows[0].find_child("Mana", true, false) as Control).visible and not (rows[1].find_child("Mana", true, false) as Control).visible, "mana for those who have any")
+	check((rows[0].find_child("What", true, false) as Label).text == "Following, 2 hours left", "and what they are about")
+	check((rows[1].find_child("What", true, false) as Label).text.begins_with("Fighting"), "a fight goes first")
+	check((rows[2].find_child("What", true, false) as Label).text == "Matea's companion", "a mate's says whose")
+	check(rows[2].find_child("Menu", true, false) == null and rows[0].find_child("Menu", true, false) != null, "orders only for ours")
+	for b: Node in (ui.find_child("Orders", true, false) as Node).get_children():
+		(b as Button).pressed.emit()
+	check(orders == [[0, ""], [1, ""], [2, ""], [3, ""]], "attack, follow, hold, stand down for all")
+	orders.clear()
+	var pop: PopupMenu = (rows[0].find_child("Menu", true, false) as MenuButton).get_popup()
+	pop.id_pressed.emit(CompanionUi.RENEW)
+	pop.id_pressed.emit(CompanionUi.DISMISS)
+	check(orders == [[5, "edda"]], "one is kept on at once; sending one home is asked about first")
+	(ui.get("_confirm") as ConfirmationDialog).confirmed.emit()
+	check(orders == [[5, "edda"], [4, "edda"]], "and then done")
+	(ui.get("_confirm") as ConfirmationDialog).hide()
+	var click: InputEventMouseButton = InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	(rows[1] as Control).gui_input.emit(click)
+	check(picked == [41], "a click targets them")
+	# The same ones again: their rows stay (nothing is pulled from under the mouse); a fallen one says so.
+	ui.set_companions({"fee": 2800, "companions": [_companion("edda", {"hp_pct": 20}), _companion("hale", {"mana_pct": 255, "entity_id": 41}),
+		_companion("rhona", {"owner": "Matea", "entity_id": 42})]})
+	check((ui.get("_rows") as Node).get_child(0) == rows[0] and is_equal_approx((rows[0].find_child("Health", true, false) as ProgressBar).value, 20.0), "only the bars move")
+	ui.set_companions({"fee": 2800, "companions": [_companion("edda", {"state": 2, "seconds": 40, "entity_id": 0}), _companion("hale", {"state": 1, "entity_id": 0})]})
+	check(CompanionUi.doing(ui.companions[0]).begins_with("Fallen, back in 40 seconds") and CompanionUi.doing(ui.companions[1]).begins_with("Waits"), "fallen, and waiting")
+	# Under the windows above it.
+	ui.above_source = func() -> Array[Rect2]: return [Rect2(12.0, 150.0, 250.0, 120.0)] as Array[Rect2]
+	await process_frame
+	check(is_equal_approx((ui.get("_panel") as Control).position.y, 276.0), "it goes under the group's window")
+	ui.set_companions({"fee": 0, "companions": []})
+	check(not ui.panel_visible(), "none, no panel")
+	ui.queue_free()
+
+
 func _test_entity_flags2() -> void:
 	section("entity flags2")
 	var spawn: Dictionary = {"entity_id": 5, "kind": 0, "name": "Mira", "race": "highlander", "class_id": "enchanter", "level": 30, "x": 0.0,
@@ -1274,6 +1357,18 @@ func _test_entity_flags2() -> void:
 	check(not pet.is_prey(), "pets are never prey")
 	check(not pet.can_hail(), "nor hailed")
 	pet.queue_free()
+	# Phase 62: a hired companion is a pet that looks as a player does: by race, class and what it wears.
+	var hired_spawn: Dictionary = pet_spawn.duplicate()
+	hired_spawn.merge({"entity_id": 12, "name": "Hale Brannock", "race": "highlander", "class_id": "warrior", "gender": 1, "guild": "Kael's companion",
+		"main_hand": "", "off_hand": "", "ranged": "", "chest": "", "head": ""}, true)
+	var hired: RemoteEntity = RemoteEntity.new()
+	hired.setup(hired_spawn, 0.0)
+	root.add_child(hired)
+	await process_frame
+	check(hired.is_companion() and hired.is_pet() and not hired.is_prey() and not hired.can_hail(), "a companion is nobody's prey")
+	check(hired.look() == VisualLibrary.player_look("highlander", 1, "warrior", hired.equipment), "and looks like a player")
+	check(hired._tag_text() == "Hale Brannock\n<Kael's companion>", "and says whose they are: %s" % hired._tag_text())
+	hired.queue_free()
 	# Phase 36: a townsperson wears a name colour of its own and is never prey.
 	var folk_spawn: Dictionary = spawn.duplicate()
 	folk_spawn.merge({"entity_id": 7, "kind": 1, "name": "an Emberhold townsman", "race": "human", "class_id": "", "flags2": RemoteEntity.FLAG2_CIVILIAN}, true)

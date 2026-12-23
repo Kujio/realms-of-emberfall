@@ -167,31 +167,42 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
       case MobSpecialType::Aoe:
       case MobSpecialType::Summon: {
         if (tick_ < m.special_ready[i]) break;
-        // A blast around the mob needs no player target (a pet may be holding it); everything else does.
+        // A blast around the mob needs no player target (a pet may be holding it); everything else does, or (Phase 62)
+        // a hired companion's.
         const bool around_self = s.type == MobSpecialType::Aoe && s.on_self;
-        if (!around_self && (!tp || tp->dead)) break;
-        const float d = tp ? horizontal_distance(m.pos, tp->pos) : 0.0f;
+        const Vec3* aim = aim_at(target);
+        if (!around_self && !aim) break;
+        const float d = aim ? horizontal_distance(m.pos, *aim) : 0.0f;
         if (s.type == MobSpecialType::Summon) {
           if (d <= s.range) break;  // close enough: no need
           m.special_ready[i] = tick_ + ticks(s.every);
           mob_say(m, s.message.empty() ? "You will not escape me!" : s.message, sink);
           const Vec3 f = forward_of(m.yaw);
-          relocate(*tp, {m.pos.x + f.x * 2.0f, 0.0f, m.pos.z + f.z * 2.0f}, tp->yaw, sink, "summoned");
+          const Vec3 to{m.pos.x + f.x * 2.0f, 0.0f, m.pos.z + f.z * 2.0f};
+          if (tp) {
+            relocate(*tp, to, tp->yaw, sink, "summoned");
+          } else if (MobEntity* c = find_mob(target)) {
+            c->pos = settle(to, kMobBodyRadius);
+            c->path.clear();
+            c->path_next = 0;
+            c->changed_tick = tick_;
+          }
           break;
         }
         const AbilityDef* a = content_.find_mob_spell(s.effect);
         if (!a) break;
         if (s.type == MobSpecialType::Aoe && s.warn > 0.0f) {
-          if (!start_strike(m, i, tp && !tp->dead ? &tp->pos : nullptr, sink)) break;
+          if (!start_strike(m, i, aim, sink)) break;
           m.special_ready[i] = tick_ + ticks(s.every);
           return;  // the rest waits until it has landed
         }
         if (s.type == MobSpecialType::Cast) {
           if (s.range > 0.0f && d > s.range) break;
-          if (!collision_.segment_clear(m.pos, tp->pos)) break;
+          if (!collision_.segment_clear(m.pos, *aim)) break;
           m.special_ready[i] = tick_ + ticks(s.every);
           mob_say(m, s.message, sink);
-          mob_cast(m, *a, *tp, sink);
+          if (tp) mob_cast(m, *a, *tp, sink);
+          else if (MobEntity* c = find_mob(target)) mob_cast_pet(m, *a, *c, sink);
           break;
         }
         // Area: everyone within `range` of the target (or of the mob). Phase 18: a blast aimed at a target
@@ -199,10 +210,10 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
         // the blast itself does not go through walls.
         if (!around_self) {
           const float reach_to = a->range > 0.0f ? a->range : 40.0f;
-          if (d > reach_to || !collision_.segment_clear(m.pos, tp->pos)) break;
+          if (d > reach_to || !collision_.segment_clear(m.pos, *aim)) break;
         }
         m.special_ready[i] = tick_ + ticks(s.every);
-        const Vec3 centre = around_self ? m.pos : tp->pos;
+        const Vec3 centre = around_self ? m.pos : *aim;
         mob_say(m, s.message, sink);
         scratch_dead_.clear();
         grid_.query(centre.x, centre.z, s.range, scratch_dead_);
@@ -211,6 +222,9 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
           if (PlayerEntity* p = find(id); p && !p->dead && horizontal_distance(p->pos, centre) <= s.range && collision_.segment_clear(centre, p->pos)) {
             if (!find_mob(m.id) || !m.alive()) return;
             mob_cast(m, *a, *p, sink);
+          } else if (MobEntity* c = find_mob(id); c && c->companion && c->alive() && horizontal_distance(c->pos, centre) <= s.range && collision_.segment_clear(centre, c->pos)) {
+            if (!find_mob(m.id) || !m.alive()) return;
+            mob_cast_pet(m, *a, *c, sink);  // Phase 62 (ordinary pets are spared, as ever)
           }
         break;
       }
@@ -312,11 +326,11 @@ bool Zone::start_strike(MobEntity& m, std::size_t special, const Vec3* target, Z
       areas.push_back({s.shape, target->x, target->z, 0.0f, s.range, 0.0f});
       for (const auto& entry : m.threat.entries()) {  // and under the feet of others it fights
         if (static_cast<int>(areas.size()) >= s.spots) break;
-        const PlayerEntity* p = find(entry.id);
-        if (!p || p->dead || &p->pos == target || !aims_at(p->pos)) continue;
+        const Vec3* at = aim_at(entry.id);  // (Phase 62: a companion's too)
+        if (!at || at == target || !aims_at(*at)) continue;
         // Marks never overlap: several run together could be too wide to leave in time.
-        const auto overlaps = [&](const StrikeArea& r) { return std::hypot(r.x - p->pos.x, r.z - p->pos.z) <= r.range + s.range; };
-        if (std::none_of(areas.begin(), areas.end(), overlaps)) areas.push_back({s.shape, p->pos.x, p->pos.z, 0.0f, s.range, 0.0f});
+        const auto overlaps = [&](const StrikeArea& r) { return std::hypot(r.x - at->x, r.z - at->z) <= r.range + s.range; };
+        if (std::none_of(areas.begin(), areas.end(), overlaps)) areas.push_back({s.shape, at->x, at->z, 0.0f, s.range, 0.0f});
       }
     } else {
       const float dx = target->x - m.pos.x;
@@ -353,6 +367,7 @@ bool Zone::start_strike(MobEntity& m, std::size_t special, const Vec3* target, Z
   if (next_strike_ == 0) next_strike_ = 1;
   mob_say(m, s.message, sink);
   tell_watchers(m.id, strike_msg(m), sink);
+  warn_companions(m);  // Phase 62
   return true;
 }
 
@@ -374,7 +389,8 @@ void Zone::land_strike(MobEntity& m, ZoneSink& sink) {
     if (m.def->specials[i].warn > 0.0f) m.special_ready[i] = std::max(m.special_ready[i], tick_ + ticks(kStrikePause));
   const AbilityDef* a = content_.find_mob_spell(s.effect);
   if (!a) return;
-  // Everyone standing in it, once each; walls shelter from it. (Pets are spared: they cannot be told to step aside. So
+  // Everyone standing in it, once each; walls shelter from it. (Pets are spared: they cannot be told to step aside, as
+  // hired companions, who know to, can. So
   // is whoever came into the zone after it began, and had less than the full warning, and whoever was never told, being
   // too far off to see the creature.)
   const auto warned = [&](const PlayerEntity& p) {
@@ -389,6 +405,9 @@ void Zone::land_strike(MobEntity& m, ZoneSink& sink) {
       if (const PlayerEntity* p = find(id); p && !p->dead && !p->transferring && warned(*p) && in_strike(r, p->pos.x, p->pos.z) &&
                                             collision_.segment_clear(from, p->pos) && std::find(hit.begin(), hit.end(), id) == hit.end())
         hit.push_back(id);
+      else if (const MobEntity* c = find_mob(id); c && c->alive() && companion_warned(*c, w.id) && in_strike(r, c->pos.x, c->pos.z) &&
+                                                  collision_.segment_clear(from, c->pos) && std::find(hit.begin(), hit.end(), id) == hit.end())
+        hit.push_back(id);
   }
   if (s.charge && !w.areas.empty()) {
     const StrikeArea& r = w.areas.front();
@@ -402,6 +421,7 @@ void Zone::land_strike(MobEntity& m, ZoneSink& sink) {
     const MobEntity* still = find_mob(mid);
     if (!still || !still->alive()) return;
     if (PlayerEntity* p = find(id)) mob_cast(m, *a, *p, sink);
+    else if (MobEntity* c = find_mob(id)) mob_cast_pet(m, *a, *c, sink);
   }
 }
 

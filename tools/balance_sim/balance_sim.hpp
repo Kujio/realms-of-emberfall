@@ -113,4 +113,36 @@ std::vector<Outlier> progression_outliers(const std::vector<Progression>& rows, 
 // Hours per band and in total, solo and grouped, plus the per-level detail when `detail`.
 std::string format_progression(const std::vector<Progression>& rows, bool detail);
 
+// ------------------------------------------------------------------ bosses (Phase 62)
+// A party against one of the content's own creatures, with its strikes (the pilots walk out of them, a second after
+// they show), its stages and whatever it calls to its side. A short-handed party may bring hired companions.
+
+struct BossOptions {
+  int fights = 6;
+  std::uint64_t seed = 1;
+  int level_offset = 0;          // the party's level against the creature's
+  bool companions = true;        // as many as the party has room for (and may hire), what it lacks first
+  std::vector<std::string> bring;  // ... or just these (ids)
+  float assist_seconds = 3.0f;
+  float fight_seconds = 600.0f;  // a fight that lasts longer counts as a loss
+};
+
+struct BossStats {
+  std::string mob_id;
+  std::vector<std::string> party;       // classes
+  std::vector<std::string> companions;  // ids
+  int level = 1;                        // the party's
+  int fights = 0, wins = 0;
+  int deaths = 0;   // players down at the end of the fights
+  int fallen = 0;   // and companions
+  int strikes = 0;  // wound up
+  double seconds = 0.0;   // mean of the fights won
+  double left_pct = 0.0;  // how low the creature got in those lost, on average
+  double win_rate() const { return fights > 0 ? static_cast<double>(wins) / fights : 0.0; }
+};
+
+std::vector<std::string> companions_for(const game::Content& content, const std::vector<std::string>& party);
+BossStats simulate_boss(const game::Content& content, const std::string& mob_id, const std::vector<std::string>& party, const BossOptions& opt);
+std::string format_bosses(const std::vector<BossStats>& rows);
+
 }  // namespace ef::sim

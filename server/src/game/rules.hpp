@@ -70,8 +70,10 @@ std::uint64_t kill_xp(int player_level, int mob_level, const XpRules& xp, const 
 // Splits a kill's XP among group members by level, with a per-member group bonus. Phase 14: at most
 // `bonus_cap` members count toward the bonus (0 = all of them), so a raid shares no more than a full
 // group would earn.
+// Phase 62: `helper_levels` is the levels of the hired companions who took part, added up and weighted: they take that
+// much of the pool, which nobody earns, and add nothing to the bonus.
 std::vector<std::uint64_t> split_group_xp(std::uint64_t base_xp, const std::vector<int>& member_levels, const XpRules& rules,
-                                          std::size_t bonus_cap = 0);
+                                          std::size_t bonus_cap = 0, double helper_levels = 0.0);
 
 // Phase 7: a group kill. `in_range` = alive, in the zone and within social.group.xp_range of the kill.
 struct GroupXpMember {
@@ -90,7 +92,8 @@ int group_level_floor(int highest, int level_window, float level_fraction);
 // member makes a trivial mob give nothing), members below group_level_floor get nothing, and the rest
 // split the kill (with the group bonus for each sharer) by level, as split_group_xp does.
 std::vector<GroupXpShare> group_xp_shares(int mob_level, const std::vector<GroupXpMember>& members, const XpRules& xp, const ConRules& con,
-                                          int level_window, float level_fraction, double toughness = 1.0, std::size_t bonus_cap = 0);
+                                          int level_window, float level_fraction, double toughness = 1.0, std::size_t bonus_cap = 0,
+                                          double helper_levels = 0.0);
 // XP lost on death: a fraction of the current level's span, not below 0 total. No loss under the
 // configured minimum level.
 std::uint64_t death_xp_loss(std::uint64_t total_xp, int level, const DeathRules& death, const XpRules& xp);

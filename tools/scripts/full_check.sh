@@ -71,6 +71,7 @@ simulators() {
   local sim=build/release/tools/balance_sim/emberfall-balance-sim
   "$sim" --fights 8 > /dev/null || { echo "FAIL: balance simulator"; return 1; }
   "$sim" --progression --step 3 --fights 4 --factor 1.4 --strict > /dev/null || { echo "FAIL: progression simulator"; return 1; }
+  "$sim" --bosses --fights 8 --strict > /dev/null || { echo "FAIL: boss simulator"; return 1; }
   echo "simulators passed"
 }
 

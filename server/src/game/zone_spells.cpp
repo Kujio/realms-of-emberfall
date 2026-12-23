@@ -233,7 +233,7 @@ bool Zone::resolve_target(PlayerEntity& p, const AbilityDef& a, EntityId request
       [[fallthrough]];
     case TargetType::Enemy: {
       const MobEntity* m = find_mob(tid);
-      if (m && m->is_pet()) return why = "You can't " + std::string(a.spell ? "cast " : "use ") + a.name + " on a pet.", false;
+      if (m && m->is_pet()) return why = "You can't " + std::string(a.spell ? "cast " : "use ") + a.name + (m->companion ? " on a companion." : " on a pet."), false;
       if (m && m->def->civilian) return why = "You can't " + std::string(a.spell ? "cast " : "use ") + a.name + " on that.", false;  // Phase 36
       if (!m || !m->alive()) {
         if (tid != 0 && (find(tid) || find_corpse(tid) || find_npc(tid))) return why = "You can't " + std::string(a.spell ? "cast " : "use ") + a.name + " on that.", false;
@@ -399,6 +399,8 @@ void Zone::resolve_ability(PlayerEntity& p, const AbilityDef& a, EntityId target
       std::vector<EntityId> members;
       for (PlayerEntity* o : group_here(p, p.pos, reach_m, true))
         if (o->id != p.id && collision_.segment_clear(p.pos, o->pos)) members.push_back(o->id);
+      std::vector<EntityId> companions;  // Phase 62: and everyone's hired companions
+      for (const PlayerEntity* o : group_here(p, p.pos, 1.0e6f, false)) add_companions(*o, companions);
       apply_beneficial(p, a, p, sink);
       // Group spells also reach the caster's pet (lasting effects and heals only).
       if (MobEntity* pet = pet_id != 0 ? find_mob(pet_id) : nullptr; pet && pet->alive() && pet->owner == p.id &&
@@ -406,6 +408,8 @@ void Zone::resolve_ability(PlayerEntity& p, const AbilityDef& a, EntityId target
         apply_to_pet(p, a, *pet, sink);
       for (EntityId id : members)
         if (PlayerEntity* o = find(id); o && !o->dead) apply_beneficial(p, a, *o, sink);
+      for (EntityId id : companions)
+        if (MobEntity* c = find_mob(id); c && c->alive() && horizontal_distance(p.pos, c->pos) <= reach_m && collision_.segment_clear(p.pos, c->pos)) apply_to_pet(p, a, *c, sink);
       return;
     }
     case TargetType::Pet:

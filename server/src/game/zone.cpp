@@ -190,6 +190,7 @@ EntityId Zone::add_player(const ZonePlayerInit& init) {
   }
   p.guild_tag = init.guild_tag;
   p.gm = init.gm;
+  restore_companions(p, init.companions);  // Phase 62 (they appear beside them within a second)
   // Vitals again, against the buffed maximums (a saved HP buff keeps its extra health).
   p.hp = init.hp < 0 ? p.stats.max_hp : std::clamp(init.hp, 1, p.stats.max_hp);
   p.mana = init.mana < 0 ? p.stats.max_mana : std::clamp(init.mana, 0, p.stats.max_mana);
@@ -215,6 +216,7 @@ void Zone::remove_player(EntityId id, ZoneSink& sink) {
   if (p.pet != 0)
     if (MobEntity* pet = find_mob(p.pet)) release_pet(*pet, false, nullptr, sink);
   p.pet = 0;
+  for (auto& h : p.companions) send_away(h, sink);  // Phase 62 (they are saved with their player, who has them again elsewhere)
   drop_from_threat(id);
   std::erase_if(guard_warnings_, [&](const GuardWarning& w) { return w.player == id; });  // (Phase 40)
   players_.erase(it);
@@ -577,6 +579,16 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
   }
   if (auto it = mobs_.find(id); it != mobs_.end() && it->second.alive()) {
     const MobEntity& m = it->second;
+    if (m.companion) {  // Phase 62: drawn as a player is, by race, class and what it wears; known by its owner
+      const CompanionDef& d = *m.companion->def;
+      const auto& held = m.companion->body.held;
+      const auto owner = players_.find(m.owner);
+      s = proto::EntitySpawn{m.id, static_cast<std::uint8_t>(EntityKind::Mob), d.name, d.race, m.companion->kind->class_id,
+                             static_cast<std::uint8_t>(m.def->level), m.pos.x, m.pos.y, m.pos.z, m.yaw,
+                             pct(m.hp, m.stats.max_hp), m.sitting ? kFlagSitting : std::uint8_t{0}, 1.0f, d.gender, mob_flags2(m), "", m.owner,
+                             held[0], held[1], held[2], owner == players_.end() ? "" : owner->second.name + "'s companion", held[3], held[4], "", "", {}, ""};
+      return true;
+    }
     // Phase 46: class_id carries the role of a townsperson who trades or gives quests, as an NPC's does.
     s = proto::EntitySpawn{m.id, static_cast<std::uint8_t>(EntityKind::Mob), m.def->name, m.def->model, m.service.def ? m.service.def->role : "",
                            static_cast<std::uint8_t>(m.def->level), m.pos.x, m.pos.y, m.pos.z, m.yaw,
@@ -683,6 +695,7 @@ const proto::EntityState& Zone::snapshot_state(MobEntity& m) {
   if (m.snap_state_tick != tick_) {
     std::uint8_t flags = 0;
     if (m.state == AiState::Aggro || m.state == AiState::Chase) flags |= kFlagInCombat;
+    if (m.companion && m.pet_target != 0) flags |= kFlagInCombat;  // Phase 62: weapon in hand
     if (m.state == AiState::Leash) flags |= kFlagEvading;
     if (m.sitting) flags |= kFlagSitting;  // Phase 39: asleep by a camp's fire
     if (m.stunned_until > tick_) flags |= kFlagStunned;
@@ -809,7 +822,9 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     if (!m.alive()) continue;
     tick_mob_effects(m, sink);
     if (!m.alive()) continue;
-    if (m.is_pet()) {
+    if (m.companion) {
+      companion_think(m, sink);  // Phase 62
+    } else if (m.is_pet()) {
       stand_up(m);  // Phase 39: charmed in its sleep by a camp's fire, it gets up to follow its new master
       pet_think(m, sink);
     } else {
@@ -828,6 +843,9 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     raid_entry_step(p, sink);  // Phase 17: a raid dungeon moves out anyone not in a raid
   }
   lap(2);
+  const std::uint32_t second = std::max<std::uint32_t>(1, ticks(1.0f));
+  for (auto& [id, p] : players_)
+    if (!p.companions.empty() && (tick_ + p.id) % second == 0) tick_companions(p, 1.0f, sink);  // Phase 62
   process_respawns();
   expire_corpses(sink);
   tick_rolls(sink);
@@ -860,6 +878,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
   for (auto& [id, p] : players_) {
     send_player_stats(p, sink, false);
     send_pet_status(p, sink, false);
+    send_companions(p, sink, false);
     if (p.inv_dirty) send_inventory(p, sink);
     send_character_sheet(p, sink, false);
     if (p.factions_dirty) send_factions(p, sink);

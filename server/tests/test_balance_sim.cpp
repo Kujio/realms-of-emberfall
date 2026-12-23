@@ -66,3 +66,26 @@ TEST_CASE("progression: every band takes time, groups level no slower than solo,
   CHECK(ef::sim::standard_group(c, "warrior").size() == 6);
   CHECK(ef::sim::standard_group(c, "enchanter").front() == "enchanter");
 }
+
+TEST_CASE("bosses: two players and their companions can win, and nobody beats one faster than six players", "[companions][balance]") {
+  const auto& c = zt::content();
+  ef::sim::BossOptions opt;
+  opt.fights = 3;
+  opt.seed = 5;
+  const std::vector<std::string> pair{"rogue", "wizard"};
+  const auto bring = ef::sim::companions_for(c, pair);
+  REQUIRE(bring.size() == 4);  // a tank and a healer first: neither of the two is one
+  CHECK(c.companions.find_kind(c.companions.find(bring[0])->kind)->role == ef::game::CompanionRole::Tank);
+  CHECK(c.companions.find_kind(c.companions.find(bring[1])->kind)->role == ef::game::CompanionRole::Healer);
+  CHECK(ef::sim::companions_for(c, {"warrior", "cleric", "shaman", "wizard", "rogue", "ranger"}).empty());
+  for (const char* boss : {"the_rattle_king", "the_storm_herald"}) {
+    const auto two = ef::sim::simulate_boss(c, boss, pair, opt);
+    const auto six = ef::sim::simulate_boss(c, boss, {"warrior", "cleric", "shaman", "wizard", "rogue", "ranger"}, opt);
+    INFO(boss << ": two won " << two.wins << " in " << two.seconds << " s, six " << six.wins << " in " << six.seconds << " s");
+    CHECK(two.companions.size() == 4);
+    CHECK(two.wins >= 2);
+    CHECK(six.wins == six.fights);
+    CHECK(two.seconds > six.seconds);
+    CHECK(two.strikes > 0);
+  }
+}

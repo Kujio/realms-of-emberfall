@@ -58,6 +58,8 @@ enum Ev {
 }
 ## PetCommand orders (server PetOrder) by /pet keyword.
 const PET_ORDERS: Dictionary = {"attack": 0, "follow": 1, "guard": 2, "back": 3, "backoff": 3, "dismiss": 4}
+## "/companion ..." (CompanionCommand.command, server companions.hpp).
+const COMPANION_ORDERS: Dictionary = {"attack": 0, "follow": 1, "hold": 2, "stay": 2, "stand": 3, "standdown": 3, "dismiss": 4, "renew": 5}
 const RESIST_NAMES: Array[String] = ["", "magic", "fire", "cold", "poison", "disease"]
 
 var info: Dictionary = {}
@@ -109,6 +111,7 @@ var resists: int = 0
 var heals_received: int = 0
 var last_trainer: Dictionary = {}
 var pet_status: Dictionary = {}
+var companion_state: Dictionary = {}  # Phase 62: the last CompanionState
 var song: Dictionary = {}
 var pet_commands_sent: int = 0
 var songs_started: int = 0
@@ -733,6 +736,14 @@ func run_hotbar_command(cmd: String) -> void:
 			send_pet_command(3)
 		"cmd:pet_dismiss":
 			send_pet_command(4)
+		"cmd:companion_attack":
+			order_companions(0)
+		"cmd:companion_follow":
+			order_companions(1)
+		"cmd:companion_hold":
+			order_companions(2)
+		"cmd:companion_stand":
+			order_companions(3)
 		"cmd:stop":
 			stop_cast()
 
@@ -775,6 +786,8 @@ func interact() -> void:
 		chat.add_system("%s has nothing to say." % _cap(r.display_name))
 		return
 	match r.class_id:
+		"recruiter":
+			Net.send(Proto.encode_recruiter_open({"npc_id": target_id}))
 		"teleporter", "ferry", "binder":
 			Net.send(Proto.encode_travel_open({"npc_id": target_id}))
 		"questgiver", "mount":  # (Phase 50: a mount at the rail: the server says what it is, and opens its keeper's goods)
@@ -858,6 +871,34 @@ func map_snapshot() -> Dictionary:
 	if zone.dungeon != null:
 		m["tiles"] = {"cell": zone.dungeon.cell, "origin": zone.dungeon.origin, "w": zone.dungeon.w, "solid": zone.dungeon.solid}
 	return m
+
+
+func hire_companion(npc_id: int, person: String) -> void:
+	Net.send(Proto.encode_companion_hire({"npc_id": npc_id, "person": person}))
+
+
+## Orders our companions, or one of them (attack uses the current target).
+func order_companions(command: int, person: String = "") -> void:
+	Net.send(Proto.encode_companion_command({"command": command, "person": person, "target_id": target_id if command == 0 else 0}))
+
+
+## "/companion hold", "/companion hold rhona", "/companion renew rhona": a name is any part of one of ours'.
+func _companion_command(args: String) -> void:
+	var words: PackedStringArray = args.strip_edges().to_lower().split(" ", false)
+	var order: int = int(COMPANION_ORDERS.get(words[0], -1)) if not words.is_empty() else -1
+	if order < 0:
+		chat.add_system("Usage: /companion attack | follow | hold | stand | renew | dismiss [NAME]")
+		return
+	var from: int = 2 if words[0] == "stand" and words.size() > 1 and words[1] == "down" else 1  # ("stand down")
+	var needle: String = " ".join(words.slice(from))
+	if needle == "":
+		order_companions(order)
+		return
+	for c: Dictionary in hud.companions.call("mine"):
+		if str(c["name"]).to_lower().contains(needle):
+			order_companions(order, str(c["id"]))
+			return
+	chat.add_system("No companion of yours goes by that name.")
 
 
 func travel_choose(npc_id: int, dest: String) -> void:
@@ -1054,6 +1095,8 @@ func _on_command(cmd: String, args: String) -> void:
 				send_pet_command(int(PET_ORDERS[word]))
 			else:
 				chat.add_system("Usage: /pet attack | follow | guard | back | dismiss")
+		"companion", "companions":
+			_companion_command(args)
 		"stopsong":
 			stop_cast()
 		"skills":
@@ -1073,7 +1116,7 @@ func _on_command(cmd: String, args: String) -> void:
 		"inventory", "inv":
 			hud.toggle_inventory()
 		"help":
-			chat.add_system("Here: /sit /stand /loc /con /attack /autofire /target NAME /cast N /stopcast /stopsong /pet ORDER /book /skills /trade [NAME] /inv /group /friends.")
+			chat.add_system("Here: /sit /stand /loc /con /attack /autofire /target NAME /cast N /stopcast /stopsong /pet ORDER /companion ORDER [NAME] /book /skills /trade [NAME] /inv /group /friends.")
 			send_command("help")
 		_:
 			# Everything else (groups, guilds, friends, /who, /assist, /gm, ...) is the server's.
@@ -1351,6 +1394,14 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.PET_STATUS:
 			pet_status = msg
 			hud.class_ui.call("set_pet", msg)
+		Proto.COMPANION_OFFERS:
+			if not bool(hud.companions.call("offers_visible")):
+				_close_other_npc_windows()
+				hud.crafts.call("close_windows")
+			hud.companions.call("show_offers", msg)
+		Proto.COMPANION_STATE:
+			companion_state = msg
+			hud.companions.call("set_companions", msg)
 		Proto.SONG_UPDATE:
 			song = msg
 			if str(msg["song_id"]) != "":
@@ -1894,6 +1945,9 @@ func _build_hud() -> void:
 	hud.spells.connect("rez_answer", rez_answer)
 	hud.class_ui.connect("pet_command", send_pet_command)
 	hud.class_ui.connect("hotbar_command", run_hotbar_command)
+	hud.companions.connect("hire_chosen", hire_companion)
+	hud.companions.connect("ordered", order_companions)
+	hud.companions.connect("target_requested", set_target)
 	hud.world_ui.connect("travel_chosen", travel_choose)
 	hud.world_ui.connect("dialog_chosen", dialog_choose)
 	hud.world_ui.connect("quest_abandoned", quest_abandon)
@@ -1987,6 +2041,7 @@ func _close_other_npc_windows() -> void:
 	hud.spells.call("close_trainer")
 	hud.world_ui.call("close_travel")
 	hud.world_ui.call("close_dialog")
+	hud.companions.call("close_windows")
 
 
 func _overlay_open() -> bool:

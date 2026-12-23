@@ -212,14 +212,16 @@ CharacterRecord read_character(const Stmt& s) {
   r.lockouts = s.col_text(32);
   if (r.lockouts.empty()) r.lockouts = "{}";
   r.books = parse_strings(s.col_text(33), 256);
-  r.last_saved = s.col_i64(34);
+  r.companions = s.col_text(34);
+  if (r.companions.empty()) r.companions = "[]";
+  r.last_saved = s.col_i64(35);
   return r;
 }
 
 constexpr const char* kCharColumns =
     "id, account_id, name, race, class_id, city, level, zone, x, y, z, yaw, "
     "xp, hp, mana, endurance, coin, bind_zone, bind_x, bind_y, bind_z, bind_yaw, skills, "
-    "spellbook, gems, buffs, timers, gender, bank_coin, factions, quests, social, lockouts, books, last_saved";
+    "spellbook, gems, buffs, timers, gender, bank_coin, factions, quests, social, lockouts, books, companions, last_saved";
 
 // BEGIN IMMEDIATE ... COMMIT, rolled back if commit() is never reached.
 class Tx {
@@ -740,6 +742,17 @@ void SqliteRepository::migrate() {
     version = 13;
     spdlog::info("database migrated to schema v{}", version);
   }
+  if (version < 14) {
+    // Phase 62: hired companions.
+    exec(R"sql(
+      BEGIN;
+      ALTER TABLE characters ADD COLUMN companions TEXT NOT NULL DEFAULT '[]';
+      PRAGMA user_version = 14;
+      COMMIT;
+    )sql");
+    version = 14;
+    spdlog::info("database migrated to schema v{}", version);
+  }
 }
 
 DbStatus SqliteRepository::read_account(std::string_view username, std::optional<AccountRecord>& out) {
@@ -885,7 +898,7 @@ void SqliteRepository::save_one(const CharacterRecord& c) {
          "UPDATE characters SET level = ?1, zone = ?2, x = ?3, y = ?4, z = ?5, yaw = ?6, xp = ?7, hp = ?8, mana = ?9,"
          " endurance = ?10, coin = ?11, bind_zone = ?12, bind_x = ?13, bind_y = ?14, bind_z = ?15, bind_yaw = ?16,"
          " skills = ?17, last_saved = ?18, spellbook = ?20, gems = ?21, buffs = ?22, timers = ?23, bank_coin = ?24,"
-         " factions = ?25, quests = ?26, social = ?27, lockouts = ?28, books = ?29 WHERE id = ?19;");
+         " factions = ?25, quests = ?26, social = ?27, lockouts = ?28, books = ?29, companions = ?30 WHERE id = ?19;");
   s.bind(1, c.level).bind(2, c.zone).bind(3, c.x).bind(4, c.y).bind(5, c.z).bind(6, c.yaw);
   s.bind(7, to_i64(c.xp)).bind(8, c.hp).bind(9, c.mana).bind(10, c.endurance).bind(11, to_i64(c.coin));
   s.bind(12, c.bind_zone).bind(13, c.bind_x).bind(14, c.bind_y).bind(15, c.bind_z).bind(16, c.bind_yaw);
@@ -896,6 +909,7 @@ void SqliteRepository::save_one(const CharacterRecord& c) {
   s.bind(27, c.social.empty() ? std::string("{}") : c.social);
   s.bind(28, c.lockouts.empty() ? std::string("{}") : c.lockouts);
   s.bind(29, strings_json(c.books));
+  s.bind(30, c.companions.empty() ? std::string("[]") : c.companions);
   if (s.step() != SQLITE_DONE) throw std::runtime_error(s.error());
   // A missing row must fail the whole transaction (e.g. a loot transfer would otherwise commit
   // the corpse side alone).

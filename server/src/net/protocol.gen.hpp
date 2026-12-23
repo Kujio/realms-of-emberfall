@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 35;
+inline constexpr std::uint16_t kProtocolVersion = 36;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -152,6 +152,11 @@ enum class MsgId : std::uint16_t {
   FightStage = 161,
   TitleList = 162,
   TitleChoose = 163,
+  RecruiterOpen = 164,
+  CompanionOffers = 165,
+  CompanionHire = 166,
+  CompanionState = 167,
+  CompanionCommand = 168,
 };
 
 struct CharSummary {
@@ -250,6 +255,82 @@ struct RaceOption {
         cities.push_back(std::move(v));
       }
     }
+    return true;
+  }
+};
+
+struct CompanionOffer {
+  std::string id;
+  std::string name;
+  std::string kind;
+  std::string kind_text;
+  std::uint8_t role{};
+  std::string text;
+  bool hired{};
+  void encode(Writer& w) const {
+    w.str(id, 32);
+    w.str(name, 32);
+    w.str(kind, 32);
+    w.str(kind_text, 160);
+    w.u8(role);
+    w.str(text, 160);
+    w.boolean(hired);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(id, 32)) return false;
+    if (!r.str(name, 32)) return false;
+    if (!r.str(kind, 32)) return false;
+    if (!r.str(kind_text, 160)) return false;
+    if (!r.u8(role)) return false;
+    if (!r.str(text, 160)) return false;
+    if (!r.boolean(hired)) return false;
+    return true;
+  }
+};
+
+struct CompanionInfo {
+  std::string id;
+  std::string name;
+  std::string kind;
+  std::uint8_t role{};
+  std::string owner;
+  std::uint32_t entity_id{};
+  std::uint8_t level{};
+  std::uint8_t hp_pct{};
+  std::uint8_t mana_pct{};
+  std::uint8_t state{};
+  std::uint8_t mode{};
+  std::uint32_t target_id{};
+  std::uint32_t seconds{};
+  void encode(Writer& w) const {
+    w.str(id, 32);
+    w.str(name, 32);
+    w.str(kind, 32);
+    w.u8(role);
+    w.str(owner, 15);
+    w.u32(entity_id);
+    w.u8(level);
+    w.u8(hp_pct);
+    w.u8(mana_pct);
+    w.u8(state);
+    w.u8(mode);
+    w.u32(target_id);
+    w.u32(seconds);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(id, 32)) return false;
+    if (!r.str(name, 32)) return false;
+    if (!r.str(kind, 32)) return false;
+    if (!r.u8(role)) return false;
+    if (!r.str(owner, 15)) return false;
+    if (!r.u32(entity_id)) return false;
+    if (!r.u8(level)) return false;
+    if (!r.u8(hp_pct)) return false;
+    if (!r.u8(mana_pct)) return false;
+    if (!r.u8(state)) return false;
+    if (!r.u8(mode)) return false;
+    if (!r.u32(target_id)) return false;
+    if (!r.u32(seconds)) return false;
     return true;
   }
 };
@@ -4416,6 +4497,145 @@ struct TitleChoose {
   }
 };
 
+struct RecruiterOpen {
+  static constexpr MsgId kId = MsgId::RecruiterOpen;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "RecruiterOpen";
+  std::uint32_t npc_id{};
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    return true;
+  }
+};
+
+struct CompanionOffers {
+  static constexpr MsgId kId = MsgId::CompanionOffers;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "CompanionOffers";
+  std::uint32_t npc_id{};
+  std::string title;
+  std::string text;
+  std::uint32_t fee{};
+  std::uint32_t seconds{};
+  std::uint8_t hired{};
+  std::uint8_t most{};
+  std::uint8_t min_level{};
+  std::vector<CompanionOffer> people;
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+    w.str(title, 64);
+    w.str(text, 256);
+    w.u32(fee);
+    w.u32(seconds);
+    w.u8(hired);
+    w.u8(most);
+    w.u8(min_level);
+    { const std::size_t count = std::min<std::size_t>(people.size(), 16);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        people[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    if (!r.str(title, 64)) return false;
+    if (!r.str(text, 256)) return false;
+    if (!r.u32(fee)) return false;
+    if (!r.u32(seconds)) return false;
+    if (!r.u8(hired)) return false;
+    if (!r.u8(most)) return false;
+    if (!r.u8(min_level)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 16) return r.fail();
+      people.clear();
+      people.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        CompanionOffer v;
+        if (!v.decode(r)) return false;
+        people.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
+struct CompanionHire {
+  static constexpr MsgId kId = MsgId::CompanionHire;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "CompanionHire";
+  std::uint32_t npc_id{};
+  std::string person;
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+    w.str(person, 32);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    if (!r.str(person, 32)) return false;
+    return true;
+  }
+};
+
+struct CompanionState {
+  static constexpr MsgId kId = MsgId::CompanionState;
+  static constexpr std::uint8_t kChannel = 1;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "CompanionState";
+  std::uint32_t fee{};
+  std::vector<CompanionInfo> companions;
+  void encode(Writer& w) const {
+    w.u32(fee);
+    { const std::size_t count = std::min<std::size_t>(companions.size(), 10);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        companions[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(fee)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 10) return r.fail();
+      companions.clear();
+      companions.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        CompanionInfo v;
+        if (!v.decode(r)) return false;
+        companions.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
+struct CompanionCommand {
+  static constexpr MsgId kId = MsgId::CompanionCommand;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "CompanionCommand";
+  std::uint8_t command{};
+  std::string person;
+  std::uint32_t target_id{};
+  void encode(Writer& w) const {
+    w.u8(command);
+    w.str(person, 32);
+    w.u32(target_id);
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(command)) return false;
+    if (!r.str(person, 32)) return false;
+    if (!r.u32(target_id)) return false;
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -4543,6 +4763,11 @@ inline const char* msg_name(std::uint16_t id) {
     case 161: return "FightStage";
     case 162: return "TitleList";
     case 163: return "TitleChoose";
+    case 164: return "RecruiterOpen";
+    case 165: return "CompanionOffers";
+    case 166: return "CompanionHire";
+    case 167: return "CompanionState";
+    case 168: return "CompanionCommand";
     default: return "Unknown";
   }
 }
@@ -4675,6 +4900,11 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 161: dir = Direction::ServerToClient; channel = 0; return true;
     case 162: dir = Direction::ServerToClient; channel = 0; return true;
     case 163: dir = Direction::ClientToServer; channel = 0; return true;
+    case 164: dir = Direction::ClientToServer; channel = 0; return true;
+    case 165: dir = Direction::ServerToClient; channel = 0; return true;
+    case 166: dir = Direction::ClientToServer; channel = 0; return true;
+    case 167: dir = Direction::ServerToClient; channel = 1; return true;
+    case 168: dir = Direction::ClientToServer; channel = 0; return true;
     default: return false;
   }
 }
@@ -4846,6 +5076,11 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 161: { FightStage m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 162: { TitleList m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 163: { TitleChoose m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 164: { RecruiterOpen m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 165: { CompanionOffers m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 166: { CompanionHire m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 167: { CompanionState m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 168: { CompanionCommand m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

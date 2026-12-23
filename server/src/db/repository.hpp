@@ -83,6 +83,7 @@ struct CharacterRecord {
   // Phase 15 state (schema v11).
   std::string lockouts = "{}";  // raid lockouts, as the game layer serializes them (JSON)
   std::vector<std::string> books;  // Phase 16: the recipe books read (item ids)
+  std::string companions = "[]";   // Phase 62: hired companions (game/companions.hpp JSON)
 };
 
 struct CorpseRecord {

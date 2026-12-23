@@ -141,6 +141,47 @@ struct PendingInput {
 struct PlayerEntity;
 struct MobEntity;
 
+// Phase 62: one of a player's hired companions, here or not.
+struct HiredCompanion {
+  const CompanionDef* def = nullptr;
+  const CompanionKindDef* kind = nullptr;
+  EntityId entity = 0;         // 0 = not in the world now
+  float seconds_left = 0.0f;   // of its time (runs only while it is here)
+  float away_seconds = 0.0f;   // > 0: fallen, and back after so long out of a fight
+  float hp = 1.0f;             // the share of its health it left with
+  CompanionMode mode = CompanionMode::Follow;
+  bool warned = false;     // said that its time is nearly up
+  bool aside = false;      // told to stand aside (no room)
+  bool returning = false;  // comes back from having fallen
+};
+
+// ... and what one in the world (a MobEntity with an owner) is about.
+struct Companion {
+  const CompanionDef* def = nullptr;
+  const CompanionKindDef* kind = nullptr;
+  CompanionBody body;
+  CompanionMode hired_mode = CompanionMode::Follow;  // (HiredCompanion::mode, as of its last thought)
+  int mana = 0;
+  float mana_acc = 0.0f;
+  std::uint32_t gcd_until = 0;
+  std::vector<std::pair<const AbilityDef*, std::uint32_t>> cooldowns;  // until when
+  const AbilityDef* casting = nullptr;
+  EntityId cast_at = 0;
+  std::uint32_t cast_done = 0;
+  std::uint32_t next_look = 0;    // for someone to heal, or something to fight
+  std::uint32_t fought_tick = 0;  // when it was last in a fight (0 = never)
+  bool ordered = false;           // its foe is the one it was sent at
+  bool following = false;         // on its way to its player's side
+  struct Seen {  // a strike being wound up near it, and when it takes that in
+    EntityId mob = 0;
+    std::uint32_t strike = 0;
+    std::uint32_t notice_tick = 0;
+  };
+  std::vector<Seen> seen;
+  bool clear_spot = false;  // it has found somewhere out of them to stand (spot)
+  Vec3 spot;
+};
+
 // What a watcher knows about one entity it has been shown (Phase 8 perf): when its state last went out,
 // and the entity itself (players and living mobs; null for corpses and NPCs, whose spawn is enough).
 // Entries live as long as the entity is in the watcher's interest set, which only ever holds entities
@@ -262,6 +303,10 @@ struct PlayerEntity {
     std::int64_t from_char = 0;
     std::uint32_t expires_tick = 0;
   } shared;
+  std::vector<HiredCompanion> companions;  // Phase 62: hired, whether here or not (persisted)
+  std::uint64_t companions_hash = 0;       // ... what they were last told of them (CompanionState)
+  std::uint32_t companions_sent_tick = 0;
+  std::uint8_t companions_gone = 0;        // how many times it is still to be said that there are none any more
   // Phase 7
   std::string guild_tag;           // the guild name others see under this player ("" = none)
   // Phase 15
@@ -460,6 +505,7 @@ struct MobEntity {
   std::int64_t owner_char = 0;
   bool charmed = false;
   const PetDef* pet_def = nullptr;  // summoned pets: their template
+  std::shared_ptr<Companion> companion;  // Phase 62: a hired companion (null = not one)
   PetMode pet_mode = PetMode::Follow;
   EntityId pet_target = 0;  // what the pet attacks (ordered, or defending)
   Vec3 guard_pos;
@@ -572,6 +618,7 @@ struct ZonePlayerInit {
   std::string guild_tag;  // Phase 7: shown under the name
   std::string lockouts = "{}";  // Phase 15: Lockouts::to_json
   std::vector<std::string> books;  // Phase 16: recipe books read
+  std::string companions = "[]";   // Phase 62: companions_to_json
   bool gm = false;                 // Phase 17: the account is a game master's
 };
 
@@ -735,6 +782,11 @@ class Zone {
   // Travel NPCs (zone_travel.cpp): teleporters, ferries and binders.
   void travel_open(EntityId player, EntityId npc, ZoneSink& sink);
   void travel_choose(EntityId player, EntityId npc, std::string_view dest, ZoneSink& sink);
+  // Hired companions (zone_companions.cpp, Phase 62).
+  void recruiter_open(EntityId player, EntityId npc, ZoneSink& sink);
+  void companion_hire(EntityId player, EntityId npc, std::string_view person, ZoneSink& sink);
+  void companion_command(EntityId player, CompanionOrder order, std::string_view person, EntityId target, ZoneSink& sink);
+  std::vector<SavedCompanion> saved_companions(const PlayerEntity& p) const;
   // Players leaving this zone since the last call (the game server moves them).
   std::vector<ZoneTransfer> take_transfers();
   // Where a destination ("bind", "safe_spot", a city or travel point id) is for this player.
@@ -1236,6 +1288,46 @@ class Zone {
   // Dismisses a summoned pet (it vanishes) or breaks a charm.
   void release_pet(MobEntity& m, bool hostile, const char* message, ZoneSink& sink);
   void pet_think(MobEntity& m, ZoneSink& sink);
+  void pet_flee(MobEntity& m, const PlayerEntity& owner);
+  float owner_pace(const PlayerEntity& owner, float at_least) const;
+  // Phase 62 (zone_companions.cpp)
+  HiredCompanion* find_hired(PlayerEntity& p, std::string_view person);
+  void send_offers(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
+  void restore_companions(PlayerEntity& p, const std::string& saved);
+  void companion_say(PlayerEntity& p, const HiredCompanion& h, CompanionLine line, ZoneSink& sink, const std::string& hole = "", const std::string& with = "");
+  void dress_companion(MobEntity& m, const HiredCompanion& h, int level);
+  Vec3 companion_spot(const PlayerEntity& p, std::size_t place) const;
+  void call_companion(PlayerEntity& p, HiredCompanion& h, std::size_t place);
+  void send_away(HiredCompanion& h, ZoneSink& sink);
+  void companion_falls(MobEntity& m, ZoneSink& sink);
+  int companion_room(const PlayerEntity& p);
+  void tick_companions(PlayerEntity& p, float seconds, ZoneSink& sink);
+  void send_companions(PlayerEntity& p, ZoneSink& sink, bool force);
+  void add_companions(const PlayerEntity& p, std::vector<EntityId>& out) const;
+  int companions_near(const PlayerEntity& p, const Vec3& where) const;  // of theirs, within a kill's experience range
+  void companion_party(const PlayerEntity& owner, std::vector<EntityId>& out);
+  double pet_threat_mult(const MobEntity& pet) const;
+  void warn_companions(const MobEntity& m);
+  bool companion_warned(const MobEntity& m, std::uint32_t strike) const;
+  void noticed_strikes(MobEntity& m, std::vector<StrikeArea>& out);
+  void companion_move(MobEntity& m, const Vec3& to, float speed, float stop, const std::vector<StrikeArea>& strikes);
+  bool companion_dodge(MobEntity& m, const std::vector<StrikeArea>& strikes, ZoneSink& sink);
+  void companion_stop_cast(MobEntity& m, ZoneSink& sink);
+  bool companion_ready(const MobEntity& m, const AbilityDef& a) const;
+  void companion_pay(MobEntity& m, const AbilityDef& a);
+  void companion_cast(MobEntity& m, const AbilityDef& a, EntityId target, ZoneSink& sink);
+  bool companion_casting(MobEntity& m, ZoneSink& sink);
+  void companion_land(MobEntity& m, const AbilityDef& a, EntityId target, ZoneSink& sink);
+  float health_of(EntityId id) const;
+  MobEntity* companion_foe(MobEntity& m, const PlayerEntity& owner, const std::vector<EntityId>& party);
+  EntityId companion_patient(const MobEntity& m, const std::vector<EntityId>& party);
+  void companion_recover(MobEntity& m, bool resting);
+  void companion_think(MobEntity& m, ZoneSink& sink);
+  void companion_fight(MobEntity& m, MobEntity& foe, const std::vector<StrikeArea>& strikes, ZoneSink& sink);
+  void companion_strike(MobEntity& m, EntityId foe, ZoneSink& sink);
+  void companion_shot(MobEntity& m, MobEntity& foe, ZoneSink& sink);
+  // Whom a creature's specials aim at: a player, or a companion holding it (an ordinary pet: neither).
+  const Vec3* aim_at(EntityId id) const;
   void pet_swing(MobEntity& pet, MobEntity& target, ZoneSink& sink);
   // `extra`: a rampage swing (no on-hit effects of its own).
   void mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink, bool extra = false);
@@ -1543,6 +1635,8 @@ class Zone {
   std::vector<EntityId> scratch_near_;
   std::vector<EntityId> scratch_scan_;  // Phase 19: nearby-mob lookups (healer threat, a pet's next foe)
   std::vector<EntityId> scratch_dead_;
+  std::vector<StrikeArea> scratch_strikes_;  // Phase 62: a companion's thoughts
+  std::vector<EntityId> scratch_party_;
   // A snapshot entry due for one watcher: when it last went out, the entry, and where to stamp the send.
   struct DueEntity {
     std::uint32_t last;

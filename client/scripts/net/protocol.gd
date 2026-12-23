@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 35
+const PROTOCOL_VERSION: int = 36
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -133,6 +133,11 @@ const QUEST_SHARE: int = 160
 const FIGHT_STAGE: int = 161
 const TITLE_LIST: int = 162
 const TITLE_CHOOSE: int = 163
+const RECRUITER_OPEN: int = 164
+const COMPANION_OFFERS: int = 165
+const COMPANION_HIRE: int = 166
+const COMPANION_STATE: int = 167
+const COMPANION_COMMAND: int = 168
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -260,6 +265,11 @@ const NAMES: Dictionary = {
 	161: "FightStage",
 	162: "TitleList",
 	163: "TitleChoose",
+	164: "RecruiterOpen",
+	165: "CompanionOffers",
+	166: "CompanionHire",
+	167: "CompanionState",
+	168: "CompanionCommand",
 }
 
 const CHANNELS: Dictionary = {
@@ -388,6 +398,11 @@ const CHANNELS: Dictionary = {
 	161: 0,
 	162: 0,
 	163: 0,
+	164: 0,
+	165: 0,
+	166: 0,
+	167: 1,
+	168: 0,
 }
 
 
@@ -573,6 +588,58 @@ static func _dec_RaceOption(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["cities"] = arr_cities
+	return m
+
+static func _enc_CompanionOffer(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("id", "")), 32)
+	w.text(str(m.get("name", "")), 32)
+	w.text(str(m.get("kind", "")), 32)
+	w.text(str(m.get("kind_text", "")), 160)
+	w.u8(int(m.get("role", 0)))
+	w.text(str(m.get("text", "")), 160)
+	w.boolean(bool(m.get("hired", false)))
+
+static func _dec_CompanionOffer(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["id"] = r.text(32)
+	m["name"] = r.text(32)
+	m["kind"] = r.text(32)
+	m["kind_text"] = r.text(160)
+	m["role"] = r.u8()
+	m["text"] = r.text(160)
+	m["hired"] = r.boolean()
+	return m
+
+static func _enc_CompanionInfo(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("id", "")), 32)
+	w.text(str(m.get("name", "")), 32)
+	w.text(str(m.get("kind", "")), 32)
+	w.u8(int(m.get("role", 0)))
+	w.text(str(m.get("owner", "")), 15)
+	w.u32(int(m.get("entity_id", 0)))
+	w.u8(int(m.get("level", 0)))
+	w.u8(int(m.get("hp_pct", 0)))
+	w.u8(int(m.get("mana_pct", 0)))
+	w.u8(int(m.get("state", 0)))
+	w.u8(int(m.get("mode", 0)))
+	w.u32(int(m.get("target_id", 0)))
+	w.u32(int(m.get("seconds", 0)))
+
+static func _dec_CompanionInfo(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["id"] = r.text(32)
+	m["name"] = r.text(32)
+	m["kind"] = r.text(32)
+	m["role"] = r.u8()
+	m["owner"] = r.text(15)
+	m["entity_id"] = r.u32()
+	m["level"] = r.u8()
+	m["hp_pct"] = r.u8()
+	m["mana_pct"] = r.u8()
+	m["state"] = r.u8()
+	m["mode"] = r.u8()
+	m["target_id"] = r.u32()
+	m["seconds"] = r.u32()
 	return m
 
 static func _enc_MoveStep(w: Writer, m: Dictionary) -> void:
@@ -3614,6 +3681,109 @@ static func _dec_msg_163(r: Reader) -> Dictionary:
 	m["id"] = r.text(32)
 	return m
 
+static func encode_recruiter_open(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(164)
+	w.u32(int(m.get("npc_id", 0)))
+	return w.data()
+
+static func _dec_msg_164(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["npc_id"] = r.u32()
+	return m
+
+static func encode_companion_offers(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(165)
+	w.u32(int(m.get("npc_id", 0)))
+	w.text(str(m.get("title", "")), 64)
+	w.text(str(m.get("text", "")), 256)
+	w.u32(int(m.get("fee", 0)))
+	w.u32(int(m.get("seconds", 0)))
+	w.u8(int(m.get("hired", 0)))
+	w.u8(int(m.get("most", 0)))
+	w.u8(int(m.get("min_level", 0)))
+	var arr_people: Array = m.get("people", [])
+	var cnt_people: int = mini(arr_people.size(), 16)
+	w.u16(cnt_people)
+	for i in range(cnt_people):
+		_enc_CompanionOffer(w, arr_people[i])
+	return w.data()
+
+static func _dec_msg_165(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["npc_id"] = r.u32()
+	m["title"] = r.text(64)
+	m["text"] = r.text(256)
+	m["fee"] = r.u32()
+	m["seconds"] = r.u32()
+	m["hired"] = r.u8()
+	m["most"] = r.u8()
+	m["min_level"] = r.u8()
+	var cnt_people: int = r.u16()
+	if cnt_people > 16:
+		r.ok = false
+	var arr_people: Array = []
+	for _i in range(cnt_people if r.ok else 0):
+		arr_people.append(_dec_CompanionOffer(r))
+		if not r.ok:
+			break
+	m["people"] = arr_people
+	return m
+
+static func encode_companion_hire(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(166)
+	w.u32(int(m.get("npc_id", 0)))
+	w.text(str(m.get("person", "")), 32)
+	return w.data()
+
+static func _dec_msg_166(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["npc_id"] = r.u32()
+	m["person"] = r.text(32)
+	return m
+
+static func encode_companion_state(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(167)
+	w.u32(int(m.get("fee", 0)))
+	var arr_companions: Array = m.get("companions", [])
+	var cnt_companions: int = mini(arr_companions.size(), 10)
+	w.u16(cnt_companions)
+	for i in range(cnt_companions):
+		_enc_CompanionInfo(w, arr_companions[i])
+	return w.data()
+
+static func _dec_msg_167(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["fee"] = r.u32()
+	var cnt_companions: int = r.u16()
+	if cnt_companions > 10:
+		r.ok = false
+	var arr_companions: Array = []
+	for _i in range(cnt_companions if r.ok else 0):
+		arr_companions.append(_dec_CompanionInfo(r))
+		if not r.ok:
+			break
+	m["companions"] = arr_companions
+	return m
+
+static func encode_companion_command(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(168)
+	w.u8(int(m.get("command", 0)))
+	w.text(str(m.get("person", "")), 32)
+	w.u32(int(m.get("target_id", 0)))
+	return w.data()
+
+static func _dec_msg_168(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["command"] = r.u8()
+	m["person"] = r.text(32)
+	m["target_id"] = r.u32()
+	return m
+
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
 ## fields plus "_id" (int) and "_name" (String).
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -3873,6 +4043,16 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_162(r)
 		163:
 			m = _dec_msg_163(r)
+		164:
+			m = _dec_msg_164(r)
+		165:
+			m = _dec_msg_165(r)
+		166:
+			m = _dec_msg_166(r)
+		167:
+			m = _dec_msg_167(r)
+		168:
+			m = _dec_msg_168(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

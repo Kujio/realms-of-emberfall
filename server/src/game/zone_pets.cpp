@@ -165,6 +165,7 @@ void Zone::release_pet(MobEntity& m, bool hostile, const char* message, ZoneSink
 }
 
 void Zone::kill_pet(MobEntity& pet, ZoneSink& sink) {
+  if (pet.companion) return companion_falls(pet, sink);
   PlayerEntity* owner = find(pet.owner);
   combat_event(pet.pos, 0, pet.id, CombatKind::PetDeath, 0, "", sink);
   if (owner) {
@@ -176,6 +177,27 @@ void Zone::kill_pet(MobEntity& pet, ZoneSink& sink) {
 }
 
 // ---------------------------------------------------------------- the pet AI
+
+// A pet in fear (say, a charmed mob that was feared first) runs from the fear's caster, or its own owner, and obeys
+// nothing until the fear ends.
+void Zone::pet_flee(MobEntity& m, const PlayerEntity& owner) {
+  Vec3 from = owner.pos;
+  for (const auto& b : m.buffs) {
+    if ((b.control() & kControlFear) == 0) continue;
+    if (const PlayerEntity* c = find(b.caster)) from = c->pos;
+    else if (const MobEntity* cm = find_mob(b.caster)) from = cm->pos;  // Phase 20: a boss's proc
+  }
+  const float dx = m.pos.x - from.x;
+  const float dz = m.pos.z - from.z;
+  const float d = std::max(0.001f, std::sqrt(dx * dx + dz * dz));
+  mob_move_toward(m, {m.pos.x + dx / d * 5.0f, m.pos.y, m.pos.z + dz / d * 5.0f}, m.def->run_speed * 0.6f, 0.0f);
+}
+
+// Phase 33: whoever follows keeps pace with their owner however fast they go (a mount, a road).
+float Zone::owner_pace(const PlayerEntity& owner, float at_least) const {
+  return std::max(at_least, rules_.movement.run_speed * move_speed_multiplier(owner.buffs) *
+                                road_speed_multiplier(on_road(def_.roads, owner.pos.x, owner.pos.z), in_combat(owner), rules_.movement.road_speed_pct));
+}
 
 void Zone::pet_think(MobEntity& m, ZoneSink& sink) {
   PlayerEntity* owner = find(m.owner);
@@ -199,18 +221,7 @@ void Zone::pet_think(MobEntity& m, ZoneSink& sink) {
   }
   if (m.stunned_until > tick_ || (ctl & kControlMez) != 0) return;
   if ((ctl & kControlFear) != 0) {
-    // A pet in fear (say, a charmed mob that was feared first) runs from the fear's caster, or its
-    // own owner, and obeys nothing until the fear ends.
-    Vec3 from = owner->pos;
-    for (const auto& b : m.buffs) {
-      if ((b.control() & kControlFear) == 0) continue;
-      if (const PlayerEntity* c = find(b.caster)) from = c->pos;
-      else if (const MobEntity* cm = find_mob(b.caster)) from = cm->pos;  // Phase 20: a boss's proc
-    }
-    const float dx = m.pos.x - from.x;
-    const float dz = m.pos.z - from.z;
-    const float d = std::max(0.001f, std::sqrt(dx * dx + dz * dz));
-    mob_move_toward(m, {m.pos.x + dx / d * 5.0f, m.pos.y, m.pos.z + dz / d * 5.0f}, m.def->run_speed * 0.6f, 0.0f);
+    pet_flee(m, *owner);
     return;
   }
   const auto& pr = rules_.pets;
@@ -272,12 +283,7 @@ void Zone::pet_think(MobEntity& m, ZoneSink& sink) {
   const Vec3 dest = guarding ? m.guard_pos : owner->pos;
   const float stop = guarding ? 0.3f : pr.follow_distance;
   const float d = horizontal_distance(m.pos, dest);
-  // Phase 33: a following pet keeps pace with its owner however fast they go (a mount, a road).
-  float pace = m.def->run_speed;
-  if (!guarding)
-    pace = std::max(pace, rules_.movement.run_speed * move_speed_multiplier(owner->buffs) *
-                              road_speed_multiplier(on_road(def_.roads, owner->pos.x, owner->pos.z), in_combat(*owner),
-                                                    rules_.movement.road_speed_pct));
+  const float pace = guarding ? m.def->run_speed : owner_pace(*owner, m.def->run_speed);
   if (d > stop + 0.5f) mob_move_toward(m, dest, pace * (d > 15.0f ? 1.5f : 1.0f), stop);
   if (m.hp < m.stats.max_hp && m.threat.empty()) {
     m.hp_acc += 0.01f * static_cast<float>(m.stats.max_hp) * dt_;
@@ -302,15 +308,14 @@ void Zone::pet_swing(MobEntity& pet, MobEntity& target, ZoneSink& sink) {
     pet.pet_target = 0;
     return;
   }
-  const AttackerView a{pet.def->level, pet.stats.offense, pet.stats.hit, 0.0f,
+  const AttackerView a{pet.def->level, pet.stats.offense, pet.stats.hit, pet.companion ? pet.companion->body.crit : 0.0f,
                        std::max(0.1f, 1.0f + stat_total(pet.buffs, BuffStat::MeleeDamagePct) / 100.0f)};
   const int avoid = target.stats.avoid_skill;
   const DefenderView d{target.def->level, target.stats.defense, mob_ac(target), avoid, avoid, 0, 1.0f};
   const SwingOutcome out = resolve_swing(a, d, rules_.combat, rng_);
   combat_event(target.pos, pet.id, target.id, swing_kind(out.result), static_cast<std::uint32_t>(out.damage), "", sink);
-  const float threat_mult = pet.pet_def ? pet.pet_def->threat_mult : 1.0f;
   if (out.damage > 0) damage_mob(target, *owner, out.damage, 0.0, sink, true, &pet);
-  else engage_id(target, pet.id, static_cast<double>(threat_mult));
+  else engage_id(target, pet.id, pet_threat_mult(pet));
 }
 
 void Zone::mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink, bool extra) {
@@ -347,6 +352,10 @@ void Zone::damage_pet(MobEntity& pet, int damage, EntityId source, ZoneSink& sin
   on_mob_damaged(pet, direct, sink);
   if (source != 0) pet.threat.add(source, static_cast<double>(damage));  // a pet remembers who hurt it
   if (PlayerEntity* owner = find(pet.owner)) mark_combat(*owner);
+  if (Companion* c = pet.companion.get()) {  // Phase 62
+    c->fought_tick = tick_;
+    if (pet.hp > 0 && c->casting && !rng_.chance(concentration_chance(c->body.channeling, damage, pet.stats.max_hp, rules_.spells))) companion_stop_cast(pet, sink);
+  }
   if (pet.hp > 0) return;
   if (pet.charmed) kill_mob(pet, nullptr, sink);
   else kill_pet(pet, sink);
@@ -411,7 +420,7 @@ void Zone::apply_to_pet(PlayerEntity& caster, const AbilityDef& a, MobEntity& pe
       pet.changed_tick = tick_;
       combat_event(pet.pos, caster.id, pet.id, CombatKind::Buff, dur, a.name, sink, a.resist);
     } else if (act == StackAction::Blocked) {
-      combat_text(caster, "Your " + a.name + " would not take hold on your pet: a stronger effect is already active.", sink);
+      combat_text(caster, "Your " + a.name + " would not take hold on " + (pet.companion ? pet.def->name : std::string("your pet")) + ": a stronger effect is already active.", sink);
     }
   }
   // Healing a pet angers what it is fighting, as healing a player does.

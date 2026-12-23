@@ -33,6 +33,7 @@ add_executable(emberfall-tests
   test_quests.cpp
   test_strikes.cpp
   test_titles.cpp
+  test_companions.cpp
   test_guide.cpp
   test_social.cpp
   test_group_zone.cpp
