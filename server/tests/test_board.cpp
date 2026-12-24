@@ -261,6 +261,29 @@ TEST_CASE("the board: asking to join, alone or with a group", "[board]") {
     CHECK_FALSE(b.board.asked(2, b.board.of(1)->id));
     CHECK(b.board.of(1)->rev != seen);
   }
+  SECTION("asking to join a group is not asking for a raid it comes to be in") {
+    b.group(1, {31});
+    b.group(6, {7});
+    b.settle();
+    const std::uint32_t seen = b.board.of(1)->rev;
+    REQUIRE(b.ask(2, 1) == BoardError::Ok);
+    b.settle();
+    CHECK(b.board.asked(2, b.board.of(1)->id));
+    REQUIRE(b.raids.admit(b.groups, 6, "P6", 1, 0.0).ok());
+    b.settle();
+    REQUIRE(b.board.of(1));  // they hunt on, and look for company still
+    CHECK_FALSE(b.board.asked(2, b.board.of(1)->id));
+    CHECK(b.board.of(1)->rev != seen);
+    CHECK(b.ask(2, 1) == BoardError::Ok);  // knowing of the raid, they may
+    b.settle();
+    CHECK(b.board.asked(2, b.board.of(1)->id));
+    REQUIRE(b.post(notice(1, NoticeKind::Quests)) == BoardError::Ok);  // other words for the same company
+    b.settle();
+    CHECK(b.board.asked(2, b.board.of(1)->id));
+    REQUIRE(b.raids.leave(b.groups, 1).ok());
+    b.settle();
+    CHECK_FALSE(b.board.asked(2, b.board.of(1)->id));
+  }
   SECTION("only so many asks at once") {
     for (std::int64_t who = 50; who < 56; ++who) REQUIRE(b.post(notice(who)) == BoardError::Ok);
     for (std::int64_t who = 50; who < 55; ++who) CHECK(b.ask(2, who) == BoardError::Ok);
@@ -635,6 +658,7 @@ TEST_CASE("the board: /lfg posts, lists and takes down; a notice goes with its o
   a.cmd("lfg again");
   REQUIRE(h.server->board().all().size() == 1);
   a.send(proto::Logout{});
+  CHECK(h.server->board().all().empty());  // at once: they may be back before anyone looks
   h.tick(30);
   CHECK(h.server->board().all().empty());
 }

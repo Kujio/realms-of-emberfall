@@ -27,7 +27,8 @@ struct Notice {
   std::int64_t owner = 0;
   std::string owner_name;
   std::uint32_t group = 0;  // the owner's group (0 = alone)
-  std::uint32_t raid = 0;   // a raid's notice: the raid it stands for (0 = the owner's group has yet to form one)
+  std::uint32_t raid = 0;   // a raid's notice: the raid it stands for (0 = the owner's group has yet to form one); any
+                            // other: the raid the owner's group is in, as whoever joins the group is in it too (0 = none)
   NoticeKind kind = NoticeKind::Hunting;
   std::string zone;         // zone id ("" = anywhere)
   int min_level = 1;
@@ -44,7 +45,7 @@ struct BoardAsk {
   std::int64_t who = 0;
   std::string who_name;
   std::uint32_t group = 0;  // the group they lead and bring to a raid (0 = just themselves)
-  std::uint32_t raid = 0;   // the raid they asked to join (0 = one yet to be formed)
+  std::uint32_t raid = 0;   // the raid they would be in (0 = a raid's notice: one yet to be formed; any other: none)
   std::uint32_t into = 0;   // asking alone: the group they would be in (0 = one yet to be formed)
   double expires_at = 0.0;
 };

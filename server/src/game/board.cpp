@@ -97,7 +97,7 @@ BoardError BoardRegistry::post(const GroupRegistry& groups, const RaidRegistry& 
   if (const BoardError e = may_post(groups, raids, n.owner, n.kind); e != BoardError::Ok) return e;
   const Group* g = groups.group_of(n.owner);
   n.group = g ? g->id : 0;
-  const Raid* r = g && n.kind == NoticeKind::Raid ? raids.raid_of_group(g->id) : nullptr;
+  const Raid* r = g ? raids.raid_of_group(g->id) : nullptr;
   n.raid = r ? r->id : 0;
   n.posted_at = now;
   n.expires_at = now + static_cast<double>(rules_.notice_seconds);
@@ -221,7 +221,6 @@ std::vector<BoardDrop> BoardRegistry::reconcile(const GroupRegistry& groups, con
     const Group* g = n.group != 0 ? groups.find(n.group) : nullptr;
     const Raid* standing = n.kind == NoticeKind::Raid && n.raid != 0 ? raids.find(n.raid) : nullptr;  // (its poster's group may have left it)
     if (g || standing) {
-      const std::uint32_t was = n.raid;
       const Raid* r = standing ? standing : n.kind == NoticeKind::Raid ? raids.raid_of_group(g->id) : nullptr;
       const std::int64_t lead = r ? r->leader : g->leader;
       if (r && r->id != n.raid) {
@@ -233,7 +232,6 @@ std::vector<BoardDrop> BoardRegistry::reconcile(const GroupRegistry& groups, con
       } else if (!r) {
         n.raid = 0;
       }
-      if (n.raid != was) ++version_;
       if (lead != n.owner) {
         const Group* theirs = groups.group_of(lead);
         const GroupMemberRef* m = theirs ? theirs->member(lead) : nullptr;
@@ -258,13 +256,20 @@ std::vector<BoardDrop> BoardRegistry::reconcile(const GroupRegistry& groups, con
         continue;
       }
       const std::uint32_t grp = now_in ? now_in->id : 0;
-      if (grp != n.group || n.raid != 0) {
+      if (grp != n.group) {
         n.group = grp;
-        n.raid = 0;  // (gone with its groups)
         ++version_;
       }
+      n.raid = 0;  // (gone with its groups)
     }
-    if ((was_raid != 0 && n.raid != was_raid) || (was_group != 0 && n.group != was_group)) {
+    const bool for_raid = n.kind == NoticeKind::Raid;
+    if (!for_raid) {
+      const Raid* in = n.group != 0 ? raids.raid_of_group(n.group) : nullptr;
+      n.raid = in ? in->id : 0;
+    }
+    if (n.raid != was_raid) ++version_;
+    // A raid yet to be formed, or a group, is what was asked for once it is there. A raid nobody mentioned is not.
+    if (((was_raid != 0 || !for_raid) && n.raid != was_raid) || (was_group != 0 && n.group != was_group)) {
       ++n.rev;
       ++version_;
     }
@@ -280,7 +285,7 @@ std::vector<BoardDrop> BoardRegistry::reconcile(const GroupRegistry& groups, con
   // The same goes for the group of one who asks alone.
   for (BoardAsk& a : asks_)
     if (const Notice* n = find(a.notice)) {
-      if (a.raid == 0) a.raid = n->raid;
+      if (a.raid == 0 && n->kind == NoticeKind::Raid) a.raid = n->raid;
       if (a.into == 0) a.into = n->group;
     }
   std::erase_if(asks_, [&](const BoardAsk& a) {

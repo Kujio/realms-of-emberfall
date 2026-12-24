@@ -158,6 +158,7 @@ void GameServer::on_world_leave_social(Session& s) {
   s.board_hash = 0;
   s.reply_to.clear();
   s.guild_pending = false;
+  if (groups_loaded_ && raids_loaded_) board_reconcile();  // their notice goes with them, however soon they are back
 }
 
 void GameServer::social_tick() {
@@ -1091,7 +1092,8 @@ void GameServer::ignore_toggle(Session& s, const std::string& raw, int mode) {
   system_to(s, added ? "You are now ignoring " + name + "." : "You are no longer ignoring " + name + ".");
   mark_dirty(s);
   send_friends(s);
-  if (added) board_tick();  // asks between the two lapse, and do not come back with a change of heart
+  board_refresh_at_ = 0.0;  // an open board shows it at once
+  board_tick();             // and asks between the two lapse, not to come back with a change of heart
   if (Session* o = in_world_by_name(name)) o->friends_dirty = true;  // their friend list shows you offline now
 }
 
@@ -1134,7 +1136,7 @@ void GameServer::who(Session& s, const Command& c) {
     const Group* grp = groups_.group_of(o.char_id);
     const Zone* z = zone_for(o);
     const Notice* up = board_.of(o.char_id);  // Phase 64
-    const bool seeks = up && board_shows(s, *up);
+    const bool seeks = up && up->expires_at > now_ && board_shows(s, *up);
     found.push_back({o.char_name, static_cast<std::uint8_t>(std::clamp(p->level, 1, 255)), p->class_id, o.race, zone_display(o.zone_id), cand.guild,
                      o.is_admin, static_cast<std::uint8_t>(grp ? grp->members.size() : 0), z ? z->title_of(*p) : std::string(), seeks});
   }

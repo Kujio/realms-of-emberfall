@@ -3294,8 +3294,10 @@ is another game's race name, and it was replaced.
   go by the name, as the one who types sees no number.
 - **To ask to join a raid is to ask for that raid.** Should it disband, the ask lapses, and does not turn into one for the next raid.
   Where none had formed yet, it is for the one the notice's owner forms. One who asks alone asks for a place in a group in the same way:
-  the ask lapses when that group breaks up, or when a raid's lead goes to another group's leader. A click on Join carries what the
+  the ask lapses when that group breaks up, joins or leaves a raid, or when a raid's lead goes to another group's leader. A click on Join carries what the
   notice was when it was shown, and the group the player was in, and is refused, with the board as it is, if either has changed.
+- **Who asks to join you waits for whatever else you were asked.** Anyone may answer a notice, so their popup does not take the place of
+  an invitation or a shared quest, and they come one after the other.
 - **The board opens anywhere** (N, `/board`). Having to walk to a city to find company would keep the hunters it is for from using it. The
   heralds are there so that a city lets newcomers know that there is such a thing.
 - **`/who` says LFG only of those with a notice up.** It used to say so of everybody without a group, wanted or not.

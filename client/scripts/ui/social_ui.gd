@@ -78,6 +78,7 @@ var _raid_buttons: Dictionary = {}
 var _invite_win: PanelContainer
 var _invite_text: Label
 var _invite_expires: float = 0.0
+var _asks_waiting: Array[Dictionary] = []  # Phase 64: who asks to join us, while another popup is up
 
 
 func _ready() -> void:
@@ -133,7 +134,7 @@ func _window(title_text: String, width: float, node_name: String) -> Array:
 	close.text = "x"
 	close.pressed.connect(func() -> void: win.visible = false)
 	head.add_child(close)
-	return [win, box, title]
+	return [win, box, title, close]
 
 
 func _button(parent: Control, text: String, on_pressed: Callable) -> Button:
@@ -821,6 +822,7 @@ func who_visible() -> bool:
 func _build_invite() -> void:
 	var w: Array = _window("Invitation", 320.0, "InviteWindow")
 	_invite_win = w[0]
+	(w[3] as Button).pressed.connect(_next_invite)  # left unanswered: on to who else asks
 	place(_invite_win, Control.PRESET_CENTER_TOP, -160.0, 90.0)
 	var box: VBoxContainer = w[1]
 	_invite_text = Label.new()
@@ -834,9 +836,37 @@ func _build_invite() -> void:
 
 
 ## A SocialInvite message (kind 0 = group, 1 = guild, 2 = raid, 3 = a shared quest, 4 and 5 = someone answers our notice).
+## Someone who asks to join us waits for the popup that is up; any other invitation goes before them.
 func show_invite(msg: Dictionary) -> void:
+	var fresh: Dictionary = msg.duplicate()
+	fresh["until"] = Time.get_ticks_msec() / 1000.0 + float(msg["expires_ms"]) / 1000.0
+	if _invite_win.visible:
+		if _is_ask(fresh):
+			_asks_waiting.append(fresh)
+			return
+		if _is_ask(invite):
+			_asks_waiting.push_front(invite)
+	_present(fresh)
+
+
+static func _is_ask(msg: Dictionary) -> bool:
+	return int(msg.get("kind", 0)) in [INVITE_ASK, INVITE_ASK_GROUP]
+
+
+## The popup has been dealt with: the next of those who wait, if any.
+func _next_invite() -> void:
+	invite = {}
+	_invite_win.visible = false
+	while not _asks_waiting.is_empty():
+		var next: Dictionary = _asks_waiting.pop_front()
+		if float(next["until"]) > Time.get_ticks_msec() / 1000.0:
+			_present(next)
+			return
+
+
+func _present(msg: Dictionary) -> void:
 	invite = msg
-	_invite_expires = Time.get_ticks_msec() / 1000.0 + float(msg["expires_ms"]) / 1000.0
+	_invite_expires = float(msg["until"])
 	if int(msg["kind"]) == INVITE_GUILD:
 		_invite_text.text = "%s invites you to join the guild <%s>." % [str(msg["from_name"]), str(msg["guild_name"])]
 	elif int(msg["kind"]) == INVITE_QUEST:
@@ -866,15 +896,14 @@ func answer_invite(accept: bool) -> void:
 		send_command("raidaccept" if accept else "raiddecline")
 	else:
 		send_command("join" if accept else "decline")
-	invite = {}
-	_invite_win.visible = false
+	_next_invite()
 
 
 ## Phase 64: an ask was answered on the board: the popup about it has nothing more to ask.
 func close_ask(ask_id: int) -> void:
-	if not invite.is_empty() and int(invite.get("ask_id", 0)) == ask_id:
-		invite = {}
-		_invite_win.visible = false
+	_asks_waiting = _asks_waiting.filter(func(a: Dictionary) -> bool: return int(a["ask_id"]) != ask_id)
+	if _is_ask(invite) and int(invite["ask_id"]) == ask_id:
+		_next_invite()
 
 
 func invite_visible() -> bool:
@@ -883,8 +912,7 @@ func invite_visible() -> bool:
 
 func _process(_delta: float) -> void:
 	if _invite_win.visible and Time.get_ticks_msec() / 1000.0 > _invite_expires:
-		invite = {}
-		_invite_win.visible = false
+		_next_invite()
 
 
 # ------------------------------------------------------------------------------ HUD plumbing

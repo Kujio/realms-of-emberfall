@@ -5443,6 +5443,27 @@ func _test_social_ui() -> void:
 	check(bool(ui.call("invite_visible")), "another's popup stays")
 	ui.call("close_ask", 9)
 	check(not bool(ui.call("invite_visible")) and answers.size() == 2, "one answered on the board closes")
+	# Those who ask to join us wait for whatever else we were asked, and for each other.
+	ui.call("show_invite", {"kind": 4, "from_name": "Brenna", "guild_name": "level 12 Cleric", "expires_ms": 60000, "ask_id": 10})
+	ui.call("show_invite", {"kind": 0, "from_name": "Garrick", "guild_name": "", "expires_ms": 60000, "ask_id": 0})
+	check((ui.get("_invite_text") as Label).text == "Garrick invites you to join a group.", "an invitation goes before one who asks")
+	for i: int in [11, 12, 13]:
+		ui.call("show_invite", {"kind": 4, "from_name": "Asker%d" % i, "guild_name": "level 9 Monk", "expires_ms": 0 if i == 12 else 60000, "ask_id": i})
+	check((ui.get("_invite_text") as Label).text.begins_with("Garrick"), "and is not pushed aside by any")
+	ui.call("close_ask", 11)
+	ui.call("answer_invite", false)
+	check((ui.get("_invite_text") as Label).text.begins_with("Brenna") and bool(ui.call("invite_visible")), "then the first who asked")
+	ui.call("answer_invite", true)
+	check(answers.back() == [10, true] and (ui.get("_invite_text") as Label).text.begins_with("Asker13"), "and the next who still does")
+	ui.call("answer_invite", false)
+	check(answers.back() == [13, false] and not bool(ui.call("invite_visible")), "until there is nobody left")
+	for i: int in [14, 15]:
+		ui.call("show_invite", {"kind": 4, "from_name": "Asker%d" % i, "guild_name": "level 9 Monk", "expires_ms": 60000, "ask_id": i})
+	var shut: Button = (ui.get("_invite_win") as Node).find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "x")[0]
+	shut.pressed.emit()
+	check((ui.get("_invite_text") as Label).text.begins_with("Asker15") and bool(ui.call("invite_visible")) and answers.size() == 4, "one closed unanswered makes way too")
+	shut.pressed.emit()
+	check(not bool(ui.call("invite_visible")), "and so does the last")
 	ui.call("show_invite", {"kind": 2, "from_name": "Garrick", "guild_name": "", "expires_ms": 60000})
 	check(str((ui.get("_invite_text") as Label).text).contains("invites your group to join a raid"), "a raid invitation pops up")
 	ui.call("answer_invite", true)

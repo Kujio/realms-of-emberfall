@@ -3167,7 +3167,7 @@ func _board_run(world: Node, lp: Node3D) -> void:
 	var partner: String = str(opts["partner"])
 	var since: float = _state_time - _items_t
 	var group: Dictionary = world.get("group_state")
-	var together: bool = int(group.get("group_id", 0)) != 0 and (group.get("members", []) as Array).size() >= 2
+	var together: bool = int(group.get("group_id", 0)) != 0 and (group.get("members", []) as Array).any(func(m: Dictionary) -> bool: return str(m["name"]) == partner)
 	var notices: Array = (ui.get("board") as Dictionary).get("notices", [])
 	if since > 60.0 and _items_step != "done":
 		_finish(false, "group board run (%s) stuck at step '%s'" % [opts["board"], _items_step])
