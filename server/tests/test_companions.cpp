@@ -407,7 +407,17 @@ TEST_CASE("companions: what turns on one of them does not notice a player who is
     const auto m = camp.foe("road_brigand", {2, 0, 0}, 20, 5000.0f, 0.05f);
     camp.p().pos.x = 2.0f - off;  // (it was told to wait here, say)
     const auto who = camp.h(0).entity;
+    camp.sink.packets.clear();
     camp.zone.companion_command(camp.me, CompanionOrder::Attack, "", m, camp.sink);
+    int answers = 0;
+    for (const auto& pkt : camp.sink.packets[camp.me]) {  // "A boar? Gladly.", never "a boar?"
+      proto::ChatMessage said;
+      if (proto::decode_packet(pkt, said) && said.channel == kChatSay) {
+        ++answers;
+        CHECK_FALSE((said.text.empty() || (said.text[0] >= 'a' && said.text[0] <= 'z')));
+      }
+    }
+    CHECK(answers > 0);
     REQUIRE(camp.until(20 * 10, [&] { return camp.zone.find_mob(m)->threat.contains(who); }));
     CHECK(camp.zone.find_mob(m)->threat.contains(camp.me) == (off < 30.0f));
   }
@@ -741,4 +751,102 @@ TEST_CASE("companions: orders from those who have none, are dead, or name a stra
   camp.p().dead = true;
   camp.zone.companion_command(camp.me, CompanionOrder::Dismiss, "hale_brannock", 0, camp.sink);
   CHECK(camp.p().companions.size() == 1);
+}
+
+// ---------------------------------------------------------------- Phase 63: errands and keepsakes
+
+TEST_CASE("bonds: an errand is counted to its end, and saved with the quest book", "[companions][bonds]") {
+  CompanionDef who;
+  who.id = "hale";
+  who.errand = {"Rats.", {"ember_rat"}, 2, "Thanks."};
+  QuestBook b;
+  CHECK(b.to_json().find("bonds") == std::string::npos);
+  CHECK_FALSE(b.bonds().on_kill(who, "grey_wolf"));
+  CHECK(b.bonds().on_kill(who, "ember_rat"));
+  CHECK_FALSE(b.bonds().is_friend("hale"));
+  CHECK(b.bonds().on_kill(who, "ember_rat"));
+  CHECK(b.bonds().is_friend("hale"));
+  CHECK_FALSE(b.bonds().on_kill(who, "ember_rat"));  // done is done
+  b.bonds().set_keepsake("hale", "keepsake_hawk_feather");
+  const QuestBook back = QuestBook::from_json(b.to_json());
+  REQUIRE(back.bonds().find("hale"));
+  CHECK(back.bonds().is_friend("hale"));
+  CHECK(back.bonds().find("hale")->keepsake == "keepsake_hawk_feather");
+  const QuestBook odd = QuestBook::from_json(R"({"bonds":{"a":4,"b":{"count":-3,"done":"yes","keepsake":7},"":{"done":true}}})");
+  CHECK_FALSE(odd.bonds().find("a"));
+  REQUIRE(odd.bonds().find("b"));
+  CHECK(odd.bonds().find("b")->count == 0);
+  CHECK_FALSE(odd.bonds().is_friend("b"));
+  CHECK_FALSE(odd.bonds().is_friend(""));
+}
+
+TEST_CASE("bonds: a friend asks less, and a keepsake adds its share", "[companions][bonds][content]") {
+  CHECK(companion_fee(cc().rules, 20, true) < companion_fee(cc().rules, 20));
+  const auto body = [](const char* person, const char* item, int level) {
+    const CompanionDef& d = *cc().find(person);
+    return companion_body(content(), d, *cc().find_kind(d.kind), level, item ? content().find_item(item) : nullptr);
+  };
+  REQUIRE(content().find_item("keepsake_wardens_button"));
+  CHECK(body("hale_brannock", "keepsake_wardens_button", 30).max_hp > body("hale_brannock", nullptr, 30).max_hp);
+  CHECK(body("hale_brannock", "keepsake_wardens_button", 30).hit_max == body("hale_brannock", nullptr, 30).hit_max);
+  CHECK(body("rhona_vale", "keepsake_whetstone_charm", 30).shot_max > body("rhona_vale", nullptr, 30).shot_max);
+  CHECK(body("edda_corwen", "keepsake_willow_whistle", 30).heal_mult > body("edda_corwen", nullptr, 30).heal_mult);
+  // Not before its level.
+  CHECK(body("hale_brannock", "keepsake_vigil_medal", 49).max_hp == body("hale_brannock", nullptr, 49).max_hp);
+  CHECK(body("hale_brannock", "keepsake_vigil_medal", 50).max_hp > body("hale_brannock", nullptr, 50).max_hp);
+  for (const CompanionDef& d : cc().people) {
+    CAPTURE(d.id);
+    CHECK(d.errand.count > 0);
+  }
+}
+
+TEST_CASE("bonds: an errand done together, and a keepsake given, taken back and kept", "[companions][bonds][zone]") {
+  Camp camp({"rhona_vale"}, 30);
+  REQUIRE(camp.c(0));
+  const int left = cc().find("rhona_vale")->errand.count;
+  for (int i = 0; i < left; ++i) {
+    const EntityId pig = camp.foe("wild_piglet", {2.0f, 0.0f, 0.0f}, 1);
+    camp.zone.find_mob(pig)->hp = 1;
+    camp.p().target = pig;
+    camp.zone.set_auto_attack(camp.me, true, camp.sink);
+    REQUIRE(camp.until(600, [&] { const MobEntity* m = camp.zone.find_mob(pig); return !m || !m->alive(); }));
+    if (i == 0) {
+      // Not yet a friend: no present is taken, not even one that would suit them.
+      camp.run(200);  // (the fight is over)
+      REQUIRE_FALSE(camp.zone.player_in_combat(camp.me));
+      REQUIRE(camp.zone.give(camp.me, "keepsake_willow_whistle", 1, camp.sink));
+      REQUIRE(content().find_item("keepsake_willow_whistle")->req_level <= 30);
+      camp.zone.companion_gift(camp.me, "rhona_vale", "keepsake_willow_whistle", camp.sink);
+      CHECK(camp.h(0).keepsake == nullptr);
+      CHECK(count_item(camp.p().inv, "keepsake_willow_whistle") == 1);
+      REQUIRE(camp.zone.give(camp.me, "keepsake_hawk_feather", 1, camp.sink));
+      camp.zone.companion_gift(camp.me, "rhona_vale", "keepsake_hawk_feather", camp.sink);
+      CHECK(camp.h(0).keepsake == nullptr);
+    }
+  }
+  camp.run(200);  // (the fight is over)
+  CHECK(camp.p().quests.bonds().is_friend("rhona_vale"));
+  CHECK(camp.p().quests.deeds().count("errand") == 1);
+  CHECK(camp.sink.last<proto::CompanionTies>(camp.me)->ties[0].done);
+  CHECK(camp.sink.last<proto::CompanionTies>(camp.me)->ties[0].fee == companion_fee(cc().rules, 30, true));
+  // Something they do not have, too high for them, or for nobody.
+  camp.zone.companion_gift(camp.me, "rhona_vale", "keepsake_frost_lily", camp.sink);
+  camp.zone.companion_gift(camp.me, "rhona_vale", "no_such_item", camp.sink);
+  camp.zone.companion_gift(camp.me, "nobody", "keepsake_hawk_feather", camp.sink);
+  camp.zone.companion_gift(camp.me, "rhona_vale", "keepsake_hawk_feather", camp.sink);  // (level 36)
+  CHECK(camp.h(0).keepsake == nullptr);
+  REQUIRE(camp.zone.give(camp.me, "keepsake_whetstone_charm", 1, camp.sink));
+  const int before = camp.c(0)->companion->body.shot_max;
+  camp.zone.companion_gift(camp.me, "rhona_vale", "keepsake_whetstone_charm", camp.sink);
+  REQUIRE(camp.h(0).keepsake);
+  CHECK(count_item(camp.p().inv, "keepsake_whetstone_charm") == 0);
+  CHECK(camp.c(0)->companion->body.shot_max > before);
+  // Sent home and hired again elsewhere, she has it still.
+  const QuestBook kept = QuestBook::from_json(camp.p().quests.to_json());
+  CHECK(kept.bonds().find("rhona_vale")->keepsake == "keepsake_whetstone_charm");
+  // Asked for, it comes back, once.
+  camp.zone.companion_gift(camp.me, "rhona_vale", "", camp.sink);
+  camp.zone.companion_gift(camp.me, "rhona_vale", "", camp.sink);
+  CHECK(count_item(camp.p().inv, "keepsake_whetstone_charm") == 1);
+  CHECK(camp.c(0)->companion->body.shot_max == before);
 }

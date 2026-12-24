@@ -1,3 +1,28 @@
+# Realms of Emberfall 0.56.0
+
+Deeds, and companions who become friends. The protocol is v37: **both the server and the clients must be updated**; an older
+client is told so when it connects. The database schema (v14) is unchanged.
+
+## Downloads
+
+- `EmberfallSetup-0.56.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.56.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **A page for your deeds.** The journal (U) has a new page with 46 of them: zones walked, creatures put down, bosses slain, bounties
+  and contracts, things made, people hired. Each is worth points, and those you are still at show how far along you are. Your
+  level, finished quests and contracts count already; kills, travels and crafts are counted from now on.
+- **Everyone you hire has something on their mind.** Each of the 24 companions has an errand: point at their row to read it, and see
+  to it with them at your side. After that they are a friend. They ask less from then on, and they will carry a present from you.
+- **Keepsakes.** The bounty clerks have a small drawer beside the chest: for twelve seals, something that keeps a companion standing,
+  keeps them sharp, or steadies a healer's hands. Give it to a friend from the menu on their row. They keep it between hires, and
+  give it back if you ask.
+
 # Realms of Emberfall 0.55.0
 
 Hired companions. The protocol is v36: **both the server and the clients must be updated**; an older client is told so when it

@@ -539,12 +539,15 @@ def named(effects: dict) -> list[dict]:
 
 def quest_items_and_epics(effects: dict) -> list[dict]:
     """Quest items and each class's epic weapon (defined in tools/gen_quests.py, the quests that hand them out)."""
-    from gen_quests import BOUNTY_GEAR, BOARDS, EPICS, QUEST_ITEMS, SEAL_LEVEL, SEALS
+    from gen_quests import BOUNTY_GEAR, BOARDS, EPICS, KEEPSAKES, QUEST_ITEMS, SEAL_LEVEL, SEALS
     rows = [{"id": iid, "name": name, "kind": "quest", "stack": 10, "value": 0, "no_trade": True, "description": desc}
             for iid, name, desc in QUEST_ITEMS]
     # Phase 59: bounty seals, and the gear the bounty clerks trade them for: half as strong again as a rare piece of
     # its level, one of each, worth nothing to a merchant (seals are free but for the work).
     rows += [{"id": iid, "name": name, "kind": "quest", "stack": 100, "value": 0, "no_trade": True, "description": desc} for iid, name, desc in SEALS.values()]
+    # Phase 63: keepsakes, for a companion to carry.
+    rows += [{"id": iid, "name": name, "kind": "keepsake", "stack": 1, "value": 0, "rarity": "rare", "req_level": SEAL_LEVEL[tier], "magic": True, "no_trade": True,
+              "source": "quest", "keepsake": adds, "description": desc} for tier, some in KEEPSAKES.items() for iid, name, adds, desc in some]
     for board, slots in BOUNTY_GEAR.items():
         blvl = SEAL_LEVEL[BOARDS[board][5]]
         for slot, mystic, martial in slots:

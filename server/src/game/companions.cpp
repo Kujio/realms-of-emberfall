@@ -47,9 +47,10 @@ const CompanionDef* CompanionContent::find(std::string_view id) const {
   return it == people.end() ? nullptr : &*it;
 }
 
-std::uint64_t companion_fee(const CompanionRules& r, int level) {
+std::uint64_t companion_fee(const CompanionRules& r, int level, bool is_friend) {
   const double l = std::max(1, level);
-  return static_cast<std::uint64_t>(std::llround(std::max(0.0, static_cast<double>(r.fee_per_level) * l + static_cast<double>(r.fee_quad) * l * l)));
+  const double fee = static_cast<double>(r.fee_per_level) * l + static_cast<double>(r.fee_quad) * l * l;
+  return static_cast<std::uint64_t>(std::llround(std::max(0.0, is_friend ? fee * static_cast<double>(r.friend_fee) : fee)));
 }
 
 std::vector<int> companion_places(int group_size, int group_max, const std::vector<int>& wants) {
@@ -67,9 +68,13 @@ std::vector<int> companion_places(int group_size, int group_max, const std::vect
   return out;
 }
 
-CompanionBody companion_body(const Content& c, const CompanionDef& who, const CompanionKindDef& kind, int level) {
+CompanionBody companion_body(const Content& c, const CompanionDef& who, const CompanionKindDef& kind, int level, const ItemDef* keepsake) {
   CompanionBody b;
   b.level = std::clamp(level, 1, c.rules.max_level);
+  const KeepsakeBonus gift = keepsake && keepsake->req_level <= b.level ? keepsake->keepsake : KeepsakeBonus{};
+  const float damage_mult = kind.damage_mult * (1.0f + gift.damage);
+  b.damage_mult = damage_mult;
+  b.heal_mult = kind.heal_mult * (1.0f + gift.heal);
   const RaceDef* race = c.find_race(who.race);
   const ClassDef* cls = c.find_class(kind.class_id);
   if (!race || !cls) return b;
@@ -90,9 +95,9 @@ CompanionBody companion_body(const Content& c, const CompanionDef& who, const Co
   const HandWeapon main = main_hand(inv, *cls, b.level, c);
   d.weapon_damage = main.damage;
   d.weapon_delay = main.delay;
-  const float melee = kind.damage_mult * enhanced_damage_mult(cap_of(*cls, "enhanced_damage", b.level), c.rules.combat);
+  const float melee = damage_mult * enhanced_damage_mult(cap_of(*cls, "enhanced_damage", b.level), c.rules.combat);
   const HitRange hit = player_hit_range(d, b.level);
-  b.max_hp = scaled(d.max_hp, kind.hp_mult);
+  b.max_hp = scaled(d.max_hp, kind.hp_mult * (1.0f + gift.hp));
   b.max_mana = d.max_mana;
   b.hit_min = scaled(hit.min, melee);
   b.hit_max = std::max(b.hit_min, scaled(hit.max, melee));
@@ -105,8 +110,8 @@ CompanionBody companion_body(const Content& c, const CompanionDef& who, const Co
   if (const int da = cap_of(*cls, "double_attack", b.level); da > 0) b.double_attack = double_attack_chance(da, c.rules.combat);
   if (const RangedWeapon bow = ranged_weapon(inv, *cls, c); bow.item && kind.role == CompanionRole::Archer) {
     const HitRange shot = ranged_hit_range(bow.damage, d.stats.dex, b.level);
-    b.shot_min = scaled(shot.min, kind.damage_mult);
-    b.shot_max = std::max(b.shot_min, scaled(shot.max, kind.damage_mult));
+    b.shot_min = scaled(shot.min, damage_mult);
+    b.shot_max = std::max(b.shot_min, scaled(shot.max, damage_mult));
     b.shot_delay = swing_delay(bow.delay, d.haste, 0.0f);
     b.shot_extra = static_cast<float>(bow.item->damage + (bow.ammo ? bow.ammo->damage : 0)) * cls->combat.weapon_mult * c.rules.combat.ranged_weapon_share;
   }
@@ -194,6 +199,66 @@ std::vector<SavedCompanion> companions_from_json(std::string_view text) {
   return out;
 }
 
+// ---------------------------------------------------------------- Phase 63: errands and keepsakes
+
+const CompanionBond* CompanionBonds::find(std::string_view person) const {
+  const auto it = std::find_if(bonds_.begin(), bonds_.end(), [&](const CompanionBond& b) { return b.person == person; });
+  return it == bonds_.end() ? nullptr : &*it;
+}
+
+CompanionBond* CompanionBonds::at(std::string_view person) {
+  const auto it = std::find_if(bonds_.begin(), bonds_.end(), [&](const CompanionBond& b) { return b.person == person; });
+  if (it != bonds_.end()) return &*it;
+  if (person.empty() || person.size() > 32 || bonds_.size() >= kMost) return nullptr;
+  bonds_.push_back({std::string(person), 0, false, ""});
+  return &bonds_.back();
+}
+
+bool CompanionBonds::is_friend(std::string_view person) const {
+  const CompanionBond* b = find(person);
+  return b && b->done;
+}
+
+bool CompanionBonds::on_kill(const CompanionDef& who, std::string_view mob) {
+  const CompanionErrand& e = who.errand;
+  if (e.count < 1 || is_friend(who.id) || std::find(e.mobs.begin(), e.mobs.end(), mob) == e.mobs.end()) return false;
+  CompanionBond* b = at(who.id);
+  if (!b) return false;
+  b->count = std::min(b->count + 1, e.count);
+  b->done = b->count >= e.count;
+  return true;
+}
+
+void CompanionBonds::set_keepsake(std::string_view person, std::string_view item) {
+  if (CompanionBond* b = at(person)) b->keepsake = std::string(item);
+}
+
+nlohmann::json CompanionBonds::to_json() const {
+  nlohmann::json j = nlohmann::json::object();
+  for (const auto& b : bonds_) {
+    nlohmann::json one = nlohmann::json::object();
+    if (b.count > 0) one["count"] = b.count;
+    if (b.done) one["done"] = true;
+    if (!b.keepsake.empty()) one["keepsake"] = b.keepsake;
+    j[b.person] = std::move(one);
+  }
+  return j;
+}
+
+CompanionBonds CompanionBonds::from_json(const nlohmann::json& j) {
+  CompanionBonds out;
+  if (!j.is_object()) return out;
+  for (const auto& [person, one] : j.items()) {
+    if (!one.is_object()) continue;
+    CompanionBond* b = out.at(person);
+    if (!b) continue;
+    if (const auto it = one.find("count"); it != one.end() && it->is_number_integer()) b->count = static_cast<int>(std::clamp<std::int64_t>(it->get<std::int64_t>(), 0, 10000));
+    if (const auto it = one.find("done"); it != one.end() && it->is_boolean()) b->done = it->get<bool>();
+    if (const auto it = one.find("keepsake"); it != one.end() && it->is_string() && it->get_ref<const std::string&>().size() <= 48) b->keepsake = it->get<std::string>();
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- content/companions.json
 
 namespace content_detail {
@@ -215,7 +280,7 @@ void parse_companions(Parser& p, const ContentDocs& docs, Content& c) {
       {"contract_seconds", &R.contract_seconds}, {"warn_seconds", &R.warn_seconds}, {"fee_per_level", &R.fee_per_level}, {"fee_quad", &R.fee_quad},
       {"xp_weight", &R.xp_weight}, {"recover_seconds", &R.recover_seconds}, {"react_min", &R.react_min}, {"react_max", &R.react_max},
       {"slow_chance", &R.slow_chance}, {"slow_extra", &R.slow_extra}, {"heal_below", &R.heal_below}, {"nuke_mana", &R.nuke_mana},
-      {"teleport_distance", &R.teleport_distance}};
+      {"teleport_distance", &R.teleport_distance}, {"friend_fee", &R.friend_fee}};
   for (const auto& [key, value] : numbers) *value = p.num(r, key, wr, *value);
   if (docs.companions.contains("lines") && docs.companions.at("lines").is_object()) {
     for (std::size_t i = 0; i < kCompanionLineNames.size(); ++i) cc.lines[i] = p.str_list(docs.companions.at("lines"), kCompanionLineNames[i], "companions.lines");
@@ -267,6 +332,14 @@ void parse_companions(Parser& p, const ContentDocs& docs, Content& c) {
       d.zone = p.str(j, "zone", w);
       d.text = p.str(j, "text", w);
       d.greeting = p.str(j, "greeting", w);
+      if (j.is_object() && j.contains("errand")) {  // Phase 63
+        const json& r2 = j.at("errand");
+        const std::string we = w + ".errand";
+        d.errand.text = p.str(r2, "text", we);
+        d.errand.mobs = p.str_list(r2, "mobs", we);
+        d.errand.count = p.integer(r2, "count", we, 0);
+        d.errand.thanks = p.str(r2, "thanks", we);
+      }
       cc.people.push_back(std::move(d));
     }
   }
@@ -299,6 +372,7 @@ void validate_companions(const Content& c, std::vector<std::string>& e) {
   within("heal_below", R.heal_below, 0.05f, 1.0f);
   within("nuke_mana", R.nuke_mana, 0.0f, 1.0f);
   within("teleport_distance", R.teleport_distance, 20.0f, 500.0f);
+  within("friend_fee", R.friend_fee, 0.0f, 1.0f);
   for (std::size_t i = 0; i < cc.lines.size(); ++i) {
     const std::string w = std::string("companions.lines.") + kCompanionLineNames[i] + ": ";
     if (cc.lines[i].empty()) e.push_back(w + "needs at least one line");
@@ -351,6 +425,16 @@ void validate_companions(const Content& c, std::vector<std::string>& e) {
     if (d.id.empty() || d.id.size() > 32 || !seen.insert(d.id).second) e.push_back(w + "ids must be 1..32 characters and unique");
     if (d.name.empty() || d.name.size() > 32) e.push_back(w + "name must be 1..32 characters");
     if (d.text.empty() || d.text.size() > 160 || d.greeting.empty() || d.greeting.size() > 160) e.push_back(w + "text and greeting must be 1..160 characters");
+    if (const CompanionErrand& r = d.errand; !r.text.empty() || !r.mobs.empty() || r.count != 0) {  // Phase 63
+      if (r.text.empty() || r.text.size() > 160 || r.thanks.empty() || r.thanks.size() > 160) e.push_back(w + "errand: text and thanks must be 1..160 characters");
+      if (r.count < 1 || r.count > 1000 || r.mobs.empty()) e.push_back(w + "errand: needs mobs and a count of 1..1000");
+      for (const auto& id : r.mobs)
+        if (!c.find_mob(id)) e.push_back(w + "errand: unknown mob '" + id + "'");
+        else if (std::none_of(c.zones.begin(), c.zones.end(), [&](const ZoneDef& z) {
+                   return !z.raid && z.kind != "test" && std::any_of(z.spawns.begin(), z.spawns.end(), [&](const auto& s) { return s.mob == id || (s.rare == id && s.rare_chance > 0.0f); });
+                 }))
+          e.push_back(w + "errand: '" + id + "' lives nowhere companions go");
+    }
     const CompanionKindDef* k = cc.find_kind(d.kind);
     if (!k) e.push_back(w + "unknown kind '" + d.kind + "'");
     const RaceDef* race = c.find_race(d.race);

@@ -25,6 +25,9 @@
 #include <utility>
 #include <vector>
 
+#include "game/companions.hpp"
+#include "game/deeds.hpp"
+
 namespace ef::game {
 
 // Phase 16: Craft counts successful combines of a recipe (made, not bought).
@@ -140,8 +143,15 @@ class QuestBook {
   const std::string& title() const { return title_; }
   void set_title(std::string_view id) { title_ = std::string(id); }
 
+  // Phase 63: what deeds are judged by, besides the above.
+  const DeedRecord& deeds() const { return deeds_; }
+  DeedRecord& deeds() { return deeds_; }
+  // ... and what there is between them and the people they hire (companions.hpp).
+  const CompanionBonds& bonds() const { return bonds_; }
+  CompanionBonds& bonds() { return bonds_; }
+
   // {"active":[{"id":..,"step":..,"count":..}],"done":[..],"daily":{"id":day},"weekly":{"id":week},"contracts":n,
-  // "slain":[..],"title":".."} (those after "done" only when there are any). Parsing drops anything malformed.
+  // "slain":[..],"title":"..","deeds":{..},"bonds":{..}} (those after "done" only when there are any). Parsing drops anything malformed.
   std::string to_json() const;
   static QuestBook from_json(std::string_view text);
 
@@ -156,6 +166,8 @@ class QuestBook {
   int contracts_ = 0;
   std::vector<std::string> slain_;
   std::string title_;
+  DeedRecord deeds_;
+  CompanionBonds bonds_;
 };
 
 // Phase 59: the quest day at unix time `unix_seconds`, a new one starting at `reset_hour` (0..23, UTC), and

@@ -117,3 +117,61 @@ def titles(quests: list[dict], mobs: dict, giver_names: dict) -> list[dict]:
     for tid, text, level in LEVEL_TITLES:
         out.append({"id": tid, "text": text, "how": f"Reach level {level}.", "level": level})
     return out
+
+
+# Phase 63: deeds, counted for their own sake and worth points. (group, id, name, text, points, what it asks for)
+BODY_DEEDS = [  # body -> (what they are called, name of the first, name of the second)
+    ("undead", "undead", "Back to the Grave", "Gravewarden"), ("animal", "beasts", "Hunter", "Master of the Hunt"),
+    ("insect", "crawling things", "Underfoot", "Swarmbreaker"), ("construct", "constructs", "Loose Screws", "The Unmaker"),
+    ("giant", "giants", "Cut to Size", "Giantfeller"), ("dragonkin", "dragonkin", "Scales and All", "Scalebreaker"),
+]
+
+
+def deeds(quests: list[dict], mobs: dict, zones: dict) -> list[dict]:
+    """Every deed, in the order the journal lists them: what lies along the way first, then what takes seeking out."""
+    out = []
+
+    def deed(group: str, did: str, name: str, text: str, points: int, **asks) -> None:
+        out.append({"id": did, "group": group, "name": name, "text": text, "points": points, **asks})
+
+    for level, name, points in [(10, "Finding Your Feet", 5), (20, "Into the Wide World", 5), (30, "Halfway There", 10), (40, "Hard Roads", 10),
+                                (50, "The Last Climb", 15), (60, "Nothing Left to Prove", 25)]:
+        deed("The Road", f"level_{level}", name, f"Reach level {level}.", points, level=level)
+    for n, name, points in [(10, "Willing Hands", 5), (30, "Known by Name", 10), (60, "Everybody's Friend", 20)]:
+        deed("The Road", f"quests_{n}", name, f"Finish {n} quests.", points, quests_done=n)
+
+    def by_kind(kind: str, lo: int = 0, hi: int = 99) -> list[str]:
+        found = [z for z in zones.values() if z["kind"] == kind and lo <= z["levels"]["min"] <= hi]
+        return [z["id"] for z in sorted(found, key=lambda z: (z["levels"]["min"], z["id"]))]
+
+    deed("Far Places", "three_cities", "Three Cities", "Visit Emberhold, Cragmouth and Thornwood.", 5, places=by_kind("hub"))
+    deed("Far Places", "near_country", "The Near Country", "Set foot in every open land that begins below level 20.", 10, places=by_kind("outdoor", 0, 19))
+    deed("Far Places", "far_country", "The Far Country", "Set foot in every open land from level 20 up.", 15, places=by_kind("outdoor", 20))
+    deed("Far Places", "all_depths", "Every Way Down", "Enter every dungeon, the two that want a raid among them.", 20, places=by_kind("dungeon"))
+
+    for n, name, points in [(100, "Blooded", 5), (1000, "Veteran", 10), (5000, "One-Soul War", 25)]:
+        deed("Battles", f"kills_{n}", name, f"Slay {n} creatures.", points, tally="kill", count=n)
+    for body, plural, first, second in BODY_DEEDS:
+        deed("Battles", f"{body}_100", first, f"Slay 100 {plural}.", 5, tally=f"kill:{body}", count=100)
+        deed("Battles", f"{body}_500", second, f"Slay 500 {plural}.", 15, tally=f"kill:{body}", count=500)
+    for n, name, points in [(1, "Somebody", 5), (25, "Name Dropper", 10), (100, "The Long List", 20)]:
+        deed("Battles", f"named_{n}", name, f"Slay {n} named creatures or bosses." if n > 1 else "Slay a named creature or a boss.", points, tally="named", count=n)
+
+    raids = {b for b in BOSS_TITLES if b in ("the_obsidian_tyrant", "the_emberwyrm")}
+    small = [b for b in BOSS_TITLES if b not in raids]
+    deed("Battles", "dungeon_bosses", "Eight Thrones Empty", "Slay the boss of every dungeon a group can clear.", 25, slain=small)
+    deed("Battles", "raid_bosses", "Tyrant and Wyrm", "Slay the Obsidian Tyrant and the Emberwyrm.", 50, slain=[b for b in BOSS_TITLES if b in raids])
+
+    for n, name, points in [(5, "Odd Jobs", 5), (50, "On the Board", 10), (200, "The Clerks Know You", 25)]:
+        deed("Work", f"bounties_{n}", name, f"Turn in {n} daily bounties.", points, tally="bounty", count=n)
+    for n, name, points in [(4, "Signed and Sealed", 10), (40, "A Year of Mondays", 25)]:
+        deed("Work", f"contracts_{n}", name, f"Fulfil {n} weekly contracts.", points, contracts=n)
+    for n, name, points in [(10, "First Shavings", 5), (100, "Steady Hands", 10), (500, "The Craft Itself", 20)]:
+        deed("Work", f"crafts_{n}", name, f"Craft {n} things that come out right.", points, tally="craft", count=n)
+
+    for n, name, points in [(1, "Good Company", 5), (25, "Regular Employer", 10)]:
+        deed("Company", f"hires_{n}", name, f"Hire {n} companions from the recruiters." if n > 1 else "Hire a companion from one of the recruiters.", points, tally="hire", count=n)
+    for n, name, points in [(1, "A Favour Returned", 5), (8, "Fast Friends", 15), (24, "The Whole Table", 40)]:
+        deed("Company", f"errands_{n}", name, f"See to the errands of {n} companions." if n > 1 else "See to a companion's errand, with them at your side.",
+             points, tally="errand", count=n)
+    return out

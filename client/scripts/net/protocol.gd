@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 36
+const PROTOCOL_VERSION: int = 37
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -138,6 +138,10 @@ const COMPANION_OFFERS: int = 165
 const COMPANION_HIRE: int = 166
 const COMPANION_STATE: int = 167
 const COMPANION_COMMAND: int = 168
+const DEED_LIST: int = 169
+const DEEDS_OPEN: int = 170
+const COMPANION_TIES: int = 171
+const COMPANION_GIFT: int = 172
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -270,6 +274,10 @@ const NAMES: Dictionary = {
 	166: "CompanionHire",
 	167: "CompanionState",
 	168: "CompanionCommand",
+	169: "DeedList",
+	170: "DeedsOpen",
+	171: "CompanionTies",
+	172: "CompanionGift",
 }
 
 const CHANNELS: Dictionary = {
@@ -403,6 +411,10 @@ const CHANNELS: Dictionary = {
 	166: 0,
 	167: 1,
 	168: 0,
+	169: 0,
+	170: 0,
+	171: 0,
+	172: 0,
 }
 
 
@@ -598,6 +610,7 @@ static func _enc_CompanionOffer(w: Writer, m: Dictionary) -> void:
 	w.u8(int(m.get("role", 0)))
 	w.text(str(m.get("text", "")), 160)
 	w.boolean(bool(m.get("hired", false)))
+	w.u32(int(m.get("fee", 0)))
 
 static func _dec_CompanionOffer(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
@@ -608,6 +621,7 @@ static func _dec_CompanionOffer(r: Reader) -> Dictionary:
 	m["role"] = r.u8()
 	m["text"] = r.text(160)
 	m["hired"] = r.boolean()
+	m["fee"] = r.u32()
 	return m
 
 static func _enc_CompanionInfo(w: Writer, m: Dictionary) -> void:
@@ -640,6 +654,26 @@ static func _dec_CompanionInfo(r: Reader) -> Dictionary:
 	m["mode"] = r.u8()
 	m["target_id"] = r.u32()
 	m["seconds"] = r.u32()
+	return m
+
+static func _enc_CompanionTie(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("id", "")), 32)
+	w.text(str(m.get("errand", "")), 160)
+	w.u16(int(m.get("have", 0)))
+	w.u16(int(m.get("want", 0)))
+	w.boolean(bool(m.get("done", false)))
+	w.text(str(m.get("keepsake", "")), 48)
+	w.u32(int(m.get("fee", 0)))
+
+static func _dec_CompanionTie(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["id"] = r.text(32)
+	m["errand"] = r.text(160)
+	m["have"] = r.u16()
+	m["want"] = r.u16()
+	m["done"] = r.boolean()
+	m["keepsake"] = r.text(48)
+	m["fee"] = r.u32()
 	return m
 
 static func _enc_MoveStep(w: Writer, m: Dictionary) -> void:
@@ -710,6 +744,26 @@ static func _dec_TitleEntry(r: Reader) -> Dictionary:
 	m["text"] = r.text(48)
 	m["how"] = r.text(128)
 	m["earned"] = r.boolean()
+	return m
+
+static func _enc_DeedEntry(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("id", "")), 32)
+	w.text(str(m.get("group", "")), 32)
+	w.text(str(m.get("name", "")), 48)
+	w.text(str(m.get("text", "")), 128)
+	w.u8(int(m.get("points", 0)))
+	w.u32(int(m.get("have", 0)))
+	w.u32(int(m.get("want", 0)))
+
+static func _dec_DeedEntry(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["id"] = r.text(32)
+	m["group"] = r.text(32)
+	m["name"] = r.text(48)
+	m["text"] = r.text(128)
+	m["points"] = r.u8()
+	m["have"] = r.u32()
+	m["want"] = r.u32()
 	return m
 
 static func _enc_QuestMark(w: Writer, m: Dictionary) -> void:
@@ -3784,6 +3838,74 @@ static func _dec_msg_168(r: Reader) -> Dictionary:
 	m["target_id"] = r.u32()
 	return m
 
+static func encode_deed_list(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(169)
+	var arr_deeds: Array = m.get("deeds", [])
+	var cnt_deeds: int = mini(arr_deeds.size(), 96)
+	w.u16(cnt_deeds)
+	for i in range(cnt_deeds):
+		_enc_DeedEntry(w, arr_deeds[i])
+	return w.data()
+
+static func _dec_msg_169(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	var cnt_deeds: int = r.u16()
+	if cnt_deeds > 96:
+		r.ok = false
+	var arr_deeds: Array = []
+	for _i in range(cnt_deeds if r.ok else 0):
+		arr_deeds.append(_dec_DeedEntry(r))
+		if not r.ok:
+			break
+	m["deeds"] = arr_deeds
+	return m
+
+static func encode_deeds_open(_m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(170)
+	return w.data()
+
+static func _dec_msg_170(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	return m
+
+static func encode_companion_ties(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(171)
+	var arr_ties: Array = m.get("ties", [])
+	var cnt_ties: int = mini(arr_ties.size(), 16)
+	w.u16(cnt_ties)
+	for i in range(cnt_ties):
+		_enc_CompanionTie(w, arr_ties[i])
+	return w.data()
+
+static func _dec_msg_171(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	var cnt_ties: int = r.u16()
+	if cnt_ties > 16:
+		r.ok = false
+	var arr_ties: Array = []
+	for _i in range(cnt_ties if r.ok else 0):
+		arr_ties.append(_dec_CompanionTie(r))
+		if not r.ok:
+			break
+	m["ties"] = arr_ties
+	return m
+
+static func encode_companion_gift(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(172)
+	w.text(str(m.get("person", "")), 32)
+	w.text(str(m.get("item", "")), 48)
+	return w.data()
+
+static func _dec_msg_172(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["person"] = r.text(32)
+	m["item"] = r.text(48)
+	return m
+
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
 ## fields plus "_id" (int) and "_name" (String).
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -4053,6 +4175,14 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_167(r)
 		168:
 			m = _dec_msg_168(r)
+		169:
+			m = _dec_msg_169(r)
+		170:
+			m = _dec_msg_170(r)
+		171:
+			m = _dec_msg_171(r)
+		172:
+			m = _dec_msg_172(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

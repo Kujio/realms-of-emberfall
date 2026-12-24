@@ -7,8 +7,11 @@ extends Control
 signal hire_chosen(npc_id: int, person: String)
 signal ordered(command: int, person: String)
 signal target_requested(entity_id: int)
+signal offers_stale(npc_id: int)  # Phase 63: what they ask has changed: ask the recruiter again
+signal gift_chosen(person: String, item_id: String)  # Phase 63: "" = ask for it back
 
 const UI := preload("res://scripts/ui/ui.gd")
+const ItemDb := preload("res://scripts/ui/item_db.gd")
 const UIArt := preload("res://scripts/ui/ui_art.gd")
 const WorldUi := preload("res://scripts/ui/world_ui.gd")
 
@@ -19,6 +22,9 @@ const HOLD: int = 2
 const STAND_DOWN: int = 3
 const DISMISS: int = 4
 const RENEW: int = 5
+## Phase 63: menu ids past the orders: ask for a keepsake back, and the keepsakes of the pack from GIFT on.
+const TAKE_BACK: int = 99
+const GIFT: int = 100
 ## CompanionInfo.state: here, waiting for a place in the group, or fallen.
 const HERE: int = 0
 const FALLEN: int = 2
@@ -35,6 +41,13 @@ var companions: Array = []  # CompanionInfo rows, ours first
 var fee: int = 0
 ## What else stands down the left side of the screen (a Callable returning Array[Rect2]): the panel goes under it.
 var above_source: Callable
+## Phase 63: how things stand with each of ours, by id (CompanionTie), and the keepsakes in our pack (a Callable
+## returning Array[String] of item ids, each once).
+var ties: Dictionary = {}
+var keepsakes_source: Callable
+var wanted: bool = false  # we have asked a recruiter ourselves: their answer may open the window
+var stale: bool = false  # what they ask has changed since the offers came: nobody is hired until they have answered again
+var _asked_fee: int = 0  # the fee we last asked again about (once for each: they may be out of earshot)
 var _offer_win: PanelContainer
 var _offer_title: Label
 var _offer_text: Label
@@ -106,11 +119,24 @@ static func _wrapped(parent: Control, width: float, font_size: int = 0) -> Label
 
 ## A CompanionOffers message (again after each hire).
 func show_offers(msg: Dictionary) -> void:
+	wanted = false
+	stale = false
+	_asked_fee = int(msg["fee"])
+	_draw_offers(msg)
+
+
+## Whether a CompanionOffers message is to be shown: in the open window, or if we asked for it. An answer to our asking
+## again may come after the window was closed.
+func offers_wanted() -> bool:
+	return wanted or _offer_win.visible
+
+
+func _draw_offers(msg: Dictionary) -> void:
 	npc_id = int(msg["npc_id"])
 	offers = msg
 	_offer_title.text = str(msg["title"])
 	_offer_text.text = str(msg["text"])
-	_offer_terms.text = terms(msg)
+	_offer_terms.text = terms(msg) if not stale else "What they ask has changed. Talk to the recruiter again if they do not say."
 	for c: Node in _offer_list.get_children():
 		_offer_list.remove_child(c)
 		c.queue_free()
@@ -159,6 +185,8 @@ func _offer_row(p: Dictionary, full: bool) -> Control:
 	head.text = "%s, %s" % [str(p["name"]), str(p["kind"])]
 	head.add_theme_color_override("font_color", role_color(int(p["role"])))
 	box.add_child(head)
+	if int(p["fee"]) < int(offers["fee"]):  # Phase 63
+		head.text += "  (a friend: %s)" % WorldUi.coin_text(int(p["fee"]))
 	_wrapped(box, 340.0, 13).text = str(p["text"])
 	var does: Label = _wrapped(box, 340.0, 12)
 	does.text = str(p["kind_text"])
@@ -166,7 +194,7 @@ func _offer_row(p: Dictionary, full: bool) -> Control:
 	var b: Button = Button.new()
 	var hired: bool = bool(p["hired"])
 	b.text = "With you" if hired else "Hire"
-	b.disabled = hired or full
+	b.disabled = hired or full or stale
 	b.custom_minimum_size = Vector2(80.0, 0.0)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var person: String = str(p["id"])
@@ -253,15 +281,49 @@ func set_companions(msg: Dictionary) -> void:
 ## Someone sent home or gone while the recruiter's window is open: there is room for another.
 func _refresh_offers() -> void:
 	var ids: Array = mine().map(func(c: Dictionary) -> String: return str(c["id"]))
-	var changed: bool = int(offers["hired"]) != ids.size() or int(offers["fee"]) != fee
+	var changed: bool = int(offers["hired"]) != ids.size()
 	for p: Dictionary in offers["people"]:
 		if bool(p["hired"]) != (str(p["id"]) in ids):
 			p["hired"] = str(p["id"]) in ids
 			changed = true
 	if changed:
 		offers["hired"] = ids.size()
-		offers["fee"] = fee
-		show_offers(offers)
+		_draw_offers(offers)
+	if int(offers["fee"]) != fee and fee > 0 and fee != _asked_fee:  # a level more
+		_asked_fee = fee
+		_ask_again()
+
+
+## Phase 63: what each asks now, only the server says.
+func _ask_again() -> void:
+	stale = true
+	_draw_offers(offers)
+	offers_stale.emit(npc_id)
+
+
+## Phase 63: a CompanionTies message: the errands of ours, who is a friend, and what they carry.
+func set_ties(msg: Dictionary) -> void:
+	var before: Dictionary = ties
+	ties = {}
+	var new_friend: bool = false
+	for t: Dictionary in msg["ties"]:
+		var id: String = str(t["id"])
+		ties[id] = t
+		new_friend = new_friend or (bool(t["done"]) and before.has(id) and not bool((before[id] as Dictionary)["done"]))
+	if new_friend and _offer_win.visible:  # (they ask less from now on)
+		_ask_again()
+	for i: int in range(mini(companions.size(), _rows.get_child_count())):
+		_fill(_rows.get_child(i), companions[i] as Dictionary)
+	_panel.reset_size()
+
+
+## "Errand: 3 of 20", "A friend", "A friend (Whetstone Charm)"; "" = nothing to say.
+static func tie_text(t: Dictionary) -> String:
+	if t.is_empty() or int(t["want"]) == 0:
+		return ""
+	if not bool(t["done"]):
+		return "Errand: %d of %d" % [int(t["have"]), int(t["want"])]
+	return "A friend" if str(t["keepsake"]) == "" else "A friend (%s)" % str(ItemDb.item(str(t["keepsake"])).get("name", t["keepsake"]))
 
 
 func mine() -> Array:
@@ -287,7 +349,7 @@ func _row(c: Dictionary) -> Control:
 	box.add_theme_constant_override("separation", 1)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(box)
-	for what: String in ["Who", "What"]:
+	for what: String in ["Who", "What", "Tie"]:
 		var l: Label = Label.new()
 		l.name = what
 		l.add_theme_font_size_override("font_size", 13 if what == "Who" else 11)
@@ -330,15 +392,38 @@ func _menu(person: String, person_name: String) -> MenuButton:
 	for entry: Array in [["Attack my target", ATTACK], ["Follow", FOLLOW], ["Hold here", HOLD], ["Stand down", STAND_DOWN], ["Keep on longer", RENEW],
 			["Send home...", DISMISS]]:
 		pop.add_item(str(entry[0]), int(entry[1]))
-	m.about_to_popup.connect(func() -> void: pop.set_item_text(pop.get_item_index(RENEW), "Keep on longer (%s)" % WorldUi.coin_text(fee)))
+	m.about_to_popup.connect(func() -> void: _dress_menu(pop, person))
 	pop.id_pressed.connect(func(order: int) -> void:
 		if order == DISMISS:
 			_confirming = person
 			_confirm.dialog_text = "Send %s home? What was paid is not given back." % person_name
 			_confirm.popup_centered()
+		elif order == TAKE_BACK:
+			gift_chosen.emit(person, "")
+		elif order >= GIFT:
+			gift_chosen.emit(person, str(pop.get_item_metadata(pop.get_item_index(order))))
 		else:
 			ordered.emit(order, person))
 	return m
+
+
+## What the menu says as it opens: what they ask now, and for a friend, the keepsakes we have for them.
+func _dress_menu(pop: PopupMenu, person: String) -> void:
+	var t: Dictionary = ties.get(person, {}) as Dictionary
+	pop.set_item_text(pop.get_item_index(RENEW), "Keep on longer (%s)" % WorldUi.coin_text(int(t.get("fee", fee))))
+	for i: int in range(pop.item_count - 1, -1, -1):
+		if pop.get_item_id(i) >= TAKE_BACK:
+			pop.remove_item(i)
+	if not bool(t.get("done", false)):
+		return
+	if str(t["keepsake"]) != "":
+		pop.add_item("Ask for the keepsake back", TAKE_BACK)
+	if not keepsakes_source.is_valid():
+		return
+	for id: String in keepsakes_source.call():
+		var it: Dictionary = ItemDb.item(id)
+		pop.add_item("Give the %s (%s)" % [str(it.get("name", id)), ", ".join(ItemDb.keepsake_lines(it))], GIFT + pop.item_count)
+		pop.set_item_metadata(pop.item_count - 1, id)
 
 
 func _fill(row: Node, c: Dictionary) -> void:
@@ -353,6 +438,17 @@ func _fill(row: Node, c: Dictionary) -> void:
 	var what: Label = row.find_child("What", true, false)
 	what.text = doing(c)
 	what.add_theme_color_override("font_color", Color(1.0, 0.7, 0.4) if here and str(c["owner"]) == "" and int(c["seconds"]) <= SOON else Color(0.8, 0.8, 0.78))
+	var t: Dictionary = (ties.get(str(c["id"]), {}) as Dictionary) if str(c["owner"]) == "" else {}
+	var tie: Label = row.find_child("Tie", true, false)
+	tie.text = tie_text(t)
+	tie.visible = tie.text != ""
+	tie.add_theme_color_override("font_color", Color(1.0, 0.85, 0.5) if bool(t.get("done", false)) else Color(0.7, 0.75, 0.85))
+	var tip: String = ""
+	if not t.is_empty() and not bool(t["done"]):
+		tip = "\"%s\"" % str(t["errand"])
+	elif not t.is_empty() and str(t["keepsake"]) != "":
+		tip = "Carries the %s: %s" % [str(ItemDb.item(str(t["keepsake"])).get("name", t["keepsake"])), ", ".join(ItemDb.keepsake_lines(ItemDb.item(str(t["keepsake"]))))]
+	(row as Control).tooltip_text = tip
 	(row as Control).modulate = Color(1.0, 1.0, 1.0, 1.0 if here else 0.7)
 
 

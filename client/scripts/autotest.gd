@@ -186,7 +186,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "strike": "", "fight-stages": "", "companions": "",
+		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -203,7 +203,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 	# Phase 58: runs that wait on the clock get longer by default than the usual 60 s (a camp's first nod comes 90 s and
 	# more into the night; a still mount shakes itself 14 to 30 s apart). An explicit --timeout stands.
 	if not args.has("--timeout"):
-		if str(o["morning"]) != "" or str(o["companions"]) != "":
+		if str(o["morning"]) != "" or str(o["companions"]) != "" or str(o["friend"]) != "":
 			o["timeout"] = "300"
 		elif str(o["trades"]) != "" or str(o["ride-still"]) == "true":
 			o["timeout"] = "120"
@@ -302,6 +302,10 @@ func _goto(state: String) -> void:
 				return
 			if str(opts["strike"]) != "":  # Phase 60
 				_phase = "strike"
+				_items_goto("settle")
+				return
+			if str(opts["friend"]) != "":  # Phase 63
+				_phase = "friend"
 				_items_goto("settle")
 				return
 			if str(opts["companions"]) != "":  # Phase 62
@@ -495,6 +499,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "quest":
 		_quest_run(world, lp)
+		return
+	if _phase == "friend":
+		_friend_run(world, lp)
 		return
 	if _phase == "companions":
 		_companions_run(world, lp)
@@ -1795,7 +1802,10 @@ func _fight_stages_run(world: Node, lp: Node3D) -> void:
 			if (titles.get("titles", []) as Array).any(func(t: Dictionary) -> bool: return str(t["id"]) == want[4] and bool(t["earned"])):
 				ui.call("toggle_journal")
 				var tabs: TabContainer = ui.get("_journal_tabs") as TabContainer
-				tabs.current_tab = tabs.get_child_count() - 1
+				tabs.current_tab = tabs.get_node("Titles").get_index()
+				if not (tabs.get_node("Titles") as Control).is_visible_in_tree():
+					_finish(false, "the journal does not show its titles")
+					return
 				((ui.get("_title_list") as Node).get_node("Title_" + want[4]) as Button).pressed.emit()
 				_items_goto("chosen")
 		"chosen":
@@ -1921,6 +1931,133 @@ func _companions_run(world: Node, lp: Node3D) -> void:
 				(world.get("chat") as Node).call("say", "/gm tp emberhold 0 0")
 				_items_goto("finish")
 		"finish":  # (nobody may leave the world in the middle of a fight)
+			if str((world.get("info") as Dictionary).get("zone_id", "")) == "emberhold" and since > 14.0:
+				_items_goto("done")
+				_phase = "report"
+				_capture_and_report()
+
+
+var _friend_look: float = 0.0  # when to look for the next tusker
+var _friend_had: int = 0  # keepsakes in the pack before the gift
+
+
+## Phase 63: --friend ZONE,X,Z: a GM hires Garrick Thorne, sees to his errand with him in ZONE (tuskers, a few at a time), gives him
+## a keepsake from the menu on his row, and reads the journal's deeds page. The character needs his fee and room in the pack for two.
+func _friend_run(world: Node, lp: Node3D) -> void:
+	var where: PackedStringArray = str(opts["friend"]).split(",")
+	if where.size() != 3:
+		_finish(false, "--friend wants ZONE,X,Z")
+		return
+	var since: float = _state_time - _items_t
+	if since > (200.0 if _items_step == "errand" else 60.0) and _items_step != "done":
+		_finish(false, "friend run stuck at step '%s'" % _items_step)
+		return
+	const WHO: String = "garrick_thorne"
+	const GIFT: String = "keepsake_hawk_feather"
+	var shot: String = str(opts["screenshot"]).get_basename() if str(opts["screenshot"]) != "" else ""
+	var ui: Node = (world.get("hud") as Node).get("companions") as Node
+	var journal_ui: Node = (world.get("hud") as Node).get("world_ui") as Node
+	var ours: Array = ui.call("mine")
+	var tie: Dictionary = (ui.get("ties") as Dictionary).get(WHO, {}) as Dictionary
+	if _result.has("tie_at_first") and _items_step == "settle":  # (a new zone starts the steps afresh)
+		_items_goto("finish" if _result.has("deeds") else "arrived")
+	match _items_step:
+		"settle":
+			if _p58_orders(world, ["/gm setlevel 40", "/gm time 11", "/gm item " + GIFT, "/gm tp emberhold -2 39"], "emberhold"):
+				if not ours.is_empty():  # (left from an earlier run)
+					world.call("order_companions", 4, str((ours[0] as Dictionary)["id"]))
+					_items_t += 1.0
+				else:
+					_items_goto("to_recruiter")
+		"to_recruiter":
+			_walk_to_npc(world, lp, "recruiter", "", "hire")
+		"hire":
+			if not tie.is_empty() and not ours.is_empty() and since > 1.5:
+				_result["tie_at_first"] = "%d of %d" % [int(tie["have"]), int(tie["want"])]
+				_log("autotest: hired %s, errand %s" % [WHO, str(_result["tie_at_first"])])
+				ui.call("close_windows")
+				(world.get("chat") as Node).call("say", "/gm tp %s %s %s" % [where[0], where[1], where[2]])
+				_items_goto("arrived")
+			elif bool(ui.call("offers_visible")) and ours.is_empty() and since > maxf(1.0, _friend_look):
+				_friend_look = since + 5.0
+				var people: Array = (ui.get("offers") as Dictionary)["people"] as Array
+				for i: int in range(people.size()):
+					if str((people[i] as Dictionary)["id"]) == WHO:
+						((ui.get("_offer_list") as Node).get_child(i).find_children("*", "Button", true, false)[0] as Button).pressed.emit()
+		"arrived":
+			if str((world.get("info") as Dictionary).get("zone_id", "")) == where[0] and since > 5.0 and not ours.is_empty() and int((ours[0] as Dictionary)["entity_id"]) != 0:
+				_items_npc = 0
+				_friend_look = 0.0
+				_result["friend_before"] = bool(tie.get("done", false))  # (a character from an earlier run has seen to the errand)
+				_items_goto("errand")
+		"errand":
+			if bool(tie.get("done", false)):
+				_result["errand"] = "%d of %d" % [int(tie["have"]), int(tie["want"])]
+				_items_goto("friend")
+				return
+			if int(tie.get("have", 0)) >= 4 and not _result.has("on_the_way"):
+				_result["on_the_way"] = "%d of %d" % [int(tie["have"]), int(tie["want"])]
+				if shot != "":
+					_screenshot_soon(shot + "_errand.png", 0.0)
+			if since < _friend_look:
+				return
+			_friend_look = since + 1.0
+			var foe: RemoteEntity = (world.get("remotes") as Dictionary).get(_items_npc) as RemoteEntity
+			if _items_npc != 0 and foe != null and foe.is_alive():
+				return
+			_items_npc = int(world.call("nearest", 1, func(r: Node3D) -> bool: return bool(r.call("is_prey")) and bool(r.call("is_alive")) and str(r.get("display_name")).to_lower().contains("tusker"), 40.0))
+			if _items_npc == 0:
+				(world.get("chat") as Node).call("say", "/gm spawn tusker 3")
+				_friend_look = since + 3.0
+			else:
+				world.call("set_target", _items_npc)
+				world.call("order_companions", 0)
+		"friend":
+			if since > 14.0 and str(tie.get("keepsake", "")) != "":  # (from an earlier run: asked back first)
+				world.call("give_keepsake", WHO, "")
+				_items_goto("asked_back")
+			elif since > 14.0:  # (the fight is over)
+				_friend_had = int((world.get("hud") as Node).get("items").call("count_of", GIFT))
+				var pop: PopupMenu = ((ui.get("_rows") as Node).get_child(0).find_child("Menu", true, false) as MenuButton).get_popup()
+				(pop.get_parent() as MenuButton).about_to_popup.emit()
+				for i: int in range(pop.item_count):
+					if str(pop.get_item_metadata(i)) == GIFT:
+						pop.id_pressed.emit(pop.get_item_id(i))
+				_items_goto("given")
+		"asked_back":
+			if str(tie.get("keepsake", "")) == "":
+				_result["taken_back"] = true
+				_items_goto("friend")
+		"given":
+			if str(tie.get("keepsake", "")) == GIFT and int((world.get("hud") as Node).get("items").call("count_of", GIFT)) == _friend_had - 1:
+				_result["friend"] = "%s, asks %d of %d" % [str(tie["keepsake"]), int(tie["fee"]), int(ui.get("fee"))]
+				if shot != "":
+					_screenshot_soon(shot + "_friend.png", 0.5)
+				_items_goto("journal")
+		"journal":
+			if since > 2.0:
+				if not bool(journal_ui.call("journal_visible")):
+					journal_ui.call("toggle_journal")
+				var tabs: TabContainer = journal_ui.get("_journal_tabs") as TabContainer
+				tabs.current_tab = tabs.get_node("Deeds").get_index()
+				_items_goto("deeds")
+		"deeds":
+			var list: Array = (world.get("deed_list") as Dictionary).get("deeds", []) as Array
+			if not list.is_empty() and since > 1.5:
+				var done: Array = list.filter(func(d: Dictionary) -> bool: return int(d["have"]) >= int(d["want"])).map(func(d: Dictionary) -> String: return str(d["id"]))
+				if not (done.has("errands_1") and done.has("hires_1")):
+					_finish(false, "an errand seen to and somebody hired, and the deeds say %s" % str(done))
+					return
+				_result["deeds"] = done
+				if shot != "":
+					_screenshot_soon(shot + "_deeds.png", 0.0)
+				_items_goto("home")
+		"home":
+			if since > 1.5:
+				world.call("order_companions", 4, WHO)
+				(world.get("chat") as Node).call("say", "/gm tp emberhold 0 0")
+				_items_goto("finish")
+		"finish":
 			if str((world.get("info") as Dictionary).get("zone_id", "")) == "emberhold" and since > 14.0:
 				_items_goto("done")
 				_phase = "report"
@@ -2567,6 +2704,8 @@ func _capture_and_report() -> void:
 		ok = ok and (_result.has("walkers") or (_result.has("hawker") and _result.has("porter")))
 	if str(opts["rail"]) != "":
 		ok = ok and _result.has("rail")
+	if str(opts["friend"]) != "":
+		ok = ok and _result.has("friend") and _result.has("deeds")
 	if str(opts["companions"]) != "":
 		ok = ok and _result.has("companions")
 	if str(opts["tray-buy"]) != "":

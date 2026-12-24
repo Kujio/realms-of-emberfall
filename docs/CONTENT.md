@@ -31,7 +31,7 @@ build/release/tools/balance_sim/emberfall-balance-sim --progression --step 3   #
 | `mobs.json`, `mob_spells.json` | mob types and the spells their specials cast | `gen_mobs.py` (the 25 test-zone mobs are kept as they are) |
 | `zones/*.json`, `travel.json` | zones (format in [ZONES.md](ZONES.md)), ferries, portals and teleport stones | `gen_world.py` (hubs: Godot scenes, see ZONES.md) |
 | `npcs.json` | vendors, trainers, bankers, quest givers, guards | several generators, each owning its own NPCs |
-| `quests.json` | quests and the class epic chains | `gen_quests.py` |
+| `quests.json` | quests, the class epic chains, titles (Phase 61) and deeds (Phase 63) | `gen_quests.py` |
 | `crafts.json` | tradeskills, their rules and every recipe (Phase 13) | `gen_crafts.py` (its materials, drops and supplier stock go into items.json, loot.json and npcs.json through `gen_items.py`; its stations through `gen_world.py`) |
 | `companions.json` | who can be hired in each city, how each kind fights, what they ask and say (Phase 62) | hand (the recruiters: `gen_world.py`) |
 | `factions.json`, `social.json`, `skills.json`, `models.json`, `appearance.json` | factions; chat, groups, raids and guilds; skills; models (see [MODELS.md](MODELS.md)) | hand |
@@ -225,6 +225,10 @@ follows the name, `how` it is earned in words, and what it asks for, all of it t
 between outposts, each board's bounties (`BOUNTIES`), and the gear its clerk takes seals for (`BOUNTY_GEAR`, made by
 `gen_items.py` at `SEAL_LEVEL`, for `SEAL_PRICE` seals). Neighbours in a board's list are up on the same day, so vary them.
 
+**Deeds** (Phase 63) are in `tools/deeds.py` too, and in `quests.json`'s `deeds`: an `id`, the `group` it is listed under, a `name`, the
+`text` that says what it takes, its `points`, and exactly one of: a `tally` with a `count` (`kill`, `kill:BODY`, `named`, `craft`, `bounty`,
+`hire`, `errand`), `places` (zones), `slain` (bosses), `quests`, `quests_done`, `contracts` or `level`.
+
 ## A hired companion (Phase 62)
 
 `companions.json` has the `rules` (fee, time, share of the experience, how fast they see a strike), the `lines` they say, the `kinds`
@@ -240,6 +244,11 @@ be the kind's class. A kind's `role` is `tank`, `healer`, `caster` or `archer`; 
 hirer's level, times `hp_mult`, `damage_mult`, `heal_mult` and `threat_mult`; `range` is how far off it fights; `seen_in` is the chest piece it
 is drawn in. `uses` lists what it may use, weakest first, all from its class: `taunt`, `roar`, `strike`, `heal` and `nuke`. They can only hurt,
 heal and draw threat: a spell with other effects is refused. After a change run the simulator's `--bosses` (see [BUILD.md](BUILD.md)).
+
+**Errands and keepsakes** (Phase 63): a person may have an `errand`: the `text` (their words), the `mobs` that count, how many, and their
+`thanks`. The creatures must live in a zone companions go to. `rules.friend_fee` is the share of the fee they ask afterwards. A keepsake is an
+item of kind `keepsake` whose `keepsake` object adds shares (at most 0.5) to `hp`, `damage` or `heal`; they are in `tools/frontier_quests.py`
+(`KEEPSAKES`), with the clerks who trade them for seals.
 
 ## Mounts for sale (Phase 50)
 
