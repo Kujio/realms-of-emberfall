@@ -123,13 +123,22 @@ void Zone::engage_id(MobEntity& m, EntityId id, double threat) {
     call_assist(m, id);
     // Group-aware threat: a mob that turns on a group member notices the members standing with them, so
     // it goes for the next one when its target falls instead of walking home.
-    if (const PlayerEntity* p = find(id); p && group_of(*p)) {
+    // Phase 62: and hired companions, whoever of them it turned on.
+    const PlayerEntity* p = find(id);
+    if (!p)
+      if (const MobEntity* c = find_mob(id); c && c->companion) p = find(c->owner);
+    if (p && (group_of(*p) || !p->companions.empty())) {
       const float radius = std::max(m.def->aggro_radius, 30.0f);
-      for (PlayerEntity* o : allies_here(*p, m.pos, radius, true))
-        if (o->id != id && !o->stealthed() && !m.threat.contains(o->id) && !guard_spares(m, *o)) {
+      std::vector<EntityId> companions;
+      for (PlayerEntity* o : allies_here(*p, m.pos, radius, true)) {
+        add_companions(*o, companions);
+        if (o->id != id && !o->dead && horizontal_distance(o->pos, m.pos) <= radius && !o->stealthed() && !m.threat.contains(o->id) && !guard_spares(m, *o)) {
           m.threat.add(o->id, 0.01);
           mark_combat(*o);
         }
+      }
+      for (const EntityId c : companions)
+        if (c != id && horizontal_distance(find_mob(c)->pos, m.pos) <= radius && !m.threat.contains(c)) m.threat.add(c, 0.01);
     }
   }
 }
@@ -628,8 +637,7 @@ void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double b
   else m.damage_by.emplace_back(attacker.char_id, credited);
   if (via_pet) {
     mark_combat(attacker);
-    const float pet_threat = via_pet->pet_def ? via_pet->pet_def->threat_mult : 1.0f;
-    engage_id(m, via_pet->id, (static_cast<double>(damage) + bonus_threat) * static_cast<double>(pet_threat));
+    engage_id(m, via_pet->id, (static_cast<double>(damage) + bonus_threat) * pet_threat_mult(*via_pet));
     if (via_pet->pet_target == 0) via_pet->pet_target = m.id;
   } else {
     engage(m, attacker, static_cast<double>(damage) + bonus_threat, sink);
@@ -718,10 +726,14 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
       if (PlayerEntity* pp = find_by_char(cid)) faction_hits(*pp, *fd, sink);
   // Quest credit (and quest item drops) for everyone who shares the kill.
   // Phase 61: a contract counts who was there. (The winner shares a kill from afar too: their spell may finish it.)
-  const auto there = static_cast<int>(std::count_if(party.begin(), party.end(), [&](std::int64_t cid) {
+  // Phase 62: so are their hired companions.
+  int there = 0;
+  for (const std::int64_t cid : party) {
     const PlayerEntity* pp = find_by_char(cid);
-    return pp && !pp->dead && horizontal_distance(pp->pos, m.pos) <= content_.social.group_xp_range;
-  }));
+    if (!pp) continue;
+    if (!pp->dead && horizontal_distance(pp->pos, m.pos) <= content_.social.group_xp_range) ++there;
+    there += companions_near(*pp, m.pos);
+  }
   for (std::int64_t cid : party)
     if (PlayerEntity* pp = find_by_char(cid)) {
       quest_on_kill(*pp, *m.def, there, sink);

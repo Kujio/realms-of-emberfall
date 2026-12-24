@@ -186,7 +186,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "strike": "", "fight-stages": "",
+		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "strike": "", "fight-stages": "", "companions": "",
 		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -203,7 +203,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 	# Phase 58: runs that wait on the clock get longer by default than the usual 60 s (a camp's first nod comes 90 s and
 	# more into the night; a still mount shakes itself 14 to 30 s apart). An explicit --timeout stands.
 	if not args.has("--timeout"):
-		if str(o["morning"]) != "":
+		if str(o["morning"]) != "" or str(o["companions"]) != "":
 			o["timeout"] = "300"
 		elif str(o["trades"]) != "" or str(o["ride-still"]) == "true":
 			o["timeout"] = "120"
@@ -302,6 +302,10 @@ func _goto(state: String) -> void:
 				return
 			if str(opts["strike"]) != "":  # Phase 60
 				_phase = "strike"
+				_items_goto("settle")
+				return
+			if str(opts["companions"]) != "":  # Phase 62
+				_phase = "companions"
 				_items_goto("settle")
 				return
 			if str(opts["fight-stages"]) != "":  # Phase 61
@@ -491,6 +495,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "quest":
 		_quest_run(world, lp)
+		return
+	if _phase == "companions":
+		_companions_run(world, lp)
 		return
 	if _phase == "walkers":
 		_walkers_run(world, lp)
@@ -1809,6 +1816,117 @@ func _fight_stages_run(world: Node, lp: Node3D) -> void:
 				_capture_and_report()
 
 
+## Phase 62: --companions ZONE,X,Z,MOB,LEVEL: a GM of that level with coin hires three companions from Emberhold's recruiter through
+## the real window, sends them at MOB in ZONE from their panel, sees it fall, has one wait, and sends them all home.
+func _companions_run(world: Node, lp: Node3D) -> void:
+	var want: PackedStringArray = str(opts["companions"]).split(",")
+	if want.size() != 5:
+		_finish(false, "--companions wants ZONE,X,Z,MOB,LEVEL")
+		return
+	var since: float = _state_time - _items_t
+	if since > (150.0 if _items_step == "fight" else 60.0) and _items_step != "done":
+		_finish(false, "companions run stuck at step '%s'" % _items_step)
+		return
+	var shot: String = str(opts["screenshot"]).get_basename() if str(opts["screenshot"]) != "" else ""
+	var ui: Node = (world.get("hud") as Node).get("companions") as Node
+	var ours: Array = ui.call("mine")
+	var here: Array = ours.filter(func(c: Dictionary) -> bool: return int(c["state"]) == 0 and int(c["entity_id"]) != 0)
+	var orders: Node = (ui.get("_panel") as Node).find_child("Orders", true, false)
+	if _result.has("hired") and _items_step == "settle":  # (a new zone starts the steps afresh)
+		_items_goto("finish" if _result.has("fell") else "travelled")
+	match _items_step:
+		"settle":
+			if _p58_orders(world, ["/gm setlevel " + want[4], "/gm time 11", "/gm tp emberhold -2 39"], "emberhold"):
+				if not ours.is_empty():  # (left from an earlier run)
+					world.call("order_companions", 4, str((ours[0] as Dictionary)["id"]))
+					_items_t += 1.0
+				else:
+					_items_goto("to_recruiter")
+		"to_recruiter":
+			_walk_to_npc(world, lp, "recruiter", "", "offered")
+		"offered":
+			if bool(ui.call("offers_visible")) and since > 1.0:
+				var rows: Array = (ui.get("_offer_list") as Node).get_children()
+				_result["offers"] = rows.size()
+				if shot != "" and ours.is_empty():
+					_screenshot_soon(shot + "_offers.png", 0.0)
+				_items_goto("hire")
+		"hire":
+			if ours.size() >= 3:
+				_items_goto("hired")
+			elif since > 1.0 + 1.5 * float(ours.size()):
+				var pick: int = [0, 2, 6][ours.size()]  # a shieldbearer, a mender, a bowhand
+				var b: Button = ((ui.get("_offer_list") as Node).get_child(pick) as Node).find_children("*", "Button", true, false)[0]
+				if not b.disabled:
+					b.pressed.emit()
+					_items_t = _state_time - 1.0 - 1.5 * float(ours.size())
+					_items_t += 1.0
+		"hired":
+			if here.size() == 3 and since > 1.5:
+				_result["hired"] = here.map(func(c: Dictionary) -> String: return str(c["name"]))
+				_log("autotest: hired %s" % str(_result["hired"]))
+				ui.call("close_windows")
+				if shot != "":
+					_screenshot_soon(shot + "_hired.png", 1.0)
+				_items_goto("go")
+		"go":
+			if since > 3.0:
+				(world.get("chat") as Node).call("say", "/gm tp %s %s %s" % [want[0], want[1], want[2]])
+				_items_goto("travelled")
+		"travelled":
+			if str((world.get("info") as Dictionary).get("zone_id", "")) == want[0] and here.size() == 3 and since > 4.0:
+				(world.get("chat") as Node).call("say", "/gm spawn %s" % want[3])
+				_items_goto("send")
+		"send":
+			var foe: int = int(world.call("nearest", 1, func(r: Node3D) -> bool:
+				return bool(r.call("is_prey")) and bool(r.call("is_alive")) and str(r.get("display_name")).to_lower().ends_with(want[3].replace("_", " ")), 40.0))
+			if foe != 0 and since > 1.0:
+				_items_npc = foe
+				world.call("set_target", foe)
+				(orders.get_child(0) as Button).pressed.emit()
+				if shot != "":
+					_screenshot_soon(shot + "_fight.png", 2.0)
+				_items_goto("fight")
+		"fight":
+			var foe: RemoteEntity = (world.get("remotes") as Dictionary).get(_items_npc) as RemoteEntity
+			var busy: int = ours.filter(func(c: Dictionary) -> bool: return int(c["target_id"]) == _items_npc).size()
+			_result["fought"] = maxi(int(_result.get("fought", 0)), busy)
+			if foe == null or not foe.is_alive():
+				if int(_result["fought"]) < 3:
+					_finish(false, "only %d of them went for it" % int(_result["fought"]))
+					return
+				_result["fell"] = foe == null or not foe.is_alive()
+				world.call("_companion_command", "hold hale")
+				_items_goto("hold")
+			else:
+				var to: Vector3 = foe.position - lp.position
+				lp.set("yaw", atan2(-to.x, -to.z))
+		"hold":
+			var held: Array = ours.filter(func(c: Dictionary) -> bool: return int(c["mode"]) == 1).map(func(c: Dictionary) -> String: return str(c["name"]))
+			if since > 1.5 and not held.is_empty():
+				if held != ["Hale Brannock"]:
+					_finish(false, "told Hale to wait, and these did: %s" % str(held))
+					return
+				_result["held"] = held
+				if shot != "":
+					_screenshot_soon(shot + "_after.png", 0.0)
+				_items_goto("home")
+		"home":
+			if since > 1.5 and not ours.is_empty():
+				world.call("order_companions", 4, str((ours[0] as Dictionary)["id"]))
+				_items_t = _state_time - 0.5
+			elif ours.is_empty():
+				if not bool(ui.call("panel_visible")):
+					_result["companions"] = _result["hired"]
+				(world.get("chat") as Node).call("say", "/gm tp emberhold 0 0")
+				_items_goto("finish")
+		"finish":  # (nobody may leave the world in the middle of a fight)
+			if str((world.get("info") as Dictionary).get("zone_id", "")) == "emberhold" and since > 14.0:
+				_items_goto("done")
+				_phase = "report"
+				_capture_and_report()
+
+
 func _trades_run(world: Node, lp: Node3D) -> void:
 	var where: PackedStringArray = str(opts["trades"]).split(",")
 	if where.size() != 3:
@@ -2449,6 +2567,8 @@ func _capture_and_report() -> void:
 		ok = ok and (_result.has("walkers") or (_result.has("hawker") and _result.has("porter")))
 	if str(opts["rail"]) != "":
 		ok = ok and _result.has("rail")
+	if str(opts["companions"]) != "":
+		ok = ok and _result.has("companions")
 	if str(opts["tray-buy"]) != "":
 		ok = ok and _result.has("tray_buy")
 	if str(opts["town-talk"]) != "":

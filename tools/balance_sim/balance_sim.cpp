@@ -171,6 +171,9 @@ struct Pilot {
   bool healer = false;  // watches the whole party's health, not only its own
   std::size_t song_idx = 0;
   std::uint32_t song_switch = 0;
+  std::uint32_t dodging = 0;  // the strike it is on its way out of (Phase 62)
+  float to_x = 0.0f, to_z = 0.0f;
+  std::vector<StrikeArea> avoid;  // the strike it knows of: it does not walk back into it
 };
 
 ZonePlayerInit sim_player(const Content& c, const ClassDef& cd, int level, const Kit& kit, std::int64_t char_id, bool gear) {
@@ -247,8 +250,11 @@ void pilot_act(Arena& a, Pilot& pl, EntityId m, const std::vector<EntityId>& par
     }
     if (kit.melee && d > 2.5f) {  // run in at normal speed
       const float step = std::min(content.rules.movement.run_speed * kDt, d - 2.0f);
-      me.pos.x += (mob->pos.x - me.pos.x) / d * step;
-      me.pos.z += (mob->pos.z - me.pos.z) / d * step;
+      const float x = me.pos.x + (mob->pos.x - me.pos.x) / d * step, z = me.pos.z + (mob->pos.z - me.pos.z) / d * step;
+      if (!strikes_cover(pl.avoid, x, z, 0.3f)) {
+        me.pos.x = x;
+        me.pos.z = z;
+      }
     }
     if (d <= 6.0f && !me.auto_attack) zone.set_auto_attack(pl.id, true, a.sink);
   }
@@ -256,12 +262,18 @@ void pilot_act(Arena& a, Pilot& pl, EntityId m, const std::vector<EntityId>& par
   // Who needs healing: a healer watches everyone, anyone else only itself.
   EntityId hurt = pl.id;
   float hurt_frac = self_frac;
-  if (pl.healer)
+  if (pl.healer) {
     for (EntityId id : party)
       if (const PlayerEntity* o = zone.find(id); o && !o->dead && health_frac(*o) < hurt_frac) {
         hurt = id;
         hurt_frac = health_frac(*o);
+      } else if (const MobEntity* c = zone.find_mob(id); c && c->alive()) {  // Phase 62: a hired companion
+        if (const float left = static_cast<float>(c->hp) / static_cast<float>(std::max(1, c->stats.max_hp)); left < hurt_frac) {
+          hurt = id;
+          hurt_frac = left;
+        }
       }
+  }
   auto spell_ready = [&](int g) {
     if (g < 0) return false;
     const AbilityDef* ab = content.find_spell(kit.gems[static_cast<std::size_t>(g)]);
@@ -324,6 +336,30 @@ void pilot_act(Arena& a, Pilot& pl, EntityId m, const std::vector<EntityId>& par
       zone.use_ability(pl.id, ab->id, m, a.sink);
     }
   }
+}
+
+// Phase 62: a second after a strike shows (strikes.hpp's time to notice) a pilot walks out of it, and does nothing else
+// on the way. True while it does.
+bool pilot_dodge(Arena& a, Pilot& pl, const MobEntity& boss) {
+  PlayerEntity& me = a.player(pl.id);
+  const auto& w = boss.windup;
+  pl.avoid.clear();
+  if (me.dead || w.id == 0 || me.stunned_until > a.zone.now() || a.zone.now() - w.start_tick < a.zone.ticks(kStrikeNotice)) return false;
+  pl.avoid = w.areas;
+  if ((control_bits(me.buffs) & (kControlRoot | kControlMez)) != 0) return false;  // (held where it stands)
+  if (!strikes_cover(w.areas, me.pos.x, me.pos.z, 0.3f)) return false;
+  if (pl.dodging != w.id) {
+    if (!step_out(w.areas, me.pos.x, me.pos.z, 0.5f, 40.0f, [](float, float) { return true; }, pl.to_x, pl.to_z)) return false;
+    pl.dodging = w.id;
+    if (me.cast.casting()) a.zone.stop_cast(pl.id, a.sink);
+  }
+  const float dx = pl.to_x - me.pos.x, dz = pl.to_z - me.pos.z, d = std::hypot(dx, dz);
+  const float step = std::min(d, a.content.rules.movement.run_speed * kDt);
+  if (d > 0.01f) {
+    me.pos.x += dx / d * step;
+    me.pos.z += dz / d * step;
+  }
+  return true;
 }
 
 MobDef sparring_foe(const Content& content, int level, float hp_mult, float damage_mult) {
@@ -541,6 +577,168 @@ LevelSample simulate_level(const Content& content, const std::vector<std::string
   s.xp_per_hour = seconds > 0.0 ? gained * 3600.0 / seconds : 0.0;
   s.seconds_per_level = s.xp_per_hour > 0.0 ? static_cast<double>(xp_to_next(level, content.rules.xp)) * 3600.0 / s.xp_per_hour : kNoProgress;
   return s;
+}
+
+// ------------------------------------------------------------------ bosses (Phase 62)
+
+std::vector<std::string> companions_for(const Content& content, const std::vector<std::string>& party) {
+  // What the party lacks first: someone to stand in front, someone to heal, then damage.
+  bool tank = false, healer = false;
+  for (const auto& id : party)
+    if (const ClassDef* cd = content.find_class(id)) {
+      tank = tank || cd->archetype == "tank";
+      healer = healer || cd->archetype == "healer";
+    }
+  std::vector<CompanionRole> wanted;
+  if (!tank) wanted.push_back(CompanionRole::Tank);
+  if (!healer) wanted.push_back(CompanionRole::Healer);
+  for (const CompanionRole r : {CompanionRole::Caster, CompanionRole::Archer, CompanionRole::Caster, CompanionRole::Archer}) wanted.push_back(r);
+  const int each = content.companions.rules.max_hired * static_cast<int>(party.size());
+  const std::size_t most = static_cast<std::size_t>(std::max(0, std::min(each, content.social.group_max - static_cast<int>(party.size()))));
+  std::vector<std::string> out;
+  for (const CompanionRole r : wanted) {
+    if (out.size() >= most) break;
+    for (const auto& d : content.companions.people) {
+      const CompanionKindDef* k = content.companions.find_kind(d.kind);
+      if (!k || k->role != r || std::find(out.begin(), out.end(), d.id) != out.end()) continue;
+      out.push_back(d.id);
+      break;
+    }
+  }
+  return out;
+}
+
+BossStats simulate_boss(const Content& content, const std::string& mob_id, const std::vector<std::string>& party, const BossOptions& opt) {
+  BossStats out;
+  const MobDef* def = content.find_mob(mob_id);
+  if (!def || party.empty()) return out;
+  out.mob_id = mob_id;
+  out.party = party;
+  out.level = std::clamp(def->level + opt.level_offset, 1, content.rules.max_level);
+  if (opt.companions) {  // as many as there is room for: in the group, and with each player
+    const std::size_t places = static_cast<std::size_t>(std::max(0, content.social.group_max - static_cast<int>(party.size())));
+    const std::size_t room = std::min(places, party.size() * static_cast<std::size_t>(std::max(0, content.companions.rules.max_hired)));
+    for (const auto& id : opt.bring.empty() ? companions_for(content, party) : opt.bring)
+      if (out.companions.size() < room && std::find(out.companions.begin(), out.companions.end(), id) == out.companions.end()) out.companions.push_back(id);
+  }
+  double won_seconds = 0.0, left = 0.0;
+  for (int f = 0; f < opt.fights; ++f) {
+    std::uint64_t seed = opt.seed * 7919u + static_cast<std::uint64_t>(f) * 131u;
+    for (char ch : mob_id) seed = seed * 31u + static_cast<unsigned char>(ch);
+    Arena a(content, seed);
+    std::vector<Pilot> pilots;
+    std::vector<EntityId> ids;
+    for (std::size_t i = 0; i < party.size(); ++i) {
+      const ClassDef* cd = content.find_class(party[i]);
+      if (!cd) return out;
+      Pilot pl;
+      pl.class_id = cd->id;
+      pl.kit = build_kit(content, cd->id, out.level);
+      pl.healer = cd->archetype == "healer" && pl.kit.heal >= 0;
+      ZonePlayerInit init = sim_player(content, *cd, out.level, pl.kit, static_cast<std::int64_t>(i) + 1, true);
+      std::vector<SavedCompanion> mine;
+      for (std::size_t k = i; k < out.companions.size(); k += party.size()) mine.push_back({out.companions[k], 7200.0f, 0.0f, 1.0f, CompanionMode::Follow});
+      init.companions = companions_to_json(mine);
+      pl.id = a.zone.add_player(init);
+      ids.push_back(pl.id);
+      pilots.push_back(std::move(pl));
+    }
+    GroupRegistry reg(static_cast<int>(party.size()));
+    if (party.size() > 1) {
+      const PlayerEntity& first = a.player(ids[0]);
+      for (std::size_t i = 1; i < ids.size(); ++i) {
+        const PlayerEntity& p = a.player(ids[i]);
+        reg.invite(first.char_id, first.name, p.char_id, 1e18);
+        reg.accept(p.char_id, p.name);
+      }
+    }
+    if (party.size() > 1) a.zone.set_groups(&reg);
+    for (int i = 0; i < 25; ++i) a.tick();
+    for (const Pilot& pl : pilots) prepare(a, pl);
+    // Whoever stands in front: a tank of the party, or else a companion (then nobody of the party goes first).
+    std::size_t tank = party.size();
+    for (std::size_t i = party.size(); i-- > 0;)
+      if (const ClassDef* cd = content.find_class(party[i]); cd && cd->archetype == "tank") tank = i;
+    const bool alone = tank == party.size() && out.companions.empty();
+    const PlayerEntity& lead = a.player(ids[tank < party.size() ? tank : 0]);
+    MobDef foe = *def;
+    foe.wander_radius = 0;
+    const EntityId m = a.zone.spawn_mob(foe, {lead.pos.x + 25.0f, 0, lead.pos.z});
+    a.tick();
+    if (tank == party.size() && !alone) {
+      a.zone.set_target(ids[0], m, a.sink);
+      a.zone.companion_command(ids[0], CompanionOrder::Attack, "", m, a.sink);
+    }
+    const std::uint32_t start = a.t;
+    const auto engage_delay = static_cast<std::uint32_t>(std::lround(opt.assist_seconds / kDt));
+    const auto limit = static_cast<std::uint32_t>(opt.fight_seconds / kDt);
+    float lowest = 1.0f;
+    bool won = false;
+    std::uint32_t last_strike = 0;
+    while (a.t - start < limit) {
+      const MobEntity* boss = a.zone.find_mob(m);
+      if (!boss || !boss->alive()) {
+        won = true;
+        break;
+      }
+      lowest = std::min(lowest, static_cast<float>(boss->hp) / static_cast<float>(std::max(1, boss->stats.max_hp)));
+      if (boss->windup.id != 0 && boss->windup.id != last_strike) {
+        last_strike = boss->windup.id;
+        ++out.strikes;
+      }
+      // (Lost once every player is down, whatever their companions might still do: nobody plays to be carried.)
+      if (std::all_of(ids.begin(), ids.end(), [&](EntityId id) { return a.player(id).dead; })) break;
+      const bool others = a.t - start >= engage_delay || alone;
+      // What it calls to its side goes first, but for whoever holds the boss.
+      EntityId add = 0;
+      a.zone.for_each_mob([&](const MobEntity& o) {
+        if (add == 0 && o.id != m && o.alive() && !o.is_pet() && !o.threat.empty() && o.state != AiState::Leash) add = o.id;
+      });
+      std::vector<EntityId> friends = ids;
+      for (EntityId id : ids)
+        for (const auto& h : a.player(id).companions)
+          if (h.entity != 0) friends.push_back(h.entity);
+      for (std::size_t i = 0; i < pilots.size(); ++i) {
+        const MobEntity* now = a.zone.find_mob(m);
+        if (!now || !now->alive()) break;
+        if (!pilot_dodge(a, pilots[i], *now)) pilot_act(a, pilots[i], add != 0 && i != tank ? add : m, friends, i == tank || others);
+      }
+      a.tick();
+    }
+    if (!won)
+      if (const MobEntity* boss = a.zone.find_mob(m); !boss || !boss->alive()) won = true;
+    ++out.fights;
+    for (EntityId id : ids) {
+      out.deaths += a.player(id).dead ? 1 : 0;
+      for (const auto& h : a.player(id).companions) out.fallen += h.entity == 0 ? 1 : 0;
+    }
+    if (won) {
+      ++out.wins;
+      won_seconds += static_cast<double>(a.t - start) * kDtD;
+    } else {
+      left += static_cast<double>(lowest) * 100.0;
+    }
+  }
+  if (out.wins > 0) out.seconds = won_seconds / out.wins;
+  if (out.wins < out.fights) out.left_pct = left / (out.fights - out.wins);
+  return out;
+}
+
+std::string format_bosses(const std::vector<BossStats>& rows) {
+  std::string out;
+  char line[256];
+  std::snprintf(line, sizeof line, "%-22s %5s %5s  %-34s %7s %8s %9s %8s %8s\n", "boss", "party", "level", "who", "won", "seconds", "left", "deaths", "fallen");
+  out += line;
+  for (const auto& r : rows) {
+    std::string who;
+    for (const auto& p : r.party) who += (who.empty() ? "" : ",") + p.substr(0, 6);
+    if (!r.companions.empty()) who += " +" + std::to_string(r.companions.size());
+    if (who.size() > 34) who = std::to_string(r.party.size()) + " players";
+    std::snprintf(line, sizeof line, "%-22s %5zu %5d  %-34s %3d/%-3d %8.0f %8.0f%% %8.1f %8.1f\n", r.mob_id.c_str(), r.party.size(), r.level, who.c_str(), r.wins,
+                  r.fights, r.seconds, r.left_pct, static_cast<double>(r.deaths) / std::max(1, r.fights), static_cast<double>(r.fallen) / std::max(1, r.fights));
+    out += line;
+  }
+  return out;
 }
 
 Progression simulate_progression(const Content& content, const std::string& class_id, bool group, const ProgressionOptions& opt) {

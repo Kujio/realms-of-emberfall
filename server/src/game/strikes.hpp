@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string_view>
 #include <vector>
 
@@ -44,6 +45,14 @@ bool strikes_may_touch(const StrikeArea& a, const StrikeArea& b);
 // How long a wind-up has to be at the least: the time to notice, and to walk out at `run_speed`.
 inline constexpr float kStrikeNotice = 1.0f;
 float strike_least_warning(StrikeShape shape, float range, float width, int arms, float run_speed);
+
+// Phase 62: whether anything of them reaches within `margin` metres of a point.
+bool strikes_cover(const std::vector<StrikeArea>& areas, float px, float pz, float margin);
+
+// Phase 62: the nearest place to (x, z) clear of all of them by `margin`, at most `most` metres off, that `ok` accepts (one
+// can get to it and stand there). False when there is none.
+bool step_out(const std::vector<StrikeArea>& areas, float x, float z, float margin, float most, const std::function<bool(float, float)>& ok,
+              float& out_x, float& out_z);
 
 // `arms` of the shape round (x, z), the first along `yaw`.
 std::vector<StrikeArea> strike_arms(StrikeShape shape, float x, float z, float yaw, float range, float width, int arms);

@@ -158,4 +158,5 @@ copies. The client bundles a display copy (`client/data/`) written by `tools/syn
   (login → create → level → loot → trade → logout), `load_test.sh` (a swarm across zones).
 - **Client**: `tests/test_runner.gd` (headless checks) and `tools/scripts/client_e2e.sh` (two headless
   clients playing against a real server).
-- **Balance**: `emberfall-balance-sim --progression` (time to level per class, solo and grouped).
+- **Balance**: `emberfall-balance-sim --progression` (time to level per class, solo and grouped) and
+  `--bosses` (parties with hired companions against the dungeon bosses).

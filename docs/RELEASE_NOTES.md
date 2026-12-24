@@ -1,3 +1,29 @@
+# Realms of Emberfall 0.55.0
+
+Hired companions. The protocol is v36: **both the server and the clients must be updated**; an older client is told so when it
+connects. The database gains one column (schema v14), added when the new server first starts: back it up first.
+
+## Downloads
+
+- `EmberfallSetup-0.55.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.55.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Short of a group? Hire one.** Each city has a recruiter now: Paymaster Gerda Holt in Emberhold, Roadwarden Tamsil in Thornwood and
+  Musterer Odrik Coalhand in Cragmouth. From level 5 you may hire up to three of their people for two hours at your side:
+  shieldbearers who stand in front, menders who heal, sparkcallers and bowhands who hurt things from afar. Twenty-four in all.
+- **They know what they are doing.** They fight at your level, keep up with you from zone to zone, call monsters off you, heal whoever
+  needs it and walk out of the marks on the ground (mostly). They are not quite what a real player is, and take no loot.
+- **They fill the empty places.** A group is still six, and players come first. With them, one or two of you can take on a dungeon, its
+  boss, or a weekly contract. They do not come along to raids.
+- **Order them about** from their panel, with `/companion attack`, `follow`, `hold` or `stand down`, or from the hotbar (drag the
+  orders there from the skills window, J). Add a name to order just one.
+
 # Realms of Emberfall 0.54.0
 
 Boss fights in stages, weekly contracts and titles. The protocol is v35: **both the server and the clients must be updated**;

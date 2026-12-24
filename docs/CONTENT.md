@@ -33,6 +33,7 @@ build/release/tools/balance_sim/emberfall-balance-sim --progression --step 3   #
 | `npcs.json` | vendors, trainers, bankers, quest givers, guards | several generators, each owning its own NPCs |
 | `quests.json` | quests and the class epic chains | `gen_quests.py` |
 | `crafts.json` | tradeskills, their rules and every recipe (Phase 13) | `gen_crafts.py` (its materials, drops and supplier stock go into items.json, loot.json and npcs.json through `gen_items.py`; its stations through `gen_world.py`) |
+| `companions.json` | who can be hired in each city, how each kind fights, what they ask and say (Phase 62) | hand (the recruiters: `gen_world.py`) |
 | `factions.json`, `social.json`, `skills.json`, `models.json`, `appearance.json` | factions; chat, groups, raids and guilds; skills; models (see [MODELS.md](MODELS.md)) | hand |
 
 The sky through the day and each weather's look are client-only and live in `environments.json`:
@@ -130,7 +131,7 @@ first who lacks them. The other casting specials name enemy mob spells (harmful 
 
 An `aoe` special with `warn` (1..6 seconds) is a **strike** (Phase 60): the creature stands still while the
 places it will hit show on the ground, and only players still inside when it lands are hit (once each; walls
-shelter; pets are spared). Dying, giving up the chase, or being stunned, mesmerized, frightened or charmed calls it off.
+shelter; pets are spared, hired companions are not). Dying, giving up the chase, or being stunned, mesmerized, frightened or charmed calls it off.
 
 | `shape` | where | `range` | `width` | also |
 |---|---|---|---|---|
@@ -223,6 +224,22 @@ follows the name, `how` it is earned in words, and what it asks for, all of it t
 **The frontier** (levels 20-60, Phase 59) is `tools/frontier_quests.py`: quests of several steps (`FRONTIER`), the letters
 between outposts, each board's bounties (`BOUNTIES`), and the gear its clerk takes seals for (`BOUNTY_GEAR`, made by
 `gen_items.py` at `SEAL_LEVEL`, for `SEAL_PRICE` seals). Neighbours in a board's list are up on the same day, so vary them.
+
+## A hired companion (Phase 62)
+
+`companions.json` has the `rules` (fee, time, share of the experience, how fast they see a strike), the `lines` they say, the `kinds`
+and the `people`:
+
+```json
+{"id": "rhona_vale", "name": "Rhona Vale", "kind": "bowhand", "race": "highlander", "gender": "female", "zone": "emberhold",
+ "text": "What the recruiter says of them.", "greeting": "You find it, I will hit it."}
+```
+
+A person's `zone` is the city whose recruiter offers them (an NPC of role `recruiter`; 1 to 16 people each), and their race must be able to
+be the kind's class. A kind's `role` is `tank`, `healer`, `caster` or `archer`; its stats, common gear and spells are those of `class` at the
+hirer's level, times `hp_mult`, `damage_mult`, `heal_mult` and `threat_mult`; `range` is how far off it fights; `seen_in` is the chest piece it
+is drawn in. `uses` lists what it may use, weakest first, all from its class: `taunt`, `roar`, `strike`, `heal` and `nuke`. They can only hurt,
+heal and draw threat: a spell with other effects is refused. After a change run the simulator's `--bosses` (see [BUILD.md](BUILD.md)).
 
 ## Mounts for sale (Phase 50)
 

@@ -299,6 +299,7 @@ db::CharacterRecord GameServer::snapshot(const Session& s, const PlayerEntity& p
   r.social = s.social.to_json();
   r.lockouts = p.lockouts.to_json();
   r.books = p.books;
+  if (zone) r.companions = companions_to_json(zone->saved_companions(p));
   if (const Zone* z = zones_.contains(s.zone_id) ? zones_.at(s.zone_id).get() : nullptr) {
     for (const auto& b : z->saved_buffs(p)) r.buffs.push_back({b.ability_id, b.caster_level, b.caster_name, b.seconds_left, b.next_tick_seconds});
     for (const auto& t : z->saved_timers(p)) r.timers.emplace_back(t.ability_id, t.seconds_left);
@@ -812,6 +813,7 @@ ZonePlayerInit GameServer::init_from_record(net::PeerId peer, const db::Characte
   init.quests = rec.quests;
   init.lockouts = rec.lockouts;
   init.books = rec.books;
+  init.companions = rec.companions;
   if (const auto it = sessions_.find(peer); it != sessions_.end()) init.gm = it->second.is_admin;  // Phase 17
   if (const Guild* g = guilds_.of(rec.id)) init.guild_tag = g->name;
   // From before binds, a removed zone, or (Phase 15) a raid dungeon, which only a raid may enter.
@@ -1266,6 +1268,19 @@ void GameServer::handle(Session& s, const proto::QuestShare& m) {
 
 void GameServer::handle(Session& s, const proto::TitleChoose& m) {
   if (Zone* z = world_action(s, "title in wrong state")) z->title_choose(s.entity, m.id, *this);
+}
+
+void GameServer::handle(Session& s, const proto::RecruiterOpen& m) {
+  if (Zone* z = world_action(s, "recruiter in wrong state")) z->recruiter_open(s.entity, m.npc_id, *this);
+}
+
+void GameServer::handle(Session& s, const proto::CompanionHire& m) {
+  if (Zone* z = world_action(s, "hire in wrong state")) z->companion_hire(s.entity, m.npc_id, m.person, *this);
+}
+
+void GameServer::handle(Session& s, const proto::CompanionCommand& m) {
+  if (m.command > static_cast<std::uint8_t>(CompanionOrder::Renew)) return violation(s, "unknown companion command");
+  if (Zone* z = world_action(s, "companion command in wrong state")) z->companion_command(s.entity, static_cast<CompanionOrder>(m.command), m.person, m.target_id, *this);
 }
 
 void GameServer::handle(Session& s, const proto::TravelOpen& m) {

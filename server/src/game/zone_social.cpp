@@ -189,9 +189,14 @@ void Zone::award_kill_xp(const MobEntity& m, PlayerEntity& winner, ZoneSink& sin
     // A solo winner always earns their kill (a long-range archer, a fleeing DoT caster); in a group every
     // member, the winner too, must be near it.
     in.push_back({p->level, !p->dead && ((p == &winner && !grouped) || horizontal_distance(p->pos, m.pos) <= content_.social.group_xp_range)});
+  // Phase 62: hired companions who were there take their part of it, and earn nothing.
+  double helpers = 0.0;
+  for (std::size_t i = 0; i < members.size(); ++i)
+    if (in[i].in_range)
+      helpers += static_cast<double>(companions_near(*members[i], m.pos)) * static_cast<double>(members[i]->level) * static_cast<double>(content_.companions.rules.xp_weight);
   const auto shares = group_xp_shares(m.def->level, in, rules_.xp, rules_.con, content_.social.group_level_window,
                                       content_.social.group_level_fraction, toughness_xp_mult(static_cast<double>(m.def->hp_mult), rules_.xp),
-                                      raid ? static_cast<std::size_t>(content_.social.group_max) : 0);
+                                      raid ? static_cast<std::size_t>(content_.social.group_max) : 0, helpers);
   const bool any = std::any_of(shares.begin(), shares.end(), [](const GroupXpShare& s) { return s.xp > 0; });
   for (std::size_t i = 0; i < members.size(); ++i) {
     PlayerEntity& p = *members[i];

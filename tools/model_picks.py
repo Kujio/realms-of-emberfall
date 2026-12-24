@@ -144,6 +144,8 @@ NPC_MODELS: dict[str, str] = {
     'cragmouth_lady_vexa': 'pf_dark_knight', 'cragmouth_magus_orrin': 'polyfork_gnome_mage',
     'cragmouth_mesmer_liora': 'polyfork_gnome_mage', 'cragmouth_mortician_sable': 'pf_beak_priest',
     'cragmouth_outfitter_tamsin': 'polyfork_dwarf_berserker', 'cragmouth_provisioner_brannigan': 'polyfork_dwarf_priest',
+    'cragmouth_recruiter': 'polyfork_dwarf_berserker', 'emberhold_recruiter': 'polyfork_human_warrior',
+    'thornwood_recruiter': 'polyfork_elf_hunter',
     'cragmouth_seer_ruuka': 'polyfork_dwarf_priest', 'cragmouth_ser_aldric': 'polyfork_dwarf_priest',
     'cragmouth_sister_maelis': 'polyfork_dwarf_knight', 'cragmouth_soulbinder': 'pf_staff_acolyte',
     'cragmouth_stonewarden': 'pf_staff_acolyte', 'duskmere_alchemist': 'pf_forest_witch',

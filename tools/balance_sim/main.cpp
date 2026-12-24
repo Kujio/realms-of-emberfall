@@ -7,6 +7,11 @@
 //                         [--ttk-factor X] [--min-win R] [--strict] [--gearless]
 //   emberfall-balance-sim --progression [--mode solo|group|both] [--step N] [--fights N] [--classes a,b]
 //                         [--factor X] [--max-death R] [--detail] [--strict] [--gearless]
+//   emberfall-balance-sim --bosses [--mobs a,b] [--party warrior,cleric] [--no-companions | --bring hale_brannock,edda_corwen] [--offset N] [--fights N] [--strict]
+//
+// --bosses pits parties against the dungeons' own bosses, strikes and stages and all: one player and two with hired
+// companions, and a full group (or --party). --strict fails when companions make a boss hopeless for two (see kPairWins).
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -51,6 +56,36 @@ int run_progression(const ef::game::Content& content, const std::vector<std::str
   return strict && !outliers.empty() ? 1 : 0;
 }
 
+// What companions are for: two players and four of them must be able to beat a dungeon boss of their level, at least
+// this often, and one with three of them must at least see the end of some.
+constexpr double kPairWins = 0.5;
+
+int run_bosses(const ef::game::Content& content, std::vector<std::string> mobs, const std::vector<std::string>& party, const ef::sim::BossOptions& opt, bool strict) {
+  if (mobs.empty()) {
+    for (const auto& m : content.mobs) {
+      if (!m.boss) continue;
+      const bool raid = std::any_of(content.zones.begin(), content.zones.end(), [&](const ef::game::ZoneDef& z) {
+        return z.raid && std::any_of(z.spawns.begin(), z.spawns.end(), [&](const ef::game::MobSpawn& s) { return s.mob == m.id || s.rare == m.id; });
+      });
+      if (!raid) mobs.push_back(m.id);
+    }
+  }
+  std::vector<std::vector<std::string>> parties;
+  if (!party.empty()) parties = {party};
+  else parties = {{"warrior"}, {"cleric"}, {"wizard"}, {"rogue"}, {"warrior", "cleric"}, {"rogue", "wizard"}, {"warrior", "cleric", "shaman", "wizard", "rogue", "ranger"}};
+  std::vector<ef::sim::BossStats> rows;
+  bool hopeless = false;
+  for (const auto& m : mobs)
+    for (const auto& p : parties) {
+      rows.push_back(ef::sim::simulate_boss(content, m, p, opt));
+      hopeless = hopeless || (p.size() == 2 && opt.companions && rows.back().win_rate() < kPairWins);
+    }
+  std::printf("Bosses: %d fights each, party level %+d, %s.\n\n%s", opt.fights, opt.level_offset, opt.companions ? "with hired companions where there is room" : "no companions",
+              ef::sim::format_bosses(rows).c_str());
+  if (hopeless) std::printf("Two players and their companions win less than %.0f%% against some of them.\n", kPairWins * 100.0);
+  return strict && hopeless ? 1 : 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -67,6 +102,9 @@ int main(int argc, char** argv) {
   bool progression = false;
   bool detail = false;
   bool fights_set = false;
+  bool bosses = false;
+  ef::sim::BossOptions bopt;
+  std::vector<std::string> mobs, party;
   std::string mode = "both";
   try {
     for (int i = 1; i < argc; ++i) {
@@ -77,9 +115,9 @@ int main(int argc, char** argv) {
       };
       if (a == "--content") dir = next();
       else if (a == "--fights") {
-        opt.fights = popt.fights = std::stoi(next());
+        opt.fights = popt.fights = bopt.fights = std::stoi(next());
         fights_set = true;
-      } else if (a == "--seed") opt.seed = popt.seed = std::stoull(next());
+      } else if (a == "--seed") opt.seed = popt.seed = bopt.seed = std::stoull(next());
       else if (a == "--ttk-factor") ttk_factor = std::stod(next());
       else if (a == "--min-win") min_win = std::stod(next());
       else if (a == "--factor") factor = std::stod(next());
@@ -88,6 +126,12 @@ int main(int argc, char** argv) {
       else if (a == "--gearless") opt.gear = popt.gear = false;
       else if (a == "--progression") progression = true;
       else if (a == "--detail") detail = true;
+      else if (a == "--bosses") bosses = true;
+      else if (a == "--mobs") mobs = split(next());
+      else if (a == "--party") party = split(next());
+      else if (a == "--no-companions") bopt.companions = false;
+      else if (a == "--bring") bopt.bring = split(next());
+      else if (a == "--offset") bopt.level_offset = std::stoi(next());
       else if (a == "--step") popt.step = std::stoi(next());
       else if (a == "--mode") mode = next();
       else if (a == "--levels") {
@@ -98,7 +142,8 @@ int main(int argc, char** argv) {
         std::printf("usage: emberfall-balance-sim [--content DIR] [--fights N] [--levels 5,10] [--classes a,b] [--seed N] "
                     "[--ttk-factor X] [--min-win R] [--strict] [--gearless]\n"
                     "       emberfall-balance-sim --progression [--mode solo|group|both] [--step N] [--fights N] [--classes a,b] "
-                    "[--factor X] [--max-death R] [--detail] [--strict] [--gearless]\n");
+                    "[--factor X] [--max-death R] [--detail] [--strict] [--gearless]\n"
+                    "       emberfall-balance-sim --bosses [--mobs a,b] [--party warrior,cleric] [--no-companions | --bring hale_brannock,edda_corwen] [--offset N] [--fights N] [--strict]\n");
         return 0;
       } else {
         throw std::runtime_error("unknown option " + a);
@@ -115,6 +160,17 @@ int main(int argc, char** argv) {
       for (const auto& c : content.classes) classes.push_back(c.id);
     for (const auto& c : classes)
       if (!content.find_class(c)) throw std::runtime_error("unknown class " + c);
+    if (bosses) {
+      if (bopt.level_offset < -20 || bopt.level_offset > 20) throw std::runtime_error("--offset must be -20..20");
+      if (party.size() > 6) throw std::runtime_error("--party must be 1..6 classes");
+      for (const auto& c : party)
+        if (!content.find_class(c)) throw std::runtime_error("unknown class " + c);
+      for (const auto& p : bopt.bring)
+        if (!content.companions.find(p)) throw std::runtime_error("unknown companion " + p);
+      for (const auto& m : mobs)
+        if (!content.find_mob(m)) throw std::runtime_error("unknown mob " + m);
+      return run_bosses(content, mobs, party, bopt, strict);
+    }
     if (progression) {
       if (!fights_set) popt.fights = 4;
       return run_progression(content, classes, popt, mode, factor, max_death, detail, strict);

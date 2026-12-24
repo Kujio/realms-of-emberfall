@@ -15,6 +15,7 @@ import world_check  # noqa: E402
 import progression_check  # noqa: E402
 import social_check  # noqa: E402
 import craft_check  # noqa: E402
+import companion_check  # noqa: E402
 import route_check  # noqa: E402
 import json
 import math
@@ -90,7 +91,7 @@ class Checker:
         for i, it in enumerate(items):
             iid = self.string(it, "id", f"{kind}[{i}]")
             name = self.string(it, "name", f"{kind}[{i}]")
-            if iid and not ID_RE.match(iid):
+            if (iid or it.get("id") == "") and not ID_RE.match(iid):
                 self.err(f"{kind} id '{iid}' must be 1-32 chars of [a-z0-9_]")
             if iid in seen:
                 self.err(f"duplicate {kind} id '{iid}'")
@@ -242,6 +243,13 @@ def validate(content_dir: Path) -> list[str]:
             c.err(f"npc '{n.get('id')}': unknown faction '{n['faction']}'")
     # Phase 7: groups, chat, the filter, guild ranks, friends and /who.
     social_check.validate_social(c, content_dir, rules, load)
+    # Phase 62: hired companions.
+    known = {a.get("id"): a for name, key in (("abilities.json", "abilities"), ("spells.json", "spells"))
+             for a in c.list_of(load(content_dir / name, c), key, name)}
+    companion_check.check_companions(c, load(content_dir / "companions.json", c),
+                                     c.list_of(load(content_dir / "classes.json", c), "classes", "classes.json"), races,
+                                     list(placed_npcs(npcs, zones).values()), known, max_level,
+                                     items)
     # Phase 13: tradeskills, recipes and stations.
     craft_check.validate_crafts(c, content_dir, load, items, npcs, zones)
     return c.errors
@@ -301,7 +309,7 @@ ITEM_SLOTS = {"head", "face", "neck", "shoulders", "back", "chest", "arms", "wri
 RARITIES = {"common", "uncommon", "rare", "epic"}
 ARMOR_TYPES = ("cloth", "leather", "chain", "plate")
 STAT_KEYS = {"str", "sta", "agi", "dex", "wis", "int", "cha"}
-NPC_ROLES = {"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver", "station", "mount"}
+NPC_ROLES = {"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver", "station", "mount", "recruiter"}
 
 
 def check_ability(c: "Checker", a: dict, w: str, spell: bool, class_skills: dict, skill_ids: set, max_level: int,
@@ -1042,7 +1050,7 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
     for n in npcs:
         w = f"npc '{n.get('id')}'"
         if n.get("role") not in NPC_ROLES:
-            c.err(f"{w}: role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, or mount")
+            c.err(f"{w}: role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, recruiter, questgiver, station, or mount")
         z = zone_by_id.get(n.get("zone"))
         if n.get("role") != "mount" and ("offers" in n or "keeper" in n):
             c.err(f"{w}: only a mount for sale names what it offers and its keeper")
@@ -1057,15 +1065,17 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
             if n.get("classes") or n.get("sells") or n.get("stock"):
                 c.err(f"{w}: travel NPCs teach and sell nothing")
             continue
-        if n.get("role") in ("vendor", "banker", "auctioneer"):
+        if n.get("role") in ("vendor", "banker", "auctioneer", "recruiter"):
+            at = standing.get(n["id"], n) if isinstance(n.get("id"), str) else n  # (a scene's marker goes before npcs.json)
+            z = zone_by_id.get(at.get("zone"))
             if z is None:
-                c.err(f"{w}: unknown zone '{n.get('zone')}'")
+                c.err(f"{w}: unknown zone '{at.get('zone')}'")
             else:
                 b = z.get("bounds", {})
-                if not (b.get("min_x", 0) <= n.get("x", 0) <= b.get("max_x", 0) and b.get("min_z", 0) <= n.get("z", 0) <= b.get("max_z", 0)):
+                if not (b.get("min_x", 0) <= at.get("x", 0) <= b.get("max_x", 0) and b.get("min_z", 0) <= at.get("z", 0) <= b.get("max_z", 0)):
                     c.err(f"{w}: position is outside the zone")
             if n.get("classes") or n.get("sells"):
-                c.err(f"{w}: vendors list their goods in 'stock'; bankers and auctioneers sell nothing")
+                c.err(f"{w}: vendors list their goods in 'stock'; bankers, auctioneers and recruiters sell nothing")
             continue
         if n.get("role") == "lockbox":
             ll = n.get("lock_level")
@@ -1518,6 +1528,10 @@ def _visual(d: dict, vid: str) -> dict:
     return next(v for v in d["item_visuals"] if v["id"] == vid)
 
 
+def _in(d: dict, key: str, eid: str) -> dict:
+    return next(e for e in d[key] if e["id"] == eid)
+
+
 def _npc(d: dict, nid: str) -> dict:
     return next(n for n in d["npcs"] if n["id"] == nid)
 
@@ -1729,6 +1743,31 @@ SELF_TESTS = [
     ("quests.json", lambda d: _title(d, "proven").__setitem__("text", "x" * 49), "text must be 1..48"),
     ("quests.json", lambda d: _title(d, "proven").__setitem__("how", "\ud800"), "how 1..128 characters"),
     ("quests.json", lambda d: d.__setitem__("titles", ["the Bold"]), "'titles' must be an array of objects"),
+    # Phase 62: hired companions.
+    ("companions.json", lambda d: d.pop("rules"), "companions.rules: must be an object"),
+    ("companions.json", lambda d: d["rules"].__setitem__("max_hired", 6), "max_hired must be 1..5"),
+    ("companions.json", lambda d: d["rules"].__setitem__("react_max", 0.1), "react_max is out of range"),
+    ("companions.json", lambda d: d["rules"].__setitem__("fee_quad", float("nan")), "'fee_quad' must be a finite number"),
+    ("companions.json", lambda d: d["lines"].__setitem__("hold", []), "companions.lines.hold: needs at least one line"),
+    ("companions.json", lambda d: _in(d, "kinds", "mender").__setitem__("role", "bard"), "role must be tank, healer, caster or archer"),
+    ("companions.json", lambda d: _in(d, "kinds", "mender").__setitem__("class", "druid"), "'minor_mending' is not one of its class's abilities"),
+    ("companions.json", lambda d: _in(d, "kinds", "mender")["uses"]["heal"].reverse(), "heal: list them weakest first"),
+    ("companions.json", lambda d: _in(d, "kinds", "mender")["uses"].__setitem__("heal", ["sanctified_recovery"]), "has nothing to do its work with at min_level"),
+    ("companions.json", lambda d: _in(d, "kinds", "mender")["uses"]["nuke"].append("no_such_spell"), "unknown ability 'no_such_spell'"),
+    ("companions.json", lambda d: _in(d, "kinds", "shieldbearer")["uses"].pop("taunt"), "a tank needs a taunt at min_level"),
+    ("companions.json", lambda d: _in(d, "kinds", "shieldbearer")["uses"]["strike"].insert(0, "iron_challenge"), "does not do what a strike must"),
+    ("companions.json", lambda d: _in(d, "kinds", "bowhand")["uses"].__setitem__("song", []), "unknown use 'song'"),
+    ("companions.json", lambda d: _in(d, "kinds", "bowhand").__setitem__("hp_mult", 0), "hp_mult must be over 0"),
+    ("companions.json", lambda d: _in(d, "kinds", "bowhand").__setitem__("seen_in", "no_such_coat"), "seen_in must be something worn on the chest"),
+    ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("id", ""), "companion id '' must be 1-32 chars"),
+    ("spells.json", lambda d: _in(d, "spells", "minor_mending").__setitem__("effects", None), "'minor_mending' does not do what a heal must"),
+    ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("kind", "piper"), "unknown kind 'piper'"),
+    ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("race", "deepkin"), "a deepkin cannot be a wizard"),
+    ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("zone", "greenmeadow"), "no recruiter stands in 'greenmeadow'"),
+    ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("greeting", ""), "text and greeting must be 1..160"),
+    ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("id", "caladrin"), "duplicate companion id 'caladrin'"),
+    ("companions.json", lambda d: [p.__setitem__("zone", "emberhold") for p in d["people"]], "a recruiter offers 1..16 people"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_recruiter").__setitem__("classes", ["warrior"]), "recruiters sell nothing"),
     ("social.json", lambda d: d["group"].__setitem__("max_members", 7), "max_members must be 2..6"),
     ("social.json", lambda d: d["group"].__setitem__("max_members", 5), "group must be 1..5"),
     ("social.json", lambda d: d["guild"]["ranks"][1]["permissions"].append("disband"), "only the leader may disband"),

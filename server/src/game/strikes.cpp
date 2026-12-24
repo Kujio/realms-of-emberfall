@@ -66,6 +66,43 @@ float strike_least_warning(StrikeShape shape, float range, float width, int arms
   return kStrikeNotice + strike_escape(shape, range, width, arms) / run_speed;
 }
 
+bool strikes_cover(const std::vector<StrikeArea>& areas, float px, float pz, float margin) {
+  constexpr int kRound = 16;  // (enough to be right to a couple of centimetres)
+  for (const StrikeArea& a : areas) {
+    if (in_strike(a, px, pz)) return true;
+    if (margin <= 0.0f || std::hypot(px - a.x, pz - a.z) > strike_reach(a) + margin) continue;
+    for (int i = 0; i < kRound; ++i) {
+      const float t = 2.0f * kPi * static_cast<float>(i) / static_cast<float>(kRound);
+      if (in_strike(a, px + std::cos(t) * margin, pz + std::sin(t) * margin)) return true;
+    }
+  }
+  return false;
+}
+
+bool step_out(const std::vector<StrikeArea>& areas, float x, float z, float margin, float most, const std::function<bool(float, float)>& ok,
+              float& out_x, float& out_z) {
+  constexpr int kWays = 24;
+  constexpr float kStep = 0.5f;
+  if (!strikes_cover(areas, x, z, margin) && (!ok || ok(x, z))) {
+    out_x = x;
+    out_z = z;
+    return true;
+  }
+  const int rounds = static_cast<int>(most / kStep);
+  for (int round = 1; round <= rounds; ++round)
+    for (int i = 0; i < kWays; ++i) {
+      const float d = kStep * static_cast<float>(round);
+      const float t = 2.0f * kPi * static_cast<float>(i) / static_cast<float>(kWays);
+      const float px = x + std::cos(t) * d;
+      const float pz = z + std::sin(t) * d;
+      if (strikes_cover(areas, px, pz, margin) || (ok && !ok(px, pz))) continue;
+      out_x = px;
+      out_z = pz;
+      return true;
+    }
+  return false;
+}
+
 std::vector<StrikeArea> strike_arms(StrikeShape shape, float x, float z, float yaw, float range, float width, int arms) {
   std::vector<StrikeArea> out;
   const int n = std::clamp(arms, 1, kMaxStrikeAreas);

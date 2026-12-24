@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 62: Hired companions (recruiters in the three cities offer 24 people who fill the empty places in a group: they tank, heal and fight at their player's level, step out of strikes and take orders; the balance simulator fights the dungeon bosses, strikes and stages included; version 0.55.0, protocol v36, schema v14)
 - [x] Phase 61: Stages, contracts and titles (boss fights in two or three stages, each with a new strike, announced and marked on the health bar; a strike for every named creature and a small one in each dungeon; a weekly contract for groups at each bounty board; 26 titles, chosen in the journal and shown after the name; version 0.54.0, protocol v35)
 - [x] Phase 60: Boss fights and quest guidance (the great attacks of fourteen bosses and named creatures are shown on the ground before they land, in circles, rings, cones, lines and scattered spots; signs over people with a quest for you or waiting for you; quest goals on the minimap, the zone map and the world map; quests and bounties shared with the group; version 0.53.0, protocol v34)
 - [x] Phase 59: Quests and bounties (outposts with a merchant, a soulbinder and a quest giver in the six outdoor zones that had none; 48 quests for levels 20-60; eight bounty boards with three daily bounties each, paid in seals that buy new gear; a choice of reward for the player's class; version 0.52.0, protocol v33)
@@ -72,6 +73,41 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 62: Hired companions (completed 2026-12-23, version 0.55.0)
+
+People to fill the empty places in a group, so that one or two players can do what was made for more. The protocol goes to
+v36, so everyone needs the new client; the database gains a column (schema v14, added by itself). Zones' layouts are unchanged.
+
+**Done**
+- **Recruiters** in the three cities (`RECRUITERS` in `tools/gen_world.py`), each offering eight people: shieldbearers, menders,
+  sparkcallers and bowhands, 24 in all, each with a name, a race, a look and a word of their own (`content/companions.json`).
+  From level 5; up to three at once; two hours at one's side for a fee that grows with the level, and more time can be bought.
+- **Companions** (`companions.cpp`: the rules; `zone_companions.cpp`: what they do). They have the stats, common gear and
+  abilities of their class at their player's level, less a share. The shieldbearer calls back what goes for the others, the mender
+  heals whoever needs it most, the rest fight what the group fights. They keep up through zones, sit when their player sits,
+  walk out of strikes (now and then too late), and come back a while after a fall, once the fight is over.
+- **Places**: six to a group, players first; what is left is dealt out in turn, and a companion without a place waits aside. They
+  count as company for contracts, take a small share of the experience, and never any loot. None in raids or raid zones.
+- **Orders**: attack, follow, hold, stand down, for all or one: the panel, `/companion ORDER [NAME]`, or four hotbar buttons.
+- **Client**: `companion_ui.gd` (the recruiter's window; the panel with health, mana, what each does and the time left, our
+  mates' companions too), companions drawn as players with their player's name under theirs.
+- **The balance simulator fights bosses** (`--bosses`): strikes, stages, helpers and companions, with players who walk out of
+  strikes. Two players with four companions beat all eight dungeon bosses at the boss's level in up to twice the time six
+  players take; alone with three it is usually won too. Part of CI and the full check now.
+- **Checks**: 21 server cases (`test_companions.cpp`), a client section, `tools/companion_check.py` with 22 broken copies in the
+  validator's self-test, and the autotest's `--companions ZONE,X,Z,MOB,LEVEL` (three hired, a fight, one told to wait, all sent home).
+
+**Stubbed / limitations**
+- Alone, a cleric or a druid with three companions loses to High Priest Vaurn at his level (and a druid often to the Pale Abbot and
+  the Root Mother): too little damage before the mender runs dry. A second player, or a few more levels, settles it.
+- Companions do not mesmerize, resurrect or cure, and their gear cannot be chosen.
+- The simulator's players use a plain rotation, and none of the raid bosses are simulated.
+
+**Next**
+- Companions one gets to know: a small errand of theirs to do, and gear one may give them.
+- Something for the seals' tiers beyond the present chest.
+- Achievements: deeds that count without a title, on a page of their own.
 
 ### Phase 61: Stages, contracts and titles (completed 2026-12-22, version 0.54.0)
 

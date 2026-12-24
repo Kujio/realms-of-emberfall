@@ -389,3 +389,13 @@ by level band, with real resting between pulls:
 ./build/release/tools/balance_sim/emberfall-balance-sim --progression --factor 1.4 --strict   # what CI runs
 ```
 
+**Bosses** (Phase 62): parties against the dungeons' bosses at the boss's level, with strikes, stages and helpers, and hired companions
+in the empty places: one player with three, two with four, and six players to compare with:
+
+```sh
+./build/release/tools/balance_sim/emberfall-balance-sim --bosses                              # every dungeon boss
+./build/release/tools/balance_sim/emberfall-balance-sim --bosses --mobs mirefang --party druid --offset -2 --fights 20
+./build/release/tools/balance_sim/emberfall-balance-sim --bosses --bring hale_brannock,edda_corwen   # or --no-companions
+./build/release/tools/balance_sim/emberfall-balance-sim --bosses --fights 8 --strict          # what CI runs: pairs must win half of theirs
+```
+

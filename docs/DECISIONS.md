@@ -3233,3 +3233,27 @@ is another game's race name, and it was replaced.
 - **Titles are worked out from what is on record**, never stored as earned: a changed rule applies at once, and a level lost
   takes a level's title with it until it is regained. Only the choice, the bosses slain and the count of contracts are saved.
 - **Titles follow the name and carry no bonus.** They are for others to see; a title worth points would be no choice at all.
+
+## Phase 62: Hired companions
+
+- **A companion is a pet with a mind of its own**, not a player without a client: it uses what creatures and pets already do (moving,
+  threat, being hit), and nothing that is about players (inventory, quests, loot) has to know of it. It is kept apart from a class's own
+  pet, so a magician may have both.
+- **Its strength is a player's, times a share.** Stats, common gear and spells come from the same formulas at its player's level, so a
+  change to a class reaches its companions by itself. The damage shares were measured with the simulator: about 60% of a real player's.
+- **It asks for coin and time, not upkeep.** The two hours count only at one's side, and never run out in the middle of a fight. Sending
+  one home gives nothing back, or hiring would be free for a short errand.
+- **Players come first.** A player who joins takes a companion's place at once; the companion waits, its time standing still. The places left
+  are dealt round, so nobody fills a group with their own three before the others have one.
+- **They count for the experience, a little** (each 0.6 of a member when the kill's is split, and nothing for the group bonus). Free, they would
+  make it wrong to play without them; at a full share, nobody would bring them.
+- **They count as company for contracts.** A contract asks for a group because it is made for more than one, and that is what they are for.
+- **No companions in raids.** Raids are for many people; a raid of six players and thirty hired hands is not one.
+- **They see strikes a moment late**, and one time in ten too late. Never being hit would make them better than people at the one thing a
+  boss fight asks. Class pets are still spared by strikes, as before.
+- **"Stand down" lasts until the next order**, "hold" until one leaves the zone. A mender standing down heals nobody: a heal draws whoever
+  hired it into the fight.
+- **What was paid for is never dropped.** Someone taken off the list, or over a lowered limit, stays in the save untouched and comes back
+  with the content that knows them.
+- **What a companion is seen in is set by its kind** (`seen_in`): by its real gear, women in chain and plate share one model, and an archer
+  looked like a knight.

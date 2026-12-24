@@ -22,6 +22,8 @@ const COMMANDS: Array[Array] = [
 	["cmd:sit", "Sit / Stand"], ["cmd:consider", "Consider"], ["cmd:loot", "Loot"], ["cmd:auto_fire", "Ranged attack"],
 	["cmd:pet_attack", "Pet: Attack"], ["cmd:pet_follow", "Pet: Follow"], ["cmd:pet_guard", "Pet: Guard"],
 	["cmd:pet_back", "Pet: Back off"], ["cmd:pet_dismiss", "Pet: Dismiss"], ["cmd:stop", "Stop cast / song"],
+	["cmd:companion_attack", "Companions: Attack"], ["cmd:companion_follow", "Companions: Follow"],
+	["cmd:companion_hold", "Companions: Hold"], ["cmd:companion_stand", "Companions: Stand down"],
 ]
 
 var pet_id: int = 0
@@ -213,6 +215,11 @@ func toggle_skills() -> void:
 	_skills_win.visible = not _skills_win.visible
 	if _skills_win.visible:
 		_rebuild_skills()
+
+
+## What of ours stands down the left side of the screen (Phase 62: the companions go under it).
+func left_side() -> Array[Control]:
+	return [_song_panel, _pet_win]
 
 
 func any_window_open() -> bool:

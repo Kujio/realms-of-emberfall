@@ -872,6 +872,10 @@ func _process(_delta: float) -> void:
 # ------------------------------------------------------------------------------ HUD plumbing
 
 ## The invitation popup is not counted: Escape leaves it up (it has its own buttons and times out).
+func left_side() -> Array[Control]:
+	return [_group_win]
+
+
 func any_window_open() -> bool:
 	return _group_win.visible or _raid_win.visible or _guild_win.visible or _friends_win.visible or _who_win.visible
 

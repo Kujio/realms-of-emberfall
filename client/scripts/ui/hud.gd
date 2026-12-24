@@ -28,6 +28,7 @@ const ClassUi := preload("res://scripts/ui/class_ui.gd")
 const WorldUi := preload("res://scripts/ui/world_ui.gd")
 const ItemUi := preload("res://scripts/ui/item_ui.gd")
 const SocialUi := preload("res://scripts/ui/social_ui.gd")
+const CompanionUi := preload("res://scripts/ui/companion_ui.gd")
 const CraftUi := preload("res://scripts/ui/craft_ui.gd")
 
 const SLOT_COUNT: int = 10
@@ -70,6 +71,7 @@ var inventory_items: Array = []
 var target_kind: int = -1
 var spells: Control  # SpellUi
 var class_ui: Control  # ClassUi
+var companions: Control  # CompanionUi (Phase 62)
 var world_ui: Control  # WorldUi (Phase 6: travel, later map, journal, dialogue)
 var items: Control  # ItemUi
 var social: Control  # SocialUi (Phase 7: group, guild, friends, /who, invitations)
@@ -121,6 +123,9 @@ func _ready() -> void:
 	items.connect("notice", func(t: String) -> void: notice.emit(t))
 	items.connect("loot_take", func(i: int) -> void: loot_take.emit(i))
 	items.connect("loot_close", func() -> void: loot_close.emit())
+	companions = CompanionUi.new()
+	companions.set("above_source", _left_side)
+	add_child(companions)
 	social = SocialUi.new()
 	add_child(social)
 	crafts = CraftUi.new()
@@ -673,10 +678,20 @@ func is_death_shown() -> bool:
 	return _death.visible
 
 
+## Where the song, pet and group windows that are open stand on the screen.
+func _left_side() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for from: Control in [class_ui, social]:
+		for c: Control in from.call("left_side"):
+			if c.is_visible_in_tree():
+				out.append(c.get_global_rect())
+	return out
+
+
 func any_window_open() -> bool:
 	return _abilities_win.visible or bool(items.call("any_window_open")) or bool(spells.call("any_window_open")) \
 		or bool(class_ui.call("any_window_open")) or bool(world_ui.call("any_window_open")) or bool(social.call("any_window_open")) \
-		or bool(crafts.call("any_window_open"))
+		or bool(crafts.call("any_window_open")) or bool(companions.call("any_window_open"))
 
 
 func close_windows() -> void:
@@ -687,3 +702,4 @@ func close_windows() -> void:
 	world_ui.call("close_windows")
 	social.call("close_windows")
 	crafts.call("close_windows")
+	companions.call("close_windows")
