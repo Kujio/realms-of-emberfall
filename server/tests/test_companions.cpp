@@ -409,10 +409,15 @@ TEST_CASE("companions: what turns on one of them does not notice a player who is
     const auto who = camp.h(0).entity;
     camp.sink.packets.clear();
     camp.zone.companion_command(camp.me, CompanionOrder::Attack, "", m, camp.sink);
+    int answers = 0;
     for (const auto& pkt : camp.sink.packets[camp.me]) {  // "A boar? Gladly.", never "a boar?"
       proto::ChatMessage said;
-      if (proto::decode_packet(pkt, said) && said.channel == kChatSay) CHECK_FALSE((said.text.empty() || (said.text[0] >= 'a' && said.text[0] <= 'z')));
+      if (proto::decode_packet(pkt, said) && said.channel == kChatSay) {
+        ++answers;
+        CHECK_FALSE((said.text.empty() || (said.text[0] >= 'a' && said.text[0] <= 'z')));
+      }
     }
+    CHECK(answers > 0);
     REQUIRE(camp.until(20 * 10, [&] { return camp.zone.find_mob(m)->threat.contains(who); }));
     CHECK(camp.zone.find_mob(m)->threat.contains(camp.me) == (off < 30.0f));
   }
@@ -806,7 +811,14 @@ TEST_CASE("bonds: an errand done together, and a keepsake given, taken back and 
     camp.zone.set_auto_attack(camp.me, true, camp.sink);
     REQUIRE(camp.until(600, [&] { const MobEntity* m = camp.zone.find_mob(pig); return !m || !m->alive(); }));
     if (i == 0) {
-      // Not yet a friend: no present is taken.
+      // Not yet a friend: no present is taken, not even one that would suit them.
+      camp.run(200);  // (the fight is over)
+      REQUIRE_FALSE(camp.zone.player_in_combat(camp.me));
+      REQUIRE(camp.zone.give(camp.me, "keepsake_willow_whistle", 1, camp.sink));
+      REQUIRE(content().find_item("keepsake_willow_whistle")->req_level <= 30);
+      camp.zone.companion_gift(camp.me, "rhona_vale", "keepsake_willow_whistle", camp.sink);
+      CHECK(camp.h(0).keepsake == nullptr);
+      CHECK(count_item(camp.p().inv, "keepsake_willow_whistle") == 1);
       REQUIRE(camp.zone.give(camp.me, "keepsake_hawk_feather", 1, camp.sink));
       camp.zone.companion_gift(camp.me, "rhona_vale", "keepsake_hawk_feather", camp.sink);
       CHECK(camp.h(0).keepsake == nullptr);

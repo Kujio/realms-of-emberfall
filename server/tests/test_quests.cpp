@@ -675,3 +675,66 @@ TEST_CASE("a choice shows only what the player's class can wear, and a lone one 
   REQUIRE(can.size() >= 2);
   CHECK(offered == can);
 }
+
+TEST_CASE("two trades for the same seals: the clerk takes them for the one the player means", "[quests][zone]") {
+  const std::string seal = "bounty_seal_copper";
+  const auto start = [&](QuestTown& town, int seals) {
+    const EntityId clerk = town.npc("bounty_redrock");
+    REQUIRE(clerk);
+    for (const char* id : {"accept:seals_redrock", "accept:keepsakes_redrock"}) town.zone->npc_choose(town.p, clerk, id, town.sink);
+    REQUIRE(town.zone->find(town.p)->quests.find("seals_redrock"));
+    REQUIRE(town.zone->find(town.p)->quests.find("keepsakes_redrock"));
+    REQUIRE(town.zone->give(town.p, seal, seals, town.sink));
+    town.zone->npc_talk(town.p, clerk, town.sink);
+    return clerk;
+  };
+  const auto seals = [&](QuestTown& town) { return town.zone->carried(*town.zone->find(town.p), seal); };
+  const auto label = [](QuestTown& town, const std::string& key) {
+    const auto d = town.sink.last<proto::NpcDialog>(town.p);
+    for (const auto& o : d->options)
+      if (o.key == key) return o.label;
+    return std::string();
+  };
+  SECTION("not enough for both: nothing is taken for talking") {
+    QuestTown town(26);
+    const EntityId clerk = start(town, 12);
+    CHECK(seals(town) == 12);
+    CHECK(label(town, "status:seals_redrock").starts_with("[Hand over]"));
+    CHECK(label(town, "status:keepsakes_redrock").starts_with("[Hand over]"));
+    // Asked about, the drawer opens; the chest stays shut, with nothing left for it.
+    town.zone->npc_choose(town.p, clerk, "status:keepsakes_redrock", town.sink);
+    CHECK(seals(town) == 0);
+    REQUIRE(town.option("choose:keepsakes_redrock:keepsake_whetstone_charm"));
+    town.zone->npc_choose(town.p, clerk, "choose:keepsakes_redrock:keepsake_whetstone_charm", town.sink);
+    CHECK(town.zone->carried(*town.zone->find(town.p), "keepsake_whetstone_charm") == 1);
+    town.zone->npc_talk(town.p, clerk, town.sink);
+    CHECK(label(town, "status:seals_redrock").starts_with("[In progress]"));
+  }
+  SECTION("enough for one only: that one can be had, the other says what it takes") {
+    QuestTown town(26);
+    const EntityId clerk = start(town, 8);
+    CHECK(seals(town) == 8);
+    town.zone->npc_choose(town.p, clerk, "status:keepsakes_redrock", town.sink);
+    CHECK(seals(town) == 8);
+    CHECK(town.sink.last<proto::NpcDialog>(town.p)->text == town.c.find_quest("keepsakes_redrock")->progress);
+    town.zone->npc_choose(town.p, clerk, "status:seals_redrock", town.sink);
+    CHECK(seals(town) == 0);
+    CHECK(town.zone->find(town.p)->quests.ready(*town.c.find_quest("seals_redrock")));
+  }
+  SECTION("enough for both: both are taken, as ever") {
+    QuestTown town(26);
+    REQUIRE(start(town, 21));
+    CHECK(seals(town) == 1);
+    CHECK(town.option("complete:seals_redrock"));
+    CHECK(town.option("complete:keepsakes_redrock"));
+  }
+  SECTION("the one just taken on has first call on them") {
+    QuestTown town(26);
+    const EntityId clerk = town.npc("bounty_redrock");
+    town.zone->npc_choose(town.p, clerk, "accept:keepsakes_redrock", town.sink);
+    REQUIRE(town.zone->give(town.p, seal, 8, town.sink));
+    town.zone->npc_choose(town.p, clerk, "accept:seals_redrock", town.sink);
+    CHECK(seals(town) == 0);
+    CHECK(town.option("complete:seals_redrock"));
+  }
+}

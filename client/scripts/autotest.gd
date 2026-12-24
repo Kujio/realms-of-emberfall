@@ -1802,7 +1802,10 @@ func _fight_stages_run(world: Node, lp: Node3D) -> void:
 			if (titles.get("titles", []) as Array).any(func(t: Dictionary) -> bool: return str(t["id"]) == want[4] and bool(t["earned"])):
 				ui.call("toggle_journal")
 				var tabs: TabContainer = ui.get("_journal_tabs") as TabContainer
-				tabs.current_tab = tabs.get_child_count() - 1
+				tabs.current_tab = tabs.get_node("Titles").get_index()
+				if not (tabs.get_node("Titles") as Control).is_visible_in_tree():
+					_finish(false, "the journal does not show its titles")
+					return
 				((ui.get("_title_list") as Node).get_node("Title_" + want[4]) as Button).pressed.emit()
 				_items_goto("chosen")
 		"chosen":

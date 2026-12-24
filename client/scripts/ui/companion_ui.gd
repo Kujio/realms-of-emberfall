@@ -7,6 +7,7 @@ extends Control
 signal hire_chosen(npc_id: int, person: String)
 signal ordered(command: int, person: String)
 signal target_requested(entity_id: int)
+signal offers_stale(npc_id: int)  # Phase 63: what they ask has changed: ask the recruiter again
 signal gift_chosen(person: String, item_id: String)  # Phase 63: "" = ask for it back
 
 const UI := preload("res://scripts/ui/ui.gd")
@@ -44,6 +45,7 @@ var above_source: Callable
 ## returning Array[String] of item ids, each once).
 var ties: Dictionary = {}
 var keepsakes_source: Callable
+var refreshing: bool = false  # the recruiter was asked again behind the open window: new prices are on their way
 var _offer_win: PanelContainer
 var _offer_title: Label
 var _offer_text: Label
@@ -264,18 +266,24 @@ func set_companions(msg: Dictionary) -> void:
 ## Someone sent home or gone while the recruiter's window is open: there is room for another.
 func _refresh_offers() -> void:
 	var ids: Array = mine().map(func(c: Dictionary) -> String: return str(c["id"]))
-	var changed: bool = int(offers["hired"]) != ids.size() or int(offers["fee"]) != fee
-	if int(offers["fee"]) != fee and int(offers["fee"]) > 0:  # (a level more: a friend's share of it stays the same)
-		for p: Dictionary in offers["people"]:
-			p["fee"] = roundi(float(int(p["fee"])) * float(fee) / float(int(offers["fee"])))
+	var changed: bool = int(offers["hired"]) != ids.size()
 	for p: Dictionary in offers["people"]:
 		if bool(p["hired"]) != (str(p["id"]) in ids):
 			p["hired"] = str(p["id"]) in ids
 			changed = true
 	if changed:
 		offers["hired"] = ids.size()
-		offers["fee"] = fee
 		show_offers(offers)
+	if int(offers["fee"]) != fee and fee > 0 and not refreshing:  # a level more: what each asks now, only the server says
+		refreshing = true
+		offers_stale.emit(int(offers["npc_id"]))
+
+
+## A CompanionOffers message has come: true if it only answers our own asking again and the window has been closed since.
+func offers_too_late() -> bool:
+	var late: bool = refreshing and not _offer_win.visible
+	refreshing = false
+	return late
 
 
 ## Phase 63: a CompanionTies message: the errands of ours, who is a friend, and what they carry.

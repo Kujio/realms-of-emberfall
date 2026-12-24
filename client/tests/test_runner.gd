@@ -1264,10 +1264,22 @@ func _test_companion_ui() -> void:
 	msg["hired"] = 3
 	ui.show_offers(msg)
 	check(((ui.get("_offer_list") as Node).find_children("*", "Button", true, false)[0] as Button).disabled, "nobody more when one has as many as one may")
+	var stale: Array = []
+	ui.offers_stale.connect(func(npc: int) -> void: stale.append(npc))
 	ui.set_companions({"fee": 2900, "companions": [_companion("tam"), _companion("isolde")]})  # one of the three has gone home
 	buttons = (ui.get("_offer_list") as Node).find_children("*", "Button", true, false)
 	check(not (buttons[0] as Button).disabled and not (buttons[1] as Button).disabled, "with one gone there is room for another")
 	check((ui.get("_offer_terms") as Label).text.ends_with("(you have 2)."), "and it says so")
+	ui.set_companions({"fee": 2900, "companions": [_companion("tam"), _companion("isolde")]})
+	check(stale == [9], "a new fee: the recruiter is asked again, once: %s" % [stale])
+	check((ui.get("_offer_terms") as Label).text.begins_with("Each asks 2p 8g "), "and the old prices stand until they answer")
+	check(not ui.offers_too_late(), "the answer is shown in the open window")
+	var newer: Dictionary = msg.duplicate(true)
+	newer["fee"] = 2900
+	ui.show_offers(newer)
+	ui.set_companions({"fee": 3000, "companions": []})
+	ui.close_windows()
+	check(stale == [9, 9] and ui.offers_too_late() and not ui.offers_too_late(), "one that comes after the window was closed does not open it again")
 	ui.set_companions({"fee": 2900, "companions": []})
 	ui.close_windows()
 	check(not ui.any_window_open(), "Esc closes it")

@@ -3273,3 +3273,5 @@ is another game's race name, and it was replaced.
 - **Keepsakes add shares, not points**, so one that suits level 24 is still of use at 60, only a weaker one than the gold clerk's. At
   12% at most a companion stays well below a real player.
 - **Keepsakes are not to be traded** and are worth nothing to a merchant, as everything the seals buy.
+- **Two trades for the same seals wait to be told which** (review of PR 60). A giver takes what a quest asks for as one talks to them;
+  when several quests want the same thing and there is not enough for all, nothing changes hands until the player picks one ("Hand over").

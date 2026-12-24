@@ -63,8 +63,20 @@ void Zone::quest_say(PlayerEntity& p, const NpcEntity& n, const std::string& tex
 }
 
 // Talk and delivery steps naming this NPC, and collect steps finished at it (the turn-in NPC).
-void Zone::advance_at_npc(PlayerEntity& p, const NpcEntity& npc, ZoneSink& sink) {
+void Zone::advance_at_npc(PlayerEntity& p, const NpcEntity& npc, ZoneSink& sink, const QuestDef* chosen) {
   const NpcDef& n = *npc.def;
+  // Phase 63: two trades may want the same seals. With enough for all, all are taken; else none are, until the player
+  // says which it is for (by accepting it, or by asking about it).
+  const auto enough_for_all = [&](const std::string& item) {
+    std::int64_t wanted = 0;
+    for (const QuestDef* q : active_quest_defs(p)) {
+      const ActiveQuest* a = p.quests.find(q->id);
+      if (!a || a->step >= static_cast<int>(q->steps.size()) || q->turn_in_npc() != n.id) continue;
+      const QuestStepDef& s = q->steps[static_cast<std::size_t>(a->step)];
+      if (s.type == QuestStepType::Collect && s.item == item) wanted += s.count;
+    }
+    return carried(p, item) >= wanted;
+  };
   bool moved = true;
   for (int guard = 0; moved && guard < 32; ++guard) {
     moved = false;
@@ -83,7 +95,7 @@ void Zone::advance_at_npc(PlayerEntity& p, const NpcEntity& npc, ZoneSink& sink)
           moved = true;
         }
       } else if (s.type == QuestStepType::Collect && q->turn_in_npc() == n.id) {
-        if (p.quests.try_collect(*q, carried(p, s.item))) {
+        if ((q == chosen || enough_for_all(s.item)) && p.quests.try_collect(*q, carried(p, s.item))) {
           take_carried(p, s.item, s.count);
           send(sink, p, proto::ChatMessage{kChatSystem, "", q->name + ": you hand over " + std::to_string(s.count) + " " + item_name(s.item) + "."});
           p.journal_dirty = true;
@@ -147,7 +159,12 @@ void Zone::send_dialog(PlayerEntity& p, const NpcEntity& n, const std::string& t
   for (const QuestDef* q : active_quest_defs(p)) {
     if (q->turn_in_npc() != n.def->id) continue;
     if (p.quests.ready(*q)) add("complete:" + q->id, "[Complete] " + q->name);
-    else add("status:" + q->id, "[In progress] " + q->name);
+    else {
+      const ActiveQuest* a = p.quests.find(q->id);
+      const QuestStepDef* s = a && a->step < static_cast<int>(q->steps.size()) ? &q->steps[static_cast<std::size_t>(a->step)] : nullptr;
+      const bool waits = s && s->type == QuestStepType::Collect && carried(p, s->item) >= s->count;  // (another wants the same)
+      add("status:" + q->id, (waits ? "[Hand over] " : "[In progress] ") + q->name);
+    }
   }
   const auto bounties = daily_offers(content_.quests, n.def->id, today(), rules_.quests.daily_offers);
   if (!bounties.empty() && text == n.def->greeting) {
@@ -293,11 +310,13 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
     if (r == QuestRefusal::Full) return back("Your mind is already full of errands. Finish or abandon one first.");
     if (r != QuestRefusal::None) return back(n->def->greeting);
     if (const std::string why = take_quest(p, *q, sink); !why.empty()) return back(why);
-    advance_at_npc(p, *n, sink);  // a first step that is "talk to me" is already done
+    advance_at_npc(p, *n, sink, q);  // a first step that is "talk to me" is already done
     return back(q->accepted.empty() ? n->def->greeting : q->accepted);
   }
   if (verb == "status") {
-    if (q->turn_in_npc() != n->def->id) return back(n->def->greeting);
+    if (q->turn_in_npc() != n->def->id || !p.quests.find(q->id)) return back(n->def->greeting);
+    advance_at_npc(p, *n, sink, q);
+    if (p.quests.ready(*q)) return npc_choose(player, npc, "complete:" + q->id, sink);
     return back(q->progress.empty() ? "Have you finished what I asked?" : q->progress);
   }
   if (verb == "complete") {

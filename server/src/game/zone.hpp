@@ -1378,7 +1378,8 @@ class Zone {
   bool take_carried(PlayerEntity& p, std::string_view item_id, int count);
   std::vector<const QuestDef*> active_quest_defs(const PlayerEntity& p) const;
   void quest_say(PlayerEntity& p, const NpcEntity& n, const std::string& text, ZoneSink& sink);
-  void advance_at_npc(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
+  // `chosen`: the quest they came about, which has first call on what several of them want.
+  void advance_at_npc(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink, const QuestDef* chosen = nullptr);
   void send_dialog(PlayerEntity& p, const NpcEntity& n, const std::string& text, ZoneSink& sink);
   // Phase 50: a mount at the rail is asked about: what it is, and its keeper's goods if they are near enough to trade.
   void mount_look(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);

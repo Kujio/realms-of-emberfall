@@ -18,7 +18,7 @@ def check_companions(c, doc, classes: list[dict], races: list[dict], npcs: list[
     """`abilities`: abilities and spells by id; `items` and `mobs`: by id."""
     spawns = [s for z in zones if z.get("kind") != "test" and not z.get("raid") for s in z.get("spawns", []) if isinstance(s, dict)]
     lives = {s["mob"] for s in spawns if isinstance(s.get("mob"), str)}
-    lives |= {s["rare"] for s in spawns if isinstance(s.get("rare"), str) and isinstance(s.get("rare_chance"), (int, float)) and s["rare_chance"] > 0}
+    lives |= {s["rare"] for s in spawns if isinstance(s.get("rare"), str) and s["rare"] and isinstance(s.get("rare_chance", 0.1), (int, float)) and s.get("rare_chance", 0.1) > 0}  # (0.1: the server's default)
     doc = c.obj(doc, "companions.json")
     rules = c.obj(doc.get("rules"), "companions.rules")
     w = "companions.rules"

@@ -789,6 +789,7 @@ func interact() -> void:
 		return
 	match r.class_id:
 		"recruiter":
+			hud.companions.set("refreshing", false)  # (this answer is wanted, whatever else is on its way)
 			Net.send(Proto.encode_recruiter_open({"npc_id": target_id}))
 		"teleporter", "ferry", "binder":
 			Net.send(Proto.encode_travel_open({"npc_id": target_id}))
@@ -1406,10 +1407,11 @@ func _on_world_message(msg: Dictionary) -> void:
 			pet_status = msg
 			hud.class_ui.call("set_pet", msg)
 		Proto.COMPANION_OFFERS:
-			if not bool(hud.companions.call("offers_visible")):
-				_close_other_npc_windows()
-				hud.crafts.call("close_windows")
-			hud.companions.call("show_offers", msg)
+			if not bool(hud.companions.call("offers_too_late")):
+				if not bool(hud.companions.call("offers_visible")):
+					_close_other_npc_windows()
+					hud.crafts.call("close_windows")
+				hud.companions.call("show_offers", msg)
 		Proto.COMPANION_STATE:
 			companion_state = msg
 			hud.companions.call("set_companions", msg)
@@ -1965,6 +1967,7 @@ func _build_hud() -> void:
 	hud.companions.connect("hire_chosen", hire_companion)
 	hud.companions.connect("ordered", order_companions)
 	hud.companions.connect("gift_chosen", give_keepsake)  # Phase 63
+	hud.companions.connect("offers_stale", func(npc_id: int) -> void: Net.send(Proto.encode_recruiter_open({"npc_id": npc_id})))
 	hud.companions.set("keepsakes_source", Callable(hud.items, "keepsakes"))
 	hud.world_ui.connect("deeds_wanted", ask_deeds)
 	hud.companions.connect("target_requested", set_target)
