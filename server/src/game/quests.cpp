@@ -161,6 +161,8 @@ std::string QuestBook::to_json() const {
   if (contracts_ > 0) j["contracts"] = contracts_;
   if (!slain_.empty()) j["slain"] = slain_;
   if (!title_.empty()) j["title"] = title_;
+  if (!deeds_.empty()) j["deeds"] = deeds_.to_json();
+  if (!bonds_.empty()) j["bonds"] = bonds_.to_json();
   return j.dump();
 }
 
@@ -193,6 +195,8 @@ QuestBook QuestBook::from_json(std::string_view text) {
     for (const auto& s : j.at("slain"))
       if (s.is_string() && s.get_ref<const std::string&>().size() <= 48) b.slay(s.get_ref<const std::string&>());
   if (j.contains("title") && j.at("title").is_string() && j.at("title").get_ref<const std::string&>().size() <= 32) b.title_ = j.at("title").get<std::string>();
+  if (j.contains("deeds")) b.deeds_ = DeedRecord::from_json(j.at("deeds"));
+  if (j.contains("bonds")) b.bonds_ = CompanionBonds::from_json(j.at("bonds"));
   return b;
 }
 
@@ -223,6 +227,7 @@ std::vector<const QuestDef*> daily_offers(const std::vector<QuestDef>& quests, s
   const auto n = static_cast<std::int64_t>(pool.size());
   if (n <= count) return pool;
   std::vector<const QuestDef*> out;
+  out.reserve(static_cast<std::size_t>(std::max(count, 0)));
   for (std::int64_t i = 0; i < count; ++i) out.push_back(pool[static_cast<std::size_t>(floor_mod(floor_mod(day, n) * count + i, n))]);
   return out;
 }

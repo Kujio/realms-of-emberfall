@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 36,
+  "version": 37,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -38,7 +38,8 @@
       {"name": "kind_text", "type": "string", "max": 160},
       {"name": "role", "type": "u8", "_comment": "0 tank, 1 healer, 2 caster, 3 archer"},
       {"name": "text", "type": "string", "max": 160},
-      {"name": "hired", "type": "bool", "_comment": "already with you"}
+      {"name": "hired", "type": "bool", "_comment": "already with you"},
+      {"name": "fee", "type": "u32", "_comment": "Phase 63: copper; a friend asks less"}
     ],
     "CompanionInfo": [
       {"name": "id", "type": "string", "max": 32, "_comment": "content/companions.json"},
@@ -54,6 +55,15 @@
       {"name": "mode", "type": "u8", "_comment": "0 follow, 1 hold, 2 stand down"},
       {"name": "target_id", "type": "u32"},
       {"name": "seconds", "type": "u32", "_comment": "state 2: until it is back; else what is left of its time"}
+    ],
+    "CompanionTie": [
+      {"name": "id", "type": "string", "max": 32, "_comment": "content/companions.json"},
+      {"name": "errand", "type": "string", "max": 160, "_comment": "in their words (\"\" = none)"},
+      {"name": "have", "type": "u16"},
+      {"name": "want", "type": "u16"},
+      {"name": "done", "type": "bool", "_comment": "a friend: asks less, and carries a keepsake"},
+      {"name": "keepsake", "type": "string", "max": 48, "_comment": "item id (\"\" = none)"},
+      {"name": "fee", "type": "u32", "_comment": "what keeping them on costs, in copper"}
     ],
     "MoveStep": [
       {"name": "move_x", "type": "f32"},
@@ -84,6 +94,15 @@
       {"name": "text", "type": "string", "max": 48, "_comment": "follows the name: 'the Road-Warden'"},
       {"name": "how", "type": "string", "max": 128, "_comment": "how it is earned"},
       {"name": "earned", "type": "bool"}
+    ],
+    "DeedEntry": [
+      {"name": "id", "type": "string", "max": 32},
+      {"name": "group", "type": "string", "max": 32, "_comment": "the heading it is listed under"},
+      {"name": "name", "type": "string", "max": 48},
+      {"name": "text", "type": "string", "max": 128, "_comment": "what it takes"},
+      {"name": "points", "type": "u8"},
+      {"name": "have", "type": "u32", "_comment": "never more than want; done when equal"},
+      {"name": "want", "type": "u32"}
     ],
     "QuestMark": [
       {"name": "npc_id", "type": "u32"},
@@ -1008,6 +1027,17 @@
       {"name": "command", "type": "u8", "_comment": "0 attack, 1 follow, 2 hold (here), 3 stand down, 4 dismiss, 5 renew"},
       {"name": "person", "type": "string", "max": 32, "_comment": "\"\" = all of them (not for dismiss)"},
       {"name": "target_id", "type": "u32", "_comment": "attack: what (0 = your target)"}
+    ]},
+    {"id": 169, "name": "DeedList", "dir": "s2c", "channel": 0, "_comment": "Phase 63: every deed and how far along you are: when asked, and when one is done.", "fields": [
+      {"name": "deeds", "type": "array", "of": "DeedEntry", "max": 96}
+    ]},
+    {"id": 170, "name": "DeedsOpen", "dir": "c2s", "channel": 0, "_comment": "Phase 63: the journal's deeds page was opened.", "fields": []},
+    {"id": 171, "name": "CompanionTies", "dir": "s2c", "channel": 0, "_comment": "Phase 63: how things stand with each companion of yours: when that changes.", "fields": [
+      {"name": "ties", "type": "array", "of": "CompanionTie", "max": 16}
+    ]},
+    {"id": 172, "name": "CompanionGift", "dir": "c2s", "channel": 0, "_comment": "Phase 63: give a companion a keepsake from your pack to carry (what they had comes back), or ask for it back.", "fields": [
+      {"name": "person", "type": "string", "max": 32},
+      {"name": "item", "type": "string", "max": 48, "_comment": "\"\" = ask for it back"}
     ]}
   ]
 }

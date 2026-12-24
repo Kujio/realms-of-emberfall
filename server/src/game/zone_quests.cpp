@@ -355,7 +355,8 @@ void Zone::complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q
     award_xp(p, xp, sink);
   }
   p.journal_dirty = true;
-  p.titles_dirty = true;  // Phase 61
+  p.titles_dirty = p.deeds_dirty = true;  // Phase 61, 63
+  if (q.daily) count_deed(p, tally::kBounty);
   p.save_dirty = true;
   sink.zone_character_changed(p);
   send_dialog(p, n, q.complete, sink);
@@ -426,6 +427,7 @@ void Zone::quest_progress(PlayerEntity& p, const std::vector<std::string>& moved
 }
 
 void Zone::quest_on_craft(PlayerEntity& p, const RecipeDef& r, ZoneSink& sink) {
+  count_deed(p, tally::kCraft);  // Phase 63
   if (p.quests.active().empty()) return;
   quest_progress(p, p.quests.on_craft(active_quest_defs(p), r.id), sink);
 }

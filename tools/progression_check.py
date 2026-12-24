@@ -415,6 +415,59 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
                     c.err(f"quest '{q['id']}': the epic reward should be for level 46-50")
 
 
+TALLIES = ("kill", "named", "craft", "bounty", "hire", "errand")  # deeds.hpp
+
+
+def check_deeds(c, deeds, quests: list[dict], mobs: dict, zones: dict, max_level: int) -> None:
+    """Phase 63: deeds (quests.json), as content_quests.cpp checks them."""
+    if not isinstance(deeds, list) or not all(isinstance(d, dict) for d in deeds):
+        c.err("quests.json: 'deeds' must be an array of objects")
+        return
+    if len(deeds) > 96:
+        c.err("quests.json: at most 96 deeds")
+    by_id = {q.get("id"): q for q in quests}
+    again = {q.get("id") for q in quests if isinstance(q.get("id"), str) and (q.get("repeatable") or q.get("daily") or q.get("weekly"))}
+    once = sum(1 for q in quests if isinstance(q.get("id"), str) and q["id"] not in again and not q.get("classes"))
+    bodies = {b for m in mobs.values() if isinstance(b := m.get("body", "humanoid"), str)}
+    seen = set()
+    for d in deeds:
+        w = f"deed '{d.get('id')}'"
+        did, group, name, text = (c.string(d, k, w) for k in ("id", "group", "name", "text"))
+        if did in seen:
+            c.err(f"{w}: defined twice")
+        seen.add(did)
+        if not 1 <= utf8_len(did) <= 32:
+            c.err(f"{w}: id must be 1..32 characters")
+        if not 1 <= utf8_len(group) <= 32 or not 1 <= utf8_len(name) <= 48 or not 1 <= utf8_len(text) <= 128:
+            c.err(f"{w}: group must be 1..32, name 1..48 and text 1..128 characters")
+        if not 1 <= c.integer(d, "points", w) <= 100:
+            c.err(f"{w}: points must be 1..100")
+        lists = {k: c.str_list(d, k, w) if k in d else [] for k in ("places", "slain", "quests")}
+        tally = c.string(d, "tally", w) if "tally" in d else ""
+        count, done, contracts, level = (c.integer(d, k, w) if k in d else 0 for k in ("count", "quests_done", "contracts", "level"))
+        if sum(map(bool, (tally, *lists.values(), done, contracts, level))) != 1:
+            c.err(f"{w}: must ask for exactly one kind of thing")
+        if tally and tally not in TALLIES and not (tally.startswith("kill:") and tally[5:] in bodies):
+            c.err(f"{w}: nothing counts '{tally}'")
+        if not (1 <= count <= 1000000 if tally else count == 0):
+            c.err(f"{w}: a tally, and only a tally, needs a count of 1..1000000")
+        for zid in lists["places"]:
+            if zid not in zones or zones[zid].get("kind") == "test":
+                c.err(f"{w}: places names '{zid}', which is no zone of the world")
+        for mid in lists["slain"]:
+            if not mobs.get(mid, {}).get("boss"):
+                c.err(f"{w}: slain names '{mid}', which is no boss")
+        for qid in lists["quests"]:
+            if qid not in by_id or qid in again:
+                c.err(f"{w}: quests names '{qid}', which is no quest that stays done")
+        if not 0 <= done <= once:
+            c.err(f"{w}: quests_done must be 0..{once}, as many as anyone can do")
+        if not 0 <= contracts <= 10000:
+            c.err(f"{w}: contracts must be 0..10000")
+        if not 0 <= level <= max_level:
+            c.err(f"{w}: level must be 0..max_level")
+
+
 def check_titles(c, titles, quests: list[dict], mobs: dict, max_level: int) -> None:
     """Phase 61: titles (quests.json), each earned by something that can be done; as content_quests.cpp checks them."""
     if not isinstance(titles, list) or not all(isinstance(t, dict) for t in titles):

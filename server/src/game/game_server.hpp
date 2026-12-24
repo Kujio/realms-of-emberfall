@@ -194,6 +194,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void handle(Session& s, const proto::QuestAbandon& m);
   void handle(Session& s, const proto::QuestShare& m);
   void handle(Session& s, const proto::TitleChoose& m);
+  void handle(Session& s, const proto::DeedsOpen& m);
+  void handle(Session& s, const proto::CompanionGift& m);
   void handle(Session& s, const proto::ChatSend& m);
   void handle(Session& s, const proto::SlashCommand& m);
 

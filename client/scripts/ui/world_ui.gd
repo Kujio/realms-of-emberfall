@@ -8,6 +8,7 @@ signal travel_chosen(npc_id: int, dest: String)
 signal dialog_chosen(npc_id: int, key: String)
 signal quest_abandoned(quest_id: String)
 signal quest_shared(quest_id: String)
+signal deeds_wanted  # Phase 63: the deeds page is looked at
 signal title_chosen(title_id: String)  # Phase 61: "" = none
 
 ## QuestGoal.kind (protocol/messages.json).
@@ -56,6 +57,7 @@ var _journal_list: VBoxContainer
 var _faction_list: VBoxContainer
 var _journal_tabs: TabContainer
 var _title_list: VBoxContainer  # Phase 61
+var _deed_list: VBoxContainer  # Phase 63
 var _tracker: VBoxContainer
 var _minimap: Control  # the minimap in its bezel (or the bare view, its art missing)
 var _minimap_view: MapView
@@ -352,6 +354,16 @@ func _build_journal_window() -> void:
 	_title_list = VBoxContainer.new()
 	_title_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ts.add_child(_title_list)
+	var ds: ScrollContainer = ScrollContainer.new()  # Phase 63
+	ds.name = "Deeds"
+	ds.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_journal_tabs.add_child(ds)
+	_deed_list = VBoxContainer.new()
+	_deed_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ds.add_child(_deed_list)
+	ds.visibility_changed.connect(func() -> void:
+		if ds.is_visible_in_tree():
+			deeds_wanted.emit())
 
 
 func _build_tracker() -> void:
@@ -560,6 +572,66 @@ func set_titles(msg: Dictionary) -> void:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.add_theme_color_override("font_color", Color(0.62, 0.6, 0.56))
 		_title_list.add_child(l)
+
+
+## Phase 63: a DeedList message: under each heading what is done, then what is nearest to it, with a bar for the rest.
+func set_deeds(msg: Dictionary) -> void:
+	for c: Node in _deed_list.get_children():
+		_deed_list.remove_child(c)
+		c.queue_free()
+	var all: Array = msg["deeds"] as Array
+	var done: Array = all.filter(func(d: Dictionary) -> bool: return deed_share(d) >= 1.0)
+	var points: Callable = func(sum: int, d: Dictionary) -> int: return sum + int(d["points"])
+	var head: Label = Label.new()
+	head.name = "Total"
+	head.text = "%d of %d deeds, %d of %d points" % [done.size(), all.size(), int(done.reduce(points, 0)), int(all.reduce(points, 0))]
+	_deed_list.add_child(head)
+	var groups: Array = []
+	for d: Dictionary in all:
+		if not groups.has(str(d["group"])):
+			groups.append(str(d["group"]))
+	for g: String in groups:
+		var title: Label = Label.new()
+		title.text = g
+		UIArt.style_heading(title, 15)
+		_deed_list.add_child(title)
+		var here: Array = all.filter(func(d: Dictionary) -> bool: return str(d["group"]) == g)
+		for d: Dictionary in here.filter(func(x: Dictionary) -> bool: return deed_share(x) >= 1.0) + here.filter(func(x: Dictionary) -> bool: return deed_share(x) < 1.0):
+			_deed_list.add_child(_deed_row(d))
+
+
+static func deed_share(d: Dictionary) -> float:
+	return float(int(d["have"])) / float(maxi(1, int(d["want"])))
+
+
+func _deed_row(d: Dictionary) -> Control:
+	var is_done: bool = deed_share(d) >= 1.0
+	var row: VBoxContainer = VBoxContainer.new()
+	row.name = "Deed_" + str(d["id"])
+	row.add_theme_constant_override("separation", 0)
+	var l: Label = Label.new()
+	l.name = "Name"
+	l.text = "%s  (%d)" % [str(d["name"]), int(d["points"])]
+	l.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4) if is_done else Color(0.9, 0.9, 0.85))
+	row.add_child(l)
+	var how: Label = Label.new()
+	how.name = "How"
+	how.text = str(d["text"]) if is_done or int(d["want"]) <= 1 else "%s  %d of %d" % [str(d["text"]), int(d["have"]), int(d["want"])]
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	how.add_theme_font_size_override("font_size", 12)
+	how.add_theme_color_override("font_color", Color(0.72, 0.7, 0.64))
+	row.add_child(how)
+	if not is_done and int(d["want"]) > 1:
+		var b: ProgressBar = ProgressBar.new()
+		b.name = "Bar"
+		b.custom_minimum_size = Vector2(0.0, 5.0)
+		b.show_percentage = false
+		b.max_value = 1.0
+		b.step = 0.001
+		b.value = deed_share(d)
+		UIArt.style_bar(b, Color(0.75, 0.6, 0.25))
+		row.add_child(b)
+	return row
 
 
 func _title_button(id: String, text: String, how: String, on: bool) -> Button:

@@ -46,6 +46,19 @@ SEALS = {
 }
 SEAL_LEVEL = {"copper": 24, "silver": 36, "gold": 50}  # the level of the gear each buys
 SEAL_PRICE = 8
+# Phase 63: keepsakes, for a companion who is a friend. tier -> three of (item id, name, what it adds, description).
+KEEPSAKE_PRICE = 12
+KEEPSAKES = {
+    "copper": [("keepsake_wardens_button", "Warden's Brass Button", {"hp": 0.06}, "Off a coat that turned a blade. The coat was past saving; its owner was not."),
+               ("keepsake_whetstone_charm", "Whetstone Charm", {"damage": 0.06}, "A sliver of good whetstone on a cord, worn smooth by a thumb."),
+               ("keepsake_willow_whistle", "Willow Whistle", {"heal": 0.06}, "It plays one note. Hurts seem smaller while it lasts.")],
+    "silver": [("keepsake_riders_buckle", "Outrider's Buckle", {"hp": 0.09}, "It has held through three falls and one stampede."),
+               ("keepsake_hawk_feather", "Banded Hawk Feather", {"damage": 0.09}, "The hawk missed once in its life, and dropped this for shame."),
+               ("keepsake_frost_lily", "Pressed Frost Lily", {"heal": 0.09}, "It flowers under snow. Pressed flat, it is still a little cold.")],
+    "gold": [("keepsake_vigil_medal", "Medal of the Long Vigil", {"hp": 0.12}, "Struck for those who held the Stormwatch road. Few were left to wear one."),
+             ("keepsake_stormglass_bead", "Bead of Stormglass", {"damage": 0.12}, "Hold it to your ear and there is thunder, a long way off."),
+             ("keepsake_dawn_candle", "Stub of a Dawn Candle", {"heal": 0.12}, "Lit once, on the worst night of somebody's life. It got them to morning.")],
+}
 
 # The gear: board -> (slot, mystic item, martial item) twice; each item (id, name, description).
 BOUNTY_GEAR = {

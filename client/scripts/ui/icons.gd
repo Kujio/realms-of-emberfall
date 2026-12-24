@@ -221,6 +221,9 @@ static func for_item(item: Dictionary) -> Array:
 			icon = "arrow"
 		"quest":
 			icon = "key"
+		"keepsake":  # Phase 63: a trinket on a cord, coloured by what it adds
+			var adds: Dictionary = item.get("keepsake", {}) as Dictionary
+			return ["neck", Color("#7fd08a") if adds.has("heal") else (Color("#e08a5c") if adds.has("damage") else Color("#9db8e0")), {}]
 		"mount":  # Phase 33
 			return ["pet", Color("#c89a64"), {"sigil": "boot", "sigil_color": "#f0e2c0"}]
 		_:

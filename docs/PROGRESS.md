@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 63: Deeds and friends (a journal page of 46 deeds that count what a character has done; an errand for each of the 24 companions, done with them at your side, after which they are friends who ask less and carry a keepsake; keepsakes bought with bounty seals; version 0.56.0, protocol v37)
 - [x] Phase 62: Hired companions (recruiters in the three cities offer 24 people who fill the empty places in a group: they tank, heal and fight at their player's level, step out of strikes and take orders; the balance simulator fights the dungeon bosses, strikes and stages included; version 0.55.0, protocol v36, schema v14)
 - [x] Phase 61: Stages, contracts and titles (boss fights in two or three stages, each with a new strike, announced and marked on the health bar; a strike for every named creature and a small one in each dungeon; a weekly contract for groups at each bounty board; 26 titles, chosen in the journal and shown after the name; version 0.54.0, protocol v35)
 - [x] Phase 60: Boss fights and quest guidance (the great attacks of fourteen bosses and named creatures are shown on the ground before they land, in circles, rings, cones, lines and scattered spots; signs over people with a quest for you or waiting for you; quest goals on the minimap, the zone map and the world map; quests and bounties shared with the group; version 0.53.0, protocol v34)
@@ -73,6 +74,34 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 63: Deeds and friends (completed 2026-12-24, version 0.56.0)
+
+All three lines of Phase 62's Next list in one change. The protocol goes to v37, so everyone needs the new client. The database
+(schema v14) and the zones' layouts are unchanged: what is new about a character is kept in the quest book's JSON.
+
+**Done**
+- **Deeds** (`deeds.cpp`: the rules; `zone_deeds.cpp`; `tools/deeds.py`): 46 of them in five groups, worth points and nothing else.
+  They count levels, quests, zones visited, creatures slain (all, by body, named ones), bosses, bounties, contracts, crafts,
+  companions hired and errands. Told once when done; the journal's new Deeds page shows how far along the others are.
+- **Errands** (`CompanionBonds` in `companions.cpp`; `zone_bonds.cpp`): each of the 24 people for hire has one, counted while they are
+  at one's side. After it they are a friend for good: they ask 30% less.
+- **Keepsakes**: a new kind of item, nine of them, for a friend to carry: 6, 9 or 12% more health, damage or healing. One each; it stays
+  with them between hires, and can be asked back. The bounty clerks have them for twelve seals (`keepsakes_*` in `gen_quests.py`).
+- **Client**: the Deeds page; the errand, the friendship and the keepsake on each companion's row, and presents in its menu; what
+  friends ask at the recruiter's.
+- **Checks**: `test_deeds.cpp`, three cases on bonds in `test_companions.cpp`, a client section, 23 more broken copies in the validator's
+  self-test, and the autotest's `--friend ZONE,X,Z` (one hired, his errand done, a keepsake given, the deeds read).
+
+**Stubbed / limitations**
+- Creatures slain, places seen and things made before this version are not known, so those deeds start from nothing. Levels, finished
+  quests, bosses slain since 0.54.0 and contracts do count.
+- The balance simulator's companions carry no keepsakes.
+
+**Next**
+- A board where groups gather, now that contracts and raids want company.
+- Something for deed points to show for themselves: a mark on the name plate, or a look.
+- Companions who talk among themselves on the road.
 
 ### Phase 62: Hired companions (completed 2026-12-23, version 0.55.0)
 

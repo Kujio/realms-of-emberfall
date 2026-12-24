@@ -5,7 +5,7 @@ from __future__ import annotations
 from progression_check import utf8_len
 
 RANGES = {"contract_seconds": (60, 86400), "fee_per_level": (0, 1e5), "fee_quad": (0, 1e4), "xp_weight": (0, 2), "recover_seconds": (1, 3600),
-          "react_min": (0, 5), "slow_chance": (0, 1), "slow_extra": (0, 5), "heal_below": (0.05, 1), "nuke_mana": (0, 1), "teleport_distance": (20, 500)}
+          "react_min": (0, 5), "slow_chance": (0, 1), "slow_extra": (0, 5), "heal_below": (0.05, 1), "nuke_mana": (0, 1), "teleport_distance": (20, 500), "friend_fee": (0, 1)}
 LINES = ("attack", "follow", "hold", "stand_down", "back", "warn", "renew", "farewell")
 ROLES = {"tank": "strike", "healer": "heal", "caster": "nuke", "archer": "strike"}  # and the use each lives by
 # use: (the target its abilities must have, the effect they must have)
@@ -14,8 +14,11 @@ MOST_THERE = 16  # CompanionOffers.people
 
 
 def check_companions(c, doc, classes: list[dict], races: list[dict], npcs: list[dict], abilities: dict, max_level: int,
-                     items: dict) -> None:
-    """`abilities`: abilities and spells by id; `items`: items by id."""
+                     items: dict, mobs: dict, zones: list[dict]) -> None:
+    """`abilities`: abilities and spells by id; `items` and `mobs`: by id."""
+    spawns = [s for z in zones if z.get("kind") != "test" and not z.get("raid") for s in z.get("spawns", []) if isinstance(s, dict)]
+    lives = {s["mob"] for s in spawns if isinstance(s.get("mob"), str)}
+    lives |= {s["rare"] for s in spawns if isinstance(s.get("rare"), str) and isinstance(s.get("rare_chance"), (int, float)) and s["rare_chance"] > 0}
     doc = c.obj(doc, "companions.json")
     rules = c.obj(doc.get("rules"), "companions.rules")
     w = "companions.rules"
@@ -117,6 +120,18 @@ def check_companions(c, doc, classes: list[dict], races: list[dict], npcs: list[
             c.err(f"{w}: unknown race '{d.get('race')}'")
         elif kind is not None and kind.get("class") not in (race.get("allowed_classes") or []):
             c.err(f"{w}: a {d.get('race')} cannot be a {kind.get('class')}")
+        if "errand" in d:  # Phase 63
+            r = c.obj(d["errand"], f"{w}.errand")
+            if not all(1 <= utf8_len(c.string(r, key, w)) <= 160 for key in ("text", "thanks")):
+                c.err(f"{w}: errand: text and thanks must be 1..160 characters")
+            wanted = c.str_list(r, "mobs", w)
+            if not wanted or not 1 <= c.integer(r, "count", w) <= 1000:
+                c.err(f"{w}: errand: needs mobs and a count of 1..1000")
+            for mid in wanted:
+                if mid not in mobs:
+                    c.err(f"{w}: errand: unknown mob '{mid}'")
+                elif mid not in lives:
+                    c.err(f"{w}: errand: '{mid}' lives nowhere companions go")
         zone = c.string(d, "zone", w)
         there[zone] = there.get(zone, 0) + 1
         if not any(n.get("zone") == zone for n in recruiters):

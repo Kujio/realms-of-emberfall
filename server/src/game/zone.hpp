@@ -155,6 +155,7 @@ struct HiredCompanion {
   bool warned = false;     // said that its time is nearly up
   bool aside = false;      // told to stand aside (no room)
   bool returning = false;  // comes back from having fallen
+  const ItemDef* keepsake = nullptr;  // Phase 63: what it was given to carry (Zone::dress_bonds)
 };
 
 // ... and what one in the world (a MobEntity with an owner) is about.
@@ -297,6 +298,9 @@ struct PlayerEntity {
   bool journal_dirty = false;      // send QuestJournal at the end of the tick
   bool titles_dirty = true;        // Phase 61: look at which titles they have earned at the end of the tick
   std::optional<std::vector<const TitleDef*>> titles;  // ... those they had when last looked (none yet: just arrived)
+  bool ties_dirty = true;          // Phase 63: send CompanionTies at the end of the tick
+  bool deeds_dirty = false;        // Phase 63: look at which deeds are done at the end of the tick
+  std::vector<const DeedDef*> deeds;  // ... those they had when last looked
   std::optional<std::string> title_shown;  // ... and what those who see them were last told of the one they go by
   bool guide_dirty = true;         // Phase 60: work out the QuestGuide at the end of the tick (else once a second)
   std::vector<std::uint8_t> guide_sent;  // the QuestGuide packet last sent
@@ -816,6 +820,8 @@ class Zone {
   void quest_share_answer(EntityId player, bool accept, ZoneSink& sink);
   // Phase 61 (zone_titles.cpp): go by a title one has earned ("" = none); "/title ..."; the text after a player's name.
   void title_choose(EntityId player, std::string_view title_id, ZoneSink& sink);
+  void companion_gift(EntityId player, std::string_view person, std::string_view item, ZoneSink& sink);  // Phase 63
+  void deeds_open(EntityId player, ZoneSink& sink);  // Phase 63: the list, for the journal
   void title_command(EntityId player, std::string_view what, ZoneSink& sink);
   std::string title_of(const PlayerEntity& p) const;
   // How many of an item the player carries in the pack and its bags.
@@ -1385,6 +1391,17 @@ class Zone {
   void quest_on_kill(PlayerEntity& p, const MobDef& m, int party, ZoneSink& sink);  // `party`: how many of theirs were at it
   std::string contracts_change_in() const;  // Phase 61
   void refresh_titles(PlayerEntity& p, ZoneSink& sink);
+  // Phase 63 (zone_bonds.cpp)
+  std::uint64_t companion_asks(const PlayerEntity& p, std::string_view person) const;  // what one costs this player
+  void errands_on_kill(PlayerEntity& p, const MobDef& m, const Vec3& where, ZoneSink& sink);
+  void dress_bonds(PlayerEntity& p);  // what each companion carries, after a change of who there is or what they have
+  void send_ties(PlayerEntity& p, ZoneSink& sink);
+  // Phase 63 (zone_deeds.cpp)
+  void count_deed(PlayerEntity& p, std::string_view what, int n = 1);
+  void deeds_on_kill(PlayerEntity& p, const MobDef& m);
+  std::vector<const DeedDef*> deeds_done(const PlayerEntity& p) const;
+  void refresh_deeds(PlayerEntity& p, ZoneSink& sink);
+  void send_deeds(PlayerEntity& p, ZoneSink& sink);
   void quest_on_craft(PlayerEntity& p, const RecipeDef& r, ZoneSink& sink);  // Phase 16
   void quest_progress(PlayerEntity& p, const std::vector<std::string>& moved, ZoneSink& sink);
   void send_journal(PlayerEntity& p, ZoneSink& sink);

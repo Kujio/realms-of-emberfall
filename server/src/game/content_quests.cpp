@@ -109,6 +109,26 @@ void parse_quests(Parser& p, const ContentDocs& docs, Content& c) {
     }
     c.quests.push_back(std::move(q));
   }
+  if (docs.quests.contains("deeds"))  // Phase 63
+    if (const auto* deeds = p.list(docs.quests, "deeds", "quests.json"))
+      for (std::size_t i = 0; i < deeds->size(); ++i) {
+        const auto& j = (*deeds)[i];
+        const std::string w = "deeds[" + std::to_string(i) + "]";
+        DeedDef d;
+        d.id = p.str(j, "id", w);
+        d.group = p.str(j, "group", w);
+        d.name = p.str(j, "name", w);
+        d.text = p.str(j, "text", w);
+        d.points = p.integer(j, "points", w, 5);
+        d.tally = p.str(j, "tally", w, false);
+        d.count = p.integer(j, "count", w, 0, false);
+        for (const auto& [key, into] : {std::pair{"places", &d.places}, std::pair{"slain", &d.slain}, std::pair{"quests", &d.quests}})
+          if (j.is_object() && j.contains(key)) *into = p.str_list(j, key, w);
+        d.quests_done = p.integer(j, "quests_done", w, 0, false);
+        d.contracts = p.integer(j, "contracts", w, 0, false);
+        d.level = p.integer(j, "level", w, 0, false);
+        c.deeds.push_back(std::move(d));
+      }
   if (!docs.quests.contains("titles")) return;  // Phase 61
   const auto* titles = p.list(docs.quests, "titles", "quests.json");
   if (!titles) return;
@@ -252,6 +272,35 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
       if (const MobDef* m = c.find_mob(id); !m || !m->boss) e.push_back(w + "slain names '" + id + "', which is no boss");
     if (t.contracts < 0 || t.contracts > 10000) e.push_back(w + "contracts must be 0..10000");
     if (t.level < 0 || t.level > c.rules.max_level) e.push_back(w + "level must be 0..max_level");
+  }
+  // Phase 63: deeds, each asking for one kind of thing that can be done.
+  std::set<std::string> deed_ids;
+  if (c.deeds.size() > 96) e.emplace_back("at most 96 deeds");
+  for (const auto& d : c.deeds) {
+    const std::string w = "deed '" + d.id + "': ";
+    if (!deed_ids.insert(d.id).second) e.push_back(w + "defined twice");
+    if (d.id.empty() || d.id.size() > 32) e.push_back(w + "id must be 1..32 characters");
+    if (d.group.empty() || d.group.size() > 32 || d.name.empty() || d.name.size() > 48 || d.text.empty() || d.text.size() > 128)
+      e.push_back(w + "group must be 1..32, name 1..48 and text 1..128 characters");
+    if (d.points < 1 || d.points > 100) e.push_back(w + "points must be 1..100");
+    const int kinds = int{!d.tally.empty()} + int{!d.places.empty()} + int{!d.slain.empty()} + int{!d.quests.empty()} + int{d.quests_done != 0} + int{d.contracts != 0} + int{d.level != 0};
+    if (kinds != 1) e.push_back(w + "must ask for exactly one kind of thing");
+    if (!d.tally.empty()) {
+      const bool body = d.tally.starts_with("kill:") && std::any_of(c.mobs.begin(), c.mobs.end(), [&](const MobDef& m) { return m.body == std::string_view(d.tally).substr(5); });
+      const auto plain = {tally::kKill, tally::kNamed, tally::kCraft, tally::kBounty, tally::kHire, tally::kErrand};
+      if (!body && std::find(plain.begin(), plain.end(), d.tally) == plain.end()) e.push_back(w + "nothing counts '" + d.tally + "'");
+    }
+    if (d.tally.empty() ? d.count != 0 : d.count < 1 || d.count > DeedRecord::kMostCounted) e.push_back(w + "a tally, and only a tally, needs a count of 1..1000000");
+    for (const auto& z : d.places)
+      if (const ZoneDef* zone = c.find_zone(z); !zone || zone->kind == "test") e.push_back(w + "places names '" + z + "', which is no zone of the world");
+    for (const auto& id : d.slain)
+      if (const MobDef* m = c.find_mob(id); !m || !m->boss) e.push_back(w + "slain names '" + id + "', which is no boss");
+    for (const auto& id : d.quests)
+      if (const QuestDef* q = c.find_quest(id); !q || q->repeatable) e.push_back(w + "quests names '" + id + "', which is no quest that stays done");
+    const auto once = std::count_if(c.quests.begin(), c.quests.end(), [](const QuestDef& q) { return !q.repeatable && q.classes.empty(); });
+    if (d.quests_done < 0 || d.quests_done > once) e.push_back(w + "quests_done must be 0.." + std::to_string(once) + ", as many as anyone can do");
+    if (d.contracts < 0 || d.contracts > 10000) e.push_back(w + "contracts must be 0..10000");
+    if (d.level < 0 || d.level > c.rules.max_level) e.push_back(w + "level must be 0..max_level");
   }
   // Prerequisites never form a loop.
   std::map<std::string, int> state;  // 0 unvisited, 1 visiting, 2 done

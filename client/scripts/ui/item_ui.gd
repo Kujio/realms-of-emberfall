@@ -467,6 +467,17 @@ func count_of(id: String) -> int:
 	return n
 
 
+## Phase 63: the keepsakes we carry (not those in the bank), each kind once, by name.
+func keepsakes() -> Array[String]:
+	var out: Array[String] = []
+	for c: Variant in items.keys():
+		var id: String = str((items[c] as Dictionary)["item_id"])
+		if not ItemDb.in_bank(int(c)) and str(ItemDb.item(id).get("kind", "")) == "keepsake" and not out.has(id):
+			out.append(id)
+	out.sort_custom(func(a: String, b: String) -> bool: return str(ItemDb.item(a)["name"]) < str(ItemDb.item(b)["name"]))
+	return out
+
+
 # ------------------------------------------------------------------------------ server state
 
 func set_inventory(inv: Dictionary) -> void:

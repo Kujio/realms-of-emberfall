@@ -190,6 +190,9 @@ EntityId Zone::add_player(const ZonePlayerInit& init) {
   }
   p.guild_tag = init.guild_tag;
   p.gm = init.gm;
+  p.deeds = deeds_done(p);  // Phase 63 (before this zone is counted: a deed done by coming here is news)
+  if (def_.kind != "test" && p.quests.deeds().visit(def_.id)) p.save_dirty = true;
+  p.deeds_dirty = true;
   restore_companions(p, init.companions);  // Phase 62 (they appear beside them within a second)
   // Vitals again, against the buffed maximums (a saved HP buff keeps its extra health).
   p.hp = init.hp < 0 ? p.stats.max_hp : std::clamp(init.hp, 1, p.stats.max_hp);
@@ -235,6 +238,7 @@ void Zone::remove_player(EntityId id, ZoneSink& sink) {
 void Zone::send_initial_state(EntityId id, ZoneSink& sink) {
   PlayerEntity* p = find(id);
   if (!p) return;
+  p->ties_dirty = true;    // Phase 63
   p->titles_dirty = true;  // Phase 61: this client has none of their titles yet (they may be back after a dropped connection)
   proto::AbilityList list;
   for (const AbilityDef* a : content_.abilities_for(p->class_id)) {
@@ -887,6 +891,8 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
       p.guide_dirty = true;
     }
     if (p.titles_dirty) refresh_titles(p, sink);
+    if (p.deeds_dirty) refresh_deeds(p, sink);
+    if (p.ties_dirty) send_ties(p, sink);
     if (p.guide_dirty || (tick_ + p.id) % guide_every == 0) send_quest_guide(p, sink);
   }
   lap(6);

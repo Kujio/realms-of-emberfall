@@ -112,6 +112,8 @@ var heals_received: int = 0
 var last_trainer: Dictionary = {}
 var pet_status: Dictionary = {}
 var companion_state: Dictionary = {}  # Phase 62: the last CompanionState
+var companion_ties: Dictionary = {}  # Phase 63: the last CompanionTies, and the last DeedList
+var deed_list: Dictionary = {}
 var song: Dictionary = {}
 var pet_commands_sent: int = 0
 var songs_started: int = 0
@@ -877,6 +879,15 @@ func hire_companion(npc_id: int, person: String) -> void:
 	Net.send(Proto.encode_companion_hire({"npc_id": npc_id, "person": person}))
 
 
+## Phase 63: gives a companion a keepsake from the pack ("" = asks for theirs back).
+func give_keepsake(person: String, item_id: String) -> void:
+	Net.send(Proto.encode_companion_gift({"person": person, "item": item_id}))
+
+
+func ask_deeds() -> void:
+	Net.send(Proto.encode_deeds_open({}))
+
+
 ## Orders our companions, or one of them (attack uses the current target).
 func order_companions(command: int, person: String = "") -> void:
 	Net.send(Proto.encode_companion_command({"command": command, "person": person, "target_id": target_id if command == 0 else 0}))
@@ -1402,6 +1413,12 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.COMPANION_STATE:
 			companion_state = msg
 			hud.companions.call("set_companions", msg)
+		Proto.COMPANION_TIES:  # Phase 63
+			companion_ties = msg
+			hud.companions.call("set_ties", msg)
+		Proto.DEED_LIST:
+			deed_list = msg
+			hud.world_ui.call("set_deeds", msg)
 		Proto.SONG_UPDATE:
 			song = msg
 			if str(msg["song_id"]) != "":
@@ -1947,6 +1964,9 @@ func _build_hud() -> void:
 	hud.class_ui.connect("hotbar_command", run_hotbar_command)
 	hud.companions.connect("hire_chosen", hire_companion)
 	hud.companions.connect("ordered", order_companions)
+	hud.companions.connect("gift_chosen", give_keepsake)  # Phase 63
+	hud.companions.set("keepsakes_source", Callable(hud.items, "keepsakes"))
+	hud.world_ui.connect("deeds_wanted", ask_deeds)
 	hud.companions.connect("target_requested", set_target)
 	hud.world_ui.connect("travel_chosen", travel_choose)
 	hud.world_ui.connect("dialog_chosen", dialog_choose)

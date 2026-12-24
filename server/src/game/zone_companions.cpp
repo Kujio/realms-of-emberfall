@@ -3,6 +3,7 @@
 // and the owner's companion window. The rules are in companions.hpp. A companion is a mob its player owns, as a pet is
 // (MobEntity::owner), with `companion` set; a player may have both.
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <utility>
 
@@ -64,8 +65,10 @@ HiredCompanion from_saved(const SavedCompanion& s, const CompanionDef& def, cons
 void Zone::companion_say(PlayerEntity& p, const HiredCompanion& h, CompanionLine line, ZoneSink& sink, const std::string& hole, const std::string& with) {
   const auto& lines = content_.companions.lines[static_cast<std::size_t>(line)];
   if (lines.empty()) return;
-  const std::string& text = lines[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines.size()) - 1))];
-  send(sink, p, proto::ChatMessage{kChatSay, h.def->name, hole.empty() ? text : put(text, hole, with), h.entity});
+  std::string text = lines[static_cast<std::size_t>(rng_.range(0, static_cast<int>(lines.size()) - 1))];
+  if (!hole.empty()) text = put(text, hole, with);
+  if (!text.empty()) text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[0])));  // ("a boar? Gladly." starts a sentence)
+  send(sink, p, proto::ChatMessage{kChatSay, h.def->name, text, h.entity});
 }
 
 void Zone::recruiter_open(EntityId player, EntityId npc, ZoneSink& sink) {
@@ -93,7 +96,8 @@ void Zone::send_offers(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink) {
   for (const auto& d : cc.people) {
     const CompanionKindDef* k = cc.find_kind(d.kind);
     if (d.zone != def_.id || !k || o.people.size() >= 16) continue;
-    o.people.push_back({d.id, d.name, k->name, k->description, static_cast<std::uint8_t>(k->role), d.text, find_hired(p, d.id) != nullptr});
+    o.people.push_back({d.id, d.name, k->name, k->description, static_cast<std::uint8_t>(k->role), d.text, find_hired(p, d.id) != nullptr,
+                        static_cast<std::uint32_t>(std::min<std::uint64_t>(companion_asks(p, d.id), 0xFFFFFFFFu))});
   }
   send(sink, p, o);
 }
@@ -123,7 +127,7 @@ void Zone::companion_hire(EntityId player, EntityId npc, std::string_view person
   // Paid for already, and kept in the save when there was no room for them (restore_companions)?
   const auto kept = std::find_if(p.companions_kept.begin(), p.companions_kept.end(), [&](const SavedCompanion& s) { return s.id == d->id; });
   if (kept == p.companions_kept.end() && p.companions.size() + p.companions_kept.size() >= kMostSavedCompanions) return say("You have paid as many people as you can keep track of.");
-  const std::uint64_t fee = kept != p.companions_kept.end() ? 0 : companion_fee(cc.rules, p.level);
+  const std::uint64_t fee = kept != p.companions_kept.end() ? 0 : companion_asks(p, d->id);
   if (p.coin < fee) return say(d->name + " asks " + format_coin(fee) + ", which you do not have.");
   p.coin -= fee;
   p.save_dirty = p.inv_dirty = true;
@@ -137,8 +141,10 @@ void Zone::companion_hire(EntityId player, EntityId npc, std::string_view person
     say(d->name + " still owes you some time, and joins you again.");
   } else {
     say("You pay " + format_coin(fee) + ", and " + d->name + " joins you.");
+    count_deed(p, tally::kHire);  // Phase 63
   }
   p.companions.push_back(std::move(h));
+  dress_bonds(p);
   tick_companions(p, 0.0f, sink);
   const HiredCompanion& now = p.companions.back();
   send(sink, p, proto::ChatMessage{kChatSay, d->name, d->greeting, now.entity});
@@ -172,6 +178,7 @@ void Zone::restore_companions(PlayerEntity& p, const std::string& saved) {
     }
     p.companions.push_back(from_saved(s, *d, *k, content_.companions.rules));
   }
+  dress_bonds(p);
 }
 
 void Zone::dress_companion(MobEntity& m, const HiredCompanion& h, int level) {
@@ -180,7 +187,7 @@ void Zone::dress_companion(MobEntity& m, const HiredCompanion& h, int level) {
   c->def = h.def;
   c->kind = h.kind;
   const float mana = c->body.max_mana > 0 ? static_cast<float>(c->mana) / static_cast<float>(c->body.max_mana) : 1.0f;
-  c->body = companion_body(content_, *h.def, *h.kind, level);
+  c->body = companion_body(content_, *h.def, *h.kind, level, h.keepsake);
   c->mana = static_cast<int>(std::lround(mana * static_cast<float>(c->body.max_mana)));
   MobDef md;
   md.id = h.def->id;
@@ -524,7 +531,7 @@ void Zone::companion_land(MobEntity& m, const AbilityDef& a, EntityId target, Zo
     int amount = 0;
     for (const auto& e : a.effects)
       if (e.type == EffectType::Heal) amount += roll_spread(effect_amount(e, L), rules_.spells.damage_spread, rng_);
-    amount = static_cast<int>(std::lround(static_cast<float>(amount) * c.kind->heal_mult));
+    amount = static_cast<int>(std::lround(static_cast<float>(amount) * c.body.heal_mult));
     int healed = 0;
     if (PlayerEntity* t = find(target); t && !t->dead) {
       healed = std::clamp(t->stats.max_hp - t->hp, 0, amount);
@@ -591,7 +598,7 @@ void Zone::companion_land(MobEntity& m, const AbilityDef& a, EntityId target, Zo
       case EffectType::Damage: {
         int dmg = 0;
         if (a.spell) {
-          dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(roll_spread(effect_amount(e, L), rules_.spells.damage_spread, rng_)) * fraction * c.kind->damage_mult)));
+          dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(roll_spread(effect_amount(e, L), rules_.spells.damage_spread, rng_)) * fraction * c.body.damage_mult)));
         } else {
           if (!rng_.chance(hit_chance(m.stats.offense, t->stats.defense, L, t->def->level, cr))) {
             combat_event(t->pos, m.id, target, CombatKind::AbilityMiss, 0, a.name, sink);
@@ -599,7 +606,7 @@ void Zone::companion_land(MobEntity& m, const AbilityDef& a, EntityId target, Zo
             return;
           }
           const float raw = static_cast<float>(ability_damage(e, L, rng_)) + (a.requires_weapon == "archery" ? c.body.shot_extra : 0.0f);
-          dmg = mitigate(std::max(1, static_cast<int>(std::lround(raw * c.kind->damage_mult))), mob_ac(*t), L, 1.0f, cr);
+          dmg = mitigate(std::max(1, static_cast<int>(std::lround(raw * c.body.damage_mult))), mob_ac(*t), L, 1.0f, cr);
         }
         combat_event(t->pos, m.id, target, a.spell ? CombatKind::SpellHit : CombatKind::AbilityHit, static_cast<std::uint32_t>(dmg), a.name, sink, a.resist);
         damage_mob(*t, *owner, dmg, 0.0, sink, true, &m);
@@ -917,7 +924,7 @@ void Zone::companion_command(EntityId player, CompanionOrder order, std::string_
     if (in_combat(p)) return say("Not in the middle of a fight.");
     if (p.trade != 0) return say("You cannot do that while trading.");
     if (one->seconds_left > R.contract_seconds) return say(one->def->name + " is already paid well ahead.");
-    const std::uint64_t fee = companion_fee(R, p.level);
+    const std::uint64_t fee = companion_asks(p, one->def->id);
     if (p.coin < fee) return say(one->def->name + " asks " + format_coin(fee) + ", which you do not have.");
     p.coin -= fee;
     p.save_dirty = p.inv_dirty = true;

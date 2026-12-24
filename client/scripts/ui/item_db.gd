@@ -200,6 +200,16 @@ static func _label(k: String) -> String:
 	return k.to_upper()
 
 
+## Phase 63: what a keepsake adds to whoever carries it: "+6% health".
+static func keepsake_lines(it: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var adds: Dictionary = it.get("keepsake", {}) as Dictionary
+	for entry: Array in [["hp", "health"], ["damage", "damage"], ["heal", "healing"]]:
+		if float(adds.get(entry[0], 0.0)) > 0.0:
+			out.append("+%d%% %s" % [roundi(float(adds[entry[0]]) * 100.0), str(entry[1])])
+	return out
+
+
 ## The lines of a tooltip. `worn` is the item currently in the slot this one would go in ({} = none).
 static func tooltip_lines(id: String, count: int, worn: Dictionary = {}) -> Array[String]:
 	var it: Dictionary = item(id)
@@ -230,6 +240,9 @@ static func tooltip_lines(id: String, count: int, worn: Dictionary = {}) -> Arra
 	elif kind != "":
 		if kind == "book":  # Phase 16
 			lines.append("Recipe book (%s): use it to read" % str(it.get("tradeskill", "")).capitalize())
+		elif kind == "keepsake":  # Phase 63
+			lines.append("Keepsake: for a companion who is a friend")
+			lines.append_array(keepsake_lines(it))
 		else:
 			lines.append("Crafting material" if kind == "tradeskill" else kind.capitalize())
 	if kind == "weapon" or (kind == "ammo" and int(it.get("damage", 0)) > 0):

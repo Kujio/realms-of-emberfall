@@ -11,12 +11,15 @@
 #include <string_view>
 #include <vector>
 
+#include <nlohmann/json_fwd.hpp>
+
 namespace ef::game {
 
 struct Content;
 struct AbilityDef;
 struct MobDef;
 struct MobStats;
+struct ItemDef;
 
 enum class CompanionRole : std::uint8_t { Tank, Healer, Caster, Archer };
 bool parse_companion_role(std::string_view name, CompanionRole& out);
@@ -36,6 +39,7 @@ struct CompanionRules {
   float slow_extra = 0.9f;
   float heal_below = 0.75f;        // a healer heals who has less than this share of their health
   float nuke_mana = 0.5f;          // and fights along while it has more than this share of its mana
+  float friend_fee = 0.7f;         // Phase 63: the share of the fee asked by one whose errand is done
   float teleport_distance = 60.0f; // left this far behind, out of a fight, it is simply there again
 };
 
@@ -55,6 +59,14 @@ struct CompanionKindDef {
   std::vector<std::string> taunts, roars, strikes, heals, nukes;
 };
 
+// Phase 63: something one of them wants seen to, done with them at one's side. After it they ask less, and carry a keepsake.
+struct CompanionErrand {
+  std::string text;               // what it is, in their own words
+  std::vector<std::string> mobs;  // any of these
+  int count = 0;
+  std::string thanks;
+};
+
 struct CompanionDef {
   std::string id;
   std::string name;
@@ -64,6 +76,7 @@ struct CompanionDef {
   std::string zone;         // whose recruiter offers them
   std::string text;
   std::string greeting;
+  CompanionErrand errand;
 };
 
 enum class CompanionLine : std::uint8_t { Attack, Follow, Hold, StandDown, Back, Warn, Renew, Farewell };
@@ -84,7 +97,7 @@ enum class CompanionOrder : std::uint8_t { Attack = 0, Follow = 1, Hold = 2, Sta
 enum class CompanionMode : std::uint8_t { Follow = 0, Hold = 1, StandDown = 2 };
 
 // What hiring (or keeping on) one costs at a level, in copper.
-std::uint64_t companion_fee(const CompanionRules& r, int level);
+std::uint64_t companion_fee(const CompanionRules& r, int level, bool is_friend = false);
 
 // Who has a place: a group's players come first (all of them, wherever they are), then the companions of those here,
 // dealt out one each in turn, `wants` being how many each player here has ready. Returns how many of each come along.
@@ -111,10 +124,13 @@ struct CompanionBody {
   int taunt = 0;
   int channeling = 0;
   int meditate = 0;
+  float damage_mult = 1.0f;    // of its abilities: its kind's share, and what a keepsake adds
+  float heal_mult = 1.0f;
   std::array<int, 6> resists{};
   std::array<std::string, 5> held;  // item ids: main hand, off hand, ranged, chest, head
 };
-CompanionBody companion_body(const Content& c, const CompanionDef& who, const CompanionKindDef& kind, int level);
+// `keepsake`: what it was given to carry (nullptr = nothing); one above its level does nothing yet.
+CompanionBody companion_body(const Content& c, const CompanionDef& who, const CompanionKindDef& kind, int level, const ItemDef* keepsake = nullptr);
 
 // The best of these (weakest first) that a level allows (nullptr = none).
 const AbilityDef* companion_best(const Content& c, const std::vector<std::string>& ids, int level);
@@ -137,5 +153,30 @@ struct SavedCompanion {
 inline constexpr std::size_t kMostSavedCompanions = 16;  // as many as are read back
 std::string companions_to_json(const std::vector<SavedCompanion>& list);
 std::vector<SavedCompanion> companions_from_json(std::string_view text);  // never throws; what is malformed is left out
+
+// Phase 63: what there is between a player and the people they have hired, for good: how far their errands are, and what
+// they were given to carry. Kept in the quest book (quests.hpp), so it outlasts any hire.
+struct CompanionBond {
+  std::string person;
+  int count = 0;         // of the errand
+  bool done = false;
+  std::string keepsake;  // an item id ("" = none)
+};
+class CompanionBonds {
+ public:
+  static constexpr std::size_t kMost = 128;
+  const CompanionBond* find(std::string_view person) const;
+  bool is_friend(std::string_view person) const;  // their errand is done
+  // A kill of `mob` with them there: true if it moved their errand on.
+  bool on_kill(const CompanionDef& who, std::string_view mob);
+  void set_keepsake(std::string_view person, std::string_view item);
+  bool empty() const { return bonds_.empty(); }
+  nlohmann::json to_json() const;  // {"hale_brannock":{"count":3,"done":true,"keepsake":".."}}
+  static CompanionBonds from_json(const nlohmann::json& j);  // never throws; what is malformed is left out
+
+ private:
+  CompanionBond* at(std::string_view person);  // made if there is none yet (nullptr: no room)
+  std::vector<CompanionBond> bonds_;
+};
 
 }  // namespace ef::game

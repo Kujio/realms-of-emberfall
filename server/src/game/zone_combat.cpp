@@ -737,6 +737,8 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
   for (std::int64_t cid : party)
     if (PlayerEntity* pp = find_by_char(cid)) {
       quest_on_kill(*pp, *m.def, there, sink);
+      deeds_on_kill(*pp, *m.def);  // Phase 63
+      errands_on_kill(*pp, *m.def, m.pos, sink);
       if (m.def->boss && pp->quests.slay(m.def->id)) pp->titles_dirty = pp->save_dirty = true;  // Phase 61: titles ask for them
     }
   // Phase 14: a raid's winner who was too far from the kill is not in its party; whoever is loots it.
@@ -882,7 +884,7 @@ void Zone::recompute_level(PlayerEntity& p, ZoneSink& sink, bool announce, bool 
   // Losing a level can lock gems; their spells stay in the book.
   for (std::size_t g = static_cast<std::size_t>(std::max(0, gem_count(p.level, rules_.spells))); g < kMaxGems; ++g) p.gems[g].clear();
   p.changed_tick = tick_;
-  p.titles_dirty = true;  // Phase 61
+  p.titles_dirty = p.deeds_dirty = p.ties_dirty = true;  // Phase 61, 63
   if (announce) {
     if (level > old) {
       send(sink, p, proto::ChatMessage{kChatSystem, "", "You have gained a level! Welcome to level " + std::to_string(level) + "!"});

@@ -391,8 +391,8 @@ inline constexpr std::array<const char*, 4> kRarities{"common", "uncommon", "rar
 // Item kinds. weapon/armor/shield/jewelry/ammo are worn; consumables are used up; bags hold items.
 // Phase 16: books teach a tradeskill's recipes when read.
 // Phase 33: mounts are ridden by clicking them.
-inline constexpr std::array<const char*, 13> kItemKinds{"weapon", "armor", "shield", "jewelry", "ammo", "consumable",
-                                                        "scroll", "bag", "loot", "quest", "tradeskill", "book", "mount"};
+inline constexpr std::array<const char*, 14> kItemKinds{"weapon", "armor", "shield", "jewelry", "ammo", "consumable",
+                                                        "scroll", "bag", "loot", "quest", "tradeskill", "book", "mount", "keepsake"};
 
 // A spell effect an item carries (content/item_effects.json ids).
 struct ItemProc {
@@ -403,6 +403,14 @@ struct ItemClick {
   std::string effect;  // used from the inventory (consumables are used up)
   float cast_time = 0.0f;
   float recast = 0.0f;  // seconds before any item with the same effect can be used again
+};
+
+// Phase 63: what a keepsake adds to the companion who carries it, as shares (0.06 = 6% more).
+struct KeepsakeBonus {
+  float hp = 0.0f;
+  float damage = 0.0f;
+  float heal = 0.0f;
+  bool any() const { return hp > 0.0f || damage > 0.0f || heal > 0.0f; }
 };
 
 struct ItemDef {
@@ -434,6 +442,7 @@ struct ItemDef {
   int haste = 0;  // percent; only the hastiest worn item counts
   ItemProc proc;
   ItemClick click;
+  KeepsakeBonus keepsake;  // kind "keepsake"
   bool no_trade = false;
   bool lore = false;  // at most one per character (worn, packed or banked)
   bool magic = false;
@@ -951,6 +960,7 @@ struct Content {
   std::vector<TitleDef> titles;               // Phase 61: the same file's "titles"
   SocialRules social;                         // content/social.json (Phase 7)
   CraftContent crafts;                        // content/crafts.json (Phase 13)
+  std::vector<DeedDef> deeds;                 // Phase 63: and its "deeds"
   CompanionContent companions;                // content/companions.json (Phase 62)
 
   const RaceDef* find_race(std::string_view id) const;

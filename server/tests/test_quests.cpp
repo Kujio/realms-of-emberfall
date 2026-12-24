@@ -485,6 +485,7 @@ TEST_CASE("the shipped boards: full, paid in seals that buy something every clas
   int with_choice = 0;
   for (const auto& q : c.quests) {
     if (q.choices.empty()) continue;
+    if (std::all_of(q.choices.begin(), q.choices.end(), [&](const std::string& id) { return c.find_item(id)->kind == "keepsake"; })) continue;  // (for a companion)
     ++with_choice;
     for (const auto& cl : c.classes) {
       if (!q.classes.empty() && std::find(q.classes.begin(), q.classes.end(), cl.id) == q.classes.end()) continue;

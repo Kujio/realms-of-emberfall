@@ -605,6 +605,13 @@ ItemDef parse_item(Parser& p, const json& j, const std::string& w) {
     it.click.cast_time = p.opt(cl, "cast_time", w + ".click", 0.0f);
     it.click.recast = p.opt(cl, "recast", w + ".click", 0.0f);
   }
+  if (j.is_object() && j.contains("keepsake")) {  // Phase 63
+    const auto& k = j.at("keepsake");
+    if (!k.is_object()) p.error(w + ": 'keepsake' must be an object");
+    it.keepsake.hp = p.opt(k, "hp", w + ".keepsake", 0.0f);
+    it.keepsake.damage = p.opt(k, "damage", w + ".keepsake", 0.0f);
+    it.keepsake.heal = p.opt(k, "heal", w + ".keepsake", 0.0f);
+  }
   it.no_trade = p.boolean(j, "no_trade", w, false, false);
   it.lore = p.boolean(j, "lore", w, false, false);
   it.magic = p.boolean(j, "magic", w, false, false);
@@ -1497,6 +1504,10 @@ void validate_items(const Content& c, std::vector<std::string>& e) {
     if ((it.kind == "scroll") != !it.spell.empty()) e.push_back(w + "scrolls (and only scrolls) name a spell");
     if ((it.kind == "book") != !it.tradeskill.empty()) e.push_back(w + "books (and only books) name a tradeskill");
     if (it.kind == "book" && it.stack != 1) e.push_back(w + "a book does not stack");
+    if ((it.kind == "keepsake") != it.keepsake.any()) e.push_back(w + "keepsakes (and only keepsakes) add something to a companion");
+    if (it.kind == "keepsake" && (it.stack != 1 || it.equippable())) e.push_back(w + "a keepsake does not stack and is not worn");
+    for (const float s : {it.keepsake.hp, it.keepsake.damage, it.keepsake.heal})
+      if (!(s >= 0.0f && s <= 0.5f)) e.push_back(w + "a keepsake adds shares of 0..0.5");
     if (!it.spell.empty() && !c.find_spell(it.spell)) e.push_back(w + "unknown spell '" + it.spell + "'");
     if (it.summoned && it.kind == "scroll") e.push_back(w + "scrolls cannot be summoned items");
     const bool worn = it.kind == "weapon" || it.kind == "armor" || it.kind == "shield" || it.kind == "jewelry" || it.kind == "ammo";

@@ -99,6 +99,7 @@ func _run() -> void:
 	await _test_strike_marks()
 	await _test_fight_stages()
 	await _test_titles()
+	await _test_deeds()
 	await _test_craft_ui()
 	await _test_reticle_and_tags()
 	_test_ranged_and_work()
@@ -1247,15 +1248,17 @@ func _test_companion_ui() -> void:
 	# The recruiter.
 	var hires: Array = []
 	ui.hire_chosen.connect(func(npc: int, who: String) -> void: hires.append([npc, who]))
-	var person: Dictionary = {"id": "edda", "name": "Edda", "kind": "Mender", "kind_text": "Heals.", "role": 1, "text": "Bandages.", "hired": false}
+	var person: Dictionary = {"id": "edda", "name": "Edda", "kind": "Mender", "kind_text": "Heals.", "role": 1, "text": "Bandages.", "hired": false, "fee": 1960}
 	var other: Dictionary = person.duplicate()
-	other.merge({"id": "hale", "name": "Hale", "hired": true}, true)
+	other.merge({"id": "hale", "name": "Hale", "hired": true, "fee": 2800}, true)
 	var msg: Dictionary = {"npc_id": 9, "title": "Gerda", "text": "Hands?", "fee": 2800, "seconds": 7200, "hired": 1, "most": 3, "min_level": 5, "people": [person, other]}
 	ui.show_offers(msg)
 	check(ui.offers_visible() and ui.any_window_open(), "the recruiter's window opens")
 	check(str((ui.get("_offer_terms") as Label).text) == "Each asks 2p 8g for 2 hours at your side. You may keep 3 at once (you have 1).", "with the terms: %s" % (ui.get("_offer_terms") as Label).text)
 	var buttons: Array = (ui.get("_offer_list") as Node).find_children("*", "Button", true, false)
 	check(buttons.size() == 2 and not (buttons[0] as Button).disabled and (buttons[1] as Button).disabled, "one can be hired, one is hired")
+	var heads: Array = (ui.get("_offer_list") as Node).find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	check(heads.has("Edda, Mender  (a friend: 1p 9g 6s)") and heads.has("Hale, Mender"), "a friend asks less, and it says so: %s" % [heads])
 	(buttons[0] as Button).pressed.emit()
 	check(hires == [[9, "edda"]], "Hire asks for that one")
 	msg["hired"] = 3
@@ -1308,6 +1311,33 @@ func _test_companion_ui() -> void:
 	check((ui.get("_rows") as Node).get_child(0) == rows[0] and is_equal_approx((rows[0].find_child("Health", true, false) as ProgressBar).value, 20.0), "only the bars move")
 	ui.set_companions({"fee": 2800, "companions": [_companion("edda", {"state": 2, "seconds": 40, "entity_id": 0}), _companion("hale", {"state": 1, "entity_id": 0})]})
 	check(CompanionUi.doing(ui.companions[0]).begins_with("Fallen, back in 40 seconds") and CompanionUi.doing(ui.companions[1]).begins_with("Waits"), "fallen, and waiting")
+	# Phase 63: errands, friends and keepsakes.
+	var tie: Label = (ui.get("_rows") as Node).get_child(0).find_child("Tie", true, false)
+	check(not tie.visible, "nothing is said of an errand before the server tells of it")
+	var edda: Dictionary = {"id": "edda", "errand": "Raiders.", "have": 3, "want": 20, "done": false, "keepsake": "", "fee": 2800}
+	ui.set_ties({"ties": [edda]})
+	check(tie.visible and tie.text == "Errand: 3 of 20", "how far the errand is")
+	check(((ui.get("_rows") as Node).get_child(0) as Control).tooltip_text.contains("Raiders."), "and what it is, in their words")
+	ui.keepsakes_source = func() -> Array[String]: return ["keepsake_willow_whistle"] as Array[String]
+	var menu: PopupMenu = ((ui.get("_rows") as Node).get_child(0).find_child("Menu", true, false) as MenuButton).get_popup()
+	var before: int = menu.item_count
+	menu.about_to_popup.emit()
+	(menu.get_parent() as MenuButton).about_to_popup.emit()
+	check(menu.item_count == before, "no presents from an employer")
+	edda.merge({"have": 20, "done": true, "keepsake": "keepsake_whetstone_charm", "fee": 1960}, true)
+	ui.set_ties({"ties": [edda]})
+	check(tie.text == "A friend (Whetstone Charm)", "a friend, and what they carry: %s" % tie.text)
+	check(((ui.get("_rows") as Node).get_child(0) as Control).tooltip_text == "Carries the Whetstone Charm: +6% damage", "and what it adds: %s" % ((ui.get("_rows") as Node).get_child(0) as Control).tooltip_text)
+	(menu.get_parent() as MenuButton).about_to_popup.emit()
+	(menu.get_parent() as MenuButton).about_to_popup.emit()
+	check(menu.item_count == before + 2, "one to ask back and one to give, however often it opens")
+	check(menu.get_item_text(before + 1) == "Give the Willow Whistle (+6% healing)", "with what it adds: %s" % menu.get_item_text(before + 1))
+	check(menu.get_item_text(menu.get_item_index(CompanionUi.RENEW)).contains("1p 9g 6s"), "a friend's fee")
+	var gifts: Array = []
+	ui.gift_chosen.connect(func(who: String, what: String) -> void: gifts.append([who, what]))
+	menu.id_pressed.emit(menu.get_item_id(before + 1))
+	menu.id_pressed.emit(CompanionUi.TAKE_BACK)
+	check(gifts == [["edda", "keepsake_willow_whistle"], ["edda", ""]], "given, and asked back")
 	# Under the windows above it.
 	ui.above_source = func() -> Array[Rect2]: return [Rect2(12.0, 150.0, 250.0, 120.0)] as Array[Rect2]
 	await process_frame
@@ -4052,6 +4082,42 @@ func _test_titles() -> void:
 	r.set("guild", "Dawn")
 	check(str(r.call("_tag_text")) == "Asha the Road-Warden\n<Dawn>", "and a guild under both")
 	r.free()
+
+
+## Phase 63: the journal's deeds page, and keepsakes in the pack.
+func _test_deeds() -> void:
+	section("deeds")
+	var ui: Control = (load("res://scripts/ui/world_ui.gd") as GDScript).new()
+	get_root().add_child(ui)
+	await process_frame
+	var asked: Array = []
+	ui.connect("deeds_wanted", func() -> void: asked.append(1))
+	ui.call("toggle_journal")
+	check(asked.is_empty(), "opening the journal on its quests asks for no deeds")
+	var tabs: TabContainer = ui.get("_journal_tabs") as TabContainer
+	tabs.current_tab = tabs.get_node("Deeds").get_index()
+	check(asked.size() == 1, "looking at the deeds page does")
+	var deed: Dictionary = {"id": "a", "group": "Battles", "name": "Blooded", "text": "Slay 100 creatures.", "points": 5, "have": 40, "want": 100}
+	var full: Dictionary = deed.duplicate()
+	full.merge({"id": "b", "name": "Gravewarden", "points": 15, "have": 500, "want": 500}, true)
+	var other: Dictionary = deed.duplicate()
+	other.merge({"id": "c", "group": "Work", "name": "Odd Jobs", "have": 0, "want": 1}, true)
+	ui.call("set_deeds", {"deeds": [deed, full, other]})
+	var list: VBoxContainer = ui.get("_deed_list") as VBoxContainer
+	check((list.get_node("Total") as Label).text == "1 of 3 deeds, 15 of 25 points", "how many, and what they are worth: %s" % (list.get_node("Total") as Label).text)
+	check(list.get_node("Deed_b").get_index() < list.get_node("Deed_a").get_index(), "what is done goes first under its heading")
+	check((list.get_node("Deed_a/How") as Label).text == "Slay 100 creatures.  40 of 100", "how far along the others are")
+	check(is_equal_approx((list.get_node("Deed_a/Bar") as ProgressBar).value, 0.4), "with a bar")
+	check(list.get_node_or_null("Deed_b/Bar") == null and list.get_node_or_null("Deed_c/Bar") == null, "none for what is done or done at one stroke")
+	ui.call("set_deeds", {"deeds": [deed]})
+	check(list.get_child_count() == 3, "a new list takes the old one's place")
+	ui.queue_free()
+
+	check(ItemDb.tooltip_lines("keepsake_hawk_feather", 1).has("+9% damage"), "a keepsake says what it adds")
+	var pack: Control = (load("res://scripts/ui/item_ui.gd") as GDScript).new()
+	pack.set("items", {100: {"item_id": "keepsake_willow_whistle", "count": 1}, 101: {"item_id": "keepsake_hawk_feather", "count": 1}, 102: {"item_id": "keepsake_hawk_feather", "count": 1}})
+	check(pack.call("keepsakes") == ["keepsake_hawk_feather", "keepsake_willow_whistle"], "the keepsakes in the pack, each kind once: %s" % [pack.call("keepsakes")])
+	pack.free()
 
 
 ## The drawn world map (Phase 12): every place has a cell, roads join them, a route is found, and a

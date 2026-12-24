@@ -1270,6 +1270,14 @@ void GameServer::handle(Session& s, const proto::TitleChoose& m) {
   if (Zone* z = world_action(s, "title in wrong state")) z->title_choose(s.entity, m.id, *this);
 }
 
+void GameServer::handle(Session& s, const proto::DeedsOpen&) {
+  if (Zone* z = world_action(s, "deeds in wrong state")) z->deeds_open(s.entity, *this);
+}
+
+void GameServer::handle(Session& s, const proto::CompanionGift& m) {
+  if (Zone* z = world_action(s, "gift in wrong state")) z->companion_gift(s.entity, m.person, m.item, *this);
+}
+
 void GameServer::handle(Session& s, const proto::RecruiterOpen& m) {
   if (Zone* z = world_action(s, "recruiter in wrong state")) z->recruiter_open(s.entity, m.npc_id, *this);
 }

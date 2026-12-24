@@ -237,6 +237,7 @@ def validate(content_dir: Path) -> list[str]:
                                    {cl.get("id") for cl in classes}, max_level, spawned, recipe_ids, group_max)
     quests_doc = load(content_dir / "quests.json", c)
     progression_check.check_titles(c, quests_doc.get("titles", []) if isinstance(quests_doc, dict) else [], quests, mobs, max_level)  # Phase 61
+    progression_check.check_deeds(c, quests_doc.get("deeds", []) if isinstance(quests_doc, dict) else [], quests, mobs, {z.get("id"): z for z in zones}, max_level)  # Phase 63
     fac_ids = {f.get("id") for f in factions}
     for n in npcs:
         if n.get("faction") and n["faction"] not in fac_ids:
@@ -249,7 +250,7 @@ def validate(content_dir: Path) -> list[str]:
     companion_check.check_companions(c, load(content_dir / "companions.json", c),
                                      c.list_of(load(content_dir / "classes.json", c), "classes", "classes.json"), races,
                                      list(placed_npcs(npcs, zones).values()), known, max_level,
-                                     items)
+                                     items, mobs, zones)
     # Phase 13: tradeskills, recipes and stations.
     craft_check.validate_crafts(c, content_dir, load, items, npcs, zones)
     return c.errors
@@ -302,7 +303,7 @@ RULE_SECTIONS = {
     "world": ("real_ms_per_game_minute", "epoch_minute", "dawn_hour", "dusk_hour"),
     "quests": ("daily_offers", "daily_reset_hour"),
 }
-ITEM_KINDS = {"weapon", "armor", "shield", "jewelry", "ammo", "consumable", "scroll", "bag", "loot", "quest", "tradeskill", "book", "mount"}
+ITEM_KINDS = {"weapon", "armor", "shield", "jewelry", "ammo", "consumable", "scroll", "bag", "loot", "quest", "tradeskill", "book", "mount", "keepsake"}
 WORN_KINDS = {"weapon", "armor", "shield", "jewelry", "ammo"}
 ITEM_SLOTS = {"head", "face", "neck", "shoulders", "back", "chest", "arms", "wrist", "hands", "finger", "waist", "legs", "feet", "primary",
               "secondary", "ranged", "ammo", "ear"}
@@ -684,6 +685,13 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
             c.err(f"{w}: 'summoned' must be true or false")
         if it.get("summoned") and it.get("kind") == "scroll":
             c.err(f"{w}: scrolls cannot be summoned items")
+        gift = it.get("keepsake", {})  # Phase 63
+        if not isinstance(gift, dict) or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 0.5 for v in gift.values()) or set(gift) - {"hp", "damage", "heal"}:
+            c.err(f"{w}: a keepsake adds shares of 0..0.5 to hp, damage or heal")
+        elif (it.get("kind") == "keepsake") != any(gift.values()):
+            c.err(f"{w}: keepsakes (and only keepsakes) add something to a companion")
+        if it.get("kind") == "keepsake" and (st != 1 or it.get("slots")):
+            c.err(f"{w}: a keepsake does not stack and is not worn")
         if (it.get("kind") == "book") != bool(it.get("tradeskill")):  # Phase 16
             c.err(f"{w}: books (and only books) name a tradeskill")
         if it.get("kind") == "book" and st != 1:
@@ -1743,6 +1751,31 @@ SELF_TESTS = [
     ("quests.json", lambda d: _title(d, "proven").__setitem__("text", "x" * 49), "text must be 1..48"),
     ("quests.json", lambda d: _title(d, "proven").__setitem__("how", "\ud800"), "how 1..128 characters"),
     ("quests.json", lambda d: d.__setitem__("titles", ["the Bold"]), "'titles' must be an array of objects"),
+    # Phase 63: keepsakes and errands.
+    ("items.json", lambda d: _in(d, "items", "keepsake_hawk_feather").pop("keepsake"), "keepsakes (and only keepsakes) add something"),
+    ("items.json", lambda d: _in(d, "items", "keepsake_hawk_feather")["keepsake"].__setitem__("damage", 5), "a keepsake adds shares of 0..0.5"),
+    ("items.json", lambda d: _in(d, "items", "keepsake_hawk_feather").__setitem__("keepsake", [1]), "a keepsake adds shares of 0..0.5"),
+    ("items.json", lambda d: _in(d, "items", "keepsake_hawk_feather").__setitem__("stack", 5), "a keepsake does not stack"),
+    ("companions.json", lambda d: _in(d, "people", "saelith")["errand"]["mobs"].append("no_such_mob"), "errand: unknown mob 'no_such_mob'"),
+    ("companions.json", lambda d: _in(d, "people", "saelith")["errand"]["mobs"].append("the_emberwyrm"), "lives nowhere companions go"),
+    ("companions.json", lambda d: _in(d, "people", "saelith")["errand"].__setitem__("count", 0), "errand: needs mobs and a count of 1..1000"),
+    ("companions.json", lambda d: _in(d, "people", "saelith")["errand"].__setitem__("thanks", ""), "errand: text and thanks must be 1..160"),
+    ("companions.json", lambda d: d["rules"].__setitem__("friend_fee", 1.5), "friend_fee"),
+    # Phase 63: deeds.
+    ("quests.json", lambda d: d.__setitem__("deeds", ["bold"]), "'deeds' must be an array of objects"),
+    ("quests.json", lambda d: _in(d, "deeds", "kills_100").__setitem__("tally", "kills"), "nothing counts 'kills'"),
+    ("quests.json", lambda d: _in(d, "deeds", "undead_100").__setitem__("tally", "kill:ghosts"), "nothing counts 'kill:ghosts'"),
+    ("quests.json", lambda d: _in(d, "deeds", "kills_100").pop("count"), "needs a count of 1..1000000"),
+    ("quests.json", lambda d: _in(d, "deeds", "level_10").__setitem__("count", 3), "a tally, and only a tally, needs a count"),
+    ("quests.json", lambda d: _in(d, "deeds", "level_10").pop("level"), "must ask for exactly one kind of thing"),
+    ("quests.json", lambda d: _in(d, "deeds", "level_10").__setitem__("contracts", 2), "must ask for exactly one kind of thing"),
+    ("quests.json", lambda d: _in(d, "deeds", "level_60").__setitem__("level", 61), "level must be 0..max_level"),
+    ("quests.json", lambda d: _in(d, "deeds", "three_cities")["places"].append("atlantis"), "places names 'atlantis'"),
+    ("quests.json", lambda d: _in(d, "deeds", "three_cities")["places"].append("proving_flats"), "places names 'proving_flats'"),
+    ("quests.json", lambda d: _in(d, "deeds", "raid_bosses")["slain"].append("ember_rat"), "slain names 'ember_rat', which is no boss"),
+    ("quests.json", lambda d: _in(d, "deeds", "quests_60").__setitem__("quests_done", 5000), "as many as anyone can do"),
+    ("quests.json", lambda d: _in(d, "deeds", "kills_100").__setitem__("points", 0), "points must be 1..100"),
+    ("quests.json", lambda d: d["deeds"].append(dict(d["deeds"][0])), "defined twice"),
     # Phase 62: hired companions.
     ("companions.json", lambda d: d.pop("rules"), "companions.rules: must be an object"),
     ("companions.json", lambda d: d["rules"].__setitem__("max_hired", 6), "max_hired must be 1..5"),

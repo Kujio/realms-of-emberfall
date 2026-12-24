@@ -3257,3 +3257,19 @@ is another game's race name, and it was replaced.
   with the content that knows them.
 - **What a companion is seen in is set by its kind** (`seen_in`): by its real gear, women in chain and plate share one model, and an archer
   looked like a knight.
+
+## Phase 63: Deeds and friends
+
+- **Deeds are worked out from the record, as titles are**, and never stored as done. New ones count what was done before them, and
+  a changed one applies at once. What is stored is a tally by name, the zones visited, and nothing per deed.
+- **Points buy nothing.** A deed that pays is a chore; the seals and the titles are there for those who want something for it.
+- **One kind of thing per deed**, so that its bar always means something. A deed asking for a level and a boss would have none.
+- **The list is sent when the page is opened** and when a deed is done, not with each kill.
+- **An errand counts only with that companion there**: it is something done together. Any kill that is credited to their player counts,
+  however easy, or the errands of the low lands would be closed to whoever meets those people late.
+- **Everybody's errand is somewhere else in the world**, from the glade to the Stormcrown, whatever city they are hired in: there is
+  somebody whose errand lies on most stretches of the road.
+- **Friendship lasts.** It is kept with the player and not with the hire, and so is the keepsake: sending a friend home loses nothing.
+- **Keepsakes add shares, not points**, so one that suits level 24 is still of use at 60, only a weaker one than the gold clerk's. At
+  12% at most a companion stays well below a real player.
+- **Keepsakes are not to be traded** and are worth nothing to a merchant, as everything the seals buy.
