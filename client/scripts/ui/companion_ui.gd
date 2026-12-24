@@ -45,7 +45,9 @@ var above_source: Callable
 ## returning Array[String] of item ids, each once).
 var ties: Dictionary = {}
 var keepsakes_source: Callable
-var refreshing: bool = false  # the recruiter was asked again behind the open window: new prices are on their way
+var wanted: bool = false  # we have asked a recruiter ourselves: their answer may open the window
+var stale: bool = false  # what they ask has changed since the offers came: nobody is hired until they have answered again
+var _asked_fee: int = 0  # the fee we last asked again about (once for each: they may be out of earshot)
 var _offer_win: PanelContainer
 var _offer_title: Label
 var _offer_text: Label
@@ -117,11 +119,24 @@ static func _wrapped(parent: Control, width: float, font_size: int = 0) -> Label
 
 ## A CompanionOffers message (again after each hire).
 func show_offers(msg: Dictionary) -> void:
+	wanted = false
+	stale = false
+	_asked_fee = int(msg["fee"])
+	_draw_offers(msg)
+
+
+## Whether a CompanionOffers message is to be shown: in the open window, or if we asked for it. An answer to our asking
+## again may come after the window was closed.
+func offers_wanted() -> bool:
+	return wanted or _offer_win.visible
+
+
+func _draw_offers(msg: Dictionary) -> void:
 	npc_id = int(msg["npc_id"])
 	offers = msg
 	_offer_title.text = str(msg["title"])
 	_offer_text.text = str(msg["text"])
-	_offer_terms.text = terms(msg)
+	_offer_terms.text = terms(msg) if not stale else "What they ask has changed. Talk to the recruiter again if they do not say."
 	for c: Node in _offer_list.get_children():
 		_offer_list.remove_child(c)
 		c.queue_free()
@@ -179,7 +194,7 @@ func _offer_row(p: Dictionary, full: bool) -> Control:
 	var b: Button = Button.new()
 	var hired: bool = bool(p["hired"])
 	b.text = "With you" if hired else "Hire"
-	b.disabled = hired or full
+	b.disabled = hired or full or stale
 	b.custom_minimum_size = Vector2(80.0, 0.0)
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var person: String = str(p["id"])
@@ -273,24 +288,30 @@ func _refresh_offers() -> void:
 			changed = true
 	if changed:
 		offers["hired"] = ids.size()
-		show_offers(offers)
-	if int(offers["fee"]) != fee and fee > 0 and not refreshing:  # a level more: what each asks now, only the server says
-		refreshing = true
-		offers_stale.emit(int(offers["npc_id"]))
+		_draw_offers(offers)
+	if int(offers["fee"]) != fee and fee > 0 and fee != _asked_fee:  # a level more
+		_asked_fee = fee
+		_ask_again()
 
 
-## A CompanionOffers message has come: true if it only answers our own asking again and the window has been closed since.
-func offers_too_late() -> bool:
-	var late: bool = refreshing and not _offer_win.visible
-	refreshing = false
-	return late
+## Phase 63: what each asks now, only the server says.
+func _ask_again() -> void:
+	stale = true
+	_draw_offers(offers)
+	offers_stale.emit(npc_id)
 
 
 ## Phase 63: a CompanionTies message: the errands of ours, who is a friend, and what they carry.
 func set_ties(msg: Dictionary) -> void:
-	ties.clear()
+	var before: Dictionary = ties
+	ties = {}
+	var new_friend: bool = false
 	for t: Dictionary in msg["ties"]:
-		ties[str(t["id"])] = t
+		var id: String = str(t["id"])
+		ties[id] = t
+		new_friend = new_friend or (bool(t["done"]) and before.has(id) and not bool((before[id] as Dictionary)["done"]))
+	if new_friend and _offer_win.visible:  # (they ask less from now on)
+		_ask_again()
 	for i: int in range(mini(companions.size(), _rows.get_child_count())):
 		_fill(_rows.get_child(i), companions[i] as Dictionary)
 	_panel.reset_size()

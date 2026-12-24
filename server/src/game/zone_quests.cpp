@@ -71,9 +71,11 @@ void Zone::advance_at_npc(PlayerEntity& p, const NpcEntity& npc, ZoneSink& sink,
     std::int64_t wanted = 0;
     for (const QuestDef* q : active_quest_defs(p)) {
       const ActiveQuest* a = p.quests.find(q->id);
-      if (!a || a->step >= static_cast<int>(q->steps.size()) || q->turn_in_npc() != n.id) continue;
+      if (!a || a->step >= static_cast<int>(q->steps.size())) continue;
       const QuestStepDef& s = q->steps[static_cast<std::size_t>(a->step)];
-      if (s.type == QuestStepType::Collect && s.item == item) wanted += s.count;
+      if (s.item != item) continue;
+      if (s.type == QuestStepType::Collect && q->turn_in_npc() == n.id) wanted += s.count;
+      if (s.type == QuestStepType::Talk && s.npc == n.id) wanted += std::max(1, s.count);  // (a delivery here goes first)
     }
     return carried(p, item) >= wanted;
   };

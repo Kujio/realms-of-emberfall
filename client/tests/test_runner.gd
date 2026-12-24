@@ -1266,20 +1266,37 @@ func _test_companion_ui() -> void:
 	check(((ui.get("_offer_list") as Node).find_children("*", "Button", true, false)[0] as Button).disabled, "nobody more when one has as many as one may")
 	var stale: Array = []
 	ui.offers_stale.connect(func(npc: int) -> void: stale.append(npc))
-	ui.set_companions({"fee": 2900, "companions": [_companion("tam"), _companion("isolde")]})  # one of the three has gone home
+	ui.set_companions({"fee": 2800, "companions": [_companion("tam"), _companion("isolde")]})  # one of the three has gone home
 	buttons = (ui.get("_offer_list") as Node).find_children("*", "Button", true, false)
 	check(not (buttons[0] as Button).disabled and not (buttons[1] as Button).disabled, "with one gone there is room for another")
 	check((ui.get("_offer_terms") as Label).text.ends_with("(you have 2)."), "and it says so")
+	check(stale.is_empty(), "nothing to ask while the fee is the same")
+	ui.set_companions({"fee": 2900, "companions": [_companion("tam"), _companion("isolde")]})
 	ui.set_companions({"fee": 2900, "companions": [_companion("tam"), _companion("isolde")]})
 	check(stale == [9], "a new fee: the recruiter is asked again, once: %s" % [stale])
-	check((ui.get("_offer_terms") as Label).text.begins_with("Each asks 2p 8g "), "and the old prices stand until they answer")
-	check(not ui.offers_too_late(), "the answer is shown in the open window")
+	var hire: Callable = func() -> Button: return (ui.get("_offer_list") as Node).find_children("*", "Button", true, false)[0] as Button
+	check((hire.call() as Button).disabled and (ui.get("_offer_terms") as Label).text.begins_with("What they ask has changed"), "nobody is hired at an old price")
+	check(ui.offers_wanted(), "the answer is shown in the open window")
 	var newer: Dictionary = msg.duplicate(true)
 	newer["fee"] = 2900
 	ui.show_offers(newer)
+	check(not (hire.call() as Button).disabled and (ui.get("_offer_terms") as Label).text.begins_with("Each asks 2p 9g "), "and hiring goes on at the new one")
+	var bond: Dictionary = {"id": "edda", "errand": "Raiders.", "have": 19, "want": 20, "done": false, "keepsake": "", "fee": 2900}
+	ui.set_ties({"ties": [bond]})
+	bond = bond.duplicate()
+	bond.merge({"have": 20, "done": true, "fee": 2030}, true)
+	ui.set_ties({"ties": [bond]})
+	ui.set_ties({"ties": [bond]})
+	check(stale == [9, 9] and (hire.call() as Button).disabled, "asked again when one of them becomes a friend: %s" % [stale])
+	ui.set_ties({"ties": []})
 	ui.set_companions({"fee": 3000, "companions": []})
 	ui.close_windows()
-	check(stale == [9, 9] and ui.offers_too_late() and not ui.offers_too_late(), "one that comes after the window was closed does not open it again")
+	check(stale == [9, 9, 9] and not ui.offers_wanted(), "an answer that comes after the window was closed does not open it again")
+	ui.wanted = true
+	check(ui.offers_wanted(), "one we asked for does")
+	ui.show_offers(newer)
+	ui.close_windows()
+	check(not ui.offers_wanted(), "once")
 	ui.set_companions({"fee": 2900, "companions": []})
 	ui.close_windows()
 	check(not ui.any_window_open(), "Esc closes it")

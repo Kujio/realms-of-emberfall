@@ -789,7 +789,7 @@ func interact() -> void:
 		return
 	match r.class_id:
 		"recruiter":
-			hud.companions.set("refreshing", false)  # (this answer is wanted, whatever else is on its way)
+			hud.companions.set("wanted", true)
 			Net.send(Proto.encode_recruiter_open({"npc_id": target_id}))
 		"teleporter", "ferry", "binder":
 			Net.send(Proto.encode_travel_open({"npc_id": target_id}))
@@ -1407,7 +1407,7 @@ func _on_world_message(msg: Dictionary) -> void:
 			pet_status = msg
 			hud.class_ui.call("set_pet", msg)
 		Proto.COMPANION_OFFERS:
-			if not bool(hud.companions.call("offers_too_late")):
+			if bool(hud.companions.call("offers_wanted")):
 				if not bool(hud.companions.call("offers_visible")):
 					_close_other_npc_windows()
 					hud.crafts.call("close_windows")
