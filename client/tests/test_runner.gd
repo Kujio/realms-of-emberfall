@@ -1343,6 +1343,16 @@ func _test_board_ui() -> void:
 	ui.show_board(msg.duplicate(true))
 	check(str(_board_row(ui, 0)["who"]).begins_with("Aldric") and _board_row(ui, 0).size() == 1, "our own notice stands first, with nothing to ask of it")
 	check(int(ui.form()["kind"]) == 1 and str(ui.form()["zone"]) == "rattlebone_warren" and (ui.get("_post") as Button).text == "Change", "the form holds it")
+	(ui.get("_text") as LineEdit).text = "Half a thought"
+	own["minutes"] = 12
+	ui.show_board(msg.duplicate(true))
+	check(str(ui.form()["text"]) == "Half a thought", "and what is written over it, as time passes")
+	own.merge({"text": "rats, by /lfg", "kind": 5, "zone_id": ""}, true)
+	ui.show_board(msg.duplicate(true))
+	check(str(ui.form()["text"]) == "rats, by /lfg" and int(ui.form()["kind"]) == 5 and str(ui.form()["zone"]) == "", "one changed by other means shows as it is now")
+	own["text"] = ""
+	ui.show_board(msg.duplicate(true))
+	check(str(ui.form()["text"]) == "", "and so does one whose words are gone")
 	(ui.get("_down") as Button).pressed.emit()
 	check(said.back() == ["down"], "and it can come down")
 	var asks: Array = (ui.get("_asks") as Node).find_children("*", "Button", true, false)

@@ -44,7 +44,8 @@ var _role_checks: Array[CheckBox] = []
 var _text: LineEdit
 var _post: Button
 var _down: Button
-var _form_for: int = -1  # the notice the form was filled from (0 = a new one, -1 = not filled yet)
+const NOT_FILLED: Array = [-1]
+var _form_for: Array = NOT_FILLED  # our notice as the form last had it from the server ([] = none up)
 
 
 func _ready() -> void:
@@ -207,11 +208,11 @@ func show_board(msg: Dictionary) -> void:
 		_kind.set_item_disabled(k, not bool(msg["may_post_raid" if k == RAID else "may_post"]))
 	_post.text = "Post" if mine.is_empty() else "Change"
 	_down.disabled = mine.is_empty()
-	# The form is filled when the window opens, and when a notice of ours goes up or comes down; never while it is
-	# being written in.
-	var now: int = int(mine.get("id", 0))
+	# The form is filled when the window opens, and when a notice of ours goes up or says something else than it did (by
+	# /lfg, say); as long as that stays the same, what is being written stays too.
+	var now: Array = [] if mine.is_empty() else ["id", "kind", "zone_id", "min_level", "max_level", "roles", "text"].map(func(k: String) -> Variant: return mine[k])
 	if now != _form_for:
-		if _form_for == -1 or now != 0:
+		if _form_for == NOT_FILLED or not now.is_empty():
 			_fill_form(mine)
 		_form_for = now
 	_dress_post()
@@ -427,7 +428,7 @@ func post() -> void:
 func open() -> void:
 	if _win.visible:
 		return
-	_form_for = -1
+	_form_for = NOT_FILLED
 	_win.visible = true
 	opened.emit(true)
 
