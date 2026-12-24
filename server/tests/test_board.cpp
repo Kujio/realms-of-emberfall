@@ -209,13 +209,54 @@ TEST_CASE("the board: asking to join, alone or with a group", "[board]") {
     b.group(8, {9});
     REQUIRE(b.post(notice(1, NoticeKind::Raid)) == BoardError::Ok);
     REQUIRE(b.ask(3, 1) == BoardError::Ok);  // while there is none yet
+    const std::uint32_t seen = b.board.of(1)->rev;
     REQUIRE(b.raids.admit(b.groups, 1, "P1", 6, 0.0).ok());
     b.settle();
     CHECK(b.board.asked(3, b.board.of(1)->id));  // the one they asked for has formed
+    CHECK(b.board.of(1)->rev == seen);
     REQUIRE(b.raids.disband(b.groups, 1).ok());
     b.settle();
     REQUIRE(b.board.of(1));
     CHECK_FALSE(b.board.asked(3, b.board.of(1)->id));  // and is gone
+    CHECK(b.board.of(1)->rev != seen);                 // so one who still sees the old notice does not ask by it
+  }
+  SECTION("asking alone, for a place in the raid leader's group, is not asking for another group of the raid") {
+    b.group(1, {31, 32});
+    b.group(6, {7});
+    REQUIRE(b.raids.admit(b.groups, 1, "P1", 6, 0.0).ok());
+    b.group(8, {9});
+    REQUIRE(b.post(notice(1, NoticeKind::Raid)) == BoardError::Ok);
+    const std::uint32_t seen = b.board.of(1)->rev;
+    REQUIRE(b.ask(2, 1) == BoardError::Ok);
+    REQUIRE(b.ask(8, 1) == BoardError::Ok);
+    // The lead of the raid and of the group both to a mate: the same company still.
+    REQUIRE(b.raids.make_leader(b.groups, 1, 31).ok());
+    REQUIRE(b.groups.make_leader(1, 31).ok());
+    b.settle();
+    REQUIRE(b.board.of(31));
+    const std::uint32_t id = b.board.of(31)->id;
+    CHECK(b.board.asked(2, id));
+    CHECK(b.board.of(31)->rev == seen);
+    // To the leader of the other group: the raid is the same, the group is not.
+    REQUIRE(b.raids.make_leader(b.groups, 31, 6).ok());
+    b.settle();
+    REQUIRE(b.board.of(6));
+    CHECK(b.board.of(6)->id == id);
+    CHECK(b.board.of(6)->rev != seen);
+    CHECK_FALSE(b.board.asked(2, id));
+    CHECK(b.board.asked(8, id));  // (who brings a group joins the raid)
+  }
+  SECTION("asking alone holds while its owner's own group comes and goes") {
+    REQUIRE(b.post(notice(1)) == BoardError::Ok);
+    REQUIRE(b.ask(2, 1) == BoardError::Ok);
+    b.group(1, {5});
+    b.settle();
+    CHECK(b.board.asked(2, b.board.of(1)->id));
+    REQUIRE(b.groups.leave(5).ok());
+    b.settle();
+    REQUIRE(b.board.of(1));
+    CHECK(b.board.asked(2, b.board.of(1)->id));
+    CHECK(b.board.of(1)->rev == 1);
   }
   SECTION("only so many asks at once") {
     for (std::int64_t who = 50; who < 56; ++who) REQUIRE(b.post(notice(who)) == BoardError::Ok);
@@ -401,14 +442,14 @@ TEST_CASE("the board over the wire: posted, asked, let in, and off the board whe
 
   // Asking, thinking better of it, asking again.
   const std::uint32_t id = st.notices[0].id;
-  b.send(proto::BoardJoin{id, true});
+  b.send(proto::BoardJoin{id, 1, true});
   h.tick();
   CHECK(board_of(h, b).notices[0].asked);
-  b.send(proto::BoardJoin{id, false});
+  b.send(proto::BoardJoin{id, 1, false});
   h.tick();
   CHECK_FALSE(board_of(h, b).notices[0].asked);
-  b.send(proto::BoardJoin{id, true});
-  c.send(proto::BoardJoin{id, true});  // (what is wanted is a wish, not a rule)
+  b.send(proto::BoardJoin{id, 1, true});
+  c.send(proto::BoardJoin{id, 1, true});  // (what is wanted is a wish, not a rule)
   const auto inv = h.last<proto::SocialInvite>(a.peer);
   REQUIRE(inv);
   CHECK(inv->kind == 4);
@@ -440,7 +481,7 @@ TEST_CASE("the board over the wire: posted, asked, let in, and off the board whe
   // Ignoring someone takes their notices off your board, and yours off theirs.
   d.send(proto::BoardOpen{true});
   REQUIRE(board_of(h, d).notices.size() == 1);
-  d.send(proto::BoardJoin{id, true});
+  d.send(proto::BoardJoin{id, 1, true});
   h.tick();
   const auto from_d = h.last<proto::SocialInvite>(a.peer);
   REQUIRE(from_d);
@@ -450,6 +491,10 @@ TEST_CASE("the board over the wire: posted, asked, let in, and off the board whe
   a.send(proto::BoardAnswer{from_d->ask_id, true});  // too late: they want nothing to do with each other
   CHECK(told(h, a, "That request no longer stands."));
   h.tick(12);
+  const auto closed = h.last<proto::SocialInvite>(a.peer);  // and its popup goes
+  REQUIRE(closed);
+  CHECK(closed->ask_id == from_d->ask_id);
+  CHECK(closed->expires_ms == 0);
   CHECK(board_of(h, a).asks.empty());
   CHECK(h.server->groups().group_count() == 1);
   CHECK(h.last<proto::GroupState>(b.peer)->members.size() == 2);
@@ -461,7 +506,7 @@ TEST_CASE("the board over the wire: posted, asked, let in, and off the board whe
   REQUIRE(ignored);
   CHECK(ignored->entries.size() >= 4);
   for (const auto& e : ignored->entries) CHECK_FALSE(e.seeking);  // nor does /who tell
-  d.send(proto::BoardJoin{id, true});
+  d.send(proto::BoardJoin{id, 1, true});
   CHECK(told(h, d, "no longer on the board"));
 
   a.send(proto::BoardTakeDown{});
@@ -496,9 +541,9 @@ TEST_CASE("the board over the wire: a group's leader brings the group to a raid"
   h.tick();
   REQUIRE(h.server->board().all().size() == 1);
   const std::uint32_t id = h.server->board().all().begin()->first;
-  b2.send(proto::BoardJoin{id, true});
+  b2.send(proto::BoardJoin{id, 1, true});
   CHECK(told(h, b2, "Only your group's leader can ask for the group."));
-  b1.send(proto::BoardJoin{id, true});
+  b1.send(proto::BoardJoin{id, 1, true});
   const auto inv = h.last<proto::SocialInvite>(a1.peer);
   REQUIRE(inv);
   CHECK(inv->kind == 5);
@@ -512,6 +557,49 @@ TEST_CASE("the board over the wire: a group's leader brings the group to a raid"
   a1.send(proto::BoardOpen{true});
   REQUIRE(board_of(h, a1).notices.size() == 1);
   CHECK(board_of(h, a1).notices[0].raid_groups == 2);
+}
+
+TEST_CASE("the board over the wire: who asks, asks for what they saw", "[board][raid][server]") {
+  Harness h;
+  Client a1(h), a2(h), b1(h), b2(h), c1(h), c2(h);
+  a1.login_and_enter("ra1", "Ravel");
+  a2.login_and_enter("ra2", "Rhona", "cleric");
+  b1.login_and_enter("rb1", "Borin");
+  b2.login_and_enter("rb2", "Brisa", "wizard");
+  c1.login_and_enter("rc1", "Corvin");
+  c2.login_and_enter("rc2", "Celia", "wizard");
+  h.tick(3);
+  a1.cmd("invite Rhona");
+  a2.cmd("join");
+  b1.cmd("invite Brisa");
+  b2.cmd("join");
+  c1.cmd("invite Celia");
+  c2.cmd("join");
+  h.tick(5);
+  a1.send(posting(NoticeKind::Raid));
+  c1.send(proto::BoardOpen{true});
+  REQUIRE(board_of(h, c1).notices.size() == 1);
+  const auto seen = board_of(h, c1).notices[0];
+  c1.send(proto::BoardJoin{seen.id, seen.rev, true});
+  const auto inv = h.last<proto::SocialInvite>(a1.peer);
+  REQUIRE(inv);
+  CHECK(inv->ask_id != 0);
+  // A raid forms and is gone again, all between two ticks.
+  a1.cmd("raidinvite Borin");
+  b1.cmd("raidaccept");
+  REQUIRE(h.server->raids().all().size() == 1);
+  b1.cmd("raidleave");
+  REQUIRE(h.server->raids().all().empty());
+  a1.send(proto::BoardAnswer{inv->ask_id, true});  // it was that raid they asked to join
+  CHECK(told(h, a1, "That request no longer stands."));
+  CHECK(h.server->raids().all().empty());
+  c1.send(proto::BoardJoin{seen.id, seen.rev, true});  // by the notice as it was
+  CHECK(told(h, c1, "Look again before you ask."));
+  CHECK(h.server->board().asks_on(seen.id).empty());
+  const auto now = board_of(h, c1).notices[0];
+  CHECK(now.rev != seen.rev);
+  c1.send(proto::BoardJoin{seen.id, now.rev, true});
+  CHECK(h.server->board().asks_on(seen.id).size() == 1);
 }
 
 TEST_CASE("the board: /lfg posts, lists and takes down; a notice goes with its owner's logout", "[board][server]") {
@@ -624,7 +712,7 @@ TEST_CASE("hostile board traffic never crashes the server", "[board][server][fuz
       case 0: who.send(proto::BoardOpen{rng() % 2 == 0}); break;
       case 1: who.send(posting(static_cast<NoticeKind>(rng() % 8), static_cast<int>(rng() % 70), static_cast<int>(rng() % 256), std::string(rng() % 160, 'w'), zones[rng() % zones.size()], static_cast<int>(rng() % 20))); break;
       case 2: who.send(proto::BoardTakeDown{}); break;
-      case 3: who.send(proto::BoardJoin{static_cast<std::uint32_t>(rng() % 40), rng() % 4 != 0}); break;
+      case 3: who.send(proto::BoardJoin{static_cast<std::uint32_t>(rng() % 40), static_cast<std::uint32_t>(rng() % 8 == 0 ? rng() : 1), rng() % 4 != 0}); break;
       case 4: who.send(proto::BoardAnswer{static_cast<std::uint32_t>(rng() % 60), rng() % 3 != 0}); break;
       default: who.cmd(words[rng() % words.size()]); break;
     }

@@ -148,9 +148,10 @@ inline constexpr std::array<const char*, kBoardRoles> kBoardRoleNames = {"tank",
 inline constexpr std::uint8_t kBoardAllRoles = (1u << kBoardRoles) - 1;
 
 struct BoardRules {
+  bool given = false;              // the content has a board section (the tests' own may do without)
   float notice_seconds = 3600.0f;  // a notice stays up this long (posting it again starts over)
   float ask_seconds = 180.0f;      // an ask waits this long for its answer
-  int text_max = 100;              // characters of a notice's own words
+  int text_max = 100;              // UTF-8 bytes of a notice's own words
   float tell_seconds = 300.0f;     // a new notice is told to those it suits, but one player's at most this often
   float cry_min = 45.0f;           // seconds between a herald's cries of a notice (with someone there to hear)
   float cry_max = 90.0f;

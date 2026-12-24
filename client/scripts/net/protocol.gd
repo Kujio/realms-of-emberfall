@@ -1238,6 +1238,7 @@ static func _dec_WhoEntry(r: Reader) -> Dictionary:
 
 static func _enc_BoardNotice(w: Writer, m: Dictionary) -> void:
 	w.u32(int(m.get("id", 0)))
+	w.u32(int(m.get("rev", 0)))
 	w.text(str(m.get("name", "")), 15)
 	w.text(str(m.get("class_id", "")), 32)
 	w.u8(int(m.get("level", 0)))
@@ -1266,6 +1267,7 @@ static func _enc_BoardNotice(w: Writer, m: Dictionary) -> void:
 static func _dec_BoardNotice(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
 	m["id"] = r.u32()
+	m["rev"] = r.u32()
 	m["name"] = r.text(15)
 	m["class_id"] = r.text(32)
 	m["level"] = r.u8()
@@ -4094,12 +4096,14 @@ static func encode_board_join(m: Dictionary = {}) -> PackedByteArray:
 	var w: Writer = Writer.new()
 	w.u16(177)
 	w.u32(int(m.get("notice_id", 0)))
+	w.u32(int(m.get("rev", 0)))
 	w.boolean(bool(m.get("ask", false)))
 	return w.data()
 
 static func _dec_msg_177(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
 	m["notice_id"] = r.u32()
+	m["rev"] = r.u32()
 	m["ask"] = r.boolean()
 	return m
 

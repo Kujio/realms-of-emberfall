@@ -1161,6 +1161,7 @@ struct WhoEntry {
 
 struct BoardNotice {
   std::uint32_t id{};
+  std::uint32_t rev{};
   std::string name;
   std::string class_id;
   std::uint8_t level{};
@@ -1183,6 +1184,7 @@ struct BoardNotice {
   bool fits{};
   void encode(Writer& w) const {
     w.u32(id);
+    w.u32(rev);
     w.str(name, 15);
     w.str(class_id, 32);
     w.u8(level);
@@ -1211,6 +1213,7 @@ struct BoardNotice {
   }
   bool decode(Reader& r) {
     if (!r.u32(id)) return false;
+    if (!r.u32(rev)) return false;
     if (!r.str(name, 15)) return false;
     if (!r.str(class_id, 32)) return false;
     if (!r.u8(level)) return false;
@@ -5024,13 +5027,16 @@ struct BoardJoin {
   static constexpr Direction kDirection = Direction::ClientToServer;
   static constexpr const char* kName = "BoardJoin";
   std::uint32_t notice_id{};
+  std::uint32_t rev{};
   bool ask{};
   void encode(Writer& w) const {
     w.u32(notice_id);
+    w.u32(rev);
     w.boolean(ask);
   }
   bool decode(Reader& r) {
     if (!r.u32(notice_id)) return false;
+    if (!r.u32(rev)) return false;
     if (!r.boolean(ask)) return false;
     return true;
   }

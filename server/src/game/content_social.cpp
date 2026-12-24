@@ -254,6 +254,7 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
       return;
     }
     BoardRules& R = s.board;
+    R.given = true;
     R.notice_seconds = p.num(b, "notice_seconds", w, R.notice_seconds);
     R.ask_seconds = p.num(b, "ask_seconds", w, R.ask_seconds);
     R.text_max = p.integer(b, "text_max", w, R.text_max);
@@ -539,8 +540,8 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   for (std::size_t i = 0; i < kBoardRoles; ++i)
     for (const auto& id : B.roles[i])
       if (!c.find_class(id)) e.push_back(std::string("social.board.roles.") + kBoardRoleNames[i] + ": unknown class '" + id + "'");
-  // Every class has a part to take (content that sets no parts at all, as the tests' own may, has nobody left out).
-  if (std::any_of(B.roles.begin(), B.roles.end(), [](const auto& ids) { return !ids.empty(); }))
+  // Every class has a part to take.
+  if (B.given)
     for (const auto& cl : c.classes)
       if (std::none_of(B.roles.begin(), B.roles.end(), [&](const auto& ids) { return std::find(ids.begin(), ids.end(), cl.id) != ids.end(); }))
         e.push_back("social.board.roles: class '" + cl.id + "' has no part to take");

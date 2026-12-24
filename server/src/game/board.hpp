@@ -23,6 +23,7 @@ const char* notice_kind_text(NoticeKind k);  // "hunting", "a dungeon"...
 
 struct Notice {
   std::uint32_t id = 0;
+  std::uint32_t rev = 1;    // moves on when joining by it would lead somewhere else: another raid, another leader's group
   std::int64_t owner = 0;
   std::string owner_name;
   std::uint32_t group = 0;  // the owner's group (0 = alone)
@@ -44,6 +45,8 @@ struct BoardAsk {
   std::string who_name;
   std::uint32_t group = 0;  // the group they lead and bring to a raid (0 = just themselves)
   std::uint32_t raid = 0;   // the raid they asked to join (0 = one yet to be formed)
+  std::int64_t owner = 0;   // whose notice it was, and the group they would be in, asking alone: a raid's notice may pass to
+  std::uint32_t into = 0;   // the leader of another group of it
   double expires_at = 0.0;
 };
 
@@ -67,6 +70,7 @@ enum class BoardError : std::uint8_t {
   RaidFull,       // asking for a group: the raid has all the groups it may
   WholeGroups,    // asking alone: the raid's leader does not lead a group of their own to take you into
   NoAsk,          // nobody of that name is asking
+  Changed,        // asking: the notice leads somewhere else than when they saw it
   AskGone,        // the ask that was answered no longer stands
 };
 const char* board_error_text(BoardError e);
@@ -111,6 +115,7 @@ class BoardRegistry {
   const Notice* find(std::uint32_t id) const;
   const Notice* of(std::int64_t owner) const;
   std::vector<const BoardAsk*> asks_on(std::uint32_t notice) const;  // oldest first
+  const BoardAsk* find_ask(std::uint32_t id) const;
   bool asked(std::int64_t who, std::uint32_t notice) const;
   const std::map<std::uint32_t, Notice>& all() const { return notices_; }  // oldest first
   // Moves on with every change to notices or asks.

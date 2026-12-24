@@ -318,8 +318,9 @@ void Zone::tick_companions(PlayerEntity& p, float seconds, ZoneSink& sink) {
       companion_say(p, h, CompanionLine::Farewell, sink);
       say(h.def->name + "'s time with you is over.");
       send_away(h, sink);
+      const std::string who = h.def->id;
       it = p.companions.erase(it);
-      p.companion_talk.now = nullptr;
+      companions_left(p, who);
       p.save_dirty = true;
       continue;
     }
@@ -356,6 +357,17 @@ void Zone::tick_companions(PlayerEntity& p, float seconds, ZoneSink& sink) {
 
 // ---------------------------------------------------------------- a word on the road (Phase 64)
 
+void Zone::companions_hush(PlayerEntity& p) {
+  const CompanionRules& R = content_.companions.rules;
+  p.companion_talk.now = nullptr;
+  p.companion_talk.wait = R.talk_min + static_cast<float>(rng_.uniform()) * (R.talk_max - R.talk_min);
+}
+
+void Zone::companions_left(PlayerEntity& p, const std::string& person) {
+  const CompanionTalk& t = p.companion_talk;
+  if (t.now && std::find(t.who.begin(), t.who.end(), person) != t.who.end()) companions_hush(p);
+}
+
 // Two of a player's companions, by their side and with no fight on, talk now and then: one opens, the other answers.
 // A fight, or either of them going, ends it. Everyone near hears it, as they do the townsfolk's talk.
 void Zone::companions_talk(PlayerEntity& p, float seconds, ZoneSink& sink) {
@@ -363,14 +375,8 @@ void Zone::companions_talk(PlayerEntity& p, float seconds, ZoneSink& sink) {
   constexpr std::size_t kRemembers = 12;
   const CompanionContent& cc = content_.companions;
   CompanionTalk& t = p.companion_talk;
-  const auto rest = [&] {
-    t.now = nullptr;
-    t.wait = cc.rules.talk_min + static_cast<float>(rng_.uniform()) * (cc.rules.talk_max - cc.rules.talk_min);
-  };
-  if (cc.talk.empty() || p.companions.size() < 2) {
-    t.now = nullptr;
-    return;
-  }
+  const auto rest = [&] { companions_hush(p); };
+  if (cc.talk.empty() || p.companions.size() < 2) return;
   if (t.wait <= 0.0f && !t.now) rest();
   t.wait -= seconds;
   if (t.wait > 0.0f && !(t.now && in_combat(p))) return;
@@ -963,8 +969,9 @@ void Zone::companion_command(EntityId player, CompanionOrder order, std::string_
     companion_say(p, *one, CompanionLine::Farewell, sink);
     say(one->def->name + " leaves you.");
     send_away(*one, sink);
+    const std::string who = one->def->id;
     p.companions.erase(p.companions.begin() + (one - p.companions.data()));
-    p.companion_talk.now = nullptr;  // (were they in the middle of a word)
+    companions_left(p, who);
     p.save_dirty = true;
     send_companions(p, sink, true);
     return;

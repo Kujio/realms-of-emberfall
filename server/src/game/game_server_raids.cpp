@@ -363,6 +363,7 @@ void GameServer::show_lockouts(Session& s) {
 void GameServer::raid_changed(const RaidChange& c, const std::string& message, std::int64_t except, const std::vector<std::int64_t>& quiet) {
   if (c.ok()) persist_raid(c.id());
   raids_.prune_invites(groups_);  // a new raid leader, or a raid gone: invitations from the old one lapse
+  if (groups_loaded_ && raids_loaded_) board_reconcile();  // no raid comes and goes without the board noticing
   for (const std::uint32_t gid : c.groups)
     if (const Group* g = groups_.find(gid))
       for (const auto& m : g->members)

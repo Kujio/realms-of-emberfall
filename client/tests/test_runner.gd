@@ -1242,7 +1242,7 @@ func _companion(id: String, more: Dictionary = {}) -> Dictionary:
 
 
 func _board_notice(id: int, who: String, over: Dictionary = {}) -> Dictionary:
-	var n: Dictionary = {"id": id, "name": who, "class_id": "shadow_knight", "level": 12, "kind": 3, "zone_id": "rattlebone_warren", "zone": "The Rattlebone Warren",
+	var n: Dictionary = {"id": id, "rev": 3, "name": who, "class_id": "shadow_knight", "level": 12, "kind": 3, "zone_id": "rattlebone_warren", "zone": "The Rattlebone Warren",
 		"at": "Emberhold", "min_level": 8, "max_level": 14, "roles": 2, "text": "Bring torches", "size": 1, "most": 6, "raid_groups": 0, "others": [],
 		"minutes": 41, "mine": false, "ours": false, "asked": false, "fits": true}
 	n.merge(over, true)
@@ -1275,7 +1275,7 @@ func _test_board_ui() -> void:
 	ui.opened.connect(func(on: bool) -> void: said.append(["open", on]))
 	ui.posted.connect(func(n: Dictionary) -> void: said.append(["post", n]))
 	ui.taken_down.connect(func() -> void: said.append(["down"]))
-	ui.joined.connect(func(id: int, ask: bool) -> void: said.append(["join", id, ask]))
+	ui.joined.connect(func(id: int, rev: int, ask: bool) -> void: said.append(["join", id, rev, ask]))
 	ui.answered.connect(func(id: int, yes: bool) -> void: said.append(["answer", id, yes]))
 	ui.command.connect(func(t: String) -> void: said.append(["command", t]))
 	var group: Array = [{}]
@@ -1292,10 +1292,18 @@ func _test_board_ui() -> void:
 	check((_board_row(ui, 2)["Ask to join"] as Button).disabled, "nobody asks to join at the wrong level")
 	(_board_row(ui, 0)["Withdraw"] as Button).pressed.emit()
 	(_board_row(ui, 1)["Ask to join"] as Button).pressed.emit()
-	check(said.slice(1) == [["join", 7, false], ["join", 5, true]], "asked, and no longer: %s" % [said])
+	check(said.slice(1) == [["join", 7, 3, false], ["join", 5, 3, true]], "asked, and no longer: %s" % [said])
 	check(BoardUi.what_line(_board_notice(1, "X")) == "A dungeon in The Rattlebone Warren, levels 8 to 14. Wanted: Healer", "what it is for: %s" % BoardUi.what_line(_board_notice(1, "X")))
 	check(BoardUi.what_line(_board_notice(1, "X", {"zone": "", "kind": 5, "min_level": 9, "max_level": 9, "roles": 0})) == "Something else, level 9", "anywhere, one level, anyone")
 	check(BoardUi.who_line(_board_notice(1, "X", {"size": 3, "others": ["cleric", "wizard"], "raid_groups": 2, "minutes": 1})).ends_with("3 of 6, with Cleric, Wizard; 2 groups in the raid. 1 minute left"), "who is with them")
+	# A notice that leads somewhere else by now: its button asks for what the row shows.
+	var moved: Dictionary = msg.duplicate(true)
+	for n: Dictionary in moved["notices"]:
+		n["rev"] = 4
+	ui.show_board(moved)
+	(_board_row(ui, 1)["Ask to join"] as Button).pressed.emit()
+	check(said.pop_back() == ["join", 5, 4, true], "asked by the notice as it is now")
+	ui.show_board(msg)
 	# Time passes: the row under the mouse stays the same row.
 	var row: Node = (ui.get("_rows") as Node).get_child(1)
 	(msg["notices"] as Array)[1]["minutes"] = 40

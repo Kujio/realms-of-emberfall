@@ -3293,7 +3293,9 @@ is another game's race name, and it was replaced.
 - **An answer is to the ask that was shown**, by its number, and not to whoever of that name is asking by then. `/letin` and `/turnaway`
   go by the name, as the one who types sees no number.
 - **To ask to join a raid is to ask for that raid.** Should it disband, the ask lapses, and does not turn into one for the next raid.
-  Where none had formed yet, it is for the one the notice's owner forms.
+  Where none had formed yet, it is for the one the notice's owner forms. One who asks alone asks for a place in the raid leader's own
+  group, so that ask lapses too when the raid's lead goes to another group's leader. A click on Join carries what the notice was when it
+  was shown, and one that would lead somewhere else by now is refused, with the board as it is.
 - **The board opens anywhere** (N, `/board`). Having to walk to a city to find company would keep the hunters it is for from using it. The
   heralds are there so that a city lets newcomers know that there is such a thing.
 - **`/who` says LFG only of those with a notice up.** It used to say so of everybody without a group, wanted or not.

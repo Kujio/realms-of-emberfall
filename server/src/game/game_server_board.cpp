@@ -73,6 +73,7 @@ void GameServer::board_reconcile() {
 void GameServer::board_tick() {
   if (!groups_loaded_ || !raids_loaded_) return;
   board_reconcile();
+  board_close_popups();
   std::erase_if(board_told_, [&](const auto& kv) { return kv.second <= now_; });
   // Those looking at it see it change at once, and what comes of people moving about and time passing a little later.
   const bool changed = board_.version() != board_seen_version_;
@@ -83,6 +84,18 @@ void GameServer::board_tick() {
       if (s.board_open && s.state == State::InWorld) send_board(s, false);
   }
   heralds_cry();
+}
+
+// An ask answered in words, withdrawn or lapsed: whoever has its popup before them need not answer it any more.
+void GameServer::board_close_popups() {
+  std::erase_if(board_popups_, [this](const auto& kv) {
+    const auto& [ask, who] = kv;
+    const BoardAsk* a = board_.find_ask(ask);
+    const Notice* n = a ? board_.find(a->notice) : nullptr;
+    if (n && n->owner == who) return false;
+    if (Session* o = in_world_by_char(who)) send(o->peer, proto::SocialInvite{kInviteAsk, "", "", 0, ask});
+    return true;
+  });
 }
 
 void GameServer::send_board(Session& s, bool force) {
@@ -104,6 +117,7 @@ void GameServer::send_board(Session& s, bool force) {
     if (!p) continue;
     proto::BoardNotice b;
     b.id = id;
+    b.rev = n.rev;
     b.name = n.owner_name;
     b.class_id = p->class_id;
     b.level = level_byte(p->level);
@@ -232,6 +246,10 @@ void GameServer::handle(Session& s, const proto::BoardJoin& m) {
     system_to(s, board_error_text(BoardError::NoNotice));
     return send_board(s, true);
   }
+  if (m.rev != n->rev) {
+    system_to(s, board_error_text(BoardError::Changed));
+    return send_board(s, true);
+  }
   if (const BoardError e = board_.ask(groups_, raids_, n->id, s.char_id, s.char_name, me->level, now_); e != BoardError::Ok) {
     system_to(s, board_error_text(e));
     return send_board(s, true);
@@ -245,6 +263,7 @@ void GameServer::handle(Session& s, const proto::BoardJoin& m) {
     const std::string who = "level " + std::to_string(me->level) + " " + (cl ? cl->name : me->class_id);
     send(o->peer, proto::SocialInvite{g ? kInviteAskGroup : kInviteAsk, s.char_name, g ? who + ", leading " + std::to_string(g->members.size()) : who,
                                       static_cast<std::uint32_t>(std::lround(static_cast<double>(board_.rules().ask_seconds) * 1000.0)), ask});
+    board_popups_[ask] = o->char_id;
     system_to(*o, s.char_name + " (" + who + ") asks to " + (g ? "bring a group of " + std::to_string(g->members.size()) + " to your raid" : "join you") +
                       ". (/letin " + s.char_name + " or /turnaway " + s.char_name + ")");
   }

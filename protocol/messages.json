@@ -307,6 +307,7 @@
     ],
     "BoardNotice": [
       {"name": "id", "type": "u32"},
+      {"name": "rev", "type": "u32", "_comment": "moves on when joining by it would lead somewhere else (another raid, another leader's group)"},
       {"name": "name", "type": "string", "max": 15, "_comment": "whose it is"},
       {"name": "class_id", "type": "string", "max": 32},
       {"name": "level", "type": "u8"},
@@ -918,7 +919,7 @@
       {"name": "kind", "type": "u8", "_comment": "0 group, 1 guild, 2 raid (Phase 14), 3 a quest shared with you (Phase 60), 4 someone answers your notice on the group board, 5 so does a group's leader, for your raid (Phase 64)"},
       {"name": "from_name", "type": "string", "max": 15},
       {"name": "guild_name", "type": "string", "max": 64, "_comment": "the guild's name (kind 1), or the quest's (kind 3), or who they are (kinds 4 and 5: 'level 12 Cleric')"},
-      {"name": "expires_ms", "type": "u32"},
+      {"name": "expires_ms", "type": "u32", "_comment": "0 (kinds 4 and 5): that ask no longer stands, close its popup"},
       {"name": "ask_id", "type": "u32", "_comment": "kinds 4 and 5: which ask, for BoardAnswer (v38); else 0"}
     ]},
     {"id": 144, "name": "GuildInfo", "dir": "s2c", "channel": 0, "fields": [
@@ -1093,6 +1094,7 @@
     {"id": 176, "name": "BoardTakeDown", "dir": "c2s", "channel": 0, "fields": []},
     {"id": 177, "name": "BoardJoin", "dir": "c2s", "channel": 0, "_comment": "Phase 64: ask to join the one whose notice it is (a group's leader, for a raid's notice: with the group), or no longer ask.", "fields": [
       {"name": "notice_id", "type": "u32"},
+      {"name": "rev", "type": "u32", "_comment": "BoardNotice.rev as it was shown: one that has moved on since is refused, and the board sent again"},
       {"name": "ask", "type": "bool"}
     ]},
     {"id": 178, "name": "BoardAnswer", "dir": "c2s", "channel": 0, "fields": [

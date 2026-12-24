@@ -915,3 +915,21 @@ TEST_CASE("companions: two of them have a word on the road, and a fight ends it"
     CHECK(lines().size() < x->lines.size());
   }
 }
+
+TEST_CASE("companions: one who leaves ends their own talk, and nobody else's", "[companions][zone]") {
+  Camp f({"hale_brannock", "edda_corwen", "rhona_vale"});
+  const int second = static_cast<int>(std::lround(1.0f / kDt));
+  const CompanionTalk& t = f.p().companion_talk;
+  REQUIRE(f.until(second * static_cast<int>(cc().rules.talk_max + 60.0f), [&] { return t.now != nullptr; }));
+  const CompanionExchange* x = t.now;
+  const auto who = t.who;
+  std::string third;
+  for (const auto& h : f.p().companions)
+    if (h.def->id != who[0] && h.def->id != who[1]) third = h.def->id;
+  f.zone.companion_command(f.me, CompanionOrder::Dismiss, third, 0, f.sink);
+  REQUIRE(f.p().companions.size() == 2);
+  CHECK(t.now == x);
+  f.zone.companion_command(f.me, CompanionOrder::Dismiss, who[1], 0, f.sink);
+  CHECK(t.now == nullptr);
+  CHECK(t.wait >= cc().rules.talk_min);
+}

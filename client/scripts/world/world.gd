@@ -1520,9 +1520,12 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.BOARD_STATE:
 			hud.board.call("show_board", msg)
 		Proto.SOCIAL_INVITE:
-			UI.sound("invite")
-			last_invite = msg
-			hud.social.call("show_invite", msg)
+			if int(msg["ask_id"]) != 0 and int(msg["expires_ms"]) == 0:  # an ask that was shown us no longer stands
+				hud.social.call("close_ask", int(msg["ask_id"]))
+			else:
+				UI.sound("invite")
+				last_invite = msg
+				hud.social.call("show_invite", msg)
 		Proto.GUILD_INFO:
 			guild_info = msg
 			hud.social.call("set_guild", msg)
@@ -2002,7 +2005,7 @@ func _build_hud() -> void:
 	hud.board.connect("opened", func(on: bool) -> void: Net.send(Proto.encode_board_open({"open": on})))
 	hud.board.connect("posted", func(notice: Dictionary) -> void: Net.send(Proto.encode_board_post(notice)))
 	hud.board.connect("taken_down", func() -> void: Net.send(Proto.encode_board_take_down({})))
-	hud.board.connect("joined", func(id: int, ask: bool) -> void: Net.send(Proto.encode_board_join({"notice_id": id, "ask": ask})))
+	hud.board.connect("joined", func(id: int, rev: int, ask: bool) -> void: Net.send(Proto.encode_board_join({"notice_id": id, "rev": rev, "ask": ask})))
 	hud.board.connect("answered", func(ask_id: int, accept: bool) -> void:
 		answer_ask(ask_id, accept)
 		hud.social.call("close_ask", ask_id))

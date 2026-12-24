@@ -6,7 +6,7 @@ extends Control
 signal opened(on: bool)  # the window was opened or closed: only while it is open does the server send the board
 signal posted(notice: Dictionary)  # the fields of a BoardPost
 signal taken_down
-signal joined(notice_id: int, ask: bool)
+signal joined(notice_id: int, rev: int, ask: bool)  # rev: of the notice as it is shown
 signal answered(ask_id: int, accept: bool)
 signal command(text: String)
 signal tell_requested(who: String)
@@ -274,10 +274,10 @@ static func ask_line(a: Dictionary) -> String:
 		"join you" if int(a["group_size"]) == 0 else "bring a group of %d to your raid" % int(a["group_size"])]
 
 
-## Rows are rebuilt only when a notice came, went or changed what can be done about it: a row is not to be taken from
+## Rows are rebuilt only when a notice came, went, leads somewhere else or changed what can be done about it: a row is not to be taken from
 ## under the mouse because a minute has passed.
 func _draw_notices(notices: Array) -> void:
-	var keys: Array = notices.map(func(n: Dictionary) -> Array: return [int(n["id"]), str(n["name"]), _choices(n)])
+	var keys: Array = notices.map(func(n: Dictionary) -> Array: return [int(n["id"]), int(n["rev"]), str(n["name"]), _choices(n)])
 	if keys != _shown:
 		_shown = keys
 		for c: Node in _rows.get_children():
@@ -336,9 +336,10 @@ func _row(n: Dictionary) -> Control:
 	if can.is_empty():
 		return row
 	var id: int = int(n["id"])
+	var rev: int = int(n["rev"])
 	var who: String = str(n["name"])
 	var ask: bool = not bool(n["asked"])
-	var b: Button = _button(line, str(can[0]), func() -> void: joined.emit(id, ask))
+	var b: Button = _button(line, str(can[0]), func() -> void: joined.emit(id, rev, ask))
 	b.disabled = not bool(can[1])
 	b.tooltip_text = str(can[2])
 	if bool(can[3]):

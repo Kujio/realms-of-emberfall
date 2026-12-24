@@ -238,6 +238,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   bool board_shows(const Session& viewer, const Notice& n);
   void board_reconcile();
   void board_tick();
+  void board_close_popups();
   void board_post(Session& s, NoticeKind kind, const std::string& zone, int min_level, int max_level, std::uint8_t roles, const std::string& raw);
   void board_take_down(Session& s);
   void board_answer(Session& s, BoardError found, const BoardAsk& a, bool accept);
@@ -488,6 +489,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   BoardRegistry board_;                         // Phase 64
   std::uint64_t board_seen_version_ = 0;        // as last shown to those with the board open
   double board_refresh_at_ = 0.0;
+  std::unordered_map<std::uint32_t, std::int64_t> board_popups_;  // asks someone was shown a popup of -> who
   std::unordered_map<std::int64_t, double> board_told_;  // who posted lately -> when their next notice is told to others
   struct HeraldTurn {
     double next_at = 0.0;

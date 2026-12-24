@@ -1305,6 +1305,8 @@ class Zone {
   HiredCompanion* find_hired(PlayerEntity& p, std::string_view person);
   void send_offers(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
   void restore_companions(PlayerEntity& p, const std::string& saved);
+  void companions_hush(PlayerEntity& p);  // no more of what they were saying: the next talk is a full wait away
+  void companions_left(PlayerEntity& p, const std::string& person);  // one is gone from the roster, maybe in the middle of a word
   void companions_talk(PlayerEntity& p, float seconds, ZoneSink& sink);  // Phase 64: two of them have a word on the road
   void companion_say(PlayerEntity& p, const HiredCompanion& h, CompanionLine line, ZoneSink& sink, const std::string& hole = "", const std::string& with = "");
   void dress_companion(MobEntity& m, const HiredCompanion& h, int level);
