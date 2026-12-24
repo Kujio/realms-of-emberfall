@@ -247,6 +247,24 @@ TEST_CASE("the board: what comes down by itself, and who a notice passes to", "[
     CHECK(b.board.of(11));  // (its leader's own group has room for one more)
     CHECK_FALSE(b.board.of(21));
   }
+  SECTION("a raid's notice stays with the raid when its poster's group leaves it") {
+    b.group(1, {2});
+    b.group(11, {12});
+    b.group(21, {22});
+    REQUIRE(b.post(notice(1, NoticeKind::Raid)) == BoardError::Ok);
+    REQUIRE(b.raids.admit(b.groups, 1, "P1", 11, 0.0).ok());
+    const auto before = b.board.version();
+    CHECK(b.settle().empty());
+    CHECK(b.board.version() != before);  // it is a raid's now
+    REQUIRE(b.raids.admit(b.groups, 1, "P1", 21, 0.0).ok());
+    REQUIRE(b.raids.leave(b.groups, 1).ok());
+    CHECK(b.settle().empty());
+    CHECK_FALSE(b.board.of(1));
+    REQUIRE(b.board.all().size() == 1);
+    const Raid* left = b.raids.raid_of_group(b.groups.group_of(11)->id);
+    REQUIRE(left);
+    CHECK(b.board.all().begin()->second.owner == left->leader);
+  }
   SECTION("asks lapse: too old, their asker gone, or in company") {
     REQUIRE(b.post(notice(1)) == BoardError::Ok);
     const std::uint32_t id = b.board.of(1)->id;
@@ -380,6 +398,9 @@ TEST_CASE("the board over the wire: posted, asked, let in, and off the board whe
   d.cmd("ignore Aldric");
   h.tick(70);
   CHECK(board_of(h, d).notices.empty());
+  d.cmd("who");
+  h.tick();
+  for (const auto& e : h.last<proto::WhoResults>(d.peer)->entries) CHECK_FALSE(e.seeking);  // nor does /who tell
   d.send(proto::BoardJoin{id, true});
   CHECK(told(h, d, "no longer on the board"));
 

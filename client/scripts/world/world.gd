@@ -796,6 +796,7 @@ func interact() -> void:
 		"herald":  # Phase 64: they say their piece, and the board opens
 			Net.send(Proto.encode_npc_talk({"npc_id": target_id}))
 			_close_other_npc_windows()
+			hud.crafts.call("close_windows")
 			hud.board.call("open")
 		"teleporter", "ferry", "binder":
 			Net.send(Proto.encode_travel_open({"npc_id": target_id}))

@@ -3208,7 +3208,7 @@ func _board_run(world: Node, lp: Node3D) -> void:
 			for n: Dictionary in notices:
 				if (bool(n["mine"]) if lead else bool(n["ours"])) and int(n["size"]) == 2:
 					_result["board_seen"] = true
-			if since > 1.5 and bool(_result.get("board_seen", false)):
+			if since > 1.5 and bool(_result.get("board_seen", false)) and bool(ui.call("board_visible")):
 				var view: Rect2 = get_viewport().get_visible_rect()
 				_result["board_on_screen"] = DisplayServer.get_name() == "headless" or view.encloses((ui.get("_win") as Control).get_global_rect())
 				_board_shot("grouped")

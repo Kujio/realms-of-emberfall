@@ -1131,8 +1131,10 @@ void GameServer::who(Session& s, const Command& c) {
     ++total;
     const Group* grp = groups_.group_of(o.char_id);
     const Zone* z = zone_for(o);
+    const Notice* up = board_.of(o.char_id);  // Phase 64
+    const bool seeks = up && board_shows(s, *up);
     found.push_back({o.char_name, static_cast<std::uint8_t>(std::clamp(p->level, 1, 255)), p->class_id, o.race, zone_display(o.zone_id), cand.guild,
-                     o.is_admin, static_cast<std::uint8_t>(grp ? grp->members.size() : 0), z ? z->title_of(*p) : std::string(), board_.of(o.char_id) != nullptr});
+                     o.is_admin, static_cast<std::uint8_t>(grp ? grp->members.size() : 0), z ? z->title_of(*p) : std::string(), seeks});
   }
   std::sort(found.begin(), found.end(), [](const proto::WhoEntry& a, const proto::WhoEntry& b) { return a.name < b.name; });
   if (found.size() > static_cast<std::size_t>(content_.social.who_max_results)) found.resize(static_cast<std::size_t>(content_.social.who_max_results));

@@ -178,8 +178,10 @@ std::vector<BoardDrop> BoardRegistry::reconcile(const GroupRegistry& groups, con
     }
     // Whose it is now: the leader of the group (or raid) it was posted for, if that still stands.
     const Group* g = n.group != 0 ? groups.find(n.group) : nullptr;
-    if (g) {
-      const Raid* r = n.kind == NoticeKind::Raid ? raids.raid_of_group(g->id) : nullptr;
+    const Raid* standing = n.kind == NoticeKind::Raid && n.raid != 0 ? raids.find(n.raid) : nullptr;  // (its poster's group may have left it)
+    if (g || standing) {
+      const std::uint32_t was = n.raid;
+      const Raid* r = standing ? standing : n.kind == NoticeKind::Raid ? raids.raid_of_group(g->id) : nullptr;
       const std::int64_t lead = r ? r->leader : g->leader;
       if (r && r->id != n.raid) {
         if (r->leader != n.owner) {  // they have joined someone else's raid
@@ -190,6 +192,7 @@ std::vector<BoardDrop> BoardRegistry::reconcile(const GroupRegistry& groups, con
       } else if (!r) {
         n.raid = 0;
       }
+      if (n.raid != was) ++version_;
       if (lead != n.owner) {
         const Group* theirs = groups.group_of(lead);
         const GroupMemberRef* m = theirs ? theirs->member(lead) : nullptr;

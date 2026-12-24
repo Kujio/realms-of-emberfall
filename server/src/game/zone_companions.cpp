@@ -393,8 +393,9 @@ void Zone::companions_talk(PlayerEntity& p, float seconds, ZoneSink& sink) {
     if (t.said.size() >= kRemembers) t.said.erase(t.said.begin());
     t.said.push_back(t.now);
   }
-  const auto speaker = std::find_if(here.begin(), here.end(), [&](const HiredCompanion* h) { return h->def->id == t.who[t.line % 2]; });
-  if (speaker == here.end() || t.line >= t.now->lines.size()) return rest();
+  const auto by_side = [&](const std::string& id) { return std::find_if(here.begin(), here.end(), [&](const HiredCompanion* h) { return h->def->id == id; }); };
+  const auto speaker = by_side(t.who[t.line % 2]);
+  if (speaker == here.end() || by_side(t.who[(t.line + 1) % 2]) == here.end() || t.line >= t.now->lines.size()) return rest();
   if (const MobEntity* m = find_mob((*speaker)->entity)) say_near(*m, t.now->lines[t.line], sink);
   if (++t.line >= t.now->lines.size()) return rest();
   t.wait = cc.rules.talk_line_seconds;
