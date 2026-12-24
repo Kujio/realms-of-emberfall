@@ -324,11 +324,16 @@ TEST_CASE("the board: what comes down by itself, and who a notice passes to", "[
   }
   SECTION("a group's notice goes with its lead, stays when the group breaks up, and comes down when it is full") {
     b.group(1, {2, 3});
-    REQUIRE(b.post(notice(1)) == BoardError::Ok);
+    Notice said = notice(1);
+    said.text = "P2 is a fool";
+    REQUIRE(b.post(said) == BoardError::Ok);
+    CHECK(b.settle().empty());
+    CHECK(b.board.of(1)->text == "P2 is a fool");
     REQUIRE(b.groups.make_leader(1, 2).ok());
     CHECK(b.settle().empty());
     REQUIRE(b.board.of(2));
     CHECK(b.board.of(2)->owner_name == "P2");
+    CHECK(b.board.of(2)->text.empty());  // not in their name
     CHECK_FALSE(b.board.of(1));
     REQUIRE(b.groups.leave(1).ok());
     CHECK(b.settle().empty());

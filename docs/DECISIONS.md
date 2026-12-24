@@ -3279,7 +3279,8 @@ is another game's race name, and it was replaced.
 ## Phase 64: The group board
 
 - **One notice each, and a group's leader posts for the group.** It goes with the lead when that passes on, and comes down by itself:
-  after an hour, when the group is full, when its owner joins someone else's group, or leaves the world.
+  after an hour, when the group is full, when its owner joins someone else's group, or leaves the world. The words of the one who
+  wrote it do not go with the lead: they would stand under another's name, and be read by people who ignore their writer.
 - **Whoever asks is let in by the notice's owner**, never by the board. Nobody is put into a group with strangers without a yes.
 - **Levels are a rule, parts are a wish.** One outside the levels cannot ask; a wizard may ask where a healer is wanted, and the owner
   decides. A new notice is told only to those it suits in both.

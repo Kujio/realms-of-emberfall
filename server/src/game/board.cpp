@@ -241,6 +241,7 @@ std::vector<BoardDrop> BoardRegistry::reconcile(const GroupRegistry& groups, con
         }
         n.owner = lead;
         n.owner_name = m->name;
+        n.text.clear();  // the words were another's: not theirs to be shown as saying, nor for those who ignore the one who did
         n.group = theirs->id;
         ++version_;
       }
