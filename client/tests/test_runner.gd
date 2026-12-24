@@ -1275,7 +1275,7 @@ func _test_board_ui() -> void:
 	ui.opened.connect(func(on: bool) -> void: said.append(["open", on]))
 	ui.posted.connect(func(n: Dictionary) -> void: said.append(["post", n]))
 	ui.taken_down.connect(func() -> void: said.append(["down"]))
-	ui.joined.connect(func(id: int, rev: int, ask: bool) -> void: said.append(["join", id, rev, ask]))
+	ui.joined.connect(func(id: int, rev: int, ask: bool, own: int) -> void: said.append(["join", id, rev, ask, own]))
 	ui.answered.connect(func(id: int, yes: bool) -> void: said.append(["answer", id, yes]))
 	ui.command.connect(func(t: String) -> void: said.append(["command", t]))
 	var group: Array = [{}]
@@ -1292,7 +1292,7 @@ func _test_board_ui() -> void:
 	check((_board_row(ui, 2)["Ask to join"] as Button).disabled, "nobody asks to join at the wrong level")
 	(_board_row(ui, 0)["Withdraw"] as Button).pressed.emit()
 	(_board_row(ui, 1)["Ask to join"] as Button).pressed.emit()
-	check(said.slice(1) == [["join", 7, 3, false], ["join", 5, 3, true]], "asked, and no longer: %s" % [said])
+	check(said.slice(1) == [["join", 7, 3, false, 0], ["join", 5, 3, true, 0]], "asked, and no longer: %s" % [said])
 	check(BoardUi.what_line(_board_notice(1, "X")) == "A dungeon in The Rattlebone Warren, levels 8 to 14. Wanted: Healer", "what it is for: %s" % BoardUi.what_line(_board_notice(1, "X")))
 	check(BoardUi.what_line(_board_notice(1, "X", {"zone": "", "kind": 5, "min_level": 9, "max_level": 9, "roles": 0})) == "Something else, level 9", "anywhere, one level, anyone")
 	check(BoardUi.who_line(_board_notice(1, "X", {"size": 3, "others": ["cleric", "wizard"], "raid_groups": 2, "minutes": 1})).ends_with("3 of 6, with Cleric, Wizard; 2 groups in the raid. 1 minute left"), "who is with them")
@@ -1302,7 +1302,7 @@ func _test_board_ui() -> void:
 		n["rev"] = 4
 	ui.show_board(moved)
 	(_board_row(ui, 1)["Ask to join"] as Button).pressed.emit()
-	check(said.pop_back() == ["join", 5, 4, true], "asked by the notice as it is now")
+	check(said.pop_back() == ["join", 5, 4, true, 0], "asked by the notice as it is now")
 	ui.show_board(msg)
 	# Time passes: the row under the mouse stays the same row.
 	var row: Node = (ui.get("_rows") as Node).get_child(1)
@@ -1318,6 +1318,8 @@ func _test_board_ui() -> void:
 	(msg["notices"] as Array)[1].merge({"kind": 4, "size": 6}, true)
 	ui.show_board(msg.duplicate(true))
 	check(not (_board_row(ui, 1)["Ask to join"] as Button).disabled and not _board_row(ui, 1).has("Invite"), "a leader may bring the group to a raid")
+	(_board_row(ui, 1)["Ask to join"] as Button).pressed.emit()
+	check(said.pop_back() == ["join", 5, 3, true, 4], "and says which group")
 	group[0] = {"group_id": 4, "leader": "Brisa", "members": [{}, {}]}
 	ui.refresh()
 	check((_board_row(ui, 1)["Ask to join"] as Button).disabled, "a member may not")

@@ -4098,6 +4098,7 @@ static func encode_board_join(m: Dictionary = {}) -> PackedByteArray:
 	w.u32(int(m.get("notice_id", 0)))
 	w.u32(int(m.get("rev", 0)))
 	w.boolean(bool(m.get("ask", false)))
+	w.u32(int(m.get("group_id", 0)))
 	return w.data()
 
 static func _dec_msg_177(r: Reader) -> Dictionary:
@@ -4105,6 +4106,7 @@ static func _dec_msg_177(r: Reader) -> Dictionary:
 	m["notice_id"] = r.u32()
 	m["rev"] = r.u32()
 	m["ask"] = r.boolean()
+	m["group_id"] = r.u32()
 	return m
 
 static func encode_board_answer(m: Dictionary = {}) -> PackedByteArray:

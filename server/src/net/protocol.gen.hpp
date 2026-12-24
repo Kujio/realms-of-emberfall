@@ -5029,15 +5029,18 @@ struct BoardJoin {
   std::uint32_t notice_id{};
   std::uint32_t rev{};
   bool ask{};
+  std::uint32_t group_id{};
   void encode(Writer& w) const {
     w.u32(notice_id);
     w.u32(rev);
     w.boolean(ask);
+    w.u32(group_id);
   }
   bool decode(Reader& r) {
     if (!r.u32(notice_id)) return false;
     if (!r.u32(rev)) return false;
     if (!r.boolean(ask)) return false;
+    if (!r.u32(group_id)) return false;
     return true;
   }
 };

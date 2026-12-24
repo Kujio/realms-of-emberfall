@@ -307,7 +307,7 @@
     ],
     "BoardNotice": [
       {"name": "id", "type": "u32"},
-      {"name": "rev", "type": "u32", "_comment": "moves on when joining by it would lead somewhere else (another raid, another leader's group)"},
+      {"name": "rev", "type": "u32", "_comment": "moves on when joining by it would lead somewhere else (another raid, another group)"},
       {"name": "name", "type": "string", "max": 15, "_comment": "whose it is"},
       {"name": "class_id", "type": "string", "max": 32},
       {"name": "level", "type": "u8"},
@@ -1095,7 +1095,8 @@
     {"id": 177, "name": "BoardJoin", "dir": "c2s", "channel": 0, "_comment": "Phase 64: ask to join the one whose notice it is (a group's leader, for a raid's notice: with the group), or no longer ask.", "fields": [
       {"name": "notice_id", "type": "u32"},
       {"name": "rev", "type": "u32", "_comment": "BoardNotice.rev as it was shown: one that has moved on since is refused, and the board sent again"},
-      {"name": "ask", "type": "bool"}
+      {"name": "ask", "type": "bool"},
+      {"name": "group_id", "type": "u32", "_comment": "the group they were in when they chose to (GroupState.group_id, 0 = alone): nobody who asks alone brings a group"}
     ]},
     {"id": 178, "name": "BoardAnswer", "dir": "c2s", "channel": 0, "fields": [
       {"name": "ask_id", "type": "u32", "_comment": "BoardAsker.id or SocialInvite.ask_id: an answer is to the ask that was shown"},

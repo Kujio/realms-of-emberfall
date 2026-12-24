@@ -6,7 +6,7 @@ extends Control
 signal opened(on: bool)  # the window was opened or closed: only while it is open does the server send the board
 signal posted(notice: Dictionary)  # the fields of a BoardPost
 signal taken_down
-signal joined(notice_id: int, rev: int, ask: bool)  # rev: of the notice as it is shown
+signal joined(notice_id: int, rev: int, ask: bool, group_id: int)  # as shown: rev of the notice, and the group we are in
 signal answered(ask_id: int, accept: bool)
 signal command(text: String)
 signal tell_requested(who: String)
@@ -290,12 +290,12 @@ func _draw_notices(notices: Array) -> void:
 
 
 ## What can be done about a notice: [what the button says, whether it can be pressed, why not], and whether we could
-## invite its owner instead.
+## invite its owner instead, and the group we would bring.
 func _choices(n: Dictionary) -> Array:
 	if bool(n["mine"]) or bool(n["ours"]):
 		return []
 	if bool(n["asked"]):
-		return ["Withdraw", true, "", false]
+		return ["Withdraw", true, "", false, 0]
 	var group: Dictionary = (group_source.call() as Dictionary) if group_source.is_valid() else {}
 	var grouped: bool = int(group.get("group_id", 0)) != 0
 	var lead: bool = grouped and str(group.get("leader", "")) == my_name
@@ -308,7 +308,7 @@ func _choices(n: Dictionary) -> Array:
 		why = "You are in a group already."
 	elif grouped and not lead:
 		why = "Only your group's leader can ask for the group."
-	return ["Ask to join", why == "", why, int(n["size"]) == 1 and lead and room]
+	return ["Ask to join", why == "", why, int(n["size"]) == 1 and lead and room, int(group.get("group_id", 0))]
 
 
 func _row(n: Dictionary) -> Control:
@@ -339,7 +339,7 @@ func _row(n: Dictionary) -> Control:
 	var rev: int = int(n["rev"])
 	var who: String = str(n["name"])
 	var ask: bool = not bool(n["asked"])
-	var b: Button = _button(line, str(can[0]), func() -> void: joined.emit(id, rev, ask))
+	var b: Button = _button(line, str(can[0]), func() -> void: joined.emit(id, rev, ask, int(can[4])))
 	b.disabled = not bool(can[1])
 	b.tooltip_text = str(can[2])
 	if bool(can[3]):

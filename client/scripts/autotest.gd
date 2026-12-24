@@ -3197,7 +3197,7 @@ func _board_run(world: Node, lp: Node3D) -> void:
 				if str(n["name"]) == partner and since > 1.5:
 					_board_shot("find")
 					_result["board_notice"] = str(n["text"])
-					ui.emit_signal("joined", int(n["id"]), int(n["rev"]), true)
+					ui.emit_signal("joined", int(n["id"]), int(n["rev"]), true, 0)
 					_items_goto("wait_group")
 					break
 		"wait_group":

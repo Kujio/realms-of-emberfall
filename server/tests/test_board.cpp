@@ -246,17 +246,20 @@ TEST_CASE("the board: asking to join, alone or with a group", "[board]") {
     CHECK_FALSE(b.board.asked(2, id));
     CHECK(b.board.asked(8, id));  // (who brings a group joins the raid)
   }
-  SECTION("asking alone holds while its owner's own group comes and goes") {
-    REQUIRE(b.post(notice(1)) == BoardError::Ok);
+  SECTION("asking alone is asking for the group the owner has, or is about to form") {
     REQUIRE(b.ask(2, 1) == BoardError::Ok);
+    const std::uint32_t seen = b.board.of(1)->rev;
     b.group(1, {5});
     b.settle();
     CHECK(b.board.asked(2, b.board.of(1)->id));
+    CHECK(b.board.of(1)->rev == seen);
+    // That one breaks up, and its leader starts another.
     REQUIRE(b.groups.leave(5).ok());
+    b.group(1, {50});
     b.settle();
     REQUIRE(b.board.of(1));
-    CHECK(b.board.asked(2, b.board.of(1)->id));
-    CHECK(b.board.of(1)->rev == 1);
+    CHECK_FALSE(b.board.asked(2, b.board.of(1)->id));
+    CHECK(b.board.of(1)->rev != seen);
   }
   SECTION("only so many asks at once") {
     for (std::int64_t who = 50; who < 56; ++who) REQUIRE(b.post(notice(who)) == BoardError::Ok);
@@ -488,6 +491,9 @@ TEST_CASE("the board over the wire: posted, asked, let in, and off the board whe
   CHECK(from_d->from_name == "Dorana");
   CHECK(board_of(h, a).asks.size() == 1);
   d.cmd("ignore Aldric");
+  d.cmd("unignore Aldric");  // (which does not bring it back)
+  CHECK(h.server->board().asks_on(id).empty());
+  d.cmd("ignore Aldric");
   a.send(proto::BoardAnswer{from_d->ask_id, true});  // too late: they want nothing to do with each other
   CHECK(told(h, a, "That request no longer stands."));
   h.tick(12);
@@ -541,9 +547,14 @@ TEST_CASE("the board over the wire: a group's leader brings the group to a raid"
   h.tick();
   REQUIRE(h.server->board().all().size() == 1);
   const std::uint32_t id = h.server->board().all().begin()->first;
-  b2.send(proto::BoardJoin{id, 1, true});
+  const auto theirs = h.last<proto::GroupState>(b1.peer);
+  REQUIRE(theirs);
+  b2.send(proto::BoardJoin{id, 1, true, theirs->group_id});
   CHECK(told(h, b2, "Only your group's leader can ask for the group."));
-  b1.send(proto::BoardJoin{id, 1, true});
+  b1.send(proto::BoardJoin{id, 1, true, 0});  // chosen while still alone: that is not for the whole group
+  CHECK(told(h, b1, "Your own group is not what it was."));
+  CHECK(h.server->board().asks_on(id).empty());
+  b1.send(proto::BoardJoin{id, 1, true, theirs->group_id});
   const auto inv = h.last<proto::SocialInvite>(a1.peer);
   REQUIRE(inv);
   CHECK(inv->kind == 5);
@@ -580,7 +591,9 @@ TEST_CASE("the board over the wire: who asks, asks for what they saw", "[board][
   c1.send(proto::BoardOpen{true});
   REQUIRE(board_of(h, c1).notices.size() == 1);
   const auto seen = board_of(h, c1).notices[0];
-  c1.send(proto::BoardJoin{seen.id, seen.rev, true});
+  const auto own = h.last<proto::GroupState>(c1.peer);
+  REQUIRE(own);
+  c1.send(proto::BoardJoin{seen.id, seen.rev, true, own->group_id});
   const auto inv = h.last<proto::SocialInvite>(a1.peer);
   REQUIRE(inv);
   CHECK(inv->ask_id != 0);
@@ -593,12 +606,12 @@ TEST_CASE("the board over the wire: who asks, asks for what they saw", "[board][
   a1.send(proto::BoardAnswer{inv->ask_id, true});  // it was that raid they asked to join
   CHECK(told(h, a1, "That request no longer stands."));
   CHECK(h.server->raids().all().empty());
-  c1.send(proto::BoardJoin{seen.id, seen.rev, true});  // by the notice as it was
+  c1.send(proto::BoardJoin{seen.id, seen.rev, true, own->group_id});  // by the notice as it was
   CHECK(told(h, c1, "Look again before you ask."));
   CHECK(h.server->board().asks_on(seen.id).empty());
   const auto now = board_of(h, c1).notices[0];
   CHECK(now.rev != seen.rev);
-  c1.send(proto::BoardJoin{seen.id, now.rev, true});
+  c1.send(proto::BoardJoin{seen.id, now.rev, true, own->group_id});
   CHECK(h.server->board().asks_on(seen.id).size() == 1);
 }
 
@@ -712,7 +725,7 @@ TEST_CASE("hostile board traffic never crashes the server", "[board][server][fuz
       case 0: who.send(proto::BoardOpen{rng() % 2 == 0}); break;
       case 1: who.send(posting(static_cast<NoticeKind>(rng() % 8), static_cast<int>(rng() % 70), static_cast<int>(rng() % 256), std::string(rng() % 160, 'w'), zones[rng() % zones.size()], static_cast<int>(rng() % 20))); break;
       case 2: who.send(proto::BoardTakeDown{}); break;
-      case 3: who.send(proto::BoardJoin{static_cast<std::uint32_t>(rng() % 40), static_cast<std::uint32_t>(rng() % 8 == 0 ? rng() : 1), rng() % 4 != 0}); break;
+      case 3: who.send(proto::BoardJoin{static_cast<std::uint32_t>(rng() % 40), static_cast<std::uint32_t>(rng() % 8 == 0 ? rng() : 1), rng() % 4 != 0, static_cast<std::uint32_t>(rng() % 5)}); break;
       case 4: who.send(proto::BoardAnswer{static_cast<std::uint32_t>(rng() % 60), rng() % 3 != 0}); break;
       default: who.cmd(words[rng() % words.size()]); break;
     }

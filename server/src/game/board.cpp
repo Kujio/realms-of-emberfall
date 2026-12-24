@@ -46,6 +46,7 @@ const char* board_error_text(BoardError e) {
     case BoardError::RaidFull: return "The raid has no room for another group.";
     case BoardError::WholeGroups: return "They lead the raid, but no group of their own: only whole groups can join them.";
     case BoardError::Changed: return "That notice is not what it was when you saw it. Look again before you ask.";
+    case BoardError::SelfChanged: return "Your own group is not what it was. Look again before you ask.";
     case BoardError::AskGone: return "That request no longer stands.";
     case BoardError::NoAsk: return "Nobody of that name is asking to join you.";
   }
@@ -155,7 +156,7 @@ BoardError BoardRegistry::ask(const GroupRegistry& groups, const RaidRegistry& r
   const auto out = std::count_if(asks_.begin(), asks_.end(), [&](const BoardAsk& a) { return a.who == who; });
   if (out >= kMostAsksOut || asks_on(notice).size() >= kMostAsks) return BoardError::TooManyAsks;
   if (next_ask_ == 0) ++next_ask_;
-  asks_.push_back({next_ask_++, notice, who, name, mine ? mine->id : 0, n->raid, n->owner, n->group, now + static_cast<double>(rules_.ask_seconds)});
+  asks_.push_back({next_ask_++, notice, who, name, mine ? mine->id : 0, n->raid, n->group, now + static_cast<double>(rules_.ask_seconds)});
   ++version_;
   return BoardError::Ok;
 }
@@ -216,7 +217,6 @@ std::vector<BoardDrop> BoardRegistry::reconcile(const GroupRegistry& groups, con
     }
     const std::uint32_t was_raid = n.raid;
     const std::uint32_t was_group = n.group;
-    const std::int64_t was_owner = n.owner;
     // Whose it is now: the leader of the group (or raid) it was posted for, if that still stands.
     const Group* g = n.group != 0 ? groups.find(n.group) : nullptr;
     const Raid* standing = n.kind == NoticeKind::Raid && n.raid != 0 ? raids.find(n.raid) : nullptr;  // (its poster's group may have left it)
@@ -264,7 +264,7 @@ std::vector<BoardDrop> BoardRegistry::reconcile(const GroupRegistry& groups, con
         ++version_;
       }
     }
-    if ((was_raid != 0 && n.raid != was_raid) || (n.owner != was_owner && n.group != was_group)) {
+    if ((was_raid != 0 && n.raid != was_raid) || (was_group != 0 && n.group != was_group)) {
       ++n.rev;
       ++version_;
     }
@@ -277,17 +277,16 @@ std::vector<BoardDrop> BoardRegistry::reconcile(const GroupRegistry& groups, con
   }
   const auto before = asks_.size();
   // They asked to join the raid as it stood: a yes does not put them into another. One yet to be formed is theirs once it is.
-  // Alone, they asked to join the one whose notice it was: their group, whatever becomes of it, or whoever leads that group next.
+  // The same goes for the group of one who asks alone.
   for (BoardAsk& a : asks_)
     if (const Notice* n = find(a.notice)) {
       if (a.raid == 0) a.raid = n->raid;
-      if (a.owner == n->owner) a.into = n->group;
-      if (a.into == n->group) a.owner = n->owner;
+      if (a.into == 0) a.into = n->group;
     }
   std::erase_if(asks_, [&](const BoardAsk& a) {
     if (now >= a.expires_at || !notices_.contains(a.notice) || !online(a.who)) return true;
     const Notice& n = notices_.at(a.notice);
-    if (a.raid != n.raid || (a.group == 0 && a.owner != n.owner) || room_for(groups, raids, n, a.group != 0) != BoardError::Ok) return true;
+    if (a.raid != n.raid || (a.group == 0 && a.into != n.group) || room_for(groups, raids, n, a.group != 0) != BoardError::Ok) return true;
     const Group* g = groups.group_of(a.who);
     if (a.group == 0) return g != nullptr;  // they have found company
     return !g || g->id != a.group || g->leader != a.who || raids.raid_of_group(g->id) != nullptr;

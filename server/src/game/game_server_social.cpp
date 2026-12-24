@@ -479,6 +479,7 @@ void GameServer::group_changed(const GroupChange& c, const std::string& message,
   // Phase 14: a group change may change a raid (a group gone, its leader gone); everyone it touched
   // sees their raid as it is now (joining a group in a raid joins the raid; leaving it leaves).
   raids_reconcile();
+  if (groups_loaded_ && raids_loaded_) board_reconcile();  // no group comes and goes without the board noticing
   for (const std::int64_t id : c.touched)
     if (Session* m = in_world_by_char(id)) {
       if (!message.empty() && id != except) system_to(*m, message);
@@ -1090,6 +1091,7 @@ void GameServer::ignore_toggle(Session& s, const std::string& raw, int mode) {
   system_to(s, added ? "You are now ignoring " + name + "." : "You are no longer ignoring " + name + ".");
   mark_dirty(s);
   send_friends(s);
+  if (added) board_tick();  // asks between the two lapse, and do not come back with a change of heart
   if (Session* o = in_world_by_name(name)) o->friends_dirty = true;  // their friend list shows you offline now
 }
 

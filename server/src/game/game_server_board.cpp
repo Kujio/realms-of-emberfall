@@ -246,8 +246,9 @@ void GameServer::handle(Session& s, const proto::BoardJoin& m) {
     system_to(s, board_error_text(BoardError::NoNotice));
     return send_board(s, true);
   }
-  if (m.rev != n->rev) {
-    system_to(s, board_error_text(BoardError::Changed));
+  const Group* mine = groups_.group_of(s.char_id);
+  if (m.rev != n->rev || m.group_id != (mine ? mine->id : 0)) {  // not what they saw: neither they nor their group are taken anywhere by it
+    system_to(s, board_error_text(m.rev != n->rev ? BoardError::Changed : BoardError::SelfChanged));
     return send_board(s, true);
   }
   if (const BoardError e = board_.ask(groups_, raids_, n->id, s.char_id, s.char_name, me->level, now_); e != BoardError::Ok) {
