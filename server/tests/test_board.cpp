@@ -400,7 +400,10 @@ TEST_CASE("the board over the wire: posted, asked, let in, and off the board whe
   CHECK(board_of(h, d).notices.empty());
   d.cmd("who");
   h.tick();
-  for (const auto& e : h.last<proto::WhoResults>(d.peer)->entries) CHECK_FALSE(e.seeking);  // nor does /who tell
+  const auto ignored = h.last<proto::WhoResults>(d.peer);
+  REQUIRE(ignored);
+  CHECK(ignored->entries.size() >= 4);
+  for (const auto& e : ignored->entries) CHECK_FALSE(e.seeking);  // nor does /who tell
   d.send(proto::BoardJoin{id, true});
   CHECK(told(h, d, "no longer on the board"));
 
