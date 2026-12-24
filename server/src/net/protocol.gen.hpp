@@ -1245,17 +1245,20 @@ struct BoardNotice {
 };
 
 struct BoardAsker {
+  std::uint32_t id{};
   std::string name;
   std::string class_id;
   std::uint8_t level{};
   std::uint8_t group_size{};
   void encode(Writer& w) const {
+    w.u32(id);
     w.str(name, 15);
     w.str(class_id, 32);
     w.u8(level);
     w.u8(group_size);
   }
   bool decode(Reader& r) {
+    if (!r.u32(id)) return false;
     if (!r.str(name, 15)) return false;
     if (!r.str(class_id, 32)) return false;
     if (!r.u8(level)) return false;
@@ -3992,17 +3995,20 @@ struct SocialInvite {
   std::string from_name;
   std::string guild_name;
   std::uint32_t expires_ms{};
+  std::uint32_t ask_id{};
   void encode(Writer& w) const {
     w.u8(kind);
     w.str(from_name, 15);
     w.str(guild_name, 64);
     w.u32(expires_ms);
+    w.u32(ask_id);
   }
   bool decode(Reader& r) {
     if (!r.u8(kind)) return false;
     if (!r.str(from_name, 15)) return false;
     if (!r.str(guild_name, 64)) return false;
     if (!r.u32(expires_ms)) return false;
+    if (!r.u32(ask_id)) return false;
     return true;
   }
 };
@@ -5035,14 +5041,14 @@ struct BoardAnswer {
   static constexpr std::uint8_t kChannel = 0;
   static constexpr Direction kDirection = Direction::ClientToServer;
   static constexpr const char* kName = "BoardAnswer";
-  std::string name;
+  std::uint32_t ask_id{};
   bool accept{};
   void encode(Writer& w) const {
-    w.str(name, 15);
+    w.u32(ask_id);
     w.boolean(accept);
   }
   bool decode(Reader& r) {
-    if (!r.str(name, 15)) return false;
+    if (!r.u32(ask_id)) return false;
     if (!r.boolean(accept)) return false;
     return true;
   }

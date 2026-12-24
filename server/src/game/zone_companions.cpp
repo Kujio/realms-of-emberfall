@@ -319,6 +319,7 @@ void Zone::tick_companions(PlayerEntity& p, float seconds, ZoneSink& sink) {
       say(h.def->name + "'s time with you is over.");
       send_away(h, sink);
       it = p.companions.erase(it);
+      p.companion_talk.now = nullptr;
       p.save_dirty = true;
       continue;
     }
@@ -963,6 +964,7 @@ void Zone::companion_command(EntityId player, CompanionOrder order, std::string_
     say(one->def->name + " leaves you.");
     send_away(*one, sink);
     p.companions.erase(p.companions.begin() + (one - p.companions.data()));
+    p.companion_talk.now = nullptr;  // (were they in the middle of a word)
     p.save_dirty = true;
     send_companions(p, sink, true);
     return;

@@ -1276,7 +1276,7 @@ func _test_board_ui() -> void:
 	ui.posted.connect(func(n: Dictionary) -> void: said.append(["post", n]))
 	ui.taken_down.connect(func() -> void: said.append(["down"]))
 	ui.joined.connect(func(id: int, ask: bool) -> void: said.append(["join", id, ask]))
-	ui.answered.connect(func(who: String, yes: bool) -> void: said.append(["answer", who, yes]))
+	ui.answered.connect(func(id: int, yes: bool) -> void: said.append(["answer", id, yes]))
 	ui.command.connect(func(t: String) -> void: said.append(["command", t]))
 	var group: Array = [{}]
 	ui.my_name = "Aldric"
@@ -1329,7 +1329,7 @@ func _test_board_ui() -> void:
 	check(str(ui.form()["text"]) == "é".repeat(60), "words are cut to the bytes the server takes")
 	var own: Dictionary = _board_notice(9, "Aldric", {"mine": true, "fits": false, "kind": 1})
 	(msg["notices"] as Array).append(own)
-	msg["asks"] = [{"name": "Borin", "class_id": "warrior", "level": 9, "group_size": 0}]
+	msg["asks"] = [{"id": 31, "name": "Borin", "class_id": "warrior", "level": 9, "group_size": 0}]
 	ui.show_board(msg.duplicate(true))
 	check(str(_board_row(ui, 0)["who"]).begins_with("Aldric") and _board_row(ui, 0).size() == 1, "our own notice stands first, with nothing to ask of it")
 	check(int(ui.form()["kind"]) == 1 and str(ui.form()["zone"]) == "rattlebone_warren" and (ui.get("_post") as Button).text == "Change", "the form holds it")
@@ -1337,10 +1337,30 @@ func _test_board_ui() -> void:
 	check(said.back() == ["down"], "and it can come down")
 	var asks: Array = (ui.get("_asks") as Node).find_children("*", "Button", true, false)
 	(asks[0] as Button).pressed.emit()
-	check(said.back() == ["answer", "Borin", true], "one who asks is let in")
+	check(said.back() == ["answer", 31, true], "one who asks is let in")
 	(asks[1] as Button).pressed.emit()
-	check(said.back() == ["answer", "Borin", false], "or turned away")
+	check(said.back() == ["answer", 31, false], "or turned away")
 	check(BoardUi.ask_line({"name": "Borin", "class_id": "warrior", "level": 50, "group_size": 5}) == "Borin, level 50 Warrior, asks to bring a group of 5 to your raid", "a group for the raid")
+	var crowd: Array = []
+	for i: int in 16:
+		crowd.append({"id": 40 + i, "name": "Asker%d" % i, "class_id": "warrior", "level": 9, "group_size": 0})
+	msg["asks"] = crowd
+	ui.show_board(msg.duplicate(true))
+	await process_frame
+	await process_frame
+	check(Rect2(0.0, 0.0, 1280.0, 720.0).encloses((ui.get("_win") as Control).get_global_rect()) and (ui.get("_ask_scroll") as Control).size.y >= 60.0, "sixteen who ask fit the screen: %s" % (ui.get("_win") as Control).get_global_rect())
+	msg["asks"] = []
+	# Post is for the kind chosen: a raid's leader whose own group is full.
+	msg.merge({"may_post": false, "may_post_raid": true, "why_not": "There is no room for anyone else."}, true)
+	ui.show_board(msg.duplicate(true))
+	check((ui.get("_post") as Button).disabled, "nothing but a raid can be posted")
+	(ui.get("_kind") as OptionButton).select(BoardUi.RAID)
+	(ui.get("_kind") as OptionButton).item_selected.emit(BoardUi.RAID)
+	check(not (ui.get("_post") as Button).disabled, "a raid can")
+	msg.merge({"may_post": true, "may_post_raid": false}, true)
+	ui.show_board(msg.duplicate(true))
+	check((ui.get("_post") as Button).disabled, "and no longer, once the lead has passed on")
+	(ui.get("_kind") as OptionButton).select(0)
 	msg.merge({"may_post": false, "why_not": "Only your group's leader can post for it.", "notices": []}, true)
 	ui.show_board(msg)
 	check((ui.get("_post") as Button).disabled and (ui.get("_status") as Label).text == "Nothing is on the board. Only your group's leader can post for it.", "a member cannot post, and reads why")
@@ -5398,14 +5418,21 @@ func _test_social_ui() -> void:
 	ui.call("show_invite", {"kind": 3, "from_name": "Brenna", "guild_name": "Rats in the Cellar", "expires_ms": 60000})  # Phase 60
 	check((ui.get("_invite_text") as Label).text.contains("Brenna shares a quest with you: Rats in the Cellar"), "a shared quest asks first")
 	ui.call("answer_invite", false)
-	ui.call("show_invite", {"kind": 4, "from_name": "Brenna", "guild_name": "level 12 Cleric", "expires_ms": 60000})  # Phase 64
+	var answers: Array = []
+	ui.connect("ask_answered", func(id: int, yes: bool) -> void: answers.append([id, yes]))
+	ui.call("show_invite", {"kind": 4, "from_name": "Brenna", "guild_name": "level 12 Cleric", "expires_ms": 60000, "ask_id": 7})  # Phase 64
 	check((ui.get("_invite_text") as Label).text == "Brenna (level 12 Cleric) read your notice and asks to join you.", "someone answers our notice")
 	ui.call("answer_invite", true)
-	check(str((ui.get("sent") as Array).back()) == "letin Brenna", "and is let in")
-	ui.call("show_invite", {"kind": 5, "from_name": "Borin", "guild_name": "level 50 Warrior, leading 5", "expires_ms": 60000})
+	check(answers == [[7, true]], "and is let in")
+	ui.call("show_invite", {"kind": 5, "from_name": "Borin", "guild_name": "level 50 Warrior, leading 5", "expires_ms": 60000, "ask_id": 8})
 	check((ui.get("_invite_text") as Label).text.contains("asks to join your raid"), "a group's leader asks for the raid")
 	ui.call("answer_invite", false)
-	check(str((ui.get("sent") as Array).back()) == "turnaway Borin", "and is turned away")
+	check(answers.back() == [8, false], "and is turned away")
+	ui.call("show_invite", {"kind": 4, "from_name": "Brenna", "guild_name": "level 12 Cleric", "expires_ms": 60000, "ask_id": 9})
+	ui.call("close_ask", 8)
+	check(bool(ui.call("invite_visible")), "another's popup stays")
+	ui.call("close_ask", 9)
+	check(not bool(ui.call("invite_visible")) and answers.size() == 2, "one answered on the board closes")
 	ui.call("show_invite", {"kind": 2, "from_name": "Garrick", "guild_name": "", "expires_ms": 60000})
 	check(str((ui.get("_invite_text") as Label).text).contains("invites your group to join a raid"), "a raid invitation pops up")
 	ui.call("answer_invite", true)

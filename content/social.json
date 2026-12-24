@@ -55,7 +55,7 @@
     "max_results": 50
   },
   "board": {
-    "_comment": "Phase 64: the group board (N in the client, or a city's herald): notices from players who want company. notice_seconds: how long one stays up; ask_seconds: how long an ask to join waits for its answer; text_max: characters of a notice's own words; tell_seconds: a new notice is told to the ungrouped players it suits, one player's at most this often; cry_seconds [min, max]: how often a herald cries one of the notices ({name}, {what}) with someone there to hear; roles: which classes can take each part in a group (a class may be in several).",
+    "_comment": "Phase 64: the group board (N in the client, or a city's herald): notices from players who want company. notice_seconds: how long one stays up; ask_seconds: how long an ask to join waits for its answer; text_max: UTF-8 bytes of a notice's own words; tell_seconds: a new notice is told to the ungrouped players it suits, one player's at most this often; cry_seconds [min, max]: how often a herald cries one of the notices ({name}, {what}) with someone there to hear; roles: which classes can take each part in a group (a class may be in several).",
     "notice_seconds": 3600,
     "ask_seconds": 180,
     "text_max": 100,

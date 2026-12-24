@@ -1297,6 +1297,7 @@ static func _dec_BoardNotice(r: Reader) -> Dictionary:
 	return m
 
 static func _enc_BoardAsker(w: Writer, m: Dictionary) -> void:
+	w.u32(int(m.get("id", 0)))
 	w.text(str(m.get("name", "")), 15)
 	w.text(str(m.get("class_id", "")), 32)
 	w.u8(int(m.get("level", 0)))
@@ -1304,6 +1305,7 @@ static func _enc_BoardAsker(w: Writer, m: Dictionary) -> void:
 
 static func _dec_BoardAsker(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
+	m["id"] = r.u32()
 	m["name"] = r.text(15)
 	m["class_id"] = r.text(32)
 	m["level"] = r.u8()
@@ -3313,6 +3315,7 @@ static func encode_social_invite(m: Dictionary = {}) -> PackedByteArray:
 	w.text(str(m.get("from_name", "")), 15)
 	w.text(str(m.get("guild_name", "")), 64)
 	w.u32(int(m.get("expires_ms", 0)))
+	w.u32(int(m.get("ask_id", 0)))
 	return w.data()
 
 static func _dec_msg_143(r: Reader) -> Dictionary:
@@ -3321,6 +3324,7 @@ static func _dec_msg_143(r: Reader) -> Dictionary:
 	m["from_name"] = r.text(15)
 	m["guild_name"] = r.text(64)
 	m["expires_ms"] = r.u32()
+	m["ask_id"] = r.u32()
 	return m
 
 static func encode_guild_info(m: Dictionary = {}) -> PackedByteArray:
@@ -4102,13 +4106,13 @@ static func _dec_msg_177(r: Reader) -> Dictionary:
 static func encode_board_answer(m: Dictionary = {}) -> PackedByteArray:
 	var w: Writer = Writer.new()
 	w.u16(178)
-	w.text(str(m.get("name", "")), 15)
+	w.u32(int(m.get("ask_id", 0)))
 	w.boolean(bool(m.get("accept", false)))
 	return w.data()
 
 static func _dec_msg_178(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
-	m["name"] = r.text(15)
+	m["ask_id"] = r.u32()
 	m["accept"] = r.boolean()
 	return m
 

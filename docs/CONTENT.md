@@ -258,7 +258,7 @@ item of kind `keepsake` whose `keepsake` object adds shares (at most 0.5) to `hp
 ## The group board and its heralds (Phase 64)
 
 `social.json` `board`: how long a notice stays up (`notice_seconds`), how long an ask waits for its answer (`ask_seconds`), how many
-characters a notice's own words may have (`text_max`), how often one player's new notice is told to others (`tell_seconds`), and which
+UTF-8 bytes a notice's own words may have (`text_max`), how often one player's new notice is told to others (`tell_seconds`), and which
 classes can take each part in a group (`roles`: `tank`, `healer`, `damage`, `support`; every class needs at least one). A zone's NPC of role
 `herald` cries the notices in turn, one every `cry_seconds` [min, max], in the words of `cries` (each with `{name}` and `{what}` once). The
 three cities' heralds are `HERALDS` in `tools/gen_world.py`. A herald's `greeting` is what they say when talked to; the board opens with it.

@@ -168,10 +168,54 @@ TEST_CASE("the board: asking to join, alone or with a group", "[board]") {
     b.group(6, {7});
     REQUIRE(b.raids.admit(b.groups, 1, "P1", 6, 0.0).ok());
     CHECK(b.ask(6, 1) == BoardError::InRaid);
+    // The raid fills up: no more groups, and those who had asked asked in vain.
+    b.group(8, {9});
+    REQUIRE(b.raids.admit(b.groups, 1, "P1", 8, 0.0).ok());
+    REQUIRE(b.groups.leave(34).ok());
+    b.settle();
+    CHECK_FALSE(b.board.asked(3, b.board.of(1)->id));
+    CHECK(b.ask(3, 1) == BoardError::RaidFull);
+    CHECK(b.ask(5, 1) == BoardError::Ok);  // there is a place in the leader's own group
+    // The lead goes to one who leads no group: nobody on their own can be taken in.
+    REQUIRE(b.raids.make_leader(b.groups, 1, 7).ok());
+    CHECK(b.settle().size() == 1);  // and with no room for groups, nothing is left to post
+    CHECK(b.post(notice(7, NoticeKind::Raid)) == BoardError::Full);
+    REQUIRE(b.raids.leave(b.groups, 8).ok());
+    REQUIRE(b.post(notice(7, NoticeKind::Raid)) == BoardError::Ok);
+    CHECK(b.ask(5, 7) == BoardError::WholeGroups);
+    CHECK(b.ask(3, 7) == BoardError::Ok);
+    REQUIRE(b.raids.make_leader(b.groups, 7, 1).ok());
+    b.settle();
+    REQUIRE(b.post(notice(1, NoticeKind::Raid)) == BoardError::Ok);
     // What it is for changes: those who asked did not ask for that.
     REQUIRE(b.groups.leave(35).ok());
     REQUIRE(b.post(notice(1, NoticeKind::Dungeon)) == BoardError::Ok);
     CHECK(b.board.asks_on(b.board.of(1)->id).empty());
+  }
+  SECTION("an answer is to the ask that was shown, and not to a later one") {
+    REQUIRE(b.ask(2, 1) == BoardError::Ok);
+    const std::uint32_t id = b.board.of(1)->id;
+    const std::uint32_t first = b.board.asks_on(id).front()->id;
+    REQUIRE(b.board.withdraw(2, id));
+    REQUIRE(b.ask(2, 1) == BoardError::Ok);
+    CHECK(b.board.answer(1, first, a) == BoardError::AskGone);
+    CHECK(b.board.answer(9, b.board.asks_on(id).front()->id, a) == BoardError::AskGone);
+    CHECK(b.board.answer(1, b.board.asks_on(id).front()->id, a) == BoardError::Ok);
+    CHECK(a.who == 2);
+  }
+  SECTION("asking to join a raid is asking for that raid") {
+    b.group(1, {31});
+    b.group(6, {7});
+    b.group(8, {9});
+    REQUIRE(b.post(notice(1, NoticeKind::Raid)) == BoardError::Ok);
+    REQUIRE(b.ask(3, 1) == BoardError::Ok);  // while there is none yet
+    REQUIRE(b.raids.admit(b.groups, 1, "P1", 6, 0.0).ok());
+    b.settle();
+    CHECK(b.board.asked(3, b.board.of(1)->id));  // the one they asked for has formed
+    REQUIRE(b.raids.disband(b.groups, 1).ok());
+    b.settle();
+    REQUIRE(b.board.of(1));
+    CHECK_FALSE(b.board.asked(3, b.board.of(1)->id));  // and is gone
   }
   SECTION("only so many asks at once") {
     for (std::int64_t who = 50; who < 56; ++who) REQUIRE(b.post(notice(who)) == BoardError::Ok);
@@ -373,7 +417,8 @@ TEST_CASE("the board over the wire: posted, asked, let in, and off the board whe
   a.send(proto::BoardOpen{true});
   REQUIRE(board_of(h, a).asks.size() == 2);
   CHECK(board_of(h, a).asks[0].name == "Brenna");
-  a.send(proto::BoardAnswer{"Corvin", false});
+  CHECK(board_of(h, a).asks[1].id == inv->ask_id);
+  a.send(proto::BoardAnswer{inv->ask_id, false});
   CHECK(told(h, c, "Aldric has no place for you this time."));
   a.cmd("letin brenna");
   h.tick(2);
@@ -395,7 +440,19 @@ TEST_CASE("the board over the wire: posted, asked, let in, and off the board whe
   // Ignoring someone takes their notices off your board, and yours off theirs.
   d.send(proto::BoardOpen{true});
   REQUIRE(board_of(h, d).notices.size() == 1);
+  d.send(proto::BoardJoin{id, true});
+  h.tick();
+  const auto from_d = h.last<proto::SocialInvite>(a.peer);
+  REQUIRE(from_d);
+  CHECK(from_d->from_name == "Dorana");
+  CHECK(board_of(h, a).asks.size() == 1);
   d.cmd("ignore Aldric");
+  a.send(proto::BoardAnswer{from_d->ask_id, true});  // too late: they want nothing to do with each other
+  CHECK(told(h, a, "That request no longer stands."));
+  h.tick(12);
+  CHECK(board_of(h, a).asks.empty());
+  CHECK(h.server->groups().group_count() == 1);
+  CHECK(h.last<proto::GroupState>(b.peer)->members.size() == 2);
   h.tick(70);
   CHECK(board_of(h, d).notices.empty());
   d.cmd("who");
@@ -445,7 +502,7 @@ TEST_CASE("the board over the wire: a group's leader brings the group to a raid"
   const auto inv = h.last<proto::SocialInvite>(a1.peer);
   REQUIRE(inv);
   CHECK(inv->kind == 5);
-  a1.send(proto::BoardAnswer{"Borin", true});
+  a1.send(proto::BoardAnswer{inv->ask_id, true});
   h.tick(5);
   REQUIRE(h.server->raids().all().size() == 1);
   const auto rs = h.last<proto::RaidState>(b2.peer);
@@ -558,7 +615,6 @@ TEST_CASE("hostile board traffic never crashes the server", "[board][server][fuz
   b.login_and_enter("bobby", "Brenna");
   c.login_and_enter("corvy", "Corvin");
   std::mt19937 rng(64);
-  const std::vector<std::string> names{"Aldric", "Brenna", "Corvin", "", "=", "été"};
   const std::vector<std::string> zones{"", "emberglade", "nowhere", "../x"};
   const std::vector<std::string> words{"lfg", "lfg off", "lfg x", "board", "letin Brenna", "turnaway Aldric", "letin", "disband", "invite Corvin", "join",
                                        "raidinvite Brenna", "raidaccept", "raidleave", "makeleader Brenna"};
@@ -569,7 +625,7 @@ TEST_CASE("hostile board traffic never crashes the server", "[board][server][fuz
       case 1: who.send(posting(static_cast<NoticeKind>(rng() % 8), static_cast<int>(rng() % 70), static_cast<int>(rng() % 256), std::string(rng() % 160, 'w'), zones[rng() % zones.size()], static_cast<int>(rng() % 20))); break;
       case 2: who.send(proto::BoardTakeDown{}); break;
       case 3: who.send(proto::BoardJoin{static_cast<std::uint32_t>(rng() % 40), rng() % 4 != 0}); break;
-      case 4: who.send(proto::BoardAnswer{names[rng() % names.size()], rng() % 3 != 0}); break;
+      case 4: who.send(proto::BoardAnswer{static_cast<std::uint32_t>(rng() % 60), rng() % 3 != 0}); break;
       default: who.cmd(words[rng() % words.size()]); break;
     }
     if (i % 4 == 0) {

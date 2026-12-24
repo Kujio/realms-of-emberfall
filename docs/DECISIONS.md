@@ -3288,7 +3288,12 @@ is another game's race name, and it was replaced.
 - **Notices are kept in memory only.** One lives an hour at most and only while its owner is in the world, so after a restart there is
   nothing worth bringing back. No database change.
 - **Its words count as chat.** They pass the word filter, a muted account cannot post, and people who ignore each other do not see each
-  other's notices, on the board or from a herald.
+  other's notices, on the board or from a herald. An ask that is waiting lapses when one of the two comes to ignore the other. The
+  words go into no log either.
+- **An answer is to the ask that was shown**, by its number, and not to whoever of that name is asking by then. `/letin` and `/turnaway`
+  go by the name, as the one who types sees no number.
+- **To ask to join a raid is to ask for that raid.** Should it disband, the ask lapses, and does not turn into one for the next raid.
+  Where none had formed yet, it is for the one the notice's owner forms.
 - **The board opens anywhere** (N, `/board`). Having to walk to a city to find company would keep the hunters it is for from using it. The
   heralds are there so that a city lets newcomers know that there is such a thing.
 - **`/who` says LFG only of those with a notice up.** It used to say so of everybody without a group, wanted or not.

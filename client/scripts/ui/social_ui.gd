@@ -10,6 +10,7 @@ signal command(text: String)
 signal target_requested(entity_id: int)
 signal tell_requested(name: String)
 signal board_requested  # Phase 64: the group board
+signal ask_answered(ask_id: int, accept: bool)  # and who asks to join us by it
 
 const UIArt := preload("res://scripts/ui/ui_art.gd")
 const LOOT_RULES: Array[String] = ["Need before greed", "Round robin"]
@@ -860,13 +861,20 @@ func answer_invite(accept: bool) -> void:
 	elif kind == INVITE_QUEST:
 		send_command("questaccept" if accept else "questdecline")
 	elif kind == INVITE_ASK or kind == INVITE_ASK_GROUP:
-		send_command(("letin " if accept else "turnaway ") + str(invite["from_name"]))
+		ask_answered.emit(int(invite["ask_id"]), accept)
 	elif kind == INVITE_RAID:
 		send_command("raidaccept" if accept else "raiddecline")
 	else:
 		send_command("join" if accept else "decline")
 	invite = {}
 	_invite_win.visible = false
+
+
+## Phase 64: an ask was answered on the board: the popup about it has nothing more to ask.
+func close_ask(ask_id: int) -> void:
+	if not invite.is_empty() and int(invite.get("ask_id", 0)) == ask_id:
+		invite = {}
+		_invite_win.visible = false
 
 
 func invite_visible() -> bool:

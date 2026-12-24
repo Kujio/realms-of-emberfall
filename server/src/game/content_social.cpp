@@ -539,6 +539,11 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   for (std::size_t i = 0; i < kBoardRoles; ++i)
     for (const auto& id : B.roles[i])
       if (!c.find_class(id)) e.push_back(std::string("social.board.roles.") + kBoardRoleNames[i] + ": unknown class '" + id + "'");
+  // Every class has a part to take (content that sets no parts at all, as the tests' own may, has nobody left out).
+  if (std::any_of(B.roles.begin(), B.roles.end(), [](const auto& ids) { return !ids.empty(); }))
+    for (const auto& cl : c.classes)
+      if (std::none_of(B.roles.begin(), B.roles.end(), [&](const auto& ids) { return std::find(ids.begin(), ids.end(), cl.id) != ids.end(); }))
+        e.push_back("social.board.roles: class '" + cl.id + "' has no part to take");
   for (const auto& n : c.npcs)
     if (n.role == "herald" && B.cries.empty()) e.push_back("npc '" + n.id + "': a herald, and social.board has no cries");
   // Phase 37: the towns' barks.

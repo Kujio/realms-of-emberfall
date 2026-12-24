@@ -43,6 +43,9 @@ const char* board_error_text(BoardError e) {
     case BoardError::NoRoom: return "Their own group is full, but the raid has room: bring a group of yours.";
     case BoardError::AlreadyAsked: return "You have asked already. They have yet to answer.";
     case BoardError::TooManyAsks: return "Too many are waiting for an answer already. Try again in a moment.";
+    case BoardError::RaidFull: return "The raid has no room for another group.";
+    case BoardError::WholeGroups: return "They lead the raid, but no group of their own: only whole groups can join them.";
+    case BoardError::AskGone: return "That request no longer stands.";
     case BoardError::NoAsk: return "Nobody of that name is asking to join you.";
   }
   return "";
@@ -66,10 +69,22 @@ BoardError BoardRegistry::may_post(const GroupRegistry& groups, const RaidRegist
 bool BoardRegistry::has_room(const GroupRegistry& groups, const RaidRegistry& raids, std::int64_t owner, NoticeKind kind) {
   const Group* g = groups.group_of(owner);
   if (!g) return true;
-  if (static_cast<int>(g->members.size()) < groups.max_members()) return true;
+  if (g->leader == owner && static_cast<int>(g->members.size()) < groups.max_members()) return true;  // (only a group's leader takes anyone in)
   if (kind != NoticeKind::Raid) return false;
   const Raid* r = raids.raid_of_group(g->id);
   return !r || static_cast<int>(r->groups.size()) < raids.max_groups();
+}
+
+BoardError BoardRegistry::room_for(const GroupRegistry& groups, const RaidRegistry& raids, const Notice& n, bool whole_group) {
+  const Group* theirs = groups.group_of(n.owner);
+  if (!theirs) return BoardError::Ok;
+  if (whole_group) {
+    const Raid* r = raids.raid_of_group(theirs->id);
+    return r && static_cast<int>(r->groups.size()) >= raids.max_groups() ? BoardError::RaidFull : BoardError::Ok;
+  }
+  if (theirs->leader != n.owner) return BoardError::WholeGroups;
+  if (static_cast<int>(theirs->members.size()) < groups.max_members()) return BoardError::Ok;
+  return n.kind == NoticeKind::Raid ? BoardError::NoRoom : BoardError::Full;
 }
 
 BoardError BoardRegistry::post(const GroupRegistry& groups, const RaidRegistry& raids, Notice n, double now, bool* fresh) {
@@ -128,14 +143,14 @@ BoardError BoardRegistry::ask(const GroupRegistry& groups, const RaidRegistry& r
     if (n->kind != NoticeKind::Raid) return BoardError::Grouped;
     if (mine->leader != who) return BoardError::NotYourGroup;
     if (raids.raid_of_group(mine->id)) return BoardError::InRaid;
-  } else if (theirs && static_cast<int>(theirs->members.size()) >= groups.max_members()) {
-    return n->kind == NoticeKind::Raid ? BoardError::NoRoom : BoardError::Full;
   }
+  if (const BoardError e = room_for(groups, raids, *n, mine != nullptr); e != BoardError::Ok) return e;
   if (level < n->min_level || level > n->max_level) return BoardError::WrongLevel;
   if (asked(who, notice)) return BoardError::AlreadyAsked;
   const auto out = std::count_if(asks_.begin(), asks_.end(), [&](const BoardAsk& a) { return a.who == who; });
   if (out >= kMostAsksOut || asks_on(notice).size() >= kMostAsks) return BoardError::TooManyAsks;
-  asks_.push_back({notice, who, name, mine ? mine->id : 0, now + static_cast<double>(rules_.ask_seconds)});
+  if (next_ask_ == 0) ++next_ask_;
+  asks_.push_back({next_ask_++, notice, who, name, mine ? mine->id : 0, n->raid, now + static_cast<double>(rules_.ask_seconds)});
   ++version_;
   return BoardError::Ok;
 }
@@ -155,6 +170,24 @@ BoardError BoardRegistry::answer(std::int64_t owner, const std::string& name, Bo
   asks_.erase(it);
   ++version_;
   return BoardError::Ok;
+}
+
+BoardError BoardRegistry::answer(std::int64_t owner, std::uint32_t ask, BoardAsk& out) {
+  const Notice* n = of(owner);
+  const auto it = std::find_if(asks_.begin(), asks_.end(), [&](const BoardAsk& a) { return n && a.id == ask && a.notice == n->id; });
+  if (it == asks_.end()) return BoardError::AskGone;
+  out = *it;
+  asks_.erase(it);
+  ++version_;
+  return BoardError::Ok;
+}
+
+void BoardRegistry::drop_asks_if(const std::function<bool(const Notice&, const BoardAsk&)>& unwanted) {
+  const auto gone = std::erase_if(asks_, [&](const BoardAsk& a) {
+    const Notice* n = find(a.notice);
+    return !n || unwanted(*n, a);
+  });
+  if (gone > 0) ++version_;
 }
 
 void BoardRegistry::drop_asks_of(std::int64_t who) {
@@ -230,8 +263,13 @@ std::vector<BoardDrop> BoardRegistry::reconcile(const GroupRegistry& groups, con
       take(n.kind == NoticeKind::Raid ? "The raid is full: its notice comes off the board." : "Your group is full: its notice comes off the board.");
   }
   const auto before = asks_.size();
+  // They asked to join the raid as it stood: a yes does not put them into another. One yet to be formed is theirs once it is.
+  for (BoardAsk& a : asks_)
+    if (const Notice* n = find(a.notice); n && a.raid == 0) a.raid = n->raid;
   std::erase_if(asks_, [&](const BoardAsk& a) {
     if (now >= a.expires_at || !notices_.contains(a.notice) || !online(a.who)) return true;
+    const Notice& n = notices_.at(a.notice);
+    if (a.raid != n.raid || room_for(groups, raids, n, a.group != 0) != BoardError::Ok) return true;
     const Group* g = groups.group_of(a.who);
     if (a.group == 0) return g != nullptr;  // they have found company
     return !g || g->id != a.group || g->leader != a.who || raids.raid_of_group(g->id) != nullptr;

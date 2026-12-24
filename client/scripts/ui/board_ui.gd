@@ -7,7 +7,7 @@ signal opened(on: bool)  # the window was opened or closed: only while it is ope
 signal posted(notice: Dictionary)  # the fields of a BoardPost
 signal taken_down
 signal joined(notice_id: int, ask: bool)
-signal answered(who: String, accept: bool)
+signal answered(ask_id: int, accept: bool)
 signal command(text: String)
 signal tell_requested(who: String)
 
@@ -21,6 +21,7 @@ const ROLES: Array[String] = ["Tank", "Healer", "Damage", "Support"]
 const MAX_LEVEL: int = 60
 const NEAR_LEVELS: int = 5  # a new notice is for this many levels either side of ours, until we say otherwise
 const WIDTH: float = 620.0
+const ASKS_HEIGHT: float = 110.0  # room for three who ask: more scroll
 const LEFT_OF_CENTRE: float = -240.0
 
 var my_name: String = ""
@@ -31,6 +32,7 @@ var group_source: Callable   # () -> Dictionary, the last GroupState
 var _win: PanelContainer
 var _status: Label
 var _asks: VBoxContainer
+var _ask_scroll: ScrollContainer
 var _rows: VBoxContainer
 var _shown: Array = []  # what _rows was built for
 var _asks_shown: Array = []
@@ -83,7 +85,12 @@ func _build() -> void:
 	box.add_child(_status)
 	_asks = VBoxContainer.new()
 	_asks.name = "Asks"
-	box.add_child(_asks)
+	_asks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ask_scroll = ScrollContainer.new()
+	_ask_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_ask_scroll.visible = false
+	box.add_child(_ask_scroll)
+	_ask_scroll.add_child(_asks)
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(WIDTH - 20.0, 230.0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -103,6 +110,7 @@ func _build_form(box: VBoxContainer) -> void:
 	_kind = OptionButton.new()
 	for k: String in KINDS:
 		_kind.add_item(k)
+	_kind.item_selected.connect(func(_i: int) -> void: _dress_post())
 	top.add_child(_kind)
 	top.add_child(_small("in"))
 	_zone = OptionButton.new()
@@ -195,9 +203,9 @@ func show_board(msg: Dictionary) -> void:
 	_draw_asks(msg["asks"] as Array)
 	_draw_notices(notices)
 	_text.max_length = int(msg["text_max"])
-	_kind.set_item_disabled(RAID, not bool(msg["may_post_raid"]))
+	for k: int in range(KINDS.size()):
+		_kind.set_item_disabled(k, not bool(msg["may_post_raid" if k == RAID else "may_post"]))
 	_post.text = "Post" if mine.is_empty() else "Change"
-	_post.disabled = not may
 	_down.disabled = mine.is_empty()
 	# The form is filled when the window opens, and when a notice of ours goes up or comes down; never while it is
 	# being written in.
@@ -206,6 +214,14 @@ func show_board(msg: Dictionary) -> void:
 		if _form_for == -1 or now != 0:
 			_fill_form(mine)
 		_form_for = now
+	_dress_post()
+
+
+## Post is for what the form says: a raid's leader may post for the raid and not for a full group, a group's the other way.
+func _dress_post() -> void:
+	var raid: bool = _kind.selected == RAID
+	_post.disabled = not bool(board.get("may_post_raid" if raid else "may_post", false))
+	_post.tooltip_text = "" if not _post.disabled else "Only the leader of a group, or of the raid, can post for a raid with room in it." if raid else str(board.get("why_not", ""))
 
 
 ## Our own notice ({} = we have none up).
@@ -243,10 +259,13 @@ func _draw_asks(asks: Array) -> void:
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(l)
 		var who: String = str(a["name"])
-		_button(row, "Let in", func() -> void: answered.emit(who, true))
-		_button(row, "Turn away", func() -> void: answered.emit(who, false))
+		var id: int = int(a["id"])
+		_button(row, "Let in", func() -> void: answered.emit(id, true))
+		_button(row, "Turn away", func() -> void: answered.emit(id, false))
 		_button(row, "Tell", func() -> void: tell_requested.emit(who))
 		_asks.add_child(row)
+	_ask_scroll.visible = not asks.is_empty()
+	_ask_scroll.custom_minimum_size = Vector2(0.0, minf(_asks.get_combined_minimum_size().y, ASKS_HEIGHT))  # (the form stays on the screen)
 
 
 ## "Brenna, level 12 Cleric, asks to join you", "Borin, level 50 Warrior, asks to bring a group of 5 to your raid".
@@ -372,7 +391,7 @@ static func who_line(n: Dictionary) -> String:
 
 func _fill_form(n: Dictionary) -> void:
 	var level: int = int(level_source.call()) if level_source.is_valid() else 1
-	_kind.select(int(n.get("kind", 0)))
+	_kind.select(int(n.get("kind", RAID if bool(board.get("may_post_raid", false)) and not bool(board.get("may_post", false)) else 0)))
 	_zone.select(0)
 	for i: int in range(_zone.item_count):
 		if str(_zone.get_item_metadata(i)) == str(n.get("zone_id", "")):

@@ -815,6 +815,11 @@ func interact() -> void:
 			Net.send(Proto.encode_trainer_open({"npc_id": target_id}))
 
 
+## Phase 64: lets in, or turns away, someone who asks to join us.
+func answer_ask(ask_id: int, accept: bool) -> void:
+	Net.send(Proto.encode_board_answer({"ask_id": ask_id, "accept": accept}))
+
+
 func dialog_choose(npc_id: int, key: String) -> void:
 	Net.send(Proto.encode_npc_choose({"npc_id": npc_id, "key": key}))
 
@@ -1998,7 +2003,10 @@ func _build_hud() -> void:
 	hud.board.connect("posted", func(notice: Dictionary) -> void: Net.send(Proto.encode_board_post(notice)))
 	hud.board.connect("taken_down", func() -> void: Net.send(Proto.encode_board_take_down({})))
 	hud.board.connect("joined", func(id: int, ask: bool) -> void: Net.send(Proto.encode_board_join({"notice_id": id, "ask": ask})))
-	hud.board.connect("answered", func(who: String, accept: bool) -> void: Net.send(Proto.encode_board_answer({"name": who, "accept": accept})))
+	hud.board.connect("answered", func(ask_id: int, accept: bool) -> void:
+		answer_ask(ask_id, accept)
+		hud.social.call("close_ask", ask_id))
+	hud.social.connect("ask_answered", answer_ask)
 	hud.board.connect("command", send_command)
 	hud.board.connect("tell_requested", func(who: String) -> void: chat.focus_input("/tell %s " % who))
 	hud.social.connect("command", send_command)

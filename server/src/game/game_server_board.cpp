@@ -5,8 +5,6 @@
 #include <chrono>
 #include <cmath>
 
-#include <spdlog/spdlog.h>
-
 #include "auth/bans.hpp"
 #include "auth/names.hpp"
 #include "game/game_server.hpp"
@@ -65,6 +63,11 @@ void GameServer::board_reconcile() {
   if (board_.all().empty()) return;
   for (const BoardDrop& d : board_.reconcile(groups_, raids_, [this](std::int64_t id) { return in_world_by_char(id) != nullptr; }, now_))
     if (Session* o = d.why.empty() ? nullptr : in_world_by_char(d.notice.owner)) system_to(*o, d.why);
+  // One of the two has come to ignore the other: the ask is off, as if it had lapsed.
+  board_.drop_asks_if([this](const Notice& n, const BoardAsk& a) {
+    const Session* asker = in_world_by_char(a.who);
+    return !asker || !board_shows(*asker, n);
+  });
 }
 
 void GameServer::board_tick() {
@@ -137,6 +140,7 @@ void GameServer::send_board(Session& s, bool force) {
       const PlayerEntity* p = o ? player_of(*o) : nullptr;
       if (!p) continue;
       proto::BoardAsker w;
+      w.id = a->id;
       w.name = a->who_name;
       w.class_id = p->class_id;
       w.level = level_byte(p->level);
@@ -184,7 +188,6 @@ void GameServer::board_post(Session& s, NoticeKind kind, const std::string& zone
   const Notice* up = board_.of(s.char_id);
   if (!up) return;
   system_to(s, std::string(fresh ? "Your notice is on the board: " : "Your notice now says: ") + board_line(*up) + ".");
-  spdlog::info("[board] {}: {} \"{}\"", s.char_name, board_line(*up), up->text);
   if (fresh) board_tell(s, *up);
   board_tick();
 }
@@ -193,7 +196,7 @@ std::string GameServer::board_line(const Notice& n) const { return notice_summar
 
 // A new notice is told to those it suits who have no company yet (and listen to out-of-character talk).
 void GameServer::board_tell(const Session& s, const Notice& n) {
-  if (board_told_.contains(s.char_id)) return;
+  if (const auto it = board_told_.find(s.char_id); it != board_told_.end() && it->second > now_) return;
   board_told_[s.char_id] = now_ + static_cast<double>(board_.rules().tell_seconds);
   std::string line = "On the group board: " + n.owner_name + " seeks company for " + board_line(n) + ".";
   if (n.roles != 0) line += " Wanted: " + board_roles_text(n.roles) + ".";
@@ -234,11 +237,14 @@ void GameServer::handle(Session& s, const proto::BoardJoin& m) {
     return send_board(s, true);
   }
   const Group* g = groups_.group_of(s.char_id);
+  std::uint32_t ask = 0;
+  for (const BoardAsk* a : board_.asks_on(n->id))
+    if (a->who == s.char_id) ask = a->id;
   if (Session* o = in_world_by_char(n->owner)) {
     const ClassDef* cl = content_.find_class(me->class_id);
     const std::string who = "level " + std::to_string(me->level) + " " + (cl ? cl->name : me->class_id);
     send(o->peer, proto::SocialInvite{g ? kInviteAskGroup : kInviteAsk, s.char_name, g ? who + ", leading " + std::to_string(g->members.size()) : who,
-                                      static_cast<std::uint32_t>(std::lround(static_cast<double>(board_.rules().ask_seconds) * 1000.0))});
+                                      static_cast<std::uint32_t>(std::lround(static_cast<double>(board_.rules().ask_seconds) * 1000.0)), ask});
     system_to(*o, s.char_name + " (" + who + ") asks to " + (g ? "bring a group of " + std::to_string(g->members.size()) + " to your raid" : "join you") +
                       ". (/letin " + s.char_name + " or /turnaway " + s.char_name + ")");
   }
@@ -248,13 +254,14 @@ void GameServer::handle(Session& s, const proto::BoardJoin& m) {
 
 void GameServer::handle(Session& s, const proto::BoardAnswer& m) {
   if (!board_action(s, "board in wrong state")) return;
-  board_answer(s, m.name, m.accept);
+  BoardAsk a;
+  const BoardError found = board_.answer(s.char_id, m.ask_id, a);
+  board_answer(s, found, a, m.accept);
 }
 
-void GameServer::board_answer(Session& s, const std::string& name, bool accept) {
-  BoardAsk a;
-  if (const BoardError e = board_.answer(s.char_id, name, a); e != BoardError::Ok) {
-    system_to(s, board_error_text(e));
+void GameServer::board_answer(Session& s, BoardError found, const BoardAsk& a, bool accept) {
+  if (found != BoardError::Ok) {
+    system_to(s, board_error_text(found));
     return board_tick();
   }
   Session* o = in_world_by_char(a.who);
@@ -298,7 +305,9 @@ bool GameServer::board_command(Session& s, const Command& c) {
   board_reconcile();
   if (n == "letin" || n == "turnaway") {
     if (c.arg(0).empty()) return system_to(s, "Whom? /" + n + " NAME"), true;
-    return board_answer(s, c.arg(0), n == "letin"), true;
+    BoardAsk a;
+    const BoardError found = board_.answer(s.char_id, c.arg(0), a);
+    return board_answer(s, found, a, n == "letin"), true;
   }
   if (c.args.size() == 1 && (c.arg(0) == "off" || c.arg(0) == "OFF")) return board_take_down(s), true;
   if (!c.rest.empty()) {

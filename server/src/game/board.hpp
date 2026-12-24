@@ -38,10 +38,12 @@ struct Notice {
 };
 
 struct BoardAsk {
+  std::uint32_t id = 0;     // an answer is to this ask, not to a later one by the same person
   std::uint32_t notice = 0;
   std::int64_t who = 0;
   std::string who_name;
   std::uint32_t group = 0;  // the group they lead and bring to a raid (0 = just themselves)
+  std::uint32_t raid = 0;   // the raid they asked to join (0 = one yet to be formed)
   double expires_at = 0.0;
 };
 
@@ -62,7 +64,10 @@ enum class BoardError : std::uint8_t {
   NoRoom,         // asking: their group is full (a raid may still take your group)
   AlreadyAsked,
   TooManyAsks,    // as many of your asks are waiting as may, or nobody more may ask here
+  RaidFull,       // asking for a group: the raid has all the groups it may
+  WholeGroups,    // asking alone: the raid's leader does not lead a group of their own to take you into
   NoAsk,          // nobody of that name is asking
+  AskGone,        // the ask that was answered no longer stands
 };
 const char* board_error_text(BoardError e);
 
@@ -93,6 +98,9 @@ class BoardRegistry {
   bool withdraw(std::int64_t who, std::uint32_t notice);
   // The owner answers the one of that name (any case): the ask is taken off the board. NoAsk if there is none.
   BoardError answer(std::int64_t owner, const std::string& name, BoardAsk& out);
+  BoardError answer(std::int64_t owner, std::uint32_t ask, BoardAsk& out);  // that very ask; AskGone if it no longer stands
+  // Asks that may not stand for a reason of the caller's (people who ignore each other).
+  void drop_asks_if(const std::function<bool(const Notice&, const BoardAsk&)>& unwanted);
   // Someone has found company: whatever else they asked for is moot.
   void drop_asks_of(std::int64_t who);
 
@@ -111,11 +119,14 @@ class BoardRegistry {
 
  private:
   static bool has_room(const GroupRegistry& groups, const RaidRegistry& raids, std::int64_t owner, NoticeKind kind);
+  // Whether the notice's owner could take in one more person, or (`whole_group`) a group.
+  static BoardError room_for(const GroupRegistry& groups, const RaidRegistry& raids, const Notice& n, bool whole_group);
   void drop(std::uint32_t id);
 
   BoardRules rules_;
   int max_level_;
   std::uint32_t next_id_ = 1;
+  std::uint32_t next_ask_ = 1;
   std::uint64_t version_ = 1;
   std::map<std::uint32_t, Notice> notices_;
   std::vector<BoardAsk> asks_;

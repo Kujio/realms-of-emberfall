@@ -240,7 +240,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void board_tick();
   void board_post(Session& s, NoticeKind kind, const std::string& zone, int min_level, int max_level, std::uint8_t roles, const std::string& raw);
   void board_take_down(Session& s);
-  void board_answer(Session& s, const std::string& name, bool accept);
+  void board_answer(Session& s, BoardError found, const BoardAsk& a, bool accept);
   void board_tell(const Session& s, const Notice& n);
   std::string board_line(const Notice& n) const;
   void send_board(Session& s, bool force);
