@@ -350,6 +350,54 @@ void Zone::tick_companions(PlayerEntity& p, float seconds, ZoneSink& sink) {
       respawn_spot_watchers(m->id, sink);
     }
   }
+  if (seconds > 0.0f) companions_talk(p, seconds, sink);
+}
+
+// ---------------------------------------------------------------- a word on the road (Phase 64)
+
+// Two of a player's companions, by their side and with no fight on, talk now and then: one opens, the other answers.
+// A fight, or either of them going, ends it. Everyone near hears it, as they do the townsfolk's talk.
+void Zone::companions_talk(PlayerEntity& p, float seconds, ZoneSink& sink) {
+  constexpr float kTogether = 14.0f;  // both this near their player
+  constexpr std::size_t kRemembers = 12;
+  const CompanionContent& cc = content_.companions;
+  CompanionTalk& t = p.companion_talk;
+  const auto rest = [&] {
+    t.now = nullptr;
+    t.wait = cc.rules.talk_min + static_cast<float>(rng_.uniform()) * (cc.rules.talk_max - cc.rules.talk_min);
+  };
+  if (cc.talk.empty() || p.companions.size() < 2) {
+    t.now = nullptr;
+    return;
+  }
+  if (t.wait <= 0.0f && !t.now) rest();
+  t.wait -= seconds;
+  if (t.wait > 0.0f && !(t.now && in_combat(p))) return;
+  std::vector<const HiredCompanion*> here;
+  if (!in_combat(p) && !p.dead)
+    for (const auto& h : p.companions)
+      if (const MobEntity* m = h.entity != 0 ? find_mob(h.entity) : nullptr; m && m->alive() && horizontal_distance(m->pos, p.pos) <= kTogether) here.push_back(&h);
+  if (!t.now) {
+    if (here.size() < 2) {
+      t.wait = 5.0f;  // (not the moment: look again shortly)
+      return;
+    }
+    const auto a = static_cast<std::size_t>(rng_.range(0, static_cast<int>(here.size()) - 1));
+    const auto b = (a + 1 + static_cast<std::size_t>(rng_.range(0, static_cast<int>(here.size()) - 2))) % here.size();
+    const TalkPlace place = def_.kind == "dungeon" ? TalkPlace::Dungeon : def_.kind == "hub" ? TalkPlace::Town : TalkPlace::Wild;
+    const auto may = companion_exchanges(cc, *here[a]->def, *here[b]->def, place, night_, t.said);
+    if (may.empty()) return rest();
+    t.now = may[static_cast<std::size_t>(rng_.range(0, static_cast<int>(may.size()) - 1))];
+    t.line = 0;
+    t.who = {here[a]->def->id, here[b]->def->id};
+    if (t.said.size() >= kRemembers) t.said.erase(t.said.begin());
+    t.said.push_back(t.now);
+  }
+  const auto speaker = std::find_if(here.begin(), here.end(), [&](const HiredCompanion* h) { return h->def->id == t.who[t.line % 2]; });
+  if (speaker == here.end() || t.line >= t.now->lines.size()) return rest();
+  if (const MobEntity* m = find_mob((*speaker)->entity)) say_near(*m, t.now->lines[t.line], sink);
+  if (++t.line >= t.now->lines.size()) return rest();
+  t.wait = cc.rules.talk_line_seconds;
 }
 
 // ---------------------------------------------------------------- whom it stands with

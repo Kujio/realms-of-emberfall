@@ -850,3 +850,68 @@ TEST_CASE("bonds: an errand done together, and a keepsake given, taken back and 
   CHECK(count_item(camp.p().inv, "keepsake_whetstone_charm") == 1);
   CHECK(camp.c(0)->companion->body.shot_max == before);
 }
+
+TEST_CASE("companions: what two may say to each other depends on who and where they are", "[companions]") {
+  CompanionContent c;
+  const auto person = [](const char* id, const char* kind) {
+    CompanionDef d;
+    d.id = id;
+    d.kind = kind;
+    return d;
+  };
+  const CompanionDef hale = person("hale", "shield");
+  const CompanionDef edda = person("edda", "mend");
+  c.talk = {{{"shield", "mend"}, TalkPlace::Any, {"a", "b"}}, {{"", ""}, TalkPlace::Dungeon, {"a", "b"}}, {{"", "hale"}, TalkPlace::Night, {"a", "b"}}};
+  const auto at = [&](const CompanionDef& a, const CompanionDef& b, TalkPlace p, bool night, std::vector<const CompanionExchange*> said = {}) {
+    std::vector<std::size_t> out;
+    for (const auto* x : companion_exchanges(c, a, b, p, night, said)) out.push_back(static_cast<std::size_t>(x - c.talk.data()));
+    return out;
+  };
+  using V = std::vector<std::size_t>;
+  CHECK(at(hale, edda, TalkPlace::Wild, false) == V{0});
+  CHECK(at(hale, edda, TalkPlace::Dungeon, false) == V{0, 1});
+  CHECK(at(edda, hale, TalkPlace::Wild, true) == V{2});
+  CHECK(at(edda, hale, TalkPlace::Dungeon, true) == V{1});  // no night down there
+  CHECK(at(edda, hale, TalkPlace::Town, false).empty());
+  CHECK(at(hale, edda, TalkPlace::Dungeon, false, {&c.talk[0]}) == V{1});  // not the same again
+  CHECK(at(hale, edda, TalkPlace::Wild, false, {&c.talk[0]}) == V{0});     // unless there is nothing else
+  // The game's own: any two of one city always find something to say, wherever they are.
+  for (const auto& a : cc().people)
+    for (const auto& b : cc().people)
+      if (a.id != b.id && a.zone == b.zone)
+        for (const TalkPlace p : {TalkPlace::Wild, TalkPlace::Dungeon, TalkPlace::Town}) CHECK(companion_exchanges(cc(), a, b, p, false, {}).size() >= 5);
+}
+
+TEST_CASE("companions: two of them have a word on the road, and a fight ends it", "[companions][zone]") {
+  Camp f({"hale_brannock", "edda_corwen"});
+  const auto lines = [&] {
+    std::vector<proto::ChatMessage> out;
+    for (const auto& m : f.sink.all<proto::ChatMessage>(f.me))
+      if (m.speaker != 0 && (m.speaker == f.h(0).entity || m.speaker == f.h(1).entity)) out.push_back(m);
+    return out;
+  };
+  const int second = static_cast<int>(std::lround(1.0f / kDt));
+  f.run(second * static_cast<int>(cc().rules.talk_min - 10.0f));
+  CHECK(lines().empty());
+  REQUIRE(f.until(second * static_cast<int>(cc().rules.talk_max), [&] { return !lines().empty(); }));
+  const CompanionExchange* x = f.p().companion_talk.now;
+  REQUIRE(x);
+  SECTION("line and answer, turn about") {
+    f.run(second * 20);
+    const auto said = lines();
+    REQUIRE(said.size() == x->lines.size());
+    for (std::size_t i = 0; i < said.size(); ++i) {
+      CHECK(said[i].text == x->lines[i]);
+      if (i > 0) CHECK(said[i].speaker != said[i - 1].speaker);
+    }
+    CHECK(f.p().companion_talk.now == nullptr);
+    CHECK(f.p().companion_talk.wait > 0.0f);
+  }
+  SECTION("a fight") {
+    const EntityId m = f.foe("field_rat", {f.p().pos.x + 5.0f, 0.0f, f.p().pos.z}, 10, 50.0f);
+    f.stir(m);
+    f.run(second * 6);
+    CHECK(f.p().companion_talk.now == nullptr);
+    CHECK(lines().size() < x->lines.size());
+  }
+}

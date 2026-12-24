@@ -1,3 +1,29 @@
+# Realms of Emberfall 0.57.0
+
+The group board. The protocol is v38: **both the server and the clients must be updated**; an older client is told so when it
+connects. The database schema (v14) is unchanged.
+
+## Downloads
+
+- `EmberfallSetup-0.57.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.57.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Looking for company? Put it on the board.** Press N anywhere, or talk to the herald in a city: Piers Lanthorn in Emberhold, Leafcaller
+  Ysmere in Thornwood, Bellman Gudrun Tock in Cragmouth. Say what you are after, where, for which levels and whom you still need. Notices
+  that suit you are at the top.
+- **Ask, and be let in.** One click asks to join; whoever put up the notice says yes or no. Leading a group? Ask to bring all of it to a
+  raid. In a hurry, `/lfg` and a few words will do.
+- **The heralds cry it.** Whoever is about in the city hears who seeks company, and players without a group are told of new notices that
+  suit them.
+- **Your companions have started talking to each other.** Two of them, on the road, when nothing is trying to eat anyone.
+- **Tick boxes can be seen** before they are ticked, in Settings and everywhere else.
+
 # Realms of Emberfall 0.56.0
 
 Deeds, and companions who become friends. The protocol is v37: **both the server and the clients must be updated**; an older

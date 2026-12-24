@@ -54,6 +54,25 @@
   "who": {
     "max_results": 50
   },
+  "board": {
+    "_comment": "Phase 64: the group board (N in the client, or a city's herald): notices from players who want company. notice_seconds: how long one stays up; ask_seconds: how long an ask to join waits for its answer; text_max: characters of a notice's own words; tell_seconds: a new notice is told to the ungrouped players it suits, one player's at most this often; cry_seconds [min, max]: how often a herald cries one of the notices ({name}, {what}) with someone there to hear; roles: which classes can take each part in a group (a class may be in several).",
+    "notice_seconds": 3600,
+    "ask_seconds": 180,
+    "text_max": 100,
+    "tell_seconds": 300,
+    "cry_seconds": [45, 90],
+    "cries": ["Hear this! {name} seeks company for {what}!",
+      "On the board today: {name}, wanting company for {what}. Who will answer?",
+      "{name} will not go alone, and who can blame them? They ask company for {what}.",
+      "Stout hearts wanted! See {name} about {what}.",
+      "Fresh on the board, the ink still wet: {name} looks for company. The matter: {what}."],
+    "roles": {
+      "tank": ["warrior", "paladin", "shadow_knight"],
+      "healer": ["cleric", "druid", "shaman"],
+      "damage": ["ranger", "rogue", "monk", "wizard", "magician", "necromancer"],
+      "support": ["bard", "enchanter", "shaman"]
+    }
+  },
   "town": {
     "_comment": "Phase 37: what townsfolk and guards say. A mob's 'barks' (mobs.json) names one of these sets. Each says a line every 'every' [min, max] seconds, but only with a player within bark_radius metres, and the zone says at most one bark per bark_gap_seconds. Lines come from 'day' or 'night' by the hour, 'homeward' while it walks home at the end of its hours, 'hail' when a player talks to it (T; '{player}' is their name; at most one hail per hail_seconds per player), and 'alarm' when a fight breaks out: a townsperson within fear_radius of a monster or guard fighting (in sight) cries out (at most one cry per alarm_gap_seconds), runs home and goes indoors for hide_seconds [min, max] once the fight near its door is over; calm guards within call_radius come to the fight, the first saying one of its own alarm lines. Phase 40: a guard that sees a player its city threatens (not one it scowls at) says a 'warn' line ('{player}' is their name) and holds off for warn_seconds; any guard of that city who still sees them after that attacks, and the warning holds warn_forget_seconds more (a player back sooner is not warned again). Phase 46: 'hawk' lines ('{ware}' is one of the goods) are said by day, every other time, by one with a tray of wares (npcs.json 'tray'); a hawker or porter on their rounds stands deal_seconds for anyone dealing with them. Phase 47: 'set_down' lines are said now and then by a townsperson putting down, at a stop of their rounds, what they carried there (mobs.json 'loads'). Phase 48: what they put down lies there load_seconds [min, max], or until they take it up again. Phase 52: townsfolk who meet on their rounds stop for a word: 'greet' lines each, 'gossip' and its 'answer', 'part' lines each. Phase 53: they remember the latest thing they saw happen in their city for news_seconds ('news': 'fight' a monster in the streets, 'warned' a stranger the watch ordered off, 'sold_out' a player who bought the last of something; each with 'saw' and 'heard' lines, '{name}' who it was about and, in sold_out, '{ware}' what they bought), and tell it in a word with another who has not heard it (who may tell it on), or to a player who hails them.",
     "bark_radius": 25,

@@ -9,6 +9,7 @@ extends Control
 signal command(text: String)
 signal target_requested(entity_id: int)
 signal tell_requested(name: String)
+signal board_requested  # Phase 64: the group board
 
 const UIArt := preload("res://scripts/ui/ui_art.gd")
 const LOOT_RULES: Array[String] = ["Need before greed", "Round robin"]
@@ -19,6 +20,8 @@ const INVITE_GROUP: int = 0
 const INVITE_GUILD: int = 1
 const INVITE_RAID: int = 2
 const INVITE_QUEST: int = 3  # Phase 60: a group mate shares a quest (guild_name is the quest's)
+const INVITE_ASK: int = 4  # Phase 64: someone answers our notice on the group board (guild_name is who they are)
+const INVITE_ASK_GROUP: int = 5  # and would bring a group to our raid
 ## GuildRankInfo.permissions bits (server game/social_types.hpp GuildPerm).
 const PERM_INVITE: int = 1
 const PERM_REMOVE: int = 2
@@ -186,6 +189,7 @@ func _build_group() -> void:
 	_group_buttons["leader"] = _button(row1, "Lead", func() -> void:
 		if selected_member != "":
 			send_command("makeleader " + selected_member))
+	_button(row1, "Board", func() -> void: board_requested.emit()).tooltip_text = "Find company on the group board"
 	_loot_rule = OptionButton.new()
 	for r: String in LOOT_RULES:
 		_loot_rule.add_item(r)
@@ -205,7 +209,7 @@ func set_group(msg: Dictionary) -> void:
 		_group_rows.remove_child(c)
 		c.queue_free()
 	if not grouped:
-		_group_rows.add_child(_small("You are not in a group. Target a player and press Invite (or /invite NAME)."))
+		_group_rows.add_child(_small("You are not in a group. Target a player and press Invite (or /invite NAME), or look on the Board."))
 		selected_member = ""
 	for m: Variant in msg["members"]:
 		_group_rows.add_child(_member_row(m as Dictionary, leader))
@@ -796,7 +800,7 @@ func show_who(msg: Dictionary) -> void:
 		var g: String = " <%s>" % str(ed["guild"]) if str(ed["guild"]) != "" else ""
 		l.text = "%s[%d %s] %s (%s)%s  %s%s" % ["*GM* " if bool(ed["gm"]) else "", int(ed["level"]), str(ed["class_id"]).capitalize(),
 			str(ed["name"]) + (" " + str(ed["title"]) if str(ed.get("title", "")) != "" else ""),
-			str(ed["race"]).capitalize(), g, str(ed["zone"]), "  LFG" if int(ed["group_size"]) == 0 else "  grouped"]
+			str(ed["race"]).capitalize(), g, str(ed["zone"]), "  LFG" if bool(ed.get("seeking", false)) else "" if int(ed["group_size"]) == 0 else "  grouped"]
 		l.add_theme_font_size_override("font_size", 12)
 		row.add_child(l)
 		var who_name: String = str(ed["name"])
@@ -828,7 +832,7 @@ func _build_invite() -> void:
 	_button(row, "Decline", func() -> void: answer_invite(false))
 
 
-## A SocialInvite message (kind 0 = group, 1 = guild, 2 = raid, 3 = a shared quest).
+## A SocialInvite message (kind 0 = group, 1 = guild, 2 = raid, 3 = a shared quest, 4 and 5 = someone answers our notice).
 func show_invite(msg: Dictionary) -> void:
 	invite = msg
 	_invite_expires = Time.get_ticks_msec() / 1000.0 + float(msg["expires_ms"]) / 1000.0
@@ -836,6 +840,10 @@ func show_invite(msg: Dictionary) -> void:
 		_invite_text.text = "%s invites you to join the guild <%s>." % [str(msg["from_name"]), str(msg["guild_name"])]
 	elif int(msg["kind"]) == INVITE_QUEST:
 		_invite_text.text = "%s shares a quest with you: %s. Take it on?" % [str(msg["from_name"]), str(msg["guild_name"])]
+	elif int(msg["kind"]) == INVITE_ASK:
+		_invite_text.text = "%s (%s) read your notice and asks to join you." % [str(msg["from_name"]), str(msg["guild_name"])]
+	elif int(msg["kind"]) == INVITE_ASK_GROUP:
+		_invite_text.text = "%s (%s) read your notice and asks to join your raid." % [str(msg["from_name"]), str(msg["guild_name"])]
 	elif int(msg["kind"]) == INVITE_RAID:
 		_invite_text.text = "%s invites your group to join a raid." % str(msg["from_name"])
 	else:
@@ -851,6 +859,8 @@ func answer_invite(accept: bool) -> void:
 		send_command("guildjoin" if accept else "guilddecline")
 	elif kind == INVITE_QUEST:
 		send_command("questaccept" if accept else "questdecline")
+	elif kind == INVITE_ASK or kind == INVITE_ASK_GROUP:
+		send_command(("letin " if accept else "turnaway ") + str(invite["from_name"]))
 	elif kind == INVITE_RAID:
 		send_command("raidaccept" if accept else "raiddecline")
 	else:

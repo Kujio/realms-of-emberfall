@@ -3275,3 +3275,24 @@ is another game's race name, and it was replaced.
 - **Keepsakes are not to be traded** and are worth nothing to a merchant, as everything the seals buy.
 - **Two trades for the same seals wait to be told which** (review of PR 60). A giver takes what a quest asks for as one talks to them;
   when several quests want the same thing and there is not enough for all, nothing changes hands until the player picks one ("Hand over").
+
+## Phase 64: The group board
+
+- **One notice each, and a group's leader posts for the group.** It goes with the lead when that passes on, and comes down by itself:
+  after an hour, when the group is full, when its owner joins someone else's group, or leaves the world.
+- **Whoever asks is let in by the notice's owner**, never by the board. Nobody is put into a group with strangers without a yes.
+- **Levels are a rule, parts are a wish.** One outside the levels cannot ask; a wizard may ask where a healer is wanted, and the owner
+  decides. A new notice is told only to those it suits in both.
+- **A raid's notice takes groups, from their leaders**, as raids are made of groups. Someone on their own may answer it too, for a place
+  in the raid leader's own group.
+- **Notices are kept in memory only.** One lives an hour at most and only while its owner is in the world, so after a restart there is
+  nothing worth bringing back. No database change.
+- **Its words count as chat.** They pass the word filter, a muted account cannot post, and people who ignore each other do not see each
+  other's notices, on the board or from a herald.
+- **The board opens anywhere** (N, `/board`). Having to walk to a city to find company would keep the hunters it is for from using it. The
+  heralds are there so that a city lets newcomers know that there is such a thing.
+- **`/who` says LFG only of those with a notice up.** It used to say so of everybody without a group, wanted or not.
+- **A level is no reason for `/lfg` to be narrow**: a quick notice is for everyone who would share experience with its owner.
+- **Companions talk about nothing that matters**: no hints, no quests, so that nobody has to read along. Every four to eight minutes, never
+  in a fight, and not the same again while there is something else.
+- **Tick boxes are drawn in our own colours** now, in every window: the engine's empty box could not be seen on our dark ones.

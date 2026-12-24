@@ -10,6 +10,7 @@ const ModelPreview := preload("res://scripts/ui/model_preview.gd")
 const ClassUi := preload("res://scripts/ui/class_ui.gd")
 const RemoteEntity := preload("res://scripts/world/remote_entity.gd")
 const CompanionUi := preload("res://scripts/ui/companion_ui.gd")
+const BoardUi := preload("res://scripts/ui/board_ui.gd")
 const ItemDb := preload("res://scripts/ui/item_db.gd")
 const ItemUi := preload("res://scripts/ui/item_ui.gd")
 const UI := preload("res://scripts/ui/ui.gd")
@@ -107,6 +108,7 @@ func _run() -> void:
 	await _test_chat_window()
 	await _test_speech_bubbles()
 	await _test_social_ui()
+	await _test_board_ui()
 	_test_keybinds()
 	_test_server_probe()
 	_test_sound_events()
@@ -1237,6 +1239,117 @@ func _companion(id: String, more: Dictionary = {}) -> Dictionary:
 		"mana_pct": 50, "state": 0, "mode": 0, "target_id": 0, "seconds": 7200}
 	c.merge(more, true)
 	return c
+
+
+func _board_notice(id: int, who: String, over: Dictionary = {}) -> Dictionary:
+	var n: Dictionary = {"id": id, "name": who, "class_id": "shadow_knight", "level": 12, "kind": 3, "zone_id": "rattlebone_warren", "zone": "The Rattlebone Warren",
+		"at": "Emberhold", "min_level": 8, "max_level": 14, "roles": 2, "text": "Bring torches", "size": 1, "most": 6, "raid_groups": 0, "others": [],
+		"minutes": 41, "mine": false, "ours": false, "asked": false, "fits": true}
+	n.merge(over, true)
+	return n
+
+
+func _board_row(ui: BoardUi, i: int) -> Dictionary:
+	var row: Node = (ui.get("_rows") as Node).get_child(i)
+	var out: Dictionary = {"who": (row.find_child("Who", true, false) as Label).text}
+	for b: Button in row.find_children("*", "Button", true, false):
+		out[b.text] = b
+	return out
+
+
+## Phase 64: the group board.
+func _test_board_ui() -> void:
+	section("group board")
+	var GameTheme: GDScript = load("res://scripts/ui/game_theme.gd")
+	var empty: Image = (GameTheme.call("tick_box", false, false) as Texture2D).get_image()
+	var ticked: Image = (GameTheme.call("tick_box", true, false) as Texture2D).get_image()
+	check(empty.get_pixel(3, 16).get_luminance() > 0.35 and empty.get_pixel(3, 16).a == 1.0, "an empty tick box has an edge to see on a dark window")
+	check(ticked.get_pixel(13, 21).get_luminance() > empty.get_pixel(13, 21).get_luminance() + 0.3, "and a ticked one a tick")
+	var screen: Control = Control.new()
+	screen.size = Vector2(1280.0, 720.0)
+	root.add_child(screen)
+	var ui: BoardUi = BoardUi.new()
+	screen.add_child(ui)
+	await process_frame
+	var said: Array = []
+	ui.opened.connect(func(on: bool) -> void: said.append(["open", on]))
+	ui.posted.connect(func(n: Dictionary) -> void: said.append(["post", n]))
+	ui.taken_down.connect(func() -> void: said.append(["down"]))
+	ui.joined.connect(func(id: int, ask: bool) -> void: said.append(["join", id, ask]))
+	ui.answered.connect(func(who: String, yes: bool) -> void: said.append(["answer", who, yes]))
+	ui.command.connect(func(t: String) -> void: said.append(["command", t]))
+	var group: Array = [{}]
+	ui.my_name = "Aldric"
+	ui.level_source = func() -> int: return 10
+	ui.group_source = func() -> Dictionary: return group[0]
+	ui.toggle()
+	check(ui.any_window_open() and said == [["open", true]], "it opens, and says so")
+	var msg: Dictionary = {"may_post": true, "may_post_raid": false, "why_not": "", "text_max": 120, "asks": [],
+		"notices": [_board_notice(3, "Corvin", {"fits": false, "min_level": 30, "max_level": 40}), _board_notice(5, "Brenna"), _board_notice(7, "Dorana", {"asked": true})]}
+	ui.show_board(msg)
+	check(_board_row(ui, 0)["who"].begins_with("Dorana, level 12 Shadow Knight, in Emberhold. Alone so far. 41 minutes left"), "the latest that suits us comes first: %s" % _board_row(ui, 0)["who"])
+	check(_board_row(ui, 2)["who"].begins_with("Corvin"), "what does not suit us comes last")
+	check((_board_row(ui, 2)["Ask to join"] as Button).disabled, "nobody asks to join at the wrong level")
+	(_board_row(ui, 0)["Withdraw"] as Button).pressed.emit()
+	(_board_row(ui, 1)["Ask to join"] as Button).pressed.emit()
+	check(said.slice(1) == [["join", 7, false], ["join", 5, true]], "asked, and no longer: %s" % [said])
+	check(BoardUi.what_line(_board_notice(1, "X")) == "A dungeon in The Rattlebone Warren, levels 8 to 14. Wanted: Healer", "what it is for: %s" % BoardUi.what_line(_board_notice(1, "X")))
+	check(BoardUi.what_line(_board_notice(1, "X", {"zone": "", "kind": 5, "min_level": 9, "max_level": 9, "roles": 0})) == "Something else, level 9", "anywhere, one level, anyone")
+	check(BoardUi.who_line(_board_notice(1, "X", {"size": 3, "others": ["cleric", "wizard"], "raid_groups": 2, "minutes": 1})).ends_with("3 of 6, with Cleric, Wizard; 2 groups in the raid. 1 minute left"), "who is with them")
+	# Time passes: the row under the mouse stays the same row.
+	var row: Node = (ui.get("_rows") as Node).get_child(1)
+	(msg["notices"] as Array)[1]["minutes"] = 40
+	ui.show_board(msg.duplicate(true))
+	check((ui.get("_rows") as Node).get_child(1) == row and str(_board_row(ui, 1)["who"]).ends_with("40 minutes left"), "a minute changes the words, not the row")
+	# With a group of our own: we cannot join theirs, but may invite one who is alone.
+	group[0] = {"group_id": 4, "leader": "Aldric", "members": [{}, {}]}
+	ui.refresh()
+	check((_board_row(ui, 1)["Ask to join"] as Button).disabled and _board_row(ui, 1).has("Invite"), "a group's leader invites instead")
+	(_board_row(ui, 1)["Invite"] as Button).pressed.emit()
+	check(said.back() == ["command", "invite Brenna"], "by the usual command")
+	(msg["notices"] as Array)[1].merge({"kind": 4, "size": 6}, true)
+	ui.show_board(msg.duplicate(true))
+	check(not (_board_row(ui, 1)["Ask to join"] as Button).disabled and not _board_row(ui, 1).has("Invite"), "a leader may bring the group to a raid")
+	group[0] = {"group_id": 4, "leader": "Brisa", "members": [{}, {}]}
+	ui.refresh()
+	check((_board_row(ui, 1)["Ask to join"] as Button).disabled, "a member may not")
+	# Our own notice.
+	group[0] = {}
+	check(ui.form() == {"kind": 0, "zone": "", "min_level": 5, "max_level": 15, "roles": 0, "text": ""}, "a new notice starts at our level: %s" % [ui.form()])
+	check((ui.get("_kind") as OptionButton).is_item_disabled(BoardUi.RAID), "no raid without a group")
+	var zones: OptionButton = ui.get("_zone")
+	check(zones.item_count > 20 and str(zones.get_item_metadata(1)) != "" and not zones.get_item_text(1).contains("Emberhold"), "every zone to hunt in, no city: %d" % zones.item_count)
+	(ui.get("_from") as SpinBox).value = 20
+	(ui.get("_text") as LineEdit).text = "  Rats and worse "
+	(ui.get("_role_checks") as Array)[3].button_pressed = true
+	ui.show_board(msg.duplicate(true))
+	ui.post()
+	check(said.back() == ["post", {"kind": 0, "zone": "", "min_level": 15, "max_level": 20, "roles": 8, "text": "Rats and worse"}], "what was written is kept as the board changes, and posted: %s" % [said.back()])
+	(ui.get("_text") as LineEdit).text = "é".repeat(100)
+	check(str(ui.form()["text"]) == "é".repeat(60), "words are cut to the bytes the server takes")
+	var own: Dictionary = _board_notice(9, "Aldric", {"mine": true, "fits": false, "kind": 1})
+	(msg["notices"] as Array).append(own)
+	msg["asks"] = [{"name": "Borin", "class_id": "warrior", "level": 9, "group_size": 0}]
+	ui.show_board(msg.duplicate(true))
+	check(str(_board_row(ui, 0)["who"]).begins_with("Aldric") and _board_row(ui, 0).size() == 1, "our own notice stands first, with nothing to ask of it")
+	check(int(ui.form()["kind"]) == 1 and str(ui.form()["zone"]) == "rattlebone_warren" and (ui.get("_post") as Button).text == "Change", "the form holds it")
+	(ui.get("_down") as Button).pressed.emit()
+	check(said.back() == ["down"], "and it can come down")
+	var asks: Array = (ui.get("_asks") as Node).find_children("*", "Button", true, false)
+	(asks[0] as Button).pressed.emit()
+	check(said.back() == ["answer", "Borin", true], "one who asks is let in")
+	(asks[1] as Button).pressed.emit()
+	check(said.back() == ["answer", "Borin", false], "or turned away")
+	check(BoardUi.ask_line({"name": "Borin", "class_id": "warrior", "level": 50, "group_size": 5}) == "Borin, level 50 Warrior, asks to bring a group of 5 to your raid", "a group for the raid")
+	msg.merge({"may_post": false, "why_not": "Only your group's leader can post for it.", "notices": []}, true)
+	ui.show_board(msg)
+	check((ui.get("_post") as Button).disabled and (ui.get("_status") as Label).text == "Nothing is on the board. Only your group's leader can post for it.", "a member cannot post, and reads why")
+	await process_frame
+	check(Rect2(0.0, 0.0, 1280.0, 720.0).encloses((ui.get("_win") as Control).get_global_rect()), "it fits a 1280x720 screen: %s" % (ui.get("_win") as Control).get_global_rect())
+	ui.close_windows()
+	ui.close_windows()
+	check(said.back() == ["open", false] and said.count(["open", false]) == 1 and not ui.board_visible(), "closed, once")
+	screen.queue_free()
 
 
 func _test_companion_ui() -> void:
@@ -5285,6 +5398,14 @@ func _test_social_ui() -> void:
 	ui.call("show_invite", {"kind": 3, "from_name": "Brenna", "guild_name": "Rats in the Cellar", "expires_ms": 60000})  # Phase 60
 	check((ui.get("_invite_text") as Label).text.contains("Brenna shares a quest with you: Rats in the Cellar"), "a shared quest asks first")
 	ui.call("answer_invite", false)
+	ui.call("show_invite", {"kind": 4, "from_name": "Brenna", "guild_name": "level 12 Cleric", "expires_ms": 60000})  # Phase 64
+	check((ui.get("_invite_text") as Label).text == "Brenna (level 12 Cleric) read your notice and asks to join you.", "someone answers our notice")
+	ui.call("answer_invite", true)
+	check(str((ui.get("sent") as Array).back()) == "letin Brenna", "and is let in")
+	ui.call("show_invite", {"kind": 5, "from_name": "Borin", "guild_name": "level 50 Warrior, leading 5", "expires_ms": 60000})
+	check((ui.get("_invite_text") as Label).text.contains("asks to join your raid"), "a group's leader asks for the raid")
+	ui.call("answer_invite", false)
+	check(str((ui.get("sent") as Array).back()) == "turnaway Borin", "and is turned away")
 	ui.call("show_invite", {"kind": 2, "from_name": "Garrick", "guild_name": "", "expires_ms": 60000})
 	check(str((ui.get("_invite_text") as Label).text).contains("invites your group to join a raid"), "a raid invitation pops up")
 	ui.call("answer_invite", true)

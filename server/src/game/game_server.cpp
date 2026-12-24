@@ -100,7 +100,8 @@ GameServer::GameServer(const Config& cfg, const Content& content, net::Transport
     : cfg_(cfg), content_(content), transport_(transport), db_(db), tickets_(tickets), login_port_(login_port),
       cert_pem_(std::move(cert_pem)),
       autosave_every_ticks_(std::max<std::uint32_t>(1, cfg.autosave_seconds * cfg.tick_rate)),
-      dt_(1.0f / static_cast<float>(cfg.tick_rate)), groups_(content.social.group_max), raids_(content.social.raid_max_groups), filter_(make_filter(content.social)) {
+      dt_(1.0f / static_cast<float>(cfg.tick_rate)), groups_(content.social.group_max), raids_(content.social.raid_max_groups),
+      board_(content.social.board, content.rules.max_level), filter_(make_filter(content.social)) {
   tickets_.track_nonces(true);  // Phase 19: TLS logins must name a live connection of this server
   {
     std::string part;
@@ -829,6 +830,8 @@ ZonePlayerInit GameServer::init_from_record(net::PeerId peer, const db::Characte
 }
 
 void GameServer::send_enter_result(Session& s, Zone& zone, const PlayerEntity& p, bool zone_change) {
+  s.board_open = false;  // Phase 64: their windows are built anew with the zone
+  s.board_hash = 0;
   const ZoneDef& zd = zone.def();
   proto::EnterWorldResult r;
   r.ok = true;

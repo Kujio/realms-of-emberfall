@@ -32,18 +32,13 @@ std::uint8_t pct(int v, int max) {
   return static_cast<std::uint8_t>(std::clamp(static_cast<long long>(v) * 100 / max, 0LL, 100LL));
 }
 
-std::uint64_t hash_bytes(const std::vector<std::uint8_t>& b) {
-  std::uint64_t h = 1469598103934665603ULL;
-  for (const std::uint8_t x : b) h = (h ^ x) * 1099511628211ULL;
-  return h | 1ULL;  // never 0 (0 = nothing sent yet)
-}
-
 std::uint32_t ms(float seconds) { return static_cast<std::uint32_t>(std::lround(static_cast<double>(seconds) * 1000.0)); }
 
 // Each line fits one chat message (ChatMessage.text carries 256 bytes).
 const char* const kHelp[] = {
     "Chat: /say /shout /ooc /tell NAME /reply /gsay /rsay /guildsay /emote.",
     "Groups: /invite [NAME] /join /decline /disband /kick NAME /makeleader NAME /lootrule ng|rr; a shared quest: /questaccept /questdecline.",
+    "Group board: /board (or N) /lfg WORDS (post a notice) /lfg off /letin NAME /turnaway NAME (who asks to join you).",
     ("Raids (whole groups): /raidinvite [NAME] (a group leader) /raidaccept /raiddecline /raidleave /raidkick NAME /raidleader NAME "
      "/raidloot master|ng /raiddisband /raid /lockouts."),
     ("Raid roles: /raidassist [NAME|clear] /maintank [1-3] [NAME|clear] /puller [NAME|clear] /tmt [1-3] (target a main tank) "
@@ -57,6 +52,12 @@ const char* const kHelp[] = {
 }  // namespace
 
 // ------------------------------------------------------------------------- lookups and plumbing
+
+std::uint64_t GameServer::bytes_hash(const std::vector<std::uint8_t>& b) {
+  std::uint64_t h = 1469598103934665603ULL;
+  for (const std::uint8_t x : b) h = (h ^ x) * 1099511628211ULL;
+  return h | 1ULL;
+}
 
 GameServer::Session* GameServer::in_world_by_char(std::int64_t char_id) {
   auto it = online_chars_.find(char_id);
@@ -153,6 +154,8 @@ void GameServer::on_world_leave_social(Session& s) {
   if (auto it = online_names_.find(lower(s.char_name)); it != online_names_.end() && it->second == s.char_id) online_names_.erase(it);
   s.group_hash = 0;
   s.raid_hash = 0;
+  s.board_open = false;
+  s.board_hash = 0;
   s.reply_to.clear();
   s.guild_pending = false;
 }
@@ -177,6 +180,7 @@ void GameServer::social_tick() {
     if (Session* f = in_world_by_char(inv.from)) system_to(*f, "Your guild invitation was not answered.");
   }
   raid_tick();
+  board_tick();
   for (auto& [peer, s] : sessions_) {
     if (s.state != State::InWorld) continue;
     // Only members' bars move; leaving a group sends the empty state at once (group_changed).
@@ -370,7 +374,7 @@ void GameServer::command(Session& s, const Command& c) {
   }
   if (is({"time"})) return time_command(s);  // Phase 24
   if (is({"gm"})) return gm_command(s, c);
-  if (raid_command(s, c)) return;
+  if (raid_command(s, c) || board_command(s, c)) return;
   if (is({"help", "commands", "?"})) {
     for (const char* line : kHelp) system_to(s, line);
     return;
@@ -511,7 +515,7 @@ void GameServer::send_group_state(Session& s, bool force) {
     }
   }
   proto::encode_packet_into(st, send_buf_);
-  const std::uint64_t h = hash_bytes(send_buf_);
+  const std::uint64_t h = bytes_hash(send_buf_);
   if (!force && h == s.group_hash) return;
   s.group_hash = h;
   transport_.send(s.peer, proto::GroupState::kChannel, send_buf_, true);
@@ -1128,7 +1132,7 @@ void GameServer::who(Session& s, const Command& c) {
     const Group* grp = groups_.group_of(o.char_id);
     const Zone* z = zone_for(o);
     found.push_back({o.char_name, static_cast<std::uint8_t>(std::clamp(p->level, 1, 255)), p->class_id, o.race, zone_display(o.zone_id), cand.guild,
-                     o.is_admin, static_cast<std::uint8_t>(grp ? grp->members.size() : 0), z ? z->title_of(*p) : std::string()});
+                     o.is_admin, static_cast<std::uint8_t>(grp ? grp->members.size() : 0), z ? z->title_of(*p) : std::string(), board_.of(o.char_id) != nullptr});
   }
   std::sort(found.begin(), found.end(), [](const proto::WhoEntry& a, const proto::WhoEntry& b) { return a.name < b.name; });
   if (found.size() > static_cast<std::size_t>(content_.social.who_max_results)) found.resize(static_cast<std::size_t>(content_.social.who_max_results));

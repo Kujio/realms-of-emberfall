@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 37
+const PROTOCOL_VERSION: int = 38
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -142,6 +142,12 @@ const DEED_LIST: int = 169
 const DEEDS_OPEN: int = 170
 const COMPANION_TIES: int = 171
 const COMPANION_GIFT: int = 172
+const BOARD_OPEN: int = 173
+const BOARD_STATE: int = 174
+const BOARD_POST: int = 175
+const BOARD_TAKE_DOWN: int = 176
+const BOARD_JOIN: int = 177
+const BOARD_ANSWER: int = 178
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -278,6 +284,12 @@ const NAMES: Dictionary = {
 	170: "DeedsOpen",
 	171: "CompanionTies",
 	172: "CompanionGift",
+	173: "BoardOpen",
+	174: "BoardState",
+	175: "BoardPost",
+	176: "BoardTakeDown",
+	177: "BoardJoin",
+	178: "BoardAnswer",
 }
 
 const CHANNELS: Dictionary = {
@@ -415,6 +427,12 @@ const CHANNELS: Dictionary = {
 	170: 0,
 	171: 0,
 	172: 0,
+	173: 0,
+	174: 0,
+	175: 0,
+	176: 0,
+	177: 0,
+	178: 0,
 }
 
 
@@ -1202,6 +1220,7 @@ static func _enc_WhoEntry(w: Writer, m: Dictionary) -> void:
 	w.boolean(bool(m.get("gm", false)))
 	w.u8(int(m.get("group_size", 0)))
 	w.text(str(m.get("title", "")), 48)
+	w.boolean(bool(m.get("seeking", false)))
 
 static func _dec_WhoEntry(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
@@ -1214,6 +1233,81 @@ static func _dec_WhoEntry(r: Reader) -> Dictionary:
 	m["gm"] = r.boolean()
 	m["group_size"] = r.u8()
 	m["title"] = r.text(48)
+	m["seeking"] = r.boolean()
+	return m
+
+static func _enc_BoardNotice(w: Writer, m: Dictionary) -> void:
+	w.u32(int(m.get("id", 0)))
+	w.text(str(m.get("name", "")), 15)
+	w.text(str(m.get("class_id", "")), 32)
+	w.u8(int(m.get("level", 0)))
+	w.u8(int(m.get("kind", 0)))
+	w.text(str(m.get("zone_id", "")), 32)
+	w.text(str(m.get("zone", "")), 64)
+	w.text(str(m.get("at", "")), 64)
+	w.u8(int(m.get("min_level", 0)))
+	w.u8(int(m.get("max_level", 0)))
+	w.u8(int(m.get("roles", 0)))
+	w.text(str(m.get("text", "")), 160)
+	w.u8(int(m.get("size", 0)))
+	w.u8(int(m.get("most", 0)))
+	w.u8(int(m.get("raid_groups", 0)))
+	var arr_others: Array = m.get("others", [])
+	var cnt_others: int = mini(arr_others.size(), 6)
+	w.u16(cnt_others)
+	for i in range(cnt_others):
+		w.text(str(arr_others[i]), 32)
+	w.u16(int(m.get("minutes", 0)))
+	w.boolean(bool(m.get("mine", false)))
+	w.boolean(bool(m.get("ours", false)))
+	w.boolean(bool(m.get("asked", false)))
+	w.boolean(bool(m.get("fits", false)))
+
+static func _dec_BoardNotice(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["id"] = r.u32()
+	m["name"] = r.text(15)
+	m["class_id"] = r.text(32)
+	m["level"] = r.u8()
+	m["kind"] = r.u8()
+	m["zone_id"] = r.text(32)
+	m["zone"] = r.text(64)
+	m["at"] = r.text(64)
+	m["min_level"] = r.u8()
+	m["max_level"] = r.u8()
+	m["roles"] = r.u8()
+	m["text"] = r.text(160)
+	m["size"] = r.u8()
+	m["most"] = r.u8()
+	m["raid_groups"] = r.u8()
+	var cnt_others: int = r.u16()
+	if cnt_others > 6:
+		r.ok = false
+	var arr_others: Array = []
+	for _i in range(cnt_others if r.ok else 0):
+		arr_others.append(r.text(32))
+		if not r.ok:
+			break
+	m["others"] = arr_others
+	m["minutes"] = r.u16()
+	m["mine"] = r.boolean()
+	m["ours"] = r.boolean()
+	m["asked"] = r.boolean()
+	m["fits"] = r.boolean()
+	return m
+
+static func _enc_BoardAsker(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("name", "")), 15)
+	w.text(str(m.get("class_id", "")), 32)
+	w.u8(int(m.get("level", 0)))
+	w.u8(int(m.get("group_size", 0)))
+
+static func _dec_BoardAsker(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["name"] = r.text(15)
+	m["class_id"] = r.text(32)
+	m["level"] = r.u8()
+	m["group_size"] = r.u8()
 	return m
 
 static func encode_hello(m: Dictionary = {}) -> PackedByteArray:
@@ -3906,6 +4000,118 @@ static func _dec_msg_172(r: Reader) -> Dictionary:
 	m["item"] = r.text(48)
 	return m
 
+static func encode_board_open(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(173)
+	w.boolean(bool(m.get("open", false)))
+	return w.data()
+
+static func _dec_msg_173(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["open"] = r.boolean()
+	return m
+
+static func encode_board_state(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(174)
+	w.boolean(bool(m.get("may_post", false)))
+	w.boolean(bool(m.get("may_post_raid", false)))
+	w.text(str(m.get("why_not", "")), 128)
+	w.u8(int(m.get("text_max", 0)))
+	var arr_notices: Array = m.get("notices", [])
+	var cnt_notices: int = mini(arr_notices.size(), 64)
+	w.u16(cnt_notices)
+	for i in range(cnt_notices):
+		_enc_BoardNotice(w, arr_notices[i])
+	var arr_asks: Array = m.get("asks", [])
+	var cnt_asks: int = mini(arr_asks.size(), 16)
+	w.u16(cnt_asks)
+	for i in range(cnt_asks):
+		_enc_BoardAsker(w, arr_asks[i])
+	return w.data()
+
+static func _dec_msg_174(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["may_post"] = r.boolean()
+	m["may_post_raid"] = r.boolean()
+	m["why_not"] = r.text(128)
+	m["text_max"] = r.u8()
+	var cnt_notices: int = r.u16()
+	if cnt_notices > 64:
+		r.ok = false
+	var arr_notices: Array = []
+	for _i in range(cnt_notices if r.ok else 0):
+		arr_notices.append(_dec_BoardNotice(r))
+		if not r.ok:
+			break
+	m["notices"] = arr_notices
+	var cnt_asks: int = r.u16()
+	if cnt_asks > 16:
+		r.ok = false
+	var arr_asks: Array = []
+	for _i in range(cnt_asks if r.ok else 0):
+		arr_asks.append(_dec_BoardAsker(r))
+		if not r.ok:
+			break
+	m["asks"] = arr_asks
+	return m
+
+static func encode_board_post(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(175)
+	w.u8(int(m.get("kind", 0)))
+	w.text(str(m.get("zone", "")), 32)
+	w.u8(int(m.get("min_level", 0)))
+	w.u8(int(m.get("max_level", 0)))
+	w.u8(int(m.get("roles", 0)))
+	w.text(str(m.get("text", "")), 160)
+	return w.data()
+
+static func _dec_msg_175(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["kind"] = r.u8()
+	m["zone"] = r.text(32)
+	m["min_level"] = r.u8()
+	m["max_level"] = r.u8()
+	m["roles"] = r.u8()
+	m["text"] = r.text(160)
+	return m
+
+static func encode_board_take_down(_m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(176)
+	return w.data()
+
+static func _dec_msg_176(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	return m
+
+static func encode_board_join(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(177)
+	w.u32(int(m.get("notice_id", 0)))
+	w.boolean(bool(m.get("ask", false)))
+	return w.data()
+
+static func _dec_msg_177(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["notice_id"] = r.u32()
+	m["ask"] = r.boolean()
+	return m
+
+static func encode_board_answer(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(178)
+	w.text(str(m.get("name", "")), 15)
+	w.boolean(bool(m.get("accept", false)))
+	return w.data()
+
+static func _dec_msg_178(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["name"] = r.text(15)
+	m["accept"] = r.boolean()
+	return m
+
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
 ## fields plus "_id" (int) and "_name" (String).
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -4183,6 +4389,18 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_171(r)
 		172:
 			m = _dec_msg_172(r)
+		173:
+			m = _dec_msg_173(r)
+		174:
+			m = _dec_msg_174(r)
+		175:
+			m = _dec_msg_175(r)
+		176:
+			m = _dec_msg_176(r)
+		177:
+			m = _dec_msg_177(r)
+		178:
+			m = _dec_msg_178(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

@@ -245,6 +245,28 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     lo = p.num(pair, "min", wj + "." + key, lo);
     hi = p.num(pair, "max", wj + "." + key, hi);
   };
+  // Phase 64: the group board. Optional here, like the towns' section below.
+  if (doc.contains("board")) {
+    const std::string w = "social.board";
+    const json& b = doc.at("board");
+    if (!b.is_object()) {
+      p.error(w + ": must be an object");
+      return;
+    }
+    BoardRules& R = s.board;
+    R.notice_seconds = p.num(b, "notice_seconds", w, R.notice_seconds);
+    R.ask_seconds = p.num(b, "ask_seconds", w, R.ask_seconds);
+    R.text_max = p.integer(b, "text_max", w, R.text_max);
+    R.tell_seconds = p.num(b, "tell_seconds", w, R.tell_seconds);
+    span(b, "cry_seconds", w, R.cry_min, R.cry_max);
+    R.cries = p.str_list(b, "cries", w);
+    if (const json* roles = object(b, "roles", w)) {
+      for (std::size_t i = 0; i < kBoardRoles; ++i) R.roles[i] = p.str_list(*roles, kBoardRoleNames[i], w + ".roles");
+      for (const auto& [k, v] : roles->items())
+        if (k != "_comment" && std::none_of(kBoardRoleNames.begin(), kBoardRoleNames.end(), [&k2 = k](const char* n) { return k2 == n; }))
+          p.error(w + ".roles: unknown role '" + k + "'");
+    }
+  }
   // Phase 37: the towns' barks and alarms. Optional here (partial test content keeps the defaults);
   // tools/validate_content.py requires it in the shipped file.
   if (doc.contains("town")) {
@@ -502,6 +524,23 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.max_friends < 0 || s.max_friends > 64 || s.max_ignored < 0 || s.max_ignored > 64)
     e.emplace_back("social.friends: max_friends and max_ignored must be 0..64 (the list carries 64)");
   if (s.who_max_results < 1 || s.who_max_results > 64) e.emplace_back("social.who.max_results must be 1..64");
+  // Phase 64: the group board.
+  const BoardRules& B = s.board;
+  if (!(B.notice_seconds >= 60.0f && B.notice_seconds <= 86400.0f)) e.emplace_back("social.board.notice_seconds must be 60..86400");
+  if (!(B.ask_seconds >= 10.0f && B.ask_seconds <= 3600.0f)) e.emplace_back("social.board.ask_seconds must be 10..3600");
+  if (B.text_max < 0 || B.text_max > 160) e.emplace_back("social.board.text_max must be 0..160 (the wire carries 160)");
+  if (!(B.tell_seconds >= 0.0f && B.tell_seconds <= 86400.0f)) e.emplace_back("social.board.tell_seconds must be 0..86400");
+  if (!(B.cry_min >= 5.0f && B.cry_max >= B.cry_min && B.cry_max <= 3600.0f)) e.emplace_back("social.board.cry_seconds must be [min, max] with 5 <= min <= max <= 3600");
+  for (const auto& line : B.cries) {
+    const auto once = [&](std::string_view hole) { return line.find(hole) != std::string::npos && line.find(hole) == line.rfind(hole); };
+    if (line.size() > 120 || !once("{name}") || !once("{what}")) e.push_back("social.board.cries: '" + line + "' must name {name} and {what} once each, in at most 120 characters");
+    else if (const std::string why = bark_line_problem(line, "name|what"); !why.empty()) e.push_back("social.board.cries: '" + line + "' " + why);
+  }
+  for (std::size_t i = 0; i < kBoardRoles; ++i)
+    for (const auto& id : B.roles[i])
+      if (!c.find_class(id)) e.push_back(std::string("social.board.roles.") + kBoardRoleNames[i] + ": unknown class '" + id + "'");
+  for (const auto& n : c.npcs)
+    if (n.role == "herald" && B.cries.empty()) e.push_back("npc '" + n.id + "': a herald, and social.board has no cries");
   // Phase 37: the towns' barks.
   if (s.bark_radius < 5.0f || s.bark_radius > 100.0f) e.emplace_back("social.town.bark_radius must be 5..100");
   if (s.bark_gap_seconds < 0.0f || s.bark_gap_seconds > 600.0f) e.emplace_back("social.town.bark_gap_seconds must be 0..600");

@@ -2,7 +2,7 @@
 (gen_classes: trainers and lockboxes; gen_items: vendors, bankers, auctioneers; gen_world: world NPCs)."""
 from __future__ import annotations
 
-ROLE_ORDER = ["trainer", "lockbox", "vendor", "banker", "auctioneer", "binder", "teleporter", "ferry", "recruiter", "guard", "questgiver", "citizen"]
+ROLE_ORDER = ["trainer", "lockbox", "vendor", "banker", "auctioneer", "binder", "teleporter", "ferry", "recruiter", "herald", "guard", "questgiver", "citizen"]
 
 
 def ordered(npcs: list[dict]) -> list[dict]:

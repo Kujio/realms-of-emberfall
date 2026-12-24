@@ -104,6 +104,9 @@ class RaidRegistry {
   // `who`'s group joins the inviter's raid (founding it if needed). An invitation past its deadline
   // (`expires_at` at or before `now`) is gone, even before the periodic expiry removes it.
   RaidChange accept(const GroupRegistry& groups, std::int64_t who, double now);
+  // Phase 64: `who` asked to bring the group they lead to `lead`'s raid (or to found one with their group), and has been
+  // told yes: as an invitation accepted at once. One that `who` had waiting from anyone else is dropped.
+  RaidChange admit(const GroupRegistry& groups, std::int64_t lead, const std::string& lead_name, std::int64_t who, double now);
   // Drops the invitation; returns the inviter (0 if there was none).
   std::int64_t decline(std::int64_t who);
   // A group leader takes their group out of the raid.

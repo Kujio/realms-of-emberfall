@@ -111,23 +111,30 @@ GroupChange GroupRegistry::accept(std::int64_t who, const std::string& who_name)
   if (it == invites_.end()) return c.error = GroupError::NoInvite, c;
   const GroupInvite inv = it->second;
   invites_.erase(it);
+  return admit(inv.from, inv.from_name, who, who_name);
+}
+
+GroupChange GroupRegistry::admit(std::int64_t lead, const std::string& lead_name, std::int64_t who, const std::string& who_name) {
+  GroupChange c;
+  if (lead == who) return c.error = GroupError::InviteSelf, c;
   if (group_of(who)) return c.error = GroupError::AlreadyGrouped, c;
-  Group* g = mutable_group_of(inv.from);
+  Group* g = mutable_group_of(lead);
   if (g) {
     // The inviter may have joined someone else's group meanwhile (they are not its leader then).
-    if (g->leader != inv.from) return c.error = GroupError::NotLeader, c;
+    if (g->leader != lead) return c.error = GroupError::NotLeader, c;
     if (static_cast<int>(g->members.size()) >= max_) return c.error = GroupError::Full, c;
   } else {
     Group fresh;
     while (next_id_ == 0 || groups_.contains(next_id_)) ++next_id_;  // restored groups keep their ids
     fresh.id = next_id_++;
-    fresh.leader = inv.from;
-    fresh.members.push_back(member_ref(inv.from, inv.from_name));
+    fresh.leader = lead;
+    fresh.members.push_back(member_ref(lead, lead_name));
     g = &groups_.emplace(fresh.id, std::move(fresh)).first->second;
-    member_of_[inv.from] = g->id;
+    member_of_[lead] = g->id;
     // The inviter is now grouped: any invitation waiting for them is moot.
-    invites_.erase(inv.from);
+    invites_.erase(lead);
   }
+  invites_.erase(who);
   g->members.push_back(member_ref(who, who_name));
   member_of_[who] = g->id;
   c.group = g->id;

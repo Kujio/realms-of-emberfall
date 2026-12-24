@@ -245,10 +245,23 @@ hirer's level, times `hp_mult`, `damage_mult`, `heal_mult` and `threat_mult`; `r
 is drawn in. `uses` lists what it may use, weakest first, all from its class: `taunt`, `roar`, `strike`, `heal` and `nuke`. They can only hurt,
 heal and draw threat: a spell with other effects is refused. After a change run the simulator's `--bosses` (see [BUILD.md](BUILD.md)).
 
+**Talk on the road** (Phase 64): `talk` lists what two companions of one player say to each other when no fight is on, every
+`rules.talk_min`..`talk_max` seconds, a line each `talk_line_seconds`. `who` is the first and the second speaker (a kind, one of the people,
+or `""` for anyone), `where` is `any`, `wild`, `dungeon`, `town` or `night`, and `lines` are 2 to 4, turn about. Any two people of one city
+must have at least five to choose from wherever they are (`test_companions.cpp`).
+
 **Errands and keepsakes** (Phase 63): a person may have an `errand`: the `text` (their words), the `mobs` that count, how many, and their
 `thanks`. The creatures must live in a zone companions go to. `rules.friend_fee` is the share of the fee they ask afterwards. A keepsake is an
 item of kind `keepsake` whose `keepsake` object adds shares (at most 0.5) to `hp`, `damage` or `heal`; they are in `tools/frontier_quests.py`
 (`KEEPSAKES`), with the clerks who trade them for seals.
+
+## The group board and its heralds (Phase 64)
+
+`social.json` `board`: how long a notice stays up (`notice_seconds`), how long an ask waits for its answer (`ask_seconds`), how many
+characters a notice's own words may have (`text_max`), how often one player's new notice is told to others (`tell_seconds`), and which
+classes can take each part in a group (`roles`: `tank`, `healer`, `damage`, `support`; every class needs at least one). A zone's NPC of role
+`herald` cries the notices in turn, one every `cry_seconds` [min, max], in the words of `cries` (each with `{name}` and `{what}` once). The
+three cities' heralds are `HERALDS` in `tools/gen_world.py`. A herald's `greeting` is what they say when talked to; the board opens with it.
 
 ## Mounts for sale (Phase 50)
 

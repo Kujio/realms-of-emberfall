@@ -31,6 +31,7 @@ const ACTIONS: Array = [
 	["skills", "Skills", [KEY_J]],
 	["spellbook", "Spellbook", [KEY_B]],
 	["group_window", "Group", [KEY_P]],
+	["board_window", "Group board", [KEY_N]],
 	["raid_window", "Raid", [KEY_Y]],
 	["guild_window", "Guild", [KEY_G]],
 	["friends_window", "Friends and ignore", [KEY_O]],

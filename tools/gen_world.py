@@ -264,7 +264,7 @@ DUNGEONS = [
 
 # ------------------------------------------------------------------------------------------- world NPCs
 # Roles this generator owns in content/npcs.json (it keeps every other row).
-WORLD_ROLES = ("binder", "teleporter", "ferry", "station", "recruiter")
+WORLD_ROLES = ("binder", "teleporter", "ferry", "station", "recruiter", "herald")
 WORLD_TAG = "world"  # hub clones of trainers/vendors carry "origin": "world" so they can be told apart
 
 # Hub services: (template id in npcs.json, new name). Templates are the test zone's NPCs; the clones
@@ -323,6 +323,13 @@ RECRUITERS = {
     "emberhold": ("Paymaster Gerda Holt", -6.5, 39.0, E, "Short of hands? I keep the list of those who fight for pay and come back for more. Honest folk, most of them."),
     "thornwood": ("Roadwarden Tamsil", -6.5, 43.0, E, "The wood is no place to walk alone. These have asked to be found by someone with a purpose, and a purse."),
     "cragmouth": ("Musterer Odrik Coalhand", -6.5, 38.0, E, "Good arms, fair price, no singing. Well. One of them sings. Pick your lot."),
+}
+
+# Phase 64: who cries the group board's notices, across the road from the recruiter, facing it. name, x, z, yaw, greeting.
+HERALDS = {
+    "emberhold": ("Herald Piers Lanthorn", 6.5, 39.0, W, "Seeking company, or offering it? It is all on the board. Read it, or put up a notice and I will cry it."),
+    "thornwood": ("Leafcaller Ysmere", 6.5, 43.0, W, "The wood carries a voice a long way, if it is the right voice. Tell the board what you seek, and I will call it."),
+    "cragmouth": ("Bellman Gudrun Tock", 6.5, 38.0, W, "Notices up, names clear, no poetry! Pin it to the board and I'll see that all of Cragmouth hears it."),
 }
 
 # Ferries: (npc id, zone, name, x, z, yaw, destinations). Hub ferries stand at their scene's dock marker.
@@ -1012,6 +1019,9 @@ def hub_npcs(spec: dict) -> list[dict]:
     rname, rx, rz, ryaw, rtext = RECRUITERS[hid]
     out.append({"id": f"{hid}_recruiter", "name": rname, "role": "recruiter", "model": "humanoid", "level": 50, "zone": hid,
                 "x": rx, "z": rz, "yaw": ryaw, "greeting": rtext, "faction": HUB_FACTION[hid]})
+    cname, cx, cz, cyaw, ctext = HERALDS[hid]
+    out.append({"id": f"{hid}_herald", "name": cname, "role": "herald", "model": "humanoid", "level": 50, "zone": hid,
+                "x": cx, "z": cz, "yaw": cyaw, "greeting": ctext, "faction": HUB_FACTION[hid]})
     # Phase 46: the city's hawker, out on their rounds by day (the NPC is the townsperson it `walks`; its place here is
     # their door), with a tray of goods no shop has, new every day.
     hx, hz = HUB_TOWNSFOLK[hid]["hawker"][0]

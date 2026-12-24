@@ -142,7 +142,24 @@ struct BarkSet {
   }
 };
 
+// Phase 64: the group board (social.json board). Which classes can take which part in a group (for "healer wanted").
+inline constexpr std::size_t kBoardRoles = 4;
+inline constexpr std::array<const char*, kBoardRoles> kBoardRoleNames = {"tank", "healer", "damage", "support"};  // bits 1, 2, 4, 8
+inline constexpr std::uint8_t kBoardAllRoles = (1u << kBoardRoles) - 1;
+
+struct BoardRules {
+  float notice_seconds = 3600.0f;  // a notice stays up this long (posting it again starts over)
+  float ask_seconds = 180.0f;      // an ask waits this long for its answer
+  int text_max = 100;              // characters of a notice's own words
+  float tell_seconds = 300.0f;     // a new notice is told to those it suits, but one player's at most this often
+  float cry_min = 45.0f;           // seconds between a herald's cries of a notice (with someone there to hear)
+  float cry_max = 90.0f;
+  std::vector<std::string> cries;  // what a herald cries: "{name}" and "{what}" (one of each)
+  std::array<std::vector<std::string>, kBoardRoles> roles;  // class ids, by role
+};
+
 struct SocialRules {
+  BoardRules board;
   // Groups.
   int group_max = 6;
   float group_invite_seconds = 60.0f;

@@ -21,6 +21,7 @@
 #include "game/chat.hpp"
 #include "game/commands.hpp"
 #include "game/content.hpp"
+#include "game/board.hpp"
 #include "game/groups.hpp"
 #include "game/raids.hpp"
 #include "game/guilds.hpp"
@@ -75,6 +76,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   const AuctionHouse& auctions() const { return auctions_; }
   const GroupRegistry& groups() const { return groups_; }
   const RaidRegistry& raids() const { return raids_; }
+  const BoardRegistry& board() const { return board_; }
   const GuildRegistry& guilds() const { return guilds_; }
   bool guilds_loaded() const { return guilds_loaded_; }
   bool groups_loaded() const { return groups_loaded_; }
@@ -120,6 +122,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     bool friends_dirty = false;    // send FriendsList with the next social tick
     std::uint64_t group_hash = 0;  // the last GroupState sent
     std::uint64_t raid_hash = 0;   // Phase 14: the last RaidState sent
+    bool board_open = false;       // Phase 64: the group board is on their screen
+    std::uint64_t board_hash = 0;  // the last BoardState sent
     // Phase 20 (audit, low): leaving the world (a dead logout moving to a bind in another zone): the move
     // sends no EnterWorldResult and saves nothing itself; leave_world saves once.
     bool leaving = false;
@@ -196,6 +200,11 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void handle(Session& s, const proto::TitleChoose& m);
   void handle(Session& s, const proto::DeedsOpen& m);
   void handle(Session& s, const proto::CompanionGift& m);
+  void handle(Session& s, const proto::BoardOpen& m);
+  void handle(Session& s, const proto::BoardPost& m);
+  void handle(Session& s, const proto::BoardTakeDown& m);
+  void handle(Session& s, const proto::BoardJoin& m);
+  void handle(Session& s, const proto::BoardAnswer& m);
   void handle(Session& s, const proto::ChatSend& m);
   void handle(Session& s, const proto::SlashCommand& m);
 
@@ -223,6 +232,20 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void group_loot_rule(Session& s, LootRule rule);
   void group_changed(const GroupChange& c, const std::string& message, std::int64_t except = 0);
   void send_group_state(Session& s, bool force);
+  // The group board (Phase 64, game_server_board.cpp).
+  bool board_action(Session& s, const char* what);  // the gate for every board message
+  bool board_command(Session& s, const Command& c);
+  bool board_shows(const Session& viewer, const Notice& n);
+  void board_reconcile();
+  void board_tick();
+  void board_post(Session& s, NoticeKind kind, const std::string& zone, int min_level, int max_level, std::uint8_t roles, const std::string& raw);
+  void board_take_down(Session& s);
+  void board_answer(Session& s, const std::string& name, bool accept);
+  void board_tell(const Session& s, const Notice& n);
+  std::string board_line(const Notice& n) const;
+  void send_board(Session& s, bool force);
+  void heralds_cry();
+  static std::uint64_t bytes_hash(const std::vector<std::uint8_t>& b);  // never 0 (0 = nothing sent yet)
   // Raids (Phase 14, game_server_raids.cpp).
   bool raid_command(Session& s, const Command& c);
   void raid_invite(Session& s, const std::string& name);
@@ -462,6 +485,16 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   std::set<std::int64_t> dirty_guilds_;  // rosters to re-send with the next social tick
   std::set<std::uint32_t> group_write_failed_;  // Phase 12: group saves to retry (their latest state)
   RaidRegistry raids_;                          // Phase 14
+  BoardRegistry board_;                         // Phase 64
+  std::uint64_t board_seen_version_ = 0;        // as last shown to those with the board open
+  double board_refresh_at_ = 0.0;
+  std::unordered_map<std::int64_t, double> board_told_;  // who posted lately -> when their next notice is told to others
+  struct HeraldTurn {
+    double next_at = 0.0;
+    std::uint32_t last = 0;   // the notice cried last
+    std::uint32_t cried = 0;
+  };
+  std::unordered_map<std::string, HeraldTurn> heralds_;  // by zone
   RaidEvictTable raid_evict_due_;               // Phase 17: outlives the raid dungeons that unload
   std::set<std::uint32_t> raid_write_failed_;   // raid saves to retry (their latest state)
   // Raids are restored after the groups; until then nobody may form one (a new raid could take a saved id).

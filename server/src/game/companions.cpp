@@ -259,6 +259,20 @@ CompanionBonds CompanionBonds::from_json(const nlohmann::json& j) {
   return out;
 }
 
+std::vector<const CompanionExchange*> companion_exchanges(const CompanionContent& c, const CompanionDef& first, const CompanionDef& second, TalkPlace here, bool night,
+                                                          const std::vector<const CompanionExchange*>& said) {
+  const auto is = [](const std::string& who, const CompanionDef& d) { return who.empty() || who == d.kind || who == d.id; };
+  std::vector<const CompanionExchange*> fresh;
+  std::vector<const CompanionExchange*> all;
+  for (const auto& x : c.talk) {
+    if (!is(x.who[0], first) || !is(x.who[1], second) || x.lines.empty()) continue;
+    if (x.place != TalkPlace::Any && x.place != here && !(x.place == TalkPlace::Night && night && here != TalkPlace::Dungeon)) continue;
+    all.push_back(&x);
+    if (std::find(said.begin(), said.end(), &x) == said.end()) fresh.push_back(&x);
+  }
+  return fresh.empty() ? all : fresh;
+}
+
 // ---------------------------------------------------------------- content/companions.json
 
 namespace content_detail {
@@ -280,12 +294,28 @@ void parse_companions(Parser& p, const ContentDocs& docs, Content& c) {
       {"contract_seconds", &R.contract_seconds}, {"warn_seconds", &R.warn_seconds}, {"fee_per_level", &R.fee_per_level}, {"fee_quad", &R.fee_quad},
       {"xp_weight", &R.xp_weight}, {"recover_seconds", &R.recover_seconds}, {"react_min", &R.react_min}, {"react_max", &R.react_max},
       {"slow_chance", &R.slow_chance}, {"slow_extra", &R.slow_extra}, {"heal_below", &R.heal_below}, {"nuke_mana", &R.nuke_mana},
-      {"teleport_distance", &R.teleport_distance}, {"friend_fee", &R.friend_fee}};
+      {"teleport_distance", &R.teleport_distance}, {"friend_fee", &R.friend_fee},
+      {"talk_min", &R.talk_min}, {"talk_max", &R.talk_max}, {"talk_line_seconds", &R.talk_line_seconds}};
   for (const auto& [key, value] : numbers) *value = p.num(r, key, wr, *value);
   if (docs.companions.contains("lines") && docs.companions.at("lines").is_object()) {
     for (std::size_t i = 0; i < kCompanionLineNames.size(); ++i) cc.lines[i] = p.str_list(docs.companions.at("lines"), kCompanionLineNames[i], "companions.lines");
   } else {
     errors.emplace_back("companions.json: a 'lines' object is required");
+  }
+  if (const json* list = p.list(docs.companions, "talk", "companions.json")) {  // Phase 64
+    for (std::size_t i = 0; i < list->size(); ++i) {
+      const json& j = (*list)[i];
+      const std::string w = "companions.talk[" + std::to_string(i) + "]";
+      CompanionExchange x;
+      if (const auto who = p.str_list(j, "who", w); who.size() == 2) std::copy(who.begin(), who.end(), x.who.begin());
+      else errors.push_back(w + ": 'who' must name two speakers");
+      const std::string where = p.str(j, "where", w);
+      const auto at = std::find_if(kTalkPlaceNames.begin(), kTalkPlaceNames.end(), [&](const char* n) { return where == n; });
+      if (at == kTalkPlaceNames.end()) errors.push_back(w + ": where must be any, wild, dungeon, town or night");
+      else x.place = static_cast<TalkPlace>(at - kTalkPlaceNames.begin());
+      x.lines = p.str_list(j, "lines", w);
+      cc.talk.push_back(std::move(x));
+    }
   }
   if (const json* list = p.list(docs.companions, "kinds", "companions.json")) {
     for (std::size_t i = 0; i < list->size(); ++i) {
@@ -373,6 +403,18 @@ void validate_companions(const Content& c, std::vector<std::string>& e) {
   within("nuke_mana", R.nuke_mana, 0.0f, 1.0f);
   within("teleport_distance", R.teleport_distance, 20.0f, 500.0f);
   within("friend_fee", R.friend_fee, 0.0f, 1.0f);
+  within("talk_min", R.talk_min, 10.0f, 86400.0f);
+  within("talk_max", R.talk_max, R.talk_min, 86400.0f);
+  within("talk_line_seconds", R.talk_line_seconds, 1.0f, 30.0f);
+  for (std::size_t i = 0; i < cc.talk.size(); ++i) {
+    const CompanionExchange& x = cc.talk[i];
+    const std::string w = "companions.talk[" + std::to_string(i) + "]: ";
+    for (const auto& who : x.who)
+      if (!who.empty() && !cc.find_kind(who) && !cc.find(who)) e.push_back(w + "nobody is called '" + who + "'");
+    if (x.lines.size() < 2 || x.lines.size() > 4) e.push_back(w + "needs 2..4 lines");
+    for (const auto& line : x.lines)
+      if (line.empty() || line.size() > 160) e.push_back(w + "each line must be 1..160 characters");
+  }
   for (std::size_t i = 0; i < cc.lines.size(); ++i) {
     const std::string w = std::string("companions.lines.") + kCompanionLineNames[i] + ": ";
     if (cc.lines[i].empty()) e.push_back(w + "needs at least one line");

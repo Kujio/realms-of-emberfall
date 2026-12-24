@@ -16,7 +16,7 @@ const KIND_CORPSE: int = 2
 const KIND_NPC: int = 3
 ## NPC role -> the title under its name.
 const ROLE_TITLES: Dictionary = {"binder": "Soulbinder", "teleporter": "Waystone Keeper", "ferry": "Ferry Master", "auctioneer": "Trade Board",
-	"station": "Crafting Station", "mount": "For Sale", "recruiter": "Companions for Hire"}
+	"station": "Crafting Station", "mount": "For Sale", "recruiter": "Companions for Hire", "herald": "Group Board"}
 ## Phase 46: a townsperson who trades does so from a tray, out on their rounds.
 const WALKER_TITLES: Dictionary = {"vendor": "Hawker"}
 const NPC_COLOR := Color(0.6, 1.0, 0.7)

@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 37,
+  "version": 38,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -302,7 +302,37 @@
       {"name": "guild", "type": "string", "max": 32},
       {"name": "gm", "type": "bool"},
       {"name": "group_size", "type": "u8", "_comment": "0 = not grouped"},
-      {"name": "title", "type": "string", "max": 48, "_comment": "the title they go by (\"\" = none) (v35)"}
+      {"name": "title", "type": "string", "max": 48, "_comment": "the title they go by (\"\" = none) (v35)"},
+      {"name": "seeking", "type": "bool", "_comment": "has a notice on the group board (v38)"}
+    ],
+    "BoardNotice": [
+      {"name": "id", "type": "u32"},
+      {"name": "name", "type": "string", "max": 15, "_comment": "whose it is"},
+      {"name": "class_id", "type": "string", "max": 32},
+      {"name": "level", "type": "u8"},
+      {"name": "kind", "type": "u8", "_comment": "0 hunting, 1 quests, 2 a contract, 3 a dungeon, 4 a raid, 5 anything else"},
+      {"name": "zone_id", "type": "string", "max": 32, "_comment": "\"\" = anywhere"},
+      {"name": "zone", "type": "string", "max": 64, "_comment": "its name"},
+      {"name": "at", "type": "string", "max": 64, "_comment": "the zone they are in now"},
+      {"name": "min_level", "type": "u8"},
+      {"name": "max_level", "type": "u8"},
+      {"name": "roles", "type": "u8", "_comment": "wanted: 1 tank, 2 healer, 4 damage, 8 support (0 = anyone)"},
+      {"name": "text", "type": "string", "max": 160},
+      {"name": "size", "type": "u8", "_comment": "players with them, themselves included"},
+      {"name": "most", "type": "u8", "_comment": "a full group"},
+      {"name": "raid_groups", "type": "u8", "_comment": "groups in their raid (0 = no raid)"},
+      {"name": "others", "type": "array", "of": "string", "max": 6, "max_len": 32, "_comment": "the classes of those with them"},
+      {"name": "minutes", "type": "u16", "_comment": "until it comes down"},
+      {"name": "mine", "type": "bool"},
+      {"name": "ours", "type": "bool", "_comment": "my group's (or mine)"},
+      {"name": "asked", "type": "bool", "_comment": "I have asked, and wait for an answer"},
+      {"name": "fits", "type": "bool", "_comment": "my level, and a part my class can take"}
+    ],
+    "BoardAsker": [
+      {"name": "name", "type": "string", "max": 15},
+      {"name": "class_id", "type": "string", "max": 32},
+      {"name": "level", "type": "u8"},
+      {"name": "group_size", "type": "u8", "_comment": "0 = on their own; else they lead a group and would bring it to the raid"}
     ]
   },
   "messages": [
@@ -884,9 +914,9 @@
       {"name": "members", "type": "array", "of": "GroupMember", "max": 6}
     ]},
     {"id": 143, "name": "SocialInvite", "dir": "s2c", "channel": 0, "fields": [
-      {"name": "kind", "type": "u8", "_comment": "0 group, 1 guild, 2 raid (Phase 14), 3 a quest shared with you (Phase 60)"},
+      {"name": "kind", "type": "u8", "_comment": "0 group, 1 guild, 2 raid (Phase 14), 3 a quest shared with you (Phase 60), 4 someone answers your notice on the group board, 5 so does a group's leader, for your raid (Phase 64)"},
       {"name": "from_name", "type": "string", "max": 15},
-      {"name": "guild_name", "type": "string", "max": 64, "_comment": "the guild's name (kind 1), or the quest's (kind 3)"},
+      {"name": "guild_name", "type": "string", "max": 64, "_comment": "the guild's name (kind 1), or the quest's (kind 3), or who they are (kinds 4 and 5: 'level 12 Cleric')"},
       {"name": "expires_ms", "type": "u32"}
     ]},
     {"id": 144, "name": "GuildInfo", "dir": "s2c", "channel": 0, "fields": [
@@ -1038,6 +1068,34 @@
     {"id": 172, "name": "CompanionGift", "dir": "c2s", "channel": 0, "_comment": "Phase 63: give a companion a keepsake from your pack to carry (what they had comes back), or ask for it back.", "fields": [
       {"name": "person", "type": "string", "max": 32},
       {"name": "item", "type": "string", "max": 48, "_comment": "\"\" = ask for it back"}
+    ]},
+    {"id": 173, "name": "BoardOpen", "dir": "c2s", "channel": 0, "_comment": "Phase 64: the group board was opened (BoardState follows, and again with every change) or closed.", "fields": [
+      {"name": "open", "type": "bool"}
+    ]},
+    {"id": 174, "name": "BoardState", "dir": "s2c", "channel": 0, "_comment": "Phase 64: the group board, whole each time.", "fields": [
+      {"name": "may_post", "type": "bool"},
+      {"name": "may_post_raid", "type": "bool"},
+      {"name": "why_not", "type": "string", "max": 128, "_comment": "when may_post is false"},
+      {"name": "text_max", "type": "u8", "_comment": "characters of a notice's own words"},
+      {"name": "notices", "type": "array", "of": "BoardNotice", "max": 64},
+      {"name": "asks", "type": "array", "of": "BoardAsker", "max": 16, "_comment": "who asks to join you"}
+    ]},
+    {"id": 175, "name": "BoardPost", "dir": "c2s", "channel": 0, "_comment": "Phase 64: puts up your notice, or changes it.", "fields": [
+      {"name": "kind", "type": "u8", "_comment": "as BoardNotice.kind"},
+      {"name": "zone", "type": "string", "max": 32, "_comment": "zone id (\"\" = anywhere)"},
+      {"name": "min_level", "type": "u8"},
+      {"name": "max_level", "type": "u8"},
+      {"name": "roles", "type": "u8"},
+      {"name": "text", "type": "string", "max": 160}
+    ]},
+    {"id": 176, "name": "BoardTakeDown", "dir": "c2s", "channel": 0, "fields": []},
+    {"id": 177, "name": "BoardJoin", "dir": "c2s", "channel": 0, "_comment": "Phase 64: ask to join the one whose notice it is (a group's leader, for a raid's notice: with the group), or no longer ask.", "fields": [
+      {"name": "notice_id", "type": "u32"},
+      {"name": "ask", "type": "bool"}
+    ]},
+    {"id": 178, "name": "BoardAnswer", "dir": "c2s", "channel": 0, "fields": [
+      {"name": "name", "type": "string", "max": 15, "_comment": "who asked to join you"},
+      {"name": "accept", "type": "bool"}
     ]}
   ]
 }
