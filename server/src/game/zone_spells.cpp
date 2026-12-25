@@ -775,6 +775,7 @@ void Zone::heal(PlayerEntity& healer, PlayerEntity& t, int amount, const Ability
 // never notice.
 void Zone::healer_threat(PlayerEntity& healer, const PlayerEntity& t, double amount, bool split, ZoneSink& sink) {
   if (amount <= 0.0 || healer.dead) return;
+  if (split) event_note_healed(healer, t.event_hurt_tick, amount);  // Phase 65
   const float r = rules_.spells.heal_aggro_radius;
   std::vector<EntityId> engaged;
   // Phase 19 (audit M14): only mobs near the healer, from the spatial grid, not every mob in the zone.
@@ -995,10 +996,12 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
           if (back > 0) {
             caster->hp += back;
             caster->changed_tick = tick_;
+            event_note_healed(*caster, caster->event_hurt_tick, back);  // Phase 65
             combat_event(caster->pos, caster->id, caster->id, CombatKind::HotTick, static_cast<std::uint32_t>(back), t.ability, sink, t.school);
           }
         }
       } else if (mm->is_pet()) {  // Phase 20: a boss's DoT on a pet
+        if (PlayerEntity* owner = find(mm->owner)) event_note_taken(*owner, mm->event_hurt_tick, t.caster, std::min(-t.amount, mm->hp));  // Phase 65
         damage_pet(*mm, -t.amount, 0, sink, false);
       } else {  // a world-cast DoT (force_effect): damage without loot or XP credit
         mm->hp -= -t.amount;
@@ -1007,8 +1010,10 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
         if (mm->hp <= 0) kill_mob(*mm, nullptr, sink);
       }
     } else {
-      mm->hp = std::min(mm->stats.max_hp, mm->hp + t.amount);
+      const int actual = std::max(0, std::min(mm->stats.max_hp - mm->hp, t.amount));
+      mm->hp += actual;
       mm->changed_tick = tick_;
+      if (PlayerEntity* healer = find(t.caster); healer && mm->is_pet()) event_note_healed(*healer, mm->event_hurt_tick, actual);  // Phase 65
       combat_event(mm->pos, t.caster, mid, CombatKind::HotTick, static_cast<std::uint32_t>(t.amount), t.ability, sink, t.school);
     }
   }

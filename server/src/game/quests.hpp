@@ -101,6 +101,8 @@ struct TitleDef {
   std::vector<std::string> any_quest;   // one of these done
   std::vector<std::string> slain;       // every one of these bosses slain
   int contracts = 0;                    // so many weekly contracts fulfilled
+  std::string tally;                    // Phase 65: so many (`count`) of this (deeds.hpp)
+  int count = 0;
   int level = 0;                        // at least this level
 };
 

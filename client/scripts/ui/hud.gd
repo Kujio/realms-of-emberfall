@@ -30,6 +30,7 @@ const ItemUi := preload("res://scripts/ui/item_ui.gd")
 const SocialUi := preload("res://scripts/ui/social_ui.gd")
 const CompanionUi := preload("res://scripts/ui/companion_ui.gd")
 const BoardUi := preload("res://scripts/ui/board_ui.gd")
+const EventUi := preload("res://scripts/ui/event_ui.gd")
 const CraftUi := preload("res://scripts/ui/craft_ui.gd")
 
 const SLOT_COUNT: int = 10
@@ -74,6 +75,7 @@ var spells: Control  # SpellUi
 var class_ui: Control  # ClassUi
 var companions: Control  # CompanionUi (Phase 62)
 var board: Control  # BoardUi (Phase 64)
+var events: Control  # EventUi (Phase 65)
 var world_ui: Control  # WorldUi (Phase 6: travel, later map, journal, dialogue)
 var items: Control  # ItemUi
 var social: Control  # SocialUi (Phase 7: group, guild, friends, /who, invitations)
@@ -117,8 +119,11 @@ func _ready() -> void:
 	spells.connect("notice", func(t: String) -> void: notice.emit(t))
 	class_ui = ClassUi.new()
 	add_child(class_ui)
+	events = EventUi.new()  # under every window, as the quest tracker is
+	add_child(events)
 	world_ui = WorldUi.new()
 	add_child(world_ui)
+	events.connect("height_changed", Callable(world_ui, "set_tracker_top"))
 	items = ItemUi.new()
 	add_child(items)
 	world_ui.set("worn_source", Callable(items, "worn_by_index"))  # Phase 59: rewards compare with what is worn

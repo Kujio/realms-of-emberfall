@@ -275,6 +275,41 @@ TEST_CASE("the shipped titles: every boss and every outpost's giver has one, and
   CHECK(content().titles.size() >= 20);
 }
 
+TEST_CASE("a title for doing something often comes as it is done", "[titles][zone]") {
+  Content c = content();
+  TitleDef d;
+  d.id = "ratter";
+  d.text = "the Ratter";
+  d.how = "Slay 2 creatures.";
+  d.tally = "kill";
+  d.count = 2;
+  c.titles.push_back(d);
+  Zone zone(test_zone(), c, kDt, 65);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId a = zone.add_player(at(0, 0, "Asha", 19));
+  zone.tick(++t, sink);
+  for (int kills = 1; kills <= 3; ++kills) {
+    sink.clear();
+    MobDef rat = *c.find_mob("ember_rat");
+    const EntityId id = zone.spawn_mob(rat, {1, 0, 0});
+    for (int i = 0; i < 20 * 30 && zone.find_mob(id) && zone.find_mob(id)->alive(); ++i) {
+      MobEntity* m = zone.find_mob(id);
+      m->hp = 1;
+      PlayerEntity* p = zone.find(a);
+      p->pos = {m->pos.x + 1.0f, 0, m->pos.z};
+      p->yaw = 1.5708f;
+      if (p->target != id) zone.set_target(a, id, sink);
+      if (!p->auto_attack) zone.set_auto_attack(a, true, sink);
+      zone.tick(++t, sink);
+    }
+    REQUIRE(zone.find(a)->quests.deeds().count("kill") == kills);
+    zone.tick(++t, sink);
+    CHECK(sink.chat_count(a, "You have earned a title: Asha the Ratter") == (kills == 2 ? 1 : 0));
+    CHECK(sink.all<proto::TitleList>(a).size() == (kills == 2 ? 1u : 0u));  // (the whole list, only when there is news)
+  }
+}
+
 TEST_CASE("a title is earned, chosen, seen by others, kept, and lost with what earned it", "[titles][zone]") {
   Zone zone(test_zone(), content(), kDt, 61);
   RecordingSink sink;

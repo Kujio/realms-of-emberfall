@@ -1430,12 +1430,34 @@
    "id": "giant",
    "nameplate_height": 2.25,
    "parts": {
+    "back": [
+     "Cape"
+    ],
     "beard": [
      "Beard"
     ],
+    "chest": [
+     "Tabard"
+    ],
+    "ears": [
+     "EarsPointed"
+    ],
     "hair": [
      "HairShort",
-     "HairLong"
+     "HairLong",
+     "HairTopknot"
+    ],
+    "head": [
+     "Helm",
+     "Hood",
+     "WizardHat",
+     "Circlet"
+    ],
+    "legs": [
+     "Robe"
+    ],
+    "shoulders": [
+     "Pauldrons"
     ]
    },
    "placeholder": {
@@ -1491,8 +1513,17 @@
    "id": "humanoid",
    "nameplate_height": 2.15,
    "parts": {
+    "back": [
+     "Cape"
+    ],
     "beard": [
      "Beard"
+    ],
+    "chest": [
+     "Tabard"
+    ],
+    "ears": [
+     "EarsPointed"
     ],
     "hair": [
      "HairShort",
@@ -1500,11 +1531,16 @@
      "HairTopknot"
     ],
     "head": [
+     "Helm",
      "Hood",
-     "Helm"
+     "WizardHat",
+     "Circlet"
     ],
     "legs": [
      "Robe"
+    ],
+    "shoulders": [
+     "Pauldrons"
     ]
    },
    "placeholder": {
@@ -1718,11 +1754,34 @@
    "id": "imp",
    "nameplate_height": 2.05,
    "parts": {
+    "back": [
+     "Cape"
+    ],
+    "beard": [
+     "Beard"
+    ],
+    "chest": [
+     "Tabard"
+    ],
     "ears": [
      "EarsPointed"
     ],
     "hair": [
+     "HairShort",
+     "HairLong",
      "HairTopknot"
+    ],
+    "head": [
+     "Helm",
+     "Hood",
+     "WizardHat",
+     "Circlet"
+    ],
+    "legs": [
+     "Robe"
+    ],
+    "shoulders": [
+     "Pauldrons"
     ]
    },
    "placeholder": {
@@ -9186,6 +9245,73 @@
    },
    "yaw_offset_deg": 180
   },
+  "rift_shard": {
+   "collision_radius": 0.8,
+   "id": "rift_shard",
+   "nameplate_height": 3.5,
+   "placeholder": {
+    "color": "#b83df2",
+    "shape": "upright"
+   },
+   "scale": 1.0,
+   "scene": "res://zones/props/rift_shard.tscn",
+   "static": true
+  },
+  "riftling": {
+   "animations": "emberfall_humanoid",
+   "collision_radius": 0.35,
+   "default_parts": {
+    "ears": "EarsPointed",
+    "hair": "HairTopknot"
+   },
+   "id": "riftling",
+   "nameplate_height": 2.05,
+   "parts": {
+    "back": [
+     "Cape"
+    ],
+    "beard": [
+     "Beard"
+    ],
+    "chest": [
+     "Tabard"
+    ],
+    "ears": [
+     "EarsPointed"
+    ],
+    "hair": [
+     "HairShort",
+     "HairLong",
+     "HairTopknot"
+    ],
+    "head": [
+     "Helm",
+     "Hood",
+     "WizardHat",
+     "Circlet"
+    ],
+    "legs": [
+     "Robe"
+    ],
+    "shoulders": [
+     "Pauldrons"
+    ]
+   },
+   "placeholder": {
+    "color": "#7a3aa8",
+    "shape": "upright"
+   },
+   "scale": 0.8,
+   "scene": "res://assets/models/emberfall_basic/humanoid_male.glb",
+   "tints": {
+    "Cloth": "#24123a",
+    "Eyes": "#ff7af0",
+    "Hair": "#0f0818",
+    "Pants": "#1a0d2b",
+    "Skin": "#5b2c86"
+   },
+   "yaw_offset_deg": 180
+  },
   "skeleton": {
    "animations": "emberfall_humanoid",
    "collision_radius": 0.45,
@@ -9195,8 +9321,34 @@
    "id": "skeleton",
    "nameplate_height": 2.1,
    "parts": {
+    "back": [
+     "Cape"
+    ],
+    "beard": [
+     "Beard"
+    ],
+    "chest": [
+     "Tabard"
+    ],
+    "ears": [
+     "EarsPointed"
+    ],
     "hair": [
-     "HairShort"
+     "HairShort",
+     "HairLong",
+     "HairTopknot"
+    ],
+    "head": [
+     "Helm",
+     "Hood",
+     "WizardHat",
+     "Circlet"
+    ],
+    "legs": [
+     "Robe"
+    ],
+    "shoulders": [
+     "Pauldrons"
     ]
    },
    "placeholder": {
@@ -9330,11 +9482,34 @@
    "id": "treant",
    "nameplate_height": 2.35,
    "parts": {
+    "back": [
+     "Cape"
+    ],
     "beard": [
      "Beard"
     ],
+    "chest": [
+     "Tabard"
+    ],
+    "ears": [
+     "EarsPointed"
+    ],
     "hair": [
-     "HairLong"
+     "HairShort",
+     "HairLong",
+     "HairTopknot"
+    ],
+    "head": [
+     "Helm",
+     "Hood",
+     "WizardHat",
+     "Circlet"
+    ],
+    "legs": [
+     "Robe"
+    ],
+    "shoulders": [
+     "Pauldrons"
     ]
    },
    "placeholder": {
@@ -9388,14 +9563,34 @@
    "id": "wraith",
    "nameplate_height": 2.1,
    "parts": {
+    "back": [
+     "Cape"
+    ],
+    "beard": [
+     "Beard"
+    ],
+    "chest": [
+     "Tabard"
+    ],
+    "ears": [
+     "EarsPointed"
+    ],
     "hair": [
-     "HairLong"
+     "HairShort",
+     "HairLong",
+     "HairTopknot"
     ],
     "head": [
-     "Hood"
+     "Helm",
+     "Hood",
+     "WizardHat",
+     "Circlet"
     ],
     "legs": [
      "Robe"
+    ],
+    "shoulders": [
+     "Pauldrons"
     ]
    },
    "placeholder": {

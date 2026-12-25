@@ -72,7 +72,11 @@ python tools/inspect_model.py client/assets/models/emberfall_basic/humanoid_male
   "yaw_offset_deg": 180,
   "animations": "emberfall_humanoid",
   "placeholder": {"shape": "upright", "color": "#c9a27e"},
-  "parts": {"hair": ["HairShort", "HairLong"], "head": ["Helm", "Hood"]},
+  "parts": {
+    "hair": ["HairShort", "HairLong", "HairTopknot"], "beard": ["Beard"], "ears": ["EarsPointed"],
+    "head": ["Helm", "Hood", "WizardHat", "Circlet"], "legs": ["Robe"], "back": ["Cape"],
+    "shoulders": ["Pauldrons"], "chest": ["Tabard"]
+  },
   "default_parts": {"hair": "HairShort"},
   "tints": {"Cloth": "#5b4a3a"},
   "attachments": {
@@ -94,7 +98,7 @@ python tools/inspect_model.py client/assets/models/emberfall_basic/humanoid_male
 | `animations` | Animation map id (required when `scene` is set) |
 | `placeholder` | `shape` (`upright` or `low`) and `color`, used when the scene is empty or fails to load |
 | `static` | `true` for a still object drawn by a prop scene (`res://zones/props/*.tscn`): the crafting stations (Phase 13). No animation map, parts or attachments |
-| `parts` | Groups of alternative mesh nodes. In each group at most one is visible; nodes in no group are always visible |
+| `parts` | Groups of alternative mesh nodes. In each group at most one is visible; nodes in no group (nor in `in_hands`) are always visible. What one model of a scene chooses between has to be in a group in every model of it (`""` hides it) or in its `in_hands`, never both, or the validator refuses it |
 | `default_parts` | The default choice per group (`""` = none) |
 | `in_hands` | Phase 47: mesh nodes the model itself holds (a hoe, tongs), hidden while it carries something in both arms |
 | `tints` | Material name (or `"*"` for every material not named) → `#rrggbb` |

@@ -36,6 +36,9 @@ add_library(ef_server_core STATIC
   src/game/zone_specials.cpp
   src/game/strikes.cpp
   src/game/companions.cpp
+  src/game/events.cpp
+  src/game/zone_events.cpp
+  src/game/game_server_events.cpp
   src/game/deeds.cpp
   src/game/zone_bonds.cpp
   src/game/zone_deeds.cpp

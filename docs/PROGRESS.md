@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 65: World events (now and then a land comes under attack: raiders in waves on a road, a rift whose shards must be broken, or a wandering giant; anyone nearby joins without a group and is paid for what they did, in experience, coin and tokens for new gear; the heralds call them and send people there; version 0.58.0, protocol v39)
 - [x] Phase 64: The group board (notices from players who want company: what for, where, for which levels and parts; ask to join and be let in, alone or as a group for a raid; a herald in each city who cries them; `/lfg`; companions who talk to each other on the road; version 0.57.0, protocol v38)
 - [x] Phase 63: Deeds and friends (a journal page of 46 deeds that count what a character has done; an errand for each of the 24 companions, done with them at your side, after which they are friends who ask less and carry a keepsake; keepsakes bought with bounty seals; version 0.56.0, protocol v37)
 - [x] Phase 62: Hired companions (recruiters in the three cities offer 24 people who fill the empty places in a group: they tank, heal and fight at their player's level, step out of strikes and take orders; the balance simulator fights the dungeon bosses, strikes and stages included; version 0.55.0, protocol v36, schema v14)
@@ -75,6 +76,42 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 65: World events (completed 2026-12-25, version 0.58.0)
+
+A reason to be in the same place at the same time. The protocol goes to v39, so everyone needs the new client. The database
+(schema v14) and the zones' layouts are unchanged.
+
+**Done**
+- **Three kinds of event** (`events.cpp`: the rules, pure; `zone_events.cpp`: one on its ground; `game_server_events.cpp`: when, where and
+  who is told): raiders who march on a road in waves, whom too many must not get past; a rift held open by shards, which send out
+  creatures until they are broken and their keeper after them; a giant on a long walk. 26 of them for levels 1 to 60 (`content/events.json`, made
+  by `gen_events.py` from `tools/world_events.py`).
+- **When and where**: one at a time, the first ten minutes after a start, then every 25 to 40 minutes, in a land that suits the levels of
+  those online, and not one of the last four unless nothing else suits them. People have three minutes to gather.
+- **No group needed**: harm done, healing and blows taken are counted, those of pets and companions for whoever they follow, and measured
+  against an even share. It grows with those who come, up to twelve.
+- **Pay**: experience, coin and tokens in three measures; a lost one pays a little. **Mustermasters** in the three cities take tokens for 24
+  new pieces of gear (waist, wrist, ear).
+- **Heralds** cry the events, and `/events go` or a button takes people from a city to where others gather.
+- **Client**: the panel over the quest tracker (what, how far, how long, one's own part), marks on the minimap, the zone's and the world map, a banner
+  as one is called, begins and ends, the rift itself and the line raiders must not reach.
+- **Seven deeds and two titles** for coming when called.
+- **Seven of the simple figures no longer wear everything at once**: riftlings, the 30 hooded townsfolk (clerks, artisans, soulbinders), and
+  the plain skeletons, imps, giants, treants and wraiths that share the players' model, drew every hat, cape and head of hair it has. The validator now asks that each such part is in
+  a group.
+- **Checks**: `test_events.cpp` (rules, choice, content, each kind on its ground, pay, over the wire, hostile traffic), a client section,
+  `event_check.py` in the content validator with 42 more broken copies in its self-test, `gen_events.py --check` in CI, and the autotest's
+  `--event ID,LEVEL`.
+
+**Stubbed / limitations**
+- A server restart ends the event that is on; nobody is paid for it.
+- Events are for the outdoor zones. Nothing comes to a city or a dungeon.
+
+**Next**
+- An event that comes to a city's own gates, with the watch fighting beside the players.
+- Events that follow from one another: a rift nobody closed, and what came out of it.
+- Something for deed points to show for themselves: a mark on the name plate, or a look.
 
 ### Phase 64: The group board (completed 2026-12-24, version 0.57.0)
 

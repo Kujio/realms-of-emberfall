@@ -109,6 +109,7 @@ func _run() -> void:
 	await _test_speech_bubbles()
 	await _test_social_ui()
 	await _test_board_ui()
+	await _test_events()
 	_test_keybinds()
 	_test_server_probe()
 	_test_sound_events()
@@ -1247,6 +1248,158 @@ func _board_notice(id: int, who: String, over: Dictionary = {}) -> Dictionary:
 		"minutes": 41, "mine": false, "ours": false, "asked": false, "fits": true}
 	n.merge(over, true)
 	return n
+
+
+func _event_state(over: Dictionary = {}) -> Dictionary:
+	var st: Dictionary = {"id": "raid_steppe", "kind": 0, "phase": 2, "name": "The Ashen Procession", "place": "on the east road", "goal": "Stop the raiders before the crossroads",
+		"note": "Cultists on the road!", "done": 3, "want": 12, "lost": 2, "bears": 6, "seconds": 125, "players": 2, "tier": 0, "counts": true, "marks": []}
+	st.merge(over, true)
+	return st
+
+
+func _world_event(over: Dictionary = {}) -> Dictionary:
+	var e: Dictionary = {"id": "raid_steppe", "kind": 0, "phase": 1, "name": "The Ashen Procession", "zone_id": "shattered_steppe", "zone": "The Shattered Steppe",
+		"place": "on the east road", "call": "Cultists on the road!", "min_level": 30, "max_level": 38, "seconds": 180, "suits": true, "may_go": true}
+	e.merge(over, true)
+	return e
+
+
+## Phase 65: world events: the panel for the one here or elsewhere, what is told large, the maps, and the rift itself.
+func _test_events() -> void:
+	section("world events")
+	var EventUi: GDScript = load("res://scripts/ui/event_ui.gd")
+	check(EventUi.call("clock_text", 125) == "2:05" and EventUi.call("clock_text", -4) == "0:00", "the time left")
+	check(EventUi.call("count_text", _event_state()) == "3 of 12 stopped, 2 of 6 got through", "how a raid goes")
+	check(EventUi.call("count_text", _event_state({"kind": 1, "done": 1, "want": 3})) == "1 of 3 shards broken", "a rift")
+	check(EventUi.call("count_text", _event_state({"kind": 2, "done": 28, "want": 100})) == "72% of its health left", "a giant")
+	check(EventUi.call("share_done", _event_state({"want": 0})) == 1.0 and is_equal_approx(EventUi.call("share_done", _event_state()), 0.25), "how far along")
+	check(str(EventUi.call("part_text", _event_state({"counts": false, "tier": 3}))).contains("beneath your level"), "one beneath us pays nothing")
+	check(EventUi.call("part_text", _event_state({"tier": 99})) == "You are among the foremost" and EventUi.call("kind_text", 77) == "wandering giant", "and nothing it says breaks it")
+	var hud: Control = (load("res://scripts/ui/hud.gd") as GDScript).new()
+	var screen: Control = Control.new()
+	screen.size = Vector2(1280.0, 720.0)
+	root.add_child(screen)
+	screen.add_child(hud)
+	await process_frame
+	var ui: Control = hud.get("events") as Control
+	var world_ui: Control = hud.get("world_ui") as Control
+	var tracker: Control = world_ui.get("_tracker") as Control
+	var told: Array = []
+	var went: Array = []
+	ui.connect("announced", func(over: String, title: String) -> void: told.append([over, title]))
+	ui.connect("go_requested", func(id: String) -> void: went.append(id))
+	check(not bool(ui.call("showing")) and tracker.offset_top == 230.0, "nothing is on")
+	ui.call("set_events", {"events": []})
+	ui.call("set_events", {"events": [_world_event({"suits": false})]})
+	check(not bool(ui.call("showing")) and told.is_empty(), "what is not for us is not put before us")
+	ui.call("set_events", {"events": []})
+	ui.call("set_events", {"events": [_world_event()]})
+	for i: int in 3:
+		await process_frame
+	check(bool(ui.call("showing")) and told.size() == 1 and told[0][1] == "The Ashen Procession" and str(told[0][0]).contains("The Shattered Steppe"), "the call is told large: %s" % [told])
+	check(tracker.offset_top > 260.0, "the quest tracker makes room: %.0f" % tracker.offset_top)
+	check(str(ui.call("shown_text")).contains("levels 30 to 38") and str(ui.call("shown_text")).contains("in "), "what, where and for whom: %s" % ui.call("shown_text"))
+	var go: Button = ui.get("_go") as Button
+	check(go.visible, "there is a way there")
+	go.pressed.emit()
+	check(went == ["raid_steppe"], "and we ask to go")
+	var quests: Array = []
+	for i: int in 5:
+		quests.append({"id": "q%d" % i, "name": "Quest %d" % i, "level": 5, "zone": "", "step": 0, "steps": 1, "text": "A long way to walk, and a good deal to see to at the end of it, says everyone who has been there and back", "have": 0, "need": 0,
+			"ready": false, "epic": false, "turn_in": ""})
+	world_ui.call("set_journal", {"quests": quests, "completed": 0})
+	for i: int in 3:
+		await process_frame
+	var lines: Array = tracker.get_children()
+	check(lines.size() == 5 and (lines[0] as Label).visible and not (lines[4] as Label).visible, "the quests there is no room for are left out")
+	var low: float = 0.0
+	for l: Label in lines:
+		if l.visible:
+			low = maxf(low, l.get_global_rect().end.y)
+	check(low <= 720.0 - 115.0, "none runs down behind the hotbar: %.0f" % low)
+	ui.call("set_events", {"events": [_world_event({"phase": 2, "may_go": false})]})
+	check(told.size() == 1 and not go.visible and str(ui.call("shown_text")).contains("from any city"), "told once; the way there is from a city")
+	check((ui.call("by_zone") as Dictionary).has("shattered_steppe"), "the world map knows where")
+	(ui.get("_close") as Button).pressed.emit()
+	check(not bool(ui.call("showing")), "waved away")
+	var elsewhere: Control = EventUi.new()
+	screen.add_child(elsewhere)
+	elsewhere.call("set_events", {"events": [_world_event()]})
+	check(not bool(elsewhere.call("showing")), "and it stays away in the next zone")
+	elsewhere.queue_free()
+	for i: int in 2:
+		await process_frame
+	check(tracker.offset_top == 230.0, "and the tracker is back in its place")
+	# Another world scene (we changed zones) does not tell the same one again.
+	var again: Control = EventUi.new()
+	root.add_child(again)
+	var retold: Array = []
+	again.connect("announced", func(over: String, title: String) -> void: retold.append([over, title]))
+	again.call("set_events", {"events": [_world_event()]})
+	check(retold.is_empty(), "nor does going to another zone tell it anew")
+	again.queue_free()
+	EventUi.call("forget")  # (into the world from the list of characters)
+	var anew: Control = EventUi.new()
+	root.add_child(anew)
+	anew.connect("announced", func(over: String, title: String) -> void: retold.append([over, title]))
+	anew.call("set_events", {"events": [_world_event()]})
+	check(retold.size() == 1 and bool(anew.call("showing")), "but whoever comes into the world anew is told, and sees it")
+	anew.queue_free()
+	# In its zone.
+	told.clear()
+	ui.call("set_state", _event_state({"phase": 1, "seconds": 20}))
+	check(bool(ui.call("shows_here")) and told.is_empty() and str(ui.call("shown_text")).contains("Cultists on the road!"), "about to begin")
+	check(not (ui.get("_close") as Button).visible, "what goes on around us is not waved away")
+	ui.call("set_state", _event_state({"tier": 2, "marks": [{"x": 5.0, "z": 6.0, "what": 0}, {"x": 90.0, "z": 0.0, "what": 1}, {"x": 0.0, "z": 0.0, "what": 3}]}))
+	check(told == [["It begins", "The Ashen Procession"]], "it begins: %s" % [told])
+	var text: String = str(ui.call("shown_text"))
+	check(text.contains("Stop the raiders") and text.contains("3 of 12") and text.contains("doing your share"), "how it goes: %s" % text)
+	check((ui.call("marks") as Array).size() == 3, "and where")
+	ui.call("set_state", _event_state({"phase": 3, "note": "the singing has stopped."}))
+	check(told.size() == 2 and told[1][1] == "Won" and str(ui.call("shown_text")).contains("the singing has stopped"), "won")
+	check((ui.get("_bar") as Control).visible, "with how much was done")
+	ui.call("set_state", _event_state({"phase": 4, "done": 1, "want": 1, "note": "badly drilled."}))
+	check(str(ui.call("shown_text")).contains("badly drilled.") and not (ui.get("_bar") as Control).visible and not str(ui.call("shown_text")).contains("1 of 1"), "one that was lost shows no full bar")
+	ui.call("set_state", _event_state({"phase": 0, "id": "", "name": ""}))
+	check(not bool(ui.call("shows_here")) and (ui.call("marks") as Array).is_empty(), "over")
+	ui.call("set_events", {"events": []})
+	check((ui.call("by_zone") as Dictionary).is_empty() and not bool(ui.call("showing")), "all quiet")
+	# On the maps.
+	var marks: Array = [{"x": 5.0, "z": 6.0, "what": 0}, {"x": 20.0, "z": 0.0, "what": 1}, {"x": 10.0, "z": 9.0, "what": 2}, {"x": 0.0, "z": 0.0, "what": 3}, {"x": 0.0, "z": 0.0, "what": 250}]
+	var where: Array = [Vector3.ZERO]
+	world_ui.call("set_map_source", func() -> Dictionary: return {"pos": where[0], "yaw": 0.0, "bounds": Rect2(-500, -500, 1000, 1000), "zone": "The Shattered Steppe", "event": marks}, "shattered_steppe")
+	world_ui.call("toggle_map")
+	world_ui.call("set_events", {"shattered_steppe": "The Ashen Procession (a raid), on the east road"})
+	for i: int in 3:
+		await process_frame
+	where[0] = Vector3(400.0, 0.0, 400.0)  # (none of it in sight: an arrow)
+	for i: int in 3:
+		await process_frame
+	check((world_ui.get("_world_details") as Label).text.contains("Under way here: The Ashen Procession"), "the world map tells of it")
+	screen.queue_free()
+	# On the ground.
+	var fx: Node3D = (load("res://scripts/world/event_marks.gd") as GDScript).new()
+	root.add_child(fx)
+	var shards: Array = [{"x": 10.0, "z": 0.0, "what": 2}, {"x": 0.0, "z": 10.0, "what": 2}, {"x": -10.0, "z": -10.0, "what": 2}, {"x": 0.0, "z": 0.0, "what": 4}]
+	fx.call("apply", _event_state({"kind": 1, "phase": 1, "want": 3, "done": 0, "marks": shards}))
+	var rift: Node3D = fx.get("rift") as Node3D
+	check(rift != null and Vector2(rift.position.x, rift.position.z).length() < 0.01, "a rift opens amid its shards")
+	fx.call("apply", _event_state({"kind": 1, "want": 3, "done": 2, "marks": shards.slice(0, 1)}))
+	check(fx.get("rift") == rift and rift.position.x < 0.01, "and stays there as they break")
+	var late: Node3D = (load("res://scripts/world/event_marks.gd") as GDScript).new()
+	root.add_child(late)
+	late.call("apply", _event_state({"kind": 1, "want": 3, "done": 3, "marks": [{"x": 4.0, "z": 5.0, "what": 4}, {"x": 30.0, "z": 5.0, "what": 1}]}))
+	check(late.get("rift") != null and (late.get("rift") as Node3D).position.x == 4.0, "whoever comes when they are all broken sees it in the same place")
+	late.queue_free()
+	fx.call("apply", _event_state({"kind": 1, "phase": 3, "want": 3, "done": 3}))
+	for i: int in 40:
+		fx.call("_process", 0.1)
+	check(fx.get("rift") == null, "it closes when it is over")
+	fx.call("apply", _event_state({"marks": [{"x": 1.0, "z": 2.0, "what": 3}]}))
+	check(fx.get("goal") != null and (fx.get("goal") as Node3D).position.z == 2.0, "the line raiders must not reach")
+	fx.call("apply", _event_state({"phase": 0, "marks": []}))
+	check(fx.get("goal") == null, "goes with them")
+	fx.queue_free()
 
 
 func _board_row(ui: BoardUi, i: int) -> Dictionary:

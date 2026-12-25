@@ -540,6 +540,7 @@ def named(effects: dict) -> list[dict]:
 def quest_items_and_epics(effects: dict) -> list[dict]:
     """Quest items and each class's epic weapon (defined in tools/gen_quests.py, the quests that hand them out)."""
     from gen_quests import BOUNTY_GEAR, BOARDS, EPICS, KEEPSAKES, QUEST_ITEMS, SEAL_LEVEL, SEALS
+    from world_events import MUSTER_GEAR, TOKENS
     rows = [{"id": iid, "name": name, "kind": "quest", "stack": 10, "value": 0, "no_trade": True, "description": desc}
             for iid, name, desc in QUEST_ITEMS]
     # Phase 59: bounty seals, and the gear the bounty clerks trade them for: half as strong again as a rare piece of
@@ -548,14 +549,19 @@ def quest_items_and_epics(effects: dict) -> list[dict]:
     # Phase 63: keepsakes, for a companion to carry.
     rows += [{"id": iid, "name": name, "kind": "keepsake", "stack": 1, "value": 0, "rarity": "rare", "req_level": SEAL_LEVEL[tier], "magic": True, "no_trade": True,
               "source": "quest", "keepsake": adds, "description": desc} for tier, some in KEEPSAKES.items() for iid, name, adds, desc in some]
-    for board, slots in BOUNTY_GEAR.items():
-        blvl = SEAL_LEVEL[BOARDS[board][5]]
+    # Phase 65: muster tokens, what the world events pay in (worth something to a merchant too), and the gear they buy,
+    # made as the bounty clerks' is.
+    rows += [{"id": iid, "name": name, "kind": "quest", "stack": 100, "value": value, "no_trade": True, "description": desc}
+             for iid, name, desc, _, value, _ in TOKENS.values()]
+    chests = [(board, SEAL_LEVEL[BOARDS[board][5]], slots) for board, slots in BOUNTY_GEAR.items()]
+    chests += [(tier, TOKENS[tier][5], slots) for tier, slots in MUSTER_GEAR.items()]
+    for board, blvl, slots in chests:
         for slot, mystic, martial in slots:
             for flavor, (iid, name, desc) in (("mystic", mystic), ("martial", martial)):
                 share = SLOT_SHARE[slot]
                 row = {"id": iid, "name": name, "kind": "jewelry", "stack": 1, "value": 0, "rarity": "rare", "slots": [slot], "req_level": blvl,
                        "magic": True, "lore": True, "no_trade": True, "source": "quest"}
-                if slot in ("back", "face"):
+                if slot in ("back", "face", "waist"):
                     row["ac"] = max(1, int(round(share * (0.5 * blvl + 2) * 1.5)))
                 stats, hp, mana = stat_block(budget_for(blvl, "rare", share * 1.5), FLAVOR[flavor])
                 if stats:

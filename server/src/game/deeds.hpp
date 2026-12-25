@@ -25,6 +25,14 @@ inline constexpr std::string_view kCraft = "craft";    // successful combines
 inline constexpr std::string_view kBounty = "bounty";  // daily bounties turned in
 inline constexpr std::string_view kHire = "hire";      // companions hired
 inline constexpr std::string_view kErrand = "errand";  // companions' errands seen to
+// Phase 65: world events won, with a hand in it. Also by their kind: "event:raid", "event:rift", "event:giant".
+inline constexpr std::string_view kEvent = "event";
+inline constexpr std::string_view kEventRaid = "event:raid";
+inline constexpr std::string_view kEventRift = "event:rift";
+inline constexpr std::string_view kEventGiant = "event:giant";
+inline constexpr std::string_view kEventForemost = "event_foremost";  // ... and among the foremost there
+// Every tally there is but kills by body: what a deed or a title may ask for.
+inline constexpr std::string_view kAll[] = {kKill, kNamed, kCraft, kBounty, kHire, kErrand, kEvent, kEventRaid, kEventRift, kEventGiant, kEventForemost};
 }  // namespace tally
 
 class DeedRecord {

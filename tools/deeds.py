@@ -84,6 +84,7 @@ BOSS_TITLES = {
     "the_emberwyrm": ("wyrm_quencher", "the Wyrm-Quencher"),
 }
 CONTRACT_TITLES = [("contractor", "the Contractor", 1), ("reliable", "the Reliable", 8), ("contract_keeper", "the Keeper of Contracts", 24)]
+EVENT_TITLES = [("answerer", "the Answerer", 10), ("stalwart", "the Stalwart", 50)]
 LEVEL_TITLES = [("seasoned", "the Seasoned", 20), ("proven", "the Proven", 40), ("emberborn", "the Emberborn", 60)]
 
 
@@ -114,6 +115,8 @@ def titles(quests: list[dict], mobs: dict, giver_names: dict) -> list[dict]:
                 "any_quest": [q["id"] for q in quests if q.get("epic") and q["id"].endswith("_3")]})
     for tid, text, n in CONTRACT_TITLES:
         out.append({"id": tid, "text": text, "how": f"Fulfil {n} weekly contract{'s' if n != 1 else ''} from the bounty boards.", "contracts": n})
+    for tid, text, n in EVENT_TITLES:  # Phase 65
+        out.append({"id": tid, "text": text, "how": f"Help to win {n} world events, when the heralds call.", "tally": "event", "count": n})
     for tid, text, level in LEVEL_TITLES:
         out.append({"id": tid, "text": text, "how": f"Reach level {level}.", "level": level})
     return out
@@ -168,6 +171,14 @@ def deeds(quests: list[dict], mobs: dict, zones: dict) -> list[dict]:
         deed("Work", f"contracts_{n}", name, f"Fulfil {n} weekly contracts.", points, contracts=n)
     for n, name, points in [(10, "First Shavings", 5), (100, "Steady Hands", 10), (500, "The Craft Itself", 20)]:
         deed("Work", f"crafts_{n}", name, f"Craft {n} things that come out right.", points, tally="craft", count=n)
+
+    for n, name, points in [(1, "Answered the Call", 5), (10, "When the Horns Blow", 10), (50, "Always the First There", 25)]:  # Phase 65
+        deed("When the Heralds Call", f"events_{n}", name, f"Help to win {n} world events." if n > 1 else "Help to win a world event.", points, tally="event", count=n)
+    for kind, name, text in [("raid", "This Far", "Help to turn back 10 raids."), ("rift", "Close the Door", "Help to close 10 rifts."),
+                             ("giant", "Timber", "Help to fell 10 wandering giants.")]:
+        deed("When the Heralds Call", f"events_{kind}_10", name, text, 10, tally=f"event:{kind}", count=10)
+    deed("When the Heralds Call", "events_foremost_10", "In the Thick of It", "Be among the foremost at 10 world events, with others there to see it.", 15,
+         tally="event_foremost", count=10)
 
     for n, name, points in [(1, "Good Company", 5), (25, "Regular Employer", 10)]:
         deed("Company", f"hires_{n}", name, f"Hire {n} companions from the recruiters." if n > 1 else "Hire a companion from one of the recruiters.", points, tally="hire", count=n)

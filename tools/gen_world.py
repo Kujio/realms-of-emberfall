@@ -371,7 +371,7 @@ STARTER_CAMP_LEVELS = [1, 1, 2, 2, 3]
 def pick_mob(mobs: list[dict], level: int, biome: str, rng: random.Random) -> str:
     """A wild mob near `level` (named and boss mobs excluded), preferring the biome's families."""
     wild = [m for m in mobs if not m.get("named") and not m.get("boss") and not m.get("dungeon") and m["id"] != "grimjaw"
-            and not m.get("guard")]
+            and not m.get("guard") and m.get("biomes") != []]  # (at home nowhere: a world event's, Phase 65)
     pref = [m for m in wild if biome in m.get("biomes", [])]
     for pool in (pref, wild):
         near = [m for m in pool if abs(m["level"] - level) <= (1 if level <= 3 else 2)]  # the first levels stay close

@@ -347,6 +347,7 @@ void Zone::mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink, bool extr
 
 void Zone::damage_pet(MobEntity& pet, int damage, EntityId source, ZoneSink& sink, bool direct) {
   if (!pet.alive() || damage <= 0) return;
+  if (PlayerEntity* owner = find(pet.owner)) event_note_taken(*owner, pet.event_hurt_tick, source, std::min(damage, pet.hp));  // Phase 65
   pet.hp -= damage;
   pet.changed_tick = tick_;
   on_mob_damaged(pet, direct, sink);
@@ -408,6 +409,7 @@ void Zone::apply_to_pet(PlayerEntity& caster, const AbilityDef& a, MobEntity& pe
     pet.hp += actual;
     pet.changed_tick = tick_;
     healed += actual;
+    event_note_healed(caster, pet.event_hurt_tick, actual);  // Phase 65
     combat_event(pet.pos, caster.id, pet.id, CombatKind::Heal, static_cast<std::uint32_t>(actual), a.name, sink, a.resist);
   }
   ActiveBuff b = build_buff(a, caster.level, caster.id, caster.char_id, caster.name, tick_, 1.0f / dt_, rules_.spells);

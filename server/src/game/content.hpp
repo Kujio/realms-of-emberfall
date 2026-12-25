@@ -20,6 +20,7 @@
 #include "game/quests.hpp"
 #include "game/strikes.hpp"
 #include "game/companions.hpp"
+#include "game/events.hpp"
 #include "game/craft_types.hpp"
 #include "game/social_types.hpp"
 #include "game/world_geom.hpp"
@@ -962,6 +963,7 @@ struct Content {
   CraftContent crafts;                        // content/crafts.json (Phase 13)
   std::vector<DeedDef> deeds;                 // Phase 63: and its "deeds"
   CompanionContent companions;                // content/companions.json (Phase 62)
+  EventContent events;                        // content/events.json (Phase 65)
 
   const RaceDef* find_race(std::string_view id) const;
   const ClassDef* find_class(std::string_view id) const;
@@ -1031,6 +1033,7 @@ struct ContentDocs {
   nlohmann::json social;       // content/social.json
   nlohmann::json crafts;       // content/crafts.json (Phase 13)
   nlohmann::json companions;   // content/companions.json (Phase 62)
+  nlohmann::json events;       // content/events.json (Phase 65)
 };
 
 const char* resist_name(ResistType r);
