@@ -186,5 +186,10 @@ void validate_companions(const Content& c, std::vector<std::string>& e);
 // events.cpp (Phase 65)
 void parse_events(Parser& p, const ContentDocs& docs, Content& c);
 void validate_events(const Content& c, std::vector<std::string>& e);
+// delves.cpp (Phase 66)
+void parse_delves(Parser& p, const ContentDocs& docs, Content& c);
+void validate_delves(const Content& c, std::vector<std::string>& e);
+// content_world.cpp (Phase 66): lays out a zone that is a dungeon made just now, as those of the content are at load.
+void finish_dungeon(ZoneDef& z, std::vector<std::string>& errors);
 
 }  // namespace ef::game::content_detail

@@ -186,7 +186,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "event": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
+		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "event": "", "delve": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
 		"social": "", "board": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -306,6 +306,14 @@ func _goto(state: String) -> void:
 				if _items_step != "ride":  # (where the way there took us)
 					_items_goto("settle")
 				_log("autotest: world event run: " + str(opts["event"]))
+				return
+			if str(opts["delve"]) != "":  # Phase 66
+				_phase = "delve"
+				if not _items_step in ["down", "second", "out", "dark", "end"]:  # (where one of its stairs took us)
+					_items_goto("settle")
+				else:
+					_items_t = _state_time  # (the clock starts anew in each world)
+				_log("autotest: delve run, level " + str(opts["delve"]))
 				return
 			if str(opts["bounty"]) != "":  # Phase 59
 				_phase = "bounty"
@@ -552,6 +560,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "event":
 		_event_run(world, lp)
+		return
+	if _phase == "delve":
+		_delve_run(world, lp)
 		return
 	if _phase == "bounty":
 		_bounty_run(world, lp)
@@ -1707,6 +1718,94 @@ func _event_run(world: Node, lp: Node3D) -> void:
 
 
 var _event_at: Vector2 = Vector2.ZERO
+var _delve_depth: int = 0
+
+
+## Phase 66: --delve LEVEL (an admin): asks Emberhold's warden for the ways down, takes the first, sees the floor and what is
+## wanted there, has it won and goes a floor deeper, leaves it, and has a look at one without lights.
+func _delve_run(world: Node, lp: Node3D) -> void:
+	var ui: Node = (world.get("hud") as Node).get("delves") as Node
+	var st: Dictionary = ui.get("state")
+	var info: Dictionary = world.get("info")
+	var since: float = _state_time - _items_t
+	if since > 60.0 and _items_step != "done":
+		_finish(false, "delve run stuck at step '%s'" % _items_step)
+		return
+	if str(info.get("delve", "")) != "" and bool(world.get("layout_mismatch")):
+		_finish(false, "the floor is not laid out as the server has it")
+		return
+	var shot: Callable = func(what: String, after: float) -> void:
+		if str(opts["screenshot"]) != "":
+			_screenshot_soon(str(opts["screenshot"]).get_basename() + "_%s.png" % what, after)
+	var tell: Callable = func(text: String) -> void: (world.get("chat") as Node).call("say", text)
+	match _items_step:
+		"settle":
+			if _p58_orders(world, ["/gm tp emberhold -4 32", "/gm setlevel " + str(opts["delve"])], "emberhold"):
+				_items_goto("walk")
+		"walk":
+			_walk_to_npc(world, lp, "delver", "", "ways")
+		"ways":
+			if bool(ui.call("any_window_open")):
+				var o: Dictionary = ui.get("offers")
+				_result["ways"] = (o["ways"] as Array).map(func(w: Dictionary) -> String: return "%s (%s)" % [w["name"], ui.call("twist_text", w["twists"])])
+				shot.call("warden", 0.4)
+				_items_goto("choose")
+		"choose":
+			if since > 1.5:
+				ui.call("choose_way", 0)
+				_items_goto("down")
+		"down":
+			if str(info.get("delve", "")) != "" and int(st.get("phase", 0)) == 1:
+				_result["floor"] = str(ui.call("shown_text"))
+				_result["place"] = str(info["delve"])
+				_delve_depth = int(st["depth"])  # (1, or one past the deepest they have seen)
+				shot.call("floor", 3.0)
+				_items_goto("map")
+		"map":
+			if since > 4.5:
+				(world.get("hud") as Node).get("world_ui").call("open_map")
+				shot.call("map", 0.6)
+				_items_goto("win")
+		"win":
+			if since > 2.0:
+				(world.get("hud") as Node).call("close_windows")
+				tell.call("/gm delve win")
+				_items_goto("won")
+		"won":
+			if int(st.get("phase", 0)) == 3 and since > 1.0:
+				if not (ui.get("_deeper") as Button).visible:
+					_finish(false, "no way deeper from a floor seen to its end")
+					return
+				_result["won"] = str(ui.call("shown_text"))
+				shot.call("won", 0.3)
+				_items_goto("deeper")
+		"deeper":
+			if since > 1.5:
+				(ui.get("_deeper") as Button).pressed.emit()
+				_items_goto("second")
+		"second":
+			if int(st.get("depth", 0)) == _delve_depth + 1 and since > 2.0:
+				_result["second"] = str(ui.call("shown_text"))
+				(ui.get("_leave") as Button).pressed.emit()
+				_items_goto("out")
+		"out":
+			if str(info.get("zone_id", "")) == "emberhold" and since > 2.0:
+				tell.call("/gm delve open 3 black_stockade lightless bursting")
+				_items_goto("dark")
+		"dark":
+			if bool(info.get("dark", false)) and int(st.get("phase", 0)) == 1:
+				shot.call("dark", 3.0)
+				_items_goto("up")
+		"up":
+			if since > 4.5:
+				(ui.get("_leave") as Button).pressed.emit()
+				_items_goto("end")
+		"end":
+			if str(info.get("zone_id", "")) == "emberhold" and since > 1.0:
+				_result["delved"] = true
+				_items_goto("done")
+				_phase = "report"
+				_capture_and_report()
 
 
 ## Phase 60: a creature's strikes: the first is walked out of, the second stood in.
@@ -2823,6 +2922,8 @@ func _capture_and_report() -> void:
 			ok = ok and bool(_result.get("who_saw_partner", false))
 	if str(opts["event"]) != "":
 		ok = ok and _result.has("over")
+	if str(opts["delve"]) != "":
+		ok = ok and _result.has("delved")
 	if str(opts["board"]) != "":
 		ok = ok and bool(_result.get("board_grouped", false)) and bool(_result.get("board_seen", false)) and bool(_result.get("board_on_screen", false))
 	if str(opts["raid"]) != "":

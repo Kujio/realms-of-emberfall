@@ -34,6 +34,8 @@ namespace ef::game {
 enum class QuestStepType : std::uint8_t { Kill, Collect, Talk, Craft };
 
 // Phase 46: the NPC roles a talk or delivery step may name (speaking to one opens its window as ever).
+// Phase 66: a delve-warden trades for tallies as any quest giver does for tokens.
+inline bool quest_giver_role(std::string_view role) { return role == "questgiver" || role == "delver"; }
 inline bool quest_talk_role(std::string_view role) { return role == "questgiver" || role == "vendor" || role == "banker" || role == "binder"; }
 
 struct QuestStepDef {

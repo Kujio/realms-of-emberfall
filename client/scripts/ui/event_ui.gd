@@ -29,6 +29,8 @@ const TOP: float = 230.0  # under the minimap
 ## The last of each (a WorldEvent, an EventState), {} while there is none.
 var elsewhere: Dictionary = {}
 var here: Dictionary = {}
+## Phase 66: down in a delve, nothing that is on elsewhere matters.
+var out_of_the_way: bool = false
 var _elsewhere_until: float = 0.0  # seconds of our own clock
 var _here_until: float = 0.0
 ## The event (by id) whose card was closed, and the one already told: both outlast this window, which is a new one in each zone.
@@ -240,7 +242,7 @@ func shown_text() -> String:
 func refresh() -> void:
 	var at_hand: bool = not here.is_empty()
 	var afar: bool = not at_hand and not elsewhere.is_empty() and bool(elsewhere["suits"]) and str(elsewhere["id"]) != _waved_off
-	_panel.visible = at_hand or afar
+	_panel.visible = (at_hand or afar) and not out_of_the_way
 	if not _panel.visible:
 		return
 	var e: Dictionary = here if at_hand else elsewhere

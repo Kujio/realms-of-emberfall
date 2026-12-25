@@ -697,6 +697,13 @@ class MapView extends Control:
 	var whole_zone: bool = false
 	var range_m: float = 90.0
 
+	## The size to write `text` in so that all of it fits `width`, no smaller than can be read.
+	static func fitting(text: String, width: float) -> int:
+		var fs: int = 12
+		while fs > 9 and ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > width:
+			fs -= 1
+		return fs
+
 	func _process(_d: float) -> void:
 		if is_visible_in_tree():
 			queue_redraw()
@@ -773,7 +780,7 @@ class MapView extends Control:
 		var r: Vector2 = Vector2(f.y, -f.x)
 		draw_colored_polygon(PackedVector2Array([me + f * 8.0, me - f * 4.0 + r * 5.0, me - f * 4.0 - r * 5.0]), Color(1.0, 0.9, 0.3))
 		if not whole_zone:
-			draw_string(ThemeDB.fallback_font, Vector2(6, 14), str(m["zone"]), HORIZONTAL_ALIGNMENT_LEFT, s.x - 12, 12, Color(0.95, 0.9, 0.75))
+			draw_string(ThemeDB.fallback_font, Vector2(6, 14), str(m["zone"]), HORIZONTAL_ALIGNMENT_LEFT, s.x - 12, fitting(str(m["zone"]), s.x - 12), Color(0.95, 0.9, 0.75))
 
 
 	## Phase 65: a world event: raiders as red dots, whoever leads them (or a giant) as a larger one, a rift's shards as violet

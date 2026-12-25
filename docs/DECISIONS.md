@@ -3329,3 +3329,33 @@ is another game's race name, and it was replaced.
 - **Of an event elsewhere, the panel shows only one that is for you.** One for other levels is on the world map and in `/events`, and is not put
   before you. In its own zone you see it whatever your level, and that it pays you nothing if it is beneath you.
 - **A raider drawn off goes back to its road.** Pulling one across the zone does not stop it, or a lone runner could win a raid.
+
+## Phase 66: Delves
+
+- **A floor is an ordinary zone** with a made-up id (`delve:3:7`: the third opened, floor 7) whose definition is built in memory. Movement, combat, loot, companions and
+  chat need to know nothing of it. The zones' list in the content is never touched while the server runs.
+- **The client gets a kind of place, a seed, a number of rooms and whether it is dark**, and builds the same layout. The layout hash is compared as
+  in every zone, so that a difference would show.
+- **Nothing of an open delve is stored.** Characters and corpses in one are saved as being by its door, so that a restart or a crash loses
+  a floor, never a character's things.
+- **Creatures are moved to the floor's level** from kinds near it, at most a few levels off if the place has them. New ones for every level would
+  have been 200 more creatures that look the same.
+- **It is measured in the simulator** (`emberfall-balance-sim --delve`): floor 1 is easy, floor 10 is about as far as a simulated party gets, and at 15 it
+  mostly loses, whether it is one player with three companions or six players. People play better than the simulator does.
+- **Packs grow in number with those who come, and hardly in toughness.** With both, six players had a far harder time of it than one.
+- **Harder with depth, without an end**: health by 10% and damage by 6% of floor 1's for each floor; the level rises by three at most, or creatures would
+  resist everything.
+- **Experience is worth so many kills of the floor's level**, not a share of a level: at level 59, a share that is modest at level 20 would have
+  been four times faster than anything else.
+- **The creatures one does not kill make off when the keeper falls.** Clearing every room would be the best way to earn, and the dullest.
+- **Three ways on offer, the same until one is taken**: closing and opening the window again does not deal new ones.
+- **The way deeper is not chosen**: it leads to another kind of place each time. Choosing is for the start.
+- **Whoever leads the group says when to go deeper**; without a leader there, anyone does. Not while someone lies dead or a corpse with things in it
+  lies there: it would be left behind.
+- **One may begin at one past one's own deepest floor**, whoever comes along. A friend can take somebody deeper, and floors done together count for both.
+- **A floor beneath one's level pays nothing and goes on no list**, but nobody is kept out of it.
+- **The list is by depth, then by time**, one row per character and week. The old week's first three are shown for a week more; older ones are deleted.
+- **A body about to burst names nobody**: the one it belonged to is dead, and nobody's cast bar should show it. Companions and pets are spared, as
+  nobody can tell them where not to stand.
+- **24 delves at a time.** One costs about as much as a small dungeon; this keeps a full server within its tick.
+- **A row of the list that the database refuses three times is lost at the next restart**, and logged. The list is for fun; nothing that is owned hangs on it.

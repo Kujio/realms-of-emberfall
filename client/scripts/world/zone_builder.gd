@@ -61,6 +61,8 @@ static func build(parent: Node3D, z: ZoneData) -> void:
 			_props(parent, z)
 			EnvironmentArt.scatter(parent, z)
 	_zone_lines(parent, z)
+	if z.doc.get("dark", false) == true:
+		_darken(parent)
 	var cycle: SkyCycle = parent.get_node_or_null("SkyCycle") as SkyCycle
 	if cycle != null:
 		cycle.collect_lamps(parent)
@@ -112,6 +114,19 @@ static func _environment(parent: Node3D, z: ZoneData) -> void:
 		cycle.name = "SkyCycle"
 		cycle.setup(env, sun, env.sky.sky_material as ShaderMaterial, look)
 		parent.add_child(cycle)
+
+
+## Phase 66: a delve whose lights have gone out (or nearly): what there is to see by is what one carries (World gives us a lamp).
+static func _darken(parent: Node3D) -> void:
+	var env: Environment = (parent.get_node("Environment") as WorldEnvironment).environment
+	env.ambient_light_energy *= 0.42
+	env.fog_density = maxf(env.fog_density, 0.02) * 2.2
+	env.fog_light_color = env.fog_light_color.darkened(0.6)
+	env.background_color = env.background_color.darkened(0.6)
+	(parent.get_node("Sun") as DirectionalLight3D).light_energy *= 0.2
+	for l: Node in parent.find_children("*", "Light3D", true, false):
+		if l is OmniLight3D or l is SpotLight3D:
+			(l as Light3D).light_energy *= 0.35
 
 
 ## A plain colour (the Proving Flats' posts and rings).

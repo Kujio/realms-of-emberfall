@@ -155,7 +155,7 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
   auto quest_npc = [&](const std::string& id, const std::string& w, const char* what) {
     const NpcDef* n = c.find_npc(id);
     if (!n) e.push_back(w + what + " '" + id + "' is not an NPC");
-    else if (n->role != "questgiver") e.push_back(w + what + " '" + id + "' must have role questgiver");
+    else if (!quest_giver_role(n->role)) e.push_back(w + what + " '" + id + "' must have role questgiver or delver");
   };
   // Phase 46: a talk or delivery step may also be at a city's merchant, banker or soulbinder.
   auto talk_npc = [&](const std::string& id, const std::string& w) {
@@ -323,7 +323,7 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
       break;
     }
   for (const auto& n : c.npcs)
-    if (n.role == "questgiver" && (!n.classes.empty() || !n.sells.empty() || !n.stock.empty() || !n.wares.empty() || !n.travel.empty()))
+    if (quest_giver_role(n.role) && (!n.classes.empty() || !n.sells.empty() || !n.stock.empty() || !n.wares.empty() || !n.travel.empty()))
       e.push_back("npc '" + n.id + "': quest givers teach, sell and carry no one");
 }
 

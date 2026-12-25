@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 39,
+  "version": 40,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -75,6 +75,22 @@
       {"name": "seconds", "type": "u16", "_comment": "until it begins, or is lost"},
       {"name": "suits", "type": "bool", "_comment": "it is for your level, or near enough"},
       {"name": "may_go", "type": "bool", "_comment": "EventGo would take you there from here"}
+    ],
+    "DelveTwistInfo": [
+      {"name": "name", "type": "string", "max": 40},
+      {"name": "text", "type": "string", "max": 160}
+    ],
+    "DelveWay": [
+      {"name": "place", "type": "string", "max": 32, "_comment": "content/delves.json places id"},
+      {"name": "name", "type": "string", "max": 40},
+      {"name": "text", "type": "string", "max": 160},
+      {"name": "twists", "type": "array", "of": "DelveTwistInfo", "max": 6}
+    ],
+    "DelveRank": [
+      {"name": "name", "type": "string", "max": 32},
+      {"name": "depth", "type": "u8"},
+      {"name": "seconds", "type": "u16", "_comment": "what the deepest floor took them"},
+      {"name": "party", "type": "u8", "_comment": "how many players they were there"}
     ],
     "CompanionTie": [
       {"name": "id", "type": "string", "max": 32, "_comment": "content/companions.json"},
@@ -454,7 +470,10 @@
       {"name": "layout_hash", "type": "u32", "_comment": "the client checks its bundled zone data against this"},
       {"name": "zone_change", "type": "bool", "_comment": "true when moving between zones (the session stays in the world)"},
       {"name": "level_min", "type": "u8"},
-      {"name": "level_max", "type": "u8"}
+      {"name": "level_max", "type": "u8"},
+      {"name": "delve", "type": "string", "max": 32, "_comment": "Phase 66: which kind of place a floor of a delve is (content/delves.json): its rooms come from `seed` and `rooms`, and nothing of it is bundled by its id. \"\" = not one"},
+      {"name": "rooms", "type": "u8", "_comment": "a delve's floor: how many rooms it has"},
+      {"name": "dark", "type": "bool", "_comment": "a delve's floor: one sees hardly any way"}
     ]},
     {"id": 29, "name": "Logout", "dir": "c2s", "channel": 0, "fields": []},
     {"id": 30, "name": "LogoutResult", "dir": "s2c", "channel": 0, "fields": [
@@ -1145,6 +1164,54 @@
     ]},
     {"id": 181, "name": "EventGo", "dir": "c2s", "channel": 0, "_comment": "Phase 65: from a city: be taken to where those who would help with this event gather.", "fields": [
       {"name": "id", "type": "string", "max": 32}
+    ]},
+    {"id": 182, "name": "DelveOpen", "dir": "c2s", "channel": 0, "_comment": "Phase 66: ask a delve-warden in reach which ways lead down to a depth. Answered with DelveOffers.", "fields": [
+      {"name": "npc_id", "type": "u32"},
+      {"name": "depth", "type": "u8", "_comment": "0 = the deepest one may begin at"}
+    ]},
+    {"id": 183, "name": "DelveOffers", "dir": "s2c", "channel": 0, "fields": [
+      {"name": "npc_id", "type": "u32"},
+      {"name": "title", "type": "string", "max": 48},
+      {"name": "text", "type": "string", "max": 256},
+      {"name": "depth", "type": "u8", "_comment": "where these ways lead"},
+      {"name": "most", "type": "u8", "_comment": "the deepest one may begin at: one below the deepest seen to its end"},
+      {"name": "level", "type": "u8", "_comment": "what its creatures would be, for you and those of your group who are near"},
+      {"name": "party", "type": "u8", "_comment": "how many players would go in at once"},
+      {"name": "tally", "type": "string", "max": 48, "_comment": "the item it would pay in (content/items.json)"},
+      {"name": "tallies", "type": "u8", "_comment": "how many of it"},
+      {"name": "ways", "type": "array", "of": "DelveWay", "max": 3},
+      {"name": "open", "type": "string", "max": 64, "_comment": "a delve you may join (DelveAct 0): its place and depth, in words; \"\" = none"},
+      {"name": "week", "type": "array", "of": "DelveRank", "max": 20, "_comment": "this week's deepest"},
+      {"name": "last_week", "type": "array", "of": "DelveRank", "max": 3},
+      {"name": "place", "type": "u16", "_comment": "your own place on this week's list (0 = none)"},
+      {"name": "own", "type": "array", "of": "DelveRank", "max": 1, "_comment": "your own best of this week"},
+      {"name": "week_left", "type": "u32", "_comment": "seconds until the next week's list begins"}
+    ]},
+    {"id": 184, "name": "DelveBegin", "dir": "c2s", "channel": 0, "_comment": "Phase 66: down one of the ways offered. Those of your group who are near come along.", "fields": [
+      {"name": "npc_id", "type": "u32"},
+      {"name": "depth", "type": "u8", "_comment": "as in DelveOffers"},
+      {"name": "way", "type": "u8", "_comment": "which of them, from 0"}
+    ]},
+    {"id": 185, "name": "DelveAct", "dir": "c2s", "channel": 0, "fields": [
+      {"name": "act", "type": "u8", "_comment": "0 join the delve that is open to you (at a delve-warden), 1 on to the next floor, 2 leave"}
+    ]},
+    {"id": 186, "name": "DelveState", "dir": "s2c", "channel": 0, "_comment": "Phase 66: how it goes on the floor you are on, once a second.", "fields": [
+      {"name": "phase", "type": "u8", "_comment": "1 its people are about, 2 its keeper is awake, 3 seen to its end, 4 lost"},
+      {"name": "name", "type": "string", "max": 40},
+      {"name": "depth", "type": "u8"},
+      {"name": "level", "type": "u8"},
+      {"name": "keeper", "type": "string", "max": 48},
+      {"name": "keeper_pct", "type": "u8", "_comment": "its health"},
+      {"name": "keeper_x", "type": "f32"},
+      {"name": "keeper_z", "type": "f32", "_comment": "where it is, or will wake"},
+      {"name": "slain", "type": "u16"},
+      {"name": "need", "type": "u16", "_comment": "so many slain wake the keeper"},
+      {"name": "champion", "type": "u8", "_comment": "0 none, 1 about somewhere, 2 slain"},
+      {"name": "seconds", "type": "u16", "_comment": "until it is lost, or once it is, until you are put out (0 = no hurry)"},
+      {"name": "falls", "type": "u8", "_comment": "how many more deaths it forgives"},
+      {"name": "may_lead", "type": "bool", "_comment": "DelveAct 1 is yours to choose"},
+      {"name": "note", "type": "string", "max": 160},
+      {"name": "twists", "type": "array", "of": "DelveTwistInfo", "max": 6}
     ]}
   ]
 }

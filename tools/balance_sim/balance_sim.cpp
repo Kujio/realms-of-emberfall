@@ -663,12 +663,31 @@ BossStats simulate_boss(const Content& content, const std::string& mob_id, const
     const PlayerEntity& lead = a.player(ids[tank < party.size() ? tank : 0]);
     MobDef foe = *def;
     foe.wander_radius = 0;
-    const EntityId m = a.zone.spawn_mob(foe, {lead.pos.x + 25.0f, 0, lead.pos.z});
-    a.tick();
-    if (tank == party.size() && !alone) {
+    int pack = 1;
+    if (opt.delve > 0) {
+      const DelveRules& R = content.delves.rules;
+      const auto& places = content.delves.places;
+      const bool keeper = std::any_of(places.begin(), places.end(), [&](const DelvePlace& p) { return std::find(p.keepers.begin(), p.keepers.end(), mob_id) != p.keepers.end(); });
+      const int company = event_company(static_cast<int>(party.size()), static_cast<int>(out.companions.size()));
+      foe = delve_mob(*def, delve_level(R, out.level, opt.delve, content.rules.max_level), {}, delve_might(R, opt.delve, company, keeper), keeper);
+      foe.wander_radius = 0;
+      if (!keeper) pack = delve_pack(R, company, 0);
+    }
+    std::vector<EntityId> foes;  // one, or a delve's pack: all of them are to fall, one after another
+    foes.reserve(static_cast<std::size_t>(pack));
+    for (int i = 0; i < pack; ++i) foes.push_back(a.zone.spawn_mob(foe, {lead.pos.x + 25.0f, 0, lead.pos.z + 2.0f * static_cast<float>(i)}));
+    EntityId m = foes.front();
+    const auto standing = [&](EntityId id) {
+      const MobEntity* one = a.zone.find_mob(id);
+      return one && one->alive();
+    };
+    const auto call = [&] {
+      if (tank != party.size() || alone) return;
       a.zone.set_target(ids[0], m, a.sink);
       a.zone.companion_command(ids[0], CompanionOrder::Attack, "", m, a.sink);
-    }
+    };
+    a.tick();
+    call();
     const std::uint32_t start = a.t;
     const auto engage_delay = static_cast<std::uint32_t>(std::lround(opt.assist_seconds / kDt));
     const auto limit = static_cast<std::uint32_t>(opt.fight_seconds / kDt);
@@ -676,12 +695,21 @@ BossStats simulate_boss(const Content& content, const std::string& mob_id, const
     bool won = false;
     std::uint32_t last_strike = 0;
     while (a.t - start < limit) {
-      const MobEntity* boss = a.zone.find_mob(m);
-      if (!boss || !boss->alive()) {
-        won = true;
-        break;
+      if (!standing(m)) {
+        const auto next = std::find_if(foes.begin(), foes.end(), standing);
+        if (next == foes.end()) {
+          won = true;
+          break;
+        }
+        m = *next;
+        call();
       }
-      lowest = std::min(lowest, static_cast<float>(boss->hp) / static_cast<float>(std::max(1, boss->stats.max_hp)));
+      const MobEntity* boss = a.zone.find_mob(m);
+      if (!boss) break;
+      float whole = 0.0f;
+      for (const EntityId id : foes)
+        if (const MobEntity* one = a.zone.find_mob(id); one && one->alive()) whole += static_cast<float>(one->hp) / static_cast<float>(std::max(1, one->stats.max_hp));
+      lowest = std::min(lowest, whole / static_cast<float>(foes.size()));
       if (boss->windup.id != 0 && boss->windup.id != last_strike) {
         last_strike = boss->windup.id;
         ++out.strikes;
@@ -692,7 +720,7 @@ BossStats simulate_boss(const Content& content, const std::string& mob_id, const
       // What it calls to its side goes first, but for whoever holds the boss.
       EntityId add = 0;
       a.zone.for_each_mob([&](const MobEntity& o) {
-        if (add == 0 && o.id != m && o.alive() && !o.is_pet() && !o.threat.empty() && o.state != AiState::Leash) add = o.id;
+        if (add == 0 && std::find(foes.begin(), foes.end(), o.id) == foes.end() && o.alive() && !o.is_pet() && !o.threat.empty() && o.state != AiState::Leash) add = o.id;
       });
       std::vector<EntityId> friends = ids;
       for (EntityId id : ids)
@@ -705,8 +733,7 @@ BossStats simulate_boss(const Content& content, const std::string& mob_id, const
       }
       a.tick();
     }
-    if (!won)
-      if (const MobEntity* boss = a.zone.find_mob(m); !boss || !boss->alive()) won = true;
+    won = won || std::none_of(foes.begin(), foes.end(), standing);
     ++out.fights;
     for (EntityId id : ids) {
       out.deaths += a.player(id).dead ? 1 : 0;

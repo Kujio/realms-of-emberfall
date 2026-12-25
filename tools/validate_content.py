@@ -17,6 +17,7 @@ from progression_check import utf8_len  # noqa: E402
 import social_check  # noqa: E402
 import craft_check  # noqa: E402
 import companion_check  # noqa: E402
+import delve_check  # noqa: E402
 import event_check  # noqa: E402
 import route_check  # noqa: E402
 import json
@@ -237,9 +238,11 @@ def validate(content_dir: Path) -> list[str]:
     if isinstance(group_max, bool) or not isinstance(group_max, int) or not 2 <= group_max <= 6:
         group_max = 6  # reported by social_check
     events_doc = load(content_dir / "events.json", c)
+    delves_doc = load(content_dir / "delves.json", c)
     progression_check.check_quests(c, quests, {n.get("id"): n for n in npcs}, mobs, items, {f.get("id") for f in factions},
-                                   {cl.get("id") for cl in classes}, max_level, spawned, recipe_ids, group_max, event_check.token_items(events_doc))
+                                   {cl.get("id") for cl in classes}, max_level, spawned, recipe_ids, group_max, event_check.token_items(events_doc) | delve_check.tally_items(delves_doc))
     event_check.check_events(c, events_doc, items, mobs, zones, max_level)  # Phase 65
+    delve_check.check_delves(c, delves_doc, items, mobs, zones, npcs, max_level)  # Phase 66
     quests_doc = load(content_dir / "quests.json", c)
     progression_check.check_titles(c, quests_doc.get("titles", []) if isinstance(quests_doc, dict) else [], quests, mobs, max_level)  # Phase 61
     progression_check.check_deeds(c, quests_doc.get("deeds", []) if isinstance(quests_doc, dict) else [], quests, mobs, {z.get("id"): z for z in zones}, max_level)  # Phase 63
@@ -315,7 +318,7 @@ ITEM_SLOTS = {"head", "face", "neck", "shoulders", "back", "chest", "arms", "wri
 RARITIES = {"common", "uncommon", "rare", "epic"}
 ARMOR_TYPES = ("cloth", "leather", "chain", "plate")
 STAT_KEYS = {"str", "sta", "agi", "dex", "wis", "int", "cha"}
-NPC_ROLES = {"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver", "station", "mount", "recruiter", "herald"}
+NPC_ROLES = {"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver", "station", "mount", "recruiter", "herald", "delver"}
 
 
 def check_ability(c: "Checker", a: dict, w: str, spell: bool, class_skills: dict, skill_ids: set, max_level: int,
@@ -1063,7 +1066,7 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
     for n in npcs:
         w = f"npc '{n.get('id')}'"
         if n.get("role") not in NPC_ROLES:
-            c.err(f"{w}: role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, recruiter, herald, questgiver, station, or mount")
+            c.err(f"{w}: role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, recruiter, herald, delver, questgiver, station, or mount")
         z = zone_by_id.get(n.get("zone"))
         if n.get("role") != "mount" and ("offers" in n or "keeper" in n):
             c.err(f"{w}: only a mount for sale names what it offers and its keeper")
@@ -1072,9 +1075,10 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
         if n.get("role") == "mount":
             check_rail_mount(c, w, n, standing, item_by_id, zone_by_id, mount_fx, npc_range)
             continue
-        if n.get("role") in ("teleporter", "ferry", "binder", "questgiver"):  # travel and quests: tools/world_check.py
-            if z is None:
-                c.err(f"{w}: unknown zone '{n.get('zone')}'")
+        if n.get("role") in ("teleporter", "ferry", "binder", "questgiver", "delver"):  # travel and quests: tools/world_check.py
+            at = standing.get(n["id"], n) if isinstance(n.get("id"), str) else n  # (a scene's marker goes before npcs.json)
+            if zone_by_id.get(at.get("zone")) is None:
+                c.err(f"{w}: unknown zone '{at.get('zone')}'")
             if n.get("classes") or n.get("sells") or n.get("stock"):
                 c.err(f"{w}: travel NPCs teach and sell nothing")
             continue
@@ -1422,6 +1426,8 @@ def validate_items(c: Checker, content_dir: Path, rules: dict, classes: list[dic
         c.err(f"items: {non_scroll} items besides spell scrolls, needs at least {need}")
     for t in loot:
         w = f"loot table '{t.get('id')}'"
+        if isinstance(t.get("pools"), list) and len(t["pools"]) > 8:
+            c.err(f"{w}: at most 8 pools")
         for pool in t.get("pools", []) if isinstance(t.get("pools"), list) else []:
             entries = pool.get("entries") if isinstance(pool, dict) else None
             if not isinstance(entries, list) or not entries:
@@ -1825,6 +1831,52 @@ SELF_TESTS = [
     ("events.json", lambda d: _in(d, "events", "giant_redrock").__setitem__("wave_seconds", "bad"), "'wave_seconds' must be a finite number"),
     ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("through_seconds", "bad"), "'through_seconds' must be a finite number"),
     ("models.json", lambda d: _in(d, "models", "riftling")["parts"].pop("head"), "'Helm' is always shown on it, and is one of several to choose from on another"),
+    # Phase 66: delves.
+    ("loot.json", lambda d: d["loot_tables"][-1].__setitem__("pools", d["loot_tables"][-1]["pools"] * 9), "at most 8 pools"),
+    ("quests.json", lambda d: _in(d, "titles", "deepwalker").__setitem__("tally", "delves"), "nothing counts 'delves'"),
+    ("quests.json", lambda d: _in(d, "quests", "tallies_emberhold_slate").__setitem__("giver", "emberhold_herald"), "must have role questgiver or delver"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_delver").__setitem__("role", "digger"), "role must be trainer"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_delver").__setitem__("role", "questgiver"), "nobody opens the ways down in 'emberhold'"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_delver").__setitem__("stock", [{"item": "bandage"}]), "travel NPCs teach and sell nothing"),
+    ("delves.json", lambda d: d.pop("rules"), "delves.rules: must be an object"),
+    ("delves.json", lambda d: d["rules"].__setitem__("need_share", 1.5), "need_share is out of range"),
+    ("delves.json", lambda d: d["rules"].__setitem__("xp", float("nan")), "'xp' must be a finite number"),
+    ("delves.json", lambda d: d["rules"].__setitem__("rooms", 7.5), "'rooms' must be an integer"),
+    ("delves.json", lambda d: d["rules"].__setitem__("most_rooms", 5), "most_rooms is out of range"),
+    ("delves.json", lambda d: d["rules"].__setitem__("xp_most", 0.01), "xp_most is out of range"),
+    ("delves.json", lambda d: d["rules"].__setitem__("most_tallies", 1), "most_tallies is out of range"),
+    ("delves.json", lambda d: d["rules"].__setitem__("min_level", 0), "min_level is out of range"),
+    ("delves.json", lambda d: d["rules"].__setitem__("twists_at", [1, 0]), "twists_at must be up to 6 depths"),
+    ("delves.json", lambda d: d["rules"].__setitem__("twists_at", [5, 1]), "twists_at must rise"),
+    ("delves.json", lambda d: d.__setitem__("twists", d["twists"][:2]), "more twists than there are"),
+    ("delves.json", lambda d: d["tallies"][0].__setitem__("item", "field_rat"), "delves.tallies: unknown item 'field_rat'"),
+    ("delves.json", lambda d: d["tallies"][0].__setitem__("item", "epic_bard"), "must be a quest item one may have many of"),
+    ("delves.json", lambda d: d["tallies"].reverse(), "delves.tallies: levels must rise"),
+    ("delves.json", lambda d: d.__setitem__("tallies", d["tallies"][1:]), "quest item 'delve_tally_slate' has no 'drops_from'"),
+    ("delves.json", lambda d: d["twists"].append(dict(d["twists"][0])), "duplicate delve twist id"),
+    ("delves.json", lambda d: _in(d, "twists", "quickened").__setitem__("speed", 9), "speed is out of range"),
+    ("delves.json", lambda d: _in(d, "twists", "quickened").__setitem__("sped", 1.2), "unknown keys ['sped']"),
+    ("delves.json", lambda d: _in(d, "twists", "crowded").__setitem__("crowd", 4), "crowd is out of range"),
+    ("delves.json", lambda d: _in(d, "twists", "falling_roof").__setitem__("clock", 5), "clock is out of range"),
+    ("delves.json", lambda d: _in(d, "twists", "falling_roof").pop("clock"), "changes nothing"),
+    ("delves.json", lambda d: _in(d, "twists", "lightless").__setitem__("dark", 1), "'dark' must be true or false"),
+    ("delves.json", lambda d: _in(d, "twists", "gilded").__setitem__("text", "x" * 161), "text must be 1..160 characters"),
+    ("delves.json", lambda d: d.__setitem__("places", d["places"][:3]), "at least 4 are needed"),
+    ("delves.json", lambda d: d["places"][0].__setitem__("id", "emberhold"), "is a zone's id"),
+    ("delves.json", lambda d: d["places"][0]["theme"].__setitem__("biome", "swamp"), "theme.biome must be one of"),
+    ("delves.json", lambda d: d["places"][0]["theme"].__setitem__("fog", "grey"), "theme.fog must be a colour"),
+    ("delves.json", lambda d: d["places"][0].__setitem__("columns", 140), "columns must be 0..100"),
+    ("delves.json", lambda d: d["places"][0].__setitem__("dais", "yes"), "'dais' must be true or false"),
+    ("delves.json", lambda d: d["places"][0]["folk"].append("no_such_mob"), "folk names unknown mob 'no_such_mob'"),
+    ("delves.json", lambda d: d["places"][0]["folk"].append("the_rattle_king"), "which is not one of many"),
+    ("delves.json", lambda d: d["places"][0]["folk"].append(d["places"][0]["folk"][0]), "folk names one twice"),
+    ("delves.json", lambda d: d["places"][0].__setitem__("folk", ["field_rat"]), "at least 3 kinds of folk"),
+    ("delves.json", lambda d: d["places"][0].__setitem__("folk", d["places"][0]["folk"][:6]), "fewer than 3 kinds of folk within"),
+    ("delves.json", lambda d: d["places"][0].__setitem__("keepers", []), "needs a keeper"),
+    ("delves.json", lambda d: d["places"][0]["keepers"].__setitem__(0, "nobody_8"), "names unknown keeper 'nobody_8'"),
+    ("delves.json", lambda d: d["places"][0]["keepers"].__setitem__(0, "field_rat"), "must be named"),
+    ("delves.json", lambda d: d["places"][0].__setitem__("keepers", d["places"][1]["keepers"]), "keeps another place already"),
+    ("delves.json", lambda d: d["places"][0].__setitem__("keepers", d["places"][0]["keepers"][:2]), "no keeper within"),
     # Phase 62: hired companions.
     ("companions.json", lambda d: d.pop("rules"), "companions.rules: must be an object"),
     ("companions.json", lambda d: d["rules"].__setitem__("max_hired", 6), "max_hired must be 1..5"),

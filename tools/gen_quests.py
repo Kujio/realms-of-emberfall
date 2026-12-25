@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from deeds import contracts, deeds, titles
+from delves import DELVE_GEAR, TALLIES, TALLY_PRICE, WARDENS  # noqa: E402
 from world_events import MUSTER_GEAR, MUSTER_MASTERS, TOKEN_PRICE, TOKENS  # noqa: E402
 from frontier_quests import (  # noqa: E402
     BOARDS, BOUNTIES, BOUNTY_GEAR, FRONTIER, FRONTIER_GIVERS, FRONTIER_ITEMS, GIVER_WORDS, KEEPSAKE_PRICE, KEEPSAKES, SEAL_LEVEL, SEAL_PRICE, SEALS)
@@ -408,7 +409,7 @@ def frontier_step(zones: dict, mobs: dict, step: tuple, w: str) -> dict:
     sys.exit(f"gen_quests: {w}: unknown step kind '{kind}'")
 
 
-GEAR_NOUN = {"back": "a cloak", "finger": "a ring", "neck": "a necklace", "face": "a mask", "ear": "an earring", "waist": "a belt", "wrist": "a bracelet"}
+GEAR_NOUN = {"back": "a cloak", "finger": "a ring", "neck": "a necklace", "face": "a mask", "ear": "an earring", "waist": "a belt", "wrist": "a bracelet", "shoulders": "a mantle"}
 
 
 def frontier(zones: dict, mobs: dict) -> list[dict]:
@@ -471,6 +472,19 @@ def frontier(zones: dict, mobs: dict) -> list[dict]:
                         "complete": "All there. Take what suits you.",
                         "steps": [{"type": "collect", "item": token, "count": TOKEN_PRICE, "text": f"Bring {TOKEN_PRICE} {token_name}s"}],
                         "rewards": {"xp": 0.0, "choices": [i[0] for _, mystic, martial in MUSTER_GEAR[tier] for i in (mystic, martial)]}})
+    # Phase 66: the delve-wardens' chests, likewise.
+    for zone in WARDENS:
+        for tier, (token, token_name, _, _, _, level) in TALLIES.items():
+            nouns = [GEAR_NOUN[slot] for slot, _, _ in DELVE_GEAR[tier]]
+            plural = token_name[:-1] + "ies"
+            out.append({"id": f"tallies_{zone}_{tier}", "name": f"The Delve Chest ({TALLY_PRICE} {plural})", "giver": f"{zone}_delver", "level": level,
+                        "repeatable": True, "zone": zone,
+                        "offer": f"{TALLY_PRICE} {plural}, and you may take one thing that came up from below: {', '.join(nouns[:-1])} or {nouns[-1]}, for those who cast or "
+                                 "for those who fight. Deeper floors pay in more of them. I do not ask what the things are.",
+                        "accepted": "I will be here. The stairs may not.", "progress": f"{TALLY_PRICE} {plural}. Every floor you see to the end of pays a few.",
+                        "complete": "All there. Take one, and wash your hands.",
+                        "steps": [{"type": "collect", "item": token, "count": TALLY_PRICE, "text": f"Bring {TALLY_PRICE} {plural}"}],
+                        "rewards": {"xp": 0.0, "choices": [i[0] for _, mystic, martial in DELVE_GEAR[tier] for i in (mystic, martial)]}})
     # Phase 61: and the week's contracts.
     return out + contracts(BOARDS, SEALS, lambda step, w: frontier_step(zones, mobs, step, w), coin_for)
 

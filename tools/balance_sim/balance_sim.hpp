@@ -123,6 +123,7 @@ struct BossOptions {
   int level_offset = 0;          // the party's level against the creature's
   bool companions = true;        // as many as the party has room for (and may hire), what it lacks first
   std::vector<std::string> bring;  // ... or just these (ids)
+  int delve = 0;                   // Phase 66: on this floor of a delve: a keeper as it is there, or a pack of its folk (0 = as they are)
   float assist_seconds = 3.0f;
   float fight_seconds = 600.0f;  // a fight that lasts longer counts as a loss
 };

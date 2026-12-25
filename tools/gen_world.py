@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from delves import WARDENS  # noqa: E402
 from npc_order import render as render_npcs  # noqa: E402
 from gen_crafts import SUPPLIER_NAMES, SUPPLIER_TEMPLATE, stations, supplier_spot  # noqa: E402
 from gen_items import MOUNTS, STABLEMASTER_TEMPLATE  # noqa: E402
@@ -264,7 +265,7 @@ DUNGEONS = [
 
 # ------------------------------------------------------------------------------------------- world NPCs
 # Roles this generator owns in content/npcs.json (it keeps every other row).
-WORLD_ROLES = ("binder", "teleporter", "ferry", "station", "recruiter", "herald")
+WORLD_ROLES = ("binder", "teleporter", "ferry", "station", "recruiter", "herald", "delver")
 WORLD_TAG = "world"  # hub clones of trainers/vendors carry "origin": "world" so they can be told apart
 
 # Hub services: (template id in npcs.json, new name). Templates are the test zone's NPCs; the clones
@@ -331,6 +332,8 @@ HERALDS = {
     "thornwood": ("Leafcaller Ysmere", 6.5, 43.0, W, "The wood carries a voice a long way, if it is the right voice. Tell the board what you seek, and I will call it."),
     "cragmouth": ("Bellman Gudrun Tock", 6.5, 38.0, W, "Notices up, names clear, no poetry! Pin it to the board and I'll see that all of Cragmouth hears it."),
 }
+
+# Phase 66: who opens the ways down, beside the recruiter: tools/delves.py WARDENS (name, x, z, side, greeting).
 
 # Ferries: (npc id, zone, name, x, z, yaw, destinations). Hub ferries stand at their scene's dock marker.
 FERRIES = [
@@ -1022,6 +1025,9 @@ def hub_npcs(spec: dict) -> list[dict]:
     cname, cx, cz, cyaw, ctext = HERALDS[hid]
     out.append({"id": f"{hid}_herald", "name": cname, "role": "herald", "model": "humanoid", "level": 50, "zone": hid,
                 "x": cx, "z": cz, "yaw": cyaw, "greeting": ctext, "faction": HUB_FACTION[hid]})
+    dname, dx, dz, dside, dtext = WARDENS[hid]
+    out.append({"id": f"{hid}_delver", "name": dname, "role": "delver", "model": "humanoid", "level": 50, "zone": hid,
+                "x": dx, "z": dz, "yaw": E if dside == "E" else W, "greeting": dtext, "faction": HUB_FACTION[hid]})
     # Phase 46: the city's hawker, out on their rounds by day (the NPC is the townsperson it `walks`; its place here is
     # their door), with a tray of goods no shop has, new every day.
     hx, hz = HUB_TOWNSFOLK[hid]["hawker"][0]

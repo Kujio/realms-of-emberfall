@@ -7,6 +7,7 @@ const ZoneGeom := preload("res://scripts/world/zone_geom.gd")
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 
 const DATA_DIR: String = "res://data/zones"
+const DELVES: String = "res://data/delves.json"
 
 var id: String = ""
 var name: String = ""
@@ -34,6 +35,23 @@ func load_file(zone_id: String, server_seed: int = 0) -> bool:
 		push_warning("zone data %s is not an object" % path)
 		return false
 	from_doc(parsed as Dictionary, server_seed)
+	return true
+
+
+## Phase 66: a floor of a delve: nothing of it is bundled but how its kind of place looks (client/data/delves.json); its
+## size and seed come from the server. The same zone as delve_zone in server/src/game/delves.cpp.
+func load_delve(place: String, zone_id: String, zone_name: String, rooms: int, server_seed: int, dark: bool = false) -> bool:
+	id = zone_id
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DELVES))
+	var places: Dictionary = (parsed as Dictionary).get("places", {}) as Dictionary if parsed is Dictionary else {}
+	if not places.has(place) or rooms < 2 or rooms > 64:
+		push_warning("no bundled data for a delve to '%s'" % place)
+		return false
+	var p: Dictionary = places[place] as Dictionary
+	from_doc({"id": zone_id, "name": zone_name, "kind": "dungeon", "theme": p["theme"], "dark": dark,
+		"dungeon": {"rooms": rooms, "columns": p.get("columns", 0), "alcoves": p.get("alcoves", 0), "dais": p.get("dais", false)},
+		"entries": [{"id": "in", "room": "entrance"}],
+		"zone_lines": [{"id": "delve_exit", "room": "entrance", "to": "the way back up"}]}, server_seed)
 	return true
 
 

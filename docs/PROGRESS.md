@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 66: Delves (dungeons made on demand for one to six players: three ways down to choose from, each with a twist, a new layout and other creatures every time; every floor seen to its end opens a deeper one; a weekly list of who went deepest; tallies for new gear; version 0.59.0, protocol v40, schema v15)
 - [x] Phase 65: World events (now and then a land comes under attack: raiders in waves on a road, a rift whose shards must be broken, or a wandering giant; anyone nearby joins without a group and is paid for what they did, in experience, coin and tokens for new gear; the heralds call them and send people there; version 0.58.0, protocol v39)
 - [x] Phase 64: The group board (notices from players who want company: what for, where, for which levels and parts; ask to join and be let in, alone or as a group for a raid; a herald in each city who cries them; `/lfg`; companions who talk to each other on the road; version 0.57.0, protocol v38)
 - [x] Phase 63: Deeds and friends (a journal page of 46 deeds that count what a character has done; an errand for each of the 24 companions, done with them at your side, after which they are friends who ask less and carry a keepsake; keepsakes bought with bounty seals; version 0.56.0, protocol v37)
@@ -76,6 +77,41 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 66: Delves (completed 2026-12-25, version 0.59.0)
+
+Something to do again and again with only one or two people online. The protocol goes to v40, so everyone needs the new client; the
+database goes to schema v15 (one new table, upgraded by itself). The zones' layouts are unchanged.
+
+**Done**
+- **Dungeons made on demand** (`delves.cpp`: the rules, pure; `zone_delves.cpp`: how a floor goes; `game_server_delves.cpp`: who opens, joins,
+  goes deeper and leaves). Each is a zone of its own, private to those who opened it and their group, laid out from a seed, and gone
+  once nobody is in it for five minutes. Seven kinds of place, with creatures of the party's level.
+- **A floor**: put down enough of its people to wake its keeper, slay the keeper, and a stair leads further down. A monstrous one among
+  them is worth a tally more. It grows with those who come; two companions weigh as much as a player. Too many deaths, or a clock that runs
+  out, and it is lost.
+- **You choose how hard**: any depth up to one past your deepest. Each floor down is a little harder and pays a little better.
+- **Ten twists**, one on every floor, two from floor 5, three from floor 10: quicker or tougher creatures, no light, a falling roof, larger
+  packs, bodies that burst, poor rest, more gold.
+- **Delve-wardens** in the three cities offer three ways down at a time, show the week's list (deepest, then quickest), and take
+  tallies for 24 new pieces of gear (shoulders, finger, neck).
+- **Whoever loses their connection** comes back to where they were while the delve is open, or to its door. What the dead left behind is
+  carried up to the door when a floor closes. A server restart puts everyone by the door.
+- **Client**: the warden's window, the panel over the quest tracker, the keeper's room on the maps, floors without light.
+- **Six deeds and three titles**; `/delve` and `/gm delve`.
+- **Checks**: `test_delves.cpp` (rules, content, a floor won, grown, lost and left, over the wire, disconnects, corpses, hostile traffic), a schema test,
+  a client section, `delve_check.py` with 45 more broken copies in the validator's self-test, `gen_delves.py --check` in CI, the
+  autotest's `--delve LEVEL`, and `emberfall-balance-sim --delve DEPTH`.
+
+**Stubbed / limitations**
+- A server restart closes every open delve; nobody is paid for a floor they had not finished.
+- The list is by character and week, not by class or party size.
+- The simulator plays a keeper or one pack, not a whole floor.
+
+**Next**
+- Something waiting at round depths: a hoard, or an older keeper at floor 10.
+- A list for those who went alone.
+- The things named under Phase 65.
 
 ### Phase 65: World events (completed 2026-12-25, version 0.58.0)
 

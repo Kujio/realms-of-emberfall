@@ -408,7 +408,10 @@ TEST_CASE("every shipped boss fights in stages, and every dungeon has its strike
     // (Phase 65: a wandering giant is a crowd's fight, and has them too but for the smallest.)
     const auto& events = content().events.events;
     const bool giant = std::any_of(events.begin(), events.end(), [&](const EventDef& e) { return e.kind == EventKind::Giant && e.leader == m.id; });
-    if (!m.boss && !giant) {
+    // (Phase 66: so does the keeper of a delve, for whoever comes.)
+    const auto& places = content().delves.places;
+    const bool keeper = std::any_of(places.begin(), places.end(), [&](const DelvePlace& p) { return std::find(p.keepers.begin(), p.keepers.end(), m.id) != p.keepers.end(); });
+    if (!m.boss && !giant && !keeper) {
       CHECK(marks.empty());
       continue;
     }

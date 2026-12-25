@@ -122,9 +122,9 @@ void Zone::npc_talk(EntityId player, EntityId npc, ZoneSink& sink) {
     if (!npc_refuses(p, *h, sink)) send(sink, p, proto::ChatMessage{kChatSay, cut(h->def->name, 32), cut(h->def->greeting, 256), h->id});
     return;
   }
-  if (!who || who->def->role != "questgiver" || !std::binary_search(p.known.begin(), p.known.end(), npc))
+  if (!who || !quest_giver_role(who->def->role) || !std::binary_search(p.known.begin(), p.known.end(), npc))
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "They have nothing to say to you."});
-  const NpcEntity* n = npc_in_reach(p, npc, "questgiver");
+  const NpcEntity* n = npc_in_reach(p, npc, who->def->role.c_str());
   if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away to talk to " + who->def->name + "."});
   if (!walker_receives(p, npc, sink) || npc_refuses(p, *n, sink)) return;
   walker_attend(npc, p);
@@ -284,6 +284,7 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
   PlayerEntity& p = *pp;
   if (p.dead) return;
   const NpcEntity* n = npc_in_reach(p, npc, "questgiver");
+  if (!n) n = npc_in_reach(p, npc, "delver");  // Phase 66
   if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away."});
   if (!walker_receives(p, npc, sink) || npc_refuses(p, *n, sink)) return;
   walker_attend(npc, p);

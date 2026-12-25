@@ -35,6 +35,7 @@ add_executable(emberfall-tests
   test_titles.cpp
   test_companions.cpp
   test_events.cpp
+  test_delves.cpp
   test_deeds.cpp
   test_board.cpp
   test_guide.cpp

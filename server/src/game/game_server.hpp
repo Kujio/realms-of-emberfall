@@ -205,6 +205,9 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void handle(Session& s, const proto::BoardPost& m);
   void handle(Session& s, const proto::BoardTakeDown& m);
   void handle(Session& s, const proto::EventGo& m);
+  void handle(Session& s, const proto::DelveOpen& m);
+  void handle(Session& s, const proto::DelveBegin& m);
+  void handle(Session& s, const proto::DelveAct& m);
   void handle(Session& s, const proto::BoardJoin& m);
   void handle(Session& s, const proto::BoardAnswer& m);
   void handle(Session& s, const proto::ChatSend& m);
@@ -259,6 +262,45 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void send_world_events();
   bool events_command(Session& s, const Command& c);
   void gm_event(Session& s, const Command& c);
+  // Delves (Phase 66, game_server_delves.cpp).
+  // One delve, floor after floor, for as long as somebody is in it (and a while longer).
+  struct DelveRun {
+    std::uint32_t id = 0;
+    std::string zone;               // of the floor it is at
+    int depth = 1;
+    Destination door;               // where its way up comes out
+    std::int64_t leader = 0;        // who opened it
+    std::set<std::int64_t> been;    // everyone who has been in it (they, and their groups, may join)
+    std::set<std::int64_t> away;    // those of them who left the world while in it: they come back to it
+    bool settled = false;           // the floor's end has been put on the week's list
+    double empty_since = -1.0;      // nobody is in it since (below 0: somebody is)
+  };
+  struct DelveChoice {              // what the wardens have to offer a character
+    std::uint64_t seed = 0;
+    std::string last_place;         // not there again at once
+  };
+  int delve_most(const PlayerEntity& p) const;  // the deepest they may begin at
+  std::vector<Session*> delve_party(Session& s);  // who would come along now, themselves first
+  int delve_company(const std::vector<Session*>& party);
+  DelveChoice& delve_choice(std::int64_t char_id);
+  void send_delve_offers(Session& s, const NpcEntity& warden, int depth);
+  Zone* add_delve_floor(DelveRun& run, const DelveWay& way, int depth, int party_level, int company);
+  bool begin_delve(Session& s, const DelveWay& way, int depth);
+  DelveRun* delve_open_to(const Session& s);  // one they may join
+  DelveRun* delve_run_of(const std::string& zone_id);
+  void delve_join(Session& s);
+  void delve_deeper(Session& s);
+  void delve_leave(Session& s);
+  void delve_enter(Session& s, DelveRun& run);
+  void delves_tick();  // once a second
+  void close_delve_floor(const std::string& zone_id);  // (nobody is in it)
+  void settle_delve(DelveRun& run, const Zone& z);
+  void load_delve_marks();
+  std::int64_t delve_week() const;
+  const Destination* delve_door(const std::string& zone_id) const;  // nullptr: that zone is no delve
+  bool delve_command(Session& s, const Command& c);
+  void gm_delve(Session& s, const Command& c);
+  Zone* add_zone(const ZoneDef& def, std::uint64_t seed);
   static std::uint64_t bytes_hash(const std::vector<std::uint8_t>& b);  // never 0 (0 = nothing sent yet)
   // Raids (Phase 14, game_server_raids.cpp).
   bool raid_command(Session& s, const Command& c);
@@ -456,6 +498,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   float dt_;
   std::unordered_map<net::PeerId, Session> sessions_;
   std::unordered_map<std::int64_t, net::PeerId> online_accounts_;
+  std::unordered_map<std::string, std::unique_ptr<ZoneDef>> delve_defs_;  // Phase 66: a floor's zone lives in here (before zones_: it outlives them)
   std::unordered_map<std::string, std::unique_ptr<Zone>> zones_;
   std::unordered_map<std::string, std::uint32_t> zone_empty_since_;  // zone id -> tick it was last seen busy
   std::unordered_map<std::string, std::vector<CorpseInit>> parked_corpses_;  // corpses in zones not loaded
@@ -517,6 +560,14 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   bool events_awake_ = false;
   Rng event_rng_;
   std::unordered_map<std::string, double> event_cry_at_;  // by zone: when its herald next calls for help
+  // Phase 66: the delves that are open, by their zones' ids; what is on offer to whom; and the weeks' lists.
+  std::vector<std::unique_ptr<DelveRun>> delves_;
+  std::uint32_t next_delve_ = 1;
+  std::unordered_map<std::int64_t, DelveChoice> delve_choices_;
+  DelveList delve_list_;
+  bool delve_marks_loaded_ = false;
+  bool delve_marks_loading_ = false;
+  std::uint32_t delve_marks_retry_tick_ = 0;
   RaidEvictTable raid_evict_due_;               // Phase 17: outlives the raid dungeons that unload
   std::set<std::uint32_t> raid_write_failed_;   // raid saves to retry (their latest state)
   // Raids are restored after the groups; until then nobody may form one (a new raid could take a saved id).

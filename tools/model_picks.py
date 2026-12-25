@@ -146,6 +146,7 @@ NPC_MODELS: dict[str, str] = {
     'cragmouth_outfitter_tamsin': 'polyfork_dwarf_berserker', 'cragmouth_provisioner_brannigan': 'polyfork_dwarf_priest',
     'cragmouth_recruiter': 'polyfork_dwarf_berserker', 'emberhold_recruiter': 'polyfork_human_warrior',
     'thornwood_recruiter': 'polyfork_elf_hunter',
+    'cragmouth_delver': 'polyfork_dwarf_berserker', 'emberhold_delver': 'polyfork_human_assassin', 'thornwood_delver': 'polyfork_elf_assassin',
     'cragmouth_herald': 'polyfork_gnome_warrior', 'emberhold_herald': 'pf_strategist', 'thornwood_herald': 'polyfork_elf_mage',
     'cragmouth_seer_ruuka': 'polyfork_dwarf_priest', 'cragmouth_ser_aldric': 'polyfork_dwarf_priest',
     'cragmouth_sister_maelis': 'polyfork_dwarf_knight', 'cragmouth_soulbinder': 'pf_staff_acolyte',

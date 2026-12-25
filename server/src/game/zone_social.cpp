@@ -246,7 +246,7 @@ void Zone::gm_set_level(EntityId player, int level, ZoneSink& sink) {
   p->changed_tick = tick_;
 }
 
-void Zone::gm_move(EntityId player, const Destination& to, ZoneSink& sink) {
+void Zone::gm_move(EntityId player, const Destination& to, ZoneSink& sink, const char* why) {
   PlayerEntity* p = find(player);
   if (!p || p->dead) return;
   Destination d = to;
@@ -256,7 +256,7 @@ void Zone::gm_move(EntityId player, const Destination& to, ZoneSink& sink) {
     d.pos.y = ground_at(d.pos.x, d.pos.z);
     d.pos = settle(d.pos, kPlayerRadius);
   }
-  move_player_to(*p, d, sink, "gm");
+  move_player_to(*p, d, sink, why);
 }
 
 void Zone::reset_input_seq(EntityId player, bool has_floor, std::uint32_t floor) {

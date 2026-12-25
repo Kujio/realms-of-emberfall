@@ -753,6 +753,26 @@ void SqliteRepository::migrate() {
     version = 14;
     spdlog::info("database migrated to schema v{}", version);
   }
+  if (version < 15) {
+    // Phase 66: how deep each character went in the delves, week by week.
+    exec(R"sql(
+      BEGIN;
+      CREATE TABLE IF NOT EXISTS delve_weeks (
+        week       INTEGER NOT NULL,
+        char_id    INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+        depth      INTEGER NOT NULL,
+        seconds    INTEGER NOT NULL,
+        party      INTEGER NOT NULL DEFAULT 1,
+        cleared_at INTEGER NOT NULL,
+        PRIMARY KEY (week, char_id)
+      );
+      CREATE INDEX IF NOT EXISTS delve_weeks_char ON delve_weeks(char_id);
+      PRAGMA user_version = 15;
+      COMMIT;
+    )sql");
+    version = 15;
+    spdlog::info("database migrated to schema v{}", version);
+  }
 }
 
 DbStatus SqliteRepository::read_account(std::string_view username, std::optional<AccountRecord>& out) {
@@ -1062,6 +1082,54 @@ std::optional<std::vector<AuctionRecord>> SqliteRepository::load_auctions() {
   } catch (const std::exception& e) {
     spdlog::error("load_auctions failed: {}", e.what());
     return std::nullopt;
+  }
+}
+
+std::optional<std::vector<DelveMarkRecord>> SqliteRepository::load_delve_marks(std::int64_t from_week) {
+  try {
+    Stmt old(db_, "DELETE FROM delve_weeks WHERE week < ?1;");
+    old.bind(1, from_week);
+    if (old.step() != SQLITE_DONE) throw std::runtime_error(old.error());
+    std::vector<DelveMarkRecord> out;
+    Stmt s(db_, "SELECT d.week, d.char_id, c.name, d.depth, d.seconds, d.party, d.cleared_at FROM delve_weeks d JOIN characters c ON c.id = d.char_id;");
+    int rc = SQLITE_ROW;
+    while ((rc = s.step()) == SQLITE_ROW) {
+      DelveMarkRecord m;
+      m.week = s.col_i64(0);
+      m.char_id = s.col_i64(1);
+      m.name = s.col_text(2);
+      m.depth = std::max(1, s.col_int(3));
+      m.seconds = std::max(0, s.col_int(4));
+      m.party = std::max(1, s.col_int(5));
+      m.cleared_at = s.col_i64(6);
+      out.push_back(std::move(m));
+    }
+    if (rc != SQLITE_DONE) throw std::runtime_error(s.error());
+    return out;
+  } catch (const std::exception& e) {
+    spdlog::error("load_delve_marks failed: {}", e.what());
+    return std::nullopt;
+  }
+}
+
+DbStatus SqliteRepository::save_delve_marks(const std::vector<DelveMarkRecord>& marks) {
+  try {
+    Tx tx(db_);
+    Stmt up(db_,
+            "INSERT INTO delve_weeks (week, char_id, depth, seconds, party, cleared_at)"
+            " SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM characters WHERE id = ?2)"
+            " ON CONFLICT(week, char_id) DO UPDATE SET depth = excluded.depth, seconds = excluded.seconds, party = excluded.party, cleared_at = excluded.cleared_at"
+            " WHERE excluded.depth > delve_weeks.depth OR (excluded.depth = delve_weeks.depth AND excluded.seconds < delve_weeks.seconds);");
+    for (const auto& m : marks) {
+      up.bind(1, m.week).bind(2, m.char_id).bind(3, m.depth).bind(4, m.seconds).bind(5, m.party).bind(6, m.cleared_at);
+      if (up.step() != SQLITE_DONE) throw std::runtime_error(up.error());
+      up.reset();
+    }
+    tx.commit();
+    return DbStatus::Ok;
+  } catch (const std::exception& e) {
+    spdlog::error("save_delve_marks failed: {}", e.what());
+    return DbStatus::Error;
   }
 }
 

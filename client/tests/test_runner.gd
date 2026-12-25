@@ -110,6 +110,7 @@ func _run() -> void:
 	await _test_social_ui()
 	await _test_board_ui()
 	await _test_events()
+	await _test_delves()
 	_test_keybinds()
 	_test_server_probe()
 	_test_sound_events()
@@ -1248,6 +1249,143 @@ func _board_notice(id: int, who: String, over: Dictionary = {}) -> Dictionary:
 		"minutes": 41, "mine": false, "ours": false, "asked": false, "fits": true}
 	n.merge(over, true)
 	return n
+
+
+func _delve_state(over: Dictionary = {}) -> Dictionary:
+	var st: Dictionary = {"phase": 1, "name": "The Beast Pits", "depth": 3, "level": 21, "keeper": "Old Three-Tusk", "keeper_pct": 100, "keeper_x": 40.0, "keeper_z": -12.0,
+		"slain": 2, "need": 6, "champion": 1, "seconds": 0, "falls": 4, "may_lead": false, "note": "", "twists": [{"name": "Quickened", "text": "They are fast."}]}
+	st.merge(over, true)
+	return st
+
+
+func _delve_offers(over: Dictionary = {}) -> Dictionary:
+	var ways: Array = []
+	for n: String in ["The Beast Pits", "The Hungry Roots", "The Black Stockade"]:
+		ways.append({"place": n.to_snake_case(), "name": n, "text": "Deep, and not empty.", "twists": [{"name": "Quickened", "text": "They are fast."}]})
+	var o: Dictionary = {"npc_id": 7, "title": "Delve-Warden", "text": "Three ways down today.", "depth": 3, "most": 5, "level": 21, "party": 2, "tally": "delve_tally_copper", "tallies": 2,
+		"ways": ways, "open": "", "week": [{"name": "Aldric", "depth": 9, "seconds": 250, "party": 3}, {"name": "Brenna", "depth": 4, "seconds": 61, "party": 1}], "last_week": [],
+		"place": 2, "own": [{"name": "Brenna", "depth": 4, "seconds": 61, "party": 1}], "week_left": 200000}
+	o.merge(over, true)
+	return o
+
+
+## Phase 66: delves: a floor built from its kind of place and the server's word, the warden's window, and how it goes.
+func _test_delves() -> void:
+	section("delve names on the minimap")
+	var WorldUi: GDScript = load("res://scripts/ui/world_ui.gd")
+	for doc: Variant in (JSON.parse_string(FileAccess.get_file_as_string("res://data/delves.json"))["places"] as Dictionary).values():
+		var named: String = "%s, floor 99" % str((doc as Dictionary)["name"])
+		var fs: int = WorldUi.MapView.fitting(named, WorldUi.MINIMAP_SIZE - 12.0)
+		check(ThemeDB.fallback_font.get_string_size(named, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= WorldUi.MINIMAP_SIZE - 12.0, "all of \"%s\" fits" % named)
+	check(WorldUi.MapView.fitting("Emberhold", WorldUi.MINIMAP_SIZE - 12.0) == 12, "a short name keeps its size")
+	section("delves")
+	var places: Dictionary = (JSON.parse_string(FileAccess.get_file_as_string("res://data/delves.json")) as Dictionary)["places"]
+	check(places.size() >= 7, "every kind of place is bundled: %d" % places.size())
+	for id: String in places:
+		var z: ZoneData = ZoneData.new()
+		check(z.load_delve(id, "delve:1:3", "Somewhere, floor 3", 8, 4242) and z.loaded and z.dungeon.rooms.size() == 8, "%s is laid out" % id)
+		check(z.layout_hash() == int(PINNED_DELVES.get(id, 0)), "%s lays out as the server does (got %d)" % [id, z.layout_hash()])
+		var lines: Array = z.zone_lines()
+		check(lines.size() == 1 and str(lines[0]["id"]) == "delve_exit" and z.kind == "dungeon" and z.id == "delve:1:3", "with a way up")
+		check(not EnvironmentArtLib.settings(z).is_empty(), "and it has a look of its own")
+	var nowhere: ZoneData = ZoneData.new()
+	check(not nowhere.load_delve("nowhere", "delve:1:1", "?", 8, 1) and not nowhere.loaded, "a place we do not know is not guessed at")
+	check(not nowhere.load_delve("beast_pits", "delve:1:1", "?", 0, 1), "nor one without rooms")
+	# One whose lights are out is darker than the same one with them.
+	var ambient: Array[float] = []
+	for dark: bool in [false, true]:
+		var z: ZoneData = ZoneData.new()
+		z.load_delve("beast_pits", "delve:1:1", "The Beast Pits, floor 1", 5, 77, dark)
+		var holder: Node3D = Node3D.new()
+		root.add_child(holder)
+		ZoneBuilder.build(holder, z)
+		ambient.append((holder.get_node("Environment") as WorldEnvironment).environment.ambient_light_energy)
+		holder.queue_free()
+		await process_frame
+	check(ambient[1] < ambient[0] * 0.5, "a floor without lights is dark: %s" % [ambient])
+
+	var DelveUi: GDScript = load("res://scripts/ui/delve_ui.gd")
+	check(DelveUi.call("rank_text", 2, {"name": "Aldric", "depth": 9, "seconds": 250}) == "2. Aldric, floor 9 (4:10)", "a place on the list")
+	check(DelveUi.call("left_text", 200000) == "2 days 7 hours" and DelveUi.call("left_text", 3700) == "1 hour" and DelveUi.call("left_text", -5) == "under an hour", "what is left of the week")
+	check(str(DelveUi.call("pays_text", _delve_offers())).contains("2 Copper Tallies"), "what it pays")
+	check(DelveUi.call("within", "The Taproot") == "the Taproot" and DelveUi.call("within", "Old Three-Tusk") == "Old Three-Tusk", "a name within a sentence")
+	check(DelveUi.call("party_text", 1) == "alone" and DelveUi.call("party_text", 4) == "a party of 4", "who went")
+	check(is_equal_approx(DelveUi.call("share_done", _delve_state()), 1.0 / 3.0) and DelveUi.call("share_done", _delve_state({"need": 0})) == 1.0, "how far along")
+	check(is_equal_approx(DelveUi.call("share_done", _delve_state({"phase": 2, "keeper_pct": 30})), 0.7), "and with its keeper")
+	check(str(DelveUi.call("count_text", _delve_state({"falls": 0}))).contains("One more death"), "the last death there is")
+	check(str(DelveUi.call("what_text", _delve_state({"phase": 99}))) != "", "nothing it says breaks it")
+	var hud: Control = (load("res://scripts/ui/hud.gd") as GDScript).new()
+	var screen: Control = Control.new()
+	screen.size = Vector2(1280.0, 720.0)
+	root.add_child(screen)
+	screen.add_child(hud)
+	await process_frame
+	var ui: Control = hud.get("delves") as Control
+	var tracker: Control = (hud.get("world_ui") as Control).get("_tracker") as Control
+	var told: Array = []
+	var asked: Array = []
+	ui.connect("announced", func(over: String, title: String) -> void: told.append([over, title]))
+	ui.connect("depth_wanted", func(npc: int, depth: int) -> void: asked.append(["depth", npc, depth]))
+	ui.connect("way_chosen", func(npc: int, depth: int, way: int) -> void: asked.append(["way", npc, depth, way]))
+	ui.connect("acted", func(act: int) -> void: asked.append(["act", act]))
+	ui.connect("trades_wanted", func(npc: int) -> void: asked.append(["trades", npc]))
+	check(not bool(ui.call("offers_wanted")), "an answer nobody asked for opens nothing")
+	ui.set("wanted", true)
+	check(bool(ui.call("offers_wanted")), "but ours does")
+	ui.call("show_offers", _delve_offers())
+	for i: int in 3:
+		await process_frame
+	var win: Control = ui.get("_win") as Control
+	check(win.visible and bool(hud.call("any_window_open")), "the warden's window is up")
+	check(Rect2(Vector2.ZERO, screen.size).encloses(win.get_global_rect()), "and fits the screen: %s" % win.get_global_rect())
+	check((ui.get("_ways") as Control).get_child_count() == 3 and not (ui.get("_open_row") as Control).visible, "three ways, and none open yet")
+	(ui.get("_more") as Button).pressed.emit()
+	(ui.get("_less") as Button).pressed.emit()
+	check(asked == [["depth", 7, 4], ["depth", 7, 2]], "another depth is asked for: %s" % [asked])
+	asked.clear()
+	ui.call("choose_way", 9)
+	ui.call("choose_way", 1)
+	ui.call("choose_way", 1)
+	check(asked == [["way", 7, 3, 1]], "a way is chosen once: %s" % [asked])
+	asked.clear()
+	(ui.find_child("Trades", true, false) as Button).pressed.emit()
+	check(asked == [["trades", 7]], "what the tallies are traded for")
+	ui.call("show_offers", _delve_offers({"depth": 1, "most": 1, "open": "The Beast Pits, floor 4", "week": [], "place": 14, "tallies": 1,
+		"last_week": [{"name": "Corin", "depth": 11, "seconds": 300, "party": 6}]}))
+	check((ui.get("_more") as Button).disabled and (ui.get("_less") as Button).disabled, "nowhere to go but the first floor")
+	asked.clear()
+	(ui.find_child("Join", true, false) as Button).pressed.emit()
+	check((ui.get("_open_row") as Control).visible and asked == [["act", 0]], "after our group")
+	hud.call("close_windows")
+	check(not win.visible, "closed with the others")
+
+	check(not bool(ui.call("in_delve")) and tracker.offset_top == 230.0, "in none yet")
+	var events: Control = hud.get("events") as Control
+	events.set("out_of_the_way", true)
+	events.call("set_events", {"events": [_world_event()]})
+	check(not bool(events.call("showing")), "what is on elsewhere does not matter down here")
+	ui.call("set_state", _delve_state())
+	for i: int in 3:
+		await process_frame
+	var text: String = str(ui.call("shown_text"))
+	check(told.is_empty(), "where we are the zone's own banner tells: %s" % [told])
+	check(text.contains("Old Three-Tusk") and text.contains("2 of 6") and text.contains("4 deaths") and text.contains("monstrous"), "what is wanted here: %s" % text)
+	check(tracker.offset_top > 260.0 and not (ui.get("_deeper") as Button).visible, "over the quest tracker")
+	check((ui.call("marks") as Array) == [{"x": 40.0, "z": -12.0, "what": 3}], "the map shows where its keeper sleeps")
+	ui.call("set_state", _delve_state({"phase": 2, "keeper_pct": 40, "seconds": 65, "champion": 2}))
+	text = str(ui.call("shown_text"))
+	check(told.size() == 1 and told[0][1] == "Old Three-Tusk" and text.contains("Slay") and text.contains("40%") and text.contains("1:05") and not text.contains("monstrous"), "awake: %s" % text)
+	ui.call("set_state", _delve_state({"phase": 3, "may_lead": true, "note": "Old Three-Tusk is slain."}))
+	check((ui.get("_deeper") as Button).visible and told.size() == 2 and (ui.call("marks") as Array).is_empty(), "won: there is a way on")
+	asked.clear()
+	(ui.get("_deeper") as Button).pressed.emit()
+	(ui.get("_leave") as Button).pressed.emit()
+	check(asked == [["act", 1], ["act", 2]], "on, and out")
+	ui.call("set_state", _delve_state({"phase": 4, "note": "Too many have fallen here."}))
+	check(told[2][1] == "Lost" and not (ui.get("_deeper") as Button).visible and str(ui.call("shown_text")).contains("Too many"), "lost")
+	screen.queue_free()
+	for i: int in 2:
+		await process_frame
 
 
 func _event_state(over: Dictionary = {}) -> Dictionary:
@@ -3625,6 +3763,18 @@ func _reach_below_head(m: Mesh, half_span: float, across_only: bool = false) -> 
 				else:
 					worst = maxf(worst, maxf(half_span - absf(v.x), absf(v.z)))
 	return worst
+
+
+## A floor of each kind of place a delve leads to (8 rooms, seed 4242), as test_delves.cpp has it from the server.
+const PINNED_DELVES: Dictionary = {
+	"bonewright_cellars": 3320540570,
+	"drowned_galleries": 584547164,
+	"old_slagworks": 132779189,
+	"hungry_roots": 132779189,
+	"whispering_chapel": 3152517957,
+	"beast_pits": 132779189,
+	"black_stockade": 1033598846,
+}
 
 
 ## Phase 30: the layout hashes the server pins (server/tests/test_world.cpp "layout hashes pinned for the

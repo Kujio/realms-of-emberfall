@@ -123,6 +123,7 @@ GameServer::GameServer(const Config& cfg, const Content& content, net::Transport
   load_auctions();
   load_guilds();
   load_groups();
+  load_delve_marks();
 
   for (const auto& r : content_.races) {
     proto::RaceOption o;
@@ -154,7 +155,17 @@ Zone* GameServer::ensure_zone(const std::string& id) {
   if (auto it = zones_.find(id); it != zones_.end()) return it->second.get();
   const auto zit = std::find_if(content_.zones.begin(), content_.zones.end(), [&](const ZoneDef& z) { return z.id == id; });
   if (zit == content_.zones.end()) return nullptr;
-  auto zone = std::make_unique<Zone>(*zit, content_, dt_, seed_for(cfg_, zit->id));
+  Zone* z = add_zone(*zit, seed_for(cfg_, zit->id));
+  if (auto pc = parked_corpses_.find(id); pc != parked_corpses_.end()) {
+    for (const auto& c : pc->second) z->add_corpse(c);
+    parked_corpses_.erase(pc);
+  }
+  spdlog::info("zone '{}' loaded ({} mobs, {} npcs)", id, z->mob_count(), z->npc_count());
+  return z;
+}
+
+Zone* GameServer::add_zone(const ZoneDef& def, std::uint64_t seed) {
+  auto zone = std::make_unique<Zone>(def, content_, dt_, seed);
   Zone* z = zone.get();
   z->set_groups(&groups_);
   z->set_raids(&raids_);
@@ -164,13 +175,8 @@ Zone* GameServer::ensure_zone(const std::string& id) {
   z->set_night(is_night(minute_of_day(game_now()), content_.rules.world));  // Phase 36: the hour it loads at
   z->set_night_part(night_part(minute_of_day(game_now()), content_.rules.world));  // Phase 58
   z->set_day(day_of(game_now()));
-  zones_.emplace(id, std::move(zone));
-  zone_empty_since_[id] = tick_;
-  if (auto pc = parked_corpses_.find(id); pc != parked_corpses_.end()) {
-    for (const auto& c : pc->second) z->add_corpse(c);
-    parked_corpses_.erase(pc);
-  }
-  spdlog::info("zone '{}' loaded ({} mobs, {} npcs)", id, z->mob_count(), z->npc_count());
+  zones_.emplace(def.id, std::move(zone));
+  zone_empty_since_[def.id] = tick_;
   return z;
 }
 
@@ -181,7 +187,7 @@ void GameServer::unload_idle_zones() {
     Zone& z = *it->second;
     // Player corpses keep a zone loaded (they are saved, but a loaded zone is simplest to rez in).
     // Phase 65: so does a world event, whether or not anybody has come yet.
-    if (z.def().persistent || z.player_count() > 0 || z.has_player_corpses() || z.event()) {
+    if (z.def().persistent || z.player_count() > 0 || z.has_player_corpses() || z.event() || z.delve()) {  // (Phase 66: delves_tick sees to a delve)
       zone_empty_since_[it->first] = tick_;
       ++it;
       continue;
@@ -307,6 +313,13 @@ db::CharacterRecord GameServer::snapshot(const Session& s, const PlayerEntity& p
     for (const auto& b : z->saved_buffs(p)) r.buffs.push_back({b.ability_id, b.caster_level, b.caster_name, b.seconds_left, b.next_tick_seconds});
     for (const auto& t : z->saved_timers(p)) r.timers.emplace_back(t.ability_id, t.seconds_left);
   }
+  if (const Destination* door = delve_door(s.zone_id)) {  // Phase 66: a delve is gone after a restart: they are by its door
+    r.zone = door->zone;
+    r.x = door->pos.x;
+    r.y = door->pos.y;
+    r.z = door->pos.z;
+    r.yaw = door->yaw;
+  }
   r.last_saved = unix_now() + wall_offset_;  // the timers above are as of now
   return r;
 }
@@ -322,6 +335,12 @@ db::CorpseRecord GameServer::corpse_record(const std::string& zone_id, const Cor
   r.y = c.pos.y;
   r.z = c.pos.z;
   r.yaw = c.yaw;
+  if (const Destination* door = delve_door(zone_id)) {  // Phase 66
+    r.zone = door->zone;
+    r.x = door->pos.x;
+    r.y = door->pos.y;
+    r.z = door->pos.z;
+  }
   r.coin = c.coin;
   r.xp_lost = c.xp_lost;
   const double left = static_cast<double>(c.expires_tick > zone.now() ? c.expires_tick - zone.now() : 0) * static_cast<double>(dt_);
@@ -706,6 +725,7 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
         for (auto& l : listings) auctions_.add(std::move(l));
       if (ok) {
         guild_after_character_deleted(char_id);
+        delve_list_.forget(char_id);  // Phase 66
         // Phase 19 (audit, low): its corpses go too, loaded or parked (the rows went with the character).
         for (auto& [zid, zone] : zones_) zone->remove_corpses_of(char_id, *this);
         for (auto& [zid, parked] : parked_corpses_) std::erase_if(parked, [&](const CorpseInit& c) { return c.owner_char_id == char_id; });
@@ -859,6 +879,11 @@ void GameServer::send_enter_result(Session& s, Zone& zone, const PlayerEntity& p
   r.zone_change = zone_change;
   r.level_min = static_cast<std::uint8_t>(std::clamp(zd.level_min, 1, 255));
   r.level_max = static_cast<std::uint8_t>(std::clamp(zd.level_max, 1, 255));
+  if (const DelveFloor* f = zone.delve()) {  // Phase 66: nothing of it is bundled with the client but its kind
+    r.delve = f->setup.place->id;
+    r.rooms = static_cast<std::uint8_t>(std::clamp(zd.dungeon.rooms, 0, 255));
+    r.dark = f->twist.dark;
+  }
   send(s.peer, r);
   send_world_time(s, zd, game_now(), false);  // Phase 24: the clock and this zone's weather
   zone.send_initial_state(p.id, *this);
@@ -898,6 +923,15 @@ void GameServer::on_enter_world(net::PeerId peer, const std::optional<db::Charac
       init.yaw = sp.yaw;
     }
   }
+  // Phase 66: whoever left the world in a delve that is still open comes back to it.
+  for (const auto& run : delves_)
+    if (run->away.contains(rec->id))
+      if (Zone* f = zone(run->zone); f && f->delve()->phase != DelvePhase::Lost && f->player_count() < static_cast<std::size_t>(kDelvePlayers)) {
+        zp = f;
+        const ZoneEntryDef* in = f->def().find_entry("in");
+        init.pos = in ? Vec3{in->at.x, 0.0f, in->at.z} : Vec3{f->def().safe_spawn.x, 0.0f, f->def().safe_spawn.z};
+        init.yaw = 0.0f;
+      }
   Zone& zone = *zp;
   const ZoneDef& zd = zone.def();
   if (init.pos.x < zd.min_x || init.pos.x > zd.max_x || init.pos.z < zd.min_z || init.pos.z > zd.max_z) {
@@ -914,6 +948,7 @@ void GameServer::on_enter_world(net::PeerId peer, const std::optional<db::Charac
     return refuse("Some of your items could not be placed. Please contact a game master.");
   }
 
+  for (const auto& run : delves_) run->away.erase(rec->id);
   s->state = State::InWorld;
   s->entity = eid;
   s->char_id = rec->id;
@@ -1001,6 +1036,7 @@ void GameServer::transfer(Session& s, Zone& from, const ZoneTransfer& t) {
 void GameServer::leave_world(Session& s) {
   if (s.state != State::InWorld) return;
   on_world_leave_social(s);
+  if (DelveRun* run = delve_run_of(s.zone_id)) run->away.insert(s.char_id);  // Phase 66
   if (Zone* zone = zone_for(s)) {
     // A dead character camps out at their bind point; the corpse stays where it fell.
     if (const PlayerEntity* p = zone->find(s.entity); p && p->dead) {
@@ -1569,6 +1605,7 @@ void GameServer::tick() {
     expire_logins();
     world_time_tick();  // Phase 24
     events_tick();      // Phase 65
+    delves_tick();      // Phase 66
     // Phase 19: character lists whose read failed are asked for again (never sent partial).
     for (const net::PeerId peer : std::exchange(char_list_retry_, {}))
       if (Session* sp = find_session(peer); sp && !sp->closing && sp->state == State::CharSelect) request_char_list(*sp);
@@ -1578,6 +1615,7 @@ void GameServer::tick() {
   if (!auctions_loaded_ && !auctions_loading_ && auction_retry_tick_ != 0 && tick_ >= auction_retry_tick_) load_auctions();
   if (tick_ % std::max<std::uint32_t>(1, cfg_.tick_rate * 60) == 0) expire_auctions();
   if (!guilds_loaded_ && !guilds_loading_ && guild_retry_tick_ != 0 && tick_ >= guild_retry_tick_) load_guilds();
+  if (!delve_marks_loaded_ && !delve_marks_loading_ && delve_marks_retry_tick_ != 0 && tick_ >= delve_marks_retry_tick_) load_delve_marks();
   if (!groups_loaded_ && !groups_loading_ && group_retry_tick_ != 0 && tick_ >= group_retry_tick_) load_groups();
   if (tick_ >= next_social_tick_) {
     next_social_tick_ = tick_ + std::max<std::uint32_t>(1, static_cast<std::uint32_t>(std::lround(content_.social.group_status_seconds *

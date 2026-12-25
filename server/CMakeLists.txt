@@ -37,8 +37,11 @@ add_library(ef_server_core STATIC
   src/game/strikes.cpp
   src/game/companions.cpp
   src/game/events.cpp
+  src/game/delves.cpp
   src/game/zone_events.cpp
+  src/game/zone_delves.cpp
   src/game/game_server_events.cpp
+  src/game/game_server_delves.cpp
   src/game/deeds.cpp
   src/game/zone_bonds.cpp
   src/game/zone_deeds.cpp
