@@ -72,7 +72,11 @@ python tools/inspect_model.py client/assets/models/emberfall_basic/humanoid_male
   "yaw_offset_deg": 180,
   "animations": "emberfall_humanoid",
   "placeholder": {"shape": "upright", "color": "#c9a27e"},
-  "parts": {"hair": ["HairShort", "HairLong"], "head": ["Helm", "Hood"]},
+  "parts": {
+    "hair": ["HairShort", "HairLong", "HairTopknot"], "beard": ["Beard"], "ears": ["EarsPointed"],
+    "head": ["Helm", "Hood", "WizardHat", "Circlet"], "legs": ["Robe"], "back": ["Cape"],
+    "shoulders": ["Pauldrons"], "chest": ["Tabard"]
+  },
   "default_parts": {"hair": "HairShort"},
   "tints": {"Cloth": "#5b4a3a"},
   "attachments": {

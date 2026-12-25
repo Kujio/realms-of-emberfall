@@ -788,13 +788,14 @@ class MapView extends Control:
 			var what: int = clampi(int(md["what"]), 0, EVENT_COLORS.size() - 1)
 			var at: Vector2 = Vector2(float(md["x"]), float(md["z"]))
 			var c: Color = EVENT_COLORS[what]
-			if near == Vector2.INF or me.distance_to(at) < me.distance_to(near):
+			var aim: bool = what != 4  # (the arrow is for what there is to do: its shards and their keeper, not the rift)
+			if aim and (near == Vector2.INF or me.distance_to(at) < me.distance_to(near)):
 				near = at
 				near_color = c
 			var p: Vector2 = to_px.call(at.x, at.y)
 			if not view.grow(-3.0).has_point(p):
 				continue
-			seen = true
+			seen = seen or aim
 			var r: float = 7.0 if what == 1 else 4.0
 			if whole_zone:
 				r *= 1.25
