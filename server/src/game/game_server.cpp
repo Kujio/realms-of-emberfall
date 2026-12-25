@@ -832,6 +832,7 @@ ZonePlayerInit GameServer::init_from_record(net::PeerId peer, const db::Characte
 }
 
 void GameServer::send_enter_result(Session& s, Zone& zone, const PlayerEntity& p, bool zone_change) {
+  s.events_hash = 0;  // Phase 65: its world starts out empty, and is to be told what is on
   s.board_open = false;  // Phase 64: their windows are built anew with the zone
   s.board_hash = 0;
   const ZoneDef& zd = zone.def();

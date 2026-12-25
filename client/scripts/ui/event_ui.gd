@@ -31,8 +31,8 @@ var elsewhere: Dictionary = {}
 var here: Dictionary = {}
 var _elsewhere_until: float = 0.0  # seconds of our own clock
 var _here_until: float = 0.0
-var _waved_off: String = ""  # the event whose card was closed
-## The events (by id) already told, so changing zones does not tell them again.
+## The event (by id) whose card was closed, and the one already told: both outlast this window, which is a new one in each zone.
+static var _waved_off: String = ""
 static var _told: String = ""
 
 var _panel: PanelContainer
@@ -244,7 +244,7 @@ func refresh() -> void:
 	_title.add_theme_color_override("font_color", KIND_COLOR[kind].lightened(0.45))
 	_close.visible = afar
 	_go.visible = afar and bool(e["may_go"])
-	_bar.visible = at_hand and phase >= RUNNING
+	_bar.visible = at_hand and (phase == RUNNING or phase == WON)  # (lost, those left have gone and there is nothing to count)
 	_count.visible = _bar.visible
 	_part.visible = at_hand and phase >= RUNNING
 	if at_hand:

@@ -750,6 +750,14 @@ TEST_CASE("events over the wire: called, cried by the herald, gone to, and over"
   CHECK_FALSE(h.last<proto::WorldEvents>(b.peer)->events.at(0).may_go);
   b.cmd("events go");
   CHECK(told(h, b, "already") >= 1);
+  // Whoever goes on to another zone is told again, though nothing about it has changed for them.
+  for (const char* where : {"gm tp saltmarsh_fens 0 0", "gm tp briarwatch_wood 0 0"}) {
+    const auto before = h.received<proto::WorldEvents>(a.peer).size();
+    a.cmd(where);
+    h.tick(30);
+    CHECK(h.received<proto::WorldEvents>(a.peer).size() == before + 1);
+    CHECK(h.last<proto::WorldEvents>(a.peer)->events.size() == 1);
+  }
 
   a.cmd("gm event stop");
   h.tick(25);

@@ -1322,6 +1322,11 @@ func _test_events() -> void:
 	check((ui.call("by_zone") as Dictionary).has("shattered_steppe"), "the world map knows where")
 	(ui.get("_close") as Button).pressed.emit()
 	check(not bool(ui.call("showing")), "waved away")
+	var elsewhere: Control = EventUi.new()
+	screen.add_child(elsewhere)
+	elsewhere.call("set_events", {"events": [_world_event()]})
+	check(not bool(elsewhere.call("showing")), "and it stays away in the next zone")
+	elsewhere.queue_free()
 	for i: int in 2:
 		await process_frame
 	check(tracker.offset_top == 230.0, "and the tracker is back in its place")
@@ -1331,7 +1336,7 @@ func _test_events() -> void:
 	var retold: Array = []
 	again.connect("announced", func(over: String, title: String) -> void: retold.append([over, title]))
 	again.call("set_events", {"events": [_world_event()]})
-	check(retold.is_empty() and bool(again.call("showing")), "nor does going to another zone tell it anew")
+	check(retold.is_empty(), "nor does going to another zone tell it anew")
 	again.queue_free()
 	# In its zone.
 	told.clear()
@@ -1345,6 +1350,9 @@ func _test_events() -> void:
 	check((ui.call("marks") as Array).size() == 3, "and where")
 	ui.call("set_state", _event_state({"phase": 3, "note": "the singing has stopped."}))
 	check(told.size() == 2 and told[1][1] == "Won" and str(ui.call("shown_text")).contains("the singing has stopped"), "won")
+	check((ui.get("_bar") as Control).visible, "with how much was done")
+	ui.call("set_state", _event_state({"phase": 4, "done": 1, "want": 1, "note": "badly drilled."}))
+	check(str(ui.call("shown_text")).contains("badly drilled.") and not (ui.get("_bar") as Control).visible and not str(ui.call("shown_text")).contains("1 of 1"), "one that was lost shows no full bar")
 	ui.call("set_state", _event_state({"phase": 0, "id": "", "name": ""}))
 	check(not bool(ui.call("shows_here")) and (ui.call("marks") as Array).is_empty(), "over")
 	ui.call("set_events", {"events": []})
