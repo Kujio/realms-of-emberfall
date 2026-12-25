@@ -10,6 +10,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -343,6 +344,7 @@ struct PlayerEntity {
   std::uint32_t fire_warn_tick = 0;     // a range or sight warning last said
   bool gm = false;                      // a game master's account (may stay in a raid dungeon alone)
   std::uint32_t raid_evict_tick = 0;    // in a raid dungeon without a raid: moved out at this tick (0 = not)
+  std::uint32_t event_hurt_tick = 0;    // Phase 65: last hurt by a world event's creature (0 = never)
 
   // Replication
   std::uint32_t changed_tick = 0;   // last tick position/hp/flags changed (snapshot filter)
@@ -367,6 +369,34 @@ enum class CampChore : std::uint8_t { None, ToPile, AtPile, ToFire, AtFire };  /
 enum class Supper : std::uint8_t { None, Due, Cooking, Eating };              // Phase 55
 enum class ShopStep : std::uint8_t { None, ToTray, Asking, Handed };  // Phase 51
 enum class ChatStep : std::uint8_t { None, ToMeet, Waiting, Talking };  // Phase 52
+
+// Phase 65: what a creature is to the zone's world event (events.hpp).
+enum class EventRole : std::uint8_t { None, Raider, Leader, Shard, Through };
+
+// The world event going on in a zone.
+struct ZoneEvent {
+  const EventDef* def = nullptr;
+  EventPhase phase = EventPhase::Muster;
+  std::uint32_t until = 0;       // the tick it begins (Muster), is lost (Running), or is no longer shown
+  std::uint32_t next_wave = 0;   // march: when the next wave comes at the latest
+  std::size_t waves = 0;         // ... and how many have come
+  int players = 1;               // how many it is sized for: the most there have been at once
+  int slain = 0;                 // march: raiders stopped
+  int got_through = 0;
+  bool leader_came = false;
+  bool leader_slain = false;
+  EntityId leader = 0;
+  int leader_hp = 1;             // the leader's (and each shard's) full health with one player there
+  int shard_hp = 1;
+  struct Shard {
+    EntityId id = 0;
+    std::uint32_t next_through = 0;
+    bool broken = false;
+  };
+  std::vector<Shard> shards;
+  std::vector<EntityId> creatures;         // all it brought that are still there
+  std::map<std::int64_t, EventPart> parts;  // by character id
+};
 
 struct NpcEntity {
   EntityId id = 0;
@@ -519,6 +549,12 @@ struct MobEntity {
   Vec3 guard_pos;
   std::uint32_t passive_until = 0;  // "back off": ignore attackers until then
   std::uint32_t next_charm_check = 0;
+  // Phase 65: what it is to the zone's world event; on the march: the point of the event's way it makes for, and how
+  // fast it goes; let through by a rift: by which of its shards. event_hurt_tick: a companion or pet last hurt by such.
+  EventRole event_role = EventRole::None;
+  std::size_t event_at = 0;
+  float event_pace = 0.0f;
+  std::uint32_t event_hurt_tick = 0;
   // Phase 6: the path a mob follows around walls (empty = walking straight).
   std::vector<Vec3> path;
   std::size_t path_next = 0;
@@ -870,6 +906,12 @@ class Zone {
   // Appends ids of entities (any kind) within radius (inclusive) of pos.
   void players_near(const Vec3& pos, float radius, std::vector<EntityId>& out) const;
   const NpcEntity* herald() const;  // Phase 64: who cries the group board's notices here (nullptr = nobody)
+  // Phase 65 (zone_events.cpp): the world event here. It begins `muster_seconds` from now; false: there is one already.
+  // `def` must outlive it (it is the content's). `stop_event` ends it at once, for nobody's gain.
+  bool start_event(const EventDef& def, float muster_seconds, ZoneSink& sink);
+  void stop_event(ZoneSink& sink);
+  const ZoneEvent* event() const { return event_.get(); }
+  int event_seconds_left() const;
   // Test hook: the player counts as fighting from now (as if they had just struck or been struck).
   void mark_in_combat(EntityId player) {
     if (PlayerEntity* p = find(player)) mark_combat(*p);
@@ -1405,6 +1447,25 @@ class Zone {
   // Phase 63 (zone_deeds.cpp)
   void count_deed(PlayerEntity& p, std::string_view what, int n = 1);
   void deeds_on_kill(PlayerEntity& p, const MobDef& m);
+  // Phase 65 (zone_events.cpp)
+  void event_tick(ZoneSink& sink);  // once a second
+  MobEntity* event_spawn(const std::string& mob, EventRole role, const Vec3& at, ZoneSink& sink);
+  void event_size(ZoneSink& sink);  // counts who is there, and grows with them
+  void event_march(ZoneSink& sink);
+  void event_rift(ZoneSink& sink);
+  void event_giant(ZoneSink& sink);
+  void event_over(bool won, ZoneSink& sink);
+  void event_clear_creatures(ZoneSink& sink);
+  void event_reward_all(bool won, ZoneSink& sink);
+  bool event_arrived(const MobEntity& m) const;
+  void event_say(const std::string& text, ZoneSink& sink);  // to everybody in the zone
+  void send_event(const PlayerEntity& p, ZoneSink& sink);
+  bool event_walk(MobEntity& m);          // keeps a calm one on its way; false: it is not on one
+  void event_on_death(const MobEntity& m);
+  EventPart* event_part(PlayerEntity& p);  // what it did so far (nullptr: there is nothing to count)
+  void event_note_dealt(PlayerEntity& p, const MobEntity& m, int amount);
+  void event_note_healed(PlayerEntity& healer, std::uint32_t hurt_tick, double amount);
+  void event_note_taken(PlayerEntity& p, std::uint32_t& hurt_tick, EntityId source, int amount);
   std::vector<const DeedDef*> deeds_done(const PlayerEntity& p) const;
   void refresh_deeds(PlayerEntity& p, ZoneSink& sink);
   void send_deeds(PlayerEntity& p, ZoneSink& sink);
@@ -1682,6 +1743,7 @@ class Zone {
   bool raid_entry_checks_ = true;
   RaidEvictTable& evict_due() { return shared_evict_due_ ? *shared_evict_due_ : own_evict_due_; }
   std::int64_t wall_now_ = 0;                     // Phase 15: unix seconds (set_wall_clock)
+  std::unique_ptr<ZoneEvent> event_;              // Phase 65
 };
 
 // "1 platinum, 2 gold, 3 silver, 4 copper" (10 of each makes one of the next).

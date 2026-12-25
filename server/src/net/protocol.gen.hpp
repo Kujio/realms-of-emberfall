@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 38;
+inline constexpr std::uint16_t kProtocolVersion = 39;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -167,6 +167,9 @@ enum class MsgId : std::uint16_t {
   BoardTakeDown = 176,
   BoardJoin = 177,
   BoardAnswer = 178,
+  EventState = 179,
+  WorldEvents = 180,
+  EventGo = 181,
 };
 
 struct CharSummary {
@@ -344,6 +347,70 @@ struct CompanionInfo {
     if (!r.u8(mode)) return false;
     if (!r.u32(target_id)) return false;
     if (!r.u32(seconds)) return false;
+    return true;
+  }
+};
+
+struct EventMark {
+  float x{};
+  float z{};
+  std::uint8_t what{};
+  void encode(Writer& w) const {
+    w.f32(x);
+    w.f32(z);
+    w.u8(what);
+  }
+  bool decode(Reader& r) {
+    if (!r.f32(x)) return false;
+    if (!r.f32(z)) return false;
+    if (!r.u8(what)) return false;
+    return true;
+  }
+};
+
+struct WorldEvent {
+  std::string id;
+  std::uint8_t kind{};
+  std::uint8_t phase{};
+  std::string name;
+  std::string zone_id;
+  std::string zone;
+  std::string place;
+  std::string call;
+  std::uint8_t min_level{};
+  std::uint8_t max_level{};
+  std::uint16_t seconds{};
+  bool suits{};
+  bool may_go{};
+  void encode(Writer& w) const {
+    w.str(id, 32);
+    w.u8(kind);
+    w.u8(phase);
+    w.str(name, 48);
+    w.str(zone_id, 32);
+    w.str(zone, 48);
+    w.str(place, 64);
+    w.str(call, 200);
+    w.u8(min_level);
+    w.u8(max_level);
+    w.u16(seconds);
+    w.boolean(suits);
+    w.boolean(may_go);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(id, 32)) return false;
+    if (!r.u8(kind)) return false;
+    if (!r.u8(phase)) return false;
+    if (!r.str(name, 48)) return false;
+    if (!r.str(zone_id, 32)) return false;
+    if (!r.str(zone, 48)) return false;
+    if (!r.str(place, 64)) return false;
+    if (!r.str(call, 200)) return false;
+    if (!r.u8(min_level)) return false;
+    if (!r.u8(max_level)) return false;
+    if (!r.u16(seconds)) return false;
+    if (!r.boolean(suits)) return false;
+    if (!r.boolean(may_go)) return false;
     return true;
   }
 };
@@ -5063,6 +5130,124 @@ struct BoardAnswer {
   }
 };
 
+struct EventState {
+  static constexpr MsgId kId = MsgId::EventState;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "EventState";
+  std::string id;
+  std::uint8_t kind{};
+  std::uint8_t phase{};
+  std::string name;
+  std::string place;
+  std::string goal;
+  std::string note;
+  std::uint16_t done{};
+  std::uint16_t want{};
+  std::uint16_t lost{};
+  std::uint16_t bears{};
+  std::uint16_t seconds{};
+  std::uint8_t players{};
+  std::uint8_t tier{};
+  bool counts{};
+  std::vector<EventMark> marks;
+  void encode(Writer& w) const {
+    w.str(id, 32);
+    w.u8(kind);
+    w.u8(phase);
+    w.str(name, 48);
+    w.str(place, 64);
+    w.str(goal, 64);
+    w.str(note, 200);
+    w.u16(done);
+    w.u16(want);
+    w.u16(lost);
+    w.u16(bears);
+    w.u16(seconds);
+    w.u8(players);
+    w.u8(tier);
+    w.boolean(counts);
+    { const std::size_t count = std::min<std::size_t>(marks.size(), 24);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        marks[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.str(id, 32)) return false;
+    if (!r.u8(kind)) return false;
+    if (!r.u8(phase)) return false;
+    if (!r.str(name, 48)) return false;
+    if (!r.str(place, 64)) return false;
+    if (!r.str(goal, 64)) return false;
+    if (!r.str(note, 200)) return false;
+    if (!r.u16(done)) return false;
+    if (!r.u16(want)) return false;
+    if (!r.u16(lost)) return false;
+    if (!r.u16(bears)) return false;
+    if (!r.u16(seconds)) return false;
+    if (!r.u8(players)) return false;
+    if (!r.u8(tier)) return false;
+    if (!r.boolean(counts)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 24) return r.fail();
+      marks.clear();
+      marks.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        EventMark v;
+        if (!v.decode(r)) return false;
+        marks.push_back(v);
+      }
+    }
+    return true;
+  }
+};
+
+struct WorldEvents {
+  static constexpr MsgId kId = MsgId::WorldEvents;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "WorldEvents";
+  std::vector<WorldEvent> events;
+  void encode(Writer& w) const {
+    { const std::size_t count = std::min<std::size_t>(events.size(), 4);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        events[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 4) return r.fail();
+      events.clear();
+      events.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        WorldEvent v;
+        if (!v.decode(r)) return false;
+        events.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
+struct EventGo {
+  static constexpr MsgId kId = MsgId::EventGo;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "EventGo";
+  std::string id;
+  void encode(Writer& w) const {
+    w.str(id, 32);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(id, 32)) return false;
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -5205,6 +5390,9 @@ inline const char* msg_name(std::uint16_t id) {
     case 176: return "BoardTakeDown";
     case 177: return "BoardJoin";
     case 178: return "BoardAnswer";
+    case 179: return "EventState";
+    case 180: return "WorldEvents";
+    case 181: return "EventGo";
     default: return "Unknown";
   }
 }
@@ -5352,6 +5540,9 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 176: dir = Direction::ClientToServer; channel = 0; return true;
     case 177: dir = Direction::ClientToServer; channel = 0; return true;
     case 178: dir = Direction::ClientToServer; channel = 0; return true;
+    case 179: dir = Direction::ServerToClient; channel = 0; return true;
+    case 180: dir = Direction::ServerToClient; channel = 0; return true;
+    case 181: dir = Direction::ClientToServer; channel = 0; return true;
     default: return false;
   }
 }
@@ -5538,6 +5729,9 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 176: { BoardTakeDown m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 177: { BoardJoin m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 178: { BoardAnswer m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 179: { EventState m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 180: { WorldEvents m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 181: { EventGo m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

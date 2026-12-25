@@ -60,7 +60,7 @@ content_checks() {
   "$PY" tools/sync_client_content.py --check || return 1
   local g rc=0
   # The generators CI checks (gen_spells has no --check: it only writes).
-  for g in gen_models gen_classes gen_items gen_crafts gen_mobs world_props gen_world gen_quests \
+  for g in gen_models gen_classes gen_items gen_crafts gen_mobs world_props gen_world gen_quests gen_events \
            gen_sounds gen_icons gen_textures gen_fx gen_font gen_ui; do
     "$PY" "tools/$g.py" --check > /dev/null || { echo "STALE: $g"; rc=1; }
   done

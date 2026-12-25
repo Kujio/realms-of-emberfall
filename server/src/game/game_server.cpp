@@ -103,6 +103,7 @@ GameServer::GameServer(const Config& cfg, const Content& content, net::Transport
       dt_(1.0f / static_cast<float>(cfg.tick_rate)), groups_(content.social.group_max), raids_(content.social.raid_max_groups),
       board_(content.social.board, content.rules.max_level), filter_(make_filter(content.social)) {
   tickets_.track_nonces(true);  // Phase 19: TLS logins must name a live connection of this server
+  event_rng_ = Rng(seed_for(cfg_, "world events"));  // Phase 65
   {
     std::string part;
     for (char ch : cfg_.start_zone + ",") {
@@ -179,7 +180,8 @@ void GameServer::unload_idle_zones() {
   for (auto it = zones_.begin(); it != zones_.end();) {
     Zone& z = *it->second;
     // Player corpses keep a zone loaded (they are saved, but a loaded zone is simplest to rez in).
-    if (z.def().persistent || z.player_count() > 0 || z.has_player_corpses()) {
+    // Phase 65: so does a world event, whether or not anybody has come yet.
+    if (z.def().persistent || z.player_count() > 0 || z.has_player_corpses() || z.event()) {
       zone_empty_since_[it->first] = tick_;
       ++it;
       continue;
@@ -1565,6 +1567,7 @@ void GameServer::tick() {
     expire_lingers();
     expire_logins();
     world_time_tick();  // Phase 24
+    events_tick();      // Phase 65
     // Phase 19: character lists whose read failed are asked for again (never sent partial).
     for (const net::PeerId peer : std::exchange(char_list_retry_, {}))
       if (Session* sp = find_session(peer); sp && !sp->closing && sp->state == State::CharSelect) request_char_list(*sp);

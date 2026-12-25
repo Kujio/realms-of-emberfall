@@ -775,6 +775,7 @@ void Zone::heal(PlayerEntity& healer, PlayerEntity& t, int amount, const Ability
 // never notice.
 void Zone::healer_threat(PlayerEntity& healer, const PlayerEntity& t, double amount, bool split, ZoneSink& sink) {
   if (amount <= 0.0 || healer.dead) return;
+  if (split) event_note_healed(healer, t.event_hurt_tick, amount);  // Phase 65
   const float r = rules_.spells.heal_aggro_radius;
   std::vector<EntityId> engaged;
   // Phase 19 (audit M14): only mobs near the healer, from the spatial grid, not every mob in the zone.

@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 38,
+  "version": 39,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -55,6 +55,26 @@
       {"name": "mode", "type": "u8", "_comment": "0 follow, 1 hold, 2 stand down"},
       {"name": "target_id", "type": "u32"},
       {"name": "seconds", "type": "u32", "_comment": "state 2: until it is back; else what is left of its time"}
+    ],
+    "EventMark": [
+      {"name": "x", "type": "f32"},
+      {"name": "z", "type": "f32"},
+      {"name": "what", "type": "u8", "_comment": "0 a raider, 1 a leader or the giant, 2 a rift's shard, 3 what the raiders make for"}
+    ],
+    "WorldEvent": [
+      {"name": "id", "type": "string", "max": 32, "_comment": "content/events.json"},
+      {"name": "kind", "type": "u8", "_comment": "as EventState.kind"},
+      {"name": "phase", "type": "u8", "_comment": "as EventState.phase"},
+      {"name": "name", "type": "string", "max": 48},
+      {"name": "zone_id", "type": "string", "max": 32},
+      {"name": "zone", "type": "string", "max": 48, "_comment": "its name"},
+      {"name": "place", "type": "string", "max": 64},
+      {"name": "call", "type": "string", "max": 200},
+      {"name": "min_level", "type": "u8"},
+      {"name": "max_level", "type": "u8"},
+      {"name": "seconds", "type": "u16", "_comment": "until it begins, or is lost"},
+      {"name": "suits", "type": "bool", "_comment": "it is for your level, or near enough"},
+      {"name": "may_go", "type": "bool", "_comment": "EventGo would take you there from here"}
     ],
     "CompanionTie": [
       {"name": "id", "type": "string", "max": 32, "_comment": "content/companions.json"},
@@ -1101,6 +1121,30 @@
     {"id": 178, "name": "BoardAnswer", "dir": "c2s", "channel": 0, "fields": [
       {"name": "ask_id", "type": "u32", "_comment": "BoardAsker.id or SocialInvite.ask_id: an answer is to the ask that was shown"},
       {"name": "accept", "type": "bool"}
+    ]},
+    {"id": 179, "name": "EventState", "dir": "s2c", "channel": 0, "_comment": "Phase 65: how the world event in your zone goes, once a second while there is one. phase 0: there is none (any more).", "fields": [
+      {"name": "id", "type": "string", "max": 32},
+      {"name": "kind", "type": "u8", "_comment": "0 raid, 1 rift, 2 wandering giant"},
+      {"name": "phase", "type": "u8", "_comment": "0 none, 1 about to begin, 2 on, 3 won, 4 lost"},
+      {"name": "name", "type": "string", "max": 48},
+      {"name": "place", "type": "string", "max": 64},
+      {"name": "goal", "type": "string", "max": 64, "_comment": "what to do now"},
+      {"name": "note", "type": "string", "max": 200, "_comment": "how it began, or ended"},
+      {"name": "done", "type": "u16", "_comment": "raid: raiders stopped; rift: shards broken; giant: how hurt it is, in percent"},
+      {"name": "want", "type": "u16"},
+      {"name": "lost", "type": "u16", "_comment": "raid: raiders who got through"},
+      {"name": "bears", "type": "u16", "_comment": "raid: so many getting through lose the place (0: not a raid)"},
+      {"name": "seconds", "type": "u16", "_comment": "until it begins, or is lost"},
+      {"name": "players", "type": "u8", "_comment": "how many it is sized for"},
+      {"name": "tier", "type": "u8", "_comment": "how much you have done so far: 0 nothing, 1 some, 2 your share, 3 among the foremost"},
+      {"name": "counts", "type": "bool", "_comment": "false: it is beneath your level, and pays you nothing"},
+      {"name": "marks", "type": "array", "of": "EventMark", "max": 24}
+    ]},
+    {"id": 180, "name": "WorldEvents", "dir": "s2c", "channel": 0, "_comment": "Phase 65: the world events that are on or about to begin, anywhere: when that changes, and once in the world.", "fields": [
+      {"name": "events", "type": "array", "of": "WorldEvent", "max": 4}
+    ]},
+    {"id": 181, "name": "EventGo", "dir": "c2s", "channel": 0, "_comment": "Phase 65: from a city: be taken to where those who would help with this event gather.", "fields": [
+      {"name": "id", "type": "string", "max": 32}
     ]}
   ]
 }

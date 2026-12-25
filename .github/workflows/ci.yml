@@ -54,6 +54,7 @@ jobs:
           python3 tools/world_props.py --check
           python3 tools/gen_world.py --check
           python3 tools/gen_quests.py --check
+          python3 tools/gen_events.py --check
           python3 tools/gen_sounds.py --check
           python3 tools/gen_icons.py --check
           python3 tools/gen_textures.py --check

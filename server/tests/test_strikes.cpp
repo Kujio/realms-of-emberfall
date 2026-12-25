@@ -405,11 +405,14 @@ TEST_CASE("every shipped boss fights in stages, and every dungeon has its strike
     std::vector<float> marks;
     for (const auto& s : m.specials)
       if (s.type == MobSpecialType::Stage) marks.push_back(s.below);
-    if (!m.boss) {
+    // (Phase 65: a wandering giant is a crowd's fight, and has them too but for the smallest.)
+    const auto& events = content().events.events;
+    const bool giant = std::any_of(events.begin(), events.end(), [&](const EventDef& e) { return e.kind == EventKind::Giant && e.leader == m.id; });
+    if (!m.boss && !giant) {
       CHECK(marks.empty());
       continue;
     }
-    CHECK(!marks.empty());
+    CHECK((giant || !marks.empty()));
     // Each brings something: some special begins with it, and nothing begins or ends but with a stage.
     for (const float b : marks) CHECK(std::any_of(m.specials.begin(), m.specials.end(), [&](const MobSpecial& s) { return s.type != MobSpecialType::Stage && s.from == b; }));
     for (const auto& s : m.specials) {

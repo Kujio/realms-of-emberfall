@@ -215,7 +215,8 @@ std::int64_t quest_week_left(std::int64_t unix_seconds, int reset_hour) {
 
 bool title_earned(const TitleDef& t, const QuestBook& book, int level) {
   const auto done = [&](const std::string& id) { return book.is_done(id); };
-  return level >= t.level && book.contracts() >= t.contracts && std::all_of(t.quests.begin(), t.quests.end(), done) &&
+  return level >= t.level && book.contracts() >= t.contracts && (t.tally.empty() || book.deeds().count(t.tally) >= t.count) &&
+         std::all_of(t.quests.begin(), t.quests.end(), done) &&
          (t.any_quest.empty() || std::any_of(t.any_quest.begin(), t.any_quest.end(), done)) &&
          std::all_of(t.slain.begin(), t.slain.end(), [&](const std::string& id) { return book.has_slain(id); });
 }

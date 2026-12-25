@@ -1,3 +1,30 @@
+# Realms of Emberfall 0.58.0
+
+World events. The protocol is v39: **both the server and the clients must be updated**; an older client is told so when it
+connects. The database schema (v14) is unchanged.
+
+## Downloads
+
+- `EmberfallSetup-0.58.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.58.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Now and then a land comes under attack.** Raiders march on a road in waves, a rift opens and has to be shut, or a giant comes
+  wandering through. There are 26 such events for levels 1 to 60, chosen to suit whoever is about.
+- **Everyone nearby can join, no group needed.** What you do is what counts: harm done, wounds healed, blows taken, and what your pets and
+  companions do for you. The more people come, the tougher it gets.
+- **The heralds call them** three minutes ahead, in the cities and to everyone whom it suits. In a city, one click takes you there.
+- **See how it goes** beside the minimap: what to do, how far along it is, how long is left and how much you have done. The maps show where.
+- **It pays**: experience, coin and muster tokens. The new mustermasters in the three cities have 24 new belts, bracers and earrings for
+  tokens.
+- **Seven new deeds and two new titles**, for those who come when the heralds call.
+- New commands: `/events` tells what is on, `/events go` takes you there from a city.
+
 # Realms of Emberfall 0.57.0
 
 The group board. The protocol is v38: **both the server and the clients must be updated**; an older client is told so when it

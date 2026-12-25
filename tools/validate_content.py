@@ -16,6 +16,7 @@ import progression_check  # noqa: E402
 import social_check  # noqa: E402
 import craft_check  # noqa: E402
 import companion_check  # noqa: E402
+import event_check  # noqa: E402
 import route_check  # noqa: E402
 import json
 import math
@@ -233,8 +234,10 @@ def validate(content_dir: Path) -> list[str]:
     group_max = social_group.get("max_members") if isinstance(social_group, dict) else None
     if isinstance(group_max, bool) or not isinstance(group_max, int) or not 2 <= group_max <= 6:
         group_max = 6  # reported by social_check
+    events_doc = load(content_dir / "events.json", c)
     progression_check.check_quests(c, quests, {n.get("id"): n for n in npcs}, mobs, items, {f.get("id") for f in factions},
-                                   {cl.get("id") for cl in classes}, max_level, spawned, recipe_ids, group_max)
+                                   {cl.get("id") for cl in classes}, max_level, spawned, recipe_ids, group_max, event_check.token_items(events_doc))
+    event_check.check_events(c, events_doc, items, mobs, zones, max_level)  # Phase 65
     quests_doc = load(content_dir / "quests.json", c)
     progression_check.check_titles(c, quests_doc.get("titles", []) if isinstance(quests_doc, dict) else [], quests, mobs, max_level)  # Phase 61
     progression_check.check_deeds(c, quests_doc.get("deeds", []) if isinstance(quests_doc, dict) else [], quests, mobs, {z.get("id"): z for z in zones}, max_level)  # Phase 63
@@ -1776,6 +1779,44 @@ SELF_TESTS = [
     ("quests.json", lambda d: _in(d, "deeds", "quests_60").__setitem__("quests_done", 5000), "as many as anyone can do"),
     ("quests.json", lambda d: _in(d, "deeds", "kills_100").__setitem__("points", 0), "points must be 1..100"),
     ("quests.json", lambda d: d["deeds"].append(dict(d["deeds"][0])), "defined twice"),
+    # Phase 65: world events.
+    ("quests.json", lambda d: _in(d, "titles", "stalwart").__setitem__("tally", "yawns"), "nothing counts 'yawns'"),
+    ("quests.json", lambda d: _in(d, "titles", "stalwart").__setitem__("count", 0), "a tally, and only a tally, needs a count"),
+    ("events.json", lambda d: d.pop("rules"), "events.rules: must be an object"),
+    ("events.json", lambda d: d["rules"].__setitem__("gap_max", 60), "gap_max is out of range"),
+    ("events.json", lambda d: d["rules"].__setitem__("great_share", 0.1), "great_share is out of range"),
+    ("events.json", lambda d: d["rules"].__setitem__("radius", float("nan")), "'radius' must be a finite number"),
+    ("events.json", lambda d: d["rules"].__setitem__("tokens", [1, 2]), "events.rules.tokens: must be three numbers"),
+    ("events.json", lambda d: d["rules"].__setitem__("tokens", [1, 2, 2.5]), "events.rules.tokens: must be three numbers"),
+    ("events.json", lambda d: d["rules"].__setitem__("xp", [0.2, 0.1, 0.3]), "xp is out of range"),
+    ("events.json", lambda d: d["tokens"][0].__setitem__("item", "field_rat"), "events.tokens: unknown item 'field_rat'"),
+    ("events.json", lambda d: d["tokens"][0].__setitem__("item", "epic_bard"), "must be a quest item one may have many of"),
+    ("events.json", lambda d: d["tokens"].reverse(), "events.tokens: levels must rise"),
+    ("events.json", lambda d: d.__setitem__("tokens", d["tokens"][1:]), "quest item 'muster_token_ash' has no 'drops_from'"),
+    ("events.json", lambda d: d.__setitem__("events", {}), "top-level 'events' array is required"),
+    ("events.json", lambda d: d["events"].append(dict(d["events"][0])), "duplicate event id"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("kind", "parade"), "kind must be march, rift or giant"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("zone", "atlantis"), "unknown zone 'atlantis'"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("zone", "emberhold"), "events are for the open country"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("max_level", 60), "its levels must be its zone's"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("call", "x" * 201), "call, won and lost must be 1..200"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe")["way"].append([1, "2"]), "'way' must be a list of [x, z] points"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe")["way"].append([9000, 0]), "its way or muster point is outside the zone"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("way", [[0, 0]]), "its way needs 2..64 points"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe").pop("waves"), "a march, and only a march, has waves"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe")["waves"][0].__setitem__("count", 13), "waves needs mobs and a count of 1..12"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe")["waves"][0].__setitem__("mobs", ["no_such_mob"]), "waves names unknown mob 'no_such_mob'"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe")["waves"][0].__setitem__("mobs", ["field_rat"]), "which is no match for levels 30 to 38"),
+    ("events.json", lambda d: _in(d, "events", "raid_ashen")["waves"][0].__setitem__("mobs", ["the_pale_abbot"]), "a boss"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("bears", 0), "a march needs 'bears' of 1..100"),
+    ("events.json", lambda d: _in(d, "events", "giant_redrock").__setitem__("bears", 3), "only a march has 'bears'"),
+    ("events.json", lambda d: _in(d, "events", "giant_redrock").pop("leader"), "a giant needs a leader"),
+    ("events.json", lambda d: _in(d, "events", "giant_redrock").__setitem__("shard", "rift_shard_26"), "a rift, and only a rift, has a shard"),
+    ("events.json", lambda d: _in(d, "events", "rift_steppe").__setitem__("way", _in(d, "events", "rift_steppe")["way"] * 3), "a rift has 1..8 shards"),
+    ("events.json", lambda d: _in(d, "events", "rift_steppe")["way"].__setitem__(0, [-12, -8]), "something stands at (-12, -8)"),
+    ("events.json", lambda d: _in(d, "events", "rift_steppe").pop("through"), "through: must be an object"),
+    ("events.json", lambda d: _in(d, "events", "rift_steppe").__setitem__("through_seconds", 1), "through_seconds must be 3..120"),
+    ("events.json", lambda d: _in(d, "events", "rift_steppe")["muster"].pop("yaw"), "'yaw' must be a finite number"),
     # Phase 62: hired companions.
     ("companions.json", lambda d: d.pop("rules"), "companions.rules: must be an object"),
     ("companions.json", lambda d: d["rules"].__setitem__("max_hired", 6), "max_hired must be 1..5"),

@@ -124,6 +124,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     std::uint64_t raid_hash = 0;   // Phase 14: the last RaidState sent
     bool board_open = false;       // Phase 64: the group board is on their screen
     std::uint64_t board_hash = 0;  // the last BoardState sent
+    std::uint64_t events_hash = 0;  // Phase 65: the last WorldEvents sent
     // Phase 20 (audit, low): leaving the world (a dead logout moving to a bind in another zone): the move
     // sends no EnterWorldResult and saves nothing itself; leave_world saves once.
     bool leaving = false;
@@ -203,6 +204,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void handle(Session& s, const proto::BoardOpen& m);
   void handle(Session& s, const proto::BoardPost& m);
   void handle(Session& s, const proto::BoardTakeDown& m);
+  void handle(Session& s, const proto::EventGo& m);
   void handle(Session& s, const proto::BoardJoin& m);
   void handle(Session& s, const proto::BoardAnswer& m);
   void handle(Session& s, const proto::ChatSend& m);
@@ -246,6 +248,17 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   std::string board_line(const Notice& n) const;
   void send_board(Session& s, bool force);
   void heralds_cry();
+  // World events (Phase 65, game_server_events.cpp).
+  bool event_suits(const EventDef& e, int level) const;
+  Zone* event_zone();  // where event_ goes on (nullptr: it does not, any more)
+  bool begin_event(const EventDef& e, float muster_seconds);
+  void events_tick();  // once a second
+  void heralds_call();
+  bool may_go(const Session& s, const PlayerEntity& p, std::string& why);
+  void event_go(Session& s);
+  void send_world_events();
+  bool events_command(Session& s, const Command& c);
+  void gm_event(Session& s, const Command& c);
   static std::uint64_t bytes_hash(const std::vector<std::uint8_t>& b);  // never 0 (0 = nothing sent yet)
   // Raids (Phase 14, game_server_raids.cpp).
   bool raid_command(Session& s, const Command& c);
@@ -497,6 +510,13 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     std::uint32_t cried = 0;
   };
   std::unordered_map<std::string, HeraldTurn> heralds_;  // by zone
+  // Phase 65: the world event that is on (nullptr = none; one at a time), as last seen, and what comes after it.
+  EventDirector events_{content_.events.rules};
+  const EventDef* event_ = nullptr;
+  EventPhase event_phase_ = EventPhase::None;
+  bool events_awake_ = false;
+  Rng event_rng_;
+  std::unordered_map<std::string, double> event_cry_at_;  // by zone: when its herald next calls for help
   RaidEvictTable raid_evict_due_;               // Phase 17: outlives the raid dungeons that unload
   std::set<std::uint32_t> raid_write_failed_;   // raid saves to retry (their latest state)
   // Raids are restored after the groups; until then nobody may form one (a new raid could take a saved id).

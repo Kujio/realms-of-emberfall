@@ -233,7 +233,8 @@ def check_mobs(c, mobs: dict, mob_spells: list[dict], factions: list[dict], race
 
 
 def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, factions: set, classes: set, max_level: int, spawned: set,
-                 recipes: set | None = None, group_max: int = 6) -> None:
+                 recipes: set | None = None, group_max: int = 6, tokens: set | None = None) -> None:
+    """`tokens`: the items world events pay in (Phase 65)."""
     ids = set()
     by_id = {q.get("id"): q for q in quests}
     # Phase 59: quest items that quests themselves pay out (bounty seals), so one may ask for them without a drop: item ->
@@ -311,7 +312,7 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
                         c.err(f"{w}: drops_from names unknown mob '{m}'")
                 if s.get("drops_from") and it is not None and it.get("kind") != "quest":
                     c.err(f"{w}: only quest items drop from 'drops_from'")
-                if not s.get("drops_from") and it is not None and it.get("kind") == "quest" and s.get("item") not in rewarded:
+                if not s.get("drops_from") and it is not None and it.get("kind") == "quest" and s.get("item") not in rewarded and s.get("item") not in (tokens or ()):
                     c.err(f"{w}: quest item '{s.get('item')}' has no 'drops_from' and no other quest rewards it, so nobody can have it")
             elif t in ("talk", "deliver"):
                 talk_npc(w, s.get("npc"))
@@ -415,7 +416,7 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
                     c.err(f"quest '{q['id']}': the epic reward should be for level 46-50")
 
 
-TALLIES = ("kill", "named", "craft", "bounty", "hire", "errand")  # deeds.hpp
+TALLIES = ("kill", "named", "craft", "bounty", "hire", "errand", "event", "event:raid", "event:rift", "event:giant", "event_foremost")  # deeds.hpp
 
 
 def check_deeds(c, deeds, quests: list[dict], mobs: dict, zones: dict, max_level: int) -> None:
@@ -490,8 +491,14 @@ def check_titles(c, titles, quests: list[dict], mobs: dict, max_level: int) -> N
         lists = {k: c.str_list(t, k, w) if k in t else [] for k in ("quests", "any_quest", "slain")}
         contracts = c.integer(t, "contracts", w) if "contracts" in t else 0
         level = c.integer(t, "level", w) if "level" in t else 0
-        if not any(lists.values()) and contracts == 0 and level == 0:
+        tally = c.string(t, "tally", w) if "tally" in t else ""  # Phase 65
+        count = c.integer(t, "count", w) if "count" in t else 0
+        if not any(lists.values()) and contracts == 0 and level == 0 and not tally:
             c.err(f"{w}: asks for nothing")
+        if tally and tally not in TALLIES:
+            c.err(f"{w}: nothing counts '{tally}'")
+        if not (1 <= count <= 1000000 if tally else count == 0):
+            c.err(f"{w}: a tally, and only a tally, needs a count of 1..1000000")
         for qid in lists["quests"] + lists["any_quest"]:
             q = by_id.get(qid)
             if q is None:

@@ -850,6 +850,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
   const std::uint32_t second = std::max<std::uint32_t>(1, ticks(1.0f));
   for (auto& [id, p] : players_)
     if (!p.companions.empty() && (tick_ + p.id) % second == 0) tick_companions(p, 1.0f, sink);  // Phase 62
+  if (event_ && tick_ % second == 0) event_tick(sink);  // Phase 65
   process_respawns();
   expire_corpses(sink);
   tick_rolls(sink);

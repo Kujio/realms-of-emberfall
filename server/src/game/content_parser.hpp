@@ -183,5 +183,8 @@ void validate_crafts(const Content& c, std::vector<std::string>& e);
 // companions.cpp (Phase 62)
 void parse_companions(Parser& p, const ContentDocs& docs, Content& c);
 void validate_companions(const Content& c, std::vector<std::string>& e);
+// events.cpp (Phase 65)
+void parse_events(Parser& p, const ContentDocs& docs, Content& c);
+void validate_events(const Content& c, std::vector<std::string>& e);
 
 }  // namespace ef::game::content_detail

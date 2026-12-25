@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 38
+const PROTOCOL_VERSION: int = 39
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -148,6 +148,9 @@ const BOARD_POST: int = 175
 const BOARD_TAKE_DOWN: int = 176
 const BOARD_JOIN: int = 177
 const BOARD_ANSWER: int = 178
+const EVENT_STATE: int = 179
+const WORLD_EVENTS: int = 180
+const EVENT_GO: int = 181
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -290,6 +293,9 @@ const NAMES: Dictionary = {
 	176: "BoardTakeDown",
 	177: "BoardJoin",
 	178: "BoardAnswer",
+	179: "EventState",
+	180: "WorldEvents",
+	181: "EventGo",
 }
 
 const CHANNELS: Dictionary = {
@@ -433,6 +439,9 @@ const CHANNELS: Dictionary = {
 	176: 0,
 	177: 0,
 	178: 0,
+	179: 0,
+	180: 0,
+	181: 0,
 }
 
 
@@ -672,6 +681,50 @@ static func _dec_CompanionInfo(r: Reader) -> Dictionary:
 	m["mode"] = r.u8()
 	m["target_id"] = r.u32()
 	m["seconds"] = r.u32()
+	return m
+
+static func _enc_EventMark(w: Writer, m: Dictionary) -> void:
+	w.f32(float(m.get("x", 0.0)))
+	w.f32(float(m.get("z", 0.0)))
+	w.u8(int(m.get("what", 0)))
+
+static func _dec_EventMark(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["x"] = r.f32()
+	m["z"] = r.f32()
+	m["what"] = r.u8()
+	return m
+
+static func _enc_WorldEvent(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("id", "")), 32)
+	w.u8(int(m.get("kind", 0)))
+	w.u8(int(m.get("phase", 0)))
+	w.text(str(m.get("name", "")), 48)
+	w.text(str(m.get("zone_id", "")), 32)
+	w.text(str(m.get("zone", "")), 48)
+	w.text(str(m.get("place", "")), 64)
+	w.text(str(m.get("call", "")), 200)
+	w.u8(int(m.get("min_level", 0)))
+	w.u8(int(m.get("max_level", 0)))
+	w.u16(int(m.get("seconds", 0)))
+	w.boolean(bool(m.get("suits", false)))
+	w.boolean(bool(m.get("may_go", false)))
+
+static func _dec_WorldEvent(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["id"] = r.text(32)
+	m["kind"] = r.u8()
+	m["phase"] = r.u8()
+	m["name"] = r.text(48)
+	m["zone_id"] = r.text(32)
+	m["zone"] = r.text(48)
+	m["place"] = r.text(64)
+	m["call"] = r.text(200)
+	m["min_level"] = r.u8()
+	m["max_level"] = r.u8()
+	m["seconds"] = r.u16()
+	m["suits"] = r.boolean()
+	m["may_go"] = r.boolean()
 	return m
 
 static func _enc_CompanionTie(w: Writer, m: Dictionary) -> void:
@@ -4122,6 +4175,93 @@ static func _dec_msg_178(r: Reader) -> Dictionary:
 	m["accept"] = r.boolean()
 	return m
 
+static func encode_event_state(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(179)
+	w.text(str(m.get("id", "")), 32)
+	w.u8(int(m.get("kind", 0)))
+	w.u8(int(m.get("phase", 0)))
+	w.text(str(m.get("name", "")), 48)
+	w.text(str(m.get("place", "")), 64)
+	w.text(str(m.get("goal", "")), 64)
+	w.text(str(m.get("note", "")), 200)
+	w.u16(int(m.get("done", 0)))
+	w.u16(int(m.get("want", 0)))
+	w.u16(int(m.get("lost", 0)))
+	w.u16(int(m.get("bears", 0)))
+	w.u16(int(m.get("seconds", 0)))
+	w.u8(int(m.get("players", 0)))
+	w.u8(int(m.get("tier", 0)))
+	w.boolean(bool(m.get("counts", false)))
+	var arr_marks: Array = m.get("marks", [])
+	var cnt_marks: int = mini(arr_marks.size(), 24)
+	w.u16(cnt_marks)
+	for i in range(cnt_marks):
+		_enc_EventMark(w, arr_marks[i])
+	return w.data()
+
+static func _dec_msg_179(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["id"] = r.text(32)
+	m["kind"] = r.u8()
+	m["phase"] = r.u8()
+	m["name"] = r.text(48)
+	m["place"] = r.text(64)
+	m["goal"] = r.text(64)
+	m["note"] = r.text(200)
+	m["done"] = r.u16()
+	m["want"] = r.u16()
+	m["lost"] = r.u16()
+	m["bears"] = r.u16()
+	m["seconds"] = r.u16()
+	m["players"] = r.u8()
+	m["tier"] = r.u8()
+	m["counts"] = r.boolean()
+	var cnt_marks: int = r.u16()
+	if cnt_marks > 24:
+		r.ok = false
+	var arr_marks: Array = []
+	for _i in range(cnt_marks if r.ok else 0):
+		arr_marks.append(_dec_EventMark(r))
+		if not r.ok:
+			break
+	m["marks"] = arr_marks
+	return m
+
+static func encode_world_events(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(180)
+	var arr_events: Array = m.get("events", [])
+	var cnt_events: int = mini(arr_events.size(), 4)
+	w.u16(cnt_events)
+	for i in range(cnt_events):
+		_enc_WorldEvent(w, arr_events[i])
+	return w.data()
+
+static func _dec_msg_180(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	var cnt_events: int = r.u16()
+	if cnt_events > 4:
+		r.ok = false
+	var arr_events: Array = []
+	for _i in range(cnt_events if r.ok else 0):
+		arr_events.append(_dec_WorldEvent(r))
+		if not r.ok:
+			break
+	m["events"] = arr_events
+	return m
+
+static func encode_event_go(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(181)
+	w.text(str(m.get("id", "")), 32)
+	return w.data()
+
+static func _dec_msg_181(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["id"] = r.text(32)
+	return m
+
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
 ## fields plus "_id" (int) and "_name" (String).
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -4411,6 +4551,12 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_177(r)
 		178:
 			m = _dec_msg_178(r)
+		179:
+			m = _dec_msg_179(r)
+		180:
+			m = _dec_msg_180(r)
+		181:
+			m = _dec_msg_181(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

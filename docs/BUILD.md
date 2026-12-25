@@ -336,6 +336,9 @@ Group board runs (Phase 64) take two clients as well, `--board lead --partner NA
 the city's herald; the first puts up a notice, the second finds it and asks, and is let in from the popup. Both must end in one group,
 and see the notice say so. Screenshots are saved as `*_board_find.png`, `*_board_ask.png` and `*_board_grouped.png`.
 
+World event runs (Phase 65), `--event ID,LEVEL` with a character of an admin account in a city: has the event called, takes the button there,
+starts it at once, looks at it and has it ended. Screenshots are saved as `*_call.png`, `*_muster.png`, `*_on.png` and `*_map.png`.
+
 Every run also reports the models and animation states it saw (`visuals` in the result).
 `--gender 0|1` picks female or male at creation; `--expect-models` fails the run if your own
 character fell back to a placeholder; `--expect-anims idle,run,attack1,...` fails it unless every

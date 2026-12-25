@@ -39,6 +39,7 @@ const char* const kHelp[] = {
     "Chat: /say /shout /ooc /tell NAME /reply /gsay /rsay /guildsay /emote.",
     "Groups: /invite [NAME] /join /decline /disband /kick NAME /makeleader NAME /lootrule ng|rr; a shared quest: /questaccept /questdecline.",
     "Group board: /board (or N) /lfg WORDS (post a notice) /lfg off /letin NAME /turnaway NAME (who asks to join you).",
+    "World events: /events (what is on, and where) /events go (there, from a city).",
     ("Raids (whole groups): /raidinvite [NAME] (a group leader) /raidaccept /raiddecline /raidleave /raidkick NAME /raidleader NAME "
      "/raidloot master|ng /raiddisband /raid /lockouts."),
     ("Raid roles: /raidassist [NAME|clear] /maintank [1-3] [NAME|clear] /puller [NAME|clear] /tmt [1-3] (target a main tank) "
@@ -156,6 +157,7 @@ void GameServer::on_world_leave_social(Session& s) {
   s.raid_hash = 0;
   s.board_open = false;
   s.board_hash = 0;
+  s.events_hash = 0;
   s.reply_to.clear();
   s.guild_pending = false;
   if (groups_loaded_ && raids_loaded_) board_reconcile();  // their notice goes with them, however soon they are back
@@ -375,7 +377,7 @@ void GameServer::command(Session& s, const Command& c) {
   }
   if (is({"time"})) return time_command(s);  // Phase 24
   if (is({"gm"})) return gm_command(s, c);
-  if (raid_command(s, c) || board_command(s, c)) return;
+  if (raid_command(s, c) || board_command(s, c) || events_command(s, c)) return;
   if (is({"help", "commands", "?"})) {
     for (const char* line : kHelp) system_to(s, line);
     return;

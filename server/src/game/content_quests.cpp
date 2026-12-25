@@ -143,6 +143,8 @@ void parse_quests(Parser& p, const ContentDocs& docs, Content& c) {
     if (j.is_object() && j.contains("any_quest")) t.any_quest = p.str_list(j, "any_quest", w);
     if (j.is_object() && j.contains("slain")) t.slain = p.str_list(j, "slain", w);
     t.contracts = p.integer(j, "contracts", w, 0, false);
+    t.tally = p.str(j, "tally", w, false);  // Phase 65
+    t.count = p.integer(j, "count", w, 0, false);
     t.level = p.integer(j, "level", w, 0, false);
     c.titles.push_back(std::move(t));
   }
@@ -261,7 +263,9 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
     if (!title_ids.insert(t.id).second) e.push_back(w + "defined twice");
     if (t.id.empty() || t.id.size() > 32) e.push_back(w + "id must be 1..32 characters");
     if (t.text.empty() || t.text.size() > 48 || t.how.empty() || t.how.size() > 128) e.push_back(w + "text must be 1..48 and how 1..128 characters");
-    if (t.quests.empty() && t.any_quest.empty() && t.slain.empty() && t.contracts == 0 && t.level == 0) e.push_back(w + "asks for nothing");
+    if (t.quests.empty() && t.any_quest.empty() && t.slain.empty() && t.contracts == 0 && t.level == 0 && t.tally.empty()) e.push_back(w + "asks for nothing");
+    if (!t.tally.empty() && std::find(std::begin(tally::kAll), std::end(tally::kAll), t.tally) == std::end(tally::kAll)) e.push_back(w + "nothing counts '" + t.tally + "'");
+    if (t.tally.empty() ? t.count != 0 : t.count < 1 || t.count > DeedRecord::kMostCounted) e.push_back(w + "a tally, and only a tally, needs a count of 1..1000000");
     for (const auto* list : {&t.quests, &t.any_quest})
       for (const auto& id : *list) {
         const QuestDef* q = c.find_quest(id);
@@ -287,8 +291,7 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
     if (kinds != 1) e.push_back(w + "must ask for exactly one kind of thing");
     if (!d.tally.empty()) {
       const bool body = d.tally.starts_with("kill:") && std::any_of(c.mobs.begin(), c.mobs.end(), [&](const MobDef& m) { return m.body == std::string_view(d.tally).substr(5); });
-      const auto plain = {tally::kKill, tally::kNamed, tally::kCraft, tally::kBounty, tally::kHire, tally::kErrand};
-      if (!body && std::find(plain.begin(), plain.end(), d.tally) == plain.end()) e.push_back(w + "nothing counts '" + d.tally + "'");
+      if (!body && std::find(std::begin(tally::kAll), std::end(tally::kAll), d.tally) == std::end(tally::kAll)) e.push_back(w + "nothing counts '" + d.tally + "'");
     }
     if (d.tally.empty() ? d.count != 0 : d.count < 1 || d.count > DeedRecord::kMostCounted) e.push_back(w + "a tally, and only a tally, needs a count of 1..1000000");
     for (const auto& z : d.places)

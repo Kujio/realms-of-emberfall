@@ -840,6 +840,8 @@
   "pf_undead_seaman": "shade",
   "pf_wolf": "wolf",
   "rat": "rat",
+  "rift_shard": "stone",
+  "riftling": "fire",
   "snake": "snake",
   "spider": "insect"
  },

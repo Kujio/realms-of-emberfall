@@ -84,6 +84,7 @@ func _ready() -> void:
 		_world = parsed
 	# (The windows last: an open one lies over the tracker and the minimap, not under them.)
 	_build_tracker()
+	resized.connect(func() -> void: _fit_tracker.call_deferred())
 	_build_minimap()
 	_build_travel_window()
 	_build_dialog_window()
@@ -375,6 +376,27 @@ func _build_tracker() -> void:
 	add_child(_tracker)
 
 
+## Phase 65: how low the tracker begins (a world event is told above it).
+func set_tracker_top(top: float) -> void:
+	place(_tracker, Control.PRESET_TOP_RIGHT, -300.0, maxf(230.0, top))
+	_fit_tracker.call_deferred()
+
+
+## Phase 65: the quests there is no room for above the hotbar are left out (with an event over them, or long steps).
+func _fit_tracker() -> void:
+	var y: float = _tracker.offset_top
+	var room: float = size.y - HOTBAR_HEIGHT
+	var full: bool = false
+	for c: Node in _tracker.get_children():
+		if c.is_queued_for_deletion():
+			continue
+		var l: Label = c as Label
+		var tall: float = l.get_combined_minimum_size().y + 4.0
+		full = full or (y + tall > room and size.y > 0.0)
+		l.visible = not full
+		y += tall
+
+
 static func quest_line(q: Dictionary) -> String:
 	var progress: String = ""
 	if int(q["need"]) > 0 and not bool(q["ready"]):
@@ -491,6 +513,15 @@ func shown_goals() -> Array:
 	return out
 
 
+## Phase 65: the world events that are on, for the world map (zone id -> what is on there).
+func set_events(by_zone: Dictionary) -> void:
+	if by_zone == world_map.get("events"):
+		return
+	world_map.call("set_events", by_zone)
+	if str(world_map.get("selected")) != "":
+		_world_details.text = str(world_map.call("details", str(world_map.get("selected"))))
+
+
 func _refresh_world_goals() -> void:
 	var by_zone: Dictionary = {}
 	for g: Variant in shown_goals():
@@ -529,6 +560,7 @@ func _refresh_tracker() -> void:
 		l.add_theme_constant_override("outline_size", 3)
 		_tracker.add_child(l)
 		shown += 1
+	_fit_tracker.call_deferred()
 
 
 ## A FactionStandings message.
@@ -660,6 +692,7 @@ func journal_visible() -> bool:
 ## Draws what map_source reports: a top-down view around the player (minimap) or of the whole zone.
 class MapView extends Control:
 	const GOLD: Color = Color(1.0, 0.82, 0.25)
+	const EVENT_COLORS: Array[Color] = [Color(1.0, 0.3, 0.2), Color(1.0, 0.45, 0.1), Color(0.8, 0.4, 1.0), Color(1.0, 0.6, 0.35)]  # by EventMark.what
 	var source: Callable
 	var whole_zone: bool = false
 	var range_m: float = 90.0
@@ -724,6 +757,7 @@ class MapView extends Control:
 			if Rect2(Vector2.ZERO, s).has_point(dp):
 				draw_circle(dp, 3.0 if whole_zone else 2.5, da[1] as Color)
 		_draw_goals(m.get("goals", []) as Array, to_px, scale_k, Vector2(pos.x, pos.z))
+		_draw_event(m.get("event", []) as Array, to_px, Vector2(pos.x, pos.z))
 		for q: Variant in m.get("signs", []):  # Phase 60: people with a quest for us, or waiting for us
 			var qa: Array = q
 			var qp: Vector2 = to_px.call((qa[0] as Vector3).x, (qa[0] as Vector3).z)
@@ -740,6 +774,49 @@ class MapView extends Control:
 		draw_colored_polygon(PackedVector2Array([me + f * 8.0, me - f * 4.0 + r * 5.0, me - f * 4.0 - r * 5.0]), Color(1.0, 0.9, 0.3))
 		if not whole_zone:
 			draw_string(ThemeDB.fallback_font, Vector2(6, 14), str(m["zone"]), HORIZONTAL_ALIGNMENT_LEFT, s.x - 12, 12, Color(0.95, 0.9, 0.75))
+
+
+	## Phase 65: a world event: raiders as red dots, whoever leads them (or a giant) as a larger one, a rift's shards as violet
+	## diamonds, what the raiders make for as a ring; on the minimap, an arrow at its edge while none of it is in sight.
+	func _draw_event(marks: Array, to_px: Callable, me: Vector2) -> void:
+		var view: Rect2 = Rect2(Vector2.ZERO, size)
+		var seen: bool = false
+		var near: Vector2 = Vector2.INF
+		var near_color: Color = EVENT_COLORS[0]
+		for v: Variant in marks:
+			var md: Dictionary = v
+			var what: int = clampi(int(md["what"]), 0, EVENT_COLORS.size() - 1)
+			var at: Vector2 = Vector2(float(md["x"]), float(md["z"]))
+			var c: Color = EVENT_COLORS[what]
+			if near == Vector2.INF or me.distance_to(at) < me.distance_to(near):
+				near = at
+				near_color = c
+			var p: Vector2 = to_px.call(at.x, at.y)
+			if not view.grow(-3.0).has_point(p):
+				continue
+			seen = true
+			var r: float = 7.0 if what == 1 else 4.0
+			if whole_zone:
+				r *= 1.25
+			match what:
+				2:
+					var d: float = r * 1.5
+					var diamond: PackedVector2Array = PackedVector2Array([p + Vector2(0, -d), p + Vector2(d * 0.7, 0), p + Vector2(0, d), p + Vector2(-d * 0.7, 0)])
+					draw_colored_polygon(diamond, c)
+					diamond.append(diamond[0])
+					draw_polyline(diamond, Color.BLACK, 1.0, true)
+				3:
+					draw_arc(p, r * 1.8, 0.0, TAU, 28, Color.BLACK, 4.0, true)
+					draw_arc(p, r * 1.8, 0.0, TAU, 28, c, 2.0, true)
+				_:
+					draw_circle(p, r + 1.0, Color.BLACK)
+					draw_circle(p, r, c)
+		if whole_zone or seen or near == Vector2.INF:
+			return
+		var dir: Vector2 = (near - me).normalized()
+		var tip: Vector2 = size * 0.5 + dir * (minf(size.x, size.y) * 0.5 - 5.0)
+		var across: Vector2 = Vector2(-dir.y, dir.x)
+		draw_colored_polygon(PackedVector2Array([tip, tip - dir * 13.0 + across * 7.0, tip - dir * 13.0 - across * 7.0]), near_color)
 
 
 	## Phase 60: hunting grounds as gold rounds, people and ways out as gold diamonds; on the minimap, a quest with

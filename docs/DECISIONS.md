@@ -3306,3 +3306,23 @@ is another game's race name, and it was replaced.
 - **Companions talk about nothing that matters**: no hints, no quests, so that nobody has to read along. Every four to eight minutes, never
   in a fight, and not the same again while there is something else.
 - **Tick boxes are drawn in our own colours** now, in every window: the engine's empty box could not be seen on our dark ones.
+
+## Phase 65: World events
+
+- **One at a time on the whole server.** They are there to bring people together; two at once would part them.
+- **Picked by who is online**: a land in reach of the levels of those in the world comes up more often, so that a call is mostly for somebody.
+  With nobody in the world none is called.
+- **What one does is worth the same whoever one is**: harm dealt, healing at 0.8 and blows taken at 0.35 of it, so that a healer or a tank is
+  not behind. Only healing that heals somebody counts, and only for someone who is in the fight.
+- **Measured against an even share**, not against the best one there: a strong player does not take anything from a weak one. A quarter of an even
+  share is a good part, three quarters a great one, so that nobody has to come first.
+- **It grows by those there, up to twelve**, and by less than each one adds: more people is always easier, never pointless.
+  Two hired companions weigh as much as one player: without that, one player with three of them made short work of what was made for a crowd.
+- **Whom it is beneath neither counts nor is paid** (grey levels), and does not make it harder for the others.
+- **A lost event pays 30% and no tokens.** Coming for nothing would keep people away; being paid in full for standing about would be worse.
+- **Tokens are handed in like quest goods**, by twelve quests that can be done again and again, so there is no new kind of shop. With no room in the pack
+  their worth is paid in coin: nothing is lost, and nothing is dropped on the ground.
+- **The gear fills waist, wrist and ear**, which the bounty clerks' does not, and sits a little below the bosses' of the same levels.
+- **The heralds send people only from a city**, and only to an event that suits them: it is a way to join in, not a way to travel.
+- **The panel shows only what is for you.** An event for other levels is on the world map and in `/events`, and is not put before you.
+- **A raider drawn off goes back to its road.** Pulling one across the zone does not stop it, or a lone runner could win a raid.

@@ -224,7 +224,8 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
   const bool calm_before = old == AiState::Idle || old == AiState::Wander;
   const bool calm_now = s == AiState::Idle || s == AiState::Wander;
   // Phase 41: so is a camp member's out on an errand.
-  if (calm_before && !calm_now && (patrol_of(m) || m.errand != CampErrand::None)) m.home = m.pos;
+  // Phase 65: and a world event's raider or giant on its way.
+  if (calm_before && !calm_now && (patrol_of(m) || m.errand != CampErrand::None || m.event_pace > 0.0f)) m.home = m.pos;
   // Phase 39: a camp's member set to fighting (by its own aggro, a blow, or an ally's call) cries out when it next
   // thinks; recorded here, as it happens, so a fight that starts between two thoughts is not missed.
   if (calm_before && (s == AiState::Chase || s == AiState::Aggro) && camp_of(m)) m.cry_pending = true;
@@ -353,6 +354,7 @@ void Zone::mob_move_toward(MobEntity& m, const Vec3& to, float speed, float stop
 }
 
 void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
+  if (m.event_role == EventRole::Shard) return;  // Phase 65: a rift's shard only stands there
   const auto& sc = rules_.mob_scaling;
   const std::uint8_t ctl = control_bits(m.buffs);
   // Stunned and mesmerized mobs do nothing at all (and notice nothing).
@@ -460,6 +462,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   // next point of its road may be farther off than its leash).
   const SpawnGroup* patrol = patrol_of(m);
   if (patrol && (m.state == AiState::Idle || m.state == AiState::Wander)) m.home = m.pos;
+  const bool marching = event_walk(m);  // Phase 65: a world event's raider or giant keeps to its way
   // Phase 36: out of its group's hours, a calm member walks home and goes indoors (at once when the zone has only
   // just learned the hour).
   // Phase 37: so does a townsperson frightened by a fight, running.
@@ -512,7 +515,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
   }
   // Phase 52: one waiting for another to come over for a word has not arrived anywhere (it puts nothing down meanwhile).
   in.at_destination = !talking && horizontal_distance(m.pos, m.dest) < 0.5f;
-  in.wander_due = (m.def->wander_radius > 0.0f || patrol || going_home) && tick_ >= m.next_wander_tick && !turned_in && !on_errand && !busy && !shopping && !talking;
+  in.wander_due = (m.def->wander_radius > 0.0f || patrol || going_home) && tick_ >= m.next_wander_tick && !marching && !turned_in && !on_errand && !busy && !shopping && !talking;
   in.fled_this_fight = m.fled;
   const AiParams params{r, m.def->leash_radius, m.def->flee_hp_pct, sc.flee_seconds, sc.chase_seconds, m.def->respawn_seconds};
   const AiState next = stunned ? m.state : next_ai_state(in, params);
@@ -549,7 +552,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     case AiState::Wander:
       // Phase 37: hailed, it stands a moment (Phase 51: or serves at its tray; Phase 52: or stops for a word)
       if ((tick_ < m.pause_until || m.serving != 0 || m.chat == ChatStep::Waiting || m.chat == ChatStep::Talking) && !going_home) break;
-      mob_move_toward(m, m.dest, speed * (m.frightened ? 1.0f : 0.4f), 0.0f);  // the frightened run
+      mob_move_toward(m, m.dest, marching ? m.event_pace : speed * (m.frightened ? 1.0f : 0.4f), 0.0f);  // the frightened run
       break;
     case AiState::Chase:
       if (has_t) mob_move_toward(m, tpos, speed, r * 0.7f);

@@ -31,6 +31,7 @@ C = {
     "deadwood": (0.40, 0.36, 0.30), "frost": (0.80, 0.88, 0.95), "ash": (0.25, 0.23, 0.22), "reed": (0.55, 0.58, 0.30),
     "mushroom": (0.55, 0.30, 0.45), "straw": (0.40, 0.31, 0.16),
     "linen": (0.86, 0.83, 0.74), "cord": (0.55, 0.47, 0.33),  # Phase 58
+    "rift": (0.72, 0.24, 0.95), "riftstone": (0.16, 0.10, 0.22),  # Phase 65
 }
 
 # Meshes: (kind, size/params, position, colour, extra). kinds: box (sx, sy, sz), cyl (r_top, r_bottom, h), sphere (r, h),
@@ -156,6 +157,13 @@ PROPS: dict[str, dict] = {
                 "collision": []},
     # Phase 13: crafting stations. They are NPCs (role "station") drawn by these scenes, so they carry no
     # collision: the server never knew them as obstacles.
+    # Phase 65: what holds a rift open: a creature's model (content/models.json), broken like one, so nothing to walk into.
+    "rift_shard": {"mesh": [("cyl", (0.0, 0.55, 2.7), (0, 1.75, 0), "rift", "glow"), ("cyl", (0.55, 0.0, 0.5), (0, 0.15, 0), "rift", "glow"),
+                            ("cyl", (0.0, 0.26, 1.5), (0.55, 0.85, 0.2), "rift", "glow"), ("cyl", (0.0, 0.22, 1.2), (-0.45, 0.7, -0.35), "rift", "glow"),
+                            ("cyl", (0.0, 0.2, 0.9), (-0.25, 0.5, 0.55), "rift", "glow"),
+                            ("box", (0.6, 0.35, 0.5), (0.75, 0.15, -0.45), "riftstone", "", 25), ("box", (0.5, 0.3, 0.65), (-0.8, 0.12, 0.3), "riftstone", "", 60),
+                            ("box", (0.4, 0.25, 0.4), (0.15, 0.1, -0.85), "riftstone", "", 10), ("box", (0.45, 0.22, 0.35), (0.3, 0.1, 0.9), "riftstone", "", 40)],
+                   "collision": []},
     "station_forge": {"mesh": [("box", (1.4, 0.7, 0.6), (0, 0.35, 0), "darkstone"), ("box", (1.8, 0.35, 0.7), (0, 0.85, 0), "darkstone"),
                                ("cyl", (0.6, 0.45, 0.9), (1.8, 0.45, -0.6), "darkstone"), ("sphere", (0.45, 0.6), (1.8, 1.0, -0.6), "ember", "glow")],
                       "collision": [], "light": (1.8, 1.6, -0.6, "ember", 1.5, 8.0)},

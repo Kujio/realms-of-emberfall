@@ -18,6 +18,7 @@ var zones: Dictionary = {}  # id -> zone entry from world.json
 var travel: Array = []      # travel points from world.json
 var current: String = ""
 var goals: Dictionary = {}  # Phase 60: zone id -> names of the quests that take you there
+var events: Dictionary = {}  # Phase 65: zone id -> the world event on there, in words
 var selected: String = ""
 var level: int = 1
 var route: PackedStringArray = PackedStringArray()
@@ -45,6 +46,21 @@ func set_current(zone_id: String, player_level: int) -> void:
 func set_goals(by_zone: Dictionary) -> void:
 	goals = by_zone
 	queue_redraw()
+
+
+## Phase 65: where a world event is on (zone id -> what it is).
+func set_events(by_zone: Dictionary) -> void:
+	events = by_zone
+	queue_redraw()
+
+
+## The horn's mark of a world event, over a zone's box.
+func _event_mark(r: Rect2) -> void:
+	draw_rect(r.grow(2.0), Color(1.0, 0.36, 0.2), false, 2.5)
+	var p: Vector2 = Vector2(r.end.x, r.position.y)
+	draw_circle(p, 9.0, Color.BLACK)
+	draw_circle(p, 8.0, Color(1.0, 0.36, 0.2))
+	draw_string(ThemeDB.fallback_font, p + Vector2(-2.5, 5.0), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
 
 
 ## A quest's star at `p`, a little over `r` across.
@@ -159,6 +175,8 @@ func details(zone_id: String) -> String:
 			stops.append(str((t as Dictionary)["name"]))
 	if not stops.is_empty():
 		lines.append("Travel: " + ", ".join(stops))
+	if events.has(zone_id):
+		lines.append("Under way here: " + str(events[zone_id]))
 	if goals.has(zone_id):
 		lines.append("Your quests here: " + ", ".join(goals[zone_id] as PackedStringArray))
 	if zone_id == current:
@@ -265,6 +283,8 @@ func _draw() -> void:
 		draw_string(font, Vector2(r.end.x - band_w - 5, band_y), band, HORIZONTAL_ALIGNMENT_LEFT, -1, fs - 1, con_c)
 		if goals.has(id):
 			_star(Vector2(r.position.x, r.position.y), clampf(cell * 0.12, 7.0, 12.0))
+		if events.has(id):
+			_event_mark(r)
 	# Dungeons: a diamond where the entrance is, inside the zone's box.
 	for id: String in zones:
 		var m2: Variant = (zones[id] as Dictionary).get("map")

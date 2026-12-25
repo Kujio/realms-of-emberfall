@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_picks import MOB_MODELS, apply as apply_models  # noqa: E402
 from town_roster import KEEPS_LOAD, LOADS, NAMES  # noqa: E402
+import world_events  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
@@ -528,6 +529,33 @@ def resolve_specials(specials: list[dict], level: int) -> list[dict]:
     return out
 
 
+# Leaders whose strikes and blows together were too much for their level in the simulator.
+EVENT_EASE = {"the_drowned_reeve": 0.75}
+
+
+def event_rows(fams: dict[str, dict]) -> list[dict]:
+    """Phase 65: what the world events bring (tools/world_events.py): what comes through a rift, the shards that hold one
+    open, and each event's leader: a match for one player with company in a raid or a rift, for more than one as a giant."""
+    rows = []
+    for lvl in world_events.riftling_levels():
+        rows.append(row(f"riftling_{lvl}", "a riftling", fams["imp"], lvl, model="riftling", biomes=[], faction="abominations", hp_mult=0.8, damage_mult=0.95,
+                        aggro_radius=18, wander_radius=6, trade="", specials=[], resists={"magic": 10 + lvl // 2}))
+    for lvl in world_events.shard_levels():
+        rows.append(row(f"rift_shard_{lvl}", "a rift shard", fams["golem"], lvl, model="rift_shard", scale=1.0, biomes=[], faction="abominations", hp_mult=3.0,
+                        damage_mult=0.1, aggro_radius=0, assist=False, assist_radius=0, wander_radius=0, charm_immune=True, trade="", specials=[]))
+    # (Tried with emberfall-balance-sim --bosses: a giant takes six players three to four minutes and is too much for
+    # one alone; the others take one player with companions under a minute and a half.)
+    size = {"march": (3.5, 1.2), "rift": (5.0, 1.25), "giant": (14.0, 1.5)}
+    for kind, (mid, name, fk, lvl, model, scale, specials) in world_events.leaders():
+        hp, dmg = size[kind]
+        giant = kind == "giant"
+        dmg *= EVENT_EASE.get(mid, 1.0)
+        rows.append(row(mid, name, fams[fk], lvl, model=model, scale=scale, biomes=[], named=True, charm_immune=True, stun_immune=giant,
+                        hp_mult=hp if giant else round(fams[fk]["hp"] * hp, 2), damage_mult=round(dmg, 2) if giant else round(fams[fk]["dmg"] * dmg, 2),
+                        aggro_radius=18, flee_hp_pct=0.0, wander_radius=4, leash_radius=110, specials=resolve_specials(specials, lvl)))
+    return [{k: v for k, v in r.items() if v != "" and not (k == "specials" and not v)} for r in rows]
+
+
 def main() -> int:
     check = "--check" in sys.argv
     old = json.loads((CONTENT / "mobs.json").read_text(encoding="utf-8"))["mobs"]
@@ -558,6 +586,7 @@ def main() -> int:
                         respawn_seconds=7200 if raid else 2700, hp_mult=30.0 if raid else 7.0, damage_mult=2.2 if raid else 1.5,
                         scale=round(fams[fk]["scale"] * bscale, 2), aggro_radius=22, flee_hp_pct=0.0, wander_radius=0, leash_radius=150,
                         specials=resolve_specials(bspecials, lvl)))
+    rows += event_rows(fams)
     rows += [guard_row(*g) for g in GUARDS]
     rows += [townsfolk_row(*t, *k) for t in TOWNS for k in TOWNSFOLK]
     ids = [r["id"] for r in rows] + [m["id"] for m in legacy]

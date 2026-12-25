@@ -116,6 +116,7 @@ void Zone::engage_id(MobEntity& m, EntityId id, double threat) {
   if (!m.alive() || m.state == AiState::Leash || m.is_pet() || m.def->civilian) return;  // Phase 36: townsfolk never fight
   const bool was_calm = m.state == AiState::Idle || m.state == AiState::Wander;
   m.threat.add(id, std::max(threat, 0.01));
+  if (m.event_role == EventRole::Shard) return;  // Phase 65: known to be fought (companions and pets go by that), it does nothing
   m.forgot = false;
   if (was_calm) {
     set_mob_state(m, AiState::Chase);
@@ -635,6 +636,7 @@ void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double b
   auto it = std::find_if(m.damage_by.begin(), m.damage_by.end(), [&](const auto& e) { return e.first == attacker.char_id; });
   if (it != m.damage_by.end()) it->second += credited;
   else m.damage_by.emplace_back(attacker.char_id, credited);
+  if (m.event_role != EventRole::None) event_note_dealt(attacker, m, credited);  // Phase 65
   if (via_pet) {
     mark_combat(attacker);
     engage_id(m, via_pet->id, (static_cast<double>(damage) + bonus_threat) * pet_threat_mult(*via_pet));
@@ -647,6 +649,7 @@ void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double b
 
 void Zone::damage_player(PlayerEntity& p, int damage, EntityId source, const std::string& source_name, ZoneSink& sink) {
   if (p.dead || damage <= 0) return;
+  event_note_taken(p, p.event_hurt_tick, source, std::min(damage, p.hp));  // Phase 65
   p.hp -= damage;
   p.changed_tick = tick_;
   // Damage breaks mez on players too (only the mez line; the rest of that spell stays).
@@ -692,6 +695,7 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
   }
   if (!m.adds.empty()) dismiss_adds(m, sink);  // with the boss dead, its helpers flee
   stop_strike(m, sink);
+  if (m.event_role != EventRole::None) event_on_death(m);  // Phase 65
   sink.zone_mob_died(def_.id, m.id);           // Phase 17: raid marks on it clear
   // Loot and XP go to the group (or solo player) that did the most damage and still has someone here,
   // unless the city guards claim the kill (Phase 12): they landed the killing blow or did more damage

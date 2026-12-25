@@ -9186,6 +9186,50 @@
    },
    "yaw_offset_deg": 180
   },
+  "rift_shard": {
+   "collision_radius": 0.8,
+   "id": "rift_shard",
+   "nameplate_height": 3.5,
+   "placeholder": {
+    "color": "#b83df2",
+    "shape": "upright"
+   },
+   "scale": 1.0,
+   "scene": "res://zones/props/rift_shard.tscn",
+   "static": true
+  },
+  "riftling": {
+   "animations": "emberfall_humanoid",
+   "collision_radius": 0.35,
+   "default_parts": {
+    "ears": "EarsPointed",
+    "hair": "HairTopknot"
+   },
+   "id": "riftling",
+   "nameplate_height": 2.05,
+   "parts": {
+    "ears": [
+     "EarsPointed"
+    ],
+    "hair": [
+     "HairTopknot"
+    ]
+   },
+   "placeholder": {
+    "color": "#7a3aa8",
+    "shape": "upright"
+   },
+   "scale": 0.8,
+   "scene": "res://assets/models/emberfall_basic/humanoid_male.glb",
+   "tints": {
+    "Cloth": "#24123a",
+    "Eyes": "#ff7af0",
+    "Hair": "#0f0818",
+    "Pants": "#1a0d2b",
+    "Skin": "#5b2c86"
+   },
+   "yaw_offset_deg": 180
+  },
   "skeleton": {
    "animations": "emberfall_humanoid",
    "collision_radius": 0.45,

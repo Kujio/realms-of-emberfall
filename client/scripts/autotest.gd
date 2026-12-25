@@ -186,7 +186,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
+		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "event": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
 		"social": "", "board": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -300,6 +300,12 @@ func _goto(state: String) -> void:
 			if str(opts["morning"]) != "":
 				_phase = "morning"
 				_items_goto("settle")
+				return
+			if str(opts["event"]) != "":  # Phase 65
+				_phase = "event"
+				if _items_step != "ride":  # (where the way there took us)
+					_items_goto("settle")
+				_log("autotest: world event run: " + str(opts["event"]))
 				return
 			if str(opts["bounty"]) != "":  # Phase 59
 				_phase = "bounty"
@@ -543,6 +549,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "ride_still":
 		_ride_still_run(world, lp)
+		return
+	if _phase == "event":
+		_event_run(world, lp)
 		return
 	if _phase == "bounty":
 		_bounty_run(world, lp)
@@ -1615,6 +1624,89 @@ func _bounty_run(world: Node, lp: Node3D) -> void:
 				_items_goto("done")
 				_phase = "report"
 				_capture_and_report()
+
+
+## Phase 65: --event ID,LEVEL (an admin): has the event called, sees the call, takes the way there, sees people gather and
+## the event begin, looks at its first creature or shard, then has it ended and sees that told.
+func _event_run(world: Node, lp: Node3D) -> void:
+	var want: PackedStringArray = str(opts["event"]).split(",")
+	if want.size() != 2:
+		_finish(false, "--event wants ID,LEVEL")
+		return
+	var ui: Node = (world.get("hud") as Node).get("events") as Node
+	var here: Dictionary = ui.get("here")
+	var elsewhere: Dictionary = ui.get("elsewhere")
+	var since: float = _state_time - _items_t
+	if since > 60.0 and _items_step != "done":
+		_finish(false, "world event run stuck at step '%s'" % _items_step)
+		return
+	var shot: Callable = func(what: String, after: float) -> void: _screenshot_soon(str(opts["screenshot"]).get_basename() + "_%s.png" % what, after)
+	match _items_step:
+		"settle":
+			if _p58_orders(world, ["/gm tp emberhold 6 30", "/gm setlevel " + want[1], "/gm event stop", "/gm event start " + want[0]], "emberhold"):
+				_items_goto("called")
+		"called":
+			if str(elsewhere.get("id", "")) == want[0] and bool(ui.call("showing")) and not bool(ui.call("shows_here")):
+				_result["call"] = str(ui.call("shown_text"))
+				shot.call("call", 0.2)
+				_items_goto("go")
+		"go":
+			if since > 1.0:
+				if not (ui.get("_go") as Button).visible:
+					_finish(false, "no way to the event from this city")
+					return
+				(ui.get("_go") as Button).pressed.emit()
+				_items_goto("ride")
+		"ride":
+			if str(here.get("id", "")) == want[0]:
+				_result["muster"] = str(ui.call("shown_text"))
+				shot.call("muster", 2.5)
+				_items_goto("muster")
+		"muster":
+			if since > 5.0:
+				_p58_sent = 0
+				_items_goto("again")
+		"again":  # (nobody waits three minutes: called off, and started at once)
+			if _p58_orders(world, ["/gm event stop", "/gm event start %s now" % want[0]], str(elsewhere.get("zone_id", ""))) and int(here.get("phase", 0)) == 2 and not (here["marks"] as Array).is_empty():
+				_items_goto("on")
+		"on":
+			# Beside what it is about: a shard, whoever leads, or any raider; then a look at it.
+			var best: Dictionary = {}
+			for m: Variant in here.get("marks", []):
+				var md: Dictionary = m
+				if best.is_empty() or (int(md["what"]) in [1, 2] and not int(best["what"]) in [1, 2]) or int(best["what"]) == 3:
+					best = md
+			if not best.is_empty():
+				_event_at = Vector2(float(best["x"]), float(best["z"]))
+				(world.get("chat") as Node).call("say", "/gm tp %s %d %d" % [str(elsewhere.get("zone_id", "")), roundi(_event_at.x + 9.0), roundi(_event_at.y + 9.0)])
+				_items_goto("look")
+		"look":
+			var to: Vector3 = Vector3(_event_at.x, lp.position.y, _event_at.y) - lp.position
+			lp.set("yaw", atan2(-to.x, -to.z))
+			if since > 4.0:
+				_result["running"] = str(ui.call("shown_text"))
+				_result["marks"] = (here.get("marks", []) as Array).size()
+				shot.call("on", 0.1)
+				_items_goto("map")
+		"map":
+			if since > 1.5:
+				(world.get("hud") as Node).get("world_ui").call("open_map")
+				shot.call("map", 0.6)
+				_items_goto("seen")
+		"seen":
+			if since > 2.0:
+				(world.get("hud") as Node).call("close_windows")
+				(world.get("chat") as Node).call("say", "/gm event stop")
+				_items_goto("end")
+		"end":
+			if here.is_empty() and elsewhere.is_empty() and since > 0.5:  # (told off, it is gone from everywhere)
+				_result["over"] = true
+				_items_goto("done")
+				_phase = "report"
+				_capture_and_report()
+
+
+var _event_at: Vector2 = Vector2.ZERO
 
 
 ## Phase 60: a creature's strikes: the first is walked out of, the second stood in.
@@ -2729,6 +2821,8 @@ func _capture_and_report() -> void:
 			and bool(_result.get("windows_on_screen", false)) and bool(_result.get("windows_open", false))
 		if str(opts["social"]) == "lead":
 			ok = ok and bool(_result.get("who_saw_partner", false))
+	if str(opts["event"]) != "":
+		ok = ok and _result.has("over")
 	if str(opts["board"]) != "":
 		ok = ok and bool(_result.get("board_grouped", false)) and bool(_result.get("board_seen", false)) and bool(_result.get("board_on_screen", false))
 	if str(opts["raid"]) != "":

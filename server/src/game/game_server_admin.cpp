@@ -61,6 +61,7 @@ const char* const kGmHelp[] = {
     "GM: /gm kick NAME [REASON] | ban NAME DURATION [REASON] | unban NAME | mute NAME DURATION [REASON] | unmute NAME",
     "GM: /gm announce TEXT | audit [N]. Durations: 30m, 12h, 7d, 2w, perm (a bare number is minutes).",
     "GM: /gm time H[:MM] | time reset | weather KIND [0-100] (this zone) | weather auto.",
+    "GM: /gm event list | event start ID [now] | event stop.",
 };
 
 }  // namespace
@@ -106,6 +107,7 @@ void GameServer::gm_command(Session& s, const Command& c) {
   if (sub.empty() || sub == "help") return help();
   if (sub == "time") return gm_time(s, c);        // Phase 24
   if (sub == "weather") return gm_weather(s, c);  // Phase 24
+  if (sub == "event") return gm_event(s, c);      // Phase 65
 
   if (sub == "setlevel" || sub == "level") {
     const auto level = read_int(c.arg(1));

@@ -28,6 +28,7 @@ const TargetReticle := preload("res://scripts/world/target_reticle.gd")
 const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
 const CampStock := preload("res://scripts/world/camp_stock.gd")
 const StrikeMarks := preload("res://scripts/world/strike_marks.gd")
+const EventMarks := preload("res://scripts/world/event_marks.gd")
 const StrikeAlert := preload("res://scripts/ui/strike_alert.gd")
 const RailManners := preload("res://scripts/world/rail_manners.gd")
 const StageBanner := preload("res://scripts/ui/stage_banner.gd")
@@ -81,6 +82,7 @@ var reticle: TargetReticle
 var strike_marks: StrikeMarks  # Phase 60: the ground a creature's strike will hit
 var strike_alert: StrikeAlert
 var stage_banner: StageBanner
+var event_marks: EventMarks  # Phase 65: a rift, and the line raiders must not reach
 var fight_stages: Dictionary = {}  # Phase 61: entity id -> the last FightStage message about it
 ## Phase 60: who in the zone has a quest for us or waits for us (entity id -> QuestMark.kind), from QuestGuide.
 var quest_marks: Dictionary = {}
@@ -223,6 +225,10 @@ func _ready() -> void:
 	strike_marks.name = "StrikeMarks"
 	strike_marks.geom = zone.geom
 	add_child(strike_marks)
+	event_marks = EventMarks.new()
+	event_marks.name = "EventMarks"
+	event_marks.geom = zone.geom
+	add_child(event_marks)
 
 	_camera_rig = CameraRig.new()
 	_camera_rig.target = local_player
@@ -882,7 +888,7 @@ func map_snapshot() -> Dictionary:
 		lines.append(ld)
 	var m: Dictionary = {"pos": local_player.position, "yaw": local_player.yaw, "dots": dots, "lines": lines, "bounds": zone.bounds,
 		"zone": str(info["zone_name"]), "walls": zone.geom.boxes, "circles": zone.geom.circles,
-		"signs": signs, "goals": goals}
+		"signs": signs, "goals": goals, "event": hud.events.call("marks") if hud != null else []}
 	if zone.dungeon != null:
 		m["tiles"] = {"cell": zone.dungeon.cell, "origin": zone.dungeon.origin, "w": zone.dungeon.w, "solid": zone.dungeon.solid}
 	return m
@@ -1519,6 +1525,12 @@ func _on_world_message(msg: Dictionary) -> void:
 			hud.board.call("refresh")
 		Proto.BOARD_STATE:
 			hud.board.call("show_board", msg)
+		Proto.WORLD_EVENTS:
+			hud.events.call("set_events", msg)
+			hud.world_ui.call("set_events", hud.events.call("by_zone"))
+		Proto.EVENT_STATE:
+			hud.events.call("set_state", msg)
+			event_marks.apply(msg)
 		Proto.SOCIAL_INVITE:
 			if int(msg["ask_id"]) != 0 and int(msg["expires_ms"]) == 0:  # an ask that was shown us no longer stands
 				hud.social.call("close_ask", int(msg["ask_id"]))
@@ -2000,6 +2012,10 @@ func _build_hud() -> void:
 	hud.world_ui.set("grouped", func() -> bool: return (group_state.get("members", []) as Array).size() > 1)
 	hud.world_ui.set("level_source", func() -> int: return my_level)
 	hud.world_ui.call("set_map_source", map_snapshot, str(info["zone_id"]))
+	hud.events.connect("go_requested", func(id: String) -> void: Net.send(Proto.encode_event_go({"id": id})))
+	hud.events.connect("announced", func(over: String, title: String) -> void:
+		UI.sound("invite")
+		stage_banner.announce(over, title))
 	hud.board.set("level_source", func() -> int: return my_level)
 	hud.board.set("group_source", func() -> Dictionary: return group_state)
 	hud.board.connect("opened", func(on: bool) -> void: Net.send(Proto.encode_board_open({"open": on})))

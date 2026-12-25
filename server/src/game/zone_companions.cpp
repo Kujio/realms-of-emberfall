@@ -593,11 +593,13 @@ void Zone::companion_land(MobEntity& m, const AbilityDef& a, EntityId target, Zo
       healed = std::clamp(t->stats.max_hp - t->hp, 0, amount);
       t->hp += healed;
       t->changed_tick = tick_;
+      event_note_healed(*owner, t->event_hurt_tick, healed);  // Phase 65
       combat_event(t->pos, m.id, target, CombatKind::Heal, static_cast<std::uint32_t>(healed), a.name, sink, a.resist);
     } else if (MobEntity* o = find_mob(target); o && o->alive() && o->is_pet()) {
       healed = std::clamp(o->stats.max_hp - o->hp, 0, amount);
       o->hp += healed;
       o->changed_tick = tick_;
+      event_note_healed(*owner, o->event_hurt_tick, healed);
       combat_event(o->pos, m.id, target, CombatKind::Heal, static_cast<std::uint32_t>(healed), a.name, sink, a.resist);
     }
     // Whatever is fighting the healed one is as angry as at any healer.
@@ -705,7 +707,7 @@ MobEntity* Zone::companion_foe(MobEntity& m, const PlayerEntity& owner, const st
     float rank = 100.0f - horizontal_distance(m.pos, o->pos);
     if (id == owner.target) rank += 200.0f;
     if (id == m.pet_target) rank += 50.0f;
-    if (tank) {
+    if (tank && o->event_role != EventRole::Shard) {  // (a shard goes for nobody)
       const MobEntity* on = find_mob(o->threat.top());
       const bool held = on && on->companion && on->companion->kind->role == CompanionRole::Tank;
       if (!held && ours(o->threat.top())) rank += 300.0f;

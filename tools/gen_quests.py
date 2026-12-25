@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from deeds import contracts, deeds, titles
+from world_events import MUSTER_GEAR, MUSTER_MASTERS, TOKEN_PRICE, TOKENS  # noqa: E402
 from frontier_quests import (  # noqa: E402
     BOARDS, BOUNTIES, BOUNTY_GEAR, FRONTIER, FRONTIER_GIVERS, FRONTIER_ITEMS, GIVER_WORDS, KEEPSAKE_PRICE, KEEPSAKES, SEAL_LEVEL, SEAL_PRICE, SEALS)
 from npc_order import render as render_npcs  # noqa: E402
@@ -407,7 +408,7 @@ def frontier_step(zones: dict, mobs: dict, step: tuple, w: str) -> dict:
     sys.exit(f"gen_quests: {w}: unknown step kind '{kind}'")
 
 
-GEAR_NOUN = {"back": "a cloak", "finger": "a ring", "neck": "a necklace", "face": "a mask", "ear": "an earring"}
+GEAR_NOUN = {"back": "a cloak", "finger": "a ring", "neck": "a necklace", "face": "a mask", "ear": "an earring", "waist": "a belt", "wrist": "a bracelet"}
 
 
 def frontier(zones: dict, mobs: dict) -> list[dict]:
@@ -458,6 +459,18 @@ def frontier(zones: dict, mobs: dict) -> list[dict]:
                     "complete": "All there. Choose well: they will know if you did not.",
                     "steps": [{"type": "collect", "item": seal, "count": KEEPSAKE_PRICE, "text": f"Bring {KEEPSAKE_PRICE} {seal_name}s"}],
                     "rewards": {"xp": 0.0, "choices": [k[0] for k in KEEPSAKES[tier]]}})
+    # Phase 65: the mustermasters' chests, the same in each city: tokens of the world events for gear.
+    for gid, zone, _, _, _, _, _ in MUSTER_MASTERS:
+        for tier, (token, token_name, _, _, _, level) in TOKENS.items():
+            nouns = [GEAR_NOUN[slot] for slot, _, _ in MUSTER_GEAR[tier]]
+            out.append({"id": f"tokens_{zone}_{tier}", "name": f"The Muster Chest ({TOKEN_PRICE} {token_name}s)", "giver": gid, "level": level, "repeatable": True,
+                        "zone": zone,
+                        "offer": f"{TOKEN_PRICE} {token_name}s buy one thing out of the chest: {', '.join(nouns[:-1])} or {nouns[-1]}, for those who cast or for those who fight. "
+                                 "The heralds call, you go, you come back to me. That is the whole of it.",
+                        "accepted": "I will keep the lid up.", "progress": f"{TOKEN_PRICE} {token_name}s. Go when the heralds call: they are given for nothing else.",
+                        "complete": "All there. Take what suits you.",
+                        "steps": [{"type": "collect", "item": token, "count": TOKEN_PRICE, "text": f"Bring {TOKEN_PRICE} {token_name}s"}],
+                        "rewards": {"xp": 0.0, "choices": [i[0] for _, mystic, martial in MUSTER_GEAR[tier] for i in (mystic, martial)]}})
     # Phase 61: and the week's contracts.
     return out + contracts(BOARDS, SEALS, lambda step, w: frontier_step(zones, mobs, step, w), coin_for)
 
@@ -569,12 +582,13 @@ def build(zones: dict, mobs: dict) -> list[dict]:
 def givers() -> list[dict]:
     out = []
     clerks = [(gid, name, zone, x, z, 3.1, "", greet) for gid, name, zone, x, z, _, greet in BOARDS.values()]
+    from gen_world import HUB_TOWNSFOLK, W  # (here: gen_world reads this module's neighbours, not this one)
+    clerks += [(gid, name, zone, x, z, W, HUB_FACTION[zone], greet) for gid, zone, name, x, z, _, greet in MUSTER_MASTERS]
     for gid, name, zone, x, z, yaw, faction, greet in GIVERS + FRONTIER_GIVERS + clerks:
         row = {"id": gid, "name": name, "role": "questgiver", "model": "humanoid", "level": 50, "zone": zone, "x": x, "z": z, "yaw": yaw, "greeting": greet}
         if faction:
             row["faction"] = faction
         out.append(row)
-    from gen_world import HUB_TOWNSFOLK  # (here: gen_world reads this module's neighbours, not this one)
     for hub, gid, greet in PORTERS:
         x, z = HUB_TOWNSFOLK[hub]["porter"][0]
         out.append({"id": gid, "name": NAMES[hub]["porter"], "role": "questgiver", "model": "pf_tradesman", "level": 5, "zone": hub, "x": float(x), "z": float(z),
