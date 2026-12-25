@@ -1264,7 +1264,7 @@ func _delve_offers(over: Dictionary = {}) -> Dictionary:
 		ways.append({"place": n.to_snake_case(), "name": n, "text": "Deep, and not empty.", "twists": [{"name": "Quickened", "text": "They are fast."}]})
 	var o: Dictionary = {"npc_id": 7, "title": "Delve-Warden", "text": "Three ways down today.", "depth": 3, "most": 5, "level": 21, "party": 2, "tally": "delve_tally_copper", "tallies": 2,
 		"ways": ways, "open": "", "week": [{"name": "Aldric", "depth": 9, "seconds": 250, "party": 3}, {"name": "Brenna", "depth": 4, "seconds": 61, "party": 1}], "last_week": [],
-		"place": 2, "own": [{"name": "Brenna", "depth": 4, "seconds": 61, "party": 1}], "week_left": 200000}
+		"run": 0, "list_ready": true, "place": 2, "own": [{"name": "Brenna", "depth": 4, "seconds": 61, "party": 1}], "week_left": 200000}
 	o.merge(over, true)
 	return o
 
@@ -1338,6 +1338,24 @@ func _test_delves() -> void:
 	var win: Control = ui.get("_win") as Control
 	check(win.visible and bool(hud.call("any_window_open")), "the warden's window is up")
 	check(Rect2(Vector2.ZERO, screen.size).encloses(win.get_global_rect()), "and fits the screen: %s" % win.get_global_rect())
+	# As deep as it gets: three of the longest twists to each way, and somebody to follow.
+	var full: Array = []
+	for i: int in 3:
+		var long: Dictionary = {"name": "Falling Roof", "text": "This place will not stand for long. See it to its end before it comes down, or be buried with it."}
+		full.append({"place": "beast_pits", "name": "The Beast Pits", "text": "There were gates once, and keepers, and people who paid to watch. The beasts are still here.", "twists": [long, long, long]})
+	ui.call("show_offers", _delve_offers({"ways": full, "open": "The Bonewright's Cellars, floor 12", "run": 41}))
+	for i: int in 3:
+		await process_frame
+	var trades: Control = win.find_child("Trades", true, false) as Control
+	check(Rect2(Vector2.ZERO, screen.size).encloses(win.get_global_rect()) and win.get_global_rect().encloses(trades.get_global_rect()), "with all there can be in it too: %s" % win.get_global_rect())
+	var bar: ScrollContainer = ui.get("_scroll") as ScrollContainer
+	check((ui.get("_ways") as Control).size.y > bar.size.y and bar.get_v_scroll_bar().visible, "the ways are scrolled through")
+	check(int(ui.call("run_of", 0)) == 41 and int(ui.call("run_of", 1)) == 0, "whom we would follow is named")
+	ui.call("show_offers", _delve_offers({"list_ready": false, "week": [], "own": [], "place": 0}))
+	check(((ui.get("_week") as Control).get_child(0) as Label).text.contains("looked out"), "a list not read yet is not an empty one")
+	ui.call("show_offers", _delve_offers())
+	for i: int in 3:
+		await process_frame
 	check((ui.get("_ways") as Control).get_child_count() == 3 and not (ui.get("_open_row") as Control).visible, "three ways, and none open yet")
 	(ui.get("_more") as Button).pressed.emit()
 	(ui.get("_less") as Button).pressed.emit()

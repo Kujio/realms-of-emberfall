@@ -286,9 +286,9 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void send_delve_offers(Session& s, const NpcEntity& warden, int depth);
   Zone* add_delve_floor(DelveRun& run, const DelveWay& way, int depth, int party_level, int company);
   bool begin_delve(Session& s, const DelveWay& way, int depth);
-  DelveRun* delve_open_to(const Session& s);  // one they may join
+  DelveRun* delve_open_to(const Session& s, std::uint32_t id = 0);  // one they may join: the latest, or just that one
   DelveRun* delve_run_of(const std::string& zone_id);
-  void delve_join(Session& s);
+  void delve_join(Session& s, std::uint32_t id = 0);
   void delve_deeper(Session& s);
   void delve_leave(Session& s);
   void delve_enter(Session& s, DelveRun& run);

@@ -61,7 +61,9 @@ int run_progression(const ef::game::Content& content, const std::vector<std::str
 constexpr double kPairWins = 0.5;
 
 int run_bosses(const ef::game::Content& content, std::vector<std::string> mobs, const std::vector<std::string>& party, const ef::sim::BossOptions& opt, bool strict) {
-  if (mobs.empty()) {
+  if (mobs.empty() && opt.delve > 0) {  // Phase 66: every delve's keepers
+    for (const auto& p : content.delves.places) mobs.insert(mobs.end(), p.keepers.begin(), p.keepers.end());
+  } else if (mobs.empty()) {
     for (const auto& m : content.mobs) {
       if (!m.boss) continue;
       const bool raid = std::any_of(content.zones.begin(), content.zones.end(), [&](const ef::game::ZoneDef& z) {
@@ -131,7 +133,7 @@ int main(int argc, char** argv) {
       else if (a == "--party") party = split(next());
       else if (a == "--no-companions") bopt.companions = false;
       else if (a == "--bring") bopt.bring = split(next());
-      else if (a == "--delve") bopt.delve = std::stoi(next());
+      else if (a == "--delve") bosses = true, bopt.delve = std::stoi(next());
       else if (a == "--offset") bopt.level_offset = std::stoi(next());
       else if (a == "--step") popt.step = std::stoi(next());
       else if (a == "--mode") mode = next();

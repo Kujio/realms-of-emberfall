@@ -2053,7 +2053,7 @@ func _build_hud() -> void:
 		stage_banner.announce(over, title))
 	hud.delves.connect("depth_wanted", func(npc_id: int, depth: int) -> void: Net.send(Proto.encode_delve_open({"npc_id": npc_id, "depth": depth})))
 	hud.delves.connect("way_chosen", func(npc_id: int, depth: int, way: int) -> void: Net.send(Proto.encode_delve_begin({"npc_id": npc_id, "depth": depth, "way": way})))
-	hud.delves.connect("acted", func(act: int) -> void: Net.send(Proto.encode_delve_act({"act": act})))
+	hud.delves.connect("acted", func(act: int) -> void: Net.send(Proto.encode_delve_act({"act": act, "run": int(hud.delves.call("run_of", act))})))
 	hud.delves.connect("trades_wanted", func(npc_id: int) -> void:
 		hud.delves.call("close_windows")
 		Net.send(Proto.encode_npc_talk({"npc_id": npc_id})))

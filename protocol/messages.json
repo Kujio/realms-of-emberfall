@@ -1181,6 +1181,8 @@
       {"name": "tallies", "type": "u8", "_comment": "how many of it"},
       {"name": "ways", "type": "array", "of": "DelveWay", "max": 3},
       {"name": "open", "type": "string", "max": 64, "_comment": "a delve you may join (DelveAct 0): its place and depth, in words; \"\" = none"},
+      {"name": "run", "type": "u32", "_comment": "which one that is (for DelveAct 0)"},
+      {"name": "list_ready", "type": "bool", "_comment": "false: the lists have not been read yet"},
       {"name": "week", "type": "array", "of": "DelveRank", "max": 20, "_comment": "this week's deepest"},
       {"name": "last_week", "type": "array", "of": "DelveRank", "max": 3},
       {"name": "place", "type": "u16", "_comment": "your own place on this week's list (0 = none)"},
@@ -1193,7 +1195,8 @@
       {"name": "way", "type": "u8", "_comment": "which of them, from 0"}
     ]},
     {"id": 185, "name": "DelveAct", "dir": "c2s", "channel": 0, "fields": [
-      {"name": "act", "type": "u8", "_comment": "0 join the delve that is open to you (at a delve-warden), 1 on to the next floor, 2 leave"}
+      {"name": "act", "type": "u8", "_comment": "0 join the delve that is open to you (at a delve-warden), 1 on to the next floor, 2 leave"},
+      {"name": "run", "type": "u32", "_comment": "act 0: which delve, as in DelveOffers (0 = the latest)"}
     ]},
     {"id": 186, "name": "DelveState", "dir": "s2c", "channel": 0, "_comment": "Phase 66: how it goes on the floor you are on, once a second.", "fields": [
       {"name": "phase", "type": "u8", "_comment": "1 its people are about, 2 its keeper is awake, 3 seen to its end, 4 lost"},

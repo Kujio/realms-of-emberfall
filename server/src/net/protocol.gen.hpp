@@ -5364,6 +5364,8 @@ struct DelveOffers {
   std::uint8_t tallies{};
   std::vector<DelveWay> ways;
   std::string open;
+  std::uint32_t run{};
+  bool list_ready{};
   std::vector<DelveRank> week;
   std::vector<DelveRank> last_week;
   std::uint16_t place{};
@@ -5386,6 +5388,8 @@ struct DelveOffers {
       }
     }
     w.str(open, 64);
+    w.u32(run);
+    w.boolean(list_ready);
     { const std::size_t count = std::min<std::size_t>(week.size(), 20);
       w.u16(static_cast<std::uint16_t>(count));
       for (std::size_t i = 0; i < count; ++i) {
@@ -5428,6 +5432,8 @@ struct DelveOffers {
       }
     }
     if (!r.str(open, 64)) return false;
+    if (!r.u32(run)) return false;
+    if (!r.boolean(list_ready)) return false;
     { std::uint16_t count = 0;
       if (!r.u16(count) || count > 20) return r.fail();
       week.clear();
@@ -5491,11 +5497,14 @@ struct DelveAct {
   static constexpr Direction kDirection = Direction::ClientToServer;
   static constexpr const char* kName = "DelveAct";
   std::uint8_t act{};
+  std::uint32_t run{};
   void encode(Writer& w) const {
     w.u8(act);
+    w.u32(run);
   }
   bool decode(Reader& r) {
     if (!r.u8(act)) return false;
+    if (!r.u32(run)) return false;
     return true;
   }
 };

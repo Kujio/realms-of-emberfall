@@ -92,7 +92,7 @@ def check_twist(c, t: dict) -> None:
 def check_place(c, p: dict, mobs: dict, zone_ids: set, kept: set, levels: range) -> None:
     w = f"delve place '{p.get('id')}'"
     check_words(c, w, p)
-    if p.get("id") in zone_ids:
+    if isinstance(p.get("id"), str) and p["id"] in zone_ids:
         c.err(f"{w}: is a zone's id")
     theme = c.obj(p.get("theme"), f"{w}.theme")
     if theme.get("biome") not in BIOMES:

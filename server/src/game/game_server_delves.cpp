@@ -91,7 +91,11 @@ void GameServer::send_delve_offers(Session& s, const NpcEntity& warden, int dept
     for (const DelveTwist* t : w.twists) out.twists.push_back({t->name, t->text});
     m.ways.push_back(std::move(out));
   }
-  if (const DelveRun* run = delve_open_to(s)) m.open = zone_display(run->zone);
+  if (const DelveRun* run = delve_open_to(s)) {
+    m.open = zone_display(run->zone);
+    m.run = run->id;
+  }
+  m.list_ready = delve_marks_loaded_;
   const std::int64_t week = delve_week();
   for (const DelveMark& r : delve_list_.top(week, dc.rules.list_size)) m.week.push_back(rank_of(r));
   for (const DelveMark& r : delve_list_.top(week - 1, 3)) m.last_week.push_back(rank_of(r));
@@ -188,6 +192,7 @@ bool GameServer::begin_delve(Session& s, const DelveWay& way, int depth) {
     if (o != &s) system_to(*o, s.char_name + " leads the way down: " + where + ".");
     delve_enter(*o, r);
   }
+  process_transfers();
   if (const Group* g = groups_.group_of(s.char_id))
     for (const auto& m : g->members)
       if (Session* o = session_of_char(m.char_id); o && std::find(party.begin(), party.end(), o) == party.end())
@@ -195,27 +200,29 @@ bool GameServer::begin_delve(Session& s, const DelveWay& way, int depth) {
   return true;
 }
 
-GameServer::DelveRun* GameServer::delve_open_to(const Session& s) {
+// Open to those who have been in it, and to the group of whoever opened it. (Not to any group one of them has joined since.)
+GameServer::DelveRun* GameServer::delve_open_to(const Session& s, std::uint32_t id) {
   const Group* g = groups_.group_of(s.char_id);
   for (auto it = delves_.rbegin(); it != delves_.rend(); ++it) {  // the latest first
     const auto& run = *it;
-    if (run->zone == s.zone_id) continue;
+    if (run->zone == s.zone_id || (id != 0 && run->id != id)) continue;
     const Zone* z = zone(run->zone);
     if (!z || !z->delve() || z->delve()->phase == DelvePhase::Lost) continue;
     const bool mine = run->been.contains(s.char_id);
-    const bool ours = g && std::any_of(g->members.begin(), g->members.end(), [&](const auto& m) { return run->been.contains(m.char_id); });
+    const bool ours = g && std::any_of(g->members.begin(), g->members.end(), [&](const auto& m) { return m.char_id == run->leader; });
     if (mine || ours) return run.get();
   }
   return nullptr;
 }
 
-void GameServer::delve_join(Session& s) {
+void GameServer::delve_join(Session& s, std::uint32_t id) {
   const PlayerEntity* p = player_of(s);
   Zone* here = zone_for(s);
   if (!p || !here) return;
   if (here->delve()) return system_to(s, "You are in a delve already.");
   if (here->def().kind != "hub") return system_to(s, "Only from a city do the delve-wardens show anybody the way down.");
-  DelveRun* run = delve_open_to(s);
+  DelveRun* run = delve_open_to(s, id);
+  if (!run && id != 0) return system_to(s, "That delve is not open to you any more. Ask the warden again.");
   if (!run) return system_to(s, "There is no delve open to you: neither you nor anybody in your group has begun one.");
   if (p->dead) return system_to(s, "You are dead.");
   if (p->transferring) return system_to(s, "You are on your way already.");
@@ -233,9 +240,12 @@ void GameServer::delve_deeper(Session& s) {
   std::string why;
   if (!z->delve_done(why)) return system_to(s, why);
   if (run->depth >= kDelveDeepest) return system_to(s, "There is nothing further down. There is nothing at all.");
-  // Whoever leads the group decides, if they are there.
-  if (const Group* g = groups_.group_of(s.char_id); g && g->leader != s.char_id)
-    if (const Session* lead = session_of_char(g->leader); lead && lead->zone_id == s.zone_id) return system_to(s, "It is for " + lead->char_name + " to say when you go on.");
+  if (const std::int64_t speaker = z->delve_speaker(); speaker != 0 && speaker != s.char_id) {
+    const Session* lead = session_of_char(speaker);
+    return system_to(s, "It is for " + (lead ? lead->char_name : std::string("another")) + " to say when you go on.");
+  }
+  // (Whoever opened it has gone: it is theirs who takes it on from here.)
+  if (const Session* opener = session_of_char(run->leader); !opener || opener->zone_id != s.zone_id) run->leader = s.char_id;
   settle_delve(*run, *z);
   std::vector<Session*> all;
   int level = 1;
@@ -252,6 +262,7 @@ void GameServer::delve_deeper(Session& s) {
     system_to(*o, "The stair leads down to " + zone_display(run->zone) + ".");
     delve_enter(*o, *run);
   }
+  process_transfers();  // (as in delve_join)
 }
 
 void GameServer::delve_leave(Session& s) {
@@ -270,7 +281,7 @@ void GameServer::settle_delve(DelveRun& run, const Zone& z) {
   const std::int64_t week = delve_week();
   delve_list_.drop_before(week - 1);
   for (const auto& [cid, name] : f->cleared_by) {
-    const DelveMark m{week, cid, name, f->setup.depth, f->took_seconds, static_cast<int>(f->cleared_by.size()), unix_now() + wall_offset_};
+    const DelveMark m{week, cid, name, f->setup.depth, f->took_seconds, f->party, unix_now() + wall_offset_};
     if (delve_list_.record(m)) rows.push_back({m.week, m.char_id, m.name, m.depth, m.seconds, m.party, m.cleared_at});
   }
   spdlog::info("delve floor '{}' cleared in {} s by {} player(s)", run.zone, f->took_seconds, f->cleared_by.size());
@@ -390,7 +401,7 @@ void GameServer::handle(Session& s, const proto::DelveAct& m) {
   }
   if (!s.command_limiter.consume(1.0, now_)) return system_to(s, "You are sending commands too quickly.");
   switch (m.act) {
-    case 0: return delve_join(s);
+    case 0: return delve_join(s, m.run);
     case 1: return delve_deeper(s);
     case 2: return delve_leave(s);
     default: return system_to(s, "There is no such thing to do in a delve.");

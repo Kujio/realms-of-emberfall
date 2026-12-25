@@ -553,6 +553,7 @@ struct MobDef {
   float scale = 1.0f;
   float hp_mult = 1.0f;
   float damage_mult = 1.0f;
+  float spell_mult = 1.0f;     // Phase 66: of its spells and strikes; not in the content (a delve sets it)
   float attack_delay = 2.5f;
   float run_speed = 6.0f;
   float aggro_radius = 0.0f;

@@ -454,6 +454,13 @@ TEST_CASE("A floor grows with those who come down to it", "[delves][zone]") {
   one.add("Corin", 20);
   one.run(21);
   CHECK(one.f().company == 3);
+  {
+    // What it casts grows as its blows do, by depth, twist and company.
+    Floor deep({"bloodthirst"}, 11, 20, 1);
+    const DelveMight m1 = delve_might(dc().rules, 11, 1, false);
+    CHECK(std::abs(deep.zone->find_mob(deep.of(DelveRole::Folk)[0])->stats.spells - m1.damage * dc().twist("bloodthirst")->damage) < 0.001f);
+    CHECK(std::abs(three.zone->find_mob(three.of(DelveRole::Folk)[0])->stats.spells - delve_might(dc().rules, 1, 3, false).damage) < 0.001f);
+  }
   const float grown = delve_might(dc().rules, 1, 3, false).health;
   CHECK(grown > 1.0f);
   CHECK(std::abs(static_cast<float>(hp(one)) - static_cast<float>(alone) * grown) <= 1.0f);
@@ -725,6 +732,79 @@ TEST_CASE("Whoever leaves the world in a delve comes back to it, or to its door"
   const auto [z, p] = where_is(h, {"emberhold"}, "Aldric");
   REQUIRE(p);
   CHECK(horizontal_distance(p->pos, door) < 3.0f);
+}
+
+TEST_CASE("A delve is open to its party, not to a group one of them joins later, and its opener's leader decides", "[delves][server]") {
+  wire::Harness h(200, false, "");
+  make_admin(h, "alice");
+  wire::Client a(h), b(h), c(h), d(h);
+  enter(h, a, "alice", "Aldric", true);
+  enter(h, b, "bobby", "Brenna");
+  enter(h, c, "carol", "Corin");
+  enter(h, d, "david", "Dagny");
+  h.tick(25);
+  a.cmd("invite Brenna");
+  h.tick(2);
+  b.cmd("join");
+  h.tick(2);
+  by_the_warden(h, "Aldric");
+  by_the_warden(h, "Brenna", 3.0f);
+  a.cmd("gm delve open 1 beast_pits stonehide");
+  h.tick(30);
+  Zone* floor = h.server->zone("delve:1:1");
+  REQUIRE(floor);
+  REQUIRE(floor->player_count() == 2);
+  // Brenna leaves the party but stays: it is still for the one who opened it to say when they go on.
+  b.cmd("leave");
+  h.tick(2);
+  a.cmd("gm delve win");
+  h.tick(25);
+  b.send(proto::DelveAct{1});
+  h.tick(5);
+  CHECK(told(h, b, "It is for Aldric to say") == 1);
+  CHECK_FALSE(h.last<proto::DelveState>(b.peer)->may_lead);
+  CHECK(h.last<proto::DelveState>(a.peer)->may_lead);
+  CHECK(h.server->zone("delve:1:2") == nullptr);
+  a.send(proto::DelveAct{1});
+  h.tick(30);
+  REQUIRE(h.server->zone("delve:1:2"));
+  CHECK(h.server->zone("delve:1:2")->player_count() == 2);
+  // Back up, in a new group with Corin: Brenna may still go back, Corin may not.
+  b.cmd("delve leave");
+  h.tick(30);
+  b.cmd("invite Corin");
+  h.tick(2);
+  c.cmd("join");
+  h.tick(2);
+  const EntityId warden = by_the_warden(h, "Corin");
+  c.send(proto::DelveOpen{warden, 0});
+  h.tick();
+  REQUIRE(h.last<proto::DelveOffers>(c.peer));
+  CHECK(h.last<proto::DelveOffers>(c.peer)->open.empty());
+  CHECK(h.last<proto::DelveOffers>(c.peer)->run == 0);
+  CHECK(h.last<proto::DelveOffers>(c.peer)->list_ready);
+  c.send(proto::DelveAct{0, 1});
+  h.tick(10);
+  CHECK(told(h, c, "not open to you any more") == 1);
+  by_the_warden(h, "Brenna", 3.0f);
+  b.send(proto::DelveOpen{warden, 0});
+  h.tick();
+  CHECK(h.last<proto::DelveOffers>(b.peer)->run == 1);
+  b.send(proto::DelveAct{0, 2});  // (there is no such one)
+  h.tick(10);
+  CHECK(h.server->zone("delve:1:2")->player_count() == 1);
+  b.send(proto::DelveAct{0, 1});
+  h.tick(10);
+  CHECK(h.server->zone("delve:1:2")->player_count() == 2);
+  // A new friend of the one who opened it may follow them.
+  a.cmd("invite Dagny");
+  h.tick(2);
+  d.cmd("join");
+  h.tick(2);
+  by_the_warden(h, "Dagny");
+  d.cmd("delve join");
+  h.tick(10);
+  CHECK(h.server->zone("delve:1:2")->player_count() == 3);
 }
 
 TEST_CASE("A way down that is refused does not cost the way back to one still open", "[delves][server]") {

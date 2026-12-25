@@ -71,17 +71,19 @@ EntityId Zone::delve_spawn(const MobDef& base, DelveRole role, const Vec3& at) {
     d.scale *= 1.3f;
     d.hp_mult *= 2.2f;
     d.damage_mult *= 1.25f;
+    d.spell_mult *= 1.25f;
     d.charm_immune = true;
   }
   const EntityId id = spawn_mob(d, at);
   MobEntity* m = find_mob(id);
   if (!m) return 0;
   m->delve_role = role;
-  f.creatures.push_back({id, role, m->stats.max_hp, m->stats.hit});
+  f.creatures.push_back({id, role, m->stats.max_hp, m->stats.hit, m->stats.spells});
   const DelveMight all = delve_might(R, 1, f.company, keeper);
   m->stats.max_hp = m->hp = static_cast<int>(std::lround(static_cast<float>(m->stats.max_hp) * all.health));
   m->stats.hit.min = static_cast<int>(std::lround(static_cast<float>(m->stats.hit.min) * all.damage));
   m->stats.hit.max = static_cast<int>(std::lround(static_cast<float>(m->stats.hit.max) * all.damage));
+  m->stats.spells *= all.damage;
   return id;
 }
 
@@ -108,6 +110,7 @@ void Zone::delve_size() {
     m->stats.max_hp = now;
     m->stats.hit.min = std::max(m->stats.hit.min, static_cast<int>(std::lround(static_cast<float>(c.hit.min) * all.damage)));
     m->stats.hit.max = std::max(m->stats.hit.max, static_cast<int>(std::lround(static_cast<float>(c.hit.max) * all.damage)));
+    m->stats.spells = std::max(m->stats.spells, c.spells * all.damage);
     m->changed_tick = tick_;
   }
 }
@@ -237,15 +240,15 @@ void Zone::finish_delve(bool won, ZoneSink& sink) {
   }
   f.note = f.keeper_name + " is slain.";
   delve_say(f.keeper_name + " is slain, and floor " + std::to_string(f.setup.depth) + " is seen to its end! A stair leads further down.", sink);
-  int players = 0;
   std::vector<EntityId> here;
   for (const auto& [id, p] : players_)
-    if (!p.transferring) here.push_back(id), ++players;
+    if (!p.transferring) here.push_back(id);
+  f.party = static_cast<int>(here.size());
   for (const EntityId id : here)
-    if (PlayerEntity* p = find(id)) delve_reward(*p, players, sink);
+    if (PlayerEntity* p = find(id)) delve_reward(*p, sink);
 }
 
-void Zone::delve_reward(PlayerEntity& p, int /*players*/, ZoneSink& sink) {
+void Zone::delve_reward(PlayerEntity& p, ZoneSink& sink) {
   DelveFloor& f = *delve_;
   const DelveSetup& s = f.setup;
   const auto say = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSystem, "", text}); };
@@ -357,11 +360,23 @@ const NpcEntity* Zone::delver_open(EntityId player, EntityId npc, ZoneSink& sink
 
 // ---------------------------------------------------------------- what is shown of it
 
-// Whoever leads the group decides, if they are here; else anybody.
-bool Zone::delve_may_lead(const PlayerEntity& p) const {
-  const Group* g = player_groups_ ? player_groups_->group_of(p.char_id) : nullptr;
-  if (!g || g->leader == p.char_id) return true;
-  return std::none_of(players_.begin(), players_.end(), [&](const auto& kv) { return kv.second.char_id == g->leader; });
+// Whoever leads the group of the one who opened it decides, or else the one who opened it. If neither is here, the leader of a
+// group that is; else anybody.
+std::int64_t Zone::delve_speaker() const {
+  if (!delve_) return 0;
+  std::set<std::int64_t> here;
+  for (const auto& [id, p] : players_)
+    if (!p.transferring) here.insert(p.char_id);
+  const auto group = [&](std::int64_t c) { return player_groups_ ? player_groups_->group_of(c) : nullptr; };
+  if (const std::int64_t opener = delve_->setup.leader; here.contains(opener)) {
+    const Group* g = group(opener);
+    return g && here.contains(g->leader) ? g->leader : opener;
+  }
+  for (const std::int64_t c : here) {
+    const Group* g = group(c);
+    if (g && g->leader == c && std::any_of(g->members.begin(), g->members.end(), [&](const auto& m) { return m.char_id != c && here.contains(m.char_id); })) return c;
+  }
+  return 0;
 }
 
 void Zone::send_delve(const PlayerEntity& p, ZoneSink& sink) {
@@ -388,7 +403,10 @@ void Zone::send_delve(const PlayerEntity& p, ZoneSink& sink) {
   st.champion = f.champion_slain ? 2 : f.champion != 0 ? 1 : 0;
   if (f.ends_tick > tick_) st.seconds = word(static_cast<int>(std::ceil(static_cast<float>(f.ends_tick - tick_) * dt_)));
   st.falls = byte(delve_falls(content_.delves.rules, f.company) - f.falls);
-  st.may_lead = f.phase == DelvePhase::Won && f.setup.depth < kDelveDeepest && delve_may_lead(p);
+  if (f.phase == DelvePhase::Won && f.setup.depth < kDelveDeepest) {
+    const std::int64_t speaker = delve_speaker();
+    st.may_lead = speaker == 0 || speaker == p.char_id;
+  }
   st.note = f.note;
   for (const DelveTwist* t : f.setup.twists) st.twists.push_back({t->name, t->text});
   send(sink, p, st);

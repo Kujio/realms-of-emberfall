@@ -30,6 +30,7 @@ const LOST: int = 4
 const WIDTH: float = 280.0
 const TOP: float = 230.0  # under the minimap
 const WAYS_WIDTH: float = 400.0
+const WAYS_HEIGHT: float = 350.0  # of the ways when they are scrolled
 const LIST_WIDTH: float = 230.0
 const COLOR: Color = Color("#7fb0a8")
 const TWIST_COLOR: Color = Color("#e0a860")
@@ -49,6 +50,7 @@ var _less: Button
 var _more: Button
 var _pays: Label
 var _ways: VBoxContainer
+var _scroll: ScrollContainer
 var _open_row: HBoxContainer
 var _open_text: Label
 var _week_title: Label
@@ -219,7 +221,13 @@ func _build_window() -> void:
 	_ways = VBoxContainer.new()
 	_ways.name = "Ways"
 	_ways.add_theme_constant_override("separation", 6)
-	left.add_child(_ways)
+	_ways.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll = ScrollContainer.new()
+	_scroll.name = "Scroll"
+	_scroll.follow_focus = true
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left.add_child(_scroll)
+	_scroll.add_child(_ways)
 	var trades: Button = Button.new()
 	trades.name = "Trades"
 	trades.text = "The delve chest (what tallies are traded for)"
@@ -270,6 +278,11 @@ func show_offers(msg: Dictionary) -> void:
 	var ways: Array = msg["ways"] as Array
 	for i: int in range(ways.size()):
 		_ways.add_child(_way_row(i, ways[i] as Dictionary))
+	# (With two twists or three to a way they would not fit the smallest screen: then they are scrolled through.)
+	var many: bool = ways.any(func(w: Dictionary) -> bool: return (w["twists"] as Array).size() > 1)
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS if many else ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.custom_minimum_size = Vector2(0.0, WAYS_HEIGHT if many else 0.0)
+	_scroll.scroll_vertical = 0
 	_clear(_week)
 	var place: int = 0
 	for r: Dictionary in msg["week"]:
@@ -278,7 +291,9 @@ func show_offers(msg: Dictionary) -> void:
 		l.text = rank_text(place, r)
 		l.tooltip_text = "Seen to its end by %s" % party_text(int(r["party"]))
 		l.mouse_filter = Control.MOUSE_FILTER_PASS
-	if place == 0:
+	if not bool(msg["list_ready"]):
+		_line(_week, LIST_WIDTH, 13, Color("#b9ab8c")).text = "The list is still being looked out. Ask again in a moment."
+	elif place == 0:
 		_line(_week, LIST_WIDTH, 13, Color("#b9ab8c")).text = "Nobody yet. The first floor would do."
 	var own: Array = msg["own"] as Array
 	if not own.is_empty() and int(msg["place"]) > place:
@@ -313,7 +328,7 @@ func _way_row(index: int, w: Dictionary) -> Control:
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 1)
 	line.add_child(box)
-	var inner: float = WAYS_WIDTH - 112.0
+	var inner: float = WAYS_WIDTH - 128.0  # (beside the button, and a scroll bar)
 	_line(box, inner, 15, COLOR.lightened(0.3)).text = str(w["name"])
 	_line(box, inner, 12, Color("#d9d2c0")).text = str(w["text"])
 	for t: Dictionary in w["twists"]:
@@ -335,6 +350,11 @@ func choose_way(index: int) -> void:
 	way_chosen.emit(int(offers["npc_id"]), int(offers["depth"]), index)
 	# (Refused, one may choose again: the server has said why.)
 	get_tree().create_timer(2.0).timeout.connect(func() -> void: _sent = false)
+
+
+## Which delve an act of ours is about (DelveAct "run"): the one the window names, if we are to follow somebody down.
+func run_of(act: int) -> int:
+	return int(offers.get("run", 0)) if act == JOIN else 0
 
 
 func any_window_open() -> bool:

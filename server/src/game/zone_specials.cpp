@@ -45,7 +45,7 @@ void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink
   const EntityId pid = p.id;
   for (const auto& e : a.effects) {
     if (e.type != EffectType::Damage) continue;
-    const int dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(effect_amount(e, m.def->level)) * roll.fraction)));
+    const int dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(effect_amount(e, m.def->level)) * m.stats.spells * roll.fraction)));
     combat_event(p.pos, m.id, p.id, CombatKind::SpellHit, static_cast<std::uint32_t>(dmg), a.name, sink, a.resist);
     damage_player(p, dmg, m.id, m.def->name, sink);
     if (!find(pid) || p.dead) return;
@@ -563,7 +563,7 @@ void Zone::mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneS
   const EntityId mid = m.id;
   for (const auto& e : a.effects) {
     if (e.type != EffectType::Damage) continue;
-    const int dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(effect_amount(e, m.def->level)) * roll.fraction)));
+    const int dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(effect_amount(e, m.def->level)) * m.stats.spells * roll.fraction)));
     combat_event(pet.pos, mid, pid, CombatKind::SpellHit, static_cast<std::uint32_t>(dmg), a.name, sink, a.resist);
     if (MobEntity* still = find_mob(pid); still && still->alive()) damage_pet(*still, dmg, mid, sink);
     const MobEntity* still = find_mob(pid);

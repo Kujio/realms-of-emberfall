@@ -924,9 +924,12 @@ void GameServer::on_enter_world(net::PeerId peer, const std::optional<db::Charac
     }
   }
   // Phase 66: whoever left the world in a delve that is still open comes back to it.
+  bool delve_full = false;
   for (const auto& run : delves_)
     if (run->away.contains(rec->id))
-      if (Zone* f = zone(run->zone); f && f->delve()->phase != DelvePhase::Lost && f->player_count() < static_cast<std::size_t>(kDelvePlayers)) {
+      if (Zone* f = zone(run->zone); f && f->delve()->phase != DelvePhase::Lost) {
+        delve_full = f->player_count() >= static_cast<std::size_t>(kDelvePlayers);
+        if (delve_full) continue;
         zp = f;
         const ZoneEntryDef* in = f->def().find_entry("in");
         init.pos = in ? Vec3{in->at.x, 0.0f, in->at.z} : Vec3{f->def().safe_spawn.x, 0.0f, f->def().safe_spawn.z};
@@ -959,6 +962,7 @@ void GameServer::on_enter_world(net::PeerId peer, const std::optional<db::Charac
   s->social = SocialLists::from_json(rec->social, content_.social.max_friends, content_.social.max_ignored);
   send_enter_result(*s, zone, *p, false);
   on_world_enter_social(*s);
+  if (delve_full && !zone.delve()) system_to(*s, "The delve you were in is full just now. It is still open to you: /delve join, from any city.");
   spdlog::info("'{}' entered {} as {} (entity {}, level {})", s->username, zd.id, rec->name, eid, p->level);
 }
 

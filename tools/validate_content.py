@@ -242,7 +242,7 @@ def validate(content_dir: Path) -> list[str]:
     progression_check.check_quests(c, quests, {n.get("id"): n for n in npcs}, mobs, items, {f.get("id") for f in factions},
                                    {cl.get("id") for cl in classes}, max_level, spawned, recipe_ids, group_max, event_check.token_items(events_doc) | delve_check.tally_items(delves_doc))
     event_check.check_events(c, events_doc, items, mobs, zones, max_level)  # Phase 65
-    delve_check.check_delves(c, delves_doc, items, mobs, zones, npcs, max_level)  # Phase 66
+    delve_check.check_delves(c, delves_doc, items, mobs, zones, list(placed_npcs(npcs, zones).values()), max_level)  # Phase 66
     quests_doc = load(content_dir / "quests.json", c)
     progression_check.check_titles(c, quests_doc.get("titles", []) if isinstance(quests_doc, dict) else [], quests, mobs, max_level)  # Phase 61
     progression_check.check_deeds(c, quests_doc.get("deeds", []) if isinstance(quests_doc, dict) else [], quests, mobs, {z.get("id"): z for z in zones}, max_level)  # Phase 63
@@ -1077,8 +1077,11 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
             continue
         if n.get("role") in ("teleporter", "ferry", "binder", "questgiver", "delver"):  # travel and quests: tools/world_check.py
             at = standing.get(n["id"], n) if isinstance(n.get("id"), str) else n  # (a scene's marker goes before npcs.json)
-            if zone_by_id.get(at.get("zone")) is None:
+            z = zone_by_id.get(at.get("zone"))
+            if z is None:
                 c.err(f"{w}: unknown zone '{at.get('zone')}'")
+            elif n.get("role") == "delver" and not inside(z, at):
+                c.err(f"{w}: position is outside the zone")
             if n.get("classes") or n.get("sells") or n.get("stock"):
                 c.err(f"{w}: travel NPCs teach and sell nothing")
             continue
@@ -1088,8 +1091,7 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
             if z is None:
                 c.err(f"{w}: unknown zone '{at.get('zone')}'")
             else:
-                b = z.get("bounds", {})
-                if not (b.get("min_x", 0) <= at.get("x", 0) <= b.get("max_x", 0) and b.get("min_z", 0) <= at.get("z", 0) <= b.get("max_z", 0)):
+                if not inside(z, at):
                     c.err(f"{w}: position is outside the zone")
             if n.get("classes") or n.get("sells"):
                 c.err(f"{w}: vendors list their goods in 'stock'; bankers, auctioneers, recruiters and heralds sell nothing")
@@ -1234,6 +1236,13 @@ def check_walkers(c: Checker, npcs: list[dict], mobs: list[dict], zones: list[di
 
 
 RAIL_AHEAD = 1.75  # tools/gen_world.py
+
+
+def inside(zone: dict, at: dict) -> bool:
+    b = zone.get("bounds", {})
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (at.get("x", 0), at.get("z", 0))):
+        return False
+    return b.get("min_x", 0) <= at.get("x", 0) <= b.get("max_x", 0) and b.get("min_z", 0) <= at.get("z", 0) <= b.get("max_z", 0)
 
 
 def placed_npcs(npcs: list, zones: list) -> dict[str, dict]:
@@ -1837,6 +1846,9 @@ SELF_TESTS = [
     ("quests.json", lambda d: _in(d, "quests", "tallies_emberhold_slate").__setitem__("giver", "emberhold_herald"), "must have role questgiver or delver"),
     ("npcs.json", lambda d: _npc(d, "emberhold_delver").__setitem__("role", "digger"), "role must be trainer"),
     ("npcs.json", lambda d: _npc(d, "emberhold_delver").__setitem__("role", "questgiver"), "nobody opens the ways down in 'emberhold'"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_delver").__setitem__("x", 90000.0), "position is outside the zone"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_delver").__setitem__("x", "bad"), "position is outside the zone"),
+    ("delves.json", lambda d: d["places"][0].__setitem__("id", []), "delve place"),
     ("npcs.json", lambda d: _npc(d, "emberhold_delver").__setitem__("stock", [{"item": "bandage"}]), "travel NPCs teach and sell nothing"),
     ("delves.json", lambda d: d.pop("rules"), "delves.rules: must be an object"),
     ("delves.json", lambda d: d["rules"].__setitem__("need_share", 1.5), "need_share is out of range"),

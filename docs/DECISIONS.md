@@ -3350,8 +3350,11 @@ is another game's race name, and it was replaced.
 - **The creatures one does not kill make off when the keeper falls.** Clearing every room would be the best way to earn, and the dullest.
 - **Three ways on offer, the same until one is taken**: closing and opening the window again does not deal new ones.
 - **The way deeper is not chosen**: it leads to another kind of place each time. Choosing is for the start.
-- **Whoever leads the group says when to go deeper**; without a leader there, anyone does. Not while someone lies dead or a corpse with things in it
+- **Who opened a delve, or the leader of their group, says when to go deeper**; if neither is there, the leader of a group that is, or else anyone. Not while someone lies dead or a corpse with things in it
   lies there: it would be left behind.
+- **It is open to those who have been in it and to the group of whoever opened it**, not to any other group one of them joins later.
+- **Spells and strikes grow with depth as blows do** (direct harm; what they leave behind, such as a poison, does not). They are what one can step
+  out of, and would otherwise be nothing to fear far down.
 - **One may begin at one past one's own deepest floor**, whoever comes along. A friend can take somebody deeper, and floors done together count for both.
 - **A floor beneath one's level pays nothing and goes on no list**, but nobody is kept out of it.
 - **The list is by depth, then by time**, one row per character and week. The old week's first three are shown for a week more; older ones are deleted.

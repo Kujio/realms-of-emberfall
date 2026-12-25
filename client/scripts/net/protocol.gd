@@ -4364,6 +4364,8 @@ static func encode_delve_offers(m: Dictionary = {}) -> PackedByteArray:
 	for i in range(cnt_ways):
 		_enc_DelveWay(w, arr_ways[i])
 	w.text(str(m.get("open", "")), 64)
+	w.u32(int(m.get("run", 0)))
+	w.boolean(bool(m.get("list_ready", false)))
 	var arr_week: Array = m.get("week", [])
 	var cnt_week: int = mini(arr_week.size(), 20)
 	w.u16(cnt_week)
@@ -4404,6 +4406,8 @@ static func _dec_msg_183(r: Reader) -> Dictionary:
 			break
 	m["ways"] = arr_ways
 	m["open"] = r.text(64)
+	m["run"] = r.u32()
+	m["list_ready"] = r.boolean()
 	var cnt_week: int = r.u16()
 	if cnt_week > 20:
 		r.ok = false
@@ -4454,11 +4458,13 @@ static func encode_delve_act(m: Dictionary = {}) -> PackedByteArray:
 	var w: Writer = Writer.new()
 	w.u16(185)
 	w.u8(int(m.get("act", 0)))
+	w.u32(int(m.get("run", 0)))
 	return w.data()
 
 static func _dec_msg_185(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
 	m["act"] = r.u8()
+	m["run"] = r.u32()
 	return m
 
 static func encode_delve_state(m: Dictionary = {}) -> PackedByteArray:

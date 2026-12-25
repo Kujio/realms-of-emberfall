@@ -434,6 +434,7 @@ struct DelveFloor {
     DelveRole role = DelveRole::Folk;
     int hp = 1;                   // its full health and blows for one player
     HitRange hit;
+    float spells = 1.0f;
   };
   std::vector<Creature> creatures;  // the living
   int slain = 0;
@@ -456,7 +457,8 @@ struct DelveFloor {
   };
   std::vector<Burst> bursts;
   std::set<std::int64_t> told;    // who has heard what is odd about it
-  std::vector<std::pair<std::int64_t, std::string>> cleared_by;  // once won: who was there
+  std::vector<std::pair<std::int64_t, std::string>> cleared_by;  // once won: who was there (but for those it was beneath)
+  int party = 0;                  // ... and how many players in all
   std::string note;
 };
 
@@ -977,6 +979,7 @@ class Zone {
   bool leave_delve(EntityId player, ZoneSink& sink, std::string& why);
   // Whether all here may go on to the next floor: it is won, nobody lies dead, and nobody's things are left behind.
   bool delve_done(std::string& why) const;
+  std::int64_t delve_speaker() const;  // the character who says when they go deeper (0 = anybody)
   void finish_delve(bool won, ZoneSink& sink);  // (it does so by itself; /gm delve)
   // The delve-warden `npc`, if they are within reach of the player and will have to do with them (else says why not).
   const NpcEntity* delver_open(EntityId player, EntityId npc, ZoneSink& sink);
@@ -1524,11 +1527,10 @@ class Zone {
   void delve_size();                  // counts who is there, and grows with them
   void delve_wake_keeper(ZoneSink& sink);
   void delve_on_death(const MobEntity& m, ZoneSink& sink);
-  void delve_reward(PlayerEntity& p, int players, ZoneSink& sink);
+  void delve_reward(PlayerEntity& p, ZoneSink& sink);
   void delve_say(const std::string& text, ZoneSink& sink);
   void send_delve(const PlayerEntity& p, ZoneSink& sink);
   Vec3 delve_entrance() const;
-  bool delve_may_lead(const PlayerEntity& p) const;
   // Phase 65 (zone_events.cpp)
   void event_tick(ZoneSink& sink);  // once a second
   MobEntity* event_spawn(const std::string& mob, EventRole role, const Vec3& at, ZoneSink& sink);

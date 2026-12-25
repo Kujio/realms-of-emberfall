@@ -189,6 +189,7 @@ MobDef delve_mob(const MobDef& base, int level, const DelveTwist& t, const Delve
   m.level = level;
   m.hp_mult *= t.health * might.health;
   m.damage_mult *= t.damage * might.damage;
+  m.spell_mult *= t.damage * might.damage;
   m.run_speed *= t.speed;
   m.attack_delay = std::max(0.5f, m.attack_delay / std::max(0.1f, t.pace));
   // (A beast that leaves passers-by alone elsewhere guards its hole here.)
@@ -226,7 +227,7 @@ bool DelveList::record(const DelveMark& m) {
     marks_.push_back(m);
     return true;
   }
-  if (std::make_pair(-m.depth, m.seconds) >= std::make_pair(-it->depth, it->seconds)) return false;
+  if (!better(m, *it)) return false;
   *it = m;
   return true;
 }

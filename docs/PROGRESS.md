@@ -100,7 +100,7 @@ database goes to schema v15 (one new table, upgraded by itself). The zones' layo
 - **Client**: the warden's window, the panel over the quest tracker, the keeper's room on the maps, floors without light.
 - **Six deeds and three titles**; `/delve` and `/gm delve`.
 - **Checks**: `test_delves.cpp` (rules, content, a floor won, grown, lost and left, over the wire, disconnects, corpses, hostile traffic), a schema test,
-  a client section, `delve_check.py` with 45 more broken copies in the validator's self-test, `gen_delves.py --check` in CI, the
+  a client section, `delve_check.py` with 48 more broken copies in the validator's self-test, `gen_delves.py --check` in CI, the
   autotest's `--delve LEVEL`, and `emberfall-balance-sim --delve DEPTH`.
 
 **Stubbed / limitations**

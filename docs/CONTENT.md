@@ -297,7 +297,7 @@ place looks (`client/data/delves.json`). Try numbers with `emberfall-balance-sim
 any creature as a pack, as it is on floor 10). An admin can go straight to one with `/gm delve open DEPTH PLACE TWIST...`
 (`/gm delve list` names them) and have it over with `/gm delve win`.
 
-**To add a place**, add a row to `PLACES`, then run `gen_mobs.py`, `gen_delves.py` and `sync_client_content.py`.
+**To add a place**, add a row to `PLACES`, then run `gen_mobs.py`, `gen_items.py`, `gen_delves.py` and `sync_client_content.py`.
 
 ## Mounts for sale (Phase 50)
 
