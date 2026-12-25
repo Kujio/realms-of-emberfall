@@ -98,7 +98,7 @@ python tools/inspect_model.py client/assets/models/emberfall_basic/humanoid_male
 | `animations` | Animation map id (required when `scene` is set) |
 | `placeholder` | `shape` (`upright` or `low`) and `color`, used when the scene is empty or fails to load |
 | `static` | `true` for a still object drawn by a prop scene (`res://zones/props/*.tscn`): the crafting stations (Phase 13). No animation map, parts or attachments |
-| `parts` | Groups of alternative mesh nodes. In each group at most one is visible; nodes in no group are always visible. What one model of a scene chooses between has to be in a group in every model of it (`""` hides it), or the validator refuses it |
+| `parts` | Groups of alternative mesh nodes. In each group at most one is visible; nodes in no group (nor in `in_hands`) are always visible. What one model of a scene chooses between has to be in a group in every model of it (`""` hides it) or in its `in_hands`, never both, or the validator refuses it |
 | `default_parts` | The default choice per group (`""` = none) |
 | `in_hands` | Phase 47: mesh nodes the model itself holds (a hoe, tongs), hidden while it carries something in both arms |
 | `tints` | Material name (or `"*"` for every material not named) → `#rrggbb` |
