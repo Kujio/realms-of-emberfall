@@ -29,6 +29,7 @@ const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
 const CampStock := preload("res://scripts/world/camp_stock.gd")
 const StrikeMarks := preload("res://scripts/world/strike_marks.gd")
 const EventMarks := preload("res://scripts/world/event_marks.gd")
+const EventUi := preload("res://scripts/ui/event_ui.gd")
 const StrikeAlert := preload("res://scripts/ui/strike_alert.gd")
 const RailManners := preload("res://scripts/world/rail_manners.gd")
 const StageBanner := preload("res://scripts/ui/stage_banner.gd")
@@ -213,6 +214,8 @@ func _ready() -> void:
 	# drops anything at or below that, so old in-flight inputs cannot freeze us). server: Zone::kZoneChangeSeqGap.
 	if bool(info.get("zone_change", false)):
 		local_player.seq = int(Session.input_seq) + ZONE_CHANGE_SEQ_GAP
+	else:
+		EventUi.forget()
 	add_child(local_player)
 	reticle = TargetReticle.new()
 	reticle.name = "TargetReticle"

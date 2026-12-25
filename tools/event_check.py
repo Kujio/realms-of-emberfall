@@ -146,6 +146,11 @@ def check_events(c, doc, items: dict, mobs: dict, zones: list[dict], max_level: 
             for mid in some:
                 mob(mid, what)
 
+        if "bears" in e:  # (read by the server whatever it is; missing on a march: told below)
+            c.integer(e, "bears", w)
+        for k in ("wave_seconds", "through_seconds"):
+            if k in e:
+                c.number(e, k, w)
         leader = c.string(e, "leader", w, required=False)
         if leader:
             mob(leader, "leader", lead=True)

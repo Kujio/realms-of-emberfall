@@ -1674,7 +1674,7 @@ func _event_run(world: Node, lp: Node3D) -> void:
 			var best: Dictionary = {}
 			for m: Variant in here.get("marks", []):
 				var md: Dictionary = m
-				if best.is_empty() or (int(md["what"]) in [1, 2] and not int(best["what"]) in [1, 2]) or int(best["what"]) == 3:
+				if best.is_empty() or (int(md["what"]) in [1, 2] and not int(best["what"]) in [1, 2]) or int(best["what"]) in [3, 4]:
 					best = md
 			if not best.is_empty():
 				_event_at = Vector2(float(best["x"]), float(best["z"]))

@@ -8,6 +8,7 @@ degrading in the client.
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 import struct
 from pathlib import Path
@@ -324,6 +325,11 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
     model_groups: dict[str, dict[str, list[str]]] = {}
     model_attachments: dict[str, dict] = {}
     model_info: dict[str, GltfInfo | None] = {}
+    # Phase 65: the meshes of each scene that some model chooses between.
+    choices: dict[str, set[str]] = {}
+    for m in model_by.values():
+        if isinstance(m.get("scene"), str) and isinstance(m.get("parts"), dict):
+            choices.setdefault(posixpath.normpath(m["scene"]), set()).update(n for v in m["parts"].values() if isinstance(v, list) for n in v if isinstance(n, str))
     for mid, m in model_by.items():
         w = f"model '{mid}'"
         scene = c.string(m, "scene", w)
@@ -412,6 +418,9 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
         if not isinstance(in_hands, list) or not all(isinstance(n, str) for n in in_hands):
             c.err(f"{w}: in_hands must be an array of node names")
         elif info is not None:
+            listed = {n for names in groups.values() for n in names} | set(in_hands)
+            for n in sorted((choices.get(posixpath.normpath(scene), set()) & set(info.meshes)) - listed):
+                c.err(f"{w}: '{n}' is always shown on it, and is one of several to choose from on another model of {scene}: put it in a group of its parts")
             for n in in_hands:
                 if n not in info.meshes:
                     c.err(f"{w}: in_hands node '{n}' is not a mesh node in {scene}")

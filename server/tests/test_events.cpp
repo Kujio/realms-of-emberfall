@@ -643,6 +643,115 @@ TEST_CASE("events: companions fight in one for whoever hired them", "[events][co
   }));
 }
 
+TEST_CASE("events: who has gone takes nothing from the shares of those who stay", "[events][zone]") {
+  Field f(giant());
+  const EntityId b = f.add("Brenna", 20, 0, 22);
+  f.begin();
+  const EntityId id = f.of(EventRole::Leader).at(0);
+  f.zone.find_mob(id)->threat.add(b, 100000.0);
+  const auto hit = [&](EntityId who, int seconds) {
+    f.run(20 * seconds, [&] {
+      MobEntity* g = f.zone.find_mob(id);
+      g->hp = g->stats.max_hp;
+      PlayerEntity* p = f.zone.find(who);
+      p->pos = {g->pos.x + 1.0f, 0, g->pos.z};
+      p->yaw = 1.5708f;
+      if (p->target != id) f.zone.set_target(who, id, f.sink);
+      if (!p->auto_attack) f.zone.set_auto_attack(who, true, f.sink);
+    });
+    f.zone.set_auto_attack(who, false, f.sink);
+  };
+  const EntityId c = f.add("Corin", 20, 0, 24);
+  hit(b, 40);
+  f.zone.find(b)->pos = {60, 0, 60};
+  hit(c, 3);
+  f.zone.find(c)->pos = {60, 0, 60};
+  hit(f.me, 12);
+  f.run(25);
+  REQUIRE(f.event().parts.size() == 3);
+  CHECK(f.sink.last<proto::EventState>(f.me)->tier < 3);
+  f.zone.remove_player(b, f.sink);
+  f.run(25);
+  CHECK(f.event().parts.size() == 3);  // (kept for her, should she be back in time)
+  CHECK(f.sink.last<proto::EventState>(f.me)->tier == 3);
+  f.slay(id);
+  REQUIRE(f.until(3, [&] { return f.event().phase == EventPhase::Won; }));
+  CHECK(f.sink.chat_count(f.me, "You were among the foremost.") == 1);
+  CHECK(f.zone.find(f.me)->quests.deeds().count(tally::kEventForemost) == 1);
+  // Once it is over, what one was paid for is what one is shown, whoever leaves then.
+  f.run(25);
+  const int paid = f.sink.last<proto::EventState>(c)->tier;
+  CHECK(paid > 0);
+  CHECK(paid < 3);
+  f.zone.remove_player(f.me, f.sink);
+  f.run(25);
+  CHECK(f.event().phase == EventPhase::Won);
+  CHECK(f.sink.last<proto::EventState>(c)->tier == paid);
+}
+
+TEST_CASE("events: what works slowly counts too, and wounds from an earlier one do not", "[events][companions][zone]") {
+  const auto spell = [](const char* id) -> const AbilityDef& {
+    const AbilityDef* a = content().find_spell(id);
+    REQUIRE(a);
+    return *a;
+  };
+  Field f(giant());
+  auto init = geared(at(60, 60, "Hirer", 20));
+  init.companions = companions_to_json({{"hale_brannock", 7200.0f, 0.0f, 1.0f, CompanionMode::Follow}});
+  const EntityId hirer = f.zone.add_player(init);
+  const EntityId healer = f.add("Mercy", 20, 62, 60, "cleric");
+  f.run(30);
+  f.zone.find(f.me)->event_hurt_tick = f.t;
+  f.begin();
+  CHECK(f.zone.find(f.me)->event_hurt_tick == 0);
+  const EntityId giant_id = f.of(EventRole::Leader).at(0);
+  MobEntity* leader = f.zone.find_mob(giant_id);
+  MobEntity* pet = nullptr;
+  f.zone.for_each_mob([&](const MobEntity& m) {
+    if (m.owner == hirer) pet = f.zone.find_mob(m.id);
+  });
+  REQUIRE(pet);
+  const EntityId pet_id = pet->id;
+  const auto part = [&](EntityId who) {
+    const auto it = f.event().parts.find(f.zone.find(who)->char_id);
+    return it == f.event().parts.end() ? EventPart{} : it->second;
+  };
+  // Poison of the giant's in a companion is a blow taken, for whoever hired them...
+  f.zone.force_effect(pet_id, spell("venom_mist"), 20, f.sink, giant_id);
+  f.run(20 * 7);
+  CHECK(part(hirer).taken > 0.0);
+  // ... and what a lasting spell heals of it counts for its caster: as much as it healed.
+  pet = f.zone.find_mob(pet_id);
+  REQUIRE(pet);
+  CHECK(pet->event_hurt_tick > 0);
+  pet->hp = pet->stats.max_hp / 2;
+  f.zone.force_effect(pet_id, spell("soothing_glow"), 20, f.sink, healer);
+  f.run(20 * 7);
+  CHECK(part(healer).healed > 0.0);
+  const double full = part(healer).healed;
+  for (int i = 0; i < 20 * 7; ++i) {
+    pet = f.zone.find_mob(pet_id);
+    pet->hp = pet->stats.max_hp;
+    f.run(1);
+  }
+  CHECK(part(healer).healed < full * 1.5);
+  // A drain's ticks heal its caster, if the event's creatures hurt them.
+  for (const bool hurt : {false, true}) {
+    f.zone.force_effect(giant_id, spell("soul_siphon"), 20, f.sink, f.me);
+    for (int i = 0; i < 20 * 7; ++i) {
+      PlayerEntity* p = f.zone.find(f.me);
+      p->pos = {-60, 0, -60};
+      p->hp = p->stats.max_hp / 2;
+      p->event_hurt_tick = hurt ? f.t : 0;
+      leader = f.zone.find_mob(giant_id);
+      leader->hp = leader->stats.max_hp;
+      f.zone.tick(++f.t, f.sink);
+    }
+    CHECK(part(f.me).dealt > 0.0);
+    CHECK((part(f.me).healed > 0.0) == hurt);
+  }
+}
+
 TEST_CASE("events: with no room for a token, it is paid in coin", "[events][zone]") {
   Field f(giant());
   PlayerEntity& p = *f.zone.find(f.me);

@@ -7,8 +7,13 @@
 namespace ef::game {
 
 void Zone::count_deed(PlayerEntity& p, std::string_view what, int n) {
+  const auto before = p.quests.deeds().count(what);
   p.quests.deeds().add(what, n);
   p.deeds_dirty = p.save_dirty = true;
+  // Phase 65: a title may ask for so many of it. (Only then: the whole list of titles is sent again.)
+  const auto now = p.quests.deeds().count(what);
+  for (const TitleDef& t : content_.titles)
+    if (t.tally == what && before < t.count && now >= t.count) p.titles_dirty = true;
 }
 
 void Zone::deeds_on_kill(PlayerEntity& p, const MobDef& m) {

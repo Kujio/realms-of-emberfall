@@ -692,7 +692,7 @@ func journal_visible() -> bool:
 ## Draws what map_source reports: a top-down view around the player (minimap) or of the whole zone.
 class MapView extends Control:
 	const GOLD: Color = Color(1.0, 0.82, 0.25)
-	const EVENT_COLORS: Array[Color] = [Color(1.0, 0.3, 0.2), Color(1.0, 0.45, 0.1), Color(0.8, 0.4, 1.0), Color(1.0, 0.6, 0.35)]  # by EventMark.what
+	const EVENT_COLORS: Array[Color] = [Color(1.0, 0.3, 0.2), Color(1.0, 0.45, 0.1), Color(0.8, 0.4, 1.0), Color(1.0, 0.6, 0.35), Color(0.6, 0.25, 0.9)]  # by EventMark.what
 	var source: Callable
 	var whole_zone: bool = false
 	var range_m: float = 90.0
@@ -777,7 +777,7 @@ class MapView extends Control:
 
 
 	## Phase 65: a world event: raiders as red dots, whoever leads them (or a giant) as a larger one, a rift's shards as violet
-	## diamonds, what the raiders make for as a ring; on the minimap, an arrow at its edge while none of it is in sight.
+	## diamonds about the rift's small ring, what the raiders make for as a larger ring; on the minimap, an arrow at its edge while none of it is in sight.
 	func _draw_event(marks: Array, to_px: Callable, me: Vector2) -> void:
 		var view: Rect2 = Rect2(Vector2.ZERO, size)
 		var seen: bool = false
@@ -808,6 +808,9 @@ class MapView extends Control:
 				3:
 					draw_arc(p, r * 1.8, 0.0, TAU, 28, Color.BLACK, 4.0, true)
 					draw_arc(p, r * 1.8, 0.0, TAU, 28, c, 2.0, true)
+				4:
+					draw_arc(p, r, 0.0, TAU, 20, Color.BLACK, 4.0, true)
+					draw_arc(p, r, 0.0, TAU, 20, c, 2.0, true)
 				_:
 					draw_circle(p, r + 1.0, Color.BLACK)
 					draw_circle(p, r, c)

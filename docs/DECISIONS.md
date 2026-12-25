@@ -3314,8 +3314,10 @@ is another game's race name, and it was replaced.
   With nobody in the world none is called.
 - **What one does is worth the same whoever one is**: harm dealt, healing at 0.8 and blows taken at 0.35 of it, so that a healer or a tank is
   not behind. Only healing that heals somebody counts, and only for someone who is in the fight.
-- **Measured against an even share**, not against the best one there: a strong player does not take anything from a weak one. A quarter of an even
-  share is a good part, three quarters a great one, so that nobody has to come first.
+- **Measured against an even share**, not against the best one there. Somebody far stronger does raise what an even share is, but a quarter of it is
+  a good part already and three quarters a great one, so that nobody has to come first.
+- **Paid are those who are there when it ends.** Whoever has gone (to another zone, or out of the world) is not, and no longer counts towards the even
+  share either. What they did is kept until the end, should they come back in time.
 - **It grows by those there, up to twelve**, and by less than each one adds: more people is always easier, never pointless.
   Two hired companions weigh as much as one player: without that, one player with three of them made short work of what was made for a crowd.
 - **Whom it is beneath neither counts nor is paid** (grey levels), and does not make it harder for the others.
@@ -3324,5 +3326,6 @@ is another game's race name, and it was replaced.
   their worth is paid in coin: nothing is lost, and nothing is dropped on the ground.
 - **The gear fills waist, wrist and ear**, which the bounty clerks' does not, and sits a little below the bosses' of the same levels.
 - **The heralds send people only from a city**, and only to an event that suits them: it is a way to join in, not a way to travel.
-- **The panel shows only what is for you.** An event for other levels is on the world map and in `/events`, and is not put before you.
+- **Of an event elsewhere, the panel shows only one that is for you.** One for other levels is on the world map and in `/events`, and is not put
+  before you. In its own zone you see it whatever your level, and that it pays you nothing if it is beneath you.
 - **A raider drawn off goes back to its road.** Pulling one across the zone does not stop it, or a lone runner could win a raid.

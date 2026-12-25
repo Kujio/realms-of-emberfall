@@ -1338,6 +1338,13 @@ func _test_events() -> void:
 	again.call("set_events", {"events": [_world_event()]})
 	check(retold.is_empty(), "nor does going to another zone tell it anew")
 	again.queue_free()
+	EventUi.call("forget")  # (into the world from the list of characters)
+	var anew: Control = EventUi.new()
+	root.add_child(anew)
+	anew.connect("announced", func(over: String, title: String) -> void: retold.append([over, title]))
+	anew.call("set_events", {"events": [_world_event()]})
+	check(retold.size() == 1 and bool(anew.call("showing")), "but whoever comes into the world anew is told, and sees it")
+	anew.queue_free()
 	# In its zone.
 	told.clear()
 	ui.call("set_state", _event_state({"phase": 1, "seconds": 20}))
@@ -1373,12 +1380,17 @@ func _test_events() -> void:
 	# On the ground.
 	var fx: Node3D = (load("res://scripts/world/event_marks.gd") as GDScript).new()
 	root.add_child(fx)
-	var shards: Array = [{"x": 10.0, "z": 0.0, "what": 2}, {"x": 0.0, "z": 10.0, "what": 2}, {"x": -10.0, "z": -10.0, "what": 2}]
+	var shards: Array = [{"x": 10.0, "z": 0.0, "what": 2}, {"x": 0.0, "z": 10.0, "what": 2}, {"x": -10.0, "z": -10.0, "what": 2}, {"x": 0.0, "z": 0.0, "what": 4}]
 	fx.call("apply", _event_state({"kind": 1, "phase": 1, "want": 3, "done": 0, "marks": shards}))
 	var rift: Node3D = fx.get("rift") as Node3D
 	check(rift != null and Vector2(rift.position.x, rift.position.z).length() < 0.01, "a rift opens amid its shards")
 	fx.call("apply", _event_state({"kind": 1, "want": 3, "done": 2, "marks": shards.slice(0, 1)}))
 	check(fx.get("rift") == rift and rift.position.x < 0.01, "and stays there as they break")
+	var late: Node3D = (load("res://scripts/world/event_marks.gd") as GDScript).new()
+	root.add_child(late)
+	late.call("apply", _event_state({"kind": 1, "want": 3, "done": 3, "marks": [{"x": 4.0, "z": 5.0, "what": 4}, {"x": 30.0, "z": 5.0, "what": 1}]}))
+	check(late.get("rift") != null and (late.get("rift") as Node3D).position.x == 4.0, "whoever comes when they are all broken sees it in the same place")
+	late.queue_free()
 	fx.call("apply", _event_state({"kind": 1, "phase": 3, "want": 3, "done": 3}))
 	for i: int in 40:
 		fx.call("_process", 0.1)

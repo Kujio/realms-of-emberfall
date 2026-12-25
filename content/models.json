@@ -47,7 +47,7 @@
       "scale": 1.0, "nameplate_height": 2.15, "collision_radius": 0.5, "yaw_offset_deg": 180,
       "animations": "emberfall_humanoid",
       "placeholder": {"shape": "upright", "color": "#bf9973"},
-      "parts": {"hair": ["HairShort", "HairLong", "HairTopknot"], "beard": ["Beard"], "head": ["Hood", "Helm"], "legs": ["Robe"]},
+      "parts": {"hair": ["HairShort", "HairLong", "HairTopknot"], "beard": ["Beard"], "ears": ["EarsPointed"], "head": ["Helm", "Hood", "WizardHat", "Circlet"], "legs": ["Robe"], "back": ["Cape"], "shoulders": ["Pauldrons"], "chest": ["Tabard"]},
       "default_parts": {"hair": "HairShort", "head": "Hood"},
       "tints": {"Cloth": "#5b4a3a", "Pants": "#3e352c", "Hair": "#2d2118"},
       "attachments": {"main_hand": {"bone": "hand_R", "position": [0.0, -0.06, 0.0]}, "off_hand": {"bone": "forearm_L", "position": [0.05, -0.1, 0.0]}}
@@ -58,7 +58,7 @@
       "scale": 0.97, "nameplate_height": 2.1, "collision_radius": 0.45, "yaw_offset_deg": 180,
       "animations": "emberfall_humanoid",
       "placeholder": {"shape": "upright", "color": "#e0d9bf"},
-      "parts": {"hair": ["HairShort"]},
+      "parts": {"hair": ["HairShort", "HairLong", "HairTopknot"], "beard": ["Beard"], "ears": ["EarsPointed"], "head": ["Helm", "Hood", "WizardHat", "Circlet"], "legs": ["Robe"], "back": ["Cape"], "shoulders": ["Pauldrons"], "chest": ["Tabard"]},
       "default_parts": {"hair": ""},
       "tints": {"Skin": "#ded6bd", "Cloth": "#d6cfb4", "Pants": "#cfc8ad", "Leather": "#8e8670", "Trim": "#7a7260", "Eyes": "#ff5a1f"}
     },
@@ -68,7 +68,7 @@
       "scale": 1.0, "nameplate_height": 2.25, "collision_radius": 0.55, "yaw_offset_deg": 180,
       "animations": "emberfall_humanoid",
       "placeholder": {"shape": "upright", "color": "#998066"},
-      "parts": {"hair": ["HairShort", "HairLong"], "beard": ["Beard"]},
+      "parts": {"hair": ["HairShort", "HairLong", "HairTopknot"], "beard": ["Beard"], "ears": ["EarsPointed"], "head": ["Helm", "Hood", "WizardHat", "Circlet"], "legs": ["Robe"], "back": ["Cape"], "shoulders": ["Pauldrons"], "chest": ["Tabard"]},
       "default_parts": {"hair": "HairLong", "beard": "Beard"},
       "tints": {"Skin": "#a58a6c", "Cloth": "#6d5a43", "Pants": "#4f4232", "Hair": "#4a3b2a"}
     },
@@ -78,7 +78,7 @@
       "scale": 0.8, "nameplate_height": 2.05, "collision_radius": 0.35, "yaw_offset_deg": 180,
       "animations": "emberfall_humanoid",
       "placeholder": {"shape": "upright", "color": "#f27326"},
-      "parts": {"hair": ["HairTopknot"], "ears": ["EarsPointed"]},
+      "parts": {"hair": ["HairShort", "HairLong", "HairTopknot"], "beard": ["Beard"], "ears": ["EarsPointed"], "head": ["Helm", "Hood", "WizardHat", "Circlet"], "legs": ["Robe"], "back": ["Cape"], "shoulders": ["Pauldrons"], "chest": ["Tabard"]},
       "default_parts": {"hair": "HairTopknot", "ears": "EarsPointed"},
       "tints": {"Skin": "#e2622a", "Cloth": "#5a1f12", "Pants": "#3a140c", "Hair": "#1c0a06", "Eyes": "#ffe14a"}
     },
@@ -88,7 +88,7 @@
       "scale": 1.05, "nameplate_height": 2.35, "collision_radius": 0.6, "yaw_offset_deg": 180,
       "animations": "emberfall_humanoid",
       "placeholder": {"shape": "upright", "color": "#664d2e"},
-      "parts": {"hair": ["HairLong"], "beard": ["Beard"]},
+      "parts": {"hair": ["HairShort", "HairLong", "HairTopknot"], "beard": ["Beard"], "ears": ["EarsPointed"], "head": ["Helm", "Hood", "WizardHat", "Circlet"], "legs": ["Robe"], "back": ["Cape"], "shoulders": ["Pauldrons"], "chest": ["Tabard"]},
       "default_parts": {"hair": "HairLong", "beard": "Beard"},
       "tints": {"*": "#5e4528", "Hair": "#4f7a2a", "Eyes": "#b9ff5e"}
     },
@@ -98,7 +98,7 @@
       "scale": 1.0, "nameplate_height": 2.1, "collision_radius": 0.45, "yaw_offset_deg": 180,
       "animations": "emberfall_humanoid",
       "placeholder": {"shape": "upright", "color": "#b3d9f2"},
-      "parts": {"head": ["Hood"], "legs": ["Robe"], "hair": ["HairLong"]},
+      "parts": {"hair": ["HairShort", "HairLong", "HairTopknot"], "beard": ["Beard"], "ears": ["EarsPointed"], "head": ["Helm", "Hood", "WizardHat", "Circlet"], "legs": ["Robe"], "back": ["Cape"], "shoulders": ["Pauldrons"], "chest": ["Tabard"]},
       "default_parts": {"head": "Hood", "legs": "Robe", "hair": ""},
       "tints": {"*": "#a9c8dc", "Eyes": "#e8fbff"}
     },
@@ -149,7 +149,7 @@
     {"id": "horror", "scene": "", "scale": 1.0, "nameplate_height": 2.4, "collision_radius": 0.55, "placeholder": {"shape": "upright", "color": "#335940"}},
     {"id": "strongbox", "scene": "", "scale": 1.0, "nameplate_height": 1.1, "collision_radius": 0.5, "placeholder": {"shape": "low", "color": "#7a5a34"}},
     {"id": "rift_shard", "static": true, "scene": "res://zones/props/rift_shard.tscn", "scale": 1.0, "nameplate_height": 3.5, "collision_radius": 0.8, "placeholder": {"shape": "upright", "color": "#b83df2"}},
-    {"id": "riftling", "scene": "res://assets/models/emberfall_basic/humanoid_male.glb", "scale": 0.8, "nameplate_height": 2.05, "collision_radius": 0.35, "yaw_offset_deg": 180, "animations": "emberfall_humanoid", "placeholder": {"shape": "upright", "color": "#7a3aa8"}, "parts": {"hair": ["HairTopknot"], "ears": ["EarsPointed"]}, "default_parts": {"hair": "HairTopknot", "ears": "EarsPointed"}, "tints": {"Skin": "#5b2c86", "Cloth": "#24123a", "Pants": "#1a0d2b", "Hair": "#0f0818", "Eyes": "#ff7af0"}},
+    {"id": "riftling", "scene": "res://assets/models/emberfall_basic/humanoid_male.glb", "scale": 0.8, "nameplate_height": 2.05, "collision_radius": 0.35, "yaw_offset_deg": 180, "animations": "emberfall_humanoid", "placeholder": {"shape": "upright", "color": "#7a3aa8"}, "parts": {"hair": ["HairShort", "HairLong", "HairTopknot"], "beard": ["Beard"], "ears": ["EarsPointed"], "head": ["Helm", "Hood", "WizardHat", "Circlet"], "legs": ["Robe"], "back": ["Cape"], "shoulders": ["Pauldrons"], "chest": ["Tabard"]}, "default_parts": {"hair": "HairTopknot", "ears": "EarsPointed"}, "tints": {"Skin": "#5b2c86", "Cloth": "#24123a", "Pants": "#1a0d2b", "Hair": "#0f0818", "Eyes": "#ff7af0"}},
     {"id": "station_forge", "static": true, "scene": "res://zones/props/station_forge.tscn", "scale": 1.0, "nameplate_height": 2.0, "collision_radius": 1.0, "placeholder": {"shape": "low", "color": "#3a3633"}},
     {"id": "station_loom", "static": true, "scene": "res://zones/props/station_loom.tscn", "scale": 1.0, "nameplate_height": 2.6, "collision_radius": 1.0, "placeholder": {"shape": "low", "color": "#7a5a34"}},
     {"id": "station_oven", "static": true, "scene": "res://zones/props/station_oven.tscn", "scale": 1.0, "nameplate_height": 2.4, "collision_radius": 1.0, "placeholder": {"shape": "low", "color": "#8a847a"}},

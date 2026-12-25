@@ -24,6 +24,7 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
   tokens.
 - **Seven new deeds and two new titles**, for those who come when the heralds call.
 - New commands: `/events` tells what is on, `/events go` takes you there from a city.
+- **Fixed**: bounty clerks, artisans, soulbinders and suppliers wore every hat, cape and head of hair at once.
 
 # Realms of Emberfall 0.57.0
 

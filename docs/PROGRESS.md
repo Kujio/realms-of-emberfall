@@ -88,7 +88,7 @@ A reason to be in the same place at the same time. The protocol goes to v39, so 
   creatures until they are broken and their keeper after them; a giant on a long walk. 26 of them for levels 1 to 60 (`content/events.json`, made
   by `gen_events.py` from `tools/world_events.py`).
 - **When and where**: one at a time, the first ten minutes after a start, then every 25 to 40 minutes, in a land that suits the levels of
-  those online, and never one of the last four. People have three minutes to gather.
+  those online, and not one of the last four unless nothing else suits them. People have three minutes to gather.
 - **No group needed**: harm done, healing and blows taken are counted, those of pets and companions for whoever they follow, and measured
   against an even share. It grows with those who come, up to twelve.
 - **Pay**: experience, coin and tokens in three measures; a lost one pays a little. **Mustermasters** in the three cities take tokens for 24
@@ -97,8 +97,11 @@ A reason to be in the same place at the same time. The protocol goes to v39, so 
 - **Client**: the panel over the quest tracker (what, how far, how long, one's own part), marks on the minimap, the zone's and the world map, a banner
   as one is called, begins and ends, the rift itself and the line raiders must not reach.
 - **Seven deeds and two titles** for coming when called.
+- **Seven of the simple figures no longer wear everything at once**: riftlings, the 30 hooded townsfolk (clerks, artisans, soulbinders), and
+  the plain skeletons, imps, giants, treants and wraiths that share the players' model, drew every hat, cape and head of hair it has. The validator now asks that each such part is in
+  a group.
 - **Checks**: `test_events.cpp` (rules, choice, content, each kind on its ground, pay, over the wire, hostile traffic), a client section,
-  `event_check.py` in the content validator with 37 more broken copies in its self-test, `gen_events.py --check` in CI, and the autotest's
+  `event_check.py` in the content validator with 42 more broken copies in its self-test, `gen_events.py --check` in CI, and the autotest's
   `--event ID,LEVEL`.
 
 **Stubbed / limitations**

@@ -4,8 +4,8 @@ extends Node3D
 
 const EventUi := preload("res://scripts/ui/event_ui.gd")
 
-const MARK_SHARD: int = 2
 const MARK_GOAL: int = 3
+const MARK_RIFT: int = 4
 const RIFT_COLOR: Color = Color(0.42, 0.06, 0.86)
 const GOAL_COLOR: Color = Color(1.0, 0.42, 0.2)
 const RIFT_HEIGHT: float = 6.4
@@ -26,20 +26,17 @@ var _open_to: float = 0.0
 func apply(st: Dictionary) -> void:
 	var phase: int = int(st["phase"])
 	var on: bool = phase == EventUi.MUSTER or phase == EventUi.RUNNING
-	var shards: Array[Vector2] = []
+	var middle: Array[Vector2] = []
 	var line: Array[Vector2] = []
 	for m: Variant in st["marks"]:
 		var md: Dictionary = m
-		if int(md["what"]) == MARK_SHARD:
-			shards.append(Vector2(float(md["x"]), float(md["z"])))
+		if int(md["what"]) == MARK_RIFT:
+			middle.append(Vector2(float(md["x"]), float(md["z"])))
 		elif int(md["what"]) == MARK_GOAL:
 			line.append(Vector2(float(md["x"]), float(md["z"])))
 	if on and int(st["kind"]) == EventUi.RIFT:
-		if rift == null and not shards.is_empty():  # it stays where it opened, however many shards are left
-			var mid: Vector2 = Vector2.ZERO
-			for s: Vector2 in shards:
-				mid += s
-			_build_rift(mid / float(shards.size()))
+		if rift == null and not middle.is_empty():
+			_build_rift(middle[0])
 		_open_to = 0.35 if phase == EventUi.MUSTER else 0.55 + 0.45 * (1.0 - EventUi.share_done(st))
 	elif rift != null:
 		_open_to = 0.0

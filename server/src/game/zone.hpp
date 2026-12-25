@@ -396,6 +396,7 @@ struct ZoneEvent {
   std::vector<Shard> shards;
   std::vector<EntityId> creatures;         // all it brought that are still there
   std::map<std::int64_t, EventPart> parts;  // by character id
+  std::pair<double, int> settled;           // once over: what it was paid by (event_done_by_all as it ended)
 };
 
 struct NpcEntity {
@@ -1457,6 +1458,7 @@ class Zone {
   void event_over(bool won, ZoneSink& sink);
   void event_clear_creatures(ZoneSink& sink);
   void event_reward_all(bool won, ZoneSink& sink);
+  std::pair<double, int> event_done_by_all() const;
   bool event_arrived(const MobEntity& m) const;
   void event_say(const std::string& text, ZoneSink& sink);  // to everybody in the zone
   void send_event(const PlayerEntity& p, ZoneSink& sink);

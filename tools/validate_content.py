@@ -13,6 +13,7 @@ from pathlib import Path as _Path
 _sys.path.insert(0, str(_Path(__file__).resolve().parent))
 import world_check  # noqa: E402
 import progression_check  # noqa: E402
+from progression_check import utf8_len  # noqa: E402
 import social_check  # noqa: E402
 import craft_check  # noqa: E402
 import companion_check  # noqa: E402
@@ -77,9 +78,10 @@ class Checker:
 
     def spawn(self, d: dict, key: str, where: str) -> tuple[float, float]:
         s = self.obj(d.get(key), f"{where}.{key}")
+        at: dict[str, float] = {}
         for k in ("x", "y", "z", "yaw"):
-            self.number(s, k, f"{where}.{key}")
-        return (float(s.get("x", 0) or 0), float(s.get("z", 0) or 0))
+            at[k] = self.number(s, k, f"{where}.{key}")
+        return at["x"], at["z"]
 
     def list_of(self, doc, key: str, file: str) -> list[dict]:
         if not isinstance(doc, dict) or not isinstance(doc.get(key), list):
@@ -96,8 +98,8 @@ class Checker:
                 self.err(f"{kind} id '{iid}' must be 1-32 chars of [a-z0-9_]")
             if iid in seen:
                 self.err(f"duplicate {kind} id '{iid}'")
-            if not 1 <= len(name) <= 48:
-                self.err(f"{kind} '{iid}': name must be 1-48 chars")
+            if not 1 <= utf8_len(name) <= 48:  # (bytes, as the server counts)
+                self.err(f"{kind} '{iid}': name must be 1-48 bytes (UTF-8)")
             seen.add(iid)
         return seen
 
@@ -1361,7 +1363,7 @@ def validate_items(c: Checker, content_dir: Path, rules: dict, classes: list[dic
             c.err(f"{w}: rarity must be common, uncommon, rare, or epic")
         name = it.get("name")
         if not isinstance(name, str) or not 1 <= len(name) <= 48:
-            c.err(f"{w}: name must be 1-48 chars")
+            c.err(f"{w}: name must be 1-48 bytes (UTF-8)")
         if len(it.get("description", "")) > 256:
             c.err(f"{w}: description must be at most 256 chars")
         slots = it.get("slots", [])
@@ -1817,6 +1819,12 @@ SELF_TESTS = [
     ("events.json", lambda d: _in(d, "events", "rift_steppe").pop("through"), "through: must be an object"),
     ("events.json", lambda d: _in(d, "events", "rift_steppe").__setitem__("through_seconds", 1), "through_seconds must be 3..120"),
     ("events.json", lambda d: _in(d, "events", "rift_steppe")["muster"].pop("yaw"), "'yaw' must be a finite number"),
+    ("events.json", lambda d: _in(d, "events", "rift_steppe")["muster"].__setitem__("x", "bad"), "'x' must be a finite number"),
+    ("events.json", lambda d: _in(d, "events", "rift_steppe").__setitem__("name", "\u00e9" * 25), "name must be 1-48 bytes (UTF-8)"),
+    ("events.json", lambda d: _in(d, "events", "giant_redrock").__setitem__("bears", False), "'bears' must be an integer"),
+    ("events.json", lambda d: _in(d, "events", "giant_redrock").__setitem__("wave_seconds", "bad"), "'wave_seconds' must be a finite number"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("through_seconds", "bad"), "'through_seconds' must be a finite number"),
+    ("models.json", lambda d: _in(d, "models", "riftling")["parts"].pop("head"), "'Helm' is always shown on it, and is one of several to choose from on another"),
     # Phase 62: hired companions.
     ("companions.json", lambda d: d.pop("rules"), "companions.rules: must be an object"),
     ("companions.json", lambda d: d["rules"].__setitem__("max_hired", 6), "max_hired must be 1..5"),

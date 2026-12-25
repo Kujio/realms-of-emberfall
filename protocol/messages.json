@@ -59,7 +59,7 @@
     "EventMark": [
       {"name": "x", "type": "f32"},
       {"name": "z", "type": "f32"},
-      {"name": "what", "type": "u8", "_comment": "0 a raider, 1 a leader or the giant, 2 a rift's shard, 3 what the raiders make for"}
+      {"name": "what", "type": "u8", "_comment": "0 a raider, 1 a leader or the giant, 2 a rift's shard, 3 what the raiders make for, 4 the rift itself"}
     ],
     "WorldEvent": [
       {"name": "id", "type": "string", "max": 32, "_comment": "content/events.json"},

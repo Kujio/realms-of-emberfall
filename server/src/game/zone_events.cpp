@@ -22,6 +22,9 @@ bool Zone::start_event(const EventDef& def, float muster_seconds, ZoneSink& sink
   if (event_ || def.zone != def_.id || def.way.empty()) return false;
   event_ = std::make_unique<ZoneEvent>();
   event_->def = &def;
+  // Wounds from an earlier one are nothing to this one.
+  for (auto& [id, p] : players_) p.event_hurt_tick = 0;
+  for (auto& [id, m] : mobs_) m.event_hurt_tick = 0;
   event_->until = tick_ + std::max<std::uint32_t>(1, ticks(muster_seconds));
   for (const auto& [id, p] : players_) send_event(p, sink);
   return true;
@@ -310,6 +313,7 @@ void Zone::event_clear_creatures(ZoneSink& sink) {
 }
 
 void Zone::event_over(bool won, ZoneSink& sink) {
+  event_->settled = event_done_by_all();
   event_->phase = won ? EventPhase::Won : EventPhase::Lost;
   event_->until = tick_ + std::max<std::uint32_t>(1, ticks(content_.events.rules.linger_seconds));
   event_clear_creatures(sink);
@@ -317,16 +321,25 @@ void Zone::event_over(bool won, ZoneSink& sink) {
   event_reward_all(won, sink);
 }
 
+// What all who are here did, and how many they are. Whoever has gone is not paid, and takes nothing from the shares of
+// those who stayed; what they did is kept for them until the end.
+std::pair<double, int> Zone::event_done_by_all() const {
+  if (event_->phase == EventPhase::Won || event_->phase == EventPhase::Lost) return event_->settled;
+  double total = 0.0;
+  int players = 0;
+  for (const auto& [id, p] : players_)
+    if (const auto it = event_->parts.find(p.char_id); it != event_->parts.end())
+      if (const double s = event_score(content_.events.rules, it->second); s > 0.0) {
+        total += s;
+        ++players;
+      }
+  return {total, players};
+}
+
 void Zone::event_reward_all(bool won, ZoneSink& sink) {
   const EventContent& ec = content_.events;
   const EventDef& d = *event_->def;
-  double total = 0.0;
-  int players = 0;
-  for (const auto& [id, part] : event_->parts)
-    if (const double s = event_score(ec.rules, part); s > 0.0) {
-      total += s;
-      ++players;
-    }
+  const auto [total, players] = event_done_by_all();
   const EventToken* token = ec.token_for(d);
   const ItemDef* item = token ? content_.find_item(token->item) : nullptr;
   for (const auto& [cid, part] : event_->parts) {
@@ -355,7 +368,6 @@ void Zone::event_reward_all(bool won, ZoneSink& sink) {
       count_deed(*p, tally::kEvent);
       count_deed(*p, d.kind == EventKind::March ? tally::kEventRaid : d.kind == EventKind::Rift ? tally::kEventRift : tally::kEventGiant);
       if (tier >= 3 && players > 1) count_deed(*p, tally::kEventForemost);
-      p->titles_dirty = true;
     }
     award_xp(*p, quest_xp(r.xp_levels, total_xp_for_level(level + 1, rules_.xp) - total_xp_for_level(level, rules_.xp)), sink);
     p->save_dirty = true;
@@ -384,6 +396,7 @@ void Zone::send_event(const PlayerEntity& p, ZoneSink& sink) {
   const auto mark = [&](const Vec3& at, std::uint8_t what) {
     if (st.marks.size() < 24) st.marks.push_back({at.x, at.z, what});
   };
+  const bool on = event_->phase == EventPhase::Muster || event_->phase == EventPhase::Running;
   const MobEntity* leader = find_mob(event_->leader);
   if (leader && !leader->alive()) leader = nullptr;
   switch (d.kind) {
@@ -404,8 +417,14 @@ void Zone::send_event(const PlayerEntity& p, ZoneSink& sink) {
       st.want = word(static_cast<int>(d.way.size()));
       st.done = word(static_cast<int>(std::count_if(event_->shards.begin(), event_->shards.end(), [](const auto& s) { return s.broken; })));
       if (leader) st.goal = std::string("Slay ") + leader->def->name.substr(0, 58);
+      if (on) {  // the rift itself, amid where its shards stand or stood
+        Vec3 mid;
+        for (const auto& at : d.way) mid = {mid.x + at.x, 0.0f, mid.z + at.z};
+        const auto n = static_cast<float>(d.way.size());
+        mark({mid.x / n, 0.0f, mid.z / n}, 4);
+      }
       for (std::size_t i = 0; i < d.way.size(); ++i)
-        if (event_->phase <= EventPhase::Running && (event_->shards.empty() || (i < event_->shards.size() && !event_->shards[i].broken))) mark({d.way[i].x, 0.0f, d.way[i].z}, 2);
+        if (on && (event_->shards.empty() || (i < event_->shards.size() && !event_->shards[i].broken))) mark({d.way[i].x, 0.0f, d.way[i].z}, 2);
       break;
     case EventKind::Giant:
       st.want = 100;
@@ -418,13 +437,7 @@ void Zone::send_event(const PlayerEntity& p, ZoneSink& sink) {
       if (const MobEntity* m = find_mob(id); m && m->alive() && (m->event_role == EventRole::Leader || m->event_role == EventRole::Raider))
         mark(m->pos, m->event_role == EventRole::Leader ? 1 : 0);
   if (const auto it = event_->parts.find(p.char_id); it != event_->parts.end()) {
-    double total = 0.0;
-    int players = 0;
-    for (const auto& [cid, part] : event_->parts)
-      if (const double s = event_score(R, part); s > 0.0) {
-        total += s;
-        ++players;
-      }
+    const auto [total, players] = event_done_by_all();
     st.tier = static_cast<std::uint8_t>(event_tier(R, event_score(R, it->second), total, players));
   }
   send(sink, p, st);

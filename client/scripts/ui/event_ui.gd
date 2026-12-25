@@ -168,6 +168,12 @@ func set_state(msg: Dictionary) -> void:
 	refresh()
 
 
+## Someone comes into the world anew (not from another zone): what they closed or were told before is long ago.
+static func forget() -> void:
+	_waved_off = ""
+	_told = ""
+
+
 func wave_off() -> void:
 	_waved_off = str(elsewhere.get("id", ""))
 	refresh()
