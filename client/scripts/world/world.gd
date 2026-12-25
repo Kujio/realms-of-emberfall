@@ -238,6 +238,7 @@ func _ready() -> void:
 	chat.my_name = local_player.display_name
 	hud.my_name = local_player.display_name
 	hud.social.set("my_name", local_player.display_name)
+	hud.board.set("my_name", local_player.display_name)
 	hud.items.set("my_name", local_player.display_name)
 	Session.world_message.connect(_on_world_message)
 	_show_zone_banner()
@@ -517,6 +518,7 @@ func _run_bound_action(k: InputEventKey) -> bool:
 		"spellbook": func() -> void: hud.spells.call("toggle_spellbook"),
 		"interact": interact,
 		"group_window": func() -> void: hud.social.call("toggle_group"),
+		"board_window": func() -> void: hud.board.call("toggle"),
 		"raid_window": func() -> void: hud.social.call("toggle_raid"),
 		"guild_window": func() -> void: hud.social.call("toggle_guild"),
 		"friends_window": func() -> void: hud.social.call("toggle_friends"),
@@ -791,6 +793,11 @@ func interact() -> void:
 		"recruiter":
 			hud.companions.set("wanted", true)
 			Net.send(Proto.encode_recruiter_open({"npc_id": target_id}))
+		"herald":  # Phase 64: they say their piece, and the board opens
+			Net.send(Proto.encode_npc_talk({"npc_id": target_id}))
+			_close_other_npc_windows()
+			hud.crafts.call("close_windows")
+			hud.board.call("open")
 		"teleporter", "ferry", "binder":
 			Net.send(Proto.encode_travel_open({"npc_id": target_id}))
 		"questgiver", "mount":  # (Phase 50: a mount at the rail: the server says what it is, and opens its keeper's goods)
@@ -806,6 +813,11 @@ func interact() -> void:
 			Net.send(Proto.encode_auction_open({"npc_id": target_id}))
 		_:
 			Net.send(Proto.encode_trainer_open({"npc_id": target_id}))
+
+
+## Phase 64: lets in, or turns away, someone who asks to join us.
+func answer_ask(ask_id: int, accept: bool) -> void:
+	Net.send(Proto.encode_board_answer({"ask_id": ask_id, "accept": accept}))
 
 
 func dialog_choose(npc_id: int, key: String) -> void:
@@ -1097,6 +1109,8 @@ func _on_command(cmd: String, args: String) -> void:
 			hud.spells.call("toggle_spellbook")
 		"group":
 			hud.social.call("toggle_group")
+		"board":
+			hud.board.call("toggle")
 		"raidwindow":
 			hud.social.call("toggle_raid")
 		"friends":
@@ -1128,7 +1142,7 @@ func _on_command(cmd: String, args: String) -> void:
 		"inventory", "inv":
 			hud.toggle_inventory()
 		"help":
-			chat.add_system("Here: /sit /stand /loc /con /attack /autofire /target NAME /cast N /stopcast /stopsong /pet ORDER /companion ORDER [NAME] /book /skills /trade [NAME] /inv /group /friends.")
+			chat.add_system("Here: /sit /stand /loc /con /attack /autofire /target NAME /cast N /stopcast /stopsong /pet ORDER /companion ORDER [NAME] /book /skills /trade [NAME] /inv /group /board /friends.")
 			send_command("help")
 		_:
 			# Everything else (groups, guilds, friends, /who, /assist, /gm, ...) is the server's.
@@ -1502,10 +1516,16 @@ func _on_world_message(msg: Dictionary) -> void:
 			group_state = msg
 			hud.social.call("set_group", msg)
 			hud.world_ui.call("refresh_sharing")
+			hud.board.call("refresh")
+		Proto.BOARD_STATE:
+			hud.board.call("show_board", msg)
 		Proto.SOCIAL_INVITE:
-			UI.sound("invite")
-			last_invite = msg
-			hud.social.call("show_invite", msg)
+			if int(msg["ask_id"]) != 0 and int(msg["expires_ms"]) == 0:  # an ask that was shown us no longer stands
+				hud.social.call("close_ask", int(msg["ask_id"]))
+			else:
+				UI.sound("invite")
+				last_invite = msg
+				hud.social.call("show_invite", msg)
 		Proto.GUILD_INFO:
 			guild_info = msg
 			hud.social.call("set_guild", msg)
@@ -1927,7 +1947,7 @@ func _build_hud() -> void:
 
 	var help: Label = Label.new()
 	# Short enough for a 1280-wide window (the full list is under Settings, Keys).
-	help.text = "WASD move  Q/E strafe  Right-drag look  Tab target  F2-F6 group  R attack  1-0 hotbar  K abilities  J skills  B book  I pack  L loot  T talk  C con  X sit  P group  Y raid  G guild  O friends  Enter chat  Esc menu"
+	help.text = "WASD move  Q/E strafe  Right-drag look  Tab target  F2-F6 group  R attack  1-0 hotbar  K abilities  J skills  B book  I pack  L loot  T talk  C con  X sit  P group  N board  Y raid  G guild  O friends  Enter chat  Esc menu"
 	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	help.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -1980,6 +2000,18 @@ func _build_hud() -> void:
 	hud.world_ui.set("grouped", func() -> bool: return (group_state.get("members", []) as Array).size() > 1)
 	hud.world_ui.set("level_source", func() -> int: return my_level)
 	hud.world_ui.call("set_map_source", map_snapshot, str(info["zone_id"]))
+	hud.board.set("level_source", func() -> int: return my_level)
+	hud.board.set("group_source", func() -> Dictionary: return group_state)
+	hud.board.connect("opened", func(on: bool) -> void: Net.send(Proto.encode_board_open({"open": on})))
+	hud.board.connect("posted", func(notice: Dictionary) -> void: Net.send(Proto.encode_board_post(notice)))
+	hud.board.connect("taken_down", func() -> void: Net.send(Proto.encode_board_take_down({})))
+	hud.board.connect("joined", func(id: int, rev: int, ask: bool, group_id: int) -> void: Net.send(Proto.encode_board_join({"notice_id": id, "rev": rev, "ask": ask, "group_id": group_id})))
+	hud.board.connect("answered", func(ask_id: int, accept: bool) -> void:
+		answer_ask(ask_id, accept)
+		hud.social.call("close_ask", ask_id))
+	hud.social.connect("ask_answered", answer_ask)
+	hud.board.connect("command", send_command)
+	hud.board.connect("tell_requested", func(who: String) -> void: chat.focus_input("/tell %s " % who))
 	hud.social.connect("command", send_command)
 	hud.social.connect("target_requested", set_target)
 	hud.social.connect("tell_requested", func(who: String) -> void: chat.focus_input("/tell %s " % who))

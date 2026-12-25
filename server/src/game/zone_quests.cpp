@@ -118,6 +118,10 @@ void Zone::npc_talk(EntityId player, EntityId npc, ZoneSink& sink) {
   // Phase 46: a hawker hailed shows its tray (a client's Talk on any townsperson is this message).
   if (who && who->def->role == "vendor" && !npcs_.contains(npc)) return vendor_open(player, npc, sink);
   if (who && who->def->role == "mount") return mount_look(p, *who, sink);  // Phase 50
+  if (const NpcEntity* h = who && who->def->role == "herald" ? npc_in_reach(p, npc, "herald") : nullptr) {  // Phase 64 (the board itself is the game server's)
+    if (!npc_refuses(p, *h, sink)) send(sink, p, proto::ChatMessage{kChatSay, cut(h->def->name, 32), cut(h->def->greeting, 256), h->id});
+    return;
+  }
   if (!who || who->def->role != "questgiver" || !std::binary_search(p.known.begin(), p.known.end(), npc))
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "They have nothing to say to you."});
   const NpcEntity* n = npc_in_reach(p, npc, "questgiver");
@@ -126,6 +130,11 @@ void Zone::npc_talk(EntityId player, EntityId npc, ZoneSink& sink) {
   walker_attend(npc, p);
   advance_at_npc(p, *n, sink);
   send_dialog(p, *n, n->def->greeting, sink);
+}
+
+const NpcEntity* Zone::herald() const {
+  const auto it = std::find_if(npcs_.begin(), npcs_.end(), [](const auto& kv) { return kv.second.def->role == "herald"; });
+  return it == npcs_.end() ? nullptr : &it->second;
 }
 
 // Phase 59: a daily is on offer on the days its giver's turn comes round to it; the rest always.

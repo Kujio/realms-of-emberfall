@@ -80,6 +80,9 @@ class GroupRegistry {
   GroupChange invite(std::int64_t from, const std::string& from_name, std::int64_t to, double expires_at);
   // Joins the inviter's group (forming it if the inviter is still on their own).
   GroupChange accept(std::int64_t who, const std::string& who_name);
+  // Phase 64: `who` asked to join `lead` (alone, or the leader of a group) and has been let in: as accept, without an
+  // invitation. One that `who` had waiting from anyone else is dropped.
+  GroupChange admit(std::int64_t lead, const std::string& lead_name, std::int64_t who, const std::string& who_name);
   // Drops the invitation; returns the inviter (0 if there was none).
   std::int64_t decline(std::int64_t who);
   // Leaving hands leadership to the next member; a group of one disbands.

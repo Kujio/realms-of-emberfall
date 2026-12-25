@@ -134,8 +134,38 @@ static func build() -> Theme:
 	t.set_stylebox("slider", "HSlider", _box(Color("#0b090d"), FRAME.darkened(0.3), 1, 3, 0.0))
 	t.set_stylebox("grabber_area", "HSlider", _box(FRAME, Color(0, 0, 0, 0), 0, 3, 0.0))
 	t.set_stylebox("grabber_area_highlight", "HSlider", _box(FRAME_LIT, Color(0, 0, 0, 0), 0, 3, 0.0))
+	_tick_boxes(t)
 	_apply_frames(t)
 	return t
+
+
+## Phase 64: tick boxes in our own colours. Godot's empty box is a dark, see-through square, made for its light grey
+## panels: on ours nobody could see that there was anything to tick.
+static func _tick_boxes(t: Theme) -> void:
+	for on: bool in [false, true]:
+		for off: bool in [false, true]:
+			var icon: Texture2D = tick_box(on, off)
+			var state: String = ("checked" if on else "unchecked") + ("_disabled" if off else "")
+			t.set_icon(state, "CheckBox", icon)
+			t.set_icon(state, "PopupMenu", icon)
+
+
+## A box 16 px across (drawn at twice that, like the frames), with a gold tick or without.
+static func tick_box(ticked: bool, disabled: bool) -> Texture2D:
+	const SIZE: int = 32
+	var edge: Color = DISABLED if disabled else FRAME_LIT
+	var img: Image = Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	img.fill_rect(Rect2i(2, 2, 28, 28), edge)
+	img.fill_rect(Rect2i(5, 5, 22, 22), Color("#0e0b10"))
+	if ticked:
+		var ink: Color = DISABLED if disabled else GOLD
+		for i: int in 6:  # down to the corner, then up
+			img.fill_rect(Rect2i(8 + i, 14 + i, 2, 5), ink)
+		for i: int in 11:
+			img.fill_rect(Rect2i(13 + i, 19 - i, 2, 5), ink)
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	tex.set_size_override(Vector2i(SIZE / 2, SIZE / 2))
+	return tex
 
 
 ## The drawn frames over the flat styleboxes, each only where its art loaded.

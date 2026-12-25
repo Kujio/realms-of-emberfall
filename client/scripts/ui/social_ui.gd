@@ -9,6 +9,8 @@ extends Control
 signal command(text: String)
 signal target_requested(entity_id: int)
 signal tell_requested(name: String)
+signal board_requested  # Phase 64: the group board
+signal ask_answered(ask_id: int, accept: bool)  # and who asks to join us by it
 
 const UIArt := preload("res://scripts/ui/ui_art.gd")
 const LOOT_RULES: Array[String] = ["Need before greed", "Round robin"]
@@ -19,6 +21,8 @@ const INVITE_GROUP: int = 0
 const INVITE_GUILD: int = 1
 const INVITE_RAID: int = 2
 const INVITE_QUEST: int = 3  # Phase 60: a group mate shares a quest (guild_name is the quest's)
+const INVITE_ASK: int = 4  # Phase 64: someone answers our notice on the group board (guild_name is who they are)
+const INVITE_ASK_GROUP: int = 5  # and would bring a group to our raid
 ## GuildRankInfo.permissions bits (server game/social_types.hpp GuildPerm).
 const PERM_INVITE: int = 1
 const PERM_REMOVE: int = 2
@@ -74,6 +78,7 @@ var _raid_buttons: Dictionary = {}
 var _invite_win: PanelContainer
 var _invite_text: Label
 var _invite_expires: float = 0.0
+var _asks_waiting: Array[Dictionary] = []  # Phase 64: who asks to join us, while another popup is up
 
 
 func _ready() -> void:
@@ -129,7 +134,7 @@ func _window(title_text: String, width: float, node_name: String) -> Array:
 	close.text = "x"
 	close.pressed.connect(func() -> void: win.visible = false)
 	head.add_child(close)
-	return [win, box, title]
+	return [win, box, title, close]
 
 
 func _button(parent: Control, text: String, on_pressed: Callable) -> Button:
@@ -186,6 +191,7 @@ func _build_group() -> void:
 	_group_buttons["leader"] = _button(row1, "Lead", func() -> void:
 		if selected_member != "":
 			send_command("makeleader " + selected_member))
+	_button(row1, "Board", func() -> void: board_requested.emit()).tooltip_text = "Find company on the group board"
 	_loot_rule = OptionButton.new()
 	for r: String in LOOT_RULES:
 		_loot_rule.add_item(r)
@@ -205,7 +211,7 @@ func set_group(msg: Dictionary) -> void:
 		_group_rows.remove_child(c)
 		c.queue_free()
 	if not grouped:
-		_group_rows.add_child(_small("You are not in a group. Target a player and press Invite (or /invite NAME)."))
+		_group_rows.add_child(_small("You are not in a group. Target a player and press Invite (or /invite NAME), or look on the Board."))
 		selected_member = ""
 	for m: Variant in msg["members"]:
 		_group_rows.add_child(_member_row(m as Dictionary, leader))
@@ -796,7 +802,7 @@ func show_who(msg: Dictionary) -> void:
 		var g: String = " <%s>" % str(ed["guild"]) if str(ed["guild"]) != "" else ""
 		l.text = "%s[%d %s] %s (%s)%s  %s%s" % ["*GM* " if bool(ed["gm"]) else "", int(ed["level"]), str(ed["class_id"]).capitalize(),
 			str(ed["name"]) + (" " + str(ed["title"]) if str(ed.get("title", "")) != "" else ""),
-			str(ed["race"]).capitalize(), g, str(ed["zone"]), "  LFG" if int(ed["group_size"]) == 0 else "  grouped"]
+			str(ed["race"]).capitalize(), g, str(ed["zone"]), "  LFG" if bool(ed.get("seeking", false)) else "" if int(ed["group_size"]) == 0 else "  grouped"]
 		l.add_theme_font_size_override("font_size", 12)
 		row.add_child(l)
 		var who_name: String = str(ed["name"])
@@ -816,6 +822,7 @@ func who_visible() -> bool:
 func _build_invite() -> void:
 	var w: Array = _window("Invitation", 320.0, "InviteWindow")
 	_invite_win = w[0]
+	(w[3] as Button).pressed.connect(_next_invite)  # left unanswered: on to who else asks
 	place(_invite_win, Control.PRESET_CENTER_TOP, -160.0, 90.0)
 	var box: VBoxContainer = w[1]
 	_invite_text = Label.new()
@@ -828,14 +835,46 @@ func _build_invite() -> void:
 	_button(row, "Decline", func() -> void: answer_invite(false))
 
 
-## A SocialInvite message (kind 0 = group, 1 = guild, 2 = raid, 3 = a shared quest).
+## A SocialInvite message (kind 0 = group, 1 = guild, 2 = raid, 3 = a shared quest, 4 and 5 = someone answers our notice).
+## Someone who asks to join us waits for the popup that is up; any other invitation goes before them.
 func show_invite(msg: Dictionary) -> void:
+	var fresh: Dictionary = msg.duplicate()
+	fresh["until"] = Time.get_ticks_msec() / 1000.0 + float(msg["expires_ms"]) / 1000.0
+	if _invite_win.visible:
+		if _is_ask(fresh):
+			_asks_waiting.append(fresh)
+			return
+		if _is_ask(invite):
+			_asks_waiting.push_front(invite)
+	_present(fresh)
+
+
+static func _is_ask(msg: Dictionary) -> bool:
+	return int(msg.get("kind", 0)) in [INVITE_ASK, INVITE_ASK_GROUP]
+
+
+## The popup has been dealt with: the next of those who wait, if any.
+func _next_invite() -> void:
+	invite = {}
+	_invite_win.visible = false
+	while not _asks_waiting.is_empty():
+		var next: Dictionary = _asks_waiting.pop_front()
+		if float(next["until"]) > Time.get_ticks_msec() / 1000.0:
+			_present(next)
+			return
+
+
+func _present(msg: Dictionary) -> void:
 	invite = msg
-	_invite_expires = Time.get_ticks_msec() / 1000.0 + float(msg["expires_ms"]) / 1000.0
+	_invite_expires = float(msg["until"])
 	if int(msg["kind"]) == INVITE_GUILD:
 		_invite_text.text = "%s invites you to join the guild <%s>." % [str(msg["from_name"]), str(msg["guild_name"])]
 	elif int(msg["kind"]) == INVITE_QUEST:
 		_invite_text.text = "%s shares a quest with you: %s. Take it on?" % [str(msg["from_name"]), str(msg["guild_name"])]
+	elif int(msg["kind"]) == INVITE_ASK:
+		_invite_text.text = "%s (%s) read your notice and asks to join you." % [str(msg["from_name"]), str(msg["guild_name"])]
+	elif int(msg["kind"]) == INVITE_ASK_GROUP:
+		_invite_text.text = "%s (%s) read your notice and asks to join your raid." % [str(msg["from_name"]), str(msg["guild_name"])]
 	elif int(msg["kind"]) == INVITE_RAID:
 		_invite_text.text = "%s invites your group to join a raid." % str(msg["from_name"])
 	else:
@@ -851,12 +890,20 @@ func answer_invite(accept: bool) -> void:
 		send_command("guildjoin" if accept else "guilddecline")
 	elif kind == INVITE_QUEST:
 		send_command("questaccept" if accept else "questdecline")
+	elif kind == INVITE_ASK or kind == INVITE_ASK_GROUP:
+		ask_answered.emit(int(invite["ask_id"]), accept)
 	elif kind == INVITE_RAID:
 		send_command("raidaccept" if accept else "raiddecline")
 	else:
 		send_command("join" if accept else "decline")
-	invite = {}
-	_invite_win.visible = false
+	_next_invite()
+
+
+## Phase 64: an ask was answered on the board: the popup about it has nothing more to ask.
+func close_ask(ask_id: int) -> void:
+	_asks_waiting = _asks_waiting.filter(func(a: Dictionary) -> bool: return int(a["ask_id"]) != ask_id)
+	if _is_ask(invite) and int(invite["ask_id"]) == ask_id:
+		_next_invite()
 
 
 func invite_visible() -> bool:
@@ -865,8 +912,7 @@ func invite_visible() -> bool:
 
 func _process(_delta: float) -> void:
 	if _invite_win.visible and Time.get_ticks_msec() / 1000.0 > _invite_expires:
-		invite = {}
-		_invite_win.visible = false
+		_next_invite()
 
 
 # ------------------------------------------------------------------------------ HUD plumbing

@@ -29,6 +29,7 @@ const WorldUi := preload("res://scripts/ui/world_ui.gd")
 const ItemUi := preload("res://scripts/ui/item_ui.gd")
 const SocialUi := preload("res://scripts/ui/social_ui.gd")
 const CompanionUi := preload("res://scripts/ui/companion_ui.gd")
+const BoardUi := preload("res://scripts/ui/board_ui.gd")
 const CraftUi := preload("res://scripts/ui/craft_ui.gd")
 
 const SLOT_COUNT: int = 10
@@ -72,6 +73,7 @@ var target_kind: int = -1
 var spells: Control  # SpellUi
 var class_ui: Control  # ClassUi
 var companions: Control  # CompanionUi (Phase 62)
+var board: Control  # BoardUi (Phase 64)
 var world_ui: Control  # WorldUi (Phase 6: travel, later map, journal, dialogue)
 var items: Control  # ItemUi
 var social: Control  # SocialUi (Phase 7: group, guild, friends, /who, invitations)
@@ -127,7 +129,10 @@ func _ready() -> void:
 	companions.set("above_source", _left_side)
 	add_child(companions)
 	social = SocialUi.new()
+	board = BoardUi.new()  # under the social windows: an invitation must not pop up behind it
+	add_child(board)
 	add_child(social)
+	social.connect("board_requested", func() -> void: board.call("toggle"))
 	crafts = CraftUi.new()
 	add_child(crafts)
 
@@ -691,7 +696,7 @@ func _left_side() -> Array[Rect2]:
 func any_window_open() -> bool:
 	return _abilities_win.visible or bool(items.call("any_window_open")) or bool(spells.call("any_window_open")) \
 		or bool(class_ui.call("any_window_open")) or bool(world_ui.call("any_window_open")) or bool(social.call("any_window_open")) \
-		or bool(crafts.call("any_window_open")) or bool(companions.call("any_window_open"))
+		or bool(crafts.call("any_window_open")) or bool(companions.call("any_window_open")) or bool(board.call("any_window_open"))
 
 
 func close_windows() -> void:
@@ -703,3 +708,4 @@ func close_windows() -> void:
 	social.call("close_windows")
 	crafts.call("close_windows")
 	companions.call("close_windows")
+	board.call("close_windows")

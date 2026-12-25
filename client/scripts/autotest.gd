@@ -187,7 +187,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
 		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
-		"social": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
+		"social": "", "board": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
 	while i < args.size():
@@ -244,6 +244,11 @@ func _goto(state: String) -> void:
 				_phase = "social"
 				_items_goto("settle")
 				_log("autotest: social run (%s) with %s" % [opts["social"], opts["partner"]])
+				return
+			if str(opts["board"]) != "":
+				_phase = "board"
+				_items_goto("settle")
+				_log("autotest: group board run (%s) with %s" % [opts["board"], opts["partner"]])
 				return
 			if str(opts["raid"]) != "":
 				_phase = "raid"
@@ -553,6 +558,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "social":
 		_social_run(world)
+		return
+	if _phase == "board":
+		_board_run(world, lp)
 		return
 	if _phase == "raid":
 		_raid_run(world)
@@ -2721,6 +2729,8 @@ func _capture_and_report() -> void:
 			and bool(_result.get("windows_on_screen", false)) and bool(_result.get("windows_open", false))
 		if str(opts["social"]) == "lead":
 			ok = ok and bool(_result.get("who_saw_partner", false))
+	if str(opts["board"]) != "":
+		ok = ok and bool(_result.get("board_grouped", false)) and bool(_result.get("board_seen", false)) and bool(_result.get("board_on_screen", false))
 	if str(opts["raid"]) != "":
 		ok = ok and int(_result.get("raid_members_max", 0)) >= 4 and int(_result.get("raid_groups_max", 0)) >= 2 \
 			and bool(_result.get("raid_window_open", false)) and bool(_result.get("heard_raid", false)) \
@@ -3143,6 +3153,80 @@ func _social_run(world: Node) -> void:
 				social.call("close_windows")
 				_phase = "report"
 				_capture_and_report()
+
+
+# ------------------------------------------------------------------------------ group board run (Phase 64)
+
+## --board lead|join --partner NAME: two clients, run together. Both walk to the city's herald and talk to them. The leader puts a notice on the group board and lets the
+## partner in when they ask; the partner finds the notice and asks. Both must end in one group, and see the notice
+## say so.
+func _board_run(world: Node, lp: Node3D) -> void:
+	var ui: Node = (world.get("hud") as Node).get("board") as Node
+	var social: Node = (world.get("hud") as Node).get("social") as Node
+	var lead: bool = str(opts["board"]) == "lead"
+	var partner: String = str(opts["partner"])
+	var since: float = _state_time - _items_t
+	var group: Dictionary = world.get("group_state")
+	var together: bool = int(group.get("group_id", 0)) != 0 and (group.get("members", []) as Array).any(func(m: Dictionary) -> bool: return str(m["name"]) == partner)
+	var notices: Array = (ui.get("board") as Dictionary).get("notices", [])
+	if since > 60.0 and _items_step != "done":
+		_finish(false, "group board run (%s) stuck at step '%s'" % [opts["board"], _items_step])
+		return
+	match _items_step:
+		"settle":
+			if since > 1.5:
+				_items_goto("to_herald")
+		"to_herald":
+			_walk_to_npc(world, lp, "herald", "", "post" if lead else "find")
+		"post":
+			if since > 1.0 and bool(ui.call("board_visible")):
+				(ui.get("_text") as LineEdit).text = "Autotest seeks a friend"
+				ui.call("post")
+				_items_goto("wait_ask")
+		"wait_ask":
+			var asks: Array = (ui.get("board") as Dictionary).get("asks", [])
+			if together:
+				_items_goto("grouped")
+			elif not asks.is_empty() and bool(social.call("invite_visible")) and since > 1.0:
+				_board_shot("ask")
+				_result["board_asked_by"] = str((asks[0] as Dictionary)["name"])
+				social.call("answer_invite", true)  # the popup's Accept button
+				_items_goto("wait_group")
+		"find":
+			for n: Dictionary in notices:
+				if str(n["name"]) == partner and since > 1.5:
+					_board_shot("find")
+					_result["board_notice"] = str(n["text"])
+					ui.emit_signal("joined", int(n["id"]), int(n["rev"]), true, 0)
+					_items_goto("wait_group")
+					break
+		"wait_group":
+			if together:
+				_items_goto("grouped")
+		"grouped":
+			_result["board_grouped"] = true
+			for n: Dictionary in notices:
+				if (bool(n["mine"]) if lead else bool(n["ours"])) and int(n["size"]) == 2:
+					_result["board_seen"] = true
+			if since > 1.5 and bool(_result.get("board_seen", false)) and bool(ui.call("board_visible")):
+				var view: Rect2 = get_viewport().get_visible_rect()
+				_result["board_on_screen"] = DisplayServer.get_name() == "headless" or view.encloses((ui.get("_win") as Control).get_global_rect())
+				_board_shot("grouped")
+				_items_goto("done")
+		"done":
+			if since > 4.0:
+				if lead:
+					(world.get("chat") as Node).call("say", "/disband")
+				ui.call("close_windows")
+				_phase = "report"
+				_capture_and_report()
+
+
+func _board_shot(what: String) -> void:
+	if str(opts["screenshot"]) == "" or DisplayServer.get_name() == "headless":
+		return
+	var shot: String = "%s_board_%s.png" % [str(opts["screenshot"]).get_basename(), what]
+	_log("autotest: screenshot %s (%s)" % [shot, error_string(get_viewport().get_texture().get_image().save_png(shot))])
 
 
 # ------------------------------------------------------------------------------ raid run (Phase 14)

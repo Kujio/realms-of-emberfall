@@ -41,6 +41,10 @@ struct CompanionRules {
   float nuke_mana = 0.5f;          // and fights along while it has more than this share of its mana
   float friend_fee = 0.7f;         // Phase 63: the share of the fee asked by one whose errand is done
   float teleport_distance = 60.0f; // left this far behind, out of a fight, it is simply there again
+  // Phase 64: two of them have a word on the road, now and then.
+  float talk_min = 240.0f;         // seconds from one talk to the next
+  float talk_max = 480.0f;
+  float talk_line_seconds = 3.5f;  // from one line to its answer
 };
 
 struct CompanionKindDef {
@@ -82,7 +86,17 @@ struct CompanionDef {
 enum class CompanionLine : std::uint8_t { Attack, Follow, Hold, StandDown, Back, Warn, Renew, Farewell };
 inline constexpr std::array<const char*, 8> kCompanionLineNames{"attack", "follow", "hold", "stand_down", "back", "warn", "renew", "farewell"};
 
+// Phase 64: what two companions of one player say to each other on the road.
+enum class TalkPlace : std::uint8_t { Any, Wild, Dungeon, Town, Night };
+inline constexpr std::array<const char*, 5> kTalkPlaceNames{"any", "wild", "dungeon", "town", "night"};
+struct CompanionExchange {
+  std::array<std::string, 2> who;  // the first and the second speaker: a kind, one of the people, or "" (anyone)
+  TalkPlace place = TalkPlace::Any;
+  std::vector<std::string> lines;  // 2..4, turn about
+};
+
 struct CompanionContent {
+  std::vector<CompanionExchange> talk;
   CompanionRules rules;
   std::vector<CompanionKindDef> kinds;
   std::vector<CompanionDef> people;
@@ -90,6 +104,20 @@ struct CompanionContent {
 
   const CompanionKindDef* find_kind(std::string_view id) const;
   const CompanionDef* find(std::string_view id) const;
+};
+
+// The exchanges `first` may open with `second` at a place (Wild, Dungeon or Town), by day or by night (nights are out of
+// doors), without those among `said` unless nothing else is left.
+std::vector<const CompanionExchange*> companion_exchanges(const CompanionContent& c, const CompanionDef& first, const CompanionDef& second, TalkPlace here, bool night,
+                                                          const std::vector<const CompanionExchange*>& said);
+
+// A talk going on among one player's companions, and when the next may begin.
+struct CompanionTalk {
+  float wait = 0.0f;  // seconds to the next line, or the next talk (0 at first: a wait is then rolled)
+  const CompanionExchange* now = nullptr;
+  std::size_t line = 0;
+  std::array<std::string, 2> who;  // person ids
+  std::vector<const CompanionExchange*> said;  // the latest, oldest first
 };
 
 // CompanionCommand.command values, and how one stands (CompanionInfo.mode).

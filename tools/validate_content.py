@@ -310,7 +310,7 @@ ITEM_SLOTS = {"head", "face", "neck", "shoulders", "back", "chest", "arms", "wri
 RARITIES = {"common", "uncommon", "rare", "epic"}
 ARMOR_TYPES = ("cloth", "leather", "chain", "plate")
 STAT_KEYS = {"str", "sta", "agi", "dex", "wis", "int", "cha"}
-NPC_ROLES = {"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver", "station", "mount", "recruiter"}
+NPC_ROLES = {"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver", "station", "mount", "recruiter", "herald"}
 
 
 def check_ability(c: "Checker", a: dict, w: str, spell: bool, class_skills: dict, skill_ids: set, max_level: int,
@@ -1058,7 +1058,7 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
     for n in npcs:
         w = f"npc '{n.get('id')}'"
         if n.get("role") not in NPC_ROLES:
-            c.err(f"{w}: role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, recruiter, questgiver, station, or mount")
+            c.err(f"{w}: role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, recruiter, herald, questgiver, station, or mount")
         z = zone_by_id.get(n.get("zone"))
         if n.get("role") != "mount" and ("offers" in n or "keeper" in n):
             c.err(f"{w}: only a mount for sale names what it offers and its keeper")
@@ -1073,7 +1073,7 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
             if n.get("classes") or n.get("sells") or n.get("stock"):
                 c.err(f"{w}: travel NPCs teach and sell nothing")
             continue
-        if n.get("role") in ("vendor", "banker", "auctioneer", "recruiter"):
+        if n.get("role") in ("vendor", "banker", "auctioneer", "recruiter", "herald"):
             at = standing.get(n["id"], n) if isinstance(n.get("id"), str) else n  # (a scene's marker goes before npcs.json)
             z = zone_by_id.get(at.get("zone"))
             if z is None:
@@ -1083,7 +1083,7 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
                 if not (b.get("min_x", 0) <= at.get("x", 0) <= b.get("max_x", 0) and b.get("min_z", 0) <= at.get("z", 0) <= b.get("max_z", 0)):
                     c.err(f"{w}: position is outside the zone")
             if n.get("classes") or n.get("sells"):
-                c.err(f"{w}: vendors list their goods in 'stock'; bankers, auctioneers and recruiters sell nothing")
+                c.err(f"{w}: vendors list their goods in 'stock'; bankers, auctioneers, recruiters and heralds sell nothing")
             continue
         if n.get("role") == "lockbox":
             ll = n.get("lock_level")
@@ -1800,7 +1800,7 @@ SELF_TESTS = [
     ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("greeting", ""), "text and greeting must be 1..160"),
     ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("id", "caladrin"), "duplicate companion id 'caladrin'"),
     ("companions.json", lambda d: [p.__setitem__("zone", "emberhold") for p in d["people"]], "a recruiter offers 1..16 people"),
-    ("npcs.json", lambda d: _npc(d, "emberhold_recruiter").__setitem__("classes", ["warrior"]), "recruiters sell nothing"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_recruiter").__setitem__("classes", ["warrior"]), "recruiters and heralds sell nothing"),
     ("social.json", lambda d: d["group"].__setitem__("max_members", 7), "max_members must be 2..6"),
     ("social.json", lambda d: d["group"].__setitem__("max_members", 5), "group must be 1..5"),
     ("social.json", lambda d: d["guild"]["ranks"][1]["permissions"].append("disband"), "only the leader may disband"),
@@ -1810,6 +1810,27 @@ SELF_TESTS = [
     ("social.json", lambda d: d.__setitem__("group", {}), "social.group: 'max_members' must be an integer"),
     ("social.json", lambda d: d["raid"].__setitem__("max_groups", 13), "social.raid.max_groups must be 2..12"),
     # Phase 37: the towns' barks.
+    # Phase 64: companions' talk on the road
+    ("companions.json", lambda d: d["talk"][0].__setitem__("who", ["shieldbearer"]), "'who' must name two speakers"),
+    ("companions.json", lambda d: d["talk"][0].__setitem__("who", ["shieldbearer", "nobody"]), "nobody is called 'nobody'"),
+    ("companions.json", lambda d: d["talk"][0].__setitem__("where", "sea"), "where must be any, wild, dungeon, town or night"),
+    ("companions.json", lambda d: d["talk"][0].__setitem__("lines", ["Well."]), "needs 2..4 lines"),
+    ("companions.json", lambda d: d["talk"][0]["lines"].__setitem__(1, ""), "each line must be 1..160"),
+    ("companions.json", lambda d: d["rules"].__setitem__("talk_max", 100), "talk_max is out of range"),
+    # Phase 64: the group board
+    ("social.json", lambda d: d.pop("board"), "social.board: must be an object"),
+    ("social.json", lambda d: d["board"].__setitem__("notice_seconds", 5), "board.notice_seconds must be 60..86400"),
+    ("social.json", lambda d: d["board"].__setitem__("ask_seconds", 4000), "board.ask_seconds must be 10..3600"),
+    ("social.json", lambda d: d["board"].__setitem__("text_max", 200), "board.text_max must be 0..160"),
+    ("social.json", lambda d: d["board"].__setitem__("cry_seconds", [90, 45]), "board.cry_seconds must be [min, max]"),
+    ("social.json", lambda d: d["board"]["cries"].append("Hear this! {name}!"), "must name {name} and {what} once each"),
+    ("social.json", lambda d: d["board"]["cries"].append("Hear this! {name} seeks {what} with {whom}!"), "may hold no placeholder but {name} or {what}"),
+    ("social.json", lambda d: d["board"]["cries"].append("{name} seeks {what}\ud800"), "must be valid text"),
+    ("social.json", lambda d: d["board"].__setitem__("cries", []), "a herald, and social.board has no cries"),
+    ("social.json", lambda d: d["board"]["roles"]["tank"].append("squire"), "roles.tank: unknown class 'squire'"),
+    ("social.json", lambda d: d["board"]["roles"]["support"].remove("bard"), "class 'bard' has no part to take"),
+    ("social.json", lambda d: d["board"]["roles"].__setitem__("cook", ["bard"]), "roles: unknown role 'cook'"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_herald").__setitem__("sells", ["bandage"]), "heralds sell nothing"),
     ("social.json", lambda d: d.pop("town"), "social.town: must be an object"),
     ("social.json", lambda d: d["town"].__setitem__("fear_radius", 0), "social.town.fear_radius must be 1..100"),
     ("social.json", lambda d: d["town"].__setitem__("hide_seconds", [60, 30]), "hide_seconds must be [min, max] with 1 <= min <= max"),

@@ -21,7 +21,44 @@ def _num(c, d: dict, key: str, where: str) -> float:
     return c.number(d, key, where)
 
 
-def check_social(c, doc, rules: dict) -> None:
+BOARD_ROLES = ("tank", "healer", "damage", "support")
+
+
+def check_board(c, board, classes: set, heralds: list[str]) -> None:
+    """Phase 64: the group board (mirrors content_social.cpp). `heralds`: the ids of the NPCs who cry its notices."""
+    w = "social.board"
+    board = c.obj(board, w)
+    for key, lo, hi in (("notice_seconds", 60, 86400), ("ask_seconds", 10, 3600), ("tell_seconds", 0, 86400)):
+        if not lo <= _num(c, board, key, w) <= hi:
+            c.err(f"{w}.{key} must be {lo}..{hi}")
+    if not 0 <= c.integer(board, "text_max", w) <= 160:
+        c.err(f"{w}.text_max must be 0..160 (the wire carries 160)")
+    cry = _span(c, board, "cry_seconds", w)
+    if cry is not None and not 5 <= cry[0] <= cry[1] <= 3600:
+        c.err(f"{w}.cry_seconds must be [min, max] with 5 <= min <= max <= 3600")
+    cries = c.str_list(board, "cries", w)
+    for line in cries:
+        if why := bark_line_problem(line, "name|what"):
+            c.err(f"{w}.cries: {line!a} {why}")
+        elif len(line.encode("utf-8")) > 120 or line.count("{name}") != 1 or line.count("{what}") != 1:
+            c.err(f"{w}.cries: '{line}' must name {{name}} and {{what}} once each, in at most 120 characters")
+    roles = c.obj(board.get("roles"), f"{w}.roles")
+    for role in BOARD_ROLES:
+        for cid in c.str_list(roles, role, f"{w}.roles"):
+            if cid not in classes:
+                c.err(f"{w}.roles.{role}: unknown class '{cid}'")
+    for role in roles:
+        if role not in BOARD_ROLES and role != "_comment":
+            c.err(f"{w}.roles: unknown role '{role}'")
+    covered = {cid for role in BOARD_ROLES for cid in (roles.get(role) if isinstance(roles.get(role), list) else []) if isinstance(cid, str)}
+    for cid in sorted(classes - covered):
+        c.err(f"{w}.roles: class '{cid}' has no part to take")
+    if not cries:
+        for nid in heralds:
+            c.err(f"npc '{nid}': a herald, and social.board has no cries")
+
+
+def check_social(c, doc, rules: dict, classes: set = frozenset(), heralds: list[str] = ()) -> None:
     """Every section and field the server reads, with the same ranges."""
     if not isinstance(doc, dict):
         c.err("social.json: must be a JSON object")
@@ -137,6 +174,7 @@ def check_social(c, doc, rules: dict) -> None:
     who = c.obj(doc.get("who"), "social.who")
     if isinstance(who, dict) and not 1 <= c.integer(who, "max_results", "social.who") <= 64:
         c.err("social.who.max_results must be 1..64")
+    check_board(c, doc.get("board"), classes, heralds)
     check_town(c, doc.get("town"))
     check_camp(c, doc.get("camp"))
 
@@ -547,5 +585,17 @@ def bark_lists(content_dir: Path) -> dict[str, set[str]]:
     return {b["id"]: lists(b) for b in barks if isinstance(b, dict) and isinstance(b.get("id"), str)}
 
 
+def _rows(content_dir: Path, name: str) -> list[dict]:
+    try:
+        doc = json.loads((content_dir / f"{name}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    rows = doc.get(name) if isinstance(doc, dict) else None
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
 def validate_social(c, content_dir: Path, rules: dict, load) -> None:
-    check_social(c, load(content_dir / "social.json", c), rules)
+    # (malformed classes.json and npcs.json are reported by the main validator)
+    classes = {cl.get("id") for cl in _rows(content_dir, "classes") if isinstance(cl.get("id"), str)}
+    heralds = [str(n.get("id")) for n in _rows(content_dir, "npcs") if n.get("role") == "herald"]
+    check_social(c, load(content_dir / "social.json", c), rules, classes, heralds)

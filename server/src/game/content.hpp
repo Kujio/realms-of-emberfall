@@ -669,7 +669,7 @@ struct TravelOptionDef {
 struct NpcDef {
   std::string id;
   std::string name;
-  std::string role;  // trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, recruiter
+  std::string role;  // trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, recruiter, herald
   std::string model = "humanoid";
   int level = 50;
   std::string zone;

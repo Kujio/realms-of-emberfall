@@ -310,6 +310,7 @@ struct PlayerEntity {
     std::uint32_t expires_tick = 0;
   } shared;
   std::vector<HiredCompanion> companions;  // Phase 62: hired, whether here or not (persisted)
+  CompanionTalk companion_talk;  // Phase 64
   std::vector<SavedCompanion> companions_kept;  // paid for, but not for hire under the content of today: saved again as they were
   std::uint64_t companions_hash = 0;       // ... what they were last told of them (CompanionState)
   std::uint32_t companions_sent_tick = 0;
@@ -868,6 +869,7 @@ class Zone {
   void for_each_corpse(const std::function<void(const CorpseEntity&)>& fn) const;
   // Appends ids of entities (any kind) within radius (inclusive) of pos.
   void players_near(const Vec3& pos, float radius, std::vector<EntityId>& out) const;
+  const NpcEntity* herald() const;  // Phase 64: who cries the group board's notices here (nullptr = nobody)
   // Test hook: the player counts as fighting from now (as if they had just struck or been struck).
   void mark_in_combat(EntityId player) {
     if (PlayerEntity* p = find(player)) mark_combat(*p);
@@ -1303,6 +1305,9 @@ class Zone {
   HiredCompanion* find_hired(PlayerEntity& p, std::string_view person);
   void send_offers(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
   void restore_companions(PlayerEntity& p, const std::string& saved);
+  void companions_hush(PlayerEntity& p);  // no more of what they were saying: the next talk is a full wait away
+  void companions_left(PlayerEntity& p, const std::string& person);  // one is gone from the roster, maybe in the middle of a word
+  void companions_talk(PlayerEntity& p, float seconds, ZoneSink& sink);  // Phase 64: two of them have a word on the road
   void companion_say(PlayerEntity& p, const HiredCompanion& h, CompanionLine line, ZoneSink& sink, const std::string& hole = "", const std::string& with = "");
   void dress_companion(MobEntity& m, const HiredCompanion& h, int level);
   Vec3 companion_spot(const PlayerEntity& p, std::size_t place) const;

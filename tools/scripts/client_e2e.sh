@@ -75,6 +75,13 @@ timeout 150 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:
 SJ=$!
 wait $SL || { echo "FAIL: social client (leader)"; fail=1; }
 wait $SJ || { echo "FAIL: social client (member)"; fail=1; }
+# Phase 64 through the real UI: one puts up a notice on the group board, the other finds it, asks, and is let in.
+timeout 150 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2eposter --pass password123 --char Aldwin --class warrior --board lead --partner Brisela --timeout 130 --reset-pins --result "$W/bl.json" > "$W/bl.json.log" 2>&1 &
+BL=$!
+timeout 150 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2easker --pass password123 --char Brisela --class cleric --board join --partner Aldwin --timeout 130 --reset-pins --result "$W/bj.json" > "$W/bj.json.log" 2>&1 &
+BJ=$!
+wait $BL || { echo "FAIL: group board client (poster)"; fail=1; }
+wait $BJ || { echo "FAIL: group board client (asker)"; fail=1; }
 # Phase 14 through the real UI: the client groups with a bot, then raids with a second bot group (whose
 # leader forms it on a timer); it speaks on the raid channel, opens the raid window and disbands. Every
 # bot must see the raid of four, and one must hear the client on the raid channel.
@@ -105,7 +112,7 @@ kill -TERM $SP
 wait $SP || fail=1
 SP=""
 
-for f in "$W/a.json" "$W/b.json" "$W/c.json" "$W/w.json" "$W/cl.json" "$W/mg.json" "$W/bd.json" "$W/it.json" "$W/iw.json" "$W/zw.json" "$W/qs.json" "$W/wk.json" "$W/sl.json" "$W/sj.json" "$W/pin.json" "$W/rd.json"; do
+for f in "$W/a.json" "$W/b.json" "$W/c.json" "$W/w.json" "$W/cl.json" "$W/mg.json" "$W/bd.json" "$W/it.json" "$W/iw.json" "$W/zw.json" "$W/qs.json" "$W/wk.json" "$W/sl.json" "$W/sj.json" "$W/bl.json" "$W/bj.json" "$W/pin.json" "$W/rd.json"; do
   echo "== $f"; cat "$f" 2>/dev/null || { echo "(missing)"; fail=1; }; echo
 done
 grep -h "SCRIPT ERROR" "$W"/*.log && fail=1

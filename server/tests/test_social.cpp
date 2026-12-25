@@ -491,5 +491,7 @@ TEST_CASE("social.json is checked at startup", "[social][content]") {
   expect([](nlohmann::json& s) { s["chat"]["channels"].erase("ooc"); }, "channels.ooc: missing");
   expect([](nlohmann::json& s) { s["chat"]["channels"]["yell"] = {{"rate", 1}, {"burst", 1}}; }, "unknown channel 'yell'");
   expect([](nlohmann::json& s) { s["filter"]["mask"] = "**"; }, "one printable ASCII character");
+  expect([](nlohmann::json& s) { s["board"]["roles"]["healer"] = nlohmann::json::array(); }, "class 'cleric' has no part to take");
+  expect([](nlohmann::json& s) { for (const char* r : {"tank", "healer", "damage", "support"}) s["board"]["roles"][r] = nlohmann::json::array(); }, "class 'warrior' has no part to take");
   expect([](nlohmann::json& s) { s.erase("guild"); }, "missing object 'guild'");
 }

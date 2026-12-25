@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 37;
+inline constexpr std::uint16_t kProtocolVersion = 38;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -161,6 +161,12 @@ enum class MsgId : std::uint16_t {
   DeedsOpen = 170,
   CompanionTies = 171,
   CompanionGift = 172,
+  BoardOpen = 173,
+  BoardState = 174,
+  BoardPost = 175,
+  BoardTakeDown = 176,
+  BoardJoin = 177,
+  BoardAnswer = 178,
 };
 
 struct CharSummary {
@@ -1125,6 +1131,7 @@ struct WhoEntry {
   bool gm{};
   std::uint8_t group_size{};
   std::string title;
+  bool seeking{};
   void encode(Writer& w) const {
     w.str(name, 15);
     w.u8(level);
@@ -1135,6 +1142,7 @@ struct WhoEntry {
     w.boolean(gm);
     w.u8(group_size);
     w.str(title, 48);
+    w.boolean(seeking);
   }
   bool decode(Reader& r) {
     if (!r.str(name, 15)) return false;
@@ -1146,6 +1154,118 @@ struct WhoEntry {
     if (!r.boolean(gm)) return false;
     if (!r.u8(group_size)) return false;
     if (!r.str(title, 48)) return false;
+    if (!r.boolean(seeking)) return false;
+    return true;
+  }
+};
+
+struct BoardNotice {
+  std::uint32_t id{};
+  std::uint32_t rev{};
+  std::string name;
+  std::string class_id;
+  std::uint8_t level{};
+  std::uint8_t kind{};
+  std::string zone_id;
+  std::string zone;
+  std::string at;
+  std::uint8_t min_level{};
+  std::uint8_t max_level{};
+  std::uint8_t roles{};
+  std::string text;
+  std::uint8_t size{};
+  std::uint8_t most{};
+  std::uint8_t raid_groups{};
+  std::vector<std::string> others;
+  std::uint16_t minutes{};
+  bool mine{};
+  bool ours{};
+  bool asked{};
+  bool fits{};
+  void encode(Writer& w) const {
+    w.u32(id);
+    w.u32(rev);
+    w.str(name, 15);
+    w.str(class_id, 32);
+    w.u8(level);
+    w.u8(kind);
+    w.str(zone_id, 32);
+    w.str(zone, 64);
+    w.str(at, 64);
+    w.u8(min_level);
+    w.u8(max_level);
+    w.u8(roles);
+    w.str(text, 160);
+    w.u8(size);
+    w.u8(most);
+    w.u8(raid_groups);
+    { const std::size_t count = std::min<std::size_t>(others.size(), 6);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        w.str(others[i], 32);
+      }
+    }
+    w.u16(minutes);
+    w.boolean(mine);
+    w.boolean(ours);
+    w.boolean(asked);
+    w.boolean(fits);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(id)) return false;
+    if (!r.u32(rev)) return false;
+    if (!r.str(name, 15)) return false;
+    if (!r.str(class_id, 32)) return false;
+    if (!r.u8(level)) return false;
+    if (!r.u8(kind)) return false;
+    if (!r.str(zone_id, 32)) return false;
+    if (!r.str(zone, 64)) return false;
+    if (!r.str(at, 64)) return false;
+    if (!r.u8(min_level)) return false;
+    if (!r.u8(max_level)) return false;
+    if (!r.u8(roles)) return false;
+    if (!r.str(text, 160)) return false;
+    if (!r.u8(size)) return false;
+    if (!r.u8(most)) return false;
+    if (!r.u8(raid_groups)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 6) return r.fail();
+      others.clear();
+      others.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        std::string v;
+        if (!r.str(v, 32)) return false;
+        others.push_back(std::move(v));
+      }
+    }
+    if (!r.u16(minutes)) return false;
+    if (!r.boolean(mine)) return false;
+    if (!r.boolean(ours)) return false;
+    if (!r.boolean(asked)) return false;
+    if (!r.boolean(fits)) return false;
+    return true;
+  }
+};
+
+struct BoardAsker {
+  std::uint32_t id{};
+  std::string name;
+  std::string class_id;
+  std::uint8_t level{};
+  std::uint8_t group_size{};
+  void encode(Writer& w) const {
+    w.u32(id);
+    w.str(name, 15);
+    w.str(class_id, 32);
+    w.u8(level);
+    w.u8(group_size);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(id)) return false;
+    if (!r.str(name, 15)) return false;
+    if (!r.str(class_id, 32)) return false;
+    if (!r.u8(level)) return false;
+    if (!r.u8(group_size)) return false;
     return true;
   }
 };
@@ -3878,17 +3998,20 @@ struct SocialInvite {
   std::string from_name;
   std::string guild_name;
   std::uint32_t expires_ms{};
+  std::uint32_t ask_id{};
   void encode(Writer& w) const {
     w.u8(kind);
     w.str(from_name, 15);
     w.str(guild_name, 64);
     w.u32(expires_ms);
+    w.u32(ask_id);
   }
   bool decode(Reader& r) {
     if (!r.u8(kind)) return false;
     if (!r.str(from_name, 15)) return false;
     if (!r.str(guild_name, 64)) return false;
     if (!r.u32(expires_ms)) return false;
+    if (!r.u32(ask_id)) return false;
     return true;
   }
 };
@@ -4786,6 +4909,160 @@ struct CompanionGift {
   }
 };
 
+struct BoardOpen {
+  static constexpr MsgId kId = MsgId::BoardOpen;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "BoardOpen";
+  bool open{};
+  void encode(Writer& w) const {
+    w.boolean(open);
+  }
+  bool decode(Reader& r) {
+    if (!r.boolean(open)) return false;
+    return true;
+  }
+};
+
+struct BoardState {
+  static constexpr MsgId kId = MsgId::BoardState;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "BoardState";
+  bool may_post{};
+  bool may_post_raid{};
+  std::string why_not;
+  std::uint8_t text_max{};
+  std::vector<BoardNotice> notices;
+  std::vector<BoardAsker> asks;
+  void encode(Writer& w) const {
+    w.boolean(may_post);
+    w.boolean(may_post_raid);
+    w.str(why_not, 128);
+    w.u8(text_max);
+    { const std::size_t count = std::min<std::size_t>(notices.size(), 64);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        notices[i].encode(w);
+      }
+    }
+    { const std::size_t count = std::min<std::size_t>(asks.size(), 16);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        asks[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.boolean(may_post)) return false;
+    if (!r.boolean(may_post_raid)) return false;
+    if (!r.str(why_not, 128)) return false;
+    if (!r.u8(text_max)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 64) return r.fail();
+      notices.clear();
+      notices.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        BoardNotice v;
+        if (!v.decode(r)) return false;
+        notices.push_back(std::move(v));
+      }
+    }
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 16) return r.fail();
+      asks.clear();
+      asks.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        BoardAsker v;
+        if (!v.decode(r)) return false;
+        asks.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
+struct BoardPost {
+  static constexpr MsgId kId = MsgId::BoardPost;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "BoardPost";
+  std::uint8_t kind{};
+  std::string zone;
+  std::uint8_t min_level{};
+  std::uint8_t max_level{};
+  std::uint8_t roles{};
+  std::string text;
+  void encode(Writer& w) const {
+    w.u8(kind);
+    w.str(zone, 32);
+    w.u8(min_level);
+    w.u8(max_level);
+    w.u8(roles);
+    w.str(text, 160);
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(kind)) return false;
+    if (!r.str(zone, 32)) return false;
+    if (!r.u8(min_level)) return false;
+    if (!r.u8(max_level)) return false;
+    if (!r.u8(roles)) return false;
+    if (!r.str(text, 160)) return false;
+    return true;
+  }
+};
+
+struct BoardTakeDown {
+  static constexpr MsgId kId = MsgId::BoardTakeDown;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "BoardTakeDown";
+  void encode(Writer& /*w*/) const {}
+  bool decode(Reader& /*r*/) { return true; }
+};
+
+struct BoardJoin {
+  static constexpr MsgId kId = MsgId::BoardJoin;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "BoardJoin";
+  std::uint32_t notice_id{};
+  std::uint32_t rev{};
+  bool ask{};
+  std::uint32_t group_id{};
+  void encode(Writer& w) const {
+    w.u32(notice_id);
+    w.u32(rev);
+    w.boolean(ask);
+    w.u32(group_id);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(notice_id)) return false;
+    if (!r.u32(rev)) return false;
+    if (!r.boolean(ask)) return false;
+    if (!r.u32(group_id)) return false;
+    return true;
+  }
+};
+
+struct BoardAnswer {
+  static constexpr MsgId kId = MsgId::BoardAnswer;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "BoardAnswer";
+  std::uint32_t ask_id{};
+  bool accept{};
+  void encode(Writer& w) const {
+    w.u32(ask_id);
+    w.boolean(accept);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(ask_id)) return false;
+    if (!r.boolean(accept)) return false;
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -4922,6 +5199,12 @@ inline const char* msg_name(std::uint16_t id) {
     case 170: return "DeedsOpen";
     case 171: return "CompanionTies";
     case 172: return "CompanionGift";
+    case 173: return "BoardOpen";
+    case 174: return "BoardState";
+    case 175: return "BoardPost";
+    case 176: return "BoardTakeDown";
+    case 177: return "BoardJoin";
+    case 178: return "BoardAnswer";
     default: return "Unknown";
   }
 }
@@ -5063,6 +5346,12 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 170: dir = Direction::ClientToServer; channel = 0; return true;
     case 171: dir = Direction::ServerToClient; channel = 0; return true;
     case 172: dir = Direction::ClientToServer; channel = 0; return true;
+    case 173: dir = Direction::ClientToServer; channel = 0; return true;
+    case 174: dir = Direction::ServerToClient; channel = 0; return true;
+    case 175: dir = Direction::ClientToServer; channel = 0; return true;
+    case 176: dir = Direction::ClientToServer; channel = 0; return true;
+    case 177: dir = Direction::ClientToServer; channel = 0; return true;
+    case 178: dir = Direction::ClientToServer; channel = 0; return true;
     default: return false;
   }
 }
@@ -5243,6 +5532,12 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 170: { DeedsOpen m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 171: { CompanionTies m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 172: { CompanionGift m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 173: { BoardOpen m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 174: { BoardState m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 175: { BoardPost m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 176: { BoardTakeDown m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 177: { BoardJoin m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 178: { BoardAnswer m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

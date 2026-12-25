@@ -332,6 +332,10 @@ joiner accepts both through the invitation popup. Each speaks on the group and g
 the other, then opens the group, guild and friends windows. The screenshot of those windows is saved next to
 `--screenshot` as `*_social.png`. The leader disbands the guild at the end, so the run can be repeated.
 
+Group board runs (Phase 64) take two clients as well, `--board lead --partner NAME` and `--board join --partner NAME`: both walk to
+the city's herald; the first puts up a notice, the second finds it and asks, and is let in from the popup. Both must end in one group,
+and see the notice say so. Screenshots are saved as `*_board_find.png`, `*_board_ask.png` and `*_board_grouped.png`.
+
 Every run also reports the models and animation states it saw (`visuals` in the result).
 `--gender 0|1` picks female or male at creation; `--expect-models` fails the run if your own
 character fell back to a placeholder; `--expect-anims idle,run,attack1,...` fails it unless every

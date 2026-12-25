@@ -5,7 +5,8 @@ from __future__ import annotations
 from progression_check import utf8_len
 
 RANGES = {"contract_seconds": (60, 86400), "fee_per_level": (0, 1e5), "fee_quad": (0, 1e4), "xp_weight": (0, 2), "recover_seconds": (1, 3600),
-          "react_min": (0, 5), "slow_chance": (0, 1), "slow_extra": (0, 5), "heal_below": (0.05, 1), "nuke_mana": (0, 1), "teleport_distance": (20, 500), "friend_fee": (0, 1)}
+          "react_min": (0, 5), "slow_chance": (0, 1), "slow_extra": (0, 5), "heal_below": (0.05, 1), "nuke_mana": (0, 1), "teleport_distance": (20, 500), "friend_fee": (0, 1),
+          "talk_min": (10, 86400), "talk_line_seconds": (1, 30)}
 LINES = ("attack", "follow", "hold", "stand_down", "back", "warn", "renew", "farewell")
 ROLES = {"tank": "strike", "healer": "heal", "caster": "nuke", "archer": "strike"}  # and the use each lives by
 # use: (the target its abilities must have, the effect they must have)
@@ -36,6 +37,8 @@ def check_companions(c, doc, classes: list[dict], races: list[dict], npcs: list[
         c.err(f"{w}: warn_seconds is out of range")
     if not got["react_min"] <= c.number(rules, "react_max", w) <= 5:
         c.err(f"{w}: react_max is out of range")
+    if not got["talk_min"] <= c.number(rules, "talk_max", w) <= 86400:
+        c.err(f"{w}: talk_max is out of range")
 
     lines = c.obj(doc.get("lines"), "companions.lines")
     for key in LINES:
@@ -102,6 +105,21 @@ def check_companions(c, doc, classes: list[dict], races: list[dict], npcs: list[
     c.ids(people, "companion")
     kind_by_id = {k.get("id"): k for k in kinds}
     race_by_id = {r.get("id"): r for r in races}
+    for i, x in enumerate(c.list_of(doc, "talk", "companions.json")):  # Phase 64
+        w = f"companions.talk[{i}]"
+        who = c.str_list(x, "who", w)
+        if len(who) != 2:
+            c.err(f"{w}: 'who' must name two speakers")
+        for name in who:
+            if name and name not in kind_by_id and all(d.get("id") != name for d in people):
+                c.err(f"{w}: nobody is called '{name}'")
+        if c.string(x, "where", w) not in ("any", "wild", "dungeon", "town", "night"):
+            c.err(f"{w}: where must be any, wild, dungeon, town or night")
+        said = c.str_list(x, "lines", w)
+        if not 2 <= len(said) <= 4:
+            c.err(f"{w}: needs 2..4 lines")
+        if not all(1 <= utf8_len(s) <= 160 for s in said):
+            c.err(f"{w}: each line must be 1..160 characters")
     recruiters = [n for n in npcs if n.get("role") == "recruiter"]
     there: dict[str, int] = {}
     for d in people:

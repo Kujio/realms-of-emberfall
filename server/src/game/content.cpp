@@ -1628,11 +1628,11 @@ void validate_loot(const Content& c, std::vector<std::string>& e) {
 
 void validate_npcs(const Content& c, std::vector<std::string>& e) {
   static const std::set<std::string, std::less<>> kRoles{"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver",
-                                                         "station", "mount", "recruiter"};
+                                                         "station", "mount", "recruiter", "herald"};
   for (const auto& n : c.npcs) {
     const std::string w = "npc '" + n.id + "': ";
     if (!kRoles.contains(n.role))
-      e.push_back(w + "role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, or recruiter");
+      e.push_back(w + "role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, recruiter, or herald");
     if (n.role != "station" && !n.station.empty()) e.push_back(w + "only stations name a station kind");
     if (n.level < 1 || n.level > 255) e.push_back(w + "level must be 1..255");
     if (n.greeting.size() > 256) e.push_back(w + "greeting must be at most 256 chars");
@@ -1700,8 +1700,8 @@ void validate_npcs(const Content& c, std::vector<std::string>& e) {
       if (!n.classes.empty() || !n.sells.empty()) e.push_back(w + "a lockbox teaches and sells nothing");
       continue;
     }
-    if (n.role == "banker" || n.role == "auctioneer" || n.role == "recruiter") {
-      if (!n.classes.empty() || !n.sells.empty()) e.push_back(w + "bankers, auctioneers and recruiters teach and sell nothing");
+    if (n.role == "banker" || n.role == "auctioneer" || n.role == "recruiter" || n.role == "herald") {
+      if (!n.classes.empty() || !n.sells.empty()) e.push_back(w + "bankers, auctioneers, recruiters and heralds teach and sell nothing");
       continue;
     }
     if (n.role == "vendor") {

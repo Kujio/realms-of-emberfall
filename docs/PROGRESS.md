@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 64: The group board (notices from players who want company: what for, where, for which levels and parts; ask to join and be let in, alone or as a group for a raid; a herald in each city who cries them; `/lfg`; companions who talk to each other on the road; version 0.57.0, protocol v38)
 - [x] Phase 63: Deeds and friends (a journal page of 46 deeds that count what a character has done; an errand for each of the 24 companions, done with them at your side, after which they are friends who ask less and carry a keepsake; keepsakes bought with bounty seals; version 0.56.0, protocol v37)
 - [x] Phase 62: Hired companions (recruiters in the three cities offer 24 people who fill the empty places in a group: they tank, heal and fight at their player's level, step out of strikes and take orders; the balance simulator fights the dungeon bosses, strikes and stages included; version 0.55.0, protocol v36, schema v14)
 - [x] Phase 61: Stages, contracts and titles (boss fights in two or three stages, each with a new strike, announced and marked on the health bar; a strike for every named creature and a small one in each dungeon; a weekly contract for groups at each bounty board; 26 titles, chosen in the journal and shown after the name; version 0.54.0, protocol v35)
@@ -75,6 +76,32 @@ the gaps recorded below.
 
 ## Phase notes
 
+### Phase 64: The group board (completed 2026-12-24, version 0.57.0)
+
+Contracts, bosses and raids want company; this is where to find it. The protocol goes to v38, so everyone needs the new client. The
+database (schema v14) and the zones' layouts are unchanged.
+
+**Done**
+- **The board** (`board.cpp`: the rules, pure; `game_server_board.cpp`): one notice per player or group, for hunting, quests, a contract, a
+  dungeon, a raid or something else, with a place, levels, the parts wanted and a few words. Others ask to join; the owner lets them in or
+  turns them away, from a popup, the board or `/letin` and `/turnaway`. A group's leader can ask to bring the group to a raid. Notices
+  follow the group's lead, and come down when they are old, full or their owner has gone.
+- **Heralds**, a new NPC role, one in each city: they cry the notices in turn to whoever is near, and open the board.
+- **A new notice is told** to players without a group whom it suits. `/lfg WORDS` posts one in a hurry; `/lfg` lists them as text.
+- **Companions talk** to each other on the road, two at a time, by who they are and where: 46 exchanges in `companions.json`.
+- **Client**: the board window (N, `/board`, or a Board button in the group window); `/who` marks those who look for company; tick boxes that
+  can be seen, in every window.
+- **Checks**: `test_board.cpp` (rules, over the wire, heralds, hostile traffic), two cases on talk in `test_companions.cpp`, a client
+  section, 19 more broken copies in the validator's self-test, and two clients meeting by the board in the end-to-end run (`--board`).
+
+**Stubbed / limitations**
+- A server restart clears the board.
+- Companions fill no place on a notice: a leader with three of them still shows as alone (they make room for players).
+
+**Next**
+- Something for deed points to show for themselves: a mark on the name plate, or a look.
+- A notice made from what one is doing: a button beside a contract or a dungeon quest in the journal.
+
 ### Phase 63: Deeds and friends (completed 2026-12-24, version 0.56.0)
 
 All three lines of Phase 62's Next list in one change. The protocol goes to v37, so everyone needs the new client. The database
@@ -99,9 +126,8 @@ All three lines of Phase 62's Next list in one change. The protocol goes to v37,
 - The balance simulator's companions carry no keepsakes.
 
 **Next**
-- A board where groups gather, now that contracts and raids want company.
+- A board where groups gather, and companions who talk among themselves on the road (both done in Phase 64).
 - Something for deed points to show for themselves: a mark on the name plate, or a look.
-- Companions who talk among themselves on the road.
 
 ### Phase 62: Hired companions (completed 2026-12-23, version 0.55.0)
 

@@ -175,6 +175,17 @@ RaidChange RaidRegistry::accept(const GroupRegistry& groups, std::int64_t who, d
   return touched(*r);
 }
 
+RaidChange RaidRegistry::admit(const GroupRegistry& groups, std::int64_t lead, const std::string& lead_name, std::int64_t who, double now) {
+  auto waiting = invites_.extract(who);  // an invitation they have already: gone once they are in, kept if this fails
+  RaidChange c = invite(groups, lead, lead_name, who, now + 1.0);
+  if (c.ok()) c = accept(groups, who, now);
+  if (!c.ok() && !waiting.empty()) {
+    invites_.erase(who);
+    invites_.insert(std::move(waiting));
+  }
+  return c;
+}
+
 std::int64_t RaidRegistry::decline(std::int64_t who) {
   auto it = invites_.find(who);
   if (it == invites_.end()) return 0;
