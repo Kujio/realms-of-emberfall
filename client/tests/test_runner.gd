@@ -61,6 +61,7 @@ func _run() -> void:
 	await _test_model_swap_is_data_only()
 	await _test_third_party_models()
 	await _test_animal_models()
+	await _test_bestiary()
 	await _test_effects()
 	await _test_spell_visuals()
 	await _test_fx_sprites()
@@ -491,6 +492,14 @@ func _test_third_party_models() -> void:
 func _test_animal_models() -> void:
 	section("animal models")
 	VisualLibrary.override_data(null)
+	# Phase 67: the animals have fight clips of their own. One without (as a new pack's would be) still lunges,
+	# flinches and falls over, so take them away here.
+	var unarmed: Dictionary = (VisualLibrary.data() as Dictionary).duplicate(true)
+	for id: String in ["pf_wolf", "pf_tarantula"]:
+		var map: Dictionary = unarmed["animation_maps"][str(unarmed["models"][id]["animations"])]["clips"] as Dictionary
+		for s: String in ["attack1", "attack2", "hit", "death"]:
+			map.erase(s)
+	VisualLibrary.override_data(unarmed)
 	var wolf: CharacterVisual = _add(VisualLibrary.mob_look("pf_wolf"), 0.9)
 	await process_frame
 	check(not wolf.is_placeholder, "the wolf loads")
@@ -520,6 +529,7 @@ func _test_animal_models() -> void:
 	for i: int in range(30):
 		wolf.step(0.05, 0.0, false, 0.0)
 	check(absf(body.rotation.z) > 1.4, "a dead animal lies on its side")
+	VisualLibrary.override_data(null)
 	var crow: CharacterVisual = _add(VisualLibrary.mob_look("pf_crow"))
 	await process_frame
 	var players: Array[Node] = crow.model_instance().find_children("*", "AnimationPlayer", true, false) if crow.model_instance() != null else []
@@ -538,6 +548,73 @@ func _test_animal_models() -> void:
 	check(after.anim.casting and after.anim.sitting, "a swapped body keeps casting and sitting")
 	for cv: CharacterVisual in [wolf, crow, before, after]:
 		cv.queue_free()
+
+
+## Phase 67: every creature the world has is a real model, and the animals and our own creatures bite, flinch
+## and die by clips of their own.
+func _test_bestiary() -> void:
+	section("bestiary")
+	VisualLibrary.override_data(null)
+	var drawn: Dictionary = VisualLibrary.data().get("models", {}) as Dictionary
+	var fighters: Array = []
+	for id: String in drawn.keys():
+		var file: String = str((drawn[id] as Dictionary).get("scene", ""))
+		if file.contains("/polyfork_animals/") or file.contains("/emberfall_beasts/"):
+			fighters.append(id)
+	check(fighters.size() >= 30, "the animals and our own creatures are there (%d)" % fighters.size())
+	for id: String in fighters:
+		var cv: CharacterVisual = _add(VisualLibrary.mob_look(id))
+		await process_frame
+		check(not cv.is_placeholder, id + " loads")
+		var missing: Array = ["idle", "walk", "run", "attack1", "attack2", "hit", "death"].filter(func(s: String) -> bool: return not cv.has_clip_for(s))
+		check(missing.is_empty(), "%s has a clip for everything it does (missing: %s)" % [id, missing])
+		var sk: Skeleton3D = cv.skeleton()
+		check(sk != null, id + " has a skeleton")
+		if sk == null or not missing.is_empty():
+			cv.queue_free()
+			continue
+		var height: float = maxf(cv.nameplate_height(), 0.2)
+		var pose: Callable = func() -> Array:
+			var out: Array = []
+			for b: int in range(sk.get_bone_count()):
+				out.append(cv.to_local(sk.global_transform * sk.get_bone_global_pose(b).origin))
+			return out
+		var apart: Callable = func(a: Array, b: Array) -> float:
+			var most: float = 0.0
+			for k: int in range(a.size()):
+				most = maxf(most, (a[k] as Vector3).distance_to(b[k] as Vector3))
+			return most
+		for i: int in range(5):
+			cv.step(0.05, 0.0, false, 0.0)
+			await process_frame
+		var stood: Array = pose.call()
+		cv.anim.trigger_attack(1)
+		var swing: float = 0.0
+		for i: int in range(10):
+			cv.step(0.05, 0.0, false, 0.0)
+			await process_frame
+			swing = maxf(swing, apart.call(stood, pose.call()))
+		check(swing > 0.08 * height, "%s strikes with its body (%.2f m of %.2f)" % [id, swing, height])
+		cv.anim.set_dead(true, false)
+		for i: int in range(80):
+			cv.step(0.05, 0.0, false, 0.0)
+			await process_frame
+		var fell: Array = pose.call()
+		check(cv.playing == "death" and apart.call(stood, fell) > 0.1 * height, "%s falls when it dies" % id)
+		check(absf((cv.get_node("Body") as Node3D).rotation.z) < 0.01, "%s is not also tipped over by code" % id)
+		for i: int in range(20):
+			cv.step(0.05, 0.0, false, 0.0)
+			await process_frame
+		check(apart.call(fell, pose.call()) < 0.01, "%s lies still" % id)
+		cv.queue_free()
+	# The sound table names every model a mob or pet is drawn by that has a voice.
+	var bare: Array = []
+	var voiced: Dictionary = (JSON.parse_string(FileAccess.get_file_as_string("res://data/sounds.json")) as Dictionary)["voice_models"]
+	check(voiced.size() > 50, "the creatures with a voice are listed (%d)" % voiced.size())
+	for id: String in voiced.keys():
+		if str((drawn.get(id, {}) as Dictionary).get("scene", "")) == "":
+			bare.append(id)
+	check(bare.is_empty(), "no creature is drawn as a bare shape (%s)" % [bare])
 
 
 ## Spell effects come from effects.json: events, spell overrides, projectiles, lasting states, screen cues.

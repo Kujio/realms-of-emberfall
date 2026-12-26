@@ -358,8 +358,30 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
 Which model each mob (by name), pet and NPC (by id) uses is set in `tools/model_picks.py`; rerun the
 generators (`gen_mobs.py`, `gen_classes.py`, `gen_world.py`, `gen_quests.py`, `gen_items.py`) after
 editing it (they write `mobs.json`, `pets.json` and `npcs.json`; do not edit those by hand). A
-model's `scale` sets its height before the mob's own `scale` multiplies it. A mob type with no art yet can point at a model entry whose
-`scene` is `""`: it draws the placeholder shape until a file is added.
+model's `scale` sets its height before the mob's own `scale` multiplies it. Since Phase 67 every mob and pet needs a model with a `scene`:
+the validator refuses one that would be drawn as the bare placeholder shape (which is left for a file that fails to load).
+
+### Creatures of our own, and fight clips (Phase 67)
+
+The `eb_*` models and the riftling are made by us in two steps, so that a movement can be changed without Blender:
+
+1. `tools/blender/build_beasts.py` builds the body, the skeleton and the colours, and writes
+   `client/assets/models/emberfall_beasts/<name>.glb` with no movement in it. `tools/blender/workshop.py` has the
+   building blocks (bones, tubes, balls, spikes, blades, sheets, eyes). Every bone rests with no rotation of its own.
+
+   ```sh
+   blender --background --factory-startup --python-exit-code 1 --python tools/blender/build_beasts.py -- viper imp
+   ```
+
+2. `tools/gen_beast_clips.py` (plain Python, no Blender) writes the clips into those files, and Attack, Attack2, Hit and
+   Death into Polyfork's animals. `beast_rig.py` poses a skeleton (turn, reach with a limb, keep feet planted, rest on
+   the ground), `beast_fight.py` holds the strikes, flinches and deaths, `beast_gaits.py` how ours stand, walk, slither
+   and fly. It can be run again at any time: it takes its own clips out first. CI runs it with `--check`.
+   `--speeds` prints the ground speeds for the animation maps.
+
+**To add one**, write its body in `build_beasts.py` and name it in `CREATURES` there, add a row to `BEASTS` in `gen_beast_clips.py`, run both, then add its
+model, animation map and voice (`models.json`, `audio.json`) and pick it in `model_picks.py`. **To see them all** in the
+client: `--lineup DIR --beasts` saves pictures of each at rest, striking and dead.
 
 ## 7. Checking your work
 

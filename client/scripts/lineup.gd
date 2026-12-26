@@ -111,6 +111,9 @@ func _run() -> void:
 	if OS.get_cmdline_user_args().has("--talking"):
 		await _talking()
 		return
+	if OS.get_cmdline_user_args().has("--beasts"):
+		await _beasts()
+		return
 	if OS.get_cmdline_user_args().has("--mounts"):
 		await _mounts()
 		return
@@ -147,8 +150,8 @@ func _run() -> void:
 		held.append([race + " sword+shield", VisualLibrary.player_look(race, 1, "warrior", {"main_hand": "longsword_t3", "off_hand": "buckler_t1", "ranged": "", "chest": "", "head": ""})])
 		held.append([race + " greatsword+bow", VisualLibrary.player_look(race, 1, "warrior", {"main_hand": "greatsword_t3", "off_hand": "", "ranged": "shortbow_t1", "chest": "", "head": ""})])
 		held.append([race + " staff", VisualLibrary.player_look(race, 1, "wizard", {"main_hand": "staff_t3", "off_hand": "", "ranged": "", "chest": "", "head": ""})])
-	# Mob, pet and NPC models (content/models.json ids starting "pf_"), eight to a picture.
-	var ids: Array = (VisualLibrary.data().get("models", {}) as Dictionary).keys().filter(func(m: Variant) -> bool: return str(m).begins_with("pf_"))
+	# Mob, pet and NPC models (content/models.json ids starting "pf_" or "eb_"), eight to a picture.
+	var ids: Array = (VisualLibrary.data().get("models", {}) as Dictionary).keys().filter(func(m: Variant) -> bool: return str(m).begins_with("pf_") or str(m).begins_with("eb_") or str(m) == "riftling")
 	ids.sort()
 	for start: int in range(0, ids.size(), 8):
 		var row: Array = []
@@ -1202,3 +1205,62 @@ func _time_frames() -> float:
 	while Time.get_ticks_usec() - start < 3000000:
 		await get_tree().process_frame
 	return float(Engine.get_frames_drawn() - drawn) * 1000000.0 / float(Time.get_ticks_usec() - start)
+
+
+## Phase 67: `--beasts`: the animals and our own creatures from the front and one side, at the size of the mob each
+## draws at scale 1: at rest, mid-strike and dead. beasts_<state>_<n>.png.
+func _beasts() -> void:
+	var models: Dictionary = VisualLibrary.data().get("models", {}) as Dictionary
+	var ids: Array = models.keys().filter(func(m: Variant) -> bool:
+		var file: String = str((models[m] as Dictionary).get("scene", ""))
+		return file.contains("/polyfork_animals/") or file.contains("/emberfall_beasts/"))
+	ids.sort()
+	_camera.fov = 40.0
+	for state: String in ["idle", "attack", "death"]:
+		for start: int in range(0, ids.size(), 8):
+			if _row != null:
+				_row.queue_free()
+			_row = Node3D.new()
+			add_child(_row)
+			var row: Array[CharacterVisual] = []
+			for k: int in range(mini(8, ids.size() - start)):
+				var cv: CharacterVisual = CharacterVisual.new()
+				cv.build(VisualLibrary.mob_look(str(ids[start + k])), 1.0)
+				# (its own yaw is step()'s to set, so what it stands on is turned)
+				var stand: Node3D = Node3D.new()
+				stand.position = Vector3(4.5 - 3.0 * float(k % 4), 0.0, 3.5 * float(k / 4))
+				stand.rotation.y = 0.7
+				stand.add_child(cv)
+				_row.add_child(stand)
+				var tag: Label3D = Label3D.new()
+				tag.text = str(ids[start + k])
+				tag.pixel_size = 0.005
+				tag.position = stand.position + Vector3(0.0, 0.05, -1.2)
+				tag.no_depth_test = true
+				tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				_row.add_child(tag)
+				row.append(cv)
+			_camera.position = Vector3(0.0, 5.5, -11.0)
+			_camera.look_at(Vector3(0.0, 0.7, 1.2))
+			for cv: CharacterVisual in row:
+				await _strike_pose(cv, state)
+			if DisplayServer.get_name() == "headless":
+				continue
+			await RenderingServer.frame_post_draw
+			var path: String = _dir.path_join("beasts_%s_%d.png" % [state, start / 8 + 1])
+			if get_viewport().get_texture().get_image().save_png(path) != OK:
+				_failed += 1
+	print("lineup: beasts done, %d picture(s) failed" % _failed)
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _strike_pose(cv: CharacterVisual, state: String) -> void:
+	for f: int in range(10):
+		cv.step(1.0 / 30.0, 0.0, false, 0.0)
+	if state == "attack":
+		cv.anim.trigger_attack(1)
+	elif state == "death":
+		cv.anim.set_dead(true, false)
+	for f: int in range(100 if state == "death" else 11):
+		cv.step(1.0 / 30.0, 0.0, false, 0.0)
+	await get_tree().process_frame

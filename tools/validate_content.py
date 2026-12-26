@@ -644,6 +644,7 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
     pets = validate_pets(c, content_dir)
     models_doc = load(content_dir / "models.json", c)
     model_ids = {m.get("id") for m in (models_doc.get("models", []) if isinstance(models_doc, dict) else []) if isinstance(m, dict)}
+    bare = bare_models(models_doc)
     refs = {"pets": pets, "items": {it.get("id"): it for it in items if isinstance(it, dict)},
             "looks": model_ids | {r.get("id") for r in races}, "models": model_ids}
     abilities = c.list_of(load(content_dir / "abilities.json", c), "abilities", "abilities.json")
@@ -744,6 +745,8 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
         if not 1 <= c.integer(m, "level", w) <= max_level:
             c.err(f"{w}: level must be 1..max_level")
         c.string(m, "model", w)
+        if isinstance(m.get("model"), str) and m["model"] in bare:
+            c.err(f"{w}: {BARE_MODEL.format(m['model'])}")
         c.string(m, "faction", w)
         for k in ("scale", "hp_mult", "damage_mult", "attack_delay", "run_speed", "aggro_radius", "assist_radius",
                   "flee_hp_pct", "wander_radius", "leash_radius", "respawn_seconds"):
@@ -1013,18 +1016,32 @@ def route_leg_clear(z: dict, ax: float, az: float, bx: float, bz: float, body: f
     return True
 
 
+# Phase 67: a model with no scene is drawn as a plain capsule or box. That is a stand-in for a file that
+# fails to load, never the look of a creature the world has.
+BARE_MODEL = "model '{}' has no scene, so it would be drawn as a bare shape"
+
+
+def bare_models(models_doc) -> set:
+    """The ids of the models that have no scene of their own."""
+    rows = models_doc.get("models", []) if isinstance(models_doc, dict) else []
+    return {m["id"] for m in rows if isinstance(m, dict) and isinstance(m.get("id"), str) and not m.get("scene")}
+
+
 def validate_pets(c: Checker, content_dir: Path) -> set:
     """Phase 4: pet templates (content/pets.json). Returns the pet ids."""
     pets = c.list_of(load(content_dir / "pets.json", c), "pets", "pets.json")
     ids = c.ids(pets, "pet")
     models_doc = load(content_dir / "models.json", c)
     model_ids = {m.get("id") for m in (models_doc.get("models", []) if isinstance(models_doc, dict) else []) if isinstance(m, dict)}
+    bare = bare_models(models_doc)
     for pt in pets:
         w = f"pet '{pt.get('id')}'"
         if pt.get("variant") not in PET_VARIANTS:
             c.err(f"{w}: variant must be one of {sorted(PET_VARIANTS)}")
         if pt.get("model") not in model_ids:
             c.err(f"{w}: unknown model '{pt.get('model')}'")
+        elif pt.get("model") in bare:
+            c.err(f"{w}: {BARE_MODEL.format(pt.get('model'))}")
         if len(pt.get("name", "")) > 24:
             c.err(f"{w}: name must be 1..24 chars")
         for k, lo, hi in (("scale", 0.1, 10), ("hp_mult", 1e-6, 100), ("damage_mult", 1e-6, 100), ("attack_delay", 0.5, 10),
@@ -1839,7 +1856,7 @@ SELF_TESTS = [
     ("events.json", lambda d: _in(d, "events", "giant_redrock").__setitem__("bears", False), "'bears' must be an integer"),
     ("events.json", lambda d: _in(d, "events", "giant_redrock").__setitem__("wave_seconds", "bad"), "'wave_seconds' must be a finite number"),
     ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("through_seconds", "bad"), "'through_seconds' must be a finite number"),
-    ("models.json", lambda d: _in(d, "models", "riftling")["parts"].pop("head"), "'Helm' is always shown on it, and is one of several to choose from on another"),
+    ("models.json", lambda d: _in(d, "models", "imp")["parts"].pop("head"), "'Helm' is always shown on it, and is one of several to choose from on another"),
     # Phase 66: delves.
     ("loot.json", lambda d: d["loot_tables"][-1].__setitem__("pools", d["loot_tables"][-1]["pools"] * 9), "at most 8 pools"),
     ("quests.json", lambda d: _in(d, "titles", "deepwalker").__setitem__("tally", "delves"), "nothing counts 'delves'"),
@@ -2327,6 +2344,9 @@ SELF_TESTS = [
     ("audio.json", lambda d: d["voices"].__setitem__("max_distance", 0), "voices.max_distance: must be 5..500"),
     ("mobs.json", lambda d: d["mobs"][0].__setitem__("body", []), "'body' must be a string (audio.json voices)"),
     ("pets.json", lambda d: d["pets"][0].__setitem__("model", 7), "pets.json"),
+    # Phase 67: no creature is a bare capsule.
+    ("mobs.json", lambda d: d["mobs"][0].__setitem__("model", "beetle"), "model 'beetle' has no scene"),
+    ("pets.json", lambda d: d["pets"][0].__setitem__("model", "snake"), "model 'snake' has no scene"),
     ("rules.json", lambda d: d["world"]["climates"].__setitem__("", {"odds": {"clear": 1}}), "a climate id must not be empty"),
     ("zones/emberglade.json", lambda d: d.__setitem__("climate", ""), "unknown climate ''"),
 ]

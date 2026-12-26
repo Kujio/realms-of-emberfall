@@ -16,6 +16,8 @@
 | `tools/gen_phase2_content.py` | Generates the placeholder mobs, loot tables, and test-zone spawns (output committed) |
 | `content/models.json`, `content/appearance.json` | Models, animation maps and held-item visuals; race/gender and class looks (see [MODELS.md](MODELS.md)) |
 | `tools/gen_models.py` | Generates the Emberfall Basic starter GLB models in `client/assets/models/emberfall_basic/` (output committed; `--check` for CI) |
+| `tools/gen_beast_clips.py` (`beast_rig.py`, `beast_fight.py`, `beast_gaits.py`) | Writes the attack, hit and death clips into the Polyfork animals and every clip into our own creatures (output committed; `--check` for CI) |
+| `tools/blender/` | Builds our own creatures (`client/assets/models/emberfall_beasts/`) in Blender 5; only needed to change a body. See [MODELS.md](MODELS.md) |
 | `tools/inspect_model.py`, `tools/convert_to_glb.sh`, `tools/godot_convert/` | List a model's clips/bones/meshes/materials; convert FBX/OBJ packs to GLB with Godot; measure heights and ground speeds (see [MODELS.md](MODELS.md)) |
 | `tools/gen_items.py` | Generates the itemization: armor, weapons, shields, jewelry, ammo, consumables, bags, named dungeon placeholders, item effects (`content/item_effects.json`), every mob's loot pools, and the vendors, banker and auctioneer (output committed; `--check` for CI). Run it after `gen_classes.py` |
 | `tools/sync_client_content.py` | Writes the client's bundled display data `client/data/visuals.json` and `client/data/items.json` (item names, stats and effects for tooltips) (output committed; `--check` for CI) |
