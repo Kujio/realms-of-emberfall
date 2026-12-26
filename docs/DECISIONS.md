@@ -3400,7 +3400,7 @@ is another game's race name, and it was replaced.
 - **The download link must be https**, at the server too, which refuses to start with an http one: the refusal that carries it comes before there is any encryption.
 - **Pins kept under an address as it was once typed** are still found, and move to the one way of writing it the next time the server is confirmed.
 - **Leaving the group gives up the way back into its delve, not one's place in it.** Whoever leaves or is sent away while down there stays on the floor, and goes
-  down with the others when they go on: from then on the delve is theirs again. To throw people out of a dungeon is worse than to let them finish it.
+  down with the others when they go on: from then on the delve is theirs again. (Logging out before that is leaving it for good.) To throw people out of a dungeon is worse than to let them finish it.
 - **Full tables of failed logins and of addresses drop an old entry for a new one** (PR #65 review), rather than shut everybody new out: a wait may
   end early under a flood that fills thousands of entries, and the tries per connection still hold.
 - **A client gone back to an older version** may ask for a server's fingerprint again: it does not know the new way of keeping it. It asks; it trusts nothing by itself.

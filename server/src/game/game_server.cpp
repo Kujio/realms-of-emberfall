@@ -1054,7 +1054,8 @@ void GameServer::transfer(Session& s, Zone& from, const ZoneTransfer& t) {
 void GameServer::leave_world(Session& s) {
   if (s.state != State::InWorld) return;
   on_world_leave_social(s);
-  if (DelveRun* run = delve_run_of(s.zone_id)) run->away.insert(s.char_id);  // Phase 66
+  // Phase 66 (Phase 68: not for one who is out of the group: that gives up the way back, and logging out is none)
+  if (DelveRun* run = delve_run_of(s.zone_id); run && run->been.contains(s.char_id)) run->away.insert(s.char_id);
   if (Zone* zone = zone_for(s)) {
     // A dead character camps out at their bind point; the corpse stays where it fell.
     if (const PlayerEntity* p = zone->find(s.entity); p && p->dead) {

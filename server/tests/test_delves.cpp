@@ -1063,3 +1063,35 @@ TEST_CASE("Nobody comes down to a floor far beneath them, or in at its keeper", 
   CHECK(told(h, back, "gone on without you") == 1);
   CHECK(next->player_count() == 1);
 }
+
+TEST_CASE("Whoever was sent away from the group does not come back to its delve by logging in again", "[delves][server][audit]") {
+  wire::Harness h(200, false, "");
+  make_admin(h, "alice");
+  wire::Client a(h), b(h);
+  enter(h, a, "alice", "Aldric", true);
+  const std::uint64_t brenna = enter(h, b, "bobby", "Brenna");
+  h.tick(25);
+  a.cmd("invite Brenna");
+  h.tick(2);
+  b.cmd("join");
+  h.tick(2);
+  by_the_warden(h, "Aldric");
+  a.cmd("gm delve open 1 beast_pits stonehide");
+  h.tick(30);
+  Zone* floor = h.server->zone("delve:1:1");
+  REQUIRE(floor);
+  REQUIRE(floor->player_count() == 2);
+  a.cmd("kick Brenna");
+  h.tick(5);
+  CHECK(floor->player_count() == 2);  // they may finish it with the others
+  b.send(proto::Logout{});
+  h.tick(5);
+  h.server->on_disconnect(b.peer);
+  h.tick(20 * 40);
+  wire::Client back(h);
+  back.login("bobby", "password123", false);
+  back.send(proto::EnterWorld{brenna});
+  h.tick(25);
+  CHECK(h.last<proto::EnterWorldResult>(back.peer)->delve.empty());
+  CHECK(floor->player_count() == 1);
+}
