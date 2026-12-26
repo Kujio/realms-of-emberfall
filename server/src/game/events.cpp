@@ -60,9 +60,14 @@ double event_score(const EventRules& r, const EventPart& p) {
   return p.dealt + p.healed * static_cast<double>(r.heal_share) + p.taken * static_cast<double>(r.taken_share);
 }
 
+namespace {
+constexpr double kLeastShare = 0.05;  // of an even share
+}
+
 int event_tier(const EventRules& r, double score, double total, int players) {
   if (score <= 0.0 || total <= 0.0 || players <= 0) return 0;
   const double share = score / (total / static_cast<double>(players));
+  if (share < kLeastShare) return 0;  // Phase 68: one scratch is not a part in it
   if (share >= static_cast<double>(r.great_share)) return 3;
   return share >= static_cast<double>(r.good_share) ? 2 : 1;
 }
@@ -89,6 +94,10 @@ EventReward event_reward(const EventRules& r, int tier, int level, bool won) {
 }
 
 bool event_counts_for(int max_level, int level, const ConRules& con) { return con_color(level, max_level, con) != Con::Grey; }
+
+bool event_open_to(const EventDef& e, int level, const ConRules& con) {
+  return level >= e.min_level - kEventLevelsShort && event_counts_for(e.max_level, level, con);
+}
 
 // ---------------------------------------------------------------- what comes next
 

@@ -3384,3 +3384,23 @@ is another game's race name, and it was replaced.
   it (PR #64 review: the ghoul had lost its own with its new body, and the animals never had one). As the blow falls it strikes: the clip for casting, played once more, looked like
   a second warning.
 - **The dead lie on their trunk**, and a limb under them may go into the ground: resting on the lowest point held dragons up by a wing tip.
+
+## Phase 68: A second outside audit
+
+- **Checked first, then fixed.** The report was a list of claims: each was read against the code, and what follows was left as it is.
+- **A login is not tied to the address of the game connection.** The two may rightly differ (a carrier's shared addresses, IPv6 beside IPv4). Eight tries per
+  connection, and the limits per address and per account, bound what one can cost.
+- **Who joins a delve late**: the creatures' health and blows grow with them, the number of creatures does not. Whoever was on a floor before may come back to it, keeper awake or
+  not: they lost their connection, or stepped out for a moment.
+- **Those carried along by a stronger party** still get the floor on the week's list: a floor is made for the strongest of those who go.
+- **Whoever died in an event or a delve** but did their part is still paid.
+- **A blow already marked when one arrives** may fall on the newcomer: they are sent the mark as they arrive.
+- **Three levels short** (`kEventLevelsShort`) is as far below an event's lowest level as it pays: the con colours only say what is beneath one, not what is far above.
+- **Companions leave when their player falls**, as pets do. They are back once their player is up, with the time they were hired for.
+- **The download link must be https**, at the server too, which refuses to start with an http one: the refusal that carries it comes before there is any encryption.
+- **Pins kept under an address as it was once typed** are still found, and move to the one way of writing it the next time the server is confirmed.
+- **Leaving the group gives up the way back into its delve, not one's place in it.** Whoever leaves or is sent away while down there stays on the floor, and goes
+  down with the others when they go on: from then on the delve is theirs again. (Logging out before that is leaving it for good.) To throw people out of a dungeon is worse than to let them finish it.
+- **Full tables of failed logins and of addresses drop an old entry for a new one** (PR #65 review), rather than shut everybody new out: a wait may
+  end early under a flood that fills thousands of entries, and the tries per connection still hold.
+- **A client gone back to an older version** may ask for a server's fingerprint again: it does not know the new way of keeping it. It asks; it trusts nothing by itself.

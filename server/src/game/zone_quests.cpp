@@ -271,6 +271,7 @@ void Zone::quest_share_answer(EntityId player, bool accept, ZoneSink& sink) {
     return tell(*p, "You leave " + q.name + " to them.");
   }
   if (p->dead) return tell(*p, "You are dead.");
+  if (p->trade != 0) return tell(*p, "You cannot do that while trading.");  // Phase 68
   // It may have changed since they were asked: the day, their level, their journal, their name with the giver's people.
   if (!could_take(*p, q))
     return tell(*p, "You cannot take on " + q.name + " now.");
@@ -283,6 +284,7 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
   if (!pp) return;
   PlayerEntity& p = *pp;
   if (p.dead) return;
+  if (p.trade != 0) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You cannot do that while trading."});  // Phase 68
   const NpcEntity* n = npc_in_reach(p, npc, "questgiver");
   if (!n) n = npc_in_reach(p, npc, "delver");  // Phase 66
   if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away."});
@@ -399,6 +401,9 @@ void Zone::quest_abandon(EntityId player, std::string_view quest_id, ZoneSink& s
   const QuestDef* q = content_.find_quest(quest_id);
   const ActiveQuest* a = q ? p->quests.find(quest_id) : nullptr;
   if (!a) return;
+  // Phase 68: goods change hands here, so not from beyond the grave nor under an open trade.
+  if (p->dead) return send(sink, *p, proto::ChatMessage{kChatSystem, "", "You are dead."});
+  if (p->trade != 0) return send(sink, *p, proto::ChatMessage{kChatSystem, "", "You cannot do that while trading."});
   // Phase 59: goods of the player's own already handed over (trade loot, bounty seals) are given back; what the quest
   // itself had creatures drop is not. All or nothing: with no room for them, the quest is kept.
   Inventory back = p->inv;
@@ -406,6 +411,8 @@ void Zone::quest_abandon(EntityId player, std::string_view quest_id, ZoneSink& s
   for (std::size_t i = 0; i < q->steps.size() && static_cast<int>(i) < a->step; ++i) {
     const QuestStepDef& s = q->steps[i];
     if (s.type != QuestStepType::Collect || !s.drops_from.empty()) continue;
+    if (const ItemDef* d = content_.find_item(s.item); d && lore_conflict(back, *d))  // Phase 68
+      return send(sink, *p, proto::ChatMessage{kChatSystem, "", "You hold another " + d->name + " by now, and there can be only one. Part with it, then abandon this."});
     ItemStackState st{s.item, s.count, 0};
     if (!game::give_item(back, content_, st))
       return send(sink, *p, proto::ChatMessage{kChatSystem, "", "Make room in your pack for what you handed over, then abandon it."});

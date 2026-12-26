@@ -429,6 +429,28 @@ const Vec3* Zone::aim_at(EntityId id) const {
   return it != mobs_.end() && it->second.alive() && it->second.companion ? &it->second.pos : nullptr;
 }
 
+// Phase 68: what a creature held by an ordinary pet aims its spells at: whoever else it hates most, of those it can reach
+// and see, or the pet itself when there is nobody. (`target` becomes whom it aims at.)
+const Vec3* Zone::aim_past_pet(const MobEntity& m, EntityId& target, float reach) const {
+  if (const Vec3* at = aim_at(target)) return at;
+  const auto it = mobs_.find(target);
+  if (it == mobs_.end() || !it->second.alive() || !it->second.is_pet()) return nullptr;
+  const Vec3* best = &it->second.pos;
+  double most = -1.0;
+  for (const auto& e : m.threat.entries()) {
+    const Vec3* at = e.threat > most ? aim_at(e.id) : nullptr;
+    if (!at || horizontal_distance(m.pos, *at) > reach || !collision_.segment_clear(m.pos, *at)) continue;
+    best = at;
+    most = e.threat;
+    target = e.id;
+  }
+  return best;
+}
+
+bool Zone::fights_any_of(const MobEntity& m, const std::vector<EntityId>& party) {
+  return std::any_of(party.begin(), party.end(), [&](EntityId id) { return m.threat.contains(id); });
+}
+
 // Everyone on its player's side here: the players of the group (or raid), their companions and their pets.
 void Zone::companion_party(const PlayerEntity& owner, std::vector<EntityId>& out) {
   out.clear();
@@ -593,13 +615,13 @@ void Zone::companion_land(MobEntity& m, const AbilityDef& a, EntityId target, Zo
       healed = std::clamp(t->stats.max_hp - t->hp, 0, amount);
       t->hp += healed;
       t->changed_tick = tick_;
-      event_note_healed(*owner, t->event_hurt_tick, healed);  // Phase 65
+      event_note_healed(*owner, t->event_hurt, healed);  // Phase 65
       combat_event(t->pos, m.id, target, CombatKind::Heal, static_cast<std::uint32_t>(healed), a.name, sink, a.resist);
     } else if (MobEntity* o = find_mob(target); o && o->alive() && o->is_pet()) {
       healed = std::clamp(o->stats.max_hp - o->hp, 0, amount);
       o->hp += healed;
       o->changed_tick = tick_;
-      event_note_healed(*owner, o->event_hurt_tick, healed);
+      event_note_healed(*owner, o->event_hurt, healed);
       combat_event(o->pos, m.id, target, CombatKind::Heal, static_cast<std::uint32_t>(healed), a.name, sink, a.resist);
     }
     // Whatever is fighting the healed one is as angry as at any healer.
@@ -622,9 +644,14 @@ void Zone::companion_land(MobEntity& m, const AbilityDef& a, EntityId target, Zo
       if (e.type != EffectType::AreaThreat) continue;
       std::vector<EntityId> near;
       grid_.query(m.pos.x, m.pos.z, e.radius, near);
+      std::vector<EntityId> party;
+      companion_party(*owner, party);
       for (const EntityId id : near) {
         MobEntity* o = hostile_mob(id);
-        if (!o || o->threat.empty() || o->state == AiState::Leash) continue;
+        // Phase 68: what fights its own side, in sight, and awake (nor does it draw a rift's shard, which goes nowhere).
+        if (!o || o->state == AiState::Leash || o->event_role == EventRole::Shard || !fights_any_of(*o, party) || (control_bits(o->buffs) & kControlMez) != 0 ||
+            !collision_.segment_clear(m.pos, o->pos))
+          continue;
         engage_id(*o, m.id, static_cast<double>(e.base + e.per_level * static_cast<float>(L)) * pet_threat_mult(m));
         combat_event(o->pos, m.id, id, CombatKind::Taunt, 0, a.name, sink);
       }
@@ -811,7 +838,7 @@ void Zone::companion_think(MobEntity& m, ZoneSink& sink) {
         if (const PlayerEntity* p = find(hurt)) max_hp = p->stats.max_hp;
         else if (const MobEntity* o = find_mob(hurt)) max_hp = o->stats.max_hp;
         const int missing = static_cast<int>(static_cast<float>(max_hp) * (1.0f - share));
-        const AbilityDef* a = companion_heal(content_, *c.kind, c.body.level, missing, share < 0.4f, c.mana);
+        const AbilityDef* a = companion_heal(content_, *c.kind, c.body.level, missing, share < 0.4f, c.mana, c.body.heal_mult);
         if (a && companion_ready(m, *a)) {
           companion_cast(m, *a, hurt, sink);
           return;

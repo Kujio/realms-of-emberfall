@@ -18,6 +18,8 @@ const ZoneData := preload("res://scripts/world/zone_data.gd")
 const Surfaces := preload("res://scripts/world/surfaces.gd")
 const FLAME_SHADER: Shader = preload("res://shaders/dungeon_flame.gdshader")
 const GLOW_SHADER: Shader = preload("res://shaders/dungeon_glow.gdshader")
+const DARK_LIGHT: float = 0.35  # of its light a fixture keeps in a dark delve (as the real lights there do)
+const DARK_HAZE: float = 0.044  # ... and how thick the murk is before it, per metre (as the fog there)
 const SEAL_SHADER: Shader = preload("res://shaders/dungeon_seal.gdshader")
 const METAL_SHADER: Shader = preload("res://shaders/dungeon_metal.gdshader")
 ## Phase 31: the real lights on the boss room's columns, which reach the dais in its middle.
@@ -245,17 +247,24 @@ static func _materials(z: ZoneData, a: Dictionary, wall_mat: Material) -> Dictio
 	var flame: ShaderMaterial = ShaderMaterial.new()
 	flame.shader = FLAME_SHADER
 	flame.set_shader_parameter("color", light)
+	# Phase 68: where the lights have gone out (ZoneBuilder._darken) these burn low, and the murk swallows them: neither
+	# shader knows of fog.
+	var dark: bool = z.doc.get("dark", false) == true
+	var low: float = DARK_LIGHT if dark else 1.0
+	flame.set_shader_parameter("strength", low)
+	flame.set_shader_parameter("haze", DARK_HAZE if dark else 0.0)
 	var glow: ShaderMaterial = ShaderMaterial.new()
 	glow.shader = GLOW_SHADER
 	glow.set_shader_parameter("color", light)
-	glow.set_shader_parameter("strength", clampf(float(a.get("glow", 0.35)), 0.0, 1.0))
+	glow.set_shader_parameter("strength", clampf(float(a.get("glow", 0.35)), 0.0, 1.0) * low)
+	glow.set_shader_parameter("haze", DARK_HAZE if dark else 0.0)
 	var gem: ShaderMaterial = ShaderMaterial.new()
 	gem.shader = METAL_SHADER
 	gem.set_shader_parameter("albedo", light.darkened(0.3))
 	gem.set_shader_parameter("metallic", 0.0)
 	gem.set_shader_parameter("roughness", 0.2)
 	gem.set_shader_parameter("emission", light)
-	gem.set_shader_parameter("emission_energy", 1.6)
+	gem.set_shader_parameter("emission_energy", 1.6 * low)
 	# Phase 30: the dais in a lighter stone than the floor around it (the dungeon's flat light shades its slope
 	# no differently from its top): the trim's in built styles, the walls' own rock in rock ones.
 	var rock: bool = str(a.get("style", "masonry")) == "rock"

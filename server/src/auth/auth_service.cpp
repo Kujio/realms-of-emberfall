@@ -104,6 +104,10 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
       out.message = "Too many failed logins. Try again in " + std::to_string(wait) + " seconds.";
       return out;
     }
+  if (!tickets_.use_nonce(req.session_nonce)) {  // Phase 68 (audit H9)
+    out.message = "Too many tries on this connection. Please reconnect.";
+    return out;
+  }
 
   // Phase 18: the slow part (Argon2id, tens of milliseconds and 64 MiB) runs here, on the login
   // service's own thread. The database worker that every game save goes through only looks the account
@@ -120,8 +124,51 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
     out.message = "The server is busy. Please try again.";
     return out;
   }
-  std::optional<std::string> hash;
+  // Asks the database worker for one thing, and waits for it (an answer not `done`: there was no time for it).
+  enum class Ask { Read, Create };
+  const auto ask = [&](Ask what, const std::string& hash) {
+    auto promise = std::make_shared<std::promise<Result>>();
+    auto future = promise->get_future();
+    // Whoever gets here first decides: the job claims the request (and then always runs it to the end), or
+    // the waiter gives up on it (and the job then does nothing). So an account is never created for a client
+    // that was told the server is busy.
+    enum : int { kWaiting = 0, kClaimed = 1, kGivenUp = 2 };
+    auto claim = std::make_shared<std::atomic<int>>(kWaiting);
+    db_.post([promise, claim, deadline, gone, username, hash, what](db::Repository& repo, db::DbWorker&) {
+      Result r;  // not done unless it is claimed (not given up on) and still wanted
+      int expected = kWaiting;
+      if (claim->compare_exchange_strong(expected, kClaimed)) {
+        // Claimed: it runs unless it is past its time or the connection closed just now.
+        if (const Effect effect(gone.get(), deadline); effect.ok()) {
+          r.done = true;
+          r.status = what == Ask::Create ? repo.create_account(username, hash, r.id) : repo.read_account(username, r.account);
+        }
+      }
+      promise->set_value(std::move(r));
+    });
+    if (future.wait_until(deadline) != std::future_status::ready) {
+      int expected = kWaiting;
+      if (claim->compare_exchange_strong(expected, kGivenUp)) return Result{};
+      future.wait();  // the job already started its one statement: its result stands
+    }
+    try {
+      return future.get();
+    } catch (const std::future_error&) {  // job dropped (shutdown) or threw before answering
+      return Result{};
+    }
+  };
+  std::string hash;
   if (is_register) {
+    // Phase 68 (audit H9): a name that is taken costs no hashing. (create_account has the last word.)
+    const Result taken = ask(Ask::Read, {});
+    if (!taken.done || taken.status != db::DbStatus::Ok) {
+      out.message = "The server is busy. Please try again.";
+      return out;
+    }
+    if (taken.account) {
+      out.message = "That username is already taken.";
+      return out;
+    }
     const HashSlot slot(hash_slots_, slot_wait());
     if (!slot.held()) {
       out.message = "The server is busy. Please try again.";
@@ -131,50 +178,18 @@ LoginOutcome AuthService::authenticate(const LoginRequest& req, std::chrono::mil
       out.message = "The server is busy. Please try again.";
       return out;
     }
-    hash = hash_password(req.password, params_);
-    if (!hash) {
+    const auto made = hash_password(req.password, params_);
+    if (!made) {
       out.message = "Registration failed. Please try again.";
       return out;
     }
+    hash = *made;
   }
-  auto promise = std::make_shared<std::promise<Result>>();
-  auto future = promise->get_future();
-  // Whoever gets here first decides: the job claims the request (and then always runs it to the end), or
-  // the waiter gives up on it (and the job then does nothing). So an account is never created for a client
-  // that was told the server is busy.
-  enum : int { kWaiting = 0, kClaimed = 1, kGivenUp = 2 };
-  auto claim = std::make_shared<std::atomic<int>>(kWaiting);
-  db_.post([promise, claim, deadline, gone, username, hash, is_register](db::Repository& repo, db::DbWorker&) {
-    Result r;  // not done unless it is claimed (not given up on) and still wanted
-    int expected = kWaiting;
-    if (claim->compare_exchange_strong(expected, kClaimed)) {
-      // Claimed: it runs unless it is past its time or the connection closed just now.
-      if (const Effect effect(gone.get(), deadline); effect.ok()) {
-        r.done = true;
-        if (is_register)
-          r.status = repo.create_account(username, *hash, r.id);
-        else
-          r.status = repo.read_account(username, r.account);
-      }
-    }
-    promise->set_value(std::move(r));
-  });
-  const auto busy = [&] {
+  const Result r = ask(is_register ? Ask::Create : Ask::Read, hash);
+  if (!r.done) {
     out.message = "The server is busy. Please try again.";
     return out;
-  };
-  if (future.wait_until(deadline) != std::future_status::ready) {
-    int expected = kWaiting;
-    if (claim->compare_exchange_strong(expected, kGivenUp)) return busy();
-    future.wait();  // the job already started its one statement: its result stands
   }
-  Result r;
-  try {
-    r = future.get();
-  } catch (const std::future_error&) {  // job dropped (shutdown) or threw before answering
-    return busy();
-  }
-  if (!r.done) return busy();
   db::AccountRecord account;
   if (is_register) {
     if (r.status != db::DbStatus::Ok) {
@@ -243,10 +258,18 @@ void AuthService::note_failed_login(const std::string& username) {
   const auto lockout = std::chrono::seconds(60);
   std::lock_guard lock(fail_mu_);
   const auto now = std::chrono::steady_clock::now();
-  if (failures_.size() > 10000)  // bounded: forget records with no failure in the window and no lock
-    std::erase_if(failures_, [&](const auto& e) {
-      return (e.second.times.empty() || now - e.second.times.back() > window) && e.second.locked_until <= now;
-    });
+  // Bounded: forget records with no failure in the window and no lock. Phase 68 (audit M1): looked through once a
+  // second at most, and if every one of them still counts, one of them goes for the new one.
+  constexpr std::size_t kMostKept = 10000;
+  if (failures_.size() >= kMostKept && !failures_.contains(username)) {
+    if (now >= next_sweep_) {
+      next_sweep_ = now + std::chrono::seconds(1);
+      std::erase_if(failures_, [&](const auto& e) {
+        return (e.second.times.empty() || now - e.second.times.back() > window) && e.second.locked_until <= now;
+      });
+    }
+    if (failures_.size() >= kMostKept) failures_.erase(failures_.begin());
+  }
   Failures& f = failures_[username];
   // Five failures within any ten minutes lock it (a sliding window of the latest five).
   f.times.push_back(now);

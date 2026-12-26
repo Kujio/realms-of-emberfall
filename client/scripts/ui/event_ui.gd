@@ -103,6 +103,7 @@ func _ready() -> void:
 	_go.tooltip_text = "The herald's rider takes you to where people gather"
 	_go.pressed.connect(func() -> void: go_requested.emit(str(elsewhere.get("id", ""))))
 	box.add_child(_go)
+	_panel.minimum_size_changed.connect(_fit, CONNECT_DEFERRED)
 	_panel.resized.connect(_tell_height)
 	_panel.visibility_changed.connect(_tell_height)
 
@@ -128,6 +129,13 @@ func _line(parent: Control, size_px: int, color: Color) -> Label:
 	return l
 
 
+## Phase 68: a panel grows with its text by itself, but never shrinks again; and how tall wrapped text is, is known only
+## once it has been laid out.
+func _fit() -> void:
+	if _panel.size.y > _panel.get_combined_minimum_size().y:
+		_panel.reset_size()
+
+
 func _tell_height() -> void:
 	height_changed.emit(TOP + _panel.size.y + 8.0 if _panel.visible else TOP)
 
@@ -145,7 +153,8 @@ func set_events(msg: Dictionary) -> void:
 	else:
 		_elsewhere_until = _clock + float(int(elsewhere["seconds"]))
 		var id: String = str(elsewhere["id"])
-		if id != was and id != _told and bool(elsewhere["suits"]):
+		# (Phase 68: not down in a delve. It is told on the way out, if it is still to come.)
+		if id != was and id != _told and bool(elsewhere["suits"]) and not out_of_the_way:
 			_told = id
 			if int(elsewhere["phase"]) == MUSTER:
 				announced.emit("The heralds call! %s, %s" % [str(elsewhere["zone"]), str(elsewhere["place"])], str(elsewhere["name"]))
@@ -159,7 +168,7 @@ func set_state(msg: Dictionary) -> void:
 	here = msg if phase != 0 else {}
 	if phase != 0:
 		_here_until = _clock + float(int(msg["seconds"]))
-	if phase != before and before != 0 and bool(msg["counts"]):  # (the first word of one is only how it stands)
+	if phase != before and before != 0 and bool(msg["counts"]) and not out_of_the_way:  # (the first word of one is only how it stands)
 		match phase:
 			RUNNING:
 				announced.emit("It begins", str(msg["name"]))
@@ -220,7 +229,7 @@ static func count_text(st: Dictionary) -> String:
 
 static func part_text(st: Dictionary) -> String:
 	if not bool(st["counts"]):
-		return "It is beneath your level, and pays you nothing"
+		return "It is not for your level, and pays you nothing"
 	return PARTS[clampi(int(st["tier"]), 0, PARTS.size() - 1)]
 
 
@@ -267,6 +276,7 @@ func refresh() -> void:
 		_kind.text = "A %s, levels %d to %d" % [kind_text(kind), int(e["min_level"]), int(e["max_level"])]
 		_what.text = "%s, %s%s" % [str(e["zone"]), str(e["place"]), "" if bool(e["may_go"]) else ". The heralds send people there from any city."]
 	_show_time()
+	_fit.call_deferred()
 
 
 func _show_time() -> void:

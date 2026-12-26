@@ -691,6 +691,9 @@ func cast(at: Node3D, school: int, ability: String, on: bool) -> void:
 		old.queue_free()
 	if not on:
 		return
+	for id_before: int in _casting.keys():  # Phase 68: whoever went in the middle of one
+		if not is_instance_id_valid(id_before):
+			_casting.erase(id_before)
 	_casting[at.get_instance_id()] = [ability, school]
 	var id: String = str(override_for(ability).get("cast", "cast"))
 	var e: Dictionary = effect(id)

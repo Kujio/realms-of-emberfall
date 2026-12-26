@@ -144,7 +144,8 @@ const AbilityDef* companion_nuke(const Content& c, const std::vector<std::string
   return best;
 }
 
-const AbilityDef* companion_heal(const Content& c, const CompanionKindDef& kind, int level, int missing, bool urgent, int mana) {
+const AbilityDef* companion_heal(const Content& c, const CompanionKindDef& kind, int level, int missing, bool urgent, int mana, float heal_mult) {
+  const float mult = heal_mult > 0.0f ? heal_mult : kind.heal_mult;
   // The greatest that is not wasted (or the greatest of all, when it is urgent); if every one would be, the least.
   const AbilityDef* pick = nullptr;
   const AbilityDef* least = nullptr;
@@ -154,7 +155,7 @@ const AbilityDef* companion_heal(const Content& c, const CompanionKindDef& kind,
     if (!a || a->level > level || a->cost > mana) continue;
     float amount = 0.0f;
     for (const auto& e : a->effects)
-      if (e.type == EffectType::Heal) amount += static_cast<float>(effect_amount(e, level)) * kind.heal_mult;
+      if (e.type == EffectType::Heal) amount += static_cast<float>(effect_amount(e, level)) * mult;
     if (!least || amount < least_amount) {
       least = a;
       least_amount = amount;

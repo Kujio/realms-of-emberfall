@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <system_error>
+#include <thread>
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -111,7 +112,10 @@ void HealthServer::run() {
     const int rc = ::poll(&pfd, 1, 200);
     if (rc <= 0) continue;
     const int fd = ::accept4(listen_fd_, nullptr, nullptr, SOCK_CLOEXEC);
-    if (fd < 0) continue;
+    if (fd < 0) {  // Phase 68: out of file handles, poll would report the same connection again at once
+      if (errno != EINTR && errno != EAGAIN && errno != ECONNABORTED) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+      continue;
+    }
     serve_client(fd);
     ::close(fd);
   }

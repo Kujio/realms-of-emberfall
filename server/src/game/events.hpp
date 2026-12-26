@@ -135,6 +135,10 @@ EventReward event_reward(const EventRules& r, int tier, int level, bool won);
 
 // Whether an event with creatures up to `max_level` is anything to one of `level` (grey pays nothing, as with kills).
 bool event_counts_for(int max_level, int level, const ConRules& con);
+// Phase 68: ... and it is worth nothing either to someone further short of its lowest level than this: they could not
+// have stood against anything in it.
+inline constexpr int kEventLevelsShort = 3;
+bool event_open_to(const EventDef& e, int level, const ConRules& con);
 
 // ---------------------------------------------------------------- what comes next
 

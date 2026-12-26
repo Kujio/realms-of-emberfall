@@ -73,6 +73,7 @@ void GameServer::raid_invite(Session& s, const std::string& name) {
   if (name.empty()) return system_to(s, "Invite whom to the raid? Target a group leader or /raidinvite NAME.");
   if (!groups_loaded_ || !raids_loaded_) return system_to(s, "Groups and raids are still being restored. Try again in a moment.");
   Session* to = in_world_by_name(name);
+  if (to && to->lingering) to = nullptr;  // Phase 68: dropped out: nobody to answer it
   if (!to || to->social.ignores(s.char_name)) return system_to(s, auth::normalize_character_name(name) + " is not online.");
   if (to == &s) return system_to(s, "You cannot invite yourself.");
   const RaidChange c = raids_.invite(groups_, s.char_id, s.char_name, to->char_id, now_ + static_cast<double>(content_.social.raid_invite_seconds));

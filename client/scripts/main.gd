@@ -14,6 +14,7 @@ const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
 const BASE_TITLE: String = "Realms of Emberfall"
 
 var _current: Node = null
+var _entering: int = 0  # counts the worlds entered and the loads begun
 ## Menu screens (Controls) live on a canvas layer, which sizes them to the window; a Control under a plain
 ## Node gets no size, so panels sat in the corner. The 3D world stays a direct child.
 var _screens: CanvasLayer
@@ -117,10 +118,13 @@ func _show_char_create() -> void:
 
 
 func _on_world_loading(zone_name: String) -> void:
+	_entering += 1  # (the world before this one does not take the screen down any more)
 	_loading.show_loading(zone_name)
 
 
 func _on_entered_world(info: Dictionary) -> void:
+	_entering += 1
+	var mine: int = _entering
 	if not _loading.showing:
 		_loading.show_loading(str(info.get("zone_name", "")))
 	_loading.set_zone(str(info.get("zone_name", "")), info)
@@ -134,7 +138,8 @@ func _on_entered_world(info: Dictionary) -> void:
 	# Two frames: the world's first one is built, the second one drawn.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_loading.hide_loading()
+	if mine == _entering:  # Phase 68: unless the next zone is being loaded already
+		_loading.hide_loading()
 
 
 func _on_session_ended(reason: String) -> void:

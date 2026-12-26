@@ -37,6 +37,8 @@ func apply(st: Dictionary) -> void:
 	if on and int(st["kind"]) == EventUi.RIFT:
 		if rift == null and not middle.is_empty():
 			_build_rift(middle[0])
+		elif rift != null and not middle.is_empty():  # Phase 68: another one while the last still closes
+			rift.position = _at(middle[0]) + Vector3(0.0, 0.15, 0.0)
 		_open_to = 0.35 if phase == EventUi.MUSTER else 0.55 + 0.45 * (1.0 - EventUi.share_done(st))
 	elif rift != null:
 		_open_to = 0.0

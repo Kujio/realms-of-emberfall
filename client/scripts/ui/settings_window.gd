@@ -217,6 +217,14 @@ func _input(event: InputEvent) -> void:
 	_refresh_binds()
 
 
+## Phase 68: Escape closes it, as it does the credits (one that ends a key capture has been taken by then).
+func _unhandled_input(event: InputEvent) -> void:
+	var k: InputEventKey = event as InputEventKey
+	if visible and k != null and k.pressed and not k.echo and k.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		close()
+
+
 func close() -> void:
 	_capturing = ""
 	_refresh_binds()  # Phase 19 (audit, low): a key capture cut short shows the binding again, not "Press a key..."

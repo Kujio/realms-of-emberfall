@@ -119,6 +119,7 @@ void Zone::feign_death(PlayerEntity& p, const AbilityDef& a, const EffectDef& e,
   stop_song(p, "", sink);
   interrupt_cast(p, CastResult::Cancelled, "", sink);
   stop_attacks(p);
+  dismount(p, sink);  // Phase 68: nobody plays dead in the saddle
   p.sitting = false;
   // The hardest foe that is after the player decides how convincing it has to be.
   int gap = 0;

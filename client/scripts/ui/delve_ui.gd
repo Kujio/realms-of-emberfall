@@ -37,10 +37,12 @@ const TWIST_COLOR: Color = Color("#e0a860")
 
 var offers: Dictionary = {}
 var state: Dictionary = {}  # the last DelveState ({} = we are in none)
+const SENT_SECONDS: float = 2.0
 var wanted: bool = false    # we have asked a warden ourselves: their answer may open the window
 var _until: float = 0.0     # seconds of our own clock
 var _clock: float = 0.0
 var _sent: bool = false     # a way was chosen: once is enough
+var _sent_for: float = 0.0
 
 var _win: PanelContainer
 var _title: Label
@@ -347,9 +349,8 @@ func choose_way(index: int) -> void:
 	if _sent or offers.is_empty() or index < 0 or index >= (offers["ways"] as Array).size():
 		return
 	_sent = true
+	_sent_for = 0.0
 	way_chosen.emit(int(offers["npc_id"]), int(offers["depth"]), index)
-	# (Refused, one may choose again: the server has said why.)
-	get_tree().create_timer(2.0).timeout.connect(func() -> void: _sent = false)
 
 
 ## Which delve an act of ours is about (DelveAct "run"): the one the window names, if we are to follow somebody down.
@@ -428,6 +429,7 @@ func _build_panel() -> void:
 	_leave.tooltip_text = "Back up to where the way down began"
 	_leave.pressed.connect(func() -> void: acted.emit(LEAVE))
 	buttons.add_child(_leave)
+	_panel.minimum_size_changed.connect(_fit, CONNECT_DEFERRED)
 	_panel.resized.connect(_tell_height)
 	_panel.visibility_changed.connect(_tell_height)
 
@@ -437,6 +439,13 @@ static func _outlined(parent: Control, size_px: int, color: Color) -> Label:
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0))
 	l.add_theme_constant_override("outline_size", 3)
 	return l
+
+
+## Phase 68: a panel grows with its text by itself, but never shrinks again; and how tall wrapped text is, is known only
+## once it has been laid out.
+func _fit() -> void:
+	if _panel.size.y > _panel.get_combined_minimum_size().y:
+		_panel.reset_size()
 
 
 func _tell_height() -> void:
@@ -475,7 +484,7 @@ func set_state(msg: Dictionary) -> void:
 	_count.visible = _count.text != ""
 	_deeper.visible = phase == WON and bool(msg["may_lead"])
 	_show_time()
-	_panel.reset_size()
+	_fit.call_deferred()
 
 
 func in_delve() -> bool:
@@ -500,5 +509,8 @@ func _show_time() -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	if _sent:  # (refused, one may choose again: the server has said why)
+		_sent_for += delta
+		_sent = _sent_for < SENT_SECONDS
 	if _panel.visible:
 		_show_time()

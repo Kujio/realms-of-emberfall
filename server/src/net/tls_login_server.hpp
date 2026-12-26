@@ -105,6 +105,8 @@ class TlsLoginServer {
 
   std::unordered_map<std::string, TokenBucket> per_ip_;  // the I/O thread's own
   std::unordered_map<std::string, std::size_t> active_per_ip_;
+  double next_sweep_ = 0.0;                               // when per_ip_ may be looked through again
+  std::chrono::steady_clock::time_point accept_again_{};  // out of file handles: no new connection until then
 
   std::atomic<std::uint64_t> ok_{0};
   std::atomic<std::uint64_t> failed_{0};

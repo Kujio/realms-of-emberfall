@@ -119,11 +119,12 @@ void apply_env_overrides(Config& cfg, const EnvLookup& env) {
 
 bool valid_download_url(std::string_view url) {
   if (url.empty()) return true;
-  if (url.size() > 120 || !(url.starts_with("https://") || url.starts_with("http://"))) return false;
-  const std::size_t scheme = url.starts_with("https://") ? 8 : 7;
-  const std::string_view rest = url.substr(scheme);
+  // Phase 68: https only: clients offer no other link, since they are told it before there is any encryption.
+  constexpr std::string_view kScheme = "https://";
+  if (url.size() > 120 || !url.starts_with(kScheme)) return false;
+  const std::string_view rest = url.substr(kScheme.size());
   const std::string_view host = rest.substr(0, rest.find_first_of("/?#"));
-  if (host.empty() || host.find('@') != std::string_view::npos) return false;  // an address, no login
+  if (host.empty() || host.find_first_of("@\\") != std::string_view::npos) return false;  // an address, no login (nor what a browser takes for a slash)
   // The host, then an optional ":port" (1..65535); an IPv6 address is in brackets.
   std::string_view name = host;
   std::string_view port;
@@ -178,7 +179,7 @@ void validate_config(const Config& cfg) {
   if (cfg.linger_seconds > 600) errors.emplace_back("linger_seconds must be 0..600");
   if (cfg.motd.size() > 1000) errors.emplace_back("motd must be at most 1000 bytes");
   if (!valid_download_url(cfg.client_download_url))
-    errors.emplace_back("client_download_url must be empty or an http:// or https:// address of at most 120 characters, without spaces");
+    errors.emplace_back("client_download_url must be empty or an https:// address of at most 120 characters, without spaces");
   static const std::set<std::string> levels{"trace", "debug", "info", "warn", "error", "critical", "off"};
   if (!levels.contains(cfg.log_level)) errors.emplace_back("log_level must be one of trace/debug/info/warn/error/critical/off");
   if (!errors.empty()) throw_errors(errors);

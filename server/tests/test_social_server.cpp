@@ -602,7 +602,7 @@ TEST_CASE("game masters: refused without the flag, every tool audited, bans enfo
 
   // Everything above is in the audit log.
   std::vector<db::AuditRecord> log;
-  h.db.post([&](db::Repository& repo, db::DbWorker&) { log = repo.recent_audit(50); });
+  h.db.post([&](db::Repository& repo, db::DbWorker&) { log = repo.recent_audit(50).value(); });
   std::set<std::string> seen;
   for (const auto& e : log) {
     CHECK(e.account == "keeper");

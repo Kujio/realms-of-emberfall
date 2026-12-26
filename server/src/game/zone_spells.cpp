@@ -281,7 +281,10 @@ void Zone::cast_spell(EntityId player, int gem, EntityId target, ZoneSink& sink)
   }
   if (tick_ < p.gem_ready[g]) return ability_fail(p, *a, "You are still memorizing " + a->name + ".", sink);
   // Phase 35: a travel form cast while riding or in a form ends it instead, as clicking a mount does.
-  if (grants_mount(*a) && mount_of(p.buffs)) return dismount(p, sink);
+  if (grants_mount(*a) && mount_of(p.buffs)) {
+    if (p.stunned_until > tick_ || (control_bits(p.buffs) & (kControlMez | kControlFear)) != 0) return ability_fail(p, *a, "You cannot do that right now.", sink);  // Phase 68
+    return dismount(p, sink);
+  }
   if (!can_act(p, *a, sink)) return;
   if (a->song && p.song.active() && p.song.ability == a) {
     stop_song(p, "You stop singing " + a->name + ".", sink);  // the same song again toggles it off
@@ -401,15 +404,16 @@ void Zone::resolve_ability(PlayerEntity& p, const AbilityDef& a, EntityId target
         if (o->id != p.id && collision_.segment_clear(p.pos, o->pos)) members.push_back(o->id);
       std::vector<EntityId> companions;  // Phase 62: and everyone's hired companions
       for (const PlayerEntity* o : group_here(p, p.pos, 1.0e6f, false)) add_companions(*o, companions);
+      const Vec3 from = p.pos;  // (before anything it does to its caster)
       apply_beneficial(p, a, p, sink);
       // Group spells also reach the caster's pet (lasting effects and heals only).
       if (MobEntity* pet = pet_id != 0 ? find_mob(pet_id) : nullptr; pet && pet->alive() && pet->owner == p.id &&
-                                                                       horizontal_distance(p.pos, pet->pos) <= reach_m)
+                                                                       horizontal_distance(from, pet->pos) <= reach_m)
         apply_to_pet(p, a, *pet, sink);
       for (EntityId id : members)
         if (PlayerEntity* o = find(id); o && !o->dead) apply_beneficial(p, a, *o, sink);
       for (EntityId id : companions)
-        if (MobEntity* c = find_mob(id); c && c->alive() && horizontal_distance(p.pos, c->pos) <= reach_m && collision_.segment_clear(p.pos, c->pos)) apply_to_pet(p, a, *c, sink);
+        if (MobEntity* c = find_mob(id); c && c->alive() && horizontal_distance(from, c->pos) <= reach_m && collision_.segment_clear(from, c->pos)) apply_to_pet(p, a, *c, sink);
       return;
     }
     case TargetType::Pet:
@@ -667,9 +671,12 @@ void Zone::apply_beneficial(PlayerEntity& caster, const AbilityDef& a, PlayerEnt
         scratch_dead_.clear();
         grid_.query(caster.pos.x, caster.pos.z, e.radius, scratch_dead_);
         const std::vector<EntityId> near(scratch_dead_);  // engage() reuses the scratch buffers
+        std::vector<EntityId> party;
+        companion_party(caster, party);
         for (EntityId id : near) {
-          MobEntity* o = find_mob(id);
-          if (!o || !o->alive() || o->threat.empty() || o->state == AiState::Leash) continue;
+          // Phase 68: what is fighting the caster's own side, in sight: no pet, no guard at its work, nothing beyond a wall.
+          MobEntity* o = hostile_mob(id);
+          if (!o || o->state == AiState::Leash || !fights_any_of(*o, party) || !collision_.segment_clear(caster.pos, o->pos)) continue;
           engage(*o, caster, static_cast<double>(e.base + e.per_level * L), sink);
           combat_event(o->pos, caster.id, o->id, CombatKind::Taunt, 0, a.name, sink);
         }
@@ -773,9 +780,9 @@ void Zone::heal(PlayerEntity& healer, PlayerEntity& t, int amount, const Ability
 // that player and is within heal_aggro_radius of the healer. Heal threat is split between those
 // mobs (threat.hpp: heal_threat); buff threat is a flat amount per mob. Mobs not yet in the fight
 // never notice.
-void Zone::healer_threat(PlayerEntity& healer, const PlayerEntity& t, double amount, bool split, ZoneSink& sink) {
+void Zone::healer_threat(PlayerEntity& healer, PlayerEntity& t, double amount, bool split, ZoneSink& sink) {
   if (amount <= 0.0 || healer.dead) return;
-  if (split) event_note_healed(healer, t.event_hurt_tick, amount);  // Phase 65
+  if (split) event_note_healed(healer, t.event_hurt, amount);  // Phase 65
   const float r = rules_.spells.heal_aggro_radius;
   std::vector<EntityId> engaged;
   // Phase 19 (audit M14): only mobs near the healer, from the spatial grid, not every mob in the zone.
@@ -946,6 +953,7 @@ void Zone::tick_player_effects(PlayerEntity& p, ZoneSink& sink) {
       if (PlayerEntity* healer = find(t.caster)) healer_threat(*healer, p, static_cast<double>(actual), true, sink);
     } else {
       combat_event(p.pos, t.caster, p.id, CombatKind::DotTick, static_cast<std::uint32_t>(-t.amount), t.ability, sink, t.school);
+      if (t.caster != 0) mark_combat(p);  // Phase 68: poisoned is not out of the fight
       damage_player(p, -t.amount, t.caster, t.caster_name.empty() ? t.ability : t.caster_name, sink);
     }
   }
@@ -981,6 +989,7 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
     if (!mm || !mm->alive()) return;
     if (t.amount < 0) {
       PlayerEntity* caster = find(t.caster);
+      if (mm->state == AiState::Leash) continue;  // Phase 68: on its way home nothing hurts it
       combat_event(mm->pos, t.caster, mid, t.drain > 0.0f ? CombatKind::DrainTick : CombatKind::DotTick, static_cast<std::uint32_t>(-t.amount),
                    t.ability, sink, t.school);
       if (caster) {
@@ -996,12 +1005,12 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
           if (back > 0) {
             caster->hp += back;
             caster->changed_tick = tick_;
-            event_note_healed(*caster, caster->event_hurt_tick, back);  // Phase 65
+            event_note_healed(*caster, caster->event_hurt, back);  // Phase 65
             combat_event(caster->pos, caster->id, caster->id, CombatKind::HotTick, static_cast<std::uint32_t>(back), t.ability, sink, t.school);
           }
         }
       } else if (mm->is_pet()) {  // Phase 20: a boss's DoT on a pet
-        if (PlayerEntity* owner = find(mm->owner)) event_note_taken(*owner, mm->event_hurt_tick, t.caster, std::min(-t.amount, mm->hp));  // Phase 65
+        if (PlayerEntity* owner = find(mm->owner)) event_note_taken(*owner, mm->event_hurt, t.caster, std::min(-t.amount, mm->hp));  // Phase 65
         damage_pet(*mm, -t.amount, 0, sink, false);
       } else {  // a world-cast DoT (force_effect): damage without loot or XP credit
         mm->hp -= -t.amount;
@@ -1013,7 +1022,7 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
       const int actual = std::max(0, std::min(mm->stats.max_hp - mm->hp, t.amount));
       mm->hp += actual;
       mm->changed_tick = tick_;
-      if (PlayerEntity* healer = find(t.caster); healer && mm->is_pet()) event_note_healed(*healer, mm->event_hurt_tick, actual);  // Phase 65
+      if (PlayerEntity* healer = find(t.caster); healer && mm->is_pet()) event_note_healed(*healer, mm->event_hurt, actual);  // Phase 65
       combat_event(mm->pos, t.caster, mid, CombatKind::HotTick, static_cast<std::uint32_t>(t.amount), t.ability, sink, t.school);
     }
   }
@@ -1270,15 +1279,20 @@ void Zone::restore_saved(PlayerEntity& p, const ZonePlayerInit& init) {
       p.save_dirty = true;
       continue;
     }
-    // Every line ends no later than the saved time left; a tick that was due soon stays due soon.
-    const std::uint32_t ends = tick_ + std::min(b.expires_tick - tick_, ticks(sb.seconds_left));
-    b.expires_tick = ends;
-    for (auto& l : b.mods) l.expires_tick = std::min(l.expires_tick, ends);
-    for (auto& l : b.controls) l.expires_tick = std::min(l.expires_tick, ends);
+    // Every line has as much less left as the whole has (Phase 68: a shorter one that had run out stays out); a tick that
+    // was due soon stays due soon.
+    const std::uint32_t whole = b.expires_tick - tick_;
+    const std::uint32_t gone = whole - std::min(whole, ticks(sb.seconds_left));
+    const auto wind_on = [&](std::uint32_t& ends) { ends = std::max(ends, tick_ + gone) - gone; };
+    wind_on(b.expires_tick);
+    for (auto& l : b.mods) wind_on(l.expires_tick);
+    for (auto& l : b.controls) wind_on(l.expires_tick);
     for (auto& l : b.periodics) {
-      l.expires_tick = std::min(l.expires_tick, ends);
+      wind_on(l.expires_tick);
       if (sb.next_tick_seconds > 0.0f) l.next_tick = tick_ + std::min(l.interval, std::max<std::uint32_t>(1, ticks(sb.next_tick_seconds)));
     }
+    prune_lines(b, tick_);
+    if (!has_lasting_part(b)) continue;
     place_buff(p.buffs, std::move(b));
   }
   for (const auto& t : init.timers)

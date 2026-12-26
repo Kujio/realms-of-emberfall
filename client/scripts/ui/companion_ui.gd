@@ -216,6 +216,7 @@ func any_window_open() -> bool:
 
 
 func close_windows() -> void:
+	wanted = false  # (an answer still on its way opens nothing any more)
 	_offer_win.visible = false
 
 

@@ -143,6 +143,13 @@ struct PendingInput {
 struct PlayerEntity;
 struct MobEntity;
 
+// Phase 65, 68: when somebody was last hurt by a world event's creature (0 = never), and how much of that is not healed yet:
+// healing counts for the event only as far as there is something of the event's to heal.
+struct EventHurt {
+  std::uint32_t tick = 0;
+  double wounds = 0.0;
+};
+
 // Phase 62: one of a player's hired companions, here or not.
 struct HiredCompanion {
   const CompanionDef* def = nullptr;
@@ -345,7 +352,7 @@ struct PlayerEntity {
   std::uint32_t fire_warn_tick = 0;     // a range or sight warning last said
   bool gm = false;                      // a game master's account (may stay in a raid dungeon alone)
   std::uint32_t raid_evict_tick = 0;    // in a raid dungeon without a raid: moved out at this tick (0 = not)
-  std::uint32_t event_hurt_tick = 0;    // Phase 65: last hurt by a world event's creature (0 = never)
+  EventHurt event_hurt;                 // Phase 65: by a world event's creatures
 
   // Replication
   std::uint32_t changed_tick = 0;   // last tick position/hp/flags changed (snapshot filter)
@@ -429,6 +436,7 @@ struct DelveFloor {
   DelveTwist twist;               // all of its twists as one
   DelvePhase phase = DelvePhase::Folk;
   int company = 1;                // the most there have been at once
+  int seen = 0;                   // Phase 68: the same, but only of those really here (company begins with who was expected)
   struct Creature {
     EntityId id = 0;
     DelveRole role = DelveRole::Folk;
@@ -564,6 +572,7 @@ struct MobEntity {
   const std::string* bought = nullptr;
   const std::string* bought_sent = nullptr;
   std::uint32_t next_shop_tick = 0;
+  std::uint32_t hail_until = 0;  // Phase 68: how much of pause_until a player asked for (the rest: a customer on the way)
   EntityId serving = 0;
   // Phase 52: two townsfolk stopping for a word on their rounds. The one who goes over (chat_leads) walks to chat_spot,
   // beside the other (ToMeet), who stands and waits for it (Waiting); then both stand face to face and talk (Talking),
@@ -614,12 +623,12 @@ struct MobEntity {
   std::uint32_t passive_until = 0;  // "back off": ignore attackers until then
   std::uint32_t next_charm_check = 0;
   // Phase 65: what it is to the zone's world event; on the march: the point of the event's way it makes for, and how
-  // fast it goes; let through by a rift: by which of its shards. event_hurt_tick: a companion or pet last hurt by such.
+  // fast it goes; let through by a rift: by which of its shards. event_hurt: a companion or pet hurt by such.
   EventRole event_role = EventRole::None;
   DelveRole delve_role = DelveRole::None;  // Phase 66
   std::size_t event_at = 0;
   float event_pace = 0.0f;
-  std::uint32_t event_hurt_tick = 0;
+  EventHurt event_hurt;
   // Phase 6: the path a mob follows around walls (empty = walking straight).
   std::vector<Vec3> path;
   std::size_t path_next = 0;
@@ -1107,6 +1116,7 @@ class Zone {
     const CampFind* kept = nullptr;
     bool breakfast = false;
     std::uint32_t wake_tick = 0;
+    std::uint32_t cook_look = 0;  // Phase 68: nobody could cook: not looked for again before this tick
     bool called = false;
     // Phase 58: when its watch may next nod off (0 = not yet timed tonight), the one nodding now (0 = none), how long
     // its nod lasts once it is down on its seat, and till when it may take getting there.
@@ -1165,6 +1175,7 @@ class Zone {
   // away from it), the first seat none of its living members holds, where a seat is, and a member's evening:
   // true while it has turned in (its walk to its seat, or asleep there), when the AI's own wandering waits.
   const SpawnGroup* camp_of(const MobEntity& m) const;
+  bool looks_about(std::size_t who) const;
   int free_camp_seat(std::size_t group) const;
   Vec3 camp_seat_point(const SpawnGroup& g, int seat) const;
   bool camp_evening(MobEntity& m);
@@ -1387,7 +1398,7 @@ class Zone {
   void apply_detrimental(PlayerEntity& p, const AbilityDef& a, MobEntity& m, ZoneSink& sink);
   void apply_beneficial(PlayerEntity& caster, const AbilityDef& a, PlayerEntity& t, ZoneSink& sink);
   void heal(PlayerEntity& healer, PlayerEntity& t, int amount, const AbilityDef& a, CombatKind kind, ZoneSink& sink);
-  void healer_threat(PlayerEntity& healer, const PlayerEntity& t, double amount, bool split, ZoneSink& sink);
+  void healer_threat(PlayerEntity& healer, PlayerEntity& t, double amount, bool split, ZoneSink& sink);
   StackAction place_buff(std::vector<ActiveBuff>& host, ActiveBuff&& b);
   void resurrect(PlayerEntity& caster, const AbilityDef& a, EntityId corpse, ZoneSink& sink);
   void teleport(PlayerEntity& p, const std::string& destination, ZoneSink& sink);
@@ -1458,6 +1469,8 @@ class Zone {
   void companion_shot(MobEntity& m, MobEntity& foe, ZoneSink& sink);
   // Whom a creature's specials aim at: a player, or a companion holding it (an ordinary pet: neither).
   const Vec3* aim_at(EntityId id) const;
+  const Vec3* aim_past_pet(const MobEntity& m, EntityId& target, float reach) const;  // Phase 68
+  static bool fights_any_of(const MobEntity& m, const std::vector<EntityId>& party);  // Phase 68: somebody of it is on its hate list
   void pet_swing(MobEntity& pet, MobEntity& target, ZoneSink& sink);
   // `extra`: a rampage swing (no on-hit effects of its own).
   void mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink, bool extra = false);
@@ -1550,8 +1563,8 @@ class Zone {
   void event_on_death(const MobEntity& m);
   EventPart* event_part(PlayerEntity& p);  // what it did so far (nullptr: there is nothing to count)
   void event_note_dealt(PlayerEntity& p, const MobEntity& m, int amount);
-  void event_note_healed(PlayerEntity& healer, std::uint32_t hurt_tick, double amount);
-  void event_note_taken(PlayerEntity& p, std::uint32_t& hurt_tick, EntityId source, int amount);
+  void event_note_healed(PlayerEntity& healer, EventHurt& hurt, double amount);
+  void event_note_taken(PlayerEntity& p, EventHurt& hurt, EntityId source, int amount);
   std::vector<const DeedDef*> deeds_done(const PlayerEntity& p) const;
   void refresh_deeds(PlayerEntity& p, ZoneSink& sink);
   void send_deeds(PlayerEntity& p, ZoneSink& sink);

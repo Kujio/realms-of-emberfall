@@ -161,6 +161,12 @@ func _set_fire(camp: int, high: bool, at: Vector3) -> void:
 		var old: Node3D = _fires[camp] as Node3D
 		_fires.erase(camp)
 		(old.get_node("Flames") as CPUParticles3D).emitting = false
+		if old.has_meta("rise"):  # Phase 68: still burning up: not both at once
+			(old.get_meta("rise") as Tween).kill()
+			old.remove_meta("rise")
+		if not old.is_inside_tree():
+			old.queue_free()
+			return
 		var down: Tween = old.create_tween()
 		down.tween_property(old.get_node("Light"), "light_energy", 0.0, FIRE_FADE)
 		down.tween_callback(old.queue_free)
@@ -189,7 +195,9 @@ func _set_fire(camp: int, high: bool, at: Vector3) -> void:
 	add_child(fire)
 	_fires[camp] = fire
 	if is_inside_tree():
-		light.create_tween().tween_property(light, "light_energy", FIRE_ENERGY, FIRE_FADE)
+		var rise: Tween = light.create_tween()
+		rise.tween_property(light, "light_energy", FIRE_ENERGY, FIRE_FADE)
+		fire.set_meta("rise", rise)
 	else:
 		light.light_energy = FIRE_ENERGY
 

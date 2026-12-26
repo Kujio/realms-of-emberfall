@@ -88,7 +88,7 @@ struct FlakyRepository final : db::Repository {
   db::DbStatus set_account_mute(std::int64_t a, std::int64_t u) override { return real.set_account_mute(a, u); }
   db::DbStatus set_account_admin(std::string_view u, bool a) override { return real.set_account_admin(u, a); }
   db::DbStatus append_audit(const db::AuditRecord& e) override { return real.append_audit(e); }
-  std::vector<db::AuditRecord> recent_audit(int n) override { return real.recent_audit(n); }
+  std::optional<std::vector<db::AuditRecord>> recent_audit(int n) override { return real.recent_audit(n); }
   std::optional<std::vector<db::GuildRecord>> load_guilds() override { return real.load_guilds(); }
   db::DbStatus create_guild(std::string_view n, std::int64_t l, std::int64_t& id) override { return real.create_guild(n, l, id); }
   db::DbStatus delete_guild(std::int64_t g) override { return real.delete_guild(g); }

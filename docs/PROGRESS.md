@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
 - [x] Phase 66: Delves (dungeons made on demand for one to six players: three ways down to choose from, each with a twist, a new layout and other creatures every time; every floor seen to its end opens a deeper one; a weekly list of who went deepest; tallies for new gear; version 0.59.0, protocol v40, schema v15)
 - [x] Phase 65: World events (now and then a land comes under attack: raiders in waves on a road, a rift whose shards must be broken, or a wandering giant; anyone nearby joins without a group and is paid for what they did, in experience, coin and tokens for new gear; the heralds call them and send people there; version 0.58.0, protocol v39)
@@ -78,6 +79,38 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 68: A second outside audit (completed 2026-12-26, version 0.61.0)
+
+An audit of 0.60.0 by another tool named 10 high, 19 medium and 17 low findings. Each was checked against the code before anything was changed.
+The protocol (v40), the database (schema v15), the zones and the content are as they were. (H, M and L numbers are the report's.)
+
+**Done: the server**
+- **Delves (H1, H2, M4 to M6)**: whoever a floor would be grey to does not come down to it late, and nobody comes in while its keeper is awake; the next floor
+  is made for all who were at this one; only a group's leader brings the group along; leaving the group gives up the way back; the week's list is written again when a
+  write fails.
+- **Fights (H3 to H6, M9, M11, M13, M15, M16)**: companions break off when their player falls; healing counts in a world event only for wounds the event made; nothing hurts
+  a creature on its way home; a boss held by a pet aims its spells past it; an area taunt reaches only what is in sight and fights one's own side; the mesmerized
+  do not riposte; a spell that wears one down keeps one in the fight; charges and summoned adds stay out of walls.
+- **World events (M7)**: under a twentieth of an even share is no part in one, and more than three levels short of one it pays nothing.
+- **Logins (H7 to H9, M1, M3)**: a connection has eight tries; a flood no longer shuts out new addresses; running out of file handles no longer spins the login thread; database calls
+  fail with a result, never an exception; whoever lingers after a kick can be sent away.
+- **The board (M8)**: the same notice may be asked at three times a minute, and nobody lingering counts as there.
+- **Trades and travel (M10, M12)**, **camps (M14)**: no quest is chosen, shared or abandoned under an open trade; the ferry leaves without a fighter; camps look about twice a second.
+- **Low**: raiders cannot be charmed; what there is no room for is paid at the vendor's price; saved spells keep the length of each of their parts; and more like it.
+
+**Done: the client**
+- **H10, M2**: the delve window's timer no longer outlives it; only an https link without a login in it is offered for the new version.
+- **M17**: in a delve without light the wall lights burn low and the murk swallows them.
+- **M18**: the event and delve panels shrink with their text; no world event is cried into a delve; one NPC's window closes the others.
+- **M19**: the loading screen of the next zone is not taken down by the last one; a marked blow ends its cast even when its caster is out of sight.
+- **Low**: the client says its real version; IPv6 addresses; one pin however a server's address is written; Escape closes Settings; dragging from a window does not turn the camera; and more like it.
+
+**Checks**: eight new cases in the server's tests (`test_audit.cpp`, `test_delves.cpp`) and new client checks for addresses, links, dark floors, rifts and the panels.
+
+**Not changed on purpose**: see docs/DECISIONS.md, Phase 68.
+
+**Next**: the things named under Phases 66 and 67.
 
 ### Phase 67: Creatures of our own (completed 2026-12-26, version 0.60.0)
 

@@ -54,6 +54,8 @@ void Zone::companion_gift(EntityId player, std::string_view person, std::string_
     if (!bonds.is_friend(person)) return say(h->def->name + " takes no presents from an employer. See to their errand first.");
     if (p.level < gift->req_level) return say("You must be level " + std::to_string(gift->req_level) + " for that one to be of any use to them.");
   }
+  if (const ItemDef* d = content_.find_item(had); d && lore_conflict(p.inv, *d))  // Phase 68
+    return say("You hold another " + d->name + " by now, and there can be only one.");
   // What they had comes back first, into a pack that has given up the new one: nothing is lost for want of room.
   const Inventory before = p.inv;
   if (gift && !take_carried(p, item, 1)) return say("You have no such keepsake with you.");

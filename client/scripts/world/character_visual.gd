@@ -1405,7 +1405,7 @@ func _talk(delta: float, state: String) -> void:
 
 ## Dips the head forward by `angle` from where the clip put it (each frame from the clip's pose, as the lean does).
 func _nod(angle: float) -> void:
-	if _talk_head < 0:
+	if _talk_head < 0 or not is_inside_tree():
 		return
 	var now: Quaternion = _skeleton.get_bone_pose_rotation(_talk_head)
 	if not (_talk_head_known and _talk_head_set.is_equal_approx(now)):

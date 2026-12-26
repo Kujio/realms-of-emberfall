@@ -90,8 +90,9 @@ const DOWNLOAD_MARK := " Download the new one at "
 
 ## Phase 35: the download link at the end of a server's refusal (an out-of-date client is told where the new
 ## one is), or "" when it names none. Everything after the server's phrase is the link, taken whole, so a
-## bracket or a query that names another address stays part of it. Only http(s) addresses with a host count,
-## so a click never opens anything else.
+## bracket or a query that names another address stays part of it. Only an https address counts (Phase 68: the
+## refusal comes before there is any encryption, so anybody on the way could have written it), with a host and
+## no login before it ("https://github.com@elsewhere" goes elsewhere).
 static func download_link(text: String) -> String:
 	var at: int = text.rfind(DOWNLOAD_MARK)
 	if at < 0:
@@ -106,8 +107,6 @@ static func download_link(text: String) -> String:
 	var rest: String = ""
 	if url.begins_with("https://"):
 		rest = url.substr(8)
-	elif url.begins_with("http://"):
-		rest = url.substr(7)
 	else:
 		return ""
 	var host_end: int = rest.length()
@@ -115,7 +114,7 @@ static func download_link(text: String) -> String:
 		var k: int = rest.find(stop)
 		if k >= 0 and k < host_end:
 			host_end = k
-	return url if host_end > 0 else ""
+	return url if host_end > 0 and not rest.substr(0, host_end).contains("@") and not rest.substr(0, host_end).contains("\\") else ""
 
 
 ## One line for the login screen.

@@ -30,6 +30,8 @@ std::uint8_t small(std::size_t n) { return static_cast<std::uint8_t>(std::min<st
 std::uint8_t level_byte(int level) { return static_cast<std::uint8_t>(std::clamp(level, 1, 255)); }
 
 // SocialInvite.kind (the popup with Accept and Decline).
+constexpr double kAskWindow = 60.0;           // Phase 68: in so many seconds...
+constexpr int kAskTimes = 3;                  // ... the same notice may be asked at so often
 constexpr std::uint8_t kInviteAsk = 4;       // someone asks to join you
 constexpr std::uint8_t kInviteAskGroup = 5;  // a group's leader asks to bring it to your raid
 
@@ -61,12 +63,15 @@ bool GameServer::board_shows(const Session& viewer, const Notice& n) {
 
 void GameServer::board_reconcile() {
   if (board_.all().empty()) return;
-  for (const BoardDrop& d : board_.reconcile(groups_, raids_, [this](std::int64_t id) { return in_world_by_char(id) != nullptr; }, now_))
+  for (const BoardDrop& d : board_.reconcile(groups_, raids_, [this](std::int64_t id) { 
+         const Session* o = in_world_by_char(id);
+         return o && !o->lingering;  // (Phase 68: nobody is at the other end of one that is only still standing there)
+       }, now_))
     if (Session* o = d.why.empty() ? nullptr : in_world_by_char(d.notice.owner)) system_to(*o, d.why);
   // One of the two has come to ignore the other: the ask is off, as if it had lapsed.
   board_.drop_asks_if([this](const Notice& n, const BoardAsk& a) {
     const Session* asker = in_world_by_char(a.who);
-    return !asker || !board_shows(*asker, n);
+    return !asker || asker->lingering || !board_shows(*asker, n);
   });
 }
 
@@ -75,6 +80,7 @@ void GameServer::board_tick() {
   board_reconcile();
   board_close_popups();
   std::erase_if(board_told_, [&](const auto& kv) { return kv.second <= now_; });
+  std::erase_if(board_asked_, [&](const auto& kv) { return kv.second.until <= now_; });
   // Those looking at it see it change at once, and what comes of people moving about and time passing a little later.
   const bool changed = board_.version() != board_seen_version_;
   if (changed || now_ >= board_refresh_at_) {
@@ -251,10 +257,18 @@ void GameServer::handle(Session& s, const proto::BoardJoin& m) {
     system_to(s, board_error_text(m.rev != n->rev ? BoardError::Changed : BoardError::SelfChanged));
     return send_board(s, true);
   }
+  // Phase 68: asking, thinking better of it and asking again would put a popup before them each time.
+  if (const auto it = board_asked_.find({s.char_id, n->id}); it != board_asked_.end() && it->second.until > now_ && it->second.times >= kAskTimes) {
+    system_to(s, "You have asked " + n->owner_name + " often enough for now. Give it a little while.");
+    return send_board(s, true);
+  }
   if (const BoardError e = board_.ask(groups_, raids_, n->id, s.char_id, s.char_name, me->level, now_); e != BoardError::Ok) {
     system_to(s, board_error_text(e));
     return send_board(s, true);
   }
+  BoardAsked& asked = board_asked_[{s.char_id, n->id}];
+  if (asked.until <= now_) asked = {now_ + kAskWindow, 0};
+  ++asked.times;
   const Group* g = groups_.group_of(s.char_id);
   std::uint32_t ask = 0;
   for (const BoardAsk* a : board_.asks_on(n->id))

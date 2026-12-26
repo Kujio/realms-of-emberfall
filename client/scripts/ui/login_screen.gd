@@ -122,7 +122,7 @@ func check_server() -> void:
 		return
 	_probe = Probe.new()
 	_probe_address = _address.text.strip_edges()
-	_probe.start(str(parsed[0]), int(parsed[1]), Session.CLIENT_BUILD)
+	_probe.start(str(parsed[0]), int(parsed[1]), Session.client_build())
 
 
 func _on_address_changed(_text: String) -> void:
@@ -167,7 +167,7 @@ func download_link() -> String:
 
 func _open_download() -> void:
 	var url: String = download_link()
-	if url.begins_with("https://") or url.begins_with("http://"):
+	if url.begins_with("https://"):
 		OS.shell_open(url)
 
 

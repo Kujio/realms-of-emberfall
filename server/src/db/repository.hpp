@@ -243,8 +243,8 @@ class Repository {
   // The operator's switch for game master rights (emberfall-server --grant-admin / --revoke-admin).
   virtual DbStatus set_account_admin(std::string_view username, bool admin) = 0;
   virtual DbStatus append_audit(const AuditRecord& entry) = 0;
-  // Newest first.
-  virtual std::vector<AuditRecord> recent_audit(int limit) = 0;
+  // Newest first (nullopt: it could not be read).
+  virtual std::optional<std::vector<AuditRecord>> recent_audit(int limit) = 0;
 
   // Guilds (Phase 7). nullopt when the read did not complete (a partial roster must not look whole).
   virtual std::optional<std::vector<GuildRecord>> load_guilds() = 0;

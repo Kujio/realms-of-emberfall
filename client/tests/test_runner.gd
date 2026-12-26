@@ -116,6 +116,7 @@ func _run() -> void:
 	_test_server_probe()
 	_test_sound_events()
 	_test_disconnect_text()
+	_test_server_address()
 	_test_packet_crypto()
 	_test_net_client_sealing()
 	await _test_hud_art()
@@ -1392,6 +1393,7 @@ func _test_delves() -> void:
 	check(not nowhere.load_delve("beast_pits", "delve:1:1", "?", 0, 1), "nor one without rooms")
 	# One whose lights are out is darker than the same one with them.
 	var ambient: Array[float] = []
+	var flames: Array = []
 	for dark: bool in [false, true]:
 		var z: ZoneData = ZoneData.new()
 		z.load_delve("beast_pits", "delve:1:1", "The Beast Pits, floor 1", 5, 77, dark)
@@ -1399,9 +1401,15 @@ func _test_delves() -> void:
 		root.add_child(holder)
 		ZoneBuilder.build(holder, z)
 		ambient.append((holder.get_node("Environment") as WorldEnvironment).environment.ambient_light_energy)
+		for m: Node in holder.find_children("*", "GeometryInstance3D", true, false):
+			var lit: ShaderMaterial = (m as GeometryInstance3D).material_override as ShaderMaterial
+			if lit != null and lit.shader != null and lit.shader.resource_path.ends_with("dungeon_glow.gdshader"):
+				flames.append([float(lit.get_shader_parameter("strength")), float(lit.get_shader_parameter("haze"))])
+				break
 		holder.queue_free()
 		await process_frame
 	check(ambient[1] < ambient[0] * 0.5, "a floor without lights is dark: %s" % [ambient])
+	check(flames.size() == 2 and float(flames[0][1]) == 0.0 and float(flames[1][0]) < float(flames[0][0]) * 0.5 and float(flames[1][1]) > 0.0, "Phase 68: and its wall lights burn low: %s" % [flames])
 
 	var DelveUi: GDScript = load("res://scripts/ui/delve_ui.gd")
 	check(DelveUi.call("rank_text", 2, {"name": "Aldric", "depth": 9, "seconds": 250}) == "2. Aldric, floor 9 (4:10)", "a place on the list")
@@ -1528,7 +1536,7 @@ func _test_events() -> void:
 	check(EventUi.call("count_text", _event_state({"kind": 1, "done": 1, "want": 3})) == "1 of 3 shards broken", "a rift")
 	check(EventUi.call("count_text", _event_state({"kind": 2, "done": 28, "want": 100})) == "72% of its health left", "a giant")
 	check(EventUi.call("share_done", _event_state({"want": 0})) == 1.0 and is_equal_approx(EventUi.call("share_done", _event_state()), 0.25), "how far along")
-	check(str(EventUi.call("part_text", _event_state({"counts": false, "tier": 3}))).contains("beneath your level"), "one beneath us pays nothing")
+	check(str(EventUi.call("part_text", _event_state({"counts": false, "tier": 3}))).contains("not for your level"), "one beneath us pays nothing")
 	check(EventUi.call("part_text", _event_state({"tier": 99})) == "You are among the foremost" and EventUi.call("kind_text", 77) == "wandering giant", "and nothing it says breaks it")
 	var hud: Control = (load("res://scripts/ui/hud.gd") as GDScript).new()
 	var screen: Control = Control.new()
@@ -1552,7 +1560,7 @@ func _test_events() -> void:
 	for i: int in 3:
 		await process_frame
 	check(bool(ui.call("showing")) and told.size() == 1 and told[0][1] == "The Ashen Procession" and str(told[0][0]).contains("The Shattered Steppe"), "the call is told large: %s" % [told])
-	check(tracker.offset_top > 260.0, "the quest tracker makes room: %.0f" % tracker.offset_top)
+	check(tracker.offset_top > 260.0 and tracker.offset_top < 420.0, "the quest tracker makes room, and no more than it must: %.0f" % tracker.offset_top)
 	check(str(ui.call("shown_text")).contains("levels 30 to 38") and str(ui.call("shown_text")).contains("in "), "what, where and for whom: %s" % ui.call("shown_text"))
 	var go: Button = ui.get("_go") as Button
 	check(go.visible, "there is a way there")
@@ -1560,13 +1568,13 @@ func _test_events() -> void:
 	check(went == ["raid_steppe"], "and we ask to go")
 	var quests: Array = []
 	for i: int in 5:
-		quests.append({"id": "q%d" % i, "name": "Quest %d" % i, "level": 5, "zone": "", "step": 0, "steps": 1, "text": "A long way to walk, and a good deal to see to at the end of it, says everyone who has been there and back", "have": 0, "need": 0,
+		quests.append({"id": "q%d" % i, "name": "Quest %d" % i, "level": 5, "zone": "", "step": 0, "steps": 1, "text": "A long way to walk, and a good deal to see to at the end of it, says everyone who has been there and back, and whoever has not been there says as much and a little more besides", "have": 0, "need": 0,
 			"ready": false, "epic": false, "turn_in": ""})
 	world_ui.call("set_journal", {"quests": quests, "completed": 0})
 	for i: int in 3:
 		await process_frame
 	var lines: Array = tracker.get_children()
-	check(lines.size() == 5 and (lines[0] as Label).visible and not (lines[4] as Label).visible, "the quests there is no room for are left out")
+	check(lines.size() == 5 and (lines[0] as Label).visible and not (lines[4] as Label).visible, "the quests there is no room for are left out: from %.0f, %s" % [tracker.offset_top, lines.map(func(l: Label) -> Array: return [l.visible, l.get_combined_minimum_size().y])])
 	var low: float = 0.0
 	for l: Label in lines:
 		if l.visible:
@@ -1650,6 +1658,15 @@ func _test_events() -> void:
 	for i: int in 40:
 		fx.call("_process", 0.1)
 	check(fx.get("rift") == null, "it closes when it is over")
+	fx.call("apply", _event_state({"kind": 1, "want": 3, "done": 0, "marks": shards}))
+	fx.call("_process", 0.5)
+	fx.call("apply", _event_state({"phase": 0, "marks": []}))
+	fx.call("_process", 0.1)
+	fx.call("apply", _event_state({"kind": 1, "want": 3, "done": 0, "marks": [{"x": 50.0, "z": 60.0, "what": 4}]}))
+	check(fx.get("rift") != null and (fx.get("rift") as Node3D).position.x == 50.0, "Phase 68: the next one opens in its own place, even while the last still closes")
+	fx.call("apply", _event_state({"phase": 0, "marks": []}))
+	for i: int in 40:
+		fx.call("_process", 0.1)
 	fx.call("apply", _event_state({"marks": [{"x": 1.0, "z": 2.0, "what": 3}]}))
 	check(fx.get("goal") != null and (fx.get("goal") as Node3D).position.z == 2.0, "the line raiders must not reach")
 	fx.call("apply", _event_state({"phase": 0, "marks": []}))
@@ -6006,12 +6023,15 @@ func _test_server_probe() -> void:
 	var told: String = "Your client is out of date (protocol v18, server requires v27). Please update your client. Download the new one at https://example.org/releases/latest"
 	check(Probe.download_link(told) == "https://example.org/releases/latest", "the download link is read from the refusal")
 	var mark: String = "Please update your client." + Probe.DOWNLOAD_MARK
-	check(Probe.download_link(mark + "http://example.org/get?next=https://mirror.example.org/c.zip") == "http://example.org/get?next=https://mirror.example.org/c.zip", "an address named inside the link's query does not replace it")
+	check(Probe.download_link(mark + "https://example.org/get?next=https://mirror.example.org/c.zip") == "https://example.org/get?next=https://mirror.example.org/c.zip", "an address named inside the link's query does not replace it")
 	check(Probe.download_link(mark + "https://example.org/client_(win)") == "https://example.org/client_(win)", "a closing bracket at the end stays part of the link")
-	check(Probe.download_link(mark + "http://a") == "http://a", "a short host still counts")
+	check(Probe.download_link(mark + "https://a") == "https://a", "a short host still counts")
 	check(Probe.download_link("Get it at http://example.org/x") == "", "a link not given by the server's phrase is not offered")
 	check(Probe.download_link("Please update your client.") == "", "no link, no button")
-	check(Probe.download_link(mark + "file:///etc/passwd") == "" and Probe.download_link(mark + "javascript:alert(1)") == "", "only http(s) links count")
+	check(Probe.download_link(mark + "file:///etc/passwd") == "" and Probe.download_link(mark + "javascript:alert(1)") == "", "only https links count")
+	check(Probe.download_link(mark + "http://example.org/get") == "", "Phase 68: a link anybody on the way could change is not offered")
+	check(Probe.download_link(mark + "https://github.com@example.org/get") == "" and Probe.download_link(mark + "https://github.com:x@example.org") == "", "nor one that says where it goes only after a login")
+	check(Probe.download_link(mark + "https://example.org/a@b") == "https://example.org/a@b", "an @ in the path is only a letter")
 	check(Probe.download_link(mark + "https://") == "" and Probe.download_link(mark + "https:///x") == "", "a link with no host is no link")
 	check(Probe.download_link(mark + "https://example.org/a b") == "", "a link with a space is refused")
 
@@ -6119,6 +6139,32 @@ func _kat_key() -> PackedByteArray:
 
 
 ## The same vectors as server/tests/test_packet_crypto.cpp, made with the openssl command line.
+## Phase 68 (audit): one server, one pin, however its address is written; and what this client calls itself.
+func _test_server_address() -> void:
+	section("server address")
+	var S: GDScript = load("res://scripts/session.gd")
+	check(S.call("parse_address", " play.example.org ") == ["play.example.org", 7777], "a name alone gets the usual port")
+	check(S.call("parse_address", "play.example.org:7000") == ["play.example.org", 7000], "a name and a port")
+	check(S.call("parse_address", "::1") == ["::1", 7777], "a bare IPv6 address is not a host and a port")
+	check(S.call("parse_address", "[2001:db8::1]:7000") == ["2001:db8::1", 7000] and S.call("parse_address", "[::1]") == ["::1", 7777], "one in brackets")
+	for bad: String in ["", ":7777", "host:", "host:x", "host:0", "host:65536", "[::1", "[::1]x", "[]:7777", "[host]:7777", "a:b:c"]:
+		check((S.call("parse_address", bad) as Array).is_empty(), "'%s' is no address" % bad)
+	var key: String = str(S.call("server_key", "play.example.org:7777"))
+	for same: String in ["play.example.org", "Play.Example.ORG", " play.example.org.:7777 "]:
+		check(S.call("server_key", same) == key, "'%s' is the same server" % same)
+	check(S.call("server_key", "play.example.org:7000") != key, "another port is another server")
+	check(S.call("server_key", "[::1]:7777") == S.call("server_key", "::1"), "nor do brackets matter")
+	check(S.call("server_key", "[0:0:0:0:0:0:0:1]:7777") == S.call("server_key", "::1") and S.call("server_key", "2001:DB8:0::1") == S.call("server_key", "2001:db8::0001"), "nor how an IPv6 address is shortened")
+	check(S.call("server_key", "::ffff:10.0.0.1") == S.call("server_key", "::ffff:a00:1") and S.call("server_key", "::1") != S.call("server_key", "::2"), "nor how its end is written")
+	var pins: ConfigFile = ConfigFile.new()
+	pins.set_value("fingerprints", "play.example.org", "AA")
+	check(S.call("pin_entries", pins, "play.example.org") == PackedStringArray(["play.example.org"]), "a pin kept before under the bare name is found, and named")
+	pins.set_value("fingerprints", "play.example.org_7777", "BB")
+	check((S.call("pin_entries", pins, "play.example.org") as PackedStringArray).size() == 2, "both, where there are both")
+	check(key == "play.example.org_7777", "pins kept before are still found")
+	check(S.call("client_build") == "emberfall-client " + str(ProjectSettings.get_setting("application/config/version")), "it says which version it is")
+
+
 func _test_packet_crypto() -> void:
 	section("packet crypto")
 	var key: PackedByteArray = _kat_key()
