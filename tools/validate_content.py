@@ -1034,10 +1034,12 @@ def bare_models(models_doc) -> set:
 def castless_models(models_doc) -> set:
     """The ids of the models that move but have no clip for casting. A mob that casts, or marks the ground before it
     strikes, would stand there idle until the blow fell."""
-    doc = models_doc if isinstance(models_doc, dict) else {}
-    maps = {m.get("id"): m.get("clips") for m in doc.get("animation_maps", []) if isinstance(m, dict)}
+    def rows(key: str) -> list:
+        v = models_doc.get(key) if isinstance(models_doc, dict) else None
+        return v if isinstance(v, list) else []  # (validate_visuals reports what is malformed)
+    maps = {m["id"]: m.get("clips") for m in rows("animation_maps") if isinstance(m, dict) and isinstance(m.get("id"), str)}
     out = set()
-    for m in doc.get("models", []):
+    for m in rows("models"):
         if isinstance(m, dict) and isinstance(m.get("id"), str) and isinstance(m.get("animations"), str):
             clips = maps.get(m["animations"])
             if isinstance(clips, dict) and "cast" not in clips:
@@ -2366,8 +2368,9 @@ SELF_TESTS = [
     ("mobs.json", lambda d: d["mobs"][0].__setitem__("model", "beetle"), "model 'beetle' has no scene"),
     ("pets.json", lambda d: d["pets"][0].__setitem__("model", "snake"), "model 'snake' has no scene"),
     ("models.json", lambda d: _in(d, "animation_maps", "eb_ghoul")["clips"].pop("cast"), "model 'eb_ghoul' has no 'cast' clip"),
-    ("models.json", lambda d: _in(d, "animation_maps", "eb_ghoul").__setitem__("release", "bow"), "release must be cast, attack1 or attack2"),
-    ("models.json", lambda d: _in(d, "animation_maps", "eb_ghoul")["clips"].pop("attack2"), "release 'attack2' has no clip"),
+    ("models.json", lambda d: _in(d, "animation_maps", "eb_ghoul")["clips"]["release"].__setitem__("from", "late"), "'from' must be 0..10 seconds"),
+    ("models.json", lambda d: d.__setitem__("animation_maps", None), "models.json"),
+    ("models.json", lambda d: d["animation_maps"][0].__setitem__("id", []), "animation map[0]: 'id' must be a string"),
     ("rules.json", lambda d: d["world"]["climates"].__setitem__("", {"odds": {"clear": 1}}), "a climate id must not be empty"),
     ("zones/emberglade.json", lambda d: d.__setitem__("climate", ""), "unknown climate ''"),
 ]

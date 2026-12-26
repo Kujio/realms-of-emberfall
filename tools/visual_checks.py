@@ -30,7 +30,7 @@ GENDERS = ("female", "male")
 ARMOR_TYPES = ("cloth", "leather", "chain", "plate")
 # Standard animation states the client asks for (client/scripts/world/anim_state.gd).
 STATES = ("idle", "combat_idle", "walk", "walk_back", "run", "attack1", "attack2", "cast", "hit", "death", "sit",
-          "swim", "fall")
+          "release", "swim", "fall")
 SHAPES = ("upright", "low")
 # Phase 54: the points a placeholder body (a model with no scene) holds things at, as character_visual.gd's
 # PLACEHOLDER_POINTS and LOW_PLACEHOLDER_POINTS (PR #50 review).
@@ -313,15 +313,13 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
             gs = spec.get("ground_speed")
             if gs is not None and (not isinstance(gs, (int, float)) or isinstance(gs, bool) or not 0.01 <= gs <= 30):
                 c.err(f"{w}.{state}: ground_speed must be 0.01..30 m/s (at the model's own size, so tiny animals are slow)")
+            at = spec.get("from", 0)
+            if not isinstance(at, (int, float)) or isinstance(at, bool) or not 0 <= at <= 10:
+                c.err(f"{w}.{state}: 'from' must be 0..10 seconds")
             if "loop" in spec and not isinstance(spec["loop"], bool):
                 c.err(f"{w}.{state}: loop must be true or false")
         if "idle" not in clips:
             c.err(f"{w}: an 'idle' clip is required")
-        # Phase 67: what it does as a spell or a marked blow goes off.
-        if a.get("release", "cast") not in ("cast", "attack1", "attack2"):
-            c.err(f"{w}: release must be cast, attack1 or attack2")
-        elif "release" in a and a["release"] not in clips:
-            c.err(f"{w}: release '{a['release']}' has no clip")
         for key, lo, hi in (("walk_run_threshold", 0.1, 30), ("blend", 0.0, 2.0)):
             v = a.get(key)
             if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or not lo <= v <= hi):

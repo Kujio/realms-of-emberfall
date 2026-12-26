@@ -7,7 +7,7 @@ extends RefCounted
 
 ## Standard states. Animation maps in content/models.json map these names to clips.
 const STATES: Array[String] = ["idle", "combat_idle", "walk", "walk_back", "run", "attack1", "attack2", "cast",
-	"hit", "death", "sit", "swim", "fall"]
+	"release", "hit", "death", "sit", "swim", "fall"]
 const LOOPING: Array[String] = ["idle", "combat_idle", "walk", "walk_back", "run", "cast", "sit", "swim", "fall"]
 ## When a model has no clip for a state, try these in order ("" in the result = nothing fits).
 const FALLBACKS: Dictionary = {
@@ -34,8 +34,6 @@ const ATTACK_MIN_GAP: float = 0.25  # double attacks arrive in the same tick; do
 ## Clips this model provides, by standard state (set from the animation map).
 var available: Dictionary = {}
 var walk_run_threshold: float = 3.2
-## What it does as a spell or a marked blow goes off (the map's "release"): a person throws out a hand, a beast strikes.
-var release: String = "cast"
 
 var dead: bool = false
 var sitting: bool = false
@@ -98,7 +96,7 @@ func trigger_attack(variant: int = 0, duration: float = ONESHOT_DEFAULT) -> bool
 
 ## A hit reaction. Never interrupts a swing, a cast, or movement.
 func trigger_hit(duration: float = 0.4) -> bool:
-	if dead or sitting or casting or speed > IDLE_TO_MOVE or _oneshot.begins_with("attack"):
+	if dead or sitting or casting or speed > IDLE_TO_MOVE or _oneshot.begins_with("attack") or _oneshot == "release":
 		return false
 	_oneshot = "hit"
 	oneshot_serial += 1
@@ -110,11 +108,13 @@ func trigger_hit(duration: float = 0.4) -> bool:
 func trigger_cast_release(duration: float = 0.5) -> bool:
 	if dead or sitting or stunned:
 		return false
-	if release != "cast":
+	# Phase 67: a beast has a strike of its own for this; a person's casting pose, once more, throws out a hand.
+	var strikes: bool = available.has("release")
+	if strikes:
 		if _since_attack < ATTACK_MIN_GAP:
 			return false  # (venom from the very bite that is under way)
 		_since_attack = 0.0
-	_oneshot = release
+	_oneshot = "release" if strikes else "cast"
 	oneshot_serial += 1
 	_oneshot_left = duration
 	return true

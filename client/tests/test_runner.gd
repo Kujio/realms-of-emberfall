@@ -237,11 +237,14 @@ func _test_anim_state_fallbacks() -> void:
 	a.available = {"idle": true, "run": true}
 	check(a.resolve("walk") == "run", "walk falls back to run")
 	# Phase 67: a beast's release is a strike, but not on top of the bite whose venom it is.
-	a.release = "attack2"
+	a.available = {"idle": true, "attack1": true, "cast": true, "release": true}
 	a.trigger_attack(1)
 	check(not a.trigger_cast_release() and a.oneshot() == "attack1", "venom from a bite leaves the bite as it is")
 	a.update(1.0)
-	check(a.trigger_cast_release() and a.oneshot() == "attack2", "a spell of its own goes off with a strike")
+	check(a.trigger_cast_release() and a.oneshot() == "release", "a spell of its own goes off with a strike")
+	a.available.erase("release")
+	a.update(1.0)
+	check(a.trigger_cast_release() and a.oneshot() == "cast", "one without throws out a hand")
 
 
 func _test_speed_matching() -> void:
@@ -503,7 +506,7 @@ func _test_animal_models() -> void:
 	var unarmed: Dictionary = (VisualLibrary.data() as Dictionary).duplicate(true)
 	for id: String in ["pf_wolf", "pf_tarantula"]:
 		var map: Dictionary = unarmed["animation_maps"][str(unarmed["models"][id]["animations"])]["clips"] as Dictionary
-		for s: String in ["attack1", "attack2", "cast", "hit", "death"]:
+		for s: String in ["attack1", "attack2", "cast", "release", "hit", "death"]:
 			map.erase(s)
 	VisualLibrary.override_data(unarmed)
 	var wolf: CharacterVisual = _add(VisualLibrary.mob_look("pf_wolf"), 0.9)
@@ -612,7 +615,8 @@ func _test_bestiary() -> void:
 		cv.anim.casting = false
 		cv.anim.trigger_cast_release()
 		cv.step(0.05, 0.0, false, 0.0)
-		check(cv.playing == "attack2", "%s strikes as the blow falls, and does not wind up again (%s)" % [id, cv.playing])
+		var ap: AnimationPlayer = cv.model_instance().find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+		check(cv.playing == "release" and ap.current_animation_position >= 0.25, "%s strikes as the blow falls, and does not wind up again (%s at %.2f s)" % [id, cv.playing, ap.current_animation_position])
 		cv.anim.set_dead(true, false)
 		for i: int in range(80):
 			cv.step(0.05, 0.0, false, 0.0)

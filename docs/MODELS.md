@@ -145,13 +145,15 @@ any that do not exist.
 | `walk_back` | Moving against your facing |
 | `attack1`, `attack2` | A melee swing (`CombatEvent` hit/miss/dodge/parry by this entity). Swings alternate; abilities use `attack2` |
 | `cast` | Between `CastStart` and `CastEnd`, and briefly for instant spells |
+| `release` | As a cast or a marked blow goes off (optional; see below) |
 | `hit` | Taking damage while standing (never interrupts a swing, a cast or movement) |
 | `death` | The dead flag, or a corpse. Arriving after the death shows the final pose |
 | `sit` | The sitting flag |
 | `swim`, `fall` | Reserved (no swimming or falling yet) |
 
-**When a spell or a marked blow goes off**, the client plays the map's `"release"` once: `cast` unless it says `attack1` or
-`attack2`. A beast's `cast` is a wind-up that would look as if it started over, so theirs is `attack2` (a dragon's fire).
+**When a spell or a marked blow goes off**, the client plays `release` once, or `cast` if the map has none. A beast's `cast` is
+a wind-up that would look as if it started over, so theirs strikes: `"release": {"clip": "Attack2", "from": 0.25}`. `from`
+(seconds) skips the clip's own wind-up, so that the strike falls with the blow.
 
 **Missing clips degrade gracefully.** When a state has no clip, the client tries these in order:
 

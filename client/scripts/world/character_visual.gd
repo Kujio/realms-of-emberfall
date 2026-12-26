@@ -418,7 +418,6 @@ func _setup_model() -> void:
 	var map: Dictionary = VisualLibrary.anim_map(str(model_def.get("animations", "")))
 	_blend = clampf(float(map.get("blend", 0.15)), 0.0, 2.0)
 	anim.walk_run_threshold = float(map.get("walk_run_threshold", 3.2))
-	anim.release = str(map.get("release", "cast"))
 	var clips: Dictionary = map.get("clips", {}) as Dictionary
 	for state: String in clips.keys():
 		var spec: Dictionary = clips[state] as Dictionary
@@ -429,7 +428,8 @@ func _setup_model() -> void:
 		var loop: bool = bool(spec.get("loop", AnimState.LOOPING.has(state)))
 		var a: Animation = _player.get_animation(clip)
 		a.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
-		_clips[state] = {"clip": clip, "ground_speed": float(spec.get("ground_speed", 0.0)), "loop": loop}
+		_clips[state] = {"clip": clip, "ground_speed": float(spec.get("ground_speed", 0.0)), "loop": loop,
+			"from": clampf(float(spec.get("from", 0.0)), 0.0, a.length)}  # (a release skips the wind-up the cast has shown)
 		anim.available[state] = true
 
 
@@ -778,9 +778,10 @@ func _play(state: String) -> void:
 		_player.play(clip, _blend)
 		_lod_acc = 0.0  # time saved up by the level of detail belongs to the clip before
 		if anim.oneshot() != "" and state == anim.oneshot():
-			if same_clip:
-				_player.seek(0.0, true)  # play() does not rewind a clip that is already playing
-			anim.set_oneshot_length(_player.current_animation_length)
+			var from: float = float(spec["from"])
+			if same_clip or from > 0.0:
+				_player.seek(from, true)  # play() does not rewind a clip that is already playing
+			anim.set_oneshot_length(_player.current_animation_length - from)
 			_played_serial = anim.oneshot_serial
 		if state == "death" and anim.death_is_instant():
 			_player.seek(_player.current_animation_length, true)
