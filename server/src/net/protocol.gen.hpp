@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 39;
+inline constexpr std::uint16_t kProtocolVersion = 40;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -170,6 +170,11 @@ enum class MsgId : std::uint16_t {
   EventState = 179,
   WorldEvents = 180,
   EventGo = 181,
+  DelveOpen = 182,
+  DelveOffers = 183,
+  DelveBegin = 184,
+  DelveAct = 185,
+  DelveState = 186,
 };
 
 struct CharSummary {
@@ -411,6 +416,74 @@ struct WorldEvent {
     if (!r.u16(seconds)) return false;
     if (!r.boolean(suits)) return false;
     if (!r.boolean(may_go)) return false;
+    return true;
+  }
+};
+
+struct DelveTwistInfo {
+  std::string name;
+  std::string text;
+  void encode(Writer& w) const {
+    w.str(name, 40);
+    w.str(text, 160);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(name, 40)) return false;
+    if (!r.str(text, 160)) return false;
+    return true;
+  }
+};
+
+struct DelveWay {
+  std::string place;
+  std::string name;
+  std::string text;
+  std::vector<DelveTwistInfo> twists;
+  void encode(Writer& w) const {
+    w.str(place, 32);
+    w.str(name, 40);
+    w.str(text, 160);
+    { const std::size_t count = std::min<std::size_t>(twists.size(), 6);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        twists[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.str(place, 32)) return false;
+    if (!r.str(name, 40)) return false;
+    if (!r.str(text, 160)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 6) return r.fail();
+      twists.clear();
+      twists.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        DelveTwistInfo v;
+        if (!v.decode(r)) return false;
+        twists.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
+struct DelveRank {
+  std::string name;
+  std::uint8_t depth{};
+  std::uint16_t seconds{};
+  std::uint8_t party{};
+  void encode(Writer& w) const {
+    w.str(name, 32);
+    w.u8(depth);
+    w.u16(seconds);
+    w.u8(party);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(name, 32)) return false;
+    if (!r.u8(depth)) return false;
+    if (!r.u16(seconds)) return false;
+    if (!r.u8(party)) return false;
     return true;
   }
 };
@@ -1736,6 +1809,9 @@ struct EnterWorldResult {
   bool zone_change{};
   std::uint8_t level_min{};
   std::uint8_t level_max{};
+  std::string delve;
+  std::uint8_t rooms{};
+  bool dark{};
   void encode(Writer& w) const {
     w.boolean(ok);
     w.str(message, 256);
@@ -1760,6 +1836,9 @@ struct EnterWorldResult {
     w.boolean(zone_change);
     w.u8(level_min);
     w.u8(level_max);
+    w.str(delve, 32);
+    w.u8(rooms);
+    w.boolean(dark);
   }
   bool decode(Reader& r) {
     if (!r.boolean(ok)) return false;
@@ -1785,6 +1864,9 @@ struct EnterWorldResult {
     if (!r.boolean(zone_change)) return false;
     if (!r.u8(level_min)) return false;
     if (!r.u8(level_max)) return false;
+    if (!r.str(delve, 32)) return false;
+    if (!r.u8(rooms)) return false;
+    if (!r.boolean(dark)) return false;
     return true;
   }
 };
@@ -5248,6 +5330,259 @@ struct EventGo {
   }
 };
 
+struct DelveOpen {
+  static constexpr MsgId kId = MsgId::DelveOpen;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "DelveOpen";
+  std::uint32_t npc_id{};
+  std::uint8_t depth{};
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+    w.u8(depth);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    if (!r.u8(depth)) return false;
+    return true;
+  }
+};
+
+struct DelveOffers {
+  static constexpr MsgId kId = MsgId::DelveOffers;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "DelveOffers";
+  std::uint32_t npc_id{};
+  std::string title;
+  std::string text;
+  std::uint8_t depth{};
+  std::uint8_t most{};
+  std::uint8_t level{};
+  std::uint8_t party{};
+  std::string tally;
+  std::uint8_t tallies{};
+  std::vector<DelveWay> ways;
+  std::string open;
+  std::uint32_t run{};
+  bool list_ready{};
+  std::vector<DelveRank> week;
+  std::vector<DelveRank> last_week;
+  std::uint16_t place{};
+  std::vector<DelveRank> own;
+  std::uint32_t week_left{};
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+    w.str(title, 48);
+    w.str(text, 256);
+    w.u8(depth);
+    w.u8(most);
+    w.u8(level);
+    w.u8(party);
+    w.str(tally, 48);
+    w.u8(tallies);
+    { const std::size_t count = std::min<std::size_t>(ways.size(), 3);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        ways[i].encode(w);
+      }
+    }
+    w.str(open, 64);
+    w.u32(run);
+    w.boolean(list_ready);
+    { const std::size_t count = std::min<std::size_t>(week.size(), 20);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        week[i].encode(w);
+      }
+    }
+    { const std::size_t count = std::min<std::size_t>(last_week.size(), 3);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        last_week[i].encode(w);
+      }
+    }
+    w.u16(place);
+    { const std::size_t count = std::min<std::size_t>(own.size(), 1);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        own[i].encode(w);
+      }
+    }
+    w.u32(week_left);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    if (!r.str(title, 48)) return false;
+    if (!r.str(text, 256)) return false;
+    if (!r.u8(depth)) return false;
+    if (!r.u8(most)) return false;
+    if (!r.u8(level)) return false;
+    if (!r.u8(party)) return false;
+    if (!r.str(tally, 48)) return false;
+    if (!r.u8(tallies)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 3) return r.fail();
+      ways.clear();
+      ways.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        DelveWay v;
+        if (!v.decode(r)) return false;
+        ways.push_back(std::move(v));
+      }
+    }
+    if (!r.str(open, 64)) return false;
+    if (!r.u32(run)) return false;
+    if (!r.boolean(list_ready)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 20) return r.fail();
+      week.clear();
+      week.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        DelveRank v;
+        if (!v.decode(r)) return false;
+        week.push_back(std::move(v));
+      }
+    }
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 3) return r.fail();
+      last_week.clear();
+      last_week.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        DelveRank v;
+        if (!v.decode(r)) return false;
+        last_week.push_back(std::move(v));
+      }
+    }
+    if (!r.u16(place)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 1) return r.fail();
+      own.clear();
+      own.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        DelveRank v;
+        if (!v.decode(r)) return false;
+        own.push_back(std::move(v));
+      }
+    }
+    if (!r.u32(week_left)) return false;
+    return true;
+  }
+};
+
+struct DelveBegin {
+  static constexpr MsgId kId = MsgId::DelveBegin;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "DelveBegin";
+  std::uint32_t npc_id{};
+  std::uint8_t depth{};
+  std::uint8_t way{};
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+    w.u8(depth);
+    w.u8(way);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    if (!r.u8(depth)) return false;
+    if (!r.u8(way)) return false;
+    return true;
+  }
+};
+
+struct DelveAct {
+  static constexpr MsgId kId = MsgId::DelveAct;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "DelveAct";
+  std::uint8_t act{};
+  std::uint32_t run{};
+  void encode(Writer& w) const {
+    w.u8(act);
+    w.u32(run);
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(act)) return false;
+    if (!r.u32(run)) return false;
+    return true;
+  }
+};
+
+struct DelveState {
+  static constexpr MsgId kId = MsgId::DelveState;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "DelveState";
+  std::uint8_t phase{};
+  std::string name;
+  std::uint8_t depth{};
+  std::uint8_t level{};
+  std::string keeper;
+  std::uint8_t keeper_pct{};
+  float keeper_x{};
+  float keeper_z{};
+  std::uint16_t slain{};
+  std::uint16_t need{};
+  std::uint8_t champion{};
+  std::uint16_t seconds{};
+  std::uint8_t falls{};
+  bool may_lead{};
+  std::string note;
+  std::vector<DelveTwistInfo> twists;
+  void encode(Writer& w) const {
+    w.u8(phase);
+    w.str(name, 40);
+    w.u8(depth);
+    w.u8(level);
+    w.str(keeper, 48);
+    w.u8(keeper_pct);
+    w.f32(keeper_x);
+    w.f32(keeper_z);
+    w.u16(slain);
+    w.u16(need);
+    w.u8(champion);
+    w.u16(seconds);
+    w.u8(falls);
+    w.boolean(may_lead);
+    w.str(note, 160);
+    { const std::size_t count = std::min<std::size_t>(twists.size(), 6);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        twists[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(phase)) return false;
+    if (!r.str(name, 40)) return false;
+    if (!r.u8(depth)) return false;
+    if (!r.u8(level)) return false;
+    if (!r.str(keeper, 48)) return false;
+    if (!r.u8(keeper_pct)) return false;
+    if (!r.f32(keeper_x)) return false;
+    if (!r.f32(keeper_z)) return false;
+    if (!r.u16(slain)) return false;
+    if (!r.u16(need)) return false;
+    if (!r.u8(champion)) return false;
+    if (!r.u16(seconds)) return false;
+    if (!r.u8(falls)) return false;
+    if (!r.boolean(may_lead)) return false;
+    if (!r.str(note, 160)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 6) return r.fail();
+      twists.clear();
+      twists.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        DelveTwistInfo v;
+        if (!v.decode(r)) return false;
+        twists.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -5393,6 +5728,11 @@ inline const char* msg_name(std::uint16_t id) {
     case 179: return "EventState";
     case 180: return "WorldEvents";
     case 181: return "EventGo";
+    case 182: return "DelveOpen";
+    case 183: return "DelveOffers";
+    case 184: return "DelveBegin";
+    case 185: return "DelveAct";
+    case 186: return "DelveState";
     default: return "Unknown";
   }
 }
@@ -5543,6 +5883,11 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 179: dir = Direction::ServerToClient; channel = 0; return true;
     case 180: dir = Direction::ServerToClient; channel = 0; return true;
     case 181: dir = Direction::ClientToServer; channel = 0; return true;
+    case 182: dir = Direction::ClientToServer; channel = 0; return true;
+    case 183: dir = Direction::ServerToClient; channel = 0; return true;
+    case 184: dir = Direction::ClientToServer; channel = 0; return true;
+    case 185: dir = Direction::ClientToServer; channel = 0; return true;
+    case 186: dir = Direction::ServerToClient; channel = 0; return true;
     default: return false;
   }
 }
@@ -5732,6 +6077,11 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 179: { EventState m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 180: { WorldEvents m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 181: { EventGo m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 182: { DelveOpen m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 183: { DelveOffers m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 184: { DelveBegin m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 185: { DelveAct m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 186: { DelveState m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

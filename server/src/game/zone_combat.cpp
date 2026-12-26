@@ -442,6 +442,11 @@ void Zone::respawn(EntityId player, ZoneSink& sink) {
   p.mana = p.stats.max_mana;
   p.endurance = p.stats.max_endurance;
   p.hp_acc = p.mana_acc = p.end_acc = 0.0f;
+  if (delve_) {  // Phase 66: at the foot of its stairs, while there is still something to be done here
+    const bool lost = delve_->phase == DelvePhase::Lost;
+    send(sink, p, proto::ChatMessage{kChatSystem, "", lost ? "You are carried back up." : "You wake at the foot of the stairs."});
+    return move_player_to(p, lost ? delve_->setup.door : Destination{def_.id, delve_entrance(), 0.0f}, sink, "respawn");
+  }
   Destination dest;
   if (!resolve_destination(p, "bind", dest)) dest = {def_.id, {def_.safe_spawn.x, def_.ground_at(def_.safe_spawn.x, def_.safe_spawn.z), def_.safe_spawn.z}, def_.safe_spawn.yaw};
   send(sink, p, proto::ChatMessage{kChatSystem, "", "You return to your bind point."});
@@ -696,6 +701,7 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
   if (!m.adds.empty()) dismiss_adds(m, sink);  // with the boss dead, its helpers flee
   stop_strike(m, sink);
   if (m.event_role != EventRole::None) event_on_death(m);  // Phase 65
+  if (m.delve_role != DelveRole::None) delve_on_death(m, sink);  // Phase 66
   sink.zone_mob_died(def_.id, m.id);           // Phase 17: raid marks on it clear
   // Loot and XP go to the group (or solo player) that did the most damage and still has someone here,
   // unless the city guards claim the kill (Phase 12): they landed the killing blow or did more damage
@@ -859,6 +865,7 @@ void Zone::kill_player(PlayerEntity& p, EntityId killer, const std::string& kill
   send_inventory(p, sink);
   send_target_info(p, sink);
   sink.zone_player_died(p, corpse);
+  if (delve_) ++delve_->falls;  // Phase 66
 }
 
 // ---------------------------------------------------------------- experience and levels
@@ -913,6 +920,7 @@ void Zone::regen(PlayerEntity& p) {
   if (p.dead) return;
   const bool ic = in_combat(p);
   const auto& r = rules_.combat.regen;
+  const float rest = delve_ ? delve_->twist.rest : 1.0f;  // Phase 66
   auto step = [&](int& value, int max, float& acc, float per_second) {
     if (value >= max) {
       acc = 0.0f;
@@ -926,11 +934,11 @@ void Zone::regen(PlayerEntity& p) {
       p.changed_tick = tick_;
     }
   };
-  step(p.hp, p.stats.max_hp, p.hp_acc, std::max(0.0f, hp_regen(p.level, ic, p.sitting, r) + p.buff_total(BuffStat::HpRegen)));
-  step(p.endurance, p.stats.max_endurance, p.end_acc, endurance_regen(p.level, ic, p.sitting, r));
+  step(p.hp, p.stats.max_hp, p.hp_acc, std::max(0.0f, hp_regen(p.level, ic, p.sitting, r) * rest + p.buff_total(BuffStat::HpRegen)));
+  step(p.endurance, p.stats.max_endurance, p.end_acc, endurance_regen(p.level, ic, p.sitting, r) * rest);
   if (p.stats.max_mana > 0) {
     // Meditating (sitting with the meditate skill) speeds mana regeneration, and practice improves it.
-    float mana = mana_regen(p.level, ic, p.sitting, r);
+    float mana = mana_regen(p.level, ic, p.sitting, r) * rest;
     if (p.sitting) {
       const SkillCap* cap = p.class_def->skill("meditate");
       mana *= meditate_multiplier(p.skill("meditate"), cap ? skill_cap(*cap, p.level) : 0, rules_.spells);

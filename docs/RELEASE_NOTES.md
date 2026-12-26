@@ -1,3 +1,31 @@
+# Realms of Emberfall 0.59.0
+
+Delves. The protocol is v40: **both the server and the clients must be updated**; an older client is told so when it
+connects. The database goes to schema v15 by itself at the first start (one new table): make a backup first, as always.
+
+## Downloads
+
+- `EmberfallSetup-0.59.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.59.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Delves: short dungeons that are never the same twice**, for one to six players from about level 5, with hired companions filling in. Talk to
+  the delve-warden in any city, pick one of three ways down, and go.
+- **A floor takes a few minutes**: put down enough of those who live there, and its keeper wakes. Slay the keeper, and a stair leads further down.
+- **You choose how hard.** Every floor is a little harder and pays a little better. Begin anywhere up to one floor past your deepest.
+- **Every floor has a twist**: quick creatures, no light, a roof coming down, bodies that burst, and more. Two of them from floor 5, three from floor 10.
+- **The week's list** at the wardens' shows who went deepest.
+- **Floors pay tallies**, coin and experience. The wardens have 24 new pieces of gear for tallies: shoulders, rings and necklaces.
+- **Lost your connection?** While the delve is open (five minutes, if nobody else is in it) you come back to it, on the floor your
+  party has reached by then. If it is full by then, you wait at the door and `/delve join` takes you in when there is room. Friends in your group can follow you down from any city.
+- **Six new deeds and three new titles.**
+- New commands: `/delve` tells where you are, `/delve join`, `/delve deeper`, `/delve leave`.
+
 # Realms of Emberfall 0.58.0
 
 World events. The protocol is v39: **both the server and the clients must be updated**; an older client is told so when it

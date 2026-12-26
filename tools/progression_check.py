@@ -254,8 +254,8 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
         n = npcs.get(nid or "")
         if n is None:
             c.err(f"{w}: {what} '{nid}' is not an NPC")
-        elif n.get("role") != "questgiver":
-            c.err(f"{w}: {what} '{nid}' must have role questgiver")
+        elif n.get("role") not in ("questgiver", "delver"):
+            c.err(f"{w}: {what} '{nid}' must have role questgiver or delver")
 
     def no_bag(w: str, it) -> None:  # handing one over would take what is in it too, or leave that nowhere
         if it is not None and it.get("kind") == "bag":
@@ -416,7 +416,8 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
                     c.err(f"quest '{q['id']}': the epic reward should be for level 46-50")
 
 
-TALLIES = ("kill", "named", "craft", "bounty", "hire", "errand", "event", "event:raid", "event:rift", "event:giant", "event_foremost")  # deeds.hpp
+TALLIES = ("kill", "named", "craft", "bounty", "hire", "errand", "event", "event:raid", "event:rift", "event:giant", "event_foremost", "delve",
+           "delve_depth")  # deeds.hpp
 
 
 def check_deeds(c, deeds, quests: list[dict], mobs: dict, zones: dict, max_level: int) -> None:

@@ -92,6 +92,8 @@ func set_zone(zone_name: String, info: Dictionary = {}) -> void:
 
 
 static func subtitle(info: Dictionary) -> String:
+	if str(info.get("delve", "")) != "":  # Phase 66
+		return "Delve  -  level %d%s" % [int(info.get("level_min", 1)), ", and dark" if bool(info.get("dark", false)) else ""]
 	var kind: String = str(KINDS.get(str(info.get("zone_kind", "")), ""))
 	if kind == "":
 		return "Entering"

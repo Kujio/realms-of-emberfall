@@ -183,7 +183,10 @@ func _ready() -> void:
 	_tick_rate = maxi(1, int(info["tick_rate"]))
 	_server_time = float(info["server_tick"]) / float(_tick_rate)
 	zone = ZoneData.new()
-	zone.load_file(str(info["zone_id"]), int(info.get("seed", 0)))
+	if str(info.get("delve", "")) != "":  # Phase 66
+		zone.load_delve(str(info["delve"]), str(info["zone_id"]), str(info["zone_name"]), int(info["rooms"]), int(info["seed"]), bool(info["dark"]))
+	else:
+		zone.load_file(str(info["zone_id"]), int(info.get("seed", 0)))
 	_start_zone_audio()
 	if zone.loaded:
 		ZoneBuilder.build(self, zone)
@@ -217,6 +220,15 @@ func _ready() -> void:
 	else:
 		EventUi.forget()
 	add_child(local_player)
+	if bool(info.get("dark", false)):  # Phase 66: a lamp of our own, where the others have gone out
+		var lamp: OmniLight3D = OmniLight3D.new()
+		lamp.name = "Lamp"
+		lamp.position = Vector3(0.0, 2.2, 0.0)
+		lamp.omni_range = 14.0
+		lamp.light_specular = 0.0
+		lamp.light_color = Color(1.0, 0.84, 0.62)
+		lamp.light_energy = 2.6
+		local_player.add_child(lamp)
 	reticle = TargetReticle.new()
 	reticle.name = "TargetReticle"
 	add_child(reticle)
@@ -802,6 +814,9 @@ func interact() -> void:
 		"recruiter":
 			hud.companions.set("wanted", true)
 			Net.send(Proto.encode_recruiter_open({"npc_id": target_id}))
+		"delver":  # Phase 66
+			hud.delves.set("wanted", true)
+			Net.send(Proto.encode_delve_open({"npc_id": target_id, "depth": 0}))
 		"herald":  # Phase 64: they say their piece, and the board opens
 			Net.send(Proto.encode_npc_talk({"npc_id": target_id}))
 			_close_other_npc_windows()
@@ -891,7 +906,7 @@ func map_snapshot() -> Dictionary:
 		lines.append(ld)
 	var m: Dictionary = {"pos": local_player.position, "yaw": local_player.yaw, "dots": dots, "lines": lines, "bounds": zone.bounds,
 		"zone": str(info["zone_name"]), "walls": zone.geom.boxes, "circles": zone.geom.circles,
-		"signs": signs, "goals": goals, "event": hud.events.call("marks") if hud != null else []}
+		"signs": signs, "goals": goals, "event": (hud.events.call("marks") as Array) + (hud.delves.call("marks") as Array) if hud != null else []}
 	if zone.dungeon != null:
 		m["tiles"] = {"cell": zone.dungeon.cell, "origin": zone.dungeon.origin, "w": zone.dungeon.w, "solid": zone.dungeon.solid}
 	return m
@@ -1209,6 +1224,9 @@ func speech_bubble(channel: int, from_name: String, text: String, speaker: int) 
 func _on_strike(msg: Dictionary) -> void:
 	strike_marks.apply(msg)
 	var eid: int = int(msg["entity_id"])
+	if eid == 0:  # Phase 66: nobody's doing: a body about to burst
+		chat.add_combat("A body swells. Stand clear of it!", Color(1.0, 0.7, 0.35))
+		return
 	chat.add_combat("%s readies %s." % [_cap(_name_of(eid, true)), str(msg["ability"])], Color(1.0, 0.7, 0.35))
 	Audio.play_school("cast", int(msg["school"]))
 	var who: Node3D = _anchor_of(eid)
@@ -1534,6 +1552,20 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.EVENT_STATE:
 			hud.events.call("set_state", msg)
 			event_marks.apply(msg)
+		Proto.DELVE_OFFERS:
+			if bool(hud.delves.call("offers_wanted")):
+				if not bool(hud.delves.call("any_window_open")):
+					_close_other_npc_windows()
+					hud.crafts.call("close_windows")
+				hud.delves.call("show_offers", msg)
+		Proto.DELVE_STATE:
+			var on: bool = int(msg["phase"]) != 0
+			hud.events.set("out_of_the_way", on)
+			if on:  # (whichever panel is there says last how much room the tracker leaves)
+				hud.events.call("refresh")
+			hud.delves.call("set_state", msg)
+			if not on:
+				hud.events.call("refresh")
 		Proto.SOCIAL_INVITE:
 			if int(msg["ask_id"]) != 0 and int(msg["expires_ms"]) == 0:  # an ask that was shown us no longer stands
 				hud.social.call("close_ask", int(msg["ask_id"]))
@@ -2019,6 +2051,15 @@ func _build_hud() -> void:
 	hud.events.connect("announced", func(over: String, title: String) -> void:
 		UI.sound("invite")
 		stage_banner.announce(over, title))
+	hud.delves.connect("depth_wanted", func(npc_id: int, depth: int) -> void: Net.send(Proto.encode_delve_open({"npc_id": npc_id, "depth": depth})))
+	hud.delves.connect("way_chosen", func(npc_id: int, depth: int, way: int) -> void: Net.send(Proto.encode_delve_begin({"npc_id": npc_id, "depth": depth, "way": way})))
+	hud.delves.connect("acted", func(act: int) -> void: Net.send(Proto.encode_delve_act({"act": act, "run": int(hud.delves.call("run_of", act))})))
+	hud.delves.connect("trades_wanted", func(npc_id: int) -> void:
+		hud.delves.call("close_windows")
+		Net.send(Proto.encode_npc_talk({"npc_id": npc_id})))
+	hud.delves.connect("announced", func(over: String, title: String) -> void:
+		UI.sound("invite")
+		stage_banner.announce(over, title))
 	hud.board.set("level_source", func() -> int: return my_level)
 	hud.board.set("group_source", func() -> Dictionary: return group_state)
 	hud.board.connect("opened", func(on: bool) -> void: Net.send(Proto.encode_board_open({"open": on})))
@@ -2116,6 +2157,7 @@ func _close_other_npc_windows() -> void:
 	hud.world_ui.call("close_travel")
 	hud.world_ui.call("close_dialog")
 	hud.companions.call("close_windows")
+	hud.delves.call("close_windows")
 
 
 func _overlay_open() -> bool:

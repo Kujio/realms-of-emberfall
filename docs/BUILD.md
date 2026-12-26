@@ -403,6 +403,7 @@ in the empty places: one player with three, two with four, and six players to co
 ./build/release/tools/balance_sim/emberfall-balance-sim --bosses                              # every dungeon boss
 ./build/release/tools/balance_sim/emberfall-balance-sim --bosses --mobs mirefang --party druid --offset -2 --fights 20
 ./build/release/tools/balance_sim/emberfall-balance-sim --bosses --bring hale_brannock,edda_corwen   # or --no-companions
+./build/release/tools/balance_sim/emberfall-balance-sim --bosses --mobs the_taproot_20,timber_wolf --delve 10   # as on floor 10 of a delve: a keeper, a whole pack of others
 ./build/release/tools/balance_sim/emberfall-balance-sim --bosses --fights 8 --strict          # what CI runs: pairs must win half of theirs
 ```
 

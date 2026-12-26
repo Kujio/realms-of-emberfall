@@ -45,7 +45,7 @@ void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink
   const EntityId pid = p.id;
   for (const auto& e : a.effects) {
     if (e.type != EffectType::Damage) continue;
-    const int dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(effect_amount(e, m.def->level)) * roll.fraction)));
+    const int dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(effect_amount(e, m.def->level)) * m.stats.spells * roll.fraction)));
     combat_event(p.pos, m.id, p.id, CombatKind::SpellHit, static_cast<std::uint32_t>(dmg), a.name, sink, a.resist);
     damage_player(p, dmg, m.id, m.def->name, sink);
     if (!find(pid) || p.dead) return;
@@ -71,6 +71,10 @@ void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink
   if (std::any_of(a.effects.begin(), a.effects.end(), capped)) {
     eligible = a;
     std::erase_if(eligible->effects, capped);
+  }
+  if (m.stats.spells != 1.0f && a.has(EffectType::Dot)) {
+    if (!eligible) eligible = a;
+    scale_dots(*eligible, m.stats.spells);
   }
   const AbilityDef& lasting = eligible ? *eligible : a;
   ActiveBuff probe = build_buff(lasting, m.def->level, 0, 0, "", tick_, 1.0f / dt_, rules_.spells);
@@ -563,7 +567,7 @@ void Zone::mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneS
   const EntityId mid = m.id;
   for (const auto& e : a.effects) {
     if (e.type != EffectType::Damage) continue;
-    const int dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(effect_amount(e, m.def->level)) * roll.fraction)));
+    const int dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(effect_amount(e, m.def->level)) * m.stats.spells * roll.fraction)));
     combat_event(pet.pos, mid, pid, CombatKind::SpellHit, static_cast<std::uint32_t>(dmg), a.name, sink, a.resist);
     if (MobEntity* still = find_mob(pid); still && still->alive()) damage_pet(*still, dmg, mid, sink);
     const MobEntity* still = find_mob(pid);
@@ -590,6 +594,10 @@ void Zone::mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneS
   if (std::any_of(a.effects.begin(), a.effects.end(), capped)) {
     eligible = a;
     std::erase_if(eligible->effects, capped);
+  }
+  if (m.stats.spells != 1.0f && a.has(EffectType::Dot)) {
+    if (!eligible) eligible = a;
+    scale_dots(*eligible, m.stats.spells);
   }
   const AbilityDef& lasting = eligible ? *eligible : a;
   ActiveBuff probe = build_buff(lasting, m.def->level, 0, 0, "", tick_, 1.0f / dt_, rules_.spells);

@@ -229,6 +229,7 @@ EntityId Zone::add_corpse(const CorpseInit& init) {
   for (const auto& s : init.items)
     if (!s.empty() && content_.find_item(s.stack.item_id)) c.items.push_back({s.stack, s.origin, 0, 0});
   c.xp_lost = init.xp_lost;
+  c.rezzed = init.rezzed;
   c.expires_tick = tick_ + std::max<std::uint32_t>(1, ticks(init.seconds_left));
   const EntityId id = c.id;
   grid_.insert(id, c.pos.x, c.pos.z);

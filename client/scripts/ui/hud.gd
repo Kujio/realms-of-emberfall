@@ -31,6 +31,7 @@ const SocialUi := preload("res://scripts/ui/social_ui.gd")
 const CompanionUi := preload("res://scripts/ui/companion_ui.gd")
 const BoardUi := preload("res://scripts/ui/board_ui.gd")
 const EventUi := preload("res://scripts/ui/event_ui.gd")
+const DelveUi := preload("res://scripts/ui/delve_ui.gd")
 const CraftUi := preload("res://scripts/ui/craft_ui.gd")
 
 const SLOT_COUNT: int = 10
@@ -76,6 +77,7 @@ var class_ui: Control  # ClassUi
 var companions: Control  # CompanionUi (Phase 62)
 var board: Control  # BoardUi (Phase 64)
 var events: Control  # EventUi (Phase 65)
+var delves: Control  # DelveUi (Phase 66)
 var world_ui: Control  # WorldUi (Phase 6: travel, later map, journal, dialogue)
 var items: Control  # ItemUi
 var social: Control  # SocialUi (Phase 7: group, guild, friends, /who, invitations)
@@ -130,6 +132,9 @@ func _ready() -> void:
 	items.connect("notice", func(t: String) -> void: notice.emit(t))
 	items.connect("loot_take", func(i: int) -> void: loot_take.emit(i))
 	items.connect("loot_close", func() -> void: loot_close.emit())
+	delves = DelveUi.new()
+	add_child(delves)
+	delves.connect("height_changed", Callable(world_ui, "set_tracker_top"))
 	companions = CompanionUi.new()
 	companions.set("above_source", _left_side)
 	add_child(companions)
@@ -701,7 +706,8 @@ func _left_side() -> Array[Rect2]:
 func any_window_open() -> bool:
 	return _abilities_win.visible or bool(items.call("any_window_open")) or bool(spells.call("any_window_open")) \
 		or bool(class_ui.call("any_window_open")) or bool(world_ui.call("any_window_open")) or bool(social.call("any_window_open")) \
-		or bool(crafts.call("any_window_open")) or bool(companions.call("any_window_open")) or bool(board.call("any_window_open"))
+		or bool(crafts.call("any_window_open")) or bool(companions.call("any_window_open")) or bool(board.call("any_window_open"))\
+		or bool(delves.call("any_window_open"))
 
 
 func close_windows() -> void:
@@ -713,4 +719,5 @@ func close_windows() -> void:
 	social.call("close_windows")
 	crafts.call("close_windows")
 	companions.call("close_windows")
+	delves.call("close_windows")
 	board.call("close_windows")

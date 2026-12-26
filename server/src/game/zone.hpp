@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -370,6 +371,13 @@ enum class Supper : std::uint8_t { None, Due, Cooking, Eating };              //
 enum class ShopStep : std::uint8_t { None, ToTray, Asking, Handed };  // Phase 51
 enum class ChatStep : std::uint8_t { None, ToMeet, Waiting, Talking };  // Phase 52
 
+// A place in the world: a zone and a spot in it.
+struct Destination {
+  std::string zone;
+  Vec3 pos;
+  float yaw = 0.0f;
+};
+
 // Phase 65: what a creature is to the zone's world event (events.hpp).
 enum class EventRole : std::uint8_t { None, Raider, Leader, Shard, Through };
 
@@ -397,6 +405,61 @@ struct ZoneEvent {
   std::vector<EntityId> creatures;         // all it brought that are still there
   std::map<std::int64_t, EventPart> parts;  // by character id
   std::pair<double, int> settled;           // once over: what it was paid by (event_done_by_all as it ended)
+};
+
+// Phase 66: what a creature is to the delve's floor (delves.hpp).
+enum class DelveRole : std::uint8_t { None, Folk, Champion, Keeper };
+// Wire values (DelveState.phase). Folk: its people are to be slain; Keeper: it is awake; Won and Lost: over.
+enum class DelvePhase : std::uint8_t { None = 0, Folk = 1, Keeper = 2, Won = 3, Lost = 4 };
+
+// What a zone needs to be a floor of a delve.
+struct DelveSetup {
+  const DelvePlace* place = nullptr;
+  std::vector<const DelveTwist*> twists;
+  int depth = 1;
+  int level = 1;      // of its creatures
+  int company = 1;    // how many it is made for: event_company()
+  std::int64_t leader = 0;  // who opened it, by character id
+  Destination door;   // where the way back up comes out
+};
+
+// A floor of a delve, in the zone that is it.
+struct DelveFloor {
+  DelveSetup setup;
+  DelveTwist twist;               // all of its twists as one
+  DelvePhase phase = DelvePhase::Folk;
+  int company = 1;                // the most there have been at once
+  struct Creature {
+    EntityId id = 0;
+    DelveRole role = DelveRole::Folk;
+    int hp = 1;                   // its full health and blows for one player
+    HitRange hit;
+    float spells = 1.0f;
+  };
+  std::vector<Creature> creatures;  // the living
+  int slain = 0;
+  int need = 0;
+  EntityId champion = 0;
+  bool champion_slain = false;
+  EntityId keeper = 0;
+  std::string keeper_name;
+  Vec3 keeper_at;
+  int falls = 0;                  // deaths of players so far
+  bool begun = false;             // somebody has been here
+  std::uint32_t begun_tick = 0;
+  std::uint32_t ends_tick = 0;    // the clock's end, or when a lost floor puts everyone out (0 = none)
+  int took_seconds = 0;           // once won
+  struct Burst {
+    std::uint32_t id = 0;
+    Vec3 at;
+    int damage = 0;
+    std::uint32_t land_tick = 0;
+  };
+  std::vector<Burst> bursts;
+  std::set<std::int64_t> told;    // who has heard what is odd about it
+  std::vector<std::pair<std::int64_t, std::string>> cleared_by;  // once won: who was there (but for those it was beneath)
+  int party = 0;                  // ... and how many players in all
+  std::string note;
 };
 
 struct NpcEntity {
@@ -553,6 +616,7 @@ struct MobEntity {
   // Phase 65: what it is to the zone's world event; on the march: the point of the event's way it makes for, and how
   // fast it goes; let through by a rift: by which of its shards. event_hurt_tick: a companion or pet last hurt by such.
   EventRole event_role = EventRole::None;
+  DelveRole delve_role = DelveRole::None;  // Phase 66
   std::size_t event_at = 0;
   float event_pace = 0.0f;
   std::uint32_t event_hurt_tick = 0;
@@ -678,6 +742,7 @@ struct CorpseInit {
   std::uint64_t coin = 0;
   std::vector<CorpseItem> items;  // origin = the slot code each came from
   std::uint64_t xp_lost = 0;
+  bool rezzed = false;            // Phase 66: only for one moved to another zone (it is not stored)
   float seconds_left = 3600.0f;
 };
 
@@ -713,13 +778,6 @@ class ZoneSink {
 };
 
 enum class InputResult { Queued, Stale, QueueFull, UnknownEntity };
-
-// A place in the world: a zone and a spot in it.
-struct Destination {
-  std::string zone;
-  Vec3 pos;
-  float yaw = 0.0f;
-};
 
 // A player leaving this zone (zone line, travel, a portal, respawning at a bind elsewhere). The game
 // server moves them after the zone's tick.
@@ -912,6 +970,21 @@ class Zone {
   bool start_event(const EventDef& def, float muster_seconds, ZoneSink& sink);
   void stop_event(ZoneSink& sink);
   const ZoneEvent* event() const { return event_.get(); }
+  // Phase 66 (zone_delves.cpp): makes this zone, which delve_zone() laid out, a floor of a delve, and puts its people in it.
+  // What the setup points to is the content's, and outlives it.
+  void start_delve(DelveSetup setup);
+  const DelveFloor* delve() const { return delve_.get(); }
+  // Everyone still here is set down at its door, the dead too; for one nobody goes on from.
+  void clear_delve(ZoneSink& sink);
+  // Out of it by their own choice: not dead, nor in a fight. `why`: the reason, if not.
+  bool leave_delve(EntityId player, ZoneSink& sink, std::string& why);
+  // Whether all here may go on to the next floor: it is won, nobody lies dead, and nobody's things are left behind.
+  bool delve_done(std::string& why) const;
+  std::int64_t delve_speaker() const;  // the character who says when they go deeper (0 = anybody)
+  void finish_delve(bool won, ZoneSink& sink);  // (it does so by itself; /gm delve)
+  // The delve-warden `npc`, if they are within reach of the player and will have to do with them (else says why not).
+  const NpcEntity* delver_open(EntityId player, EntityId npc, ZoneSink& sink);
+  std::vector<CorpseInit> take_player_corpses();  // out of the zone, to be put somewhere else
   int event_seconds_left() const;
   // Test hook: the player counts as fighting from now (as if they had just struck or been struck).
   void mark_in_combat(EntityId player) {
@@ -967,7 +1040,7 @@ class Zone {
   bool assist(EntityId player, EntityId helped, ZoneSink& sink);
   // GM tools: set a level (XP to the start of it), and move someone (here, or queued to another zone).
   void gm_set_level(EntityId player, int level, ZoneSink& sink);
-  void gm_move(EntityId player, const Destination& to, ZoneSink& sink);
+  void gm_move(EntityId player, const Destination& to, ZoneSink& sink, const char* why = "gm");
   // Movement input sequence after a zone change: the client continues its counter kZoneChangeSeqGap
   // above where it was, and the new zone drops anything at or below that floor (inputs the old world
   // sent before the client heard of the move). Shared with client/scripts/world/world.gd.
@@ -1448,6 +1521,17 @@ class Zone {
   // Phase 63 (zone_deeds.cpp)
   void count_deed(PlayerEntity& p, std::string_view what, int n = 1);
   void deeds_on_kill(PlayerEntity& p, const MobDef& m);
+  // Phase 66 (zone_delves.cpp)
+  void delve_tick(ZoneSink& sink);    // once a second
+  void delve_bursts(ZoneSink& sink);  // every tick
+  EntityId delve_spawn(const MobDef& base, DelveRole role, const Vec3& at);
+  void delve_size();                  // counts who is there, and grows with them
+  void delve_wake_keeper(ZoneSink& sink);
+  void delve_on_death(const MobEntity& m, ZoneSink& sink);
+  void delve_reward(PlayerEntity& p, ZoneSink& sink);
+  void delve_say(const std::string& text, ZoneSink& sink);
+  void send_delve(const PlayerEntity& p, ZoneSink& sink);
+  Vec3 delve_entrance() const;
   // Phase 65 (zone_events.cpp)
   void event_tick(ZoneSink& sink);  // once a second
   MobEntity* event_spawn(const std::string& mob, EventRole role, const Vec3& at, ZoneSink& sink);
@@ -1746,6 +1830,7 @@ class Zone {
   RaidEvictTable& evict_due() { return shared_evict_due_ ? *shared_evict_due_ : own_evict_due_; }
   std::int64_t wall_now_ = 0;                     // Phase 15: unix seconds (set_wall_clock)
   std::unique_ptr<ZoneEvent> event_;              // Phase 65
+  std::unique_ptr<DelveFloor> delve_;             // Phase 66
 };
 
 // "1 platinum, 2 gold, 3 silver, 4 copper" (10 of each makes one of the next).

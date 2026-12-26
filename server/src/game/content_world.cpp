@@ -638,12 +638,16 @@ void parse_travel(Parser& p, const ContentDocs& docs, Content& c) {
   }
 }
 
+void finish_dungeon(ZoneDef& z, std::vector<std::string>& errors) {
+  if (z.has_dungeon) build_dungeon(z, errors);
+  // Ground height everywhere from the terrain.
+  z.safe_spawn.y = z.ground_at(z.safe_spawn.x, z.safe_spawn.z);
+  hash_zone(z);
+}
+
 void finalize_world(Content& c, std::vector<std::string>& errors) {
   for (auto& z : c.zones) {
-    if (z.has_dungeon) build_dungeon(z, errors);
-    // Ground height everywhere from the terrain.
-    z.safe_spawn.y = z.ground_at(z.safe_spawn.x, z.safe_spawn.z);
-    hash_zone(z);
+    finish_dungeon(z, errors);
   }
   // Scene placements move their NPCs into that zone; an NPC stands in one place only.
   std::map<std::string, std::string, std::less<>> placed_in;

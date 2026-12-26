@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_picks import MOB_MODELS, apply as apply_models  # noqa: E402
 from town_roster import KEEPS_LOAD, LOADS, NAMES  # noqa: E402
+import delves  # noqa: E402
 import world_events  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -529,6 +530,17 @@ def resolve_specials(specials: list[dict], level: int) -> list[dict]:
     return out
 
 
+def keeper_rows(fams: dict[str, dict]) -> list[dict]:
+    """Phase 66: the keepers of the delves (tools/delves.py), one for every kind of place, each made for several levels."""
+    rows = []
+    hp, dmg = delves.KEEPER_SIZE
+    for mid, (_, name, fk, model, scale, specials), lvl in delves.keepers():
+        rows.append(row(mid, name, fams[fk], lvl, model=model, scale=scale, biomes=[], named=True, charm_immune=True, stun_immune=True,
+                        hp_mult=round(fams[fk]["hp"] * hp, 2), damage_mult=round(fams[fk]["dmg"] * dmg, 2), aggro_radius=20, flee_hp_pct=0.0,
+                        wander_radius=0, leash_radius=150, specials=resolve_specials(specials, lvl)))
+    return rows
+
+
 # Leaders whose strikes and blows together were too much for their level in the simulator.
 EVENT_EASE = {"the_drowned_reeve": 0.75}
 
@@ -586,7 +598,7 @@ def main() -> int:
                         respawn_seconds=7200 if raid else 2700, hp_mult=30.0 if raid else 7.0, damage_mult=2.2 if raid else 1.5,
                         scale=round(fams[fk]["scale"] * bscale, 2), aggro_radius=22, flee_hp_pct=0.0, wander_radius=0, leash_radius=150,
                         specials=resolve_specials(bspecials, lvl)))
-    rows += event_rows(fams)
+    rows += event_rows(fams) + keeper_rows(fams)
     rows += [guard_row(*g) for g in GUARDS]
     rows += [townsfolk_row(*t, *k) for t in TOWNS for k in TOWNSFOLK]
     ids = [r["id"] for r in rows] + [m["id"] for m in legacy]

@@ -85,6 +85,7 @@ BOSS_TITLES = {
 }
 CONTRACT_TITLES = [("contractor", "the Contractor", 1), ("reliable", "the Reliable", 8), ("contract_keeper", "the Keeper of Contracts", 24)]
 EVENT_TITLES = [("answerer", "the Answerer", 10), ("stalwart", "the Stalwart", 50)]
+DELVE_TITLES = [("way_down", "of the Way Down", "delve", 10), ("deepwalker", "the Deepwalker", "delve_depth", 5), ("fathomless", "the Fathomless", "delve_depth", 12)]
 LEVEL_TITLES = [("seasoned", "the Seasoned", 20), ("proven", "the Proven", 40), ("emberborn", "the Emberborn", 60)]
 
 
@@ -99,6 +100,10 @@ def contracts(boards: dict, seals: dict, step, coin_for) -> list[dict]:
                     "steps": [step(("kill", zone, mobs, count, text), qid) for mobs, count, text in steps],
                     "rewards": {"xp": CONTRACT_XP, "coin": coin_for(level) * 2, "items": [{"item": seals[boards[board][5]][0], "count": CONTRACT_SEALS}]}})
     return out
+
+
+def ordinal(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
 def titles(quests: list[dict], mobs: dict, giver_names: dict) -> list[dict]:
@@ -117,6 +122,9 @@ def titles(quests: list[dict], mobs: dict, giver_names: dict) -> list[dict]:
         out.append({"id": tid, "text": text, "how": f"Fulfil {n} weekly contract{'s' if n != 1 else ''} from the bounty boards.", "contracts": n})
     for tid, text, n in EVENT_TITLES:  # Phase 65
         out.append({"id": tid, "text": text, "how": f"Help to win {n} world events, when the heralds call.", "tally": "event", "count": n})
+    for tid, text, tally, n in DELVE_TITLES:  # Phase 66
+        how = f"See {n} floors of the delves to their end." if tally == "delve" else f"See the {ordinal(n)} floor of a delve to its end."
+        out.append({"id": tid, "text": text, "how": how, "tally": tally, "count": n})
     for tid, text, level in LEVEL_TITLES:
         out.append({"id": tid, "text": text, "how": f"Reach level {level}.", "level": level})
     return out
@@ -179,6 +187,12 @@ def deeds(quests: list[dict], mobs: dict, zones: dict) -> list[dict]:
         deed("When the Heralds Call", f"events_{kind}_10", name, text, 10, tally=f"event:{kind}", count=10)
     deed("When the Heralds Call", "events_foremost_10", "In the Thick of It", "Be among the foremost at 10 world events, with others there to see it.", 15,
          tally="event_foremost", count=10)
+
+    for n, name, points in [(1, "Mind Your Head", 5), (10, "Down Again", 10), (50, "More Stairs", 25)]:  # Phase 66
+        deed("The Ways Down", f"delves_{n}", name, f"See {n} floors of the delves to their end." if n > 1 else "See a floor of a delve to its end.", points,
+             tally="delve", count=n)
+    for n, name, points in [(4, "Out of the Daylight", 5), (8, "Below the Roots", 15), (15, "Where the Stairs Stop", 40)]:
+        deed("The Ways Down", f"delve_depth_{n}", name, f"See the {ordinal(n)} floor of a delve to its end.", points, tally="delve_depth", count=n)
 
     for n, name, points in [(1, "Good Company", 5), (25, "Regular Employer", 10)]:
         deed("Company", f"hires_{n}", name, f"Hire {n} companions from the recruiters." if n > 1 else "Hire a companion from one of the recruiters.", points, tally="hire", count=n)

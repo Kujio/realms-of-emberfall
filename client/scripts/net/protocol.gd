@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 39
+const PROTOCOL_VERSION: int = 40
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -151,6 +151,11 @@ const BOARD_ANSWER: int = 178
 const EVENT_STATE: int = 179
 const WORLD_EVENTS: int = 180
 const EVENT_GO: int = 181
+const DELVE_OPEN: int = 182
+const DELVE_OFFERS: int = 183
+const DELVE_BEGIN: int = 184
+const DELVE_ACT: int = 185
+const DELVE_STATE: int = 186
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -296,6 +301,11 @@ const NAMES: Dictionary = {
 	179: "EventState",
 	180: "WorldEvents",
 	181: "EventGo",
+	182: "DelveOpen",
+	183: "DelveOffers",
+	184: "DelveBegin",
+	185: "DelveAct",
+	186: "DelveState",
 }
 
 const CHANNELS: Dictionary = {
@@ -442,6 +452,11 @@ const CHANNELS: Dictionary = {
 	179: 0,
 	180: 0,
 	181: 0,
+	182: 0,
+	183: 0,
+	184: 0,
+	185: 0,
+	186: 0,
 }
 
 
@@ -725,6 +740,56 @@ static func _dec_WorldEvent(r: Reader) -> Dictionary:
 	m["seconds"] = r.u16()
 	m["suits"] = r.boolean()
 	m["may_go"] = r.boolean()
+	return m
+
+static func _enc_DelveTwistInfo(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("name", "")), 40)
+	w.text(str(m.get("text", "")), 160)
+
+static func _dec_DelveTwistInfo(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["name"] = r.text(40)
+	m["text"] = r.text(160)
+	return m
+
+static func _enc_DelveWay(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("place", "")), 32)
+	w.text(str(m.get("name", "")), 40)
+	w.text(str(m.get("text", "")), 160)
+	var arr_twists: Array = m.get("twists", [])
+	var cnt_twists: int = mini(arr_twists.size(), 6)
+	w.u16(cnt_twists)
+	for i in range(cnt_twists):
+		_enc_DelveTwistInfo(w, arr_twists[i])
+
+static func _dec_DelveWay(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["place"] = r.text(32)
+	m["name"] = r.text(40)
+	m["text"] = r.text(160)
+	var cnt_twists: int = r.u16()
+	if cnt_twists > 6:
+		r.ok = false
+	var arr_twists: Array = []
+	for _i in range(cnt_twists if r.ok else 0):
+		arr_twists.append(_dec_DelveTwistInfo(r))
+		if not r.ok:
+			break
+	m["twists"] = arr_twists
+	return m
+
+static func _enc_DelveRank(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("name", "")), 32)
+	w.u8(int(m.get("depth", 0)))
+	w.u16(int(m.get("seconds", 0)))
+	w.u8(int(m.get("party", 0)))
+
+static func _dec_DelveRank(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["name"] = r.text(32)
+	m["depth"] = r.u8()
+	m["seconds"] = r.u16()
+	m["party"] = r.u8()
 	return m
 
 static func _enc_CompanionTie(w: Writer, m: Dictionary) -> void:
@@ -1669,6 +1734,9 @@ static func encode_enter_world_result(m: Dictionary = {}) -> PackedByteArray:
 	w.boolean(bool(m.get("zone_change", false)))
 	w.u8(int(m.get("level_min", 0)))
 	w.u8(int(m.get("level_max", 0)))
+	w.text(str(m.get("delve", "")), 32)
+	w.u8(int(m.get("rooms", 0)))
+	w.boolean(bool(m.get("dark", false)))
 	return w.data()
 
 static func _dec_msg_28(r: Reader) -> Dictionary:
@@ -1696,6 +1764,9 @@ static func _dec_msg_28(r: Reader) -> Dictionary:
 	m["zone_change"] = r.boolean()
 	m["level_min"] = r.u8()
 	m["level_max"] = r.u8()
+	m["delve"] = r.text(32)
+	m["rooms"] = r.u8()
+	m["dark"] = r.boolean()
 	return m
 
 static func encode_logout(_m: Dictionary = {}) -> PackedByteArray:
@@ -4262,6 +4333,193 @@ static func _dec_msg_181(r: Reader) -> Dictionary:
 	m["id"] = r.text(32)
 	return m
 
+static func encode_delve_open(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(182)
+	w.u32(int(m.get("npc_id", 0)))
+	w.u8(int(m.get("depth", 0)))
+	return w.data()
+
+static func _dec_msg_182(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["npc_id"] = r.u32()
+	m["depth"] = r.u8()
+	return m
+
+static func encode_delve_offers(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(183)
+	w.u32(int(m.get("npc_id", 0)))
+	w.text(str(m.get("title", "")), 48)
+	w.text(str(m.get("text", "")), 256)
+	w.u8(int(m.get("depth", 0)))
+	w.u8(int(m.get("most", 0)))
+	w.u8(int(m.get("level", 0)))
+	w.u8(int(m.get("party", 0)))
+	w.text(str(m.get("tally", "")), 48)
+	w.u8(int(m.get("tallies", 0)))
+	var arr_ways: Array = m.get("ways", [])
+	var cnt_ways: int = mini(arr_ways.size(), 3)
+	w.u16(cnt_ways)
+	for i in range(cnt_ways):
+		_enc_DelveWay(w, arr_ways[i])
+	w.text(str(m.get("open", "")), 64)
+	w.u32(int(m.get("run", 0)))
+	w.boolean(bool(m.get("list_ready", false)))
+	var arr_week: Array = m.get("week", [])
+	var cnt_week: int = mini(arr_week.size(), 20)
+	w.u16(cnt_week)
+	for i in range(cnt_week):
+		_enc_DelveRank(w, arr_week[i])
+	var arr_last_week: Array = m.get("last_week", [])
+	var cnt_last_week: int = mini(arr_last_week.size(), 3)
+	w.u16(cnt_last_week)
+	for i in range(cnt_last_week):
+		_enc_DelveRank(w, arr_last_week[i])
+	w.u16(int(m.get("place", 0)))
+	var arr_own: Array = m.get("own", [])
+	var cnt_own: int = mini(arr_own.size(), 1)
+	w.u16(cnt_own)
+	for i in range(cnt_own):
+		_enc_DelveRank(w, arr_own[i])
+	w.u32(int(m.get("week_left", 0)))
+	return w.data()
+
+static func _dec_msg_183(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["npc_id"] = r.u32()
+	m["title"] = r.text(48)
+	m["text"] = r.text(256)
+	m["depth"] = r.u8()
+	m["most"] = r.u8()
+	m["level"] = r.u8()
+	m["party"] = r.u8()
+	m["tally"] = r.text(48)
+	m["tallies"] = r.u8()
+	var cnt_ways: int = r.u16()
+	if cnt_ways > 3:
+		r.ok = false
+	var arr_ways: Array = []
+	for _i in range(cnt_ways if r.ok else 0):
+		arr_ways.append(_dec_DelveWay(r))
+		if not r.ok:
+			break
+	m["ways"] = arr_ways
+	m["open"] = r.text(64)
+	m["run"] = r.u32()
+	m["list_ready"] = r.boolean()
+	var cnt_week: int = r.u16()
+	if cnt_week > 20:
+		r.ok = false
+	var arr_week: Array = []
+	for _i in range(cnt_week if r.ok else 0):
+		arr_week.append(_dec_DelveRank(r))
+		if not r.ok:
+			break
+	m["week"] = arr_week
+	var cnt_last_week: int = r.u16()
+	if cnt_last_week > 3:
+		r.ok = false
+	var arr_last_week: Array = []
+	for _i in range(cnt_last_week if r.ok else 0):
+		arr_last_week.append(_dec_DelveRank(r))
+		if not r.ok:
+			break
+	m["last_week"] = arr_last_week
+	m["place"] = r.u16()
+	var cnt_own: int = r.u16()
+	if cnt_own > 1:
+		r.ok = false
+	var arr_own: Array = []
+	for _i in range(cnt_own if r.ok else 0):
+		arr_own.append(_dec_DelveRank(r))
+		if not r.ok:
+			break
+	m["own"] = arr_own
+	m["week_left"] = r.u32()
+	return m
+
+static func encode_delve_begin(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(184)
+	w.u32(int(m.get("npc_id", 0)))
+	w.u8(int(m.get("depth", 0)))
+	w.u8(int(m.get("way", 0)))
+	return w.data()
+
+static func _dec_msg_184(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["npc_id"] = r.u32()
+	m["depth"] = r.u8()
+	m["way"] = r.u8()
+	return m
+
+static func encode_delve_act(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(185)
+	w.u8(int(m.get("act", 0)))
+	w.u32(int(m.get("run", 0)))
+	return w.data()
+
+static func _dec_msg_185(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["act"] = r.u8()
+	m["run"] = r.u32()
+	return m
+
+static func encode_delve_state(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(186)
+	w.u8(int(m.get("phase", 0)))
+	w.text(str(m.get("name", "")), 40)
+	w.u8(int(m.get("depth", 0)))
+	w.u8(int(m.get("level", 0)))
+	w.text(str(m.get("keeper", "")), 48)
+	w.u8(int(m.get("keeper_pct", 0)))
+	w.f32(float(m.get("keeper_x", 0.0)))
+	w.f32(float(m.get("keeper_z", 0.0)))
+	w.u16(int(m.get("slain", 0)))
+	w.u16(int(m.get("need", 0)))
+	w.u8(int(m.get("champion", 0)))
+	w.u16(int(m.get("seconds", 0)))
+	w.u8(int(m.get("falls", 0)))
+	w.boolean(bool(m.get("may_lead", false)))
+	w.text(str(m.get("note", "")), 160)
+	var arr_twists: Array = m.get("twists", [])
+	var cnt_twists: int = mini(arr_twists.size(), 6)
+	w.u16(cnt_twists)
+	for i in range(cnt_twists):
+		_enc_DelveTwistInfo(w, arr_twists[i])
+	return w.data()
+
+static func _dec_msg_186(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["phase"] = r.u8()
+	m["name"] = r.text(40)
+	m["depth"] = r.u8()
+	m["level"] = r.u8()
+	m["keeper"] = r.text(48)
+	m["keeper_pct"] = r.u8()
+	m["keeper_x"] = r.f32()
+	m["keeper_z"] = r.f32()
+	m["slain"] = r.u16()
+	m["need"] = r.u16()
+	m["champion"] = r.u8()
+	m["seconds"] = r.u16()
+	m["falls"] = r.u8()
+	m["may_lead"] = r.boolean()
+	m["note"] = r.text(160)
+	var cnt_twists: int = r.u16()
+	if cnt_twists > 6:
+		r.ok = false
+	var arr_twists: Array = []
+	for _i in range(cnt_twists if r.ok else 0):
+		arr_twists.append(_dec_DelveTwistInfo(r))
+		if not r.ok:
+			break
+	m["twists"] = arr_twists
+	return m
+
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
 ## fields plus "_id" (int) and "_name" (String).
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -4557,6 +4815,16 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_180(r)
 		181:
 			m = _dec_msg_181(r)
+		182:
+			m = _dec_msg_182(r)
+		183:
+			m = _dec_msg_183(r)
+		184:
+			m = _dec_msg_184(r)
+		185:
+			m = _dec_msg_185(r)
+		186:
+			m = _dec_msg_186(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

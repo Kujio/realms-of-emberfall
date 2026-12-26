@@ -7,10 +7,10 @@
 //                         [--ttk-factor X] [--min-win R] [--strict] [--gearless]
 //   emberfall-balance-sim --progression [--mode solo|group|both] [--step N] [--fights N] [--classes a,b]
 //                         [--factor X] [--max-death R] [--detail] [--strict] [--gearless]
-//   emberfall-balance-sim --bosses [--mobs a,b] [--party warrior,cleric] [--no-companions | --bring hale_brannock,edda_corwen] [--offset N] [--fights N] [--strict]
+//   emberfall-balance-sim --bosses [--mobs a,b] [--party warrior,cleric] [--no-companions | --bring hale_brannock,edda_corwen] [--offset N] [--delve DEPTH [--twists a,b]] [--fights N] [--strict]
 //
 // --bosses pits parties against the dungeons' own bosses, strikes and stages and all: one player and two with hired
-// companions, and a full group (or --party). --strict fails when companions make a boss hopeless for two (see kPairWins).
+// companions, and a full group (or --party); with --delve, a delve's keeper (or a pack of its folk) as it is on that floor. --strict fails when companions make a boss hopeless for two (see kPairWins).
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -61,7 +61,9 @@ int run_progression(const ef::game::Content& content, const std::vector<std::str
 constexpr double kPairWins = 0.5;
 
 int run_bosses(const ef::game::Content& content, std::vector<std::string> mobs, const std::vector<std::string>& party, const ef::sim::BossOptions& opt, bool strict) {
-  if (mobs.empty()) {
+  if (mobs.empty() && opt.delve > 0) {  // Phase 66: every delve's keepers
+    for (const auto& p : content.delves.places) mobs.insert(mobs.end(), p.keepers.begin(), p.keepers.end());
+  } else if (mobs.empty()) {
     for (const auto& m : content.mobs) {
       if (!m.boss) continue;
       const bool raid = std::any_of(content.zones.begin(), content.zones.end(), [&](const ef::game::ZoneDef& z) {
@@ -131,6 +133,8 @@ int main(int argc, char** argv) {
       else if (a == "--party") party = split(next());
       else if (a == "--no-companions") bopt.companions = false;
       else if (a == "--bring") bopt.bring = split(next());
+      else if (a == "--delve") bosses = true, bopt.delve = std::stoi(next());
+      else if (a == "--twists") bopt.twists = split(next());
       else if (a == "--offset") bopt.level_offset = std::stoi(next());
       else if (a == "--step") popt.step = std::stoi(next());
       else if (a == "--mode") mode = next();
@@ -143,7 +147,7 @@ int main(int argc, char** argv) {
                     "[--ttk-factor X] [--min-win R] [--strict] [--gearless]\n"
                     "       emberfall-balance-sim --progression [--mode solo|group|both] [--step N] [--fights N] [--classes a,b] "
                     "[--factor X] [--max-death R] [--detail] [--strict] [--gearless]\n"
-                    "       emberfall-balance-sim --bosses [--mobs a,b] [--party warrior,cleric] [--no-companions | --bring hale_brannock,edda_corwen] [--offset N] [--fights N] [--strict]\n");
+                    "       emberfall-balance-sim --bosses [--mobs a,b] [--party warrior,cleric] [--no-companions | --bring hale_brannock,edda_corwen] [--offset N] [--delve DEPTH [--twists a,b]] [--fights N] [--strict]\n");
         return 0;
       } else {
         throw std::runtime_error("unknown option " + a);
@@ -162,6 +166,7 @@ int main(int argc, char** argv) {
       if (!content.find_class(c)) throw std::runtime_error("unknown class " + c);
     if (bosses) {
       if (bopt.level_offset < -20 || bopt.level_offset > 20) throw std::runtime_error("--offset must be -20..20");
+      if (bopt.delve < 0 || bopt.delve > 99) throw std::runtime_error("--delve must be 0..99");
       if (party.size() > 6) throw std::runtime_error("--party must be 1..6 classes");
       for (const auto& c : party)
         if (!content.find_class(c)) throw std::runtime_error("unknown class " + c);

@@ -53,6 +53,8 @@ class SqliteRepository final : public Repository {
   DbStatus delete_corpse(std::int64_t corpse_id) override;
   std::optional<std::vector<CorpseRecord>> load_corpses(std::int64_t now_unix) override;
   std::optional<std::vector<AuctionRecord>> load_auctions() override;
+  std::optional<std::vector<DelveMarkRecord>> load_delve_marks(std::int64_t from_week) override;
+  DbStatus save_delve_marks(const std::vector<DelveMarkRecord>& marks) override;
   DbStatus apply_auction(const std::vector<AuctionRecord>& upserts, const std::vector<std::int64_t>& deletes,
                          const std::vector<CharacterRecord>& chars, bool missing_ok) override;
   DbStatus apply_batch(const std::vector<CharacterRecord>& chars, const std::vector<AuctionRecord>& auction_upserts,

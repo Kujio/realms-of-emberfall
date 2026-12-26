@@ -191,7 +191,7 @@ EntityId Zone::add_player(const ZonePlayerInit& init) {
   p.guild_tag = init.guild_tag;
   p.gm = init.gm;
   p.deeds = deeds_done(p);  // Phase 63 (before this zone is counted: a deed done by coming here is news)
-  if (def_.kind != "test" && p.quests.deeds().visit(def_.id)) p.save_dirty = true;
+  if (def_.kind != "test" && !delve_ && p.quests.deeds().visit(def_.id)) p.save_dirty = true;
   p.deeds_dirty = true;
   restore_companions(p, init.companions);  // Phase 62 (they appear beside them within a second)
   // Vitals again, against the buffed maximums (a saved HP buff keeps its extra health).
@@ -513,6 +513,10 @@ void Zone::check_zone_lines(PlayerEntity& p, ZoneSink& sink) {
   if ((control_bits(p.buffs) & kControlFear) != 0) return;  // fear never runs anyone out (even held by a root)
   const ZoneLineDef* l = zone_line_at(p.pos.x, p.pos.z);
   if (!l) return;
+  if (delve_) {  // Phase 66: back up to where it was opened
+    if (l->id == kDelveExit) move_player_to(p, delve_->setup.door, sink, "delve exit");
+    return;
+  }
   const ZoneDef* to = content_.find_zone(l->to);
   const ZoneEntryDef* e = to ? to->find_entry(l->entry) : nullptr;
   if (!e) return;  // content validation guarantees both
@@ -851,6 +855,8 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
   for (auto& [id, p] : players_)
     if (!p.companions.empty() && (tick_ + p.id) % second == 0) tick_companions(p, 1.0f, sink);  // Phase 62
   if (event_ && tick_ % second == 0) event_tick(sink);  // Phase 65
+  if (delve_ && tick_ % second == 0) delve_tick(sink);  // Phase 66
+  if (delve_ && !delve_->bursts.empty()) delve_bursts(sink);
   process_respawns();
   expire_corpses(sink);
   tick_rolls(sink);

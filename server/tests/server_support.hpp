@@ -103,6 +103,8 @@ struct FlakyRepository final : db::Repository {
     return real.save_group(g);
   }
   db::DbStatus delete_group(std::int64_t g) override { return real.delete_group(g); }
+  std::optional<std::vector<db::DelveMarkRecord>> load_delve_marks(std::int64_t w) override { return real.load_delve_marks(w); }
+  db::DbStatus save_delve_marks(const std::vector<db::DelveMarkRecord>& m) override { return real.save_delve_marks(m); }
   std::optional<std::vector<db::RaidRecord>> load_raids() override { return real.load_raids(); }
   int fail_raids = 0;  // raid saves and deletions that fail (each failed call counts down)
   db::DbStatus save_raid(const db::RaidRecord& r) override {

@@ -477,7 +477,7 @@ TEST_CASE("a Phase 3 (schema v3) database upgrades to v4 in place", "[db][models
     sqlite3_stmt* st = nullptr;
     REQUIRE(sqlite3_prepare_v2(raw, "PRAGMA user_version;", -1, &st, nullptr) == SQLITE_OK);
     REQUIRE(sqlite3_step(st) == SQLITE_ROW);
-    CHECK(sqlite3_column_int(st, 0) == 14);  // migrated all the way to the current schema
+    CHECK(sqlite3_column_int(st, 0) == 15);  // migrated all the way to the current schema
     sqlite3_finalize(st);
     sqlite3_close(raw);
   }
@@ -1011,4 +1011,33 @@ TEST_CASE("a damaged database is refused at open, before anything writes to it",
   CHECK_THROWS_AS(SqliteRepository(junk_path, DbCheck::Off), DbCorruptError);
   for (const auto& p : {path, junk_path})
     for (const char* ext : {"", "-wal", "-shm"}) std::filesystem::remove(p + ext);
+}
+
+TEST_CASE("the delves' weekly marks keep the best, and go with their week and their character (schema v15)", "[db][delves]") {
+  SqliteRepository repo(":memory:");
+  std::int64_t acct = 0;
+  REQUIRE(repo.create_account("alice", "x", acct) == DbStatus::Ok);
+  auto c = make_char(acct, "Aldric");
+  REQUIRE(repo.create_character(c, 4) == DbStatus::Ok);
+  const std::int64_t cid = c.id;
+  const auto mark = [&](std::int64_t week, std::int64_t who, int depth, int seconds) { return repo.save_delve_marks({{week, who, "", depth, seconds, 2, 1000}}); };
+  CHECK(mark(10, cid, 3, 400) == DbStatus::Ok);
+  CHECK(mark(10, cid, 2, 100) == DbStatus::Ok);  // not as deep: the old one stays
+  CHECK(mark(10, cid, 3, 500) == DbStatus::Ok);  // as deep, and slower
+  CHECK(mark(9, cid, 1, 90) == DbStatus::Ok);
+  CHECK(mark(10, 9999, 5, 90) == DbStatus::Ok);  // of nobody: not kept
+  auto rows = repo.load_delve_marks(9);
+  REQUIRE(rows);
+  REQUIRE(rows->size() == 2);
+  for (const auto& r : *rows) {
+    CHECK(r.name == "Aldric");
+    CHECK(r.party == 2);
+    if (r.week == 10) CHECK((r.depth == 3 && r.seconds == 400));
+  }
+  rows = repo.load_delve_marks(10);
+  REQUIRE(rows);
+  CHECK(rows->size() == 1);
+  CHECK(repo.load_delve_marks(0)->size() == 1);  // (the older one was deleted)
+  REQUIRE(repo.delete_character(acct, cid) == DbStatus::Ok);
+  CHECK(repo.load_delve_marks(0)->empty());
 }

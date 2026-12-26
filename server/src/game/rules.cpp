@@ -297,6 +297,7 @@ MobStats mob_stats(const MobDef& def, const MobScaling& s) {
   m.offense = round_int(s.skill_per_level * L);
   m.defense = round_int(s.skill_per_level * L);
   m.avoid_skill = round_int(s.avoid_skill_per_level * L);
+  m.spells = def.spell_mult;
   return m;
 }
 

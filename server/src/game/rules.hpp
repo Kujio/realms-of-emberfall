@@ -129,6 +129,7 @@ struct MobStats {
   int offense = 0;
   int defense = 0;
   int avoid_skill = 0;
+  float spells = 1.0f;  // Phase 66: what the harm of its spells and strikes is multiplied by
 };
 MobStats mob_stats(const MobDef& def, const MobScaling& s);
 

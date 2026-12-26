@@ -116,6 +116,17 @@ struct AuctionRecord {
   std::string buyer;
 };
 
+// Phase 66: the deepest floor of a delve a character saw to its end in a week (game/delves.hpp mirrors it in memory).
+struct DelveMarkRecord {
+  std::int64_t week = 0;
+  std::int64_t char_id = 0;
+  std::string name;  // of the character (read with it, not stored)
+  int depth = 0;
+  int seconds = 0;
+  int party = 1;
+  std::int64_t cleared_at = 0;
+};
+
 // A guild and its roster (Phase 7). Member name, level and class come from the characters table.
 struct GuildMemberRecord {
   std::int64_t char_id = 0;
@@ -257,6 +268,11 @@ class Repository {
   // Writes the raid as it is now: its row, and exactly these groups (taking each out of any other raid).
   virtual DbStatus save_raid(const RaidRecord& raid) = 0;
   virtual DbStatus delete_raid(std::int64_t raid_id) = 0;
+  // Phase 66: the delves' weekly lists. Deletes those of weeks before `from_week`, then returns the rest; nullopt when
+  // reading failed.
+  virtual std::optional<std::vector<DelveMarkRecord>> load_delve_marks(std::int64_t from_week) = 0;
+  // Kept only where it is better than what the character has for that week (and only while there is such a character).
+  virtual DbStatus save_delve_marks(const std::vector<DelveMarkRecord>& marks) = 0;
 };
 
 }  // namespace ef::db
