@@ -3352,6 +3352,9 @@ is another game's race name, and it was replaced.
 - **The way deeper is not chosen**: it leads to another kind of place each time. Choosing is for the start.
 - **Who opened a delve, or the leader of their group, says when to go deeper**; if neither is there, the leader of a group that is, or else anyone. Not while someone lies dead or a corpse with things in it
   lies there: it would be left behind.
+- **Opening one takes along the group members standing near the warden** (alive and out of a fight), without asking each. Being there with the group is
+  taken as wanting to come, a delve costs nothing, and `/delve leave` leads straight back. Whoever stands elsewhere follows when they like.
+- **Whoever comes back after losing their connection joins the floor the party is on by then.** The one they left is gone once the others went deeper.
 - **It is open to those who have been in it and to the group of whoever opened it**, not to any other group one of them joins later.
 - **Spells and strikes grow with depth as blows do**, the poisons they leave behind too. They are what one can step out of, and would otherwise be
   nothing to fear far down.

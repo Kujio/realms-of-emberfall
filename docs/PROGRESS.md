@@ -95,7 +95,7 @@ database goes to schema v15 (one new table, upgraded by itself). The zones' layo
   packs, bodies that burst, poor rest, more gold.
 - **Delve-wardens** in the three cities offer three ways down at a time, show the week's list (deepest, then quickest), and take
   tallies for 24 new pieces of gear (shoulders, finger, neck).
-- **Whoever loses their connection** comes back to where they were while the delve is open, or to its door. What the dead left behind is
+- **Whoever loses their connection** comes back to the delve while it is open (to the floor the party is on by then), or to its door. What the dead left behind is
   carried up to the door when a floor closes. A server restart puts everyone by the door.
 - **Client**: the warden's window, the panel over the quest tracker, the keeper's room on the maps, floors without light.
 - **Six deeds and three titles**; `/delve` and `/gm delve`.

@@ -21,7 +21,8 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 - **Every floor has a twist**: quick creatures, no light, a roof coming down, bodies that burst, and more. Two of them from floor 5, three from floor 10.
 - **The week's list** at the wardens' shows who went deepest.
 - **Floors pay tallies**, coin and experience. The wardens have 24 new pieces of gear for tallies: shoulders, rings and necklaces.
-- **Lost your connection?** While the delve is open (five minutes, if nobody else is in it) you come back to the same floor. Friends in your group can follow you down from any city.
+- **Lost your connection?** While the delve is open (five minutes, if nobody else is in it) you come back to it, on the floor your
+  party has reached by then. Friends in your group can follow you down from any city.
 - **Six new deeds and three new titles.**
 - New commands: `/delve` tells where you are, `/delve join`, `/delve deeper`, `/delve leave`.
 
