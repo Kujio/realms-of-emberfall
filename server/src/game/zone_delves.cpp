@@ -335,6 +335,7 @@ std::vector<CorpseInit> Zone::take_player_corpses() {
     init.coin = c.coin;
     init.items = std::move(c.items);
     init.xp_lost = c.xp_lost;
+    init.rezzed = c.rezzed;
     init.seconds_left = static_cast<float>(c.expires_tick > tick_ ? c.expires_tick - tick_ : 1) * dt_;
     out.push_back(std::move(init));
     grid_.remove(it->first);

@@ -742,6 +742,7 @@ struct CorpseInit {
   std::uint64_t coin = 0;
   std::vector<CorpseItem> items;  // origin = the slot code each came from
   std::uint64_t xp_lost = 0;
+  bool rezzed = false;            // Phase 66: only for one moved to another zone (it is not stored)
   float seconds_left = 3600.0f;
 };
 

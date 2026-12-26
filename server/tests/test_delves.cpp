@@ -939,6 +939,30 @@ TEST_CASE("What the dead left in a delve lies by its door once it is gone", "[de
   CHECK(corpses == 1);
 }
 
+TEST_CASE("A corpse carried up to the door is no fresher than it was", "[delves][zone]") {
+  Floor f;
+  for (const bool used : {false, true}) {
+    CorpseInit c;
+    c.db_id = 5;
+    c.owner_char_id = 77;
+    c.owner_name = "Aldric";
+    c.coin = 12;
+    c.xp_lost = 34;
+    c.rezzed = used;
+    c.seconds_left = 100.0f;
+    f.zone->add_corpse(c);
+    const auto left = f.zone->take_player_corpses();
+    REQUIRE(left.size() == 1);
+    CHECK(left[0].rezzed == used);
+    CHECK(left[0].db_id == 5);
+    CHECK(left[0].owner_char_id == 77);
+    CHECK(left[0].coin == 12);
+    CHECK(left[0].xp_lost == 34);
+    CHECK(std::abs(left[0].seconds_left - 100.0f) < 1.0f);
+    CHECK(f.zone->take_player_corpses().empty());
+  }
+}
+
 TEST_CASE("Hostile delve traffic never crashes the server", "[delves][server][fuzz]") {
   wire::Harness h(200, false, "");
   make_admin(h, "alice");
