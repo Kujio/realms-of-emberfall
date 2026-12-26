@@ -15,7 +15,8 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 
 ## What is new
 
-- **Delves are won by those they were made for**: nobody joins a floor far beneath them, or walks in while its keeper is awake. Afterwards, anyone may.
+- **Delves are won by those they were made for**: nobody comes late to a floor far beneath them, or to one whose
+  keeper is awake (whoever was on that floor before may come back to it). Once it is won, the party and its opener's group may join as always.
 - **World events pay for a part in them**: not for a single scratch, nor to those far too low for them.
 - **Hired companions break off when you fall**, and are back when you are up again.
 - **Being poisoned keeps you in the fight**, and the ferry does not wait for anyone who is in one.

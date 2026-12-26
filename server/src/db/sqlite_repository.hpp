@@ -65,7 +65,7 @@ class SqliteRepository final : public Repository {
   DbStatus set_account_mute(std::int64_t account_id, std::int64_t until) override;
   DbStatus set_account_admin(std::string_view username, bool admin) override;
   DbStatus append_audit(const AuditRecord& entry) override;
-  std::vector<AuditRecord> recent_audit(int limit) override;
+  std::optional<std::vector<AuditRecord>> recent_audit(int limit) override;
   std::optional<std::vector<GuildRecord>> load_guilds() override;
   DbStatus create_guild(std::string_view name, std::int64_t leader_char, std::int64_t& out_id) override;
   DbStatus delete_guild(std::int64_t guild_id) override;

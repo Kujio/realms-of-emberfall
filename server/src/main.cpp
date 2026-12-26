@@ -165,9 +165,13 @@ int main(int argc, char** argv) {
       }
       const ef::db::AuditRecord e{static_cast<std::int64_t>(std::time(nullptr)), "(console)", "", admin_grant ? "grant-admin" : "revoke-admin", user,
                                   ""};
-      repo.append_audit(e);
+      const bool noted = repo.append_audit(e) == ef::db::DbStatus::Ok;
       spdlog::info("[audit] (console) {} {}", admin_grant ? "granted game master rights to" : "revoked game master rights from", user);
       std::printf("%s: game master rights %s (takes effect at their next login)\n", user.c_str(), admin_grant ? "granted" : "revoked");
+      if (!noted) {
+        std::fprintf(stderr, "but the audit log could not be written: note it down yourself\n");
+        return 1;
+      }
       return 0;
     } catch (const std::exception& e) {
       std::fprintf(stderr, "fatal: %s\n", e.what());

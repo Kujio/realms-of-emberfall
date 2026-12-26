@@ -231,10 +231,7 @@ void GameServer::delve_join(Session& s, std::uint32_t id) {
   if (here->player_in_combat(p->id)) return system_to(s, "Not in the middle of a fight.");
   if (const Zone* z = zone(run->zone); !z || z->player_count() >= static_cast<std::size_t>(kDelvePlayers)) return system_to(s, "There are as many down there as there is room for.");
   // Phase 68: a floor is won by those it was made for. Whoever has been on it may come back to it as they like.
-  if (const DelveFloor& f = *zone(run->zone)->delve(); f.phase != DelvePhase::Won && !run->on_floor.contains(s.char_id)) {
-    if (con_color(p->level, f.setup.level, content_.rules.con) == Con::Grey) return system_to(s, "That floor is far beneath you. Join them when they are done with it.");
-    if (f.phase == DelvePhase::Keeper) return system_to(s, "Its keeper is awake, and the stair is shut until that is settled. Join them after.");
-  }
+  if (const std::string why = delve_shut_to(*run, s.char_id, p->level); !why.empty()) return system_to(s, why);
   system_to(s, "You go down after them: " + zone_display(run->zone) + ".");
   delve_enter(s, *run);
   process_transfers();  // (at once, so that whoever asks next is counted after them)
@@ -284,9 +281,26 @@ void GameServer::delve_leave(Session& s) {
   process_transfers();  // (as in delve_join)
 }
 
-void GameServer::delve_forsake(std::int64_t char_id) {
+std::string GameServer::delve_shut_to(const DelveRun& run, std::int64_t char_id, int level) {
+  const Zone* z = zone(run.zone);
+  if (!z || !z->delve()) return "That delve is gone.";
+  const DelveFloor& f = *z->delve();
+  if (f.phase == DelvePhase::Won || run.on_floor.contains(char_id)) return {};
+  if (con_color(level, f.setup.level, content_.rules.con) == Con::Grey) return "That floor is far beneath you. Join them when they are done with it.";
+  if (f.phase == DelvePhase::Keeper) return "Its keeper is awake, and the stair is shut until that is settled. Join them after.";
+  return {};
+}
+
+std::set<std::int64_t> GameServer::group_ids(std::int64_t char_id) const {
+  std::set<std::int64_t> out;
+  if (const Group* g = groups_.group_of(char_id))
+    for (const auto& m : g->members) out.insert(m.char_id);
+  return out;
+}
+
+void GameServer::delve_forsake(std::int64_t char_id, const std::set<std::int64_t>& openers) {
   for (const auto& run : delves_) {
-    if (run->leader == char_id) continue;  // (what they opened stays theirs)
+    if (run->leader == char_id || !openers.contains(run->leader)) continue;  // (what they opened stays theirs, and so does what others let them into)
     run->been.erase(char_id);
     run->away.erase(char_id);
   }

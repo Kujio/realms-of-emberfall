@@ -430,9 +430,10 @@ void GameServer::group_decline(Session& s) {
 }
 
 void GameServer::group_leave(Session& s) {
+  const std::set<std::int64_t> group = group_ids(s.char_id);
   const GroupChange c = groups_.leave(s.char_id);
   if (!c.ok()) return system_to(s, group_error_text(c.error));
-  delve_forsake(s.char_id);
+  delve_forsake(s.char_id, group);
   system_to(s, "You leave the group.");
   group_changed(c, c.disbanded ? "Your group has disbanded." : s.char_name + " has left the group.", s.char_id);
 }
@@ -449,9 +450,10 @@ void GameServer::group_kick(Session& s, const std::string& name) {
       target_name = m.name;
     }
   if (target == 0) return system_to(s, group_error_text(GroupError::NotMember));
+  const std::set<std::int64_t> group = group_ids(target);
   const GroupChange c = groups_.kick(s.char_id, target);
   if (!c.ok()) return system_to(s, group_error_text(c.error));
-  delve_forsake(target);
+  delve_forsake(target, group);
   if (Session* t = in_world_by_char(target)) system_to(*t, "You have been removed from the group.");
   group_changed(c, c.disbanded ? "Your group has disbanded." : target_name + " has been removed from the group.", target);
 }

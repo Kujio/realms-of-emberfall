@@ -131,7 +131,9 @@ bool TicketStore::use_nonce(const std::string& nonce) {
   std::lock_guard lock(mu_);
   if (!track_nonces_) return true;
   const auto it = open_nonces_.find(nonce);
-  return it != open_nonces_.end() && it->second < kMostTries && ++it->second > 0;
+  if (it == open_nonces_.end() || it->second >= kMostTries) return false;
+  ++it->second;
+  return true;
 }
 
 NonceLease::NonceLease(TicketStore& store, std::string nonce) : store_(&store), nonce_(std::move(nonce)) { store_->open_nonce(nonce_); }

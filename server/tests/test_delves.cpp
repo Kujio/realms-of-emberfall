@@ -1022,7 +1022,7 @@ TEST_CASE("Nobody comes down to a floor far beneath them, or in at its keeper", 
   make_admin(h, "alice");
   wire::Client a(h), b(h);
   enter(h, a, "alice", "Aldric", true);
-  enter(h, b, "bobby", "Brenna");
+  const std::uint64_t brenna = enter(h, b, "bobby", "Brenna");
   h.tick(25);
   by_the_warden(h, "Aldric");
   a.cmd("gm delve open 1 beast_pits stonehide");
@@ -1043,4 +1043,23 @@ TEST_CASE("Nobody comes down to a floor far beneath them, or in at its keeper", 
   b.cmd("delve join");
   h.tick(30);
   CHECK(floor->player_count() == 2);
+  // Brenna's line drops, and Aldric goes on without them, to a floor that is far beneath what Brenna has become: Brenna waits at the door.
+  where_is(h, {"delve:1:1"}, "Brenna").second->level = 60;
+  b.send(proto::Logout{});
+  h.tick(5);
+  h.server->on_disconnect(b.peer);
+  h.tick(20 * 40);
+  a.cmd("gm delve win");
+  h.tick(25);
+  a.send(proto::DelveAct{1});
+  h.tick(30);
+  Zone* next = h.server->zone("delve:1:2");
+  REQUIRE(next);
+  REQUIRE(next->player_count() == 1);
+  wire::Client back(h);
+  back.login("bobby", "password123", false);
+  back.send(proto::EnterWorld{brenna});
+  h.tick(25);
+  CHECK(told(h, back, "gone on without you") == 1);
+  CHECK(next->player_count() == 1);
 }

@@ -719,7 +719,7 @@ TEST_CASE("bans, mutes, admin rights and the audit log", "[db][admin]") {
   CHECK(repo.set_account_admin("ghost", true) == DbStatus::NotFound);
   REQUIRE(repo.append_audit({100, "gm", "Keeper", "ban", "Rowdy", "7 days"}) == DbStatus::Ok);
   REQUIRE(repo.append_audit({101, "gm", "Keeper", "unban", "Rowdy", ""}) == DbStatus::Ok);
-  auto log = repo.recent_audit(10);
+  auto log = repo.recent_audit(10).value();
   REQUIRE(log.size() == 2);
   CHECK(log[0].command == "unban");  // newest first
   CHECK(log[1].detail == "7 days");

@@ -932,12 +932,17 @@ void GameServer::on_enter_world(net::PeerId peer, const std::optional<db::Charac
   }
   // Phase 66: whoever left the world in a delve that is still open comes back to it.
   bool delve_full = false;
+  std::string delve_shut;       // Phase 68: the party has gone on to a floor they may not walk in on now
+  DelveRun* delve_back = nullptr;
   for (const auto& run : delves_)
     if (run->away.contains(rec->id))
       if (Zone* f = zone(run->zone); f && f->delve()->phase != DelvePhase::Lost) {
         delve_full = f->player_count() >= static_cast<std::size_t>(kDelvePlayers);
         if (delve_full) continue;
+        delve_shut = delve_shut_to(*run, rec->id, rec->level);
+        if (!delve_shut.empty()) continue;
         zp = f;
+        delve_back = run.get();
         const ZoneEntryDef* in = f->def().find_entry("in");
         init.pos = in ? Vec3{in->at.x, 0.0f, in->at.z} : Vec3{f->def().safe_spawn.x, 0.0f, f->def().safe_spawn.z};
         init.yaw = 0.0f;
@@ -959,6 +964,7 @@ void GameServer::on_enter_world(net::PeerId peer, const std::optional<db::Charac
   }
 
   for (const auto& run : delves_) run->away.erase(rec->id);
+  if (delve_back) delve_back->on_floor[rec->id] = p->level;
   s->state = State::InWorld;
   s->entity = eid;
   s->char_id = rec->id;
@@ -970,6 +976,7 @@ void GameServer::on_enter_world(net::PeerId peer, const std::optional<db::Charac
   send_enter_result(*s, zone, *p, false);
   on_world_enter_social(*s);
   if (delve_full && !zone.delve()) system_to(*s, "The delve you were in is full just now. It is still open to you: /delve join, from any city.");
+  else if (!delve_shut.empty() && !zone.delve()) system_to(*s, "Your party has gone on without you. " + delve_shut + " (/delve join, from any city)");
   spdlog::info("'{}' entered {} as {} (entity {}, level {})", s->username, zd.id, rec->name, eid, p->level);
 }
 

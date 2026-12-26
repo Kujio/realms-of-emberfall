@@ -212,8 +212,9 @@ void GameServer::gm_command(Session& s, const Command& c) {
       w.complete([this, peer, rows = std::move(rows)] {
         Session* sp = find_session(peer);
         if (!sp || sp->state != State::InWorld) return;
-        if (rows.empty()) return system_to(*sp, "The audit log is empty.");
-        for (auto it = rows.rbegin(); it != rows.rend(); ++it)
+        if (!rows) return system_to(*sp, "The audit log could not be read. Try again in a moment.");
+        if (rows->empty()) return system_to(*sp, "The audit log is empty.");
+        for (auto it = rows->rbegin(); it != rows->rend(); ++it)
           system_to(*sp, "[audit] " + it->character + " (" + it->account + ") " + it->command + " " + it->target + " " + it->detail);
       });
     });

@@ -124,7 +124,7 @@ bool valid_download_url(std::string_view url) {
   if (url.size() > 120 || !url.starts_with(kScheme)) return false;
   const std::string_view rest = url.substr(kScheme.size());
   const std::string_view host = rest.substr(0, rest.find_first_of("/?#"));
-  if (host.empty() || host.find('@') != std::string_view::npos) return false;  // an address, no login
+  if (host.empty() || host.find_first_of("@\\") != std::string_view::npos) return false;  // an address, no login (nor what a browser takes for a slash)
   // The host, then an optional ":port" (1..65535); an IPv6 address is in brackets.
   std::string_view name = host;
   std::string_view port;

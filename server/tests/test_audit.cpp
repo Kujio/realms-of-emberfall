@@ -764,6 +764,16 @@ TEST_CASE("a connection has only so many tries at logging in", "[audit][auth]") 
   tickets.close_nonce("mine");
   tickets.open_nonce("mine");  // (a new connection)
   CHECK(tickets.use_nonce("mine"));
+  // And logging in does ask it.
+  REQUIRE(auth::init_crypto());
+  db::DbWorker db{std::make_unique<db::SqliteRepository>(":memory:"), db::DbWorker::Mode::Inline};
+  auth::AuthService svc{db, tickets, auth::PasswordParams::minimum()};
+  const auto login = [&](const char* nonce, bool fresh) { return svc.authenticate({"insistent", "password123", fresh, nonce, "127.0.0.1"}, std::chrono::seconds(5)); };
+  tickets.open_nonce("game");
+  for (int i = 0; i < auth::TicketStore::kMostTries; ++i) CHECK(login("game", i == 0).ok);
+  CHECK(login("game", false).message.find("Too many tries on this connection") != std::string::npos);
+  tickets.open_nonce("another");
+  CHECK(login("another", false).ok);
 }
 
 // H8: whoever lingered after a kick could not be sent away again, not even by a server that was stopping.
@@ -901,7 +911,7 @@ TEST_CASE("a broken database is a failed call, not an exception", "[audit][db]")
     CHECK(repo.set_account_mute(1, 5) == db::DbStatus::Error);
     CHECK(repo.set_account_admin("x", true) == db::DbStatus::Error);
     CHECK(repo.append_audit({}) == db::DbStatus::Error);
-    CHECK(repo.recent_audit(5).empty());
+    CHECK_FALSE(repo.recent_audit(5));
   }
   std::filesystem::remove(path);
 }

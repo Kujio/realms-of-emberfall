@@ -355,11 +355,11 @@ func _on_hello_ok(msg: Dictionary) -> void:
 	if fp.is_empty():
 		_abort_login("The server did not provide a valid certificate.")
 		return
-	var known: String = _known_fingerprint(server_address)
+	var known: PackedStringArray = _known_fingerprints(server_address)
 	if known.is_empty():
 		status_changed.emit("New server: confirm its fingerprint to continue.", false)
 		trust_requested.emit(server_address, fp)
-	elif known != fp:
+	elif known.count(fp) != known.size():  # (two that do not agree: neither is taken on trust)
 		var cfg: ConfigFile = ConfigFile.new()
 		cfg.load(known_servers_path)
 		_abort_login("WARNING: this server's identity has changed since you last connected (fingerprint %s). "
@@ -419,12 +419,15 @@ func _cancel_login() -> void:
 		_login = null
 
 
-func _known_fingerprint(server: String) -> String:
+## Every fingerprint kept for a server (there can be two from before Phase 68, under two ways of writing its address).
+func _known_fingerprints(server: String) -> PackedStringArray:
+	var out: PackedStringArray = PackedStringArray()
 	var cfg: ConfigFile = ConfigFile.new()
 	if cfg.load(known_servers_path) != OK:
-		return ""
-	var entries: PackedStringArray = pin_entries(cfg, server)
-	return "" if entries.is_empty() else str(cfg.get_value("fingerprints", entries[0], ""))
+		return out
+	for key: String in pin_entries(cfg, server):
+		out.append(str(cfg.get_value("fingerprints", key, "")))
+	return out
 
 
 func _set_known_fingerprint(server: String, fp: String) -> void:

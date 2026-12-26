@@ -86,7 +86,7 @@ TEST_CASE("the client download link: the project's releases by default, an http(
     CHECK_THROWS_AS(load_config("", fake_env({{"EMBERFALL_CLIENT_DOWNLOAD_URL", bad}})), ConfigError);
   CHECK_THROWS_AS(load_config("", fake_env({{"EMBERFALL_CLIENT_DOWNLOAD_URL", "https://example.org/" + std::string(120, 'a')}})), ConfigError);
   CHECK_FALSE(valid_download_url("https://example.org/\x01"));
-  for (const char* no_host : {"https://?release=latest", "https:///releases", "https://#x", "https://:443/x", "https://me@example.org/x"})
+  for (const char* no_host : {"https://?release=latest", "https:///releases", "https://#x", "https://:443/x", "https://me@example.org/x", "https://example.org\\client.exe"})
     CHECK_FALSE(valid_download_url(no_host));
   CHECK_FALSE(valid_download_url("http://example.org/get"));  // Phase 68
   CHECK(valid_download_url("https://example.org:8443/get?v=1#latest"));

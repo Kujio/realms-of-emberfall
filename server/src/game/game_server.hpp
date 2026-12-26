@@ -298,7 +298,11 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void settle_delve(DelveRun& run, const Zone& z);
   void save_delve_marks(std::vector<db::DelveMarkRecord> rows);
   void retry_delve_marks();  // those that could not be saved, as the list has them now
-  void delve_forsake(std::int64_t char_id);  // Phase 68: out of the group: no way back into what the group has open
+  // Phase 68: out of the group: no way back into what those of it (`openers`) have open.
+  void delve_forsake(std::int64_t char_id, const std::set<std::int64_t>& openers);
+  std::set<std::int64_t> group_ids(std::int64_t char_id) const;  // everyone in their group
+  // Phase 68: why somebody of this level may not come down to its floor now ("": they may).
+  std::string delve_shut_to(const DelveRun& run, std::int64_t char_id, int level);
   void load_delve_marks();
   std::int64_t delve_week() const;
   const Destination* delve_door(const std::string& zone_id) const;  // nullptr: that zone is no delve

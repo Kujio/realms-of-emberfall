@@ -1284,16 +1284,20 @@ DbStatus SqliteRepository::append_audit(const AuditRecord& e) {
   }
 }
 
-std::vector<AuditRecord> SqliteRepository::recent_audit(int limit) {
+std::optional<std::vector<AuditRecord>> SqliteRepository::recent_audit(int limit) {
   std::vector<AuditRecord> out;
   try {  // Phase 68 (audit H7), as above
     Stmt s(db_, "SELECT at, account, character, command, target, detail FROM audit_log ORDER BY id DESC LIMIT ?1;");
     s.bind(1, std::clamp(limit, 1, 1000));
     int rc = SQLITE_ROW;
     while ((rc = s.step()) == SQLITE_ROW) out.push_back({s.col_i64(0), s.col_text(1), s.col_text(2), s.col_text(3), s.col_text(4), s.col_text(5)});
-    if (rc != SQLITE_DONE) spdlog::error("recent_audit failed: {}", s.error());
+    if (rc != SQLITE_DONE) {
+      spdlog::error("recent_audit failed: {}", s.error());
+      return std::nullopt;
+    }
   } catch (const std::exception& e) {
     spdlog::error("recent_audit failed: {}", e.what());
+    return std::nullopt;
   }
   return out;
 }
