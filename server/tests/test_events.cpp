@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <set>
@@ -203,14 +204,14 @@ TEST_CASE("events: what comes next suits those who are on, and is not what was o
   }
   Rng rng(5);
   EventDirector next(R);
-  CHECK(next.pick(all, {5}, 99.0, rng) == nullptr);
-  CHECK(next.pick(all, {}, 100.0, rng) == nullptr);
-  CHECK(next.pick(all, {30}, 100.0, rng) == nullptr);  // nothing for them
-  REQUIRE(next.pick(all, {55}, 100.0, rng) == &all[6]);
+  CHECK(next.pick(all, {5}, 99.0, rng, ConRules{}) == nullptr);
+  CHECK(next.pick(all, {}, 100.0, rng, ConRules{}) == nullptr);
+  CHECK(next.pick(all, {30}, 100.0, rng, ConRules{}) == nullptr);  // nothing for them
+  REQUIRE(next.pick(all, {55}, 100.0, rng, ConRules{}) == &all[6]);
   double now = 100.0;
   std::vector<std::string> on;
   for (int i = 0; i < 60; ++i) {
-    const EventDef* e = next.pick(all, {5, 6}, now, rng);
+    const EventDef* e = next.pick(all, {5, 6}, now, rng, ConRules{});
     REQUIRE(e);
     CHECK(e->max_level == 8);
     for (std::size_t k = on.size() > 4 ? on.size() - 4 : 0; k < on.size(); ++k) CHECK(on[k] != e->id);
@@ -218,16 +219,16 @@ TEST_CASE("events: what comes next suits those who are on, and is not what was o
     next.over(*e, now, rng);
     CHECK(next.next_at() >= now + static_cast<double>(R.gap_min));
     CHECK(next.next_at() <= now + static_cast<double>(R.gap_max));
-    CHECK(next.pick(all, {5, 6}, next.next_at() - 1.0, rng) == nullptr);
+    CHECK(next.pick(all, {5, 6}, next.next_at() - 1.0, rng, ConRules{}) == nullptr);
     now = next.next_at();
   }
   // The one there is comes again, when there is no other.
   next.over(all[6], now, rng);
-  CHECK(next.pick(all, {55}, next.next_at(), rng) == &all[6]);
+  CHECK(next.pick(all, {55}, next.next_at(), rng, ConRules{}) == &all[6]);
   // More of those on are of its levels: it is likelier.
   EventDirector fresh(R);
   int high = 0;
-  for (int i = 0; i < 400; ++i) high += fresh.pick({all[0], all[6]}, {5, 55, 56, 57}, 200.0, rng)->min_level == 50 ? 1 : 0;
+  for (int i = 0; i < 400; ++i) high += fresh.pick({all[0], all[6]}, {5, 55, 56, 57}, 200.0, rng, ConRules{})->min_level == 50 ? 1 : 0;
   CHECK(high > 250);
   CHECK(high < 350);
 }
@@ -242,27 +243,31 @@ TEST_CASE("events: what comes of losing one comes soon, before anything else, if
   all[2].id = "other";
   Rng rng(5);
   EventDirector next(R);
-  for (int i = 0; i < 40; ++i) CHECK(next.pick(all, {18}, 100.0, rng) != &all[1]);  // it comes no other way
+  for (int i = 0; i < 40; ++i) CHECK(next.pick(all, {18}, 100.0, rng, ConRules{}) != &all[1]);  // it comes no other way
   next.over(all[0], 200.0, rng, &all[1]);
   CHECK(next.next_at() == Catch::Approx(200.0 + static_cast<double>(R.follow_seconds)));
-  CHECK(next.pick(all, {18}, next.next_at() - 1.0, rng) == nullptr);
-  CHECK(next.pick(all, {18}, next.next_at(), rng) == &all[1]);
-  CHECK(next.pick(all, {18}, next.next_at(), rng) != &all[1]);  // once
+  CHECK(next.pick(all, {18}, next.next_at() - 1.0, rng, ConRules{}) == nullptr);
+  CHECK(next.pick(all, {18}, next.next_at(), rng, ConRules{}) == &all[1]);
+  CHECK(next.pick(all, {18}, next.next_at(), rng, ConRules{}) != &all[1]);  // once
   // Whom it would have been for have gone.
   next.over(all[0], 1000.0, rng, &all[1]);
   const double due = next.next_at();
-  CHECK(next.pick(all, {50}, due, rng) == nullptr);
+  CHECK(next.pick(all, {50}, due, rng, ConRules{}) == nullptr);
   CHECK(next.next_at() == Catch::Approx(due + static_cast<double>(R.gap_min)));
-  CHECK(next.pick(all, {18}, next.next_at(), rng) != &all[1]);
+  CHECK(next.pick(all, {18}, next.next_at(), rng, ConRules{}) != &all[1]);
   // So does it if everybody has: it does not lie in wait for whoever comes on hours later.
   next.over(all[0], 3000.0, rng, &all[1]);
   const double unseen = next.next_at();
-  CHECK(next.pick(all, {}, unseen, rng) == nullptr);
+  CHECK(next.pick(all, {}, unseen, rng, ConRules{}) == nullptr);
   CHECK(next.next_at() == Catch::Approx(unseen + static_cast<double>(R.gap_min)));
-  CHECK(next.pick(all, {18}, next.next_at(), rng) != &all[1]);
+  CHECK(next.pick(all, {18}, next.next_at(), rng, ConRules{}) != &all[1]);
+  // One a little past its levels, to whom it is still worth something, is reason enough.
+  next.over(all[0], 4000.0, rng, &all[1]);
+  REQUIRE(event_open_to(all[1], all[1].max_level + 1, ConRules{}));
+  CHECK(next.pick(all, {all[1].max_level + 1}, 4100.0, rng, ConRules{}) == &all[1]);
   // One a little short of its levels may still help, and it comes for them.
   next.over(all[0], 5000.0, rng, &all[1]);
-  CHECK(next.pick(all, {all[1].min_level - kEventLevelsShort}, 5100.0, rng) == &all[1]);
+  CHECK(next.pick(all, {all[1].min_level - kEventLevelsShort}, 5100.0, rng, ConRules{}) == &all[1]);
 }
 
 TEST_CASE("events: a guard's blow at the gate is a help, whatever the levels", "[events]") {
@@ -500,6 +505,33 @@ TEST_CASE("events: nobody is set upon for living in a city, or for coming throug
   CHECK(turned);
 }
 
+TEST_CASE("events: a raider struck does not turn on a newcomer of the same group", "[events][siege][zone]") {
+  EventDef d = siege();
+  d.posts = {{60, 60}};
+  Field f(d);
+  f.begin();
+  f.run(20 * 11);
+  const EntityId young = f.add("Newcomer", 5, -300, 300);
+  f.run(20 * 11);
+  GroupRegistry reg;
+  REQUIRE(reg.invite(f.zone.find(f.me)->char_id, "Aldric", f.zone.find(young)->char_id, 1e9).ok());
+  REQUIRE(reg.accept(f.zone.find(young)->char_id, "Newcomer").ok());
+  f.zone.set_groups(&reg);
+  const EntityId raider = f.of(EventRole::Raider).at(0);
+  bool fought = false;
+  bool pulled_in = false;
+  f.run(20 * 6, [&] {
+    const MobEntity* m = f.zone.find_mob(raider);
+    if (!m) return;
+    f.zone.find(f.me)->pos = {m->pos.x + 1.5f, 0, m->pos.z};
+    f.zone.find(young)->pos = {m->pos.x + 4.0f, 0, m->pos.z};
+    fought = fought || m->threat.contains(f.me);
+    pulled_in = pulled_in || m->threat.contains(young);
+  });
+  CHECK(fought);
+  CHECK_FALSE(pulled_in);
+}
+
 TEST_CASE("events: falling at a city's gate costs nothing learned", "[events][siege][zone]") {
   for (const bool city : {true, false}) {
     Field f(city ? siege() : march());
@@ -541,6 +573,26 @@ TEST_CASE("events: nor does the poison of a raider who fell first", "[events][si
   }
   REQUIRE(f.zone.find(f.me)->dead);
   CHECK(f.zone.find(f.me)->xp == xp);
+}
+
+TEST_CASE("events: whoever only shops in a city does not make it harder", "[events][siege][zone][content]") {
+  for (const EventDef& e : ec().events) {
+    if (e.kind != EventKind::Siege) continue;
+    INFO(e.id);
+    Zone city(*content().find_zone(e.zone), content(), kDt, 70);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    std::vector<EntityId> shoppers;
+    for (int i = 0; i < 4; ++i) shoppers.push_back(city.add_player(geared(as_class(at(static_cast<float>(i) * 2.0f, 5.0f, std::array{"Asta", "Bram", "Cilla", "Dorn"}[static_cast<std::size_t>(i)], e.max_level), "warrior"))));
+    city.tick(++t, sink);
+    REQUIRE(city.start_event(e, 2.0f, sink));
+    for (int i = 0; i < 20 * 40; ++i) city.tick(++t, sink);
+    REQUIRE(city.event());
+    CHECK(city.event()->players <= 1);
+    for (std::size_t i = 0; i < 3; ++i) city.find(shoppers[i])->pos = {e.posts[0].x + static_cast<float>(i), 0, e.posts[0].z};
+    for (int i = 0; i < 20; ++i) city.tick(++t, sink);  // (looked at now and then, not every tick)
+    CHECK(city.event()->players == 3);
+  }
 }
 
 TEST_CASE("events: every city falls if nobody comes, and its watch does not give it up cheaply", "[events][siege][zone][content]") {
@@ -1194,6 +1246,14 @@ TEST_CASE("events over the wire: one that is lost leads to the next", "[events][
   CHECK(on->events[0].kind == 3);
   CHECK(on->events[0].stakes.empty());
   // One called off leads to nothing.
+  a.cmd("gm event stop");
+  h.now += static_cast<double>(h.content.events.rules.follow_seconds) + 5.0;
+  h.tick(40);
+  CHECK(h.last<proto::WorldEvents>(a.peer)->events.empty());
+  // Nor does one called off when it was lost already, and is still being told of.
+  a.cmd("gm event start rift_emberglade now");
+  h.tick(static_cast<int>(rift->seconds + 10.0f) * 20);
+  CHECK(told(h, a, "Word from") == 2);
   a.cmd("gm event stop");
   h.now += static_cast<double>(h.content.events.rules.follow_seconds) + 5.0;
   h.tick(40);

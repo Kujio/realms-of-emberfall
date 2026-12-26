@@ -133,7 +133,7 @@ void Zone::engage_id(MobEntity& m, EntityId id, double threat) {
       std::vector<EntityId> companions;
       for (PlayerEntity* o : allies_here(*p, m.pos, radius, true)) {
         add_companions(*o, companions);
-        if (o->id != id && !o->dead && horizontal_distance(o->pos, m.pos) <= radius && !o->stealthed() && !m.threat.contains(o->id) && !guard_spares(m, *o)) {
+        if (o->id != id && !o->dead && horizontal_distance(o->pos, m.pos) <= radius && !o->stealthed() && !m.threat.contains(o->id) && !guard_spares(m, *o) && !event_spares(m, *o)) {
           m.threat.add(o->id, 0.01);
           mark_combat(*o);
         }

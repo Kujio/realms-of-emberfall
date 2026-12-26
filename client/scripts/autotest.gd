@@ -1654,9 +1654,10 @@ func _event_run(world: Node, lp: Node3D) -> void:
 		_finish(false, "world event run stuck at step '%s'" % _items_step)
 		return
 	var shot: Callable = func(what: String, after: float) -> void: _screenshot_soon(str(opts["screenshot"]).get_basename() + "_%s.png" % what, after)
+	var from: String = "cragmouth" if want[0].contains("emberhold") else "emberhold"  # (called from another city)
 	match _items_step:
 		"settle":
-			if _p58_orders(world, ["/gm tp emberhold 6 30", "/gm time 11", "/gm setlevel " + want[1], "/gm event stop", "/gm event start " + want[0]], "emberhold"):
+			if _p58_orders(world, ["/gm tp %s 6 30" % from, "/gm time 11", "/gm setlevel " + want[1], "/gm event stop", "/gm event start " + want[0]], from):
 				_items_goto("called")
 		"called":
 			if str(elsewhere.get("id", "")) == want[0] and bool(ui.call("showing")) and not bool(ui.call("shows_here")):

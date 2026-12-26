@@ -77,7 +77,7 @@ void GameServer::events_tick() {
     std::vector<int> levels;
     for (auto& [peer, s] : sessions_)
       if (const PlayerEntity* p = s.state == State::InWorld && !s.lingering ? player_of(s) : nullptr) levels.push_back(p->level);
-    if (const EventDef* e = events_.pick(content_.events.events, levels, now_, event_rng_); e && !begin_event(*e, content_.events.rules.muster_seconds))
+    if (const EventDef* e = events_.pick(content_.events.events, levels, now_, event_rng_, content_.rules.con); e && !begin_event(*e, content_.events.rules.muster_seconds))
       events_.over(*e, now_, event_rng_);  // (its zone would not have it: another, later)
   }
   heralds_call();
@@ -198,6 +198,7 @@ void GameServer::gm_event(Session& s, const Command& c) {
     if (!z) return system_to(s, "No world event is on.");
     audit(s, "event", event_->id, "stop");
     z->stop_event(*this);
+    if (event_phase_ == EventPhase::Lost) event_phase_ = EventPhase::Running;  // called off: nothing follows, though it was lost already
     events_tick();
     return system_to(s, "It is over.");
   }

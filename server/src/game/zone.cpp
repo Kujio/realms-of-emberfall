@@ -192,6 +192,7 @@ EntityId Zone::add_player(const ZonePlayerInit& init) {
   p.gm = init.gm;
   p.deeds = deeds_done(p);  // Phase 63 (before this zone is counted: a deed done by coming here is news)
   p.deed_mark = mark_of(p);  // Phase 69
+  p.mark_shown = p.deed_mark;
   if (def_.kind != "test" && !delve_ && p.quests.deeds().visit(def_.id)) p.save_dirty = true;
   p.deeds_dirty = true;
   restore_companions(p, init.companions);  // Phase 62 (they appear beside them within a second)

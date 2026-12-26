@@ -13,6 +13,10 @@ constexpr float kArrived = 3.0f;        // so near a point of the way is there
 constexpr std::size_t kMostCreatures = 60;  // no more of an event's at once (but for whoever leads them, who always comes)
 constexpr float kForget = 8.0f;         // a shard left alone so long is no longer fought
 constexpr float kHurtLately = 20.0f;    // healing one hurt so long ago still counts
+// Phase 69: who counts as being at a city's gate, and not only in the city: near where help gathers, the gate, or a raider.
+constexpr float kSiegeMusterRadius = 25.0f;
+constexpr float kSiegeGateRadius = 60.0f;
+constexpr float kSiegeRaiderRadius = 40.0f;
 constexpr int kLeaderWeighs = 3;        // a raid's leader getting through is as bad as so many of the others
 
 std::string counted(int n, const char* one, const char* many) { return std::to_string(n) + " " + (n == 1 ? one : many); }
@@ -130,15 +134,26 @@ MobEntity* Zone::event_spawn(const std::string& mob, EventRole role, const Vec3&
 void Zone::event_size(ZoneSink& /*sink*/) {
   const EventRules& R = content_.events.rules;
   const EventDef& d = *event_->def;
-  std::vector<Vec3> places;
-  if (d.kind != EventKind::Giant) places.push_back({d.way.back().x, 0.0f, d.way.back().z});
+  struct Place {
+    Vec3 at;
+    float radius;
+  };
+  // A city has people in it who came to shop: they do not make it any harder for those who fight. (Its road ends near the plaza.)
+  const bool siege = d.kind == EventKind::Siege;
+  std::vector<Place> places;
+  if (siege) {
+    places.push_back({{d.muster.x, 0.0f, d.muster.z}, kSiegeMusterRadius});
+    for (const auto& at : d.posts) places.push_back({{at.x, 0.0f, at.z}, kSiegeGateRadius});
+  } else if (d.kind != EventKind::Giant) {
+    places.push_back({{d.way.back().x, 0.0f, d.way.back().z}, R.radius});
+  }
   for (const EntityId id : event_->creatures)
-    if (const MobEntity* m = find_mob(id)) places.push_back(m->pos);
+    if (const MobEntity* m = find_mob(id)) places.push_back({m->pos, siege ? kSiegeRaiderRadius : R.radius});
   int here = 0;
   int companions = 0;
   for (const auto& [id, p] : players_) {
     if (p.dead || p.transferring || !event_open_to(d, p.level, rules_.con)) continue;
-    if (std::none_of(places.begin(), places.end(), [&](const Vec3& at) { return horizontal_distance(at, p.pos) <= R.radius; })) continue;
+    if (std::none_of(places.begin(), places.end(), [&](const Place& near) { return horizontal_distance(near.at, p.pos) <= near.radius; })) continue;
     ++here;
     companions += static_cast<int>(std::count_if(p.companions.begin(), p.companions.end(), [](const HiredCompanion& c) { return c.entity != 0; }));
   }

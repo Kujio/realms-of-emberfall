@@ -7,7 +7,7 @@ import math
 
 from progression_check import utf8_len
 
-RANGES = {"first_seconds": (0, 86400), "gap_min": (60, 86400), "muster_seconds": (10, 1800), "linger_seconds": (5, 120), "radius": (20, 200),
+RANGES = {"first_seconds": (0, 86400), "gap_min": (60, 86400), "muster_seconds": (10, 1800), "linger_seconds": (15, 120), "radius": (20, 200),
           "health_per_extra": (0, 2), "pack_per_extra": (0, 2), "taken_share": (0, 2), "heal_share": (0, 2), "good_share": (0, 1), "lost_share": (0, 1),
           "follow_seconds": (10, 3600), "watch_blow": (0.001, 0.5), "watch_blow_leader": (0.0001, 0.5), "raider_blow": (0.001, 0.5), "watch_hits": (0, 1),
           "arrive_grace": (0, 60)}

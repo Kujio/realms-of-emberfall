@@ -3413,7 +3413,8 @@ is another game's race name, and it was replaced.
 - **Kills are the players' unless the watch did more of it.** Elsewhere guards claim what they kill, so that nobody has their levelling done for them. At
   the gate that would punish whoever fights beside them.
 - **Bystanders are left alone.** A city is where people bank and trade, and where level 1 characters begin. Raiders set upon nobody the event does not suit, nor
-  anyone who arrived less than ten seconds ago, and their marked strikes pass such people over. Whoever strikes first is fair game. No shopkeeper is ever attacked.
+  anyone who arrived less than ten seconds ago, and their marked strikes pass such people over. Whoever strikes first is fair game. No shopkeeper is ever attacked. A shopper of a fitting level who stands
+  in the raiders' way may be; the plaza is out of it, and those there do not count towards how many raiders come.
 - **Dying at the gate costs no experience**, nor does dying of the poison of a raider who fell first. People should run towards it.
 - **The attackers come up to a gate and through it, never to the plaza.** The road ends a little inside, and there they are counted as through.
 - **Losing leads on; winning ends it.** One event at a time, as before: the next is called a minute later if anyone it suits is on, and is let go otherwise (it does not wait for whoever comes on hours later). The panel says

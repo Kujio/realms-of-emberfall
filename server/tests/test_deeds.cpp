@@ -167,6 +167,17 @@ TEST_CASE("deeds: a mark is worn for all to see, and told of once", "[deeds][zon
   };
   const int before = zone.find(me)->deed_mark;
   CHECK(seen() == before);
+  // One earned by arriving is news to those already there as well.
+  auto init = geared(as_class(at(1, 1, "Corin", 30), "warrior"));
+  const EntityId third = zone.add_player(std::move(init));
+  zone.find(third)->quests.deeds().add("kill", 5000);
+  zone.find(third)->quests.deeds().add("named", 100);
+  for (int i = 0; i < 5; ++i) zone.tick(++t, sink);
+  REQUIRE(zone.find(third)->deed_mark > 0);
+  int told = -1;
+  for (const auto& s : sink.all<proto::EntitySpawn>(other))
+    if (s.entity_id == third) told = s.mark;
+  CHECK(told == zone.find(third)->deed_mark);
   zone.find(me)->quests.deeds().add("kill", 5000);
   zone.find(me)->quests.deeds().add("named", 100);
   zone.find(me)->quests.deeds().add("event", 50);

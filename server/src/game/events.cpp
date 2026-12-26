@@ -126,10 +126,10 @@ void EventDirector::over(const EventDef& e, double now, Rng& rng, const EventDef
   if (last_.size() > kRemembered) last_.erase(last_.begin());
 }
 
-const EventDef* EventDirector::pick(const std::vector<EventDef>& events, const std::vector<int>& levels, double now, Rng& rng) {
+const EventDef* EventDirector::pick(const std::vector<EventDef>& events, const std::vector<int>& levels, double now, Rng& rng, const ConRules& con) {
   if (now < next_at_ || (levels.empty() && !follows_)) return nullptr;
   if (const EventDef* e = std::exchange(follows_, nullptr); e) {
-    if (std::any_of(levels.begin(), levels.end(), [&](int l) { return l >= e->min_level - kEventLevelsShort && l <= e->max_level; })) return e;
+    if (std::any_of(levels.begin(), levels.end(), [&](int l) { return event_open_to(*e, l, con); })) return e;
     next_at_ = now + static_cast<double>(rules_.gap_min);  // those it would have been for have gone: it comes to nothing
     return nullptr;
   }
@@ -286,7 +286,7 @@ void validate_events(const Content& c, std::vector<std::string>& e) {
   within("gap_min", R.gap_min, 60, 86400);
   within("gap_max", R.gap_max, R.gap_min, 86400);
   within("muster_seconds", R.muster_seconds, 10, 1800);
-  within("linger_seconds", R.linger_seconds, 5, 120);
+  within("linger_seconds", R.linger_seconds, 15, 120);  // (longer than any raider's poison lasts: Zone::event_fell_at_gate)
   within("radius", R.radius, 20, 200);
   within("health_per_extra", R.health_per_extra, 0, 2);
   within("pack_per_extra", R.pack_per_extra, 0, 2);

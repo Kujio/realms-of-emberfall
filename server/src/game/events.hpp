@@ -177,7 +177,7 @@ class EventDirector {
   void put_off(double until) { next_at_ = until; }
   // The next event for players of these `levels`, or nullptr when it is not yet time, or suits nobody. More likely the more
   // of them it suits, and not one of the last few unless there is no other. What comes of the last goes before all that.
-  const EventDef* pick(const std::vector<EventDef>& events, const std::vector<int>& levels, double now, Rng& rng);
+  const EventDef* pick(const std::vector<EventDef>& events, const std::vector<int>& levels, double now, Rng& rng, const ConRules& con);
 
  private:
   static constexpr std::size_t kRemembered = 4;
