@@ -244,8 +244,6 @@ void GameServer::delve_deeper(Session& s) {
     const Session* lead = session_of_char(speaker);
     return system_to(s, "It is for " + (lead ? lead->char_name : std::string("another")) + " to say when you go on.");
   }
-  // (Whoever opened it has gone: it is theirs who takes it on from here.)
-  if (const Session* opener = session_of_char(run->leader); !opener || opener->zone_id != s.zone_id) run->leader = s.char_id;
   settle_delve(*run, *z);
   std::vector<Session*> all;
   int level = 1;

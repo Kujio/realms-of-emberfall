@@ -668,10 +668,18 @@ BossStats simulate_boss(const Content& content, const std::string& mob_id, const
       const DelveRules& R = content.delves.rules;
       const auto& places = content.delves.places;
       const bool keeper = std::any_of(places.begin(), places.end(), [&](const DelvePlace& p) { return std::find(p.keepers.begin(), p.keepers.end(), mob_id) != p.keepers.end(); });
+      std::vector<const DelveTwist*> odd;
+      odd.reserve(opt.twists.size());
+      for (const std::string& id : opt.twists) {
+        const DelveTwist* tw = content.delves.twist(id);
+        if (!tw) throw std::runtime_error("unknown twist '" + id + "'");
+        odd.push_back(tw);
+      }
+      const DelveTwist twist = delve_combine(odd);
       const int company = event_company(static_cast<int>(party.size()), static_cast<int>(out.companions.size()));
-      foe = delve_mob(*def, delve_level(R, out.level, opt.delve, content.rules.max_level), {}, delve_might(R, opt.delve, company, keeper), keeper);
+      foe = delve_mob(*def, delve_level(R, out.level, opt.delve, content.rules.max_level), twist, delve_might(R, opt.delve, company, keeper), keeper);
       foe.wander_radius = 0;
-      if (!keeper) pack = delve_pack(R, company, 0);
+      if (!keeper) pack = delve_pack(R, company, twist.crowd);
     }
     std::vector<EntityId> foes;  // one, or a delve's pack: all of them are to fall, one after another
     foes.reserve(static_cast<std::size_t>(pack));

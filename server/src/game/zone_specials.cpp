@@ -72,6 +72,10 @@ void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink
     eligible = a;
     std::erase_if(eligible->effects, capped);
   }
+  if (m.stats.spells != 1.0f && a.has(EffectType::Dot)) {
+    if (!eligible) eligible = a;
+    scale_dots(*eligible, m.stats.spells);
+  }
   const AbilityDef& lasting = eligible ? *eligible : a;
   ActiveBuff probe = build_buff(lasting, m.def->level, 0, 0, "", tick_, 1.0f / dt_, rules_.spells);
   if (!has_lasting_part(probe)) return;
@@ -590,6 +594,10 @@ void Zone::mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneS
   if (std::any_of(a.effects.begin(), a.effects.end(), capped)) {
     eligible = a;
     std::erase_if(eligible->effects, capped);
+  }
+  if (m.stats.spells != 1.0f && a.has(EffectType::Dot)) {
+    if (!eligible) eligible = a;
+    scale_dots(*eligible, m.stats.spells);
   }
   const AbilityDef& lasting = eligible ? *eligible : a;
   ActiveBuff probe = build_buff(lasting, m.def->level, 0, 0, "", tick_, 1.0f / dt_, rules_.spells);

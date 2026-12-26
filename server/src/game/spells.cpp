@@ -36,6 +36,15 @@ int effect_amount(const EffectDef& e, int caster_level) {
   return std::max(0, static_cast<int>(std::lround(v)));
 }
 
+void scale_dots(AbilityDef& a, float by) {
+  for (EffectDef& e : a.effects) {
+    if (e.type != EffectType::Dot) continue;
+    e.base *= by;
+    e.per_level *= by;
+    e.max *= by;
+  }
+}
+
 int roll_spread(int amount, float spread, Rng& rng) {
   if (amount <= 0) return 0;
   const double f = 1.0 + static_cast<double>(spread) * (rng.uniform() * 2.0 - 1.0);

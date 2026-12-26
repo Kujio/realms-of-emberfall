@@ -368,10 +368,9 @@ std::int64_t Zone::delve_speaker() const {
   for (const auto& [id, p] : players_)
     if (!p.transferring) here.insert(p.char_id);
   const auto group = [&](std::int64_t c) { return player_groups_ ? player_groups_->group_of(c) : nullptr; };
-  if (const std::int64_t opener = delve_->setup.leader; here.contains(opener)) {
-    const Group* g = group(opener);
-    return g && here.contains(g->leader) ? g->leader : opener;
-  }
+  const std::int64_t opener = delve_->setup.leader;
+  if (const Group* g = group(opener); g && here.contains(g->leader)) return g->leader;
+  if (here.contains(opener)) return opener;
   for (const std::int64_t c : here) {
     const Group* g = group(c);
     if (g && g->leader == c && std::any_of(g->members.begin(), g->members.end(), [&](const auto& m) { return m.char_id != c && here.contains(m.char_id); })) return c;

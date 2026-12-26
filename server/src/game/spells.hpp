@@ -78,6 +78,8 @@ struct ActiveBuff {
 
 // base + per_level * level, capped at max (when max > 0), rounded, never negative.
 int effect_amount(const EffectDef& e, int caster_level);
+// Phase 66: what harm it does over time, times `by` (a delve's creatures further down).
+void scale_dots(AbilityDef& a, float by);
 // amount * (1 +- spread), at least 1 when amount > 0.
 int roll_spread(int amount, float spread, Rng& rng);
 

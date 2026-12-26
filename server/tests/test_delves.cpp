@@ -439,6 +439,22 @@ TEST_CASE("Each kind of place is laid out as the client lays it out", "[delves]"
   }
 }
 
+TEST_CASE("What a spell does over time is scaled apart from the rest of it", "[delves]") {
+  AbilityDef a;
+  EffectDef hit, dot;
+  hit.type = EffectType::Damage;
+  hit.base = 10.0f;
+  dot.type = EffectType::Dot;
+  dot.base = 10.0f;
+  dot.per_level = 1.0f;
+  dot.max = 25.0f;
+  a.effects = {hit, dot};
+  scale_dots(a, 2.0f);
+  CHECK(effect_amount(a.effects[0], 5) == 10);
+  CHECK(effect_amount(a.effects[1], 5) == 30);
+  CHECK(effect_amount(a.effects[1], 50) == 50);
+}
+
 TEST_CASE("A floor grows with those who come down to it", "[delves][zone]") {
   Floor one;
   Floor three({}, 1, 20, 3);
@@ -805,6 +821,28 @@ TEST_CASE("A delve is open to its party, not to a group one of them joins later,
   d.cmd("delve join");
   h.tick(10);
   CHECK(h.server->zone("delve:1:2")->player_count() == 3);
+  // With the opener and theirs gone up, Brenna may go on; it is the opener's friends it stays open to all the same.
+  wire::Client e(h);
+  enter(h, e, "erica", "Edda");
+  a.cmd("invite Edda");
+  h.tick(2);
+  e.cmd("join");
+  h.tick(2);
+  a.cmd("gm delve win");
+  h.tick(25);
+  a.cmd("delve leave");
+  d.cmd("delve leave");
+  h.tick(30);
+  REQUIRE(h.server->zone("delve:1:2")->player_count() == 1);
+  b.send(proto::DelveAct{1});
+  h.tick(30);
+  REQUIRE(h.server->zone("delve:1:3"));
+  c.send(proto::DelveAct{0, 1});
+  h.tick(10);
+  CHECK(h.server->zone("delve:1:3")->player_count() == 1);
+  e.send(proto::DelveAct{0, 1});
+  h.tick(10);
+  CHECK(h.server->zone("delve:1:3")->player_count() == 2);
 }
 
 TEST_CASE("A way down that is refused does not cost the way back to one still open", "[delves][server]") {

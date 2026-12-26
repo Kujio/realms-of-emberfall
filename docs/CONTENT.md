@@ -294,7 +294,8 @@ A delve is a dungeon made for one party, floor by floor. `delves.json` is genera
 
 `tools/delve_check.py` (part of `validate_content.py`) and the server at startup check every place, twist and rule. The client bundles only how each
 place looks (`client/data/delves.json`). Try numbers with `emberfall-balance-sim --bosses --mobs the_taproot_20 --delve 10` (a keeper, or
-any creature as a pack, as it is on floor 10). An admin can go straight to one with `/gm delve open DEPTH PLACE TWIST...`
+any creature as a pack, as it is on floor 10; `--twists stonehide,crowded` adds
+twists, as far as they change its creatures: not poor rest, the clock, the dark or the bursts). An admin can go straight to one with `/gm delve open DEPTH PLACE TWIST...`
 (`/gm delve list` names them) and have it over with `/gm delve win`.
 
 **To add a place**, add a row to `PLACES`, then run `gen_mobs.py`, `gen_items.py`, `gen_delves.py` and `sync_client_content.py`.
