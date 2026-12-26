@@ -22,7 +22,7 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 - **The week's list** at the wardens' shows who went deepest.
 - **Floors pay tallies**, coin and experience. The wardens have 24 new pieces of gear for tallies: shoulders, rings and necklaces.
 - **Lost your connection?** While the delve is open (five minutes, if nobody else is in it) you come back to it, on the floor your
-  party has reached by then. Friends in your group can follow you down from any city.
+  party has reached by then. If it is full by then, you wait at the door and `/delve join` takes you in when there is room. Friends in your group can follow you down from any city.
 - **Six new deeds and three new titles.**
 - New commands: `/delve` tells where you are, `/delve join`, `/delve deeper`, `/delve leave`.
 
