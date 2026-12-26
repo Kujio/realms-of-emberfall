@@ -150,6 +150,9 @@ any that do not exist.
 | `sit` | The sitting flag |
 | `swim`, `fall` | Reserved (no swimming or falling yet) |
 
+**When a spell or a marked blow goes off**, the client plays the map's `"release"` once: `cast` unless it says `attack1` or
+`attack2`. A beast's `cast` is a wind-up that would look as if it started over, so theirs is `attack2` (a dragon's fire).
+
 **Missing clips degrade gracefully.** When a state has no clip, the client tries these in order:
 
 | State | Falls back to |

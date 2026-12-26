@@ -236,6 +236,12 @@ func _test_anim_state_fallbacks() -> void:
 	check(a.resolve("death") == "", "a missing death is procedural")
 	a.available = {"idle": true, "run": true}
 	check(a.resolve("walk") == "run", "walk falls back to run")
+	# Phase 67: a beast's release is a strike, but not on top of the bite whose venom it is.
+	a.release = "attack2"
+	a.trigger_attack(1)
+	check(not a.trigger_cast_release() and a.oneshot() == "attack1", "venom from a bite leaves the bite as it is")
+	a.update(1.0)
+	check(a.trigger_cast_release() and a.oneshot() == "attack2", "a spell of its own goes off with a strike")
 
 
 func _test_speed_matching() -> void:
@@ -604,6 +610,9 @@ func _test_bestiary() -> void:
 			await process_frame
 		check(cv.playing == "cast" and apart.call(stood, pose.call()) > 0.04 * height, "%s gathers itself as it casts" % id)
 		cv.anim.casting = false
+		cv.anim.trigger_cast_release()
+		cv.step(0.05, 0.0, false, 0.0)
+		check(cv.playing == "attack2", "%s strikes as the blow falls, and does not wind up again (%s)" % [id, cv.playing])
 		cv.anim.set_dead(true, false)
 		for i: int in range(80):
 			cv.step(0.05, 0.0, false, 0.0)

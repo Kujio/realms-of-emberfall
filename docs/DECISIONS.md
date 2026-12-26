@@ -3381,5 +3381,6 @@ is another game's race name, and it was replaced.
 - **A snake is one long chain of bones moved by a wave**, not a clip per kind: the four serpents share their movements, and differ in body.
 - **Models no longer used stay in the build** (about 12 MB): delves and events pick creatures freely, and they now have fight clips.
 - **Whatever casts has a movement for it.** A marked blow is meant to be seen coming, and a beast that stands idle until it falls does not show
-  it (PR #64 review: the ghoul had lost its own with its new body, and the animals never had one).
+  it (PR #64 review: the ghoul had lost its own with its new body, and the animals never had one). As the blow falls it strikes: the clip for casting, played once more, looked like
+  a second warning.
 - **The dead lie on their trunk**, and a limb under them may go into the ground: resting on the lowest point held dragons up by a wing tip.

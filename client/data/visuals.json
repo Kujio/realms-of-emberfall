@@ -32,6 +32,7 @@
     }
    },
    "id": "eb_basilisk",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "eb_flier": {
@@ -63,6 +64,7 @@
     }
    },
    "id": "eb_flier",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "eb_ghoul": {
@@ -96,6 +98,7 @@
     }
    },
    "id": "eb_ghoul",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "eb_heron": {
@@ -129,6 +132,7 @@
     }
    },
    "id": "eb_heron",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "eb_imp": {
@@ -162,6 +166,7 @@
     }
    },
    "id": "eb_imp",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "eb_serpent": {
@@ -195,6 +200,7 @@
     }
    },
    "id": "eb_serpent",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "emberfall_humanoid": {
@@ -294,6 +300,7 @@
     }
    },
    "id": "pf_ant_queen",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_bat": {
@@ -325,6 +332,7 @@
     }
    },
    "id": "pf_bat",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_centipede": {
@@ -358,6 +366,7 @@
     }
    },
    "id": "pf_centipede",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_crocodile": {
@@ -391,6 +400,7 @@
     }
    },
    "id": "pf_crocodile",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_crow": {
@@ -423,6 +433,7 @@
     }
    },
    "id": "pf_crow",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_crystal_dragon": {
@@ -456,6 +467,7 @@
     }
    },
    "id": "pf_crystal_dragon",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_dragonling": {
@@ -489,6 +501,7 @@
     }
    },
    "id": "pf_dragonling",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_ember_hound": {
@@ -522,6 +535,7 @@
     }
    },
    "id": "pf_ember_hound",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_gull": {
@@ -554,6 +568,7 @@
     }
    },
    "id": "pf_gull",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_orb_weaver": {
@@ -587,6 +602,7 @@
     }
    },
    "id": "pf_orb_weaver",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_owl": {
@@ -619,6 +635,7 @@
     }
    },
    "id": "pf_owl",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_purple_dragon": {
@@ -652,6 +669,7 @@
     }
    },
    "id": "pf_purple_dragon",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_rat": {
@@ -685,6 +703,7 @@
     }
    },
    "id": "pf_rat",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_red_dragon": {
@@ -718,6 +737,7 @@
     }
    },
    "id": "pf_red_dragon",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_shore_crab": {
@@ -751,6 +771,7 @@
     }
    },
    "id": "pf_shore_crab",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_stag_beetle": {
@@ -784,6 +805,7 @@
     }
    },
    "id": "pf_stag_beetle",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_tarantula": {
@@ -817,6 +839,7 @@
     }
    },
    "id": "pf_tarantula",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_thorn_boar": {
@@ -850,6 +873,7 @@
     }
    },
    "id": "pf_thorn_boar",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "pf_wolf": {
@@ -883,6 +907,7 @@
     }
    },
    "id": "pf_wolf",
+   "release": "attack2",
    "walk_run_threshold": 2.4
   },
   "polyfork_humanoid": {

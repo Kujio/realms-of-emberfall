@@ -317,6 +317,11 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                 c.err(f"{w}.{state}: loop must be true or false")
         if "idle" not in clips:
             c.err(f"{w}: an 'idle' clip is required")
+        # Phase 67: what it does as a spell or a marked blow goes off.
+        if a.get("release", "cast") not in ("cast", "attack1", "attack2"):
+            c.err(f"{w}: release must be cast, attack1 or attack2")
+        elif "release" in a and a["release"] not in clips:
+            c.err(f"{w}: release '{a['release']}' has no clip")
         for key, lo, hi in (("walk_run_threshold", 0.1, 30), ("blend", 0.0, 2.0)):
             v = a.get(key)
             if v is not None and (not isinstance(v, (int, float)) or isinstance(v, bool) or not lo <= v <= hi):

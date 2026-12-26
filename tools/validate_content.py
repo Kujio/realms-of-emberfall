@@ -2366,6 +2366,8 @@ SELF_TESTS = [
     ("mobs.json", lambda d: d["mobs"][0].__setitem__("model", "beetle"), "model 'beetle' has no scene"),
     ("pets.json", lambda d: d["pets"][0].__setitem__("model", "snake"), "model 'snake' has no scene"),
     ("models.json", lambda d: _in(d, "animation_maps", "eb_ghoul")["clips"].pop("cast"), "model 'eb_ghoul' has no 'cast' clip"),
+    ("models.json", lambda d: _in(d, "animation_maps", "eb_ghoul").__setitem__("release", "bow"), "release must be cast, attack1 or attack2"),
+    ("models.json", lambda d: _in(d, "animation_maps", "eb_ghoul")["clips"].pop("attack2"), "release 'attack2' has no clip"),
     ("rules.json", lambda d: d["world"]["climates"].__setitem__("", {"odds": {"clear": 1}}), "a climate id must not be empty"),
     ("zones/emberglade.json", lambda d: d.__setitem__("climate", ""), "unknown climate ''"),
 ]

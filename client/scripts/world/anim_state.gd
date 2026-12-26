@@ -34,6 +34,8 @@ const ATTACK_MIN_GAP: float = 0.25  # double attacks arrive in the same tick; do
 ## Clips this model provides, by standard state (set from the animation map).
 var available: Dictionary = {}
 var walk_run_threshold: float = 3.2
+## What it does as a spell or a marked blow goes off (the map's "release"): a person throws out a hand, a beast strikes.
+var release: String = "cast"
 
 var dead: bool = false
 var sitting: bool = false
@@ -108,7 +110,11 @@ func trigger_hit(duration: float = 0.4) -> bool:
 func trigger_cast_release(duration: float = 0.5) -> bool:
 	if dead or sitting or stunned:
 		return false
-	_oneshot = "cast"
+	if release != "cast":
+		if _since_attack < ATTACK_MIN_GAP:
+			return false  # (venom from the very bite that is under way)
+		_since_attack = 0.0
+	_oneshot = release
 	oneshot_serial += 1
 	_oneshot_left = duration
 	return true
