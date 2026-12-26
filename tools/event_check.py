@@ -8,9 +8,11 @@ import math
 from progression_check import utf8_len
 
 RANGES = {"first_seconds": (0, 86400), "gap_min": (60, 86400), "muster_seconds": (10, 1800), "linger_seconds": (5, 120), "radius": (20, 200),
-          "health_per_extra": (0, 2), "pack_per_extra": (0, 2), "taken_share": (0, 2), "heal_share": (0, 2), "good_share": (0, 1), "lost_share": (0, 1)}
+          "health_per_extra": (0, 2), "pack_per_extra": (0, 2), "taken_share": (0, 2), "heal_share": (0, 2), "good_share": (0, 1), "lost_share": (0, 1),
+          "follow_seconds": (10, 3600), "watch_blow": (0.001, 0.5), "watch_blow_leader": (0.0001, 0.5), "raider_blow": (0.001, 0.5), "watch_hits": (0, 1),
+          "arrive_grace": (0, 60)}
 TIERS = {"xp": 1, "coin": 10, "tokens": 20}
-KINDS = ("march", "rift", "giant")
+KINDS = ("march", "rift", "giant", "siege")
 ABOVE, BELOW = 3, 6  # an event's creatures are no more than so many levels above, or below, those it is for
 
 
@@ -86,7 +88,7 @@ def check_events(c, doc, items: dict, mobs: dict, zones: list[dict], max_level: 
         w = f"event '{e.get('id')}'"
         kind = c.string(e, "kind", w)
         if kind not in KINDS:
-            c.err(f"{w}: kind must be march, rift or giant")
+            c.err(f"{w}: kind must be march, rift, giant or siege")
             continue
         if any(not 1 <= utf8_len(c.string(e, k, w)) <= 64 for k in ("place", "goal")):
             c.err(f"{w}: place and goal must be 1..64 characters")
@@ -102,11 +104,13 @@ def check_events(c, doc, items: dict, mobs: dict, zones: list[dict], max_level: 
         if z is None:
             c.err(f"{w}: unknown zone '{zid}'")
             continue
-        if z.get("kind") != "outdoor":
-            c.err(f"{w}: events are for the open country, not '{zid}'")
+        siege = kind == "siege"
+        waved = kind in ("march", "siege")
+        if z.get("kind") != ("hub" if siege else "outdoor"):
+            c.err(f"{w}: only a city's gate is attacked, not '{zid}'" if siege else f"{w}: events are for the open country, not '{zid}'")
             continue
         band = z.get("levels") if isinstance(z.get("levels"), dict) else {}
-        if (lo, hi) != (band.get("min"), band.get("max")):
+        if not siege and (lo, hi) != (band.get("min"), band.get("max")):
             c.err(f"{w}: its levels must be its zone's")
 
         way = e.get("way")
@@ -120,7 +124,21 @@ def check_events(c, doc, items: dict, mobs: dict, zones: list[dict], max_level: 
         inside = lambda x, z_: b["min_x"] < x < b["max_x"] and b["min_z"] < z_ < b["max_z"]  # noqa: E731
         if not all(inside(x, y) for x, y in way) or not inside(mx, mz):
             c.err(f"{w}: its way or muster point is outside the zone")
-        for x, y in [(mx, mz)] + ([tuple(p) for p in way] if kind == "rift" else []):
+        watch = c.obj(e.get("watch"), f"{w}.watch") if siege or "watch" in e else {}
+        if siege != ("watch" in e):
+            c.err(f"{w}: an attack on a city, and only that, has a watch")
+        posts = watch.get("posts", []) if siege else []
+        if siege:
+            if not (mobs.get(c.string(watch, "mob", f"{w}.watch")) or {}).get("guard"):
+                c.err(f"{w}: watch names '{watch.get('mob')}', which is no guard")
+            if not isinstance(posts, list) or not all(_point(p) for p in posts):
+                c.err(f"{w}.watch: 'posts' must be a list of [x, z] points")
+                posts = []
+            elif not 1 <= len(posts) <= 12:
+                c.err(f"{w}: its watch needs 1..12 posts")
+            if not all(inside(x, y) for x, y in posts):
+                c.err(f"{w}: a post of its watch is outside the zone")
+        for x, y in [(mx, mz)] + [tuple(p) for p in posts] + ([tuple(p) for p in way] if kind == "rift" else []):
             if any(math.hypot(x - o["x"], y - o["z"]) < o["radius"] + 0.5 for o in (z.get("obstacles") if isinstance(z.get("obstacles"), list) else [])
                    if isinstance(o, dict) and all(_num(o.get(k)) for k in ("x", "z", "radius"))) or walled(z, x, y, 0.5):
                 c.err(f"{w}: something stands at ({x:g}, {y:g})")
@@ -158,9 +176,9 @@ def check_events(c, doc, items: dict, mobs: dict, zones: list[dict], max_level: 
         if not isinstance(waves, list):
             c.err(f"{w}: 'waves' must be a list")
             waves = []
-        if (kind == "march") != bool(waves):
+        if waved != bool(waves):
             c.err(f"{w}: a march, and only a march, has waves")
-        if kind == "march":
+        if waved:
             if len(waves) > 12:
                 c.err(f"{w}: at most 12 waves")
             for k in waves:
@@ -188,3 +206,26 @@ def check_events(c, doc, items: dict, mobs: dict, zones: list[dict], max_level: 
                 c.err(f"{w}: its way needs 2..64 points")
         if kind == "giant" and not leader:
             c.err(f"{w}: a giant needs a leader (itself)")
+        if "only_after" in e and not isinstance(e["only_after"], bool):
+            c.err(f"{w}: only_after must be true or false")
+        c.string(e, "if_lost", w, required=False)
+    check_chains(c, events)
+
+
+def check_chains(c, events: list[dict]) -> None:
+    """Phase 69: what comes of losing one is another event, and it all comes to an end."""
+    leads = {e["id"]: e.get("if_lost") or "" for e in events if isinstance(e.get("id"), str) and isinstance(e.get("if_lost", ""), str)}
+    for e in events:
+        eid, w = e.get("id"), f"event '{e.get('id')}'"
+        if not isinstance(eid, str) or eid not in leads:
+            continue
+        if leads[eid] and leads[eid] not in leads:
+            c.err(f"{w}: if_lost names unknown event '{leads[eid]}'")
+        if e.get("only_after") is True and eid not in leads.values():
+            c.err(f"{w}: it only comes after another, but none leads to it")
+        at, seen = eid, set()
+        while at and at not in seen:
+            seen.add(at)
+            at = leads.get(at, "")
+        if at:
+            c.err(f"{w}: losing it leads round in a circle")

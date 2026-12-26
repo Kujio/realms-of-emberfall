@@ -643,7 +643,7 @@ void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double b
   auto it = std::find_if(m.damage_by.begin(), m.damage_by.end(), [&](const auto& e) { return e.first == attacker.char_id; });
   if (it != m.damage_by.end()) it->second += credited;
   else m.damage_by.emplace_back(attacker.char_id, credited);
-  if (m.event_role != EventRole::None) event_note_dealt(attacker, m, credited);  // Phase 65
+  if (event_foe(m.event_role)) event_note_dealt(attacker, m, credited);  // Phase 65
   if (via_pet) {
     mark_combat(attacker);
     engage_id(m, via_pet->id, (static_cast<double>(damage) + bonus_threat) * pet_threat_mult(*via_pet));
@@ -702,7 +702,7 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
   }
   if (!m.adds.empty()) dismiss_adds(m, sink);  // with the boss dead, its helpers flee
   stop_strike(m, sink);
-  if (m.event_role != EventRole::None) event_on_death(m);  // Phase 65
+  if (event_foe(m.event_role)) event_on_death(m);  // Phase 65
   if (m.delve_role != DelveRole::None) delve_on_death(m, sink);  // Phase 66
   sink.zone_mob_died(def_.id, m.id);           // Phase 17: raid marks on it clear
   // Loot and XP go to the group (or solo player) that did the most damage and still has someone here,
@@ -710,7 +710,9 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
   // than every player together, so leading monsters to the guards earns nothing.
   int player_damage = 0;
   for (const auto& [cid, dmg] : m.damage_by) player_damage += dmg;
-  const bool claimed = m.npc_kill || m.npc_damage > player_damage;
+  // Phase 69: at a city's gate the watch fight beside the players, not for them: whose blow was the last says nothing there.
+  const bool at_gate = event_ && event_->def->kind == EventKind::Siege && event_foe(m.event_role);
+  const bool claimed = (m.npc_kill && !(at_gate && player_damage > 0)) || m.npc_damage > player_damage;
   if (claimed && !m.def->guard)
     for (const auto& [cid, dmg] : m.damage_by)
       if (PlayerEntity* pp = find_by_char(cid)) combat_text(*pp, "The guards claim the kill.", sink);
@@ -829,7 +831,10 @@ void Zone::kill_player(PlayerEntity& p, EntityId killer, const std::string& kill
   drop_from_threat(p.id);
   combat_event(p.pos, killer, p.id, CombatKind::Death, 0, "", sink);
 
-  const std::uint64_t loss = death_xp_loss(p.xp, p.level, rules_.death, rules_.xp);
+  // Phase 69: nobody loses anything learned by falling at a city's gate.
+  const bool at_gate = event_fell_at_gate(killer);
+  const std::uint64_t loss = at_gate ? 0 : death_xp_loss(p.xp, p.level, rules_.death, rules_.xp);
+  if (at_gate) combat_text(p, "You fell holding the gate: it costs you no experience.", sink);
   p.xp -= loss;
   recompute_level(p, sink, true, false);  // zone_player_died below saves character and corpse together
 

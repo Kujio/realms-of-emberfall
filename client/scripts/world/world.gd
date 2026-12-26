@@ -1499,6 +1499,7 @@ func _on_world_message(msg: Dictionary) -> void:
 			_on_fight_stage(msg)
 		Proto.TITLE_LIST:
 			title_list = msg
+			local_player.call("wear_mark", int(msg["mark"]))
 			for t: Dictionary in [{"id": "", "text": ""}] + (msg["titles"] as Array):
 				if str(t["id"]) == str(msg["chosen"]):
 					local_player.call("go_by", str(t["text"]))

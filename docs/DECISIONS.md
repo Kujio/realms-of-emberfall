@@ -3404,3 +3404,22 @@ is another game's race name, and it was replaced.
 - **Full tables of failed logins and of addresses drop an old entry for a new one** (PR #65 review), rather than shut everybody new out: a wait may
   end early under a flood that fills thousands of entries, and the tries per connection still hold.
 - **A client gone back to an older version** may ask for a server's fingerprint again: it does not know the new way of keeping it. It asks; it trusts nothing by itself.
+
+## Phase 69: Cities under attack, and marks for deeds
+
+- **Blows at the gate are parts of a health bar.** City guards are level 60 and made to be unbeatable; a raider of level 8 would die in one blow, and one of
+  level 50 could not scratch them. Between the watch and the raiders each blow takes a set part of the other's health (2 in 100, and 0.4 of the leader's). Against players both fight as they always do.
+- **The watch alone lose.** If nobody comes every city falls, in about four minutes, with five to eight raiders stopped (a test plays each one). They are there to give the players time.
+- **Kills are the players' unless the watch did more of it.** Elsewhere guards claim what they kill, so that nobody has their levelling done for them. At
+  the gate that would punish whoever fights beside them.
+- **Bystanders are left alone.** A city is where people bank and trade, and where level 1 characters begin. Raiders set upon nobody the event does not suit, nor
+  anyone who arrived less than ten seconds ago, and their marked strikes pass such people over. Whoever strikes first is fair game. No shopkeeper is ever attacked.
+- **Dying at the gate costs no experience**, nor does dying of the poison of a raider who fell first. People should run towards it.
+- **The attackers come up to a gate and through it, never to the plaza.** The road ends a little inside, and there they are counted as through.
+- **Losing leads on; winning ends it.** One event at a time, as before: the next is called a minute later if anyone it suits is on, and is let go otherwise (it does not wait for whoever comes on hours later). The panel says
+  what is at stake before the event is lost. Chains cannot be circles, so each comes to an end.
+- **Two attacks only ever follow** (`only_after`), so that they stay the thing that happens when nobody went.
+- **A restart ends an event and whatever it would have led to**, as it already ended events.
+- **Marks are points, not a choice.** Titles are chosen; the mark simply shows what the deeds come to, so it cannot be hidden or borrowed. There are five, and the last takes
+  most of the points there are.
+- **Marks are drawn by the client at run time**: no image files and nothing to license, sharp at the size they are seen at.

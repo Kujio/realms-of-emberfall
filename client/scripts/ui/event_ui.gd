@@ -15,12 +15,13 @@ const UI := preload("res://scripts/ui/ui.gd")
 const RAID: int = 0
 const RIFT: int = 1
 const GIANT: int = 2
+const SIEGE: int = 3  # Phase 69: raiders at a city's own gate
 const MUSTER: int = 1
 const RUNNING: int = 2
 const WON: int = 3
 const LOST: int = 4
-const KIND_TEXT: Array[String] = ["raid", "rift", "wandering giant"]
-const KIND_COLOR: Array[Color] = [Color("#d0503a"), Color("#a04fd8"), Color("#c98a3a")]
+const KIND_TEXT: Array[String] = ["raid", "rift", "wandering giant", "city attack"]
+const KIND_COLOR: Array[Color] = [Color("#d0503a"), Color("#a04fd8"), Color("#c98a3a"), Color("#e23a5a")]
 const PARTS: Array[String] = ["You have done nothing here yet", "You are lending a hand", "You are doing your share", "You are among the foremost"]
 
 const WIDTH: float = 280.0
@@ -46,6 +47,8 @@ var _bar: ProgressBar
 var _bar_fill: StyleBox
 var _count: Label
 var _part: Label
+var _watch: Label   # Phase 69: how many of the city's guards still hold
+var _stakes: Label  # ... and what comes of losing it
 var _go: Button
 var _close: Button
 var _clock: float = 0.0
@@ -96,7 +99,9 @@ func _ready() -> void:
 	_bar_fill = UIArt.style_bar(_bar, KIND_COLOR[RAID])
 	box.add_child(_bar)
 	_count = _line(box, 13, Color("#efe9da"))
+	_watch = _line(box, 12, Color("#9fc4e8"))
 	_part = _line(box, 12, Color("#9fd08a"))
+	_stakes = _line(box, 12, Color("#e8a070"))
 	_go = Button.new()
 	_go.name = "Go"
 	_go.text = "Go there"
@@ -219,12 +224,21 @@ static func share_done(st: Dictionary) -> float:
 
 static func count_text(st: Dictionary) -> String:
 	match int(st["kind"]):
-		RAID:
+		RAID, SIEGE:
 			return "%d of %d stopped, %d of %d got through" % [int(st["done"]), int(st["want"]), int(st["lost"]), int(st["bears"])]
 		RIFT:
 			return "%d of %d shards broken" % [int(st["done"]), int(st["want"])]
 		_:
 			return "%d%% of its health left" % (100 - clampi(int(st["done"]), 0, 100))
+
+
+## Of an attack on a city: how its watch are holding. "" for anything else.
+static func watch_text(st: Dictionary) -> String:
+	var of: int = int(st.get("watch_of", 0))
+	if of <= 0:
+		return ""
+	var left: int = int(st.get("watch", 0))
+	return "The watch at the gate has fallen" if left <= 0 else "%d of %d of the watch hold the gate" % [left, of]
 
 
 static func part_text(st: Dictionary) -> String:
@@ -245,7 +259,7 @@ func shows_here() -> bool:
 
 
 func shown_text() -> String:
-	return "\n".join([_title.text, _kind.text, _time.text, _what.text, _count.text if _count.visible else "", _part.text if _part.visible else ""])
+	return "\n".join([_title.text, _kind.text, _time.text, _what.text, _count.text if _count.visible else "", _watch.text if _watch.visible else "", _part.text if _part.visible else "", _stakes.text if _stakes.visible else ""])
 
 
 func refresh() -> void:
@@ -264,6 +278,10 @@ func refresh() -> void:
 	_bar.visible = at_hand and (phase == RUNNING or phase == WON)  # (lost, those left have gone and there is nothing to count)
 	_count.visible = _bar.visible
 	_part.visible = at_hand and phase >= RUNNING
+	_watch.text = watch_text(e) if at_hand and phase <= RUNNING else ""
+	_watch.visible = _watch.text != ""
+	_stakes.text = str(e.get("stakes", "")) if phase <= RUNNING else ""
+	_stakes.visible = _stakes.text != ""
 	if at_hand:
 		_kind.text = "A %s %s" % [kind_text(kind), str(e["place"])]
 		_what.text = str(e["note"]) if phase != RUNNING else str(e["goal"])

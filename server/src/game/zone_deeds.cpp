@@ -29,6 +29,12 @@ std::vector<const DeedDef*> Zone::deeds_done(const PlayerEntity& p) const {
   return out;
 }
 
+int Zone::mark_of(const PlayerEntity& p) const {
+  int points = 0;
+  for (const DeedDef* d : p.deeds) points += d->points;
+  return deed_mark(content_.deed_marks, points);
+}
+
 void Zone::refresh_deeds(PlayerEntity& p, ZoneSink& sink) {
   p.deeds_dirty = false;
   std::vector<const DeedDef*> now = deeds_done(p);
@@ -39,6 +45,12 @@ void Zone::refresh_deeds(PlayerEntity& p, ZoneSink& sink) {
     send(sink, p, proto::ChatMessage{kChatSystem, "", "Deed done: " + d->name + " (" + std::to_string(d->points) + " points). " + d->text});
   }
   p.deeds = std::move(now);
+  if (const int mark = mark_of(p); mark != p.deed_mark) {  // Phase 69
+    if (mark > p.deed_mark && mark <= static_cast<int>(content_.deed_marks.size()))
+      send(sink, p, proto::ChatMessage{kChatSystem, "", "Your deeds have earned you a mark for all to see: the " + content_.deed_marks[static_cast<std::size_t>(mark) - 1].name + "."});
+    p.deed_mark = mark;
+    p.titles_dirty = true;  // (their name plate is drawn anew with it)
+  }
   if (news) send_deeds(p, sink);
 }
 
@@ -48,6 +60,7 @@ void Zone::send_deeds(PlayerEntity& p, ZoneSink& sink) {
     const DeedProgress at = deed_progress(d, p.quests, p.level);
     msg.deeds.push_back({d.id, d.group, d.name, d.text, static_cast<std::uint8_t>(d.points), static_cast<std::uint32_t>(at.have), static_cast<std::uint32_t>(at.want)});
   }
+  for (const DeedMark& m : content_.deed_marks) msg.marks.push_back({static_cast<std::uint16_t>(m.points), m.name});
   send(sink, p, msg);
 }
 

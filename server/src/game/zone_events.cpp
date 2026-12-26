@@ -26,6 +26,7 @@ bool Zone::start_event(const EventDef& def, float muster_seconds, ZoneSink& sink
   for (auto& [id, p] : players_) p.event_hurt = {};
   for (auto& [id, m] : mobs_) m.event_hurt = {};
   event_->until = tick_ + std::max<std::uint32_t>(1, ticks(muster_seconds));
+  if (def.kind == EventKind::Siege) event_turn_out(sink);
   for (const auto& [id, p] : players_) send_event(p, sink);
   return true;
 }
@@ -33,6 +34,7 @@ bool Zone::start_event(const EventDef& def, float muster_seconds, ZoneSink& sink
 void Zone::stop_event(ZoneSink& sink) {
   if (!event_) return;
   event_clear_creatures(sink);
+  event_stand_down(sink);
   event_.reset();
   for (const auto& [id, p] : players_) send_event(p, sink);
 }
@@ -59,6 +61,15 @@ void Zone::event_tick(ZoneSink& sink) {
         if (m) event_->shards.push_back({m->id, tick_ + ticks(2.0f), false});
       }
   }
+  if (event_->phase == EventPhase::Muster || event_->phase == EventPhase::Running) {
+    const auto stood = event_->watch.size();
+    std::erase_if(event_->watch, [this](EntityId id) {
+      const MobEntity* m = find_mob(id);
+      return !m || !m->alive();
+    });
+    if (event_->watch.size() < stood)
+      event_say(event_->watch.empty() ? "The last of the watch at the gate has fallen!" : "One of the watch falls! " + counted(static_cast<int>(event_->watch.size()), "still holds", "still hold") + " the gate.", sink);
+  }
   if (event_->phase == EventPhase::Running) {
     std::erase_if(event_->creatures, [this](EntityId id) {
       const MobEntity* m = find_mob(id);
@@ -66,12 +77,14 @@ void Zone::event_tick(ZoneSink& sink) {
     });
     event_size(sink);
     switch (event_->def->kind) {
-      case EventKind::March: event_march(sink); break;
+      case EventKind::March:
+      case EventKind::Siege: event_march(sink); break;
       case EventKind::Rift: event_rift(sink); break;
       case EventKind::Giant: event_giant(sink); break;
     }
     if (event_->phase == EventPhase::Running && tick_ >= event_->until) event_over(false, sink);
   } else if (event_->phase != EventPhase::Muster && tick_ >= event_->until) {
+    event_stand_down(sink);
     event_.reset();
   }
   for (const auto& [id, p] : players_) send_event(p, sink);
@@ -300,7 +313,7 @@ void Zone::event_note_healed(PlayerEntity& healer, EventHurt& hurt, double amoun
 void Zone::event_note_taken(PlayerEntity& p, EventHurt& hurt, EntityId source, int amount) {
   if (!event_ || source == 0) return;
   const MobEntity* m = find_mob(source);
-  if (!m || m->event_role == EventRole::None || m->is_pet()) return;
+  if (!m || !event_foe(m->event_role) || m->is_pet()) return;
   if (hurt.tick == 0 || tick_ - hurt.tick > ticks(kHurtLately)) hurt.wounds = 0.0;
   hurt.tick = tick_;
   hurt.wounds += std::max(0, amount);
@@ -319,12 +332,55 @@ void Zone::event_clear_creatures(ZoneSink& sink) {
   }
 }
 
+// ---------------------------------------------------------------- Phase 69: at a city's gate
+
+void Zone::event_turn_out(ZoneSink& /*sink*/) {
+  const MobDef* base = content_.find_mob(event_->def->watch);
+  if (!base) return;
+  const auto& way = event_->def->way;
+  for (const EventPoint& at : event_->def->posts) {
+    MobEntity* m = find_mob(spawn_mob(*base, {at.x, 0.0f, at.z}));
+    if (!m) continue;
+    m->event_role = EventRole::Watch;
+    m->yaw = std::atan2(-(way.front().x - at.x), -(way.front().z - at.z));
+    event_->watch.push_back(m->id);
+  }
+}
+
+void Zone::event_stand_down(ZoneSink& sink) {
+  for (const EntityId id : std::exchange(event_->watch, {}))
+    if (MobEntity* m = find_mob(id); m && m->alive()) {
+      for (auto& [pid, p] : players_)
+        if (p.target == id) stop_attacks(p);
+      remove_pet_entity(*m, sink);
+    }
+}
+
+bool Zone::event_spares(const MobEntity& m, const PlayerEntity& p) const {
+  if (!event_ || event_->def->kind != EventKind::Siege || !event_foe(m.event_role) || m.threat.contains(p.id)) return false;
+  return !event_open_to(*event_->def, p.level, rules_.con) || tick_ - p.arrived_tick < ticks(content_.events.rules.arrive_grace);
+}
+
+bool Zone::event_at_gate(const MobEntity& a, const MobEntity& b) const {
+  if (!event_ || event_->def->kind != EventKind::Siege) return false;
+  return (a.def->guard && event_foe(b.event_role)) || (b.def->guard && event_foe(a.event_role));
+}
+
+bool Zone::event_fell_at_gate(EntityId killer) const {
+  if (!event_ || event_->def->kind != EventKind::Siege) return false;
+  const auto it = mobs_.find(killer);
+  // (One that is gone for good was one of them: its poison outlives it, and nothing else in a city is ever taken off the list.)
+  if (it == mobs_.end()) return killer != 0 && !find(killer);
+  return event_foe(it->second.event_role);
+}
+
 void Zone::event_over(bool won, ZoneSink& sink) {
   event_->settled = event_done_by_all();
   event_->phase = won ? EventPhase::Won : EventPhase::Lost;
   event_->until = tick_ + std::max<std::uint32_t>(1, ticks(content_.events.rules.linger_seconds));
   event_clear_creatures(sink);
   event_say(event_->def->name + ": " + (won ? event_->def->won : event_->def->lost), sink);
+  if (!won && !event_->def->if_lost.empty()) event_say("It does not end here.", sink);
   event_reward_all(won, sink);
 }
 
@@ -373,7 +429,12 @@ void Zone::event_reward_all(bool won, ZoneSink& sink) {
     if (coin > 0) add_coin(p->id, coin, sink);
     if (won) {
       count_deed(*p, tally::kEvent);
-      count_deed(*p, d.kind == EventKind::March ? tally::kEventRaid : d.kind == EventKind::Rift ? tally::kEventRift : tally::kEventGiant);
+      switch (d.kind) {
+        case EventKind::March: count_deed(*p, tally::kEventRaid); break;
+        case EventKind::Rift: count_deed(*p, tally::kEventRift); break;
+        case EventKind::Giant: count_deed(*p, tally::kEventGiant); break;
+        case EventKind::Siege: count_deed(*p, tally::kEventSiege); break;
+      }
       if (tier >= 3 && players > 1) count_deed(*p, tally::kEventForemost);
     }
     award_xp(*p, quest_xp(r.xp_levels, total_xp_for_level(level + 1, rules_.xp) - total_xp_for_level(level, rules_.xp)), sink);
@@ -402,6 +463,9 @@ void Zone::send_event(const PlayerEntity& p, ZoneSink& sink) {
   st.players = static_cast<std::uint8_t>(std::clamp(event_->players, 0, 255));
   st.counts = event_open_to(d, p.level, rules_.con);
   st.note = event_->phase == EventPhase::Won ? d.won : event_->phase == EventPhase::Lost ? d.lost : d.call;
+  if (const EventDef* next = d.if_lost.empty() ? nullptr : content_.events.find(d.if_lost)) st.stakes = event_stakes(*next, content_);
+  st.watch = static_cast<std::uint8_t>(std::min<std::size_t>(event_->watch.size(), 255));
+  st.watch_of = static_cast<std::uint8_t>(std::min<std::size_t>(d.posts.size(), 255));
   const auto mark = [&](const Vec3& at, std::uint8_t what) {
     if (st.marks.size() < 24) st.marks.push_back({at.x, at.z, what});
   };
@@ -409,7 +473,8 @@ void Zone::send_event(const PlayerEntity& p, ZoneSink& sink) {
   const MobEntity* leader = find_mob(event_->leader);
   if (leader && !leader->alive()) leader = nullptr;
   switch (d.kind) {
-    case EventKind::March: {
+    case EventKind::March:
+    case EventKind::Siege: {
       st.done = word(event_->slain);
       int coming = 0;
       for (const EntityId id : event_->creatures)

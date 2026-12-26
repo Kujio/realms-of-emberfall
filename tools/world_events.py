@@ -171,8 +171,73 @@ GIANTS = [
        {"type": "aoe", "effect": "heart_of_fire", "every": 19, "from": 0.5, "range": 18, "center": "self", "warn": 3.0, "shape": "ring", "width": 6, "message": "stamps, and the lightning runs out along the ground!"}])),
 ]
 
-GOALS = {"march": "Stop the raiders before the crossroads", "rift": "Break the shards that hold the rift open"}
-SECONDS = {"march": 600, "rift": 600, "giant": 540}
+GOALS = {"siege": "Hold the gate beside the watch", "march": "Stop the raiders before the crossroads", "rift": "Break the shards that hold the rift open"}
+SECONDS = {"march": 600, "rift": 600, "giant": 540, "siege": 600}
+
+# ---------------------------------------------------------------- Phase 69: at a city's gate
+
+# city -> metres from its middle along the road in through its gate: where they come from, how far they must not get, where the
+# watch who turn out for it stand, and who those are.
+GATES = {
+    "emberhold": (178, 62, 128, "emberhold_watchman"),
+    "thornwood": (178, 62, 134, "thornwood_warden"),
+    "cragmouth": (178, 62, 112, "cragmouth_guardsman"),
+}
+WATCH_ACROSS = (-4.6, -1.7, 1.7, 4.6)  # metres beside the middle of the road, one of the watch at each
+
+# (event, city, name, lowest level, highest, place, call, won, lost, waves, bears, wave_seconds, leader)
+SIEGES = [
+    ("siege_emberhold", "emberhold", "Teeth at the East Gate", 5, 12, "at the east gate",
+     "Skulks at Emberhold's east gate, more than anyone has seen in one place, and they have brought sacks! The watch cannot hold it alone.",
+     "the gate still stands, and there are a good many empty sacks outside it.", "the skulks have been through the market. They left the turnips.",
+     [(["skulk_scavenger"], 3), (["skulk_scavenger", "cutpurse"], 3), (["cutpurse", "skulk_scavenger"], 4), (["skulk_trapper", "skulk_scavenger"], 4), (["skulk_trapper", "cutpurse"], 5)], 7, 45,
+     ("skarl_gategnaw", "Skarl Gate-Gnaw", "skulk", 11, "pf_rat_kobold", 1.55,
+      [{"type": "aoe", "effect": "ground_slam", "every": 14, "range": 6, "center": "self", "warn": 2.2, "message": "All of it! Take all of it!"}])),
+    ("siege_thornwood", "thornwood", "High Water at the North Gate", 12, 22, "at the north gate",
+     "The mirefolk have come up out of the wet as far as Thornwood's north gate, and the road behind them is a river! Wardens, to the gate! Anyone, to the gate!",
+     "the water has gone down, and the gate is only a little warped.", "the water is in the halls, and frogs are in the beds.",
+     [(["mirefolk_spearman"], 3), (["mirefolk_spearman", "marsh_smuggler"], 3), (["mirefolk_spearman"], 4), (["marsh_smuggler", "mirefolk_spearman"], 4), (["mirefolk_tidecaller", "mirefolk_spearman"], 5)], 7, 45,
+     ("mother_brack", "Mother Brack", "mirefolk", 21, "pf_undersea_priest", 1.45,
+      [{"type": "aoe", "effect": "tidal_surge", "every": 14, "range": 20, "warn": 2.2, "shape": "line", "width": 6, "message": "opens her arms, and the river comes through the gate!"}])),
+    ("siege_cragmouth", "cragmouth", "Rent Day at Cragmouth", 20, 30, "at the south gate",
+     "Ogres and outlaws together at Cragmouth's south gate! They say the mountain owes them rent. Guardsmen, hold! Anyone with a weapon, hold beside them!",
+     "the rent has been paid, in stones, from the top of the wall.", "they have taken the rent, and the rent book, and the door.",
+     [(["redrock_outlaw"], 3), (["redrock_outlaw", "ridge_ogre"], 3), (["redrock_outlaw", "outlaw_marksman"], 4), (["redrock_ogre", "redrock_outlaw"], 4), (["redrock_ogre", "outlaw_marksman"], 5)], 7, 45,
+     ("hurgan_doorless", "Hurgan the Doorless", "giant", 29, "pf_orc_brute", 1.6,
+      [{"type": "aoe", "effect": "ground_slam", "every": 14, "range": 8, "center": "self", "warn": 2.4, "message": "Knock, knock!"}])),
+    ("siege_thornwood_rot", "thornwood", "The Orchard Comes Home", 26, 36, "at the north gate",
+     "The trees at Thornwood's north gate were not there last night! They are Hollowpine's, rotten to the heart, and they are walking in.",
+     "the wood outside the gate is only wood again. It will be a warm winter.", "there is a forest in Thornwood's streets. Some of it is still angry.",
+     [(["hollowpine_elder"], 3), (["hollowpine_elder", "gloom_widow"], 3), (["rotwood_treant", "gloom_widow"], 4), (["rotwood_treant"], 4), (["rotwood_treant", "hollowpine_elder"], 5)], 7, 45,
+     ("the_felled_king", "The Felled King", "treant", 34, "pf_root_colossus", 1.45,
+      [{"type": "aoe", "effect": "falling_boughs", "every": 15, "range": 10, "center": "self", "warn": 2.8, "message": "Who swung the axe?"}])),
+    ("siege_cragmouth_frost", "cragmouth", "Winter Knocks", 36, 46, "at the south gate",
+     "Frost giants on the road to Cragmouth's south gate, with the winter walking behind them! Light every fire, and get to the wall!",
+     "it is thawing outside the gate, and it smells of wet wolf.", "winter has come in and sat down by the fire. The fire has gone out.",
+     [(["ice_wolf"], 3), (["ice_wolf", "frost_worg"], 3), (["frost_worg", "frost_giant"], 4), (["frost_worg"], 4), (["frost_giant", "frost_worg"], 5)], 7, 45,
+     ("grandmother_rime", "Grandmother Rime", "giant", 45, "pf_frost_giant", 1.5,
+      [{"type": "aoe", "effect": "tidal_crash", "every": 14, "range": 24, "warn": 2.4, "shape": "line", "width": 7, "message": "Shut the door, you are letting the warm in!"}])),
+    ("siege_emberhold_ash", "emberhold", "The Forge Is Called For", 46, 58, "at the east gate",
+     "The dead legion stands before Emberhold's east gate in ranks, with an order four hundred years old: put out the Great Forge. To the gate! All of you, to the gate!",
+     "the order has been declined. The Great Forge is still lit.", "the legion has marched to the Forge and back. It burns lower tonight than it ever has.",
+     [(["ashbone_legionnaire"], 3), (["ashbone_legionnaire", "sanctum_knight"], 3), (["deathless_wraith", "sanctum_knight"], 4), (["deathless_knight", "ashbone_legionnaire"], 4), (["deathless_knight", "deathless_wraith"], 5)], 7, 45,
+     ("marshal_ondrec", "Ondrec the Undismissed", "knight", 56, "pf_dark_knight", 1.5,
+      [{"type": "aoe", "effect": "bone_spears", "every": 14, "range": 18, "warn": 2.2, "shape": "line", "width": 3, "arms": 4, "message": "Nobody has dismissed us!"}])),
+]
+
+# What comes of losing one: a rift nobody closed always lets something worse through, and what nobody stops goes on to a city.
+IF_LOST = {
+    "rift_emberglade": "siege_emberhold", "raid_emberglade": "siege_emberhold",
+    "rift_saltmarsh": "raid_saltmarsh", "raid_saltmarsh": "siege_thornwood", "raid_duskmere": "siege_thornwood", "giant_duskmere": "raid_duskmere",
+    "rift_gloomfen": "giant_gloomfen", "raid_redrock": "siege_cragmouth", "giant_redrock": "siege_cragmouth",
+    "rift_hollowpine": "giant_hollowpine", "giant_hollowpine": "siege_thornwood_rot",
+    "rift_steppe": "raid_steppe",
+    "rift_frostveil": "giant_frostveil", "giant_frostveil": "siege_cragmouth_frost",
+    "rift_cinderspire": "raid_cinderspire",
+    "rift_ashen": "raid_ashen", "raid_ashen": "siege_emberhold_ash",
+    "rift_stormcrown": "giant_stormcrown", "giant_stormcrown": "siege_emberhold_ash",
+}
+ONLY_AFTER = {"siege_thornwood_rot", "siege_cragmouth_frost"}  # nobody need fear these but where a giant got by
 
 # ---------------------------------------------------------------- what they pay
 
@@ -230,7 +295,7 @@ MUSTER_MASTERS = [
 
 def leaders() -> list[tuple]:
     """(event kind, leader row) for each event."""
-    return [("march", m[13]) for m in MARCHES] + [("rift", r[13]) for r in RIFTS] + [("giant", g[10]) for g in GIANTS]
+    return [("march", m[13]) for m in MARCHES] + [("rift", r[13]) for r in RIFTS] + [("giant", g[10]) for g in GIANTS] + [("siege", s[12]) for s in SIEGES]
 
 
 def riftling_levels() -> list[int]:

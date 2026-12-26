@@ -557,7 +557,7 @@ def event_rows(fams: dict[str, dict]) -> list[dict]:
                         damage_mult=0.1, aggro_radius=0, assist=False, assist_radius=0, wander_radius=0, charm_immune=True, trade="", specials=[]))
     # (Tried with emberfall-balance-sim --bosses: a giant takes six players three to four minutes and is too much for
     # one alone; the others take one player with companions under a minute and a half.)
-    size = {"march": (3.5, 1.2), "rift": (5.0, 1.25), "giant": (14.0, 1.5)}
+    size = {"march": (3.5, 1.2), "rift": (5.0, 1.25), "giant": (14.0, 1.5), "siege": (4.5, 1.2)}
     for kind, (mid, name, fk, lvl, model, scale, specials) in world_events.leaders():
         hp, dmg = size[kind]
         giant = kind == "giant"

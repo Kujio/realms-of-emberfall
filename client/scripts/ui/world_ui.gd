@@ -16,6 +16,7 @@ const GOAL_PERSON: int = 1
 const GOAL_HUNT: int = 2
 const GOAL_WAY_OUT: int = 3
 
+const DeedMark := preload("res://scripts/world/deed_mark.gd")
 const UIArt := preload("res://scripts/ui/ui_art.gd")
 const WorldMap := preload("res://scripts/ui/world_map.gd")
 const ItemDb := preload("res://scripts/ui/item_db.gd")
@@ -618,6 +619,7 @@ func set_deeds(msg: Dictionary) -> void:
 	head.name = "Total"
 	head.text = "%d of %d deeds, %d of %d points" % [done.size(), all.size(), int(done.reduce(points, 0)), int(all.reduce(points, 0))]
 	_deed_list.add_child(head)
+	_mark_row(msg.get("marks", []) as Array, int(done.reduce(points, 0)))
 	var groups: Array = []
 	for d: Dictionary in all:
 		if not groups.has(str(d["group"])):
@@ -630,6 +632,40 @@ func set_deeds(msg: Dictionary) -> void:
 		var here: Array = all.filter(func(d: Dictionary) -> bool: return str(d["group"]) == g)
 		for d: Dictionary in here.filter(func(x: Dictionary) -> bool: return deed_share(x) >= 1.0) + here.filter(func(x: Dictionary) -> bool: return deed_share(x) < 1.0):
 			_deed_list.add_child(_deed_row(d))
+
+
+## Phase 69: the mark our points have earned, and how many the next one wants.
+func _mark_row(marks: Array, points: int) -> void:
+	if marks.is_empty():
+		return
+	var have: int = marks.filter(func(m: Dictionary) -> bool: return points >= int(m["points"])).size()
+	var row: HBoxContainer = HBoxContainer.new()
+	row.name = "Marks"
+	for i: int in marks.size():
+		var pic: TextureRect = TextureRect.new()
+		pic.texture = DeedMark.texture(i + 1)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.custom_minimum_size = Vector2(28.0, 28.0)
+		pic.modulate = Color.WHITE if i < have else Color(0.25, 0.25, 0.25, 0.7)
+		pic.tooltip_text = "%s: %d points" % [str((marks[i] as Dictionary)["name"]), int((marks[i] as Dictionary)["points"])]
+		row.add_child(pic)
+	_deed_list.add_child(row)
+	var l: Label = Label.new()
+	l.name = "Mark"
+	l.text = mark_text(marks, points)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", 12)
+	l.add_theme_color_override("font_color", Color(0.72, 0.7, 0.64))
+	_deed_list.add_child(l)
+
+
+static func mark_text(marks: Array, points: int) -> String:
+	var now: String = ""
+	for m: Dictionary in marks:
+		if points < int(m["points"]):
+			return ("Over your name: the %s. " % now if now != "" else "") + "%d more points for the %s, for all to see over your name." % [int(m["points"]) - points, str(m["name"])]
+		now = str(m["name"])
+	return "Over your name: the %s. There is none higher." % now
 
 
 static func deed_share(d: Dictionary) -> float:

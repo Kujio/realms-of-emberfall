@@ -246,6 +246,7 @@ def validate(content_dir: Path) -> list[str]:
     quests_doc = load(content_dir / "quests.json", c)
     progression_check.check_titles(c, quests_doc.get("titles", []) if isinstance(quests_doc, dict) else [], quests, mobs, max_level)  # Phase 61
     progression_check.check_deeds(c, quests_doc.get("deeds", []) if isinstance(quests_doc, dict) else [], quests, mobs, {z.get("id"): z for z in zones}, max_level)  # Phase 63
+    progression_check.check_marks(c, quests_doc.get("deed_marks", []) if isinstance(quests_doc, dict) else [], quests_doc.get("deeds", []) if isinstance(quests_doc, dict) else [])  # Phase 69
     fac_ids = {f.get("id") for f in factions}
     for n in npcs:
         if n.get("faction") and n["faction"] not in fac_ids:
@@ -1849,7 +1850,7 @@ SELF_TESTS = [
     ("events.json", lambda d: d.__setitem__("tokens", d["tokens"][1:]), "quest item 'muster_token_ash' has no 'drops_from'"),
     ("events.json", lambda d: d.__setitem__("events", {}), "top-level 'events' array is required"),
     ("events.json", lambda d: d["events"].append(dict(d["events"][0])), "duplicate event id"),
-    ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("kind", "parade"), "kind must be march, rift or giant"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("kind", "parade"), "kind must be march, rift, giant or siege"),
     ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("zone", "atlantis"), "unknown zone 'atlantis'"),
     ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("zone", "emberhold"), "events are for the open country"),
     ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("max_level", 60), "its levels must be its zone's"),
@@ -1876,6 +1877,22 @@ SELF_TESTS = [
     ("events.json", lambda d: _in(d, "events", "giant_redrock").__setitem__("bears", False), "'bears' must be an integer"),
     ("events.json", lambda d: _in(d, "events", "giant_redrock").__setitem__("wave_seconds", "bad"), "'wave_seconds' must be a finite number"),
     ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("through_seconds", "bad"), "'through_seconds' must be a finite number"),
+    ("events.json", lambda d: d["rules"].__setitem__("watch_blow", 0.9), "watch_blow is out of range"),  # Phase 69
+    ("events.json", lambda d: _in(d, "events", "siege_emberhold").__setitem__("zone", "emberglade"), "only a city's gate is attacked, not 'emberglade'"),
+    ("events.json", lambda d: _in(d, "events", "siege_emberhold").pop("watch"), "an attack on a city, and only that, has a watch"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("watch", {"mob": "emberhold_watchman", "posts": [[0, 0]]}), "an attack on a city, and only that, has a watch"),
+    ("events.json", lambda d: _in(d, "events", "siege_emberhold")["watch"].__setitem__("mob", "field_rat"), "watch names 'field_rat', which is no guard"),
+    ("events.json", lambda d: _in(d, "events", "siege_emberhold")["watch"].__setitem__("posts", []), "its watch needs 1..12 posts"),
+    ("events.json", lambda d: _in(d, "events", "siege_emberhold")["watch"].__setitem__("posts", [[9000, 0]]), "a post of its watch is outside the zone"),
+    ("events.json", lambda d: _in(d, "events", "siege_emberhold")["watch"].__setitem__("posts", "all of them"), "'posts' must be a list of [x, z] points"),
+    ("events.json", lambda d: _in(d, "events", "rift_steppe").__setitem__("if_lost", "raid_atlantis"), "if_lost names unknown event 'raid_atlantis'"),
+    ("events.json", lambda d: _in(d, "events", "raid_steppe").__setitem__("if_lost", "rift_steppe"), "losing it leads round in a circle"),
+    ("events.json", lambda d: _in(d, "events", "giant_hollowpine").pop("if_lost"), "it only comes after another, but none leads to it"),
+    ("events.json", lambda d: _in(d, "events", "siege_emberhold").__setitem__("only_after", "yes"), "only_after must be true or false"),
+    ("quests.json", lambda d: d.__setitem__("deed_marks", {}), "'deed_marks' must be an array of objects"),
+    ("quests.json", lambda d: d["deed_marks"].reverse(), "points must rise, and be no more than all deeds give"),
+    ("quests.json", lambda d: d["deed_marks"][-1].__setitem__("points", 60000), "points must rise, and be no more than all deeds give"),
+    ("quests.json", lambda d: d["deed_marks"][0].__setitem__("name", ""), "a name must be 1..24 characters"),
     ("models.json", lambda d: _in(d, "models", "imp")["parts"].pop("head"), "'Helm' is always shown on it, and is one of several to choose from on another"),
     # Phase 66: delves.
     ("loot.json", lambda d: d["loot_tables"][-1].__setitem__("pools", d["loot_tables"][-1]["pools"] * 9), "at most 8 pools"),

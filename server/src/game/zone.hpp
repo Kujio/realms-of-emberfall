@@ -309,8 +309,10 @@ struct PlayerEntity {
   std::optional<std::vector<const TitleDef*>> titles;  // ... those they had when last looked (none yet: just arrived)
   bool ties_dirty = true;          // Phase 63: send CompanionTies at the end of the tick
   bool deeds_dirty = false;        // Phase 63: look at which deeds are done at the end of the tick
+  int deed_mark = 0;               // Phase 69: what their deeds' points show on their name plate (deeds.hpp deed_mark)
   std::vector<const DeedDef*> deeds;  // ... those they had when last looked
   std::optional<std::string> title_shown;  // ... and what those who see them were last told of the one they go by
+  int mark_shown = -1;             // ... and of their mark
   bool guide_dirty = true;         // Phase 60: work out the QuestGuide at the end of the tick (else once a second)
   std::vector<std::uint8_t> guide_sent;  // the QuestGuide packet last sent
   struct SharedQuest {             // Phase 60: a quest a group mate has offered (quest nullptr = none)
@@ -386,7 +388,9 @@ struct Destination {
 };
 
 // Phase 65: what a creature is to the zone's world event (events.hpp).
-enum class EventRole : std::uint8_t { None, Raider, Leader, Shard, Through };
+enum class EventRole : std::uint8_t { None, Raider, Leader, Shard, Through, Watch };
+// One of those it brought against us (Watch: a guard who turned out for it).
+constexpr bool event_foe(EventRole r) { return r != EventRole::None && r != EventRole::Watch; }
 
 // The world event going on in a zone.
 struct ZoneEvent {
@@ -410,6 +414,7 @@ struct ZoneEvent {
   };
   std::vector<Shard> shards;
   std::vector<EntityId> creatures;         // all it brought that are still there
+  std::vector<EntityId> watch;             // Phase 69, siege: the guards who turned out for it, while they stand
   std::map<std::int64_t, EventPart> parts;  // by character id
   std::pair<double, int> settled;           // once over: what it was paid by (event_done_by_all as it ended)
 };
@@ -1554,6 +1559,13 @@ class Zone {
   void event_giant(ZoneSink& sink);
   void event_over(bool won, ZoneSink& sink);
   void event_clear_creatures(ZoneSink& sink);
+  // Phase 69: a city under attack.
+  void event_turn_out(ZoneSink& sink);    // its watch come to their posts,
+  void event_stand_down(ZoneSink& sink);  // and go, once it is over
+  // Whether `m`, at the gate, leaves `p` alone: nobody the event is not for is set upon for being there.
+  bool event_spares(const MobEntity& m, const PlayerEntity& p) const;
+  bool event_at_gate(const MobEntity& a, const MobEntity& b) const;  // a guard and one of the attackers, either way round
+  bool event_fell_at_gate(EntityId killer) const;
   void event_reward_all(bool won, ZoneSink& sink);
   std::pair<double, int> event_done_by_all() const;
   bool event_arrived(const MobEntity& m) const;
@@ -1567,6 +1579,7 @@ class Zone {
   void event_note_taken(PlayerEntity& p, EventHurt& hurt, EntityId source, int amount);
   std::vector<const DeedDef*> deeds_done(const PlayerEntity& p) const;
   void refresh_deeds(PlayerEntity& p, ZoneSink& sink);
+  int mark_of(const PlayerEntity& p) const;  // Phase 69: by the deeds in p.deeds
   void send_deeds(PlayerEntity& p, ZoneSink& sink);
   void quest_on_craft(PlayerEntity& p, const RecipeDef& r, ZoneSink& sink);  // Phase 16
   void quest_progress(PlayerEntity& p, const std::vector<std::string>& moved, ZoneSink& sink);

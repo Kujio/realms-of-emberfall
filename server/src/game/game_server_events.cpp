@@ -58,6 +58,7 @@ void GameServer::events_tick() {
     const EventPhase phase = z ? z->event()->phase : EventPhase::None;
     if (phase != event_phase_) {
       const EventDef& e = *event_;
+      const bool was_lost = event_phase_ == EventPhase::Lost;
       event_phase_ = phase;
       if (phase == EventPhase::Won || phase == EventPhase::Lost) {
         spdlog::info("world event '{}' {} ({} took part)", e.id, phase == EventPhase::Won ? "won" : "lost", z->event()->parts.size());
@@ -67,7 +68,9 @@ void GameServer::events_tick() {
       }
       if (phase == EventPhase::None) {
         event_ = nullptr;
-        events_.over(e, now_, event_rng_);
+        const EventDef* next = was_lost && !e.if_lost.empty() ? content_.events.find(e.if_lost) : nullptr;  // Phase 69
+        if (next) spdlog::info("world event '{}' was lost: '{}' follows", e.id, next->id);
+        events_.over(e, now_, event_rng_, next);
       }
     }
   } else if (now_ >= events_.next_at()) {
@@ -157,6 +160,7 @@ void GameServer::send_world_events() {
       w.min_level = static_cast<std::uint8_t>(e.min_level);
       w.max_level = static_cast<std::uint8_t>(e.max_level);
       w.suits = event_suits(e, p->level);
+      if (const EventDef* next = e.if_lost.empty() ? nullptr : content_.events.find(e.if_lost)) w.stakes = event_stakes(*next, content_);
       std::string why;
       w.may_go = may_go(s, *p, why);
       msg.events.push_back(std::move(w));

@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 40,
+  "version": 41,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -74,6 +74,7 @@
       {"name": "max_level", "type": "u8"},
       {"name": "seconds", "type": "u16", "_comment": "until it begins, or is lost"},
       {"name": "suits", "type": "bool", "_comment": "it is for your level, or near enough"},
+      {"name": "stakes", "type": "string", "max": 96, "_comment": "what comes of losing it, in words (\"\" = nothing more) (v41)"},
       {"name": "may_go", "type": "bool", "_comment": "EventGo would take you there from here"}
     ],
     "DelveTwistInfo": [
@@ -139,6 +140,10 @@
       {"name": "points", "type": "u8"},
       {"name": "have", "type": "u32", "_comment": "never more than want; done when equal"},
       {"name": "want", "type": "u32"}
+    ],
+    "DeedMarkInfo": [
+      {"name": "points", "type": "u16"},
+      {"name": "name", "type": "string", "max": 24}
     ],
     "QuestMark": [
       {"name": "npc_id", "type": "u32"},
@@ -506,7 +511,8 @@
       {"name": "mount", "type": "string", "max": 32, "_comment": "players: the model id of the mount ridden (\"\" = on foot) (v27)"},
       {"name": "carry", "type": "string", "max": 32, "_comment": "mobs: the item visual id of what it carries home in its arms (\"\" = nothing) (v30)"},
       {"name": "wares", "type": "array", "of": "string", "max": 16, "max_len": 32, "_comment": "mobs: a hawker's goods of the day as they lie on the tray it carries: an item visual id for each place, \"\" where one is sold out (v33)"},
-      {"name": "title", "type": "string", "max": 48, "_comment": "players: the title they go by, after their name (\"\" = none) (v35)"}
+      {"name": "title", "type": "string", "max": 48, "_comment": "players: the title they go by, after their name (\"\" = none) (v35)"},
+      {"name": "mark", "type": "u8", "_comment": "players: the mark their deeds have earned: 0 none, 1 the first of DeedList.marks ... (v41)"}
     ]},
     {"id": 41, "name": "EntityDespawn", "dir": "s2c", "channel": 0, "fields": [
       {"name": "entity_id", "type": "u32"}
@@ -1068,7 +1074,8 @@
     ]},
     {"id": 162, "name": "TitleList", "dir": "s2c", "channel": 0, "_comment": "Phase 61: every title there is, whether you have earned it, and the one you go by.", "fields": [
       {"name": "titles", "type": "array", "of": "TitleEntry", "max": 64},
-      {"name": "chosen", "type": "string", "max": 32, "_comment": "its id (\"\" = none)"}
+      {"name": "chosen", "type": "string", "max": 32, "_comment": "its id (\"\" = none)"},
+      {"name": "mark", "type": "u8", "_comment": "the mark your deeds have earned, as EntitySpawn.mark (v41)"}
     ]},
     {"id": 163, "name": "TitleChoose", "dir": "c2s", "channel": 0, "_comment": "Phase 61: go by this title from now on, or by none.", "fields": [
       {"name": "id", "type": "string", "max": 32}
@@ -1101,7 +1108,8 @@
       {"name": "target_id", "type": "u32", "_comment": "attack: what (0 = your target)"}
     ]},
     {"id": 169, "name": "DeedList", "dir": "s2c", "channel": 0, "_comment": "Phase 63: every deed and how far along you are: when asked, and when one is done.", "fields": [
-      {"name": "deeds", "type": "array", "of": "DeedEntry", "max": 96}
+      {"name": "deeds", "type": "array", "of": "DeedEntry", "max": 96},
+      {"name": "marks", "type": "array", "of": "DeedMarkInfo", "max": 5, "_comment": "what their points earn, by rising points (v41)"}
     ]},
     {"id": 170, "name": "DeedsOpen", "dir": "c2s", "channel": 0, "_comment": "Phase 63: the journal's deeds page was opened.", "fields": []},
     {"id": 171, "name": "CompanionTies", "dir": "s2c", "channel": 0, "_comment": "Phase 63: how things stand with each companion of yours: when that changes.", "fields": [
@@ -1143,7 +1151,7 @@
     ]},
     {"id": 179, "name": "EventState", "dir": "s2c", "channel": 0, "_comment": "Phase 65: how the world event in your zone goes, once a second while there is one. phase 0: there is none (any more).", "fields": [
       {"name": "id", "type": "string", "max": 32},
-      {"name": "kind", "type": "u8", "_comment": "0 raid, 1 rift, 2 wandering giant"},
+      {"name": "kind", "type": "u8", "_comment": "0 raid, 1 rift, 2 wandering giant, 3 an attack on a city (v41)"},
       {"name": "phase", "type": "u8", "_comment": "0 none, 1 about to begin, 2 on, 3 won, 4 lost"},
       {"name": "name", "type": "string", "max": 48},
       {"name": "place", "type": "string", "max": 64},
@@ -1157,7 +1165,10 @@
       {"name": "players", "type": "u8", "_comment": "how many it is sized for"},
       {"name": "tier", "type": "u8", "_comment": "how much you have done so far: 0 nothing, 1 some, 2 your share, 3 among the foremost"},
       {"name": "counts", "type": "bool", "_comment": "false: it is beneath your level, and pays you nothing"},
-      {"name": "marks", "type": "array", "of": "EventMark", "max": 24}
+      {"name": "marks", "type": "array", "of": "EventMark", "max": 24},
+      {"name": "stakes", "type": "string", "max": 96, "_comment": "what comes of losing it, in words (\"\" = nothing more) (v41)"},
+      {"name": "watch", "type": "u8", "_comment": "an attack on a city: guards at the gate still standing ... (v41)"},
+      {"name": "watch_of", "type": "u8", "_comment": "... of so many"}
     ]},
     {"id": 180, "name": "WorldEvents", "dir": "s2c", "channel": 0, "_comment": "Phase 65: the world events that are on or about to begin, anywhere: when that changes, and once in the world.", "fields": [
       {"name": "events", "type": "array", "of": "WorldEvent", "max": 4}

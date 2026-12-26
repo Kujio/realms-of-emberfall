@@ -964,6 +964,7 @@ struct Content {
   SocialRules social;                         // content/social.json (Phase 7)
   CraftContent crafts;                        // content/crafts.json (Phase 13)
   std::vector<DeedDef> deeds;                 // Phase 63: and its "deeds"
+  std::vector<DeedMark> deed_marks;           // Phase 69: and its "deed_marks", by rising points
   CompanionContent companions;                // content/companions.json (Phase 62)
   EventContent events;                        // content/events.json (Phase 65)
   DelveContent delves;                        // content/delves.json (Phase 66)

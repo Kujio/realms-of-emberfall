@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 40;
+inline constexpr std::uint16_t kProtocolVersion = 41;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -386,6 +386,7 @@ struct WorldEvent {
   std::uint8_t max_level{};
   std::uint16_t seconds{};
   bool suits{};
+  std::string stakes;
   bool may_go{};
   void encode(Writer& w) const {
     w.str(id, 32);
@@ -400,6 +401,7 @@ struct WorldEvent {
     w.u8(max_level);
     w.u16(seconds);
     w.boolean(suits);
+    w.str(stakes, 96);
     w.boolean(may_go);
   }
   bool decode(Reader& r) {
@@ -415,6 +417,7 @@ struct WorldEvent {
     if (!r.u8(max_level)) return false;
     if (!r.u16(seconds)) return false;
     if (!r.boolean(suits)) return false;
+    if (!r.str(stakes, 96)) return false;
     if (!r.boolean(may_go)) return false;
     return true;
   }
@@ -642,6 +645,20 @@ struct DeedEntry {
     if (!r.u8(points)) return false;
     if (!r.u32(have)) return false;
     if (!r.u32(want)) return false;
+    return true;
+  }
+};
+
+struct DeedMarkInfo {
+  std::uint16_t points{};
+  std::string name;
+  void encode(Writer& w) const {
+    w.u16(points);
+    w.str(name, 24);
+  }
+  bool decode(Reader& r) {
+    if (!r.u16(points)) return false;
+    if (!r.str(name, 24)) return false;
     return true;
   }
 };
@@ -1927,6 +1944,7 @@ struct EntitySpawn {
   std::string carry;
   std::vector<std::string> wares;
   std::string title;
+  std::uint8_t mark{};
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.u8(kind);
@@ -1960,6 +1978,7 @@ struct EntitySpawn {
       }
     }
     w.str(title, 48);
+    w.u8(mark);
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -1998,6 +2017,7 @@ struct EntitySpawn {
       }
     }
     if (!r.str(title, 48)) return false;
+    if (!r.u8(mark)) return false;
     return true;
   }
 };
@@ -4794,6 +4814,7 @@ struct TitleList {
   static constexpr const char* kName = "TitleList";
   std::vector<TitleEntry> titles;
   std::string chosen;
+  std::uint8_t mark{};
   void encode(Writer& w) const {
     { const std::size_t count = std::min<std::size_t>(titles.size(), 64);
       w.u16(static_cast<std::uint16_t>(count));
@@ -4802,6 +4823,7 @@ struct TitleList {
       }
     }
     w.str(chosen, 32);
+    w.u8(mark);
   }
   bool decode(Reader& r) {
     { std::uint16_t count = 0;
@@ -4815,6 +4837,7 @@ struct TitleList {
       }
     }
     if (!r.str(chosen, 32)) return false;
+    if (!r.u8(mark)) return false;
     return true;
   }
 };
@@ -4979,11 +5002,18 @@ struct DeedList {
   static constexpr Direction kDirection = Direction::ServerToClient;
   static constexpr const char* kName = "DeedList";
   std::vector<DeedEntry> deeds;
+  std::vector<DeedMarkInfo> marks;
   void encode(Writer& w) const {
     { const std::size_t count = std::min<std::size_t>(deeds.size(), 96);
       w.u16(static_cast<std::uint16_t>(count));
       for (std::size_t i = 0; i < count; ++i) {
         deeds[i].encode(w);
+      }
+    }
+    { const std::size_t count = std::min<std::size_t>(marks.size(), 5);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        marks[i].encode(w);
       }
     }
   }
@@ -4996,6 +5026,16 @@ struct DeedList {
         DeedEntry v;
         if (!v.decode(r)) return false;
         deeds.push_back(std::move(v));
+      }
+    }
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 5) return r.fail();
+      marks.clear();
+      marks.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        DeedMarkInfo v;
+        if (!v.decode(r)) return false;
+        marks.push_back(std::move(v));
       }
     }
     return true;
@@ -5233,6 +5273,9 @@ struct EventState {
   std::uint8_t tier{};
   bool counts{};
   std::vector<EventMark> marks;
+  std::string stakes;
+  std::uint8_t watch{};
+  std::uint8_t watch_of{};
   void encode(Writer& w) const {
     w.str(id, 32);
     w.u8(kind);
@@ -5255,6 +5298,9 @@ struct EventState {
         marks[i].encode(w);
       }
     }
+    w.str(stakes, 96);
+    w.u8(watch);
+    w.u8(watch_of);
   }
   bool decode(Reader& r) {
     if (!r.str(id, 32)) return false;
@@ -5282,6 +5328,9 @@ struct EventState {
         marks.push_back(v);
       }
     }
+    if (!r.str(stakes, 96)) return false;
+    if (!r.u8(watch)) return false;
+    if (!r.u8(watch_of)) return false;
     return true;
   }
 };

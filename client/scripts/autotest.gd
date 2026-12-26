@@ -79,7 +79,7 @@
 ## has looked about and shaken itself (PATH_look.png, PATH_shake.png; `ride_still`).
 ## --bounty ZONE,CLERK,BOARD: Phase 59, for a game master's account: go to the outpost in ZONE, see the board of CLERK (part of
 ## their name), take a bounty, then trade BOARD's seals for a reward of our choosing (PATH_board.png, PATH_choice.png; `bounty`).
-## Without --timeout, --morning has 300 s and --trades and --ride-still 120 s, not 60.
+## Without --timeout, --morning has 300 s and --trades and --ride-still 120 s, and --event 200 s, not 60.
 ## --social lead|join --partner NAME [--guild NAME]: Phase 7 groups, guilds and chat between two clients run
 ## together (see _social_run).
 ## --raid NAME --partner NAME: Phase 14. Group with --partner, then invite the leader of another group (NAME) to
@@ -207,6 +207,8 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 			o["timeout"] = "300"
 		elif str(o["trades"]) != "" or str(o["ride-still"]) == "true":
 			o["timeout"] = "120"
+		elif str(o["event"]) != "":
+			o["timeout"] = "200"
 	return o
 
 
@@ -1654,7 +1656,7 @@ func _event_run(world: Node, lp: Node3D) -> void:
 	var shot: Callable = func(what: String, after: float) -> void: _screenshot_soon(str(opts["screenshot"]).get_basename() + "_%s.png" % what, after)
 	match _items_step:
 		"settle":
-			if _p58_orders(world, ["/gm tp emberhold 6 30", "/gm setlevel " + want[1], "/gm event stop", "/gm event start " + want[0]], "emberhold"):
+			if _p58_orders(world, ["/gm tp emberhold 6 30", "/gm time 11", "/gm setlevel " + want[1], "/gm event stop", "/gm event start " + want[0]], "emberhold"):
 				_items_goto("called")
 		"called":
 			if str(elsewhere.get("id", "")) == want[0] and bool(ui.call("showing")) and not bool(ui.call("shows_here")):
@@ -1682,6 +1684,8 @@ func _event_run(world: Node, lp: Node3D) -> void:
 				_items_goto("on")
 		"on":
 			# Beside what it is about: a shard, whoever leads, or any raider; then a look at it.
+			if int(here.get("kind", 0)) == 3 and since < 24.0:  # Phase 69: (they have a way to come to the gate)
+				return
 			var best: Dictionary = {}
 			for m: Variant in here.get("marks", []):
 				var md: Dictionary = m
