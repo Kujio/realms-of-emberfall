@@ -40,8 +40,8 @@ maps, DECISIONS.md). Still placeholder or plain:
 
 ## Creatures
 
-Beasts, insects, birds and drakes use Polyfork's animals (CC BY 4.0). Since Phase 67 these have attack, hit and
-death clips (`tools/gen_beast_clips.py`), and the snakes, the basilisk, the harpy, the hawks, the heron, the
+Beasts, insects, birds and drakes use Polyfork's animals (CC BY 4.0). Since Phase 67 these have attack, hit,
+death and casting clips (`tools/gen_beast_clips.py`), and the snakes, the basilisk, the harpy, the hawks, the heron, the
 ghouls, the imps and the riftlings are our own models, made in Blender (`tools/blender/`, docs/MODELS.md).
 Still missing:
 

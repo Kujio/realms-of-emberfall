@@ -10,6 +10,9 @@
     "attack2": {
      "clip": "Attack2"
     },
+    "cast": {
+     "clip": "Cast"
+    },
     "death": {
      "clip": "Death"
     },
@@ -40,6 +43,9 @@
     "attack2": {
      "clip": "Attack2"
     },
+    "cast": {
+     "clip": "Cast"
+    },
     "death": {
      "clip": "Death"
     },
@@ -67,6 +73,9 @@
     },
     "attack2": {
      "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
     },
     "death": {
      "clip": "Death"
@@ -97,6 +106,9 @@
     },
     "attack2": {
      "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
     },
     "death": {
      "clip": "Death"
@@ -160,6 +172,9 @@
     },
     "attack2": {
      "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
     },
     "death": {
      "clip": "Death"
@@ -257,6 +272,9 @@
     "attack2": {
      "clip": "Attack2"
     },
+    "cast": {
+     "clip": "Cast"
+    },
     "death": {
      "clip": "Death"
     },
@@ -287,6 +305,9 @@
     "attack2": {
      "clip": "Attack2"
     },
+    "cast": {
+     "clip": "Cast"
+    },
     "death": {
      "clip": "Death"
     },
@@ -314,6 +335,9 @@
     },
     "attack2": {
      "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
     },
     "death": {
      "clip": "Death"
@@ -345,6 +369,9 @@
     "attack2": {
      "clip": "Attack2"
     },
+    "cast": {
+     "clip": "Cast"
+    },
     "death": {
      "clip": "Death"
     },
@@ -375,6 +402,9 @@
     "attack2": {
      "clip": "Attack2"
     },
+    "cast": {
+     "clip": "Cast"
+    },
     "death": {
      "clip": "Death"
     },
@@ -403,6 +433,9 @@
     },
     "attack2": {
      "clip": "FireBreath"
+    },
+    "cast": {
+     "clip": "Cast"
     },
     "death": {
      "clip": "Death"
@@ -434,6 +467,9 @@
     "attack2": {
      "clip": "Attack2"
     },
+    "cast": {
+     "clip": "Cast"
+    },
     "death": {
      "clip": "Death"
     },
@@ -463,6 +499,9 @@
     },
     "attack2": {
      "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
     },
     "death": {
      "clip": "Death"
@@ -494,6 +533,9 @@
     "attack2": {
      "clip": "Attack2"
     },
+    "cast": {
+     "clip": "Cast"
+    },
     "death": {
      "clip": "Death"
     },
@@ -522,6 +564,9 @@
     },
     "attack2": {
      "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
     },
     "death": {
      "clip": "Death"
@@ -553,6 +598,9 @@
     "attack2": {
      "clip": "Attack2"
     },
+    "cast": {
+     "clip": "Cast"
+    },
     "death": {
      "clip": "Death"
     },
@@ -581,6 +629,9 @@
     },
     "attack2": {
      "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
     },
     "death": {
      "clip": "Death"
@@ -612,6 +663,9 @@
     "attack2": {
      "clip": "Attack2"
     },
+    "cast": {
+     "clip": "Cast"
+    },
     "death": {
      "clip": "Death"
     },
@@ -641,6 +695,9 @@
     },
     "attack2": {
      "clip": "FireBreath"
+    },
+    "cast": {
+     "clip": "Cast"
     },
     "death": {
      "clip": "Death"
@@ -672,6 +729,9 @@
     "attack2": {
      "clip": "Attack2"
     },
+    "cast": {
+     "clip": "Cast"
+    },
     "death": {
      "clip": "Death"
     },
@@ -701,6 +761,9 @@
     },
     "attack2": {
      "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
     },
     "death": {
      "clip": "Death"
@@ -732,6 +795,9 @@
     "attack2": {
      "clip": "Attack2"
     },
+    "cast": {
+     "clip": "Cast"
+    },
     "death": {
      "clip": "Death"
     },
@@ -762,6 +828,9 @@
     "attack2": {
      "clip": "Attack2"
     },
+    "cast": {
+     "clip": "Cast"
+    },
     "death": {
      "clip": "Death"
     },
@@ -791,6 +860,9 @@
     },
     "attack2": {
      "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
     },
     "death": {
      "clip": "Death"

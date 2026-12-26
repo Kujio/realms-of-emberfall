@@ -15,7 +15,7 @@
    "license": "CC BY 4.0"
   },
   {
-   "asset": "Polyfork animals (19): wolf, ember hound, rat, thorn-backed boar, stag beetle, ant queen, shore crab, tarantula, orb weaver, crow, owl, herring gull, crypt bat, red fire dragonling, red fire, purple flame and crystal dragons, crocodile, stone centipede, each listed in the pack's LICENSE.txt, with their own animations; attack, hit and death clips were added in Phase 67 (tools/gen_beast_clips.py). Used for the beasts, insects, birds and drakes.",
+   "asset": "Polyfork animals (19): wolf, ember hound, rat, thorn-backed boar, stag beetle, ant queen, shore crab, tarantula, orb weaver, crow, owl, herring gull, crypt bat, red fire dragonling, red fire, purple flame and crystal dragons, crocodile, stone centipede, each listed in the pack's LICENSE.txt, with their own animations; attack, hit, death and casting clips were added in Phase 67 (tools/gen_beast_clips.py). Used for the beasts, insects, birds and drakes.",
    "author": "Polyfork",
    "source": "https://polyfork.dev/animal-creator.php (each model's page is https://polyfork.dev/asset/<name>)",
    "license": "CC BY 4.0"
@@ -33,7 +33,7 @@
    "license": "CC0 1.0"
   },
   {
-   "asset": "Emberfall beasts (11): viper, cobra, horned serpent, bog serpent, basilisk, harpy, thunderhawk, heron, ghoul, imp and riftling, each rigged and with 7 to 8 clips. Used for the creatures no pack had.",
+   "asset": "Emberfall beasts (11): viper, cobra, horned serpent, bog serpent, basilisk, harpy, thunderhawk, heron, ghoul, imp and riftling, each rigged and with 8 clips. Used for the creatures no pack had.",
    "author": "Realms of Emberfall project",
    "source": "Made by tools/blender/build_beasts.py in Blender, animated by tools/gen_beast_clips.py (no third-party input)",
    "license": "CC0 1.0 (public domain dedication)"

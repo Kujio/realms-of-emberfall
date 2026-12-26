@@ -1208,7 +1208,7 @@ func _time_frames() -> float:
 
 
 ## Phase 67: `--beasts`: the animals and our own creatures from the front and one side, at the size of the mob each
-## draws at scale 1: at rest, mid-strike and dead. beasts_<state>_<n>.png.
+## draws at scale 1: at rest, mid-strike, casting and dead. beasts_<state>_<n>.png.
 func _beasts() -> void:
 	var models: Dictionary = VisualLibrary.data().get("models", {}) as Dictionary
 	var ids: Array = models.keys().filter(func(m: Variant) -> bool:
@@ -1216,7 +1216,7 @@ func _beasts() -> void:
 		return file.contains("/polyfork_animals/") or file.contains("/emberfall_beasts/"))
 	ids.sort()
 	_camera.fov = 40.0
-	for state: String in ["idle", "attack", "death"]:
+	for state: String in ["idle", "attack", "cast", "death"]:
 		for start: int in range(0, ids.size(), 8):
 			if _row != null:
 				_row.queue_free()
@@ -1259,6 +1259,8 @@ func _strike_pose(cv: CharacterVisual, state: String) -> void:
 		cv.step(1.0 / 30.0, 0.0, false, 0.0)
 	if state == "attack":
 		cv.anim.trigger_attack(1)
+	elif state == "cast":
+		cv.anim.casting = true
 	elif state == "death":
 		cv.anim.set_dead(true, false)
 	for f: int in range(100 if state == "death" else 11):

@@ -497,7 +497,7 @@ func _test_animal_models() -> void:
 	var unarmed: Dictionary = (VisualLibrary.data() as Dictionary).duplicate(true)
 	for id: String in ["pf_wolf", "pf_tarantula"]:
 		var map: Dictionary = unarmed["animation_maps"][str(unarmed["models"][id]["animations"])]["clips"] as Dictionary
-		for s: String in ["attack1", "attack2", "hit", "death"]:
+		for s: String in ["attack1", "attack2", "cast", "hit", "death"]:
 			map.erase(s)
 	VisualLibrary.override_data(unarmed)
 	var wolf: CharacterVisual = _add(VisualLibrary.mob_look("pf_wolf"), 0.9)
@@ -566,7 +566,7 @@ func _test_bestiary() -> void:
 		var cv: CharacterVisual = _add(VisualLibrary.mob_look(id))
 		await process_frame
 		check(not cv.is_placeholder, id + " loads")
-		var missing: Array = ["idle", "walk", "run", "attack1", "attack2", "hit", "death"].filter(func(s: String) -> bool: return not cv.has_clip_for(s))
+		var missing: Array = ["idle", "walk", "run", "attack1", "attack2", "cast", "hit", "death"].filter(func(s: String) -> bool: return not cv.has_clip_for(s))
 		check(missing.is_empty(), "%s has a clip for everything it does (missing: %s)" % [id, missing])
 		var sk: Skeleton3D = cv.skeleton()
 		check(sk != null, id + " has a skeleton")
@@ -595,6 +595,15 @@ func _test_bestiary() -> void:
 			await process_frame
 			swing = maxf(swing, apart.call(stood, pose.call()))
 		check(swing > 0.08 * height, "%s strikes with its body (%.2f m of %.2f)" % [id, swing, height])
+		for i: int in range(20):
+			cv.step(0.05, 0.0, false, 0.0)
+			await process_frame
+		cv.anim.casting = true
+		for i: int in range(40):  # (longer than the clip: it goes on for as long as the cast does)
+			cv.step(0.05, 0.0, false, 0.0)
+			await process_frame
+		check(cv.playing == "cast" and apart.call(stood, pose.call()) > 0.04 * height, "%s gathers itself as it casts" % id)
+		cv.anim.casting = false
 		cv.anim.set_dead(true, false)
 		for i: int in range(80):
 			cv.step(0.05, 0.0, false, 0.0)

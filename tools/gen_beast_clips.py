@@ -22,44 +22,46 @@ ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "client" / "assets" / "models"
 ANIMALS = MODELS / "polyfork_animals"
 OURS = MODELS / "emberfall_beasts"
+FLY = 0.72  # one beat of the bat's own Fly clip
 
 
 def quad(second=f.quad_claw, power: float = 1.0, low: bool = False):
     def clips(rig: Rig) -> list[tuple]:
         b = f.standing(rig, "Idle")
         return [("Attack", 0.7, f.quad_bite(rig, b, power)), ("Attack2", 0.75, second(rig, b, power)),
-                ("Hit", 0.42, f.quad_hit(rig, b, power)), ("Death", 1.0, f.quad_death(rig, b, low))]
+                ("Hit", 0.42, f.quad_hit(rig, b, power)), ("Death", 1.0, f.quad_death(rig, b, low)), ("Cast", 1.0, f.quad_windup(rig, b, power), True)]
     return clips
 
 
 def bird(rig: Rig) -> list[tuple]:
     b = f.standing(rig, "Idle")
     return [("Attack", 0.65, f.bird_peck(rig, b)), ("Attack2", 0.75, f.bird_talons(rig, b)),
-            ("Hit", 0.4, f.bird_hit(rig, b)), ("Death", 1.0, f.bird_death(rig, b))]
+            ("Hit", 0.4, f.bird_hit(rig, b)), ("Death", 1.0, f.bird_death(rig, b)), ("Cast", 1.0, f.bird_windup(rig, b), True)]
 
 
 def flier(rig: Rig) -> list[tuple]:
     b = f.standing(rig, "Fly")
     return [("Attack", 0.65, f.flier_bite(rig, b)), ("Attack2", 0.7, f.flier_rake(rig, b)),
-            ("Hit", 0.42, f.flier_hit(rig, b)), ("Death", 0.8, f.flier_death(rig, b))]
+            ("Hit", 0.42, f.flier_hit(rig, b)), ("Death", 0.8, f.flier_death(rig, b)),
+            ("Cast", FLY, f.flier_windup(rig, b, FLY), True)]
 
 
 def bug(rig: Rig) -> list[tuple]:
     b = f.standing(rig, "Idle")
     return [("Attack", 0.65, f.bug_bite(rig, b)), ("Attack2", 0.75, f.bug_rear(rig, b)),
-            ("Hit", 0.4, f.bug_hit(rig, b)), ("Death", 1.0, f.bug_death(rig, b))]
+            ("Hit", 0.4, f.bug_hit(rig, b)), ("Death", 1.0, f.bug_death(rig, b)), ("Cast", 1.0, f.bug_windup(rig, b), True)]
 
 
 def crab(rig: Rig) -> list[tuple]:
     b = f.standing(rig, "Idle")
     return [("Attack", 0.65, f.crab_snap(rig, b)), ("Attack2", 0.65, f.crab_snap(rig, b, True)),
-            ("Hit", 0.4, f.bug_hit(rig, b)), ("Death", 1.0, f.bug_death(rig, b))]
+            ("Hit", 0.4, f.bug_hit(rig, b)), ("Death", 1.0, f.bug_death(rig, b)), ("Cast", 1.0, f.bug_windup(rig, b), True)]
 
 
 def centipede(rig: Rig) -> list[tuple]:
     b = f.standing(rig, "Idle")
     return [("Attack", 0.75, f.long_bug_strike(rig, b)), ("Attack2", 0.65, f.bug_bite(rig, b, 0.7)),
-            ("Hit", 0.4, f.bug_hit(rig, b)), ("Death", 1.0, f.long_bug_death(rig, b))]
+            ("Hit", 0.4, f.bug_hit(rig, b)), ("Death", 1.0, f.long_bug_death(rig, b)), ("Cast", 1.0, f.bug_windup(rig, b), True)]
 
 
 def serpent(reared: tuple = g.REARED):
@@ -71,7 +73,8 @@ def basilisk(rig: Rig) -> list[tuple]:
     b = lambda _t: stand(0.0)  # noqa: E731
     return [("Idle", 8.0, stand, True), ("Walk", g.BASILISK_WALK.seconds, g.basilisk_go(rig, g.BASILISK_WALK, 9), True),
             ("Run", g.BASILISK_RUN.seconds, g.basilisk_go(rig, g.BASILISK_RUN, 12), True), ("Attack", 0.7, f.quad_bite(rig, b, 0.8)),
-            ("Attack2", 0.75, f.quad_toss(rig, b, 0.8)), ("Hit", 0.42, f.quad_hit(rig, b, 0.8)), ("Death", 1.0, f.quad_death(rig, b, True))]
+            ("Attack2", 0.75, f.quad_toss(rig, b, 0.8)), ("Hit", 0.42, f.quad_hit(rig, b, 0.8)), ("Death", 1.0, f.quad_death(rig, b, True)),
+            ("Cast", 1.0, f.quad_windup(rig, b, 0.8), True)]
 
 
 def heron(rig: Rig) -> list[tuple]:
@@ -79,7 +82,8 @@ def heron(rig: Rig) -> list[tuple]:
     b = lambda _t: stand(0.0)  # noqa: E731
     return [("Idle", 6.0, stand, True), ("Walk", g.HERON_WALK.seconds, g.heron_go(rig, g.HERON_WALK, 2, 0), True),
             ("Run", g.HERON_RUN.seconds, g.heron_go(rig, g.HERON_RUN, 14, 1), True), ("Attack", 0.75, g.heron_stab(rig, b)),
-            ("Attack2", 0.75, f.bird_talons(rig, b)), ("Hit", 0.4, f.bird_hit(rig, b)), ("Death", 1.0, g.heron_death(rig, b))]
+            ("Attack2", 0.75, f.bird_talons(rig, b)), ("Hit", 0.4, f.bird_hit(rig, b)), ("Death", 1.0, g.heron_death(rig, b)),
+            ("Cast", 1.0, f.bird_windup(rig, b), True)]
 
 
 def winged(beat: float, sweep: float, tip: float):
@@ -88,12 +92,13 @@ def winged(beat: float, sweep: float, tip: float):
         hover = g.fly(rig, beat, sweep, 0, 0.03)
         return [("Idle", beat, hover, True), ("Walk", beat * 0.85, g.fly(rig, beat * 0.85, sweep, 14, 0.03), True),
                 ("Run", beat * 0.65, g.fly(rig, beat * 0.65, sweep * 1.1, 32, 0.025), True), ("Attack", 0.65, f.flier_bite(rig, hover)),
-                ("Attack2", 0.7, f.flier_rake(rig, hover)), ("Hit", 0.42, f.flier_hit(rig, hover)), ("Death", 0.9, f.flier_death(rig, hover, tip))]
+                ("Attack2", 0.7, f.flier_rake(rig, hover)), ("Hit", 0.42, f.flier_hit(rig, hover)), ("Death", 0.9, f.flier_death(rig, hover, tip)),
+                ("Cast", beat, f.flier_windup(rig, hover, beat), True)]
     return clips
 
 
-def biped(walk, run, hunch: float, casts: bool):
-    return lambda rig: g.Biped(rig, walk, run, hunch, casts).clips()
+def biped(walk, run, hunch: float):
+    return lambda rig: g.Biped(rig, walk, run, hunch).clips()
 
 
 SPEEDS = {"serpents": (g.Serpent.speed(1.0, 40), g.Serpent.speed(0.6, 46)), "basilisk": (g.BASILISK_WALK.speed, g.BASILISK_RUN.speed),
@@ -116,9 +121,9 @@ BEASTS = {
     OURS / "heron.glb": heron,
     OURS / "harpy.glb": winged(0.9, 38, 80.0),
     OURS / "thunderhawk.glb": winged(0.8, 34, 24.0),
-    OURS / "ghoul.glb": biped(g.GHOUL_WALK, g.GHOUL_RUN, 40, False),
-    OURS / "imp.glb": biped(g.IMP_WALK, g.IMP_RUN, 14, True),
-    OURS / "riftling.glb": biped(g.IMP_WALK, g.IMP_RUN, 14, True),
+    OURS / "ghoul.glb": biped(g.GHOUL_WALK, g.GHOUL_RUN, 40),
+    OURS / "imp.glb": biped(g.IMP_WALK, g.IMP_RUN, 14),
+    OURS / "riftling.glb": biped(g.IMP_WALK, g.IMP_RUN, 14),
 }
 
 

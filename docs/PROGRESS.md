@@ -89,10 +89,11 @@ and the zones' layouts are as they were.
   imp and riftling, in 17 looks with their tints. They take the place of capsules (every snake), a crocodile, a centipede, a bat, an owl, a gull, a
   drowned seaman, a goblin and a townsman.
 - **They fight with their bodies**: the 19 Polyfork animals had no attack, flinch or death, and were pushed about whole. They now bite, claw, toss,
-  peck, sting, pinch, breathe fire, flinch and fall (`tools/gen_beast_clips.py`).
+  peck, sting, pinch, breathe fire, flinch and fall (`tools/gen_beast_clips.py`), and gather themselves
+  while they cast or while the ground is marked for a great blow.
 - **The first creatures one meets** (field rat, hill rook, spiderling, burrow beetle, wild piglet) were capsules or our first box models, and are real ones.
-- **The validator refuses** a mob or pet that would be drawn as a bare shape.
-- **Checks**: a client section that loads every one of them, sees it strike, fall and lie still; `gen_beast_clips.py --check` in CI; two more broken
+- **The validator refuses** a mob or pet that would be drawn as a bare shape, or that casts with nothing to show for it.
+- **Checks**: a client section that loads every one of them, sees it strike, fall and lie still; `gen_beast_clips.py --check` in CI; three more broken
   copies in the validator's self-test; `--lineup DIR --beasts` for pictures.
 
 **Stubbed / limitations**

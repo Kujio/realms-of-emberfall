@@ -135,6 +135,19 @@ class Serpent:
         p.spread(COILS[5:], 0, keys(t, (0, 0), (0.28, -40), (0.44, 50), (0.8, 0)))
         return p
 
+    def windup(self, t: float) -> Pose:
+        """Held at its full height, hissing and swaying, its tail lashing."""
+        p = self._still(0.0)
+        slow = wave(t, 1.0)
+        p.turn("Fore1", -17 + 2 * slow)
+        p.turn("Fore2", -8)
+        p.turn("Fore5", 16)
+        p.spread(FORE[1:4], 0, 9 * slow)
+        p.turn("Head", 0, -6 * slow)
+        p.turn("Jaw", 42 + 5 * wave(t, 0.5))
+        p.spread(COILS[5:], 0, 26 * wave(t, 0.5))
+        return p
+
     def hit(self, t: float) -> Pose:
         p = self._still(0.0)
         k = keys(t, (0, 0), (0.1, 1), (0.42, 0))
@@ -161,7 +174,8 @@ class Serpent:
 
     def clips(self) -> list[tuple]:
         return [("Idle", 3.0, self.idle, True), ("Walk", 1.0, self.slither(1.0, 40, 0.45), True), ("Run", 0.6, self.slither(0.6, 46, 0.3), True),
-                ("Attack", 0.75, self.strike), ("Attack2", 0.8, self.lash), ("Hit", 0.42, self.hit), ("Death", 1.0, self.death)]
+                ("Attack", 0.75, self.strike), ("Attack2", 0.8, self.lash), ("Hit", 0.42, self.hit), ("Death", 1.0, self.death),
+                ("Cast", 1.0, self.windup, True)]
 
 
 # ------------------------------------------------------------------------------------------------ the basilisk
@@ -329,8 +343,8 @@ IMP_RUN = Gait(0.42, 0.56, 0.13, 0.4, dict(GHOUL_WALK.phases))
 class Biped:
     """A clawed thing on two legs; an imp has a tail, and may have wings."""
 
-    def __init__(self, rig: Rig, walk: Gait, run: Gait, hunch: float, casts: bool) -> None:
-        self.rig, self.walk, self.run, self.hunch, self.casts = rig, walk, run, hunch, casts
+    def __init__(self, rig: Rig, walk: Gait, run: Gait, hunch: float) -> None:
+        self.rig, self.walk, self.run, self.hunch = rig, walk, run, hunch
         self.legs = biped_legs(rig)
 
     def _trimmings(self, p: Pose, t: float, seconds: float, much: float = 1.0) -> None:
@@ -472,10 +486,7 @@ class Biped:
 
     def clips(self) -> list[tuple]:
         lope = 24.0 if self.hunch > 30 else 18.0
-        out = [("Idle", 6.0, self.idle, True), ("Walk", self.walk.seconds, self.go(self.walk, 5, 20), True),
+        return [("Idle", 6.0, self.idle, True), ("Walk", self.walk.seconds, self.go(self.walk, 5, 20), True),
                ("Run", self.run.seconds, self.go(self.run, lope, 40), True), ("Attack", 0.7, self.claw), ("Attack2", 0.8, self.maul),
-               ("Hit", 0.42, self.hit), ("Death", 1.0, self.death)]
-        if self.casts:
-            out.append(("Cast", 1.0, self.cast, True))
-        return out
+               ("Hit", 0.42, self.hit), ("Death", 1.0, self.death), ("Cast", 1.0, self.cast, True)]
 

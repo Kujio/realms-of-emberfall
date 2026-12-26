@@ -26,8 +26,8 @@ Credits (one line per model, as Polyfork asks):
   Crocodile by Polyfork, CC BY 4.0              (crocodile.glb, https://polyfork.dev/asset/crocodile-base)
   Stone centipede by Polyfork, CC BY 4.0        (centipede.glb, https://polyfork.dev/asset/stone-centipede-base)
 
-Changes made (by the Realms of Emberfall project, Phase 67): four animation clips were added to each file,
-Attack, Attack2, Hit and Death (tools/gen_beast_clips.py), and the files were renamed. Polyfork's meshes,
+Changes made (by the Realms of Emberfall project, Phase 67): five animation clips were added to each file,
+Attack, Attack2, Hit, Death and Cast (tools/gen_beast_clips.py), and the files were renamed. Polyfork's meshes,
 skeletons, materials and own animations (Idle, Walk, Run, and Fly, Crawl or FireBreath where present) are as
 Polyfork made them. The game tints some of them (frost wolves, fire beetles, frost spiders, the cave rat, the
 spirit wolf).

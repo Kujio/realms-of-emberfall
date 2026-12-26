@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from beast_rig import Motion, Pose, Rig, ease, keys
+from beast_rig import Motion, Pose, Rig, ease, keys, wave
 
 NECK = ["Neck", "Neck1"]
 BACK = ["Spine", "Chest"]
@@ -474,5 +474,100 @@ def long_bug_death(rig: Rig, base) -> Motion:
                 p.turn(f"{side}Leg{n}Hip", 0, 0, -(14 + 8 * (n % 3)) * s * k)
                 p.turn(f"{side}Leg{n}Knee", 0, 0, -40 * s * k)
         p.rest_on_ground(keys(t, (0, 0), (0.3, 0.05), (0.7, 0)) * rig.unit, k)
+        return p
+    return pose
+
+
+# ------------------------------------------------------------------------------------------------ gathering for a blow
+#
+# What it does for as long as it casts, or as the ground is marked before a great blow falls: loops of a second, held at
+# the top of the movement, so that one sees it coming.
+
+
+def quad_windup(rig: Rig, base, power: float = 1.0) -> Motion:
+    """Gathered on its haunches, head drawn back, jaws open and shaking; a dragon's wings go up."""
+    legs = quad_legs(rig)
+
+    def pose(t: float) -> Pose:
+        p = base(0.0)
+        slow, quick = wave(t, 1.0), wave(t, 0.25)
+        p.move(0, (-0.07 + 0.012 * slow) * power, -0.1 * power)
+        p.turn(rig.root, -7 * power)
+        p.spread(NECK, (-24 + 3 * slow) * power, 2 * quick)
+        p.turn("Head", (15 - 2 * slow) * power, 3 * quick)
+        p.turn("Jaw", 30 + 5 * slow)
+        for side, s in SIDES:
+            p.turn(f"{side}Ear", -26)
+            p.turn(f"{side}Wing", 0, 0, (24 + 7 * slow) * s)
+        p.spread(TAIL, 14, 9 * slow)
+        p.plant(legs, base(0.0))
+        return p
+    return pose
+
+
+def bird_windup(rig: Rig, base) -> Motion:
+    """Drawn up tall, screaming, its wings held open and beating."""
+    legs = quad_legs(rig, ("Hind",))
+
+    def pose(t: float) -> Pose:
+        p = base(0.0)
+        slow, beat = wave(t, 1.0), wave(t, 0.5)
+        p.move(0, 0.02 + 0.012 * beat, -0.03)
+        p.turn("Hips", -15 + 2 * slow)
+        p.turn("Neck", -12 + 4 * slow, 5 * slow)
+        p.turn("Head", 10)
+        p.turn("Jaw", 26 + 4 * beat)
+        _open_wings(p, 1.0, 0.7 * beat)
+        p.plant(legs, base(0.0))
+        return p
+    return pose
+
+
+def flier_windup(rig: Rig, base, seconds: float) -> Motion:
+    """Reared back in the air with its feet out in front. One beat of its wings (`seconds`) long, or it would not loop."""
+    def pose(t: float) -> Pose:
+        p = base(t)
+        slow = wave(t, seconds)
+        p.turn("Hips", -20 + 3 * slow)
+        p.spread(NECK, -10 + 3 * slow)
+        p.turn("Head", 14)
+        p.turn("Jaw", 28 + 4 * slow)
+        for side, _s in SIDES:
+            p.turn(f"{side}HindUpLeg", -30)
+            p.turn(f"{side}HindLeg", -12)
+        return p
+    return pose
+
+
+def bug_windup(rig: Rig, base, lift: float = 1.0) -> Motion:
+    """Front end up, the first legs spread and shaking, fangs and claws open."""
+    raised = {f"{side}Leg{n}Tip" for side, _ in SIDES for n in ((1, 2, 3) if rig.has("LeftLeg9Tip") else (1,))}
+    others = [leg for leg in bug_legs(rig) if leg[1] not in raised]
+    long = rig.has("LeftLeg9Tip")
+
+    def pose(t: float) -> Pose:
+        p = base(0.0)
+        slow, quick = wave(t, 1.0), wave(t, 0.25)
+        if long:  # (a centipede lifts its fore part only)
+            p.turn("Spine", (-16 + 2 * slow) * lift)
+            p.turn("Chest", (-20 + 2 * slow) * lift)
+            p.turn("Head", 26 * lift)
+        else:
+            p.move(0, 0.04 * lift, -0.05 * lift)
+            p.turn("Hips", (-17 + 2 * slow) * lift)
+            p.turn("Abdomen", 8 * slow)
+        for side, s in SIDES:
+            shake = 6 * quick * s
+            if not long and not rig.has("LeftClawShoulder"):
+                p.turn(f"{side}Leg1Hip", -52 + shake, 0, 12 * s)
+                p.turn(f"{side}Leg1Knee", -24 + shake)
+            p.turn(f"{side}Fang", -30 + 5 * quick, 20 * s if long else 0)
+            p.turn(f"{side}Mandible", 0, (20 + 5 * quick) * s)
+            p.turn(f"{side}Pedipalp", -26 + 6 * quick * s)
+            p.turn(f"{side}Antenna", -14 + 6 * slow * s)
+            p.turn(f"{side}ClawShoulder", -30, (22 + 5 * slow) * s)
+            p.turn(f"{side}ClawElbow", -14, 14 * s)
+            p.turn(f"{side}ClawFinger", -15 + 14 * quick)
+        p.plant(others, base(0.0))
         return p
     return pose

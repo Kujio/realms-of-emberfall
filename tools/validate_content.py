@@ -644,7 +644,7 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
     pets = validate_pets(c, content_dir)
     models_doc = load(content_dir / "models.json", c)
     model_ids = {m.get("id") for m in (models_doc.get("models", []) if isinstance(models_doc, dict) else []) if isinstance(m, dict)}
-    bare = bare_models(models_doc)
+    bare, castless = bare_models(models_doc), castless_models(models_doc)
     refs = {"pets": pets, "items": {it.get("id"): it for it in items if isinstance(it, dict)},
             "looks": model_ids | {r.get("id") for r in races}, "models": model_ids}
     abilities = c.list_of(load(content_dir / "abilities.json", c), "abilities", "abilities.json")
@@ -747,6 +747,10 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
         c.string(m, "model", w)
         if isinstance(m.get("model"), str) and m["model"] in bare:
             c.err(f"{w}: {BARE_MODEL.format(m['model'])}")
+        specials = m.get("specials") if isinstance(m.get("specials"), list) else []
+        if isinstance(m.get("model"), str) and m["model"] in castless and any(
+                isinstance(s, dict) and s.get("type") in ("cast", "aoe", "support") for s in specials):
+            c.err(f"{w}: casts or winds up, but model '{m['model']}' has no 'cast' clip")
         c.string(m, "faction", w)
         for k in ("scale", "hp_mult", "damage_mult", "attack_delay", "run_speed", "aggro_radius", "assist_radius",
                   "flee_hp_pct", "wander_radius", "leash_radius", "respawn_seconds"):
@@ -1025,6 +1029,20 @@ def bare_models(models_doc) -> set:
     """The ids of the models that have no scene of their own."""
     rows = models_doc.get("models", []) if isinstance(models_doc, dict) else []
     return {m["id"] for m in rows if isinstance(m, dict) and isinstance(m.get("id"), str) and not m.get("scene")}
+
+
+def castless_models(models_doc) -> set:
+    """The ids of the models that move but have no clip for casting. A mob that casts, or marks the ground before it
+    strikes, would stand there idle until the blow fell."""
+    doc = models_doc if isinstance(models_doc, dict) else {}
+    maps = {m.get("id"): m.get("clips") for m in doc.get("animation_maps", []) if isinstance(m, dict)}
+    out = set()
+    for m in doc.get("models", []):
+        if isinstance(m, dict) and isinstance(m.get("id"), str) and isinstance(m.get("animations"), str):
+            clips = maps.get(m["animations"])
+            if isinstance(clips, dict) and "cast" not in clips:
+                out.add(m["id"])
+    return out
 
 
 def validate_pets(c: Checker, content_dir: Path) -> set:
@@ -2347,6 +2365,7 @@ SELF_TESTS = [
     # Phase 67: no creature is a bare capsule.
     ("mobs.json", lambda d: d["mobs"][0].__setitem__("model", "beetle"), "model 'beetle' has no scene"),
     ("pets.json", lambda d: d["pets"][0].__setitem__("model", "snake"), "model 'snake' has no scene"),
+    ("models.json", lambda d: _in(d, "animation_maps", "eb_ghoul")["clips"].pop("cast"), "model 'eb_ghoul' has no 'cast' clip"),
     ("rules.json", lambda d: d["world"]["climates"].__setitem__("", {"odds": {"clear": 1}}), "a climate id must not be empty"),
     ("zones/emberglade.json", lambda d: d.__setitem__("climate", ""), "unknown climate ''"),
 ]
