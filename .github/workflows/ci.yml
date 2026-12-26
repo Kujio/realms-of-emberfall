@@ -46,6 +46,7 @@ jobs:
       - name: Generated models, classes, items and the client content copy are up to date
         run: |
           python3 tools/gen_models.py --check
+          python3 tools/gen_beast_clips.py --check
           python3 tools/sync_client_content.py --check
           python3 tools/gen_classes.py --check
           python3 tools/gen_items.py --check
@@ -245,6 +246,7 @@ jobs:
       - name: Generated models, classes, items and the client content copy are up to date
         run: |
           python3 tools/gen_models.py --check
+          python3 tools/gen_beast_clips.py --check
           python3 tools/sync_client_content.py --check
 
       - name: Import project

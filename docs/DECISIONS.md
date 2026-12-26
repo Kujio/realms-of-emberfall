@@ -3366,3 +3366,21 @@ is another game's race name, and it was replaced.
   nobody can tell them where not to stand.
 - **24 delves at a time.** One costs about as much as a small dungeon; this keeps a full server within its tick.
 - **A row of the list that the database refuses three times is lost at the next restart**, and logged. The list is for fun; nothing that is owned hangs on it.
+
+## Phase 67: Creatures of our own
+
+- **Blender makes the body, Python the movement.** A body needs a modelling tool; a movement is a page of numbers that is better read, compared
+  and checked as text. CI can tell a stale clip without having Blender, and the files are the same on every machine.
+- **Polyfork's animals keep everything they came with.** The clips are added behind the original data, and the file records where that ended, so a
+  second run starts from the original. CC BY asks that changes are named: the pack's `LICENSE.txt` does.
+- **Low, flat and vertex-coloured**, 2,000 to 6,000 triangles with one material, because that is what stands next to them.
+- **Reach is unchanged.** Each new model has the collision radius of the one it replaces: the server measures a creature's melee by it, and a new
+  look should not make a fight harder.
+- **A creature may not be a bare shape.** The rat, crow, spider, beetle and boar of levels 1 to 3 had been drawn as capsules or as our first
+  box models since the test zone, unnoticed because their data was valid. The validator now refuses it.
+- **A snake is one long chain of bones moved by a wave**, not a clip per kind: the four serpents share their movements, and differ in body.
+- **Models no longer used stay in the build** (about 12 MB): delves and events pick creatures freely, and they now have fight clips.
+- **Whatever casts has a movement for it.** A marked blow is meant to be seen coming, and a beast that stands idle until it falls does not show
+  it (PR #64 review: the ghoul had lost its own with its new body, and the animals never had one). As the blow falls it strikes: the clip for casting, played once more, looked like
+  a second warning.
+- **The dead lie on their trunk**, and a limb under them may go into the ground: resting on the lowest point held dragons up by a wing tip.

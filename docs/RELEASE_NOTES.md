@@ -1,3 +1,24 @@
+# Realms of Emberfall 0.60.0
+
+Creatures of our own. Only the client changes: the protocol stays v40 and the database schema v15, so a 0.59.0 client can still connect, but
+**update the server and the clients together**, or an older client draws the new creatures as plain shapes.
+
+## Downloads
+
+- `EmberfallSetup-0.60.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.60.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Snakes that are snakes.** Vipers, asps, cobras, the bog serpent and Hissra the Coiled slither, rear up and strike.
+- **New creatures**: the basilisk, harpies, thunderhawks, herons, ghouls, imps and riftlings have bodies of their own.
+- **Animals fight with their bodies**: wolves bite, boars toss, spiders rear, crabs pinch, dragons breathe fire, and all of them flinch and fall.
+- **The first creatures you meet** (rats, rooks, spiderlings, beetles, piglets) are no longer plain shapes.
+
 # Realms of Emberfall 0.59.0
 
 Delves. The protocol is v40: **both the server and the clients must be updated**; an older client is told so when it

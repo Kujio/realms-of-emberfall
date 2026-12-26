@@ -145,10 +145,15 @@ any that do not exist.
 | `walk_back` | Moving against your facing |
 | `attack1`, `attack2` | A melee swing (`CombatEvent` hit/miss/dodge/parry by this entity). Swings alternate; abilities use `attack2` |
 | `cast` | Between `CastStart` and `CastEnd`, and briefly for instant spells |
+| `release` | As a cast or a marked blow goes off (optional; see below) |
 | `hit` | Taking damage while standing (never interrupts a swing, a cast or movement) |
 | `death` | The dead flag, or a corpse. Arriving after the death shows the final pose |
 | `sit` | The sitting flag |
 | `swim`, `fall` | Reserved (no swimming or falling yet) |
+
+**When a spell or a marked blow goes off**, the client plays `release` once, or `cast` if the map has none. A beast's `cast` is
+a wind-up that would look as if it started over, so theirs strikes: `"release": {"clip": "Attack2", "from": 0.25}`. `from`
+(seconds) skips the clip's own wind-up, so that the strike falls with the blow.
 
 **Missing clips degrade gracefully.** When a state has no clip, the client tries these in order:
 
@@ -358,8 +363,30 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
 Which model each mob (by name), pet and NPC (by id) uses is set in `tools/model_picks.py`; rerun the
 generators (`gen_mobs.py`, `gen_classes.py`, `gen_world.py`, `gen_quests.py`, `gen_items.py`) after
 editing it (they write `mobs.json`, `pets.json` and `npcs.json`; do not edit those by hand). A
-model's `scale` sets its height before the mob's own `scale` multiplies it. A mob type with no art yet can point at a model entry whose
-`scene` is `""`: it draws the placeholder shape until a file is added.
+model's `scale` sets its height before the mob's own `scale` multiplies it. Since Phase 67 every mob and pet needs a model with a `scene`:
+the validator refuses one that would be drawn as the bare placeholder shape (which is left for a file that fails to load).
+
+### Creatures of our own, and fight clips (Phase 67)
+
+The `eb_*` models and the riftling are made by us in two steps, so that a movement can be changed without Blender:
+
+1. `tools/blender/build_beasts.py` builds the body, the skeleton and the colours, and writes
+   `client/assets/models/emberfall_beasts/<name>.glb` with no movement in it. `tools/blender/workshop.py` has the
+   building blocks (bones, tubes, balls, spikes, blades, sheets, eyes). Every bone rests with no rotation of its own.
+
+   ```sh
+   blender --background --factory-startup --python-exit-code 1 --python tools/blender/build_beasts.py -- viper imp
+   ```
+
+2. `tools/gen_beast_clips.py` (plain Python, no Blender) writes the clips into those files, and Attack, Attack2, Hit,
+   Death and Cast (what it does before a marked blow falls) into Polyfork's animals. `beast_rig.py` poses a skeleton (turn, reach with a limb, keep feet planted, rest on
+   the ground), `beast_fight.py` holds the strikes, flinches and deaths, `beast_gaits.py` how ours stand, walk, slither
+   and fly. It can be run again at any time: it takes its own clips out first. CI runs it with `--check`.
+   `--speeds` prints the ground speeds for the animation maps.
+
+**To add one**, write its body in `build_beasts.py` and name it in `CREATURES` there, add a row to `BEASTS` in `gen_beast_clips.py`, run both, then add its
+model, animation map and voice (`models.json`, `audio.json`) and pick it in `model_picks.py`. **To see them all** in the
+client: `--lineup DIR --beasts` saves pictures of each at rest, striking, casting and dead.
 
 ## 7. Checking your work
 

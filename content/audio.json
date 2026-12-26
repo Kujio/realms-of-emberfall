@@ -160,9 +160,11 @@
       "plant": "wood", "abomination": "slime", "elemental": "fire", "humanoid": ""
     },
     "models": {
-      "pf_wolf": "wolf", "pf_frost_wolf": "wolf", "pf_spirit_wolf": "wolf", "pf_ember_hound": "wolf", "pf_rat": "rat", "rat": "rat", "pf_cave_rat": "rat", "pf_rat_kobold": "rat",
-      "bird": "bird", "pf_crow": "bird", "pf_gull": "bird", "pf_storm_hawk": "bird", "pf_bat": "bird", "snake": "snake", "pf_centipede": "insect",
-      "pf_bone_warrior": "bone", "pf_skeleton_warrior": "bone", "pf_ghoul": "beast", "pf_orc_brute": "ogre", "pf_ashen_troll": "ogre",
+      "pf_wolf": "wolf", "pf_frost_wolf": "wolf", "pf_spirit_wolf": "wolf", "pf_ember_hound": "wolf", "pf_rat": "rat", "pf_cave_rat": "rat", "pf_rat_kobold": "rat",
+      "pf_crow": "bird",
+      "eb_viper": "snake", "eb_marsh_viper": "snake", "eb_pale_viper": "snake", "eb_asp": "snake", "eb_cobra": "snake", "eb_horned_serpent": "snake", "eb_bog_serpent": "snake",
+      "eb_harpy": "bird", "eb_thunderhawk": "bird", "eb_gale_hawk": "bird", "eb_heron": "bird", "eb_ghoul": "beast", "eb_crypt_ghoul": "beast",
+      "pf_bone_warrior": "bone", "pf_skeleton_warrior": "bone", "pf_orc_brute": "ogre", "pf_ashen_troll": "ogre",
       "pf_bog_fiend": "slime", "pf_drowned_behemoth": "beast", "pf_swamp_butcher": "beast"
     },
     "death_pitch": 0.85,

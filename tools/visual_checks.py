@@ -30,7 +30,7 @@ GENDERS = ("female", "male")
 ARMOR_TYPES = ("cloth", "leather", "chain", "plate")
 # Standard animation states the client asks for (client/scripts/world/anim_state.gd).
 STATES = ("idle", "combat_idle", "walk", "walk_back", "run", "attack1", "attack2", "cast", "hit", "death", "sit",
-          "swim", "fall")
+          "release", "swim", "fall")
 SHAPES = ("upright", "low")
 # Phase 54: the points a placeholder body (a model with no scene) holds things at, as character_visual.gd's
 # PLACEHOLDER_POINTS and LOW_PLACEHOLDER_POINTS (PR #50 review).
@@ -313,6 +313,9 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
             gs = spec.get("ground_speed")
             if gs is not None and (not isinstance(gs, (int, float)) or isinstance(gs, bool) or not 0.01 <= gs <= 30):
                 c.err(f"{w}.{state}: ground_speed must be 0.01..30 m/s (at the model's own size, so tiny animals are slow)")
+            at = spec.get("from", 0)
+            if not isinstance(at, (int, float)) or isinstance(at, bool) or not 0 <= at <= 10:
+                c.err(f"{w}.{state}: 'from' must be 0..10 seconds")
             if "loop" in spec and not isinstance(spec["loop"], bool):
                 c.err(f"{w}.{state}: loop must be true or false")
         if "idle" not in clips:
