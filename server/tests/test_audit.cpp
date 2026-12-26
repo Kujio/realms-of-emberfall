@@ -3,8 +3,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
 #include <atomic>
+#include <filesystem>
 #include <future>
 #include <thread>
+
+#include <sqlite3.h>
 
 #include "auth/auth_service.hpp"
 #include "auth/tickets.hpp"
@@ -730,4 +733,175 @@ TEST_CASE("a failed corpse load keeps the world closed until the retry", "[audit
   ew = h.last<proto::EnterWorldResult>(a.peer);
   REQUIRE(ew);
   CHECK(ew->ok);
+}
+
+// ---------------------------------------------------------------- Phase 68: a second audit (IDs as in docs/PROGRESS.md)
+
+namespace {
+
+// A creature that has nothing special about it, and does not come at anybody by itself.
+EntityId plain_foe(Zone& zone, Vec3 where, int level, float hp = 100.0f) {
+  MobDef m = mob("road_brigand");
+  m.level = level;
+  m.aggro_radius = 0.0f;
+  m.specials.clear();
+  m.hp_mult = hp;
+  return zone.spawn_mob(m, where);
+}
+
+}  // namespace
+
+// H9: one game connection could ask for password hashing without end.
+TEST_CASE("a connection has only so many tries at logging in", "[audit][auth]") {
+  auth::TicketStore tickets;
+  tickets.track_nonces(true);
+  tickets.open_nonce("mine");
+  tickets.open_nonce("theirs");
+  for (int i = 0; i < auth::TicketStore::kMostTries; ++i) CHECK(tickets.use_nonce("mine"));
+  CHECK_FALSE(tickets.use_nonce("mine"));
+  CHECK(tickets.use_nonce("theirs"));
+  CHECK_FALSE(tickets.use_nonce("nobody's"));
+  tickets.close_nonce("mine");
+  tickets.open_nonce("mine");  // (a new connection)
+  CHECK(tickets.use_nonce("mine"));
+}
+
+// H8: whoever lingered after a kick could not be sent away again, not even by a server that was stopping.
+TEST_CASE("a fighter kicked twice is gone, and a server that stops leaves nobody lingering", "[audit][server][reconnect]") {
+  using namespace wire;
+  Harness h;
+  Client a(h);
+  const auto ew = a.login_and_enter("fighter", "Lingerer");
+  Zone* z = h.server->zone(ew.zone_id);
+  REQUIRE(z);
+  const EntityId m = plain_foe(*z, {z->find(ew.entity_id)->pos.x + 1.5f, 0.0f, z->find(ew.entity_id)->pos.z}, 1, 5000.0f);
+  h.tick(2);
+  z->find_mob(m)->threat.add(ew.entity_id, 100.0);
+  z->find_mob(m)->state = AiState::Chase;
+  for (int i = 0; i < 200 && !z->player_in_combat(ew.entity_id); ++i) h.tick();
+  REQUIRE(z->player_in_combat(ew.entity_id));
+  Client b(h);
+  b.login("fighter", "password123", false);  // (a second login on the account kicks the first)
+  h.tick(2);
+  REQUIRE(h.server->lingering_count() == 1);
+  CHECK(h.server->shutdown("bye"));
+  CHECK(h.server->lingering_count() == 0);
+  CHECK(h.server->players_in_world() == 0);
+}
+
+// H3: hired companions fought on, and won, for a player who was dead.
+TEST_CASE("companions break off when their player falls", "[audit][companions][zone]") {
+  Zone zone(test_zone(), content(), kDt, 680);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  auto init = geared(at(0, 0, "Hirer", 20));
+  init.companions = companions_to_json({{"hale_brannock", 7200.0f, 0.0f, 1.0f, CompanionMode::Follow}});
+  const EntityId me = zone.add_player(init);
+  for (int i = 0; i < 25; ++i) zone.tick(++t, sink);
+  REQUIRE(zone.find(me)->companions.at(0).entity != 0);
+  MobDef killer = mob("road_brigand");
+  killer.level = 60;
+  killer.damage_mult = 50.0f;
+  killer.specials.clear();
+  const EntityId m = zone.spawn_mob(killer, {1.5f, 0, 0});
+  zone.find_mob(m)->threat.add(me, 1.0e6);
+  zone.find_mob(m)->state = AiState::Chase;
+  for (int i = 0; i < 20 * 60 && !zone.find(me)->dead; ++i) zone.tick(++t, sink);
+  REQUIRE(zone.find(me)->dead);
+  CHECK(zone.find(me)->companions.size() == 1);  // still hired
+  for (int i = 0; i < 20 * 10; ++i) {
+    zone.tick(++t, sink);
+    REQUIRE(zone.find(me)->companions.at(0).entity == 0);
+  }
+  CHECK(sink.chat_count(me, "Your companions break off") == 1);
+}
+
+// H5: a creature on its way home, which cannot be hurt, was worn down by the spells still on it.
+TEST_CASE("nothing hurts a creature on its way home", "[audit][zone][spells]") {
+  Zone zone(test_zone(), content(), kDt, 681);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId me = zone.add_player(geared(at(0, 0, "Chaser", 20)));
+  const EntityId m = plain_foe(zone, {30, 0, 0}, 20);
+  zone.tick(++t, sink);
+  const AbilityDef* dot = &spell("rotting_grip");
+  zone.force_effect(m, *dot, 20, sink, me);
+  REQUIRE_FALSE(zone.find_mob(m)->buffs.empty());
+  MobEntity* mob = zone.find_mob(m);
+  const auto bites = [&] {
+    int n = 0;
+    for (const auto& e : sink.all<proto::CombatEvent>(me)) n += e.target_id == m && e.kind == static_cast<std::uint8_t>(CombatKind::DotTick) ? 1 : 0;
+    return n;
+  };
+  for (int i = 0; i < 20 * 12; ++i) {  // on the field it bites
+    zone.find(me)->hp = zone.find(me)->stats.max_hp;
+    zone.tick(++t, sink);
+  }
+  CHECK(bites() > 0);
+  zone.force_effect(m, *dot, 20, sink, me);
+  mob = zone.find_mob(m);
+  zone.find(me)->pos = {30, 0, 30};  // (where they see it all the way)
+  mob->state = AiState::Leash;
+  const int before = bites();
+  int ticks_home = 0;
+  for (int i = 0; i < 20 * 12; ++i) {
+    zone.find_mob(m)->pos = {30, 0, 40};  // (it never gets there)
+    zone.tick(++t, sink);
+    ticks_home += zone.find_mob(m)->state == AiState::Leash ? 1 : 0;
+  }
+  CHECK(ticks_home == 20 * 12);
+  CHECK(bites() == before);
+}
+
+// M7: one scratch was paid as a part in it, and so was standing about ten levels short of it.
+TEST_CASE("a world event pays those who had a part in it", "[audit][events]") {
+  const EventRules R;
+  CHECK(event_tier(R, 2.0, 100.0, 1) == 0);
+  CHECK(event_tier(R, 6.0, 100.0, 1) == 1);
+  EventDef e;
+  e.min_level = 30;
+  e.max_level = 38;
+  const ConRules& con = content().rules.con;
+  CHECK(event_open_to(e, 34, con));
+  CHECK(event_open_to(e, 30 - kEventLevelsShort, con));
+  CHECK_FALSE(event_open_to(e, 30 - kEventLevelsShort - 1, con));
+  CHECK_FALSE(event_open_to(e, 60, con));
+}
+
+// M13: poisoned and at a safe distance, one was out of the fight (to rest, to log out, to travel).
+TEST_CASE("a spell that wears one down keeps one in the fight", "[audit][zone][spells]") {
+  Zone zone(test_zone(), content(), kDt, 682);
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  const EntityId me = zone.add_player(geared(at(0, 0, "Poisoned", 60)));
+  const EntityId m = plain_foe(zone, {200, 0, 0}, 20);
+  zone.tick(++t, sink);
+  const AbilityDef* dot = &spell("rotting_grip");
+  zone.force_effect(me, *dot, 5, sink, m);
+  REQUIRE_FALSE(zone.find(me)->buffs.empty());
+  bool in = false;
+  for (int i = 0; i < 20 * 10; ++i) {
+    zone.tick(++t, sink);
+    in = in || zone.player_in_combat(me);
+  }
+  CHECK(in);
+}
+
+// H7: a statement that could not even be prepared threw through the database worker.
+TEST_CASE("a broken database is a failed call, not an exception", "[audit][db]") {
+  const auto path = std::filesystem::temp_directory_path() / "emberfall_audit_broken.db";
+  std::filesystem::remove(path);
+  {
+    db::SqliteRepository repo(path.string());
+    sqlite3* raw = nullptr;
+    REQUIRE(sqlite3_open(path.string().c_str(), &raw) == SQLITE_OK);
+    REQUIRE(sqlite3_exec(raw, "ALTER TABLE accounts RENAME TO gone; ALTER TABLE audit_log RENAME TO gone_too;", nullptr, nullptr, nullptr) == SQLITE_OK);
+    sqlite3_close(raw);
+    CHECK(repo.set_account_ban(1, 5, "x") == db::DbStatus::Error);
+    CHECK(repo.set_account_mute(1, 5) == db::DbStatus::Error);
+    CHECK(repo.set_account_admin("x", true) == db::DbStatus::Error);
+    CHECK(repo.append_audit({}) == db::DbStatus::Error);
+    CHECK(repo.recent_audit(5).empty());
+  }
+  std::filesystem::remove(path);
 }

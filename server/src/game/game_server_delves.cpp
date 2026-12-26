@@ -42,7 +42,7 @@ std::vector<GameServer::Session*> GameServer::delve_party(Session& s) {
   Zone* z = zone_for(s);
   const PlayerEntity* me = z ? z->find(s.entity) : nullptr;
   const Group* g = groups_.group_of(s.char_id);
-  if (!me || !g) return out;
+  if (!me || !g || g->leader != s.char_id) return out;  // (Phase 68: only whoever leads a group takes it anywhere; the others may follow)
   for (const auto& m : g->members) {
     Session* o = m.char_id == s.char_id ? nullptr : session_of_char(m.char_id);
     const PlayerEntity* p = o && !o->lingering && o->zone_id == s.zone_id ? z->find(o->entity) : nullptr;
@@ -140,6 +140,7 @@ Zone* GameServer::add_delve_floor(DelveRun& run, const DelveWay& way, int depth,
   z->start_delve(std::move(setup));
   run.zone = id;
   run.depth = depth;
+  run.on_floor.clear();
   run.settled = false;
   run.empty_since = -1.0;
   spdlog::info("delve floor '{}' opened: {} (seed {}, level {}, company {}, {} mobs)", id, way.place->id, way.seed, z->delve()->setup.level, company, z->mob_count());
@@ -154,6 +155,7 @@ void GameServer::delve_enter(Session& s, DelveRun& run) {
   const SpawnPoint at = in ? in->at : to->def().safe_spawn;
   run.been.insert(s.char_id);
   run.away.erase(s.char_id);
+  if (const PlayerEntity* p = z->find(s.entity)) run.on_floor[s.char_id] = p->level;
   z->gm_move(s.entity, {run.zone, {at.x, to->def().ground_at(at.x, at.z), at.z}, 0.0f}, *this, "delve");
 }
 
@@ -228,6 +230,11 @@ void GameServer::delve_join(Session& s, std::uint32_t id) {
   if (p->transferring) return system_to(s, "You are on your way already.");
   if (here->player_in_combat(p->id)) return system_to(s, "Not in the middle of a fight.");
   if (const Zone* z = zone(run->zone); !z || z->player_count() >= static_cast<std::size_t>(kDelvePlayers)) return system_to(s, "There are as many down there as there is room for.");
+  // Phase 68: a floor is won by those it was made for. Whoever has been on it may come back to it as they like.
+  if (const DelveFloor& f = *zone(run->zone)->delve(); f.phase != DelvePhase::Won && !run->on_floor.contains(s.char_id)) {
+    if (con_color(p->level, f.setup.level, content_.rules.con) == Con::Grey) return system_to(s, "That floor is far beneath you. Join them when they are done with it.");
+    if (f.phase == DelvePhase::Keeper) return system_to(s, "Its keeper is awake, and the stair is shut until that is settled. Join them after.");
+  }
   system_to(s, "You go down after them: " + zone_display(run->zone) + ".");
   delve_enter(s, *run);
   process_transfers();  // (at once, so that whoever asks next is counted after them)
@@ -238,6 +245,7 @@ void GameServer::delve_deeper(Session& s) {
   DelveRun* run = delve_run_of(s.zone_id);
   if (!z || !z->delve() || !run) return system_to(s, "You are not in a delve.");
   std::string why;
+  if (const PlayerEntity* p = player_of(s); !p || p->transferring) return system_to(s, "You are on your way already.");
   if (!z->delve_done(why)) return system_to(s, why);
   if (run->depth >= kDelveDeepest) return system_to(s, "There is nothing further down. There is nothing at all.");
   if (const std::int64_t speaker = z->delve_speaker(); speaker != 0 && speaker != s.char_id) {
@@ -253,9 +261,14 @@ void GameServer::delve_deeper(Session& s) {
     all.push_back(&o);
     level = std::max(level, p->level);
   }
+  if (all.empty()) return;
+  // Phase 68: the next floor is made for all who were at this one, or the strongest would step out for a moment and come
+  // down after. (Whoever has really gone is counted once more, and not again.)
+  for (const auto& [cid, lvl] : run->on_floor) level = std::max(level, lvl);
+  const int company = std::max(delve_company(all), std::clamp(z->delve()->seen, 1, kDelvePlayers));
   const int depth = run->depth + 1;
   const std::vector<DelveWay> ways = delve_ways(content_.delves, depth, event_rng_.next(), z->delve()->setup.place->id, 1);
-  if (ways.empty() || !add_delve_floor(*run, ways.front(), depth, level, delve_company(all))) return system_to(s, "The way down has fallen in.");
+  if (ways.empty() || !add_delve_floor(*run, ways.front(), depth, level, company)) return system_to(s, "The way down has fallen in.");
   for (Session* o : all) {
     system_to(*o, "The stair leads down to " + zone_display(run->zone) + ".");
     delve_enter(*o, *run);
@@ -267,7 +280,16 @@ void GameServer::delve_leave(Session& s) {
   Zone* z = zone_for(s);
   if (!z || !z->delve()) return system_to(s, "You are not in a delve.");
   std::string why;
-  if (!z->leave_delve(s.entity, *this, why)) system_to(s, why);
+  if (!z->leave_delve(s.entity, *this, why)) return system_to(s, why);
+  process_transfers();  // (as in delve_join)
+}
+
+void GameServer::delve_forsake(std::int64_t char_id) {
+  for (const auto& run : delves_) {
+    if (run->leader == char_id) continue;  // (what they opened stays theirs)
+    run->been.erase(char_id);
+    run->away.erase(char_id);
+  }
 }
 
 // Puts what a won floor is worth on the week's list, once.
@@ -283,14 +305,29 @@ void GameServer::settle_delve(DelveRun& run, const Zone& z) {
     if (delve_list_.record(m)) rows.push_back({m.week, m.char_id, m.name, m.depth, m.seconds, m.party, m.cleared_at});
   }
   spdlog::info("delve floor '{}' cleared in {} s by {} player(s)", run.zone, f->took_seconds, f->cleared_by.size());
+  save_delve_marks(std::move(rows));
+}
+
+void GameServer::save_delve_marks(std::vector<db::DelveMarkRecord> rows) {
   if (rows.empty()) return;
-  db_.post([rows = std::move(rows)](db::Repository& repo, db::DbWorker&) {
+  db_.post([this, rows = std::move(rows)](db::Repository& repo, db::DbWorker& w) {
     for (int attempt = 0; attempt < 3; ++attempt) {
       if (attempt > 0) std::this_thread::sleep_for(std::chrono::milliseconds(50 * attempt));
       if (repo.save_delve_marks(rows) == db::DbStatus::Ok) return;
     }
-    spdlog::error("the week's list of the delves could not be saved ({} rows)", rows.size());
+    spdlog::error("the week's list of the delves could not be saved ({} rows); it is tried again", rows.size());
+    w.complete([this, rows] {
+      for (const auto& row : rows) delve_marks_failed_.emplace(row.week, row.char_id);
+      delve_marks_retry_tick_ = tick_ + 10 * std::max<std::uint32_t>(1, cfg_.tick_rate);
+    });
   });
+}
+
+void GameServer::retry_delve_marks() {
+  std::vector<db::DelveMarkRecord> rows;
+  for (const auto& [week, cid] : std::exchange(delve_marks_failed_, {}))
+    if (const DelveMark* m = delve_list_.find(week, cid)) rows.push_back({m->week, m->char_id, m->name, m->depth, m->seconds, m->party, m->cleared_at});
+  save_delve_marks(std::move(rows));
 }
 
 void GameServer::close_delve_floor(const std::string& zone_id) {
@@ -337,6 +374,7 @@ void GameServer::delves_tick() {
     const bool done = phase == DelvePhase::Lost || (phase == DelvePhase::Won && run->away.empty()) || run->been.empty();
     if ((done && (z->delve()->begun || run->been.empty())) || now_ - run->empty_since >= static_cast<double>(R.empty_seconds)) run->zone.clear();
   }
+  if (!delve_marks_failed_.empty() && tick_ >= delve_marks_retry_tick_) retry_delve_marks();
   std::erase_if(delves_, [](const auto& run) { return run->zone.empty(); });
   // Floors no delve is at any more: gone on from, or given up.
   std::vector<std::string> old;

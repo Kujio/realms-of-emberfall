@@ -97,6 +97,7 @@ void Zone::delve_size() {
     companions += static_cast<int>(std::count_if(p.companions.begin(), p.companions.end(), [](const HiredCompanion& c) { return c.entity != 0; }));
   }
   const int company = std::clamp(event_company(here, companions), 1, kDelvePlayers);
+  f.seen = std::max(f.seen, company);
   if (company <= f.company) return;
   f.company = company;
   const DelveRules& R = content_.delves.rules;
@@ -211,6 +212,7 @@ void Zone::delve_bursts(ZoneSink& sink) {
     for (const EntityId id : hit)
       if (PlayerEntity* p = find(id); p && !p->dead) {
         combat_event(p->pos, 0, p->id, CombatKind::Hit, static_cast<std::uint32_t>(b.damage), "Ill Humours", sink);
+        mark_combat(*p);
         damage_player(*p, b.damage, 0, "a burst of ill humours", sink);
       }
   }
@@ -246,6 +248,9 @@ void Zone::finish_delve(bool won, ZoneSink& sink) {
   f.party = static_cast<int>(here.size());
   for (const EntityId id : here)
     if (PlayerEntity* p = find(id)) delve_reward(*p, sink);
+  // (Saved together: the first of them brings all the others along.)
+  for (const EntityId id : here)
+    if (const PlayerEntity* p = find(id); p && p->save_dirty) sink.zone_character_changed(*p);
 }
 
 void Zone::delve_reward(PlayerEntity& p, ZoneSink& sink) {
@@ -267,7 +272,7 @@ void Zone::delve_reward(PlayerEntity& p, ZoneSink& sink) {
       mark_inventory(p);
     }
     if (const int over = pay.tallies - got; over > 0) {
-      coin += static_cast<std::uint64_t>(over) * static_cast<std::uint64_t>(std::max(0, item->value));
+      coin += static_cast<std::uint64_t>(over) * vendor_sell_price(item->value, p.stats.stats.cha, rules_.economy);  // (Phase 68: what a vendor gives)
       say("Your pack is full: you are paid for " + counted(over, "tally", "tallies") + " instead.");
     }
   }
@@ -277,7 +282,6 @@ void Zone::delve_reward(PlayerEntity& p, ZoneSink& sink) {
   // (Someone brought along by friends far above them learns what they can make sense of.)
   award_xp(p, static_cast<std::uint64_t>(std::llround(pay.kills * static_cast<double>(kill_xp(p.level, std::min(s.level, p.level + 3), rules_.xp, rules_.con)))), sink);
   p.save_dirty = true;
-  sink.zone_character_changed(p);
 }
 
 void Zone::clear_delve(ZoneSink& sink) {

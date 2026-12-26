@@ -393,6 +393,7 @@ void GameServer::group_invite(Session& s, const std::string& name) {
   if (name.empty()) return system_to(s, "Invite whom? Target a player or /invite NAME.");
   if (!groups_loaded_) return system_to(s, "Groups are still being restored. Try again in a moment.");
   Session* to = in_world_by_name(name);
+  if (to && to->lingering) to = nullptr;  // Phase 68: dropped out: nobody to answer it
   if (!to || to->social.ignores(s.char_name)) return system_to(s, auth::normalize_character_name(name) + " is not online.");
   if (to == &s) return system_to(s, group_error_text(GroupError::InviteSelf));
   const GroupChange c = groups_.invite(s.char_id, s.char_name, to->char_id, now_ + static_cast<double>(content_.social.group_invite_seconds));
@@ -431,6 +432,7 @@ void GameServer::group_decline(Session& s) {
 void GameServer::group_leave(Session& s) {
   const GroupChange c = groups_.leave(s.char_id);
   if (!c.ok()) return system_to(s, group_error_text(c.error));
+  delve_forsake(s.char_id);
   system_to(s, "You leave the group.");
   group_changed(c, c.disbanded ? "Your group has disbanded." : s.char_name + " has left the group.", s.char_id);
 }
@@ -449,6 +451,7 @@ void GameServer::group_kick(Session& s, const std::string& name) {
   if (target == 0) return system_to(s, group_error_text(GroupError::NotMember));
   const GroupChange c = groups_.kick(s.char_id, target);
   if (!c.ok()) return system_to(s, group_error_text(c.error));
+  delve_forsake(target);
   if (Session* t = in_world_by_char(target)) system_to(*t, "You have been removed from the group.");
   group_changed(c, c.disbanded ? "Your group has disbanded." : target_name + " has been removed from the group.", target);
 }
@@ -668,6 +671,7 @@ void GameServer::guild_invite(Session& s, const std::string& name) {
   if (const GuildError e = guild_can_invite(*g, content_.social, s.char_id); e != GuildError::Ok) return system_to(s, guild_error_text(e));
   if (name.empty()) return system_to(s, "Invite whom? Target a player or /guildinvite NAME.");
   Session* to = in_world_by_name(name);
+  if (to && to->lingering) to = nullptr;  // Phase 68: dropped out: nobody to answer it
   if (!to || to->social.ignores(s.char_name)) return system_to(s, auth::normalize_character_name(name) + " is not online.");
   if (to == &s) return system_to(s, guild_error_text(GuildError::Self));
   if (guilds_.of(to->char_id) || to->guild_pending) return system_to(s, to->char_name + " is already in a guild.");

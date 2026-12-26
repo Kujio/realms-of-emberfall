@@ -832,17 +832,14 @@ std::optional<std::vector<CharacterRecord>> SqliteRepository::list_characters(st
 }
 
 DbStatus SqliteRepository::create_character(CharacterRecord& rec, int max_per_account) {
-  exec("BEGIN IMMEDIATE;");
-  try {
+  try {  // Phase 68 (audit H7): the BEGIN too; a busy database is this call's failure, not an exception
+    Tx tx(db_);
     Stmt count(db_, "SELECT COUNT(*) FROM characters WHERE account_id = ?1;");
     count.bind(1, rec.account_id);
     if (count.step() != SQLITE_ROW) throw std::runtime_error(count.error());
     const int existing = count.col_int(0);
     count.reset();
-    if (existing >= max_per_account) {
-      exec("ROLLBACK;");
-      return DbStatus::LimitReached;
-    }
+    if (existing >= max_per_account) return DbStatus::LimitReached;
     Stmt ins(db_,
              "INSERT INTO characters (account_id, name, race, class_id, city, level, zone, x, y, z, yaw, created_at, last_saved,"
              " bind_zone, bind_x, bind_y, bind_z, bind_yaw, coin, gender)"
@@ -853,10 +850,7 @@ DbStatus SqliteRepository::create_character(CharacterRecord& rec, int max_per_ac
     ins.bind(13, rec.bind_zone).bind(14, rec.bind_x).bind(15, rec.bind_y).bind(16, rec.bind_z).bind(17, rec.bind_yaw);
     ins.bind(18, to_i64(rec.coin)).bind(19, rec.gender);
     const int rc = ins.step();
-    if (rc == SQLITE_CONSTRAINT) {
-      exec("ROLLBACK;");
-      return DbStatus::Duplicate;
-    }
+    if (rc == SQLITE_CONSTRAINT) return DbStatus::Duplicate;
     if (rc != SQLITE_DONE) throw std::runtime_error(ins.error());
     rec.id = sqlite3_last_insert_rowid(db_);
     // The starting kit goes in with the character.
@@ -866,11 +860,10 @@ DbStatus SqliteRepository::create_character(CharacterRecord& rec, int max_per_ac
       if (kit.step() != SQLITE_DONE) throw std::runtime_error(kit.error());
       kit.reset();
     }
-    exec("COMMIT;");
+    tx.commit();
     return DbStatus::Ok;
   } catch (const std::exception& e) {
     spdlog::error("create_character failed: {}", e.what());
-    sqlite3_exec(db_, "ROLLBACK;", nullptr, nullptr, nullptr);
     return DbStatus::Error;
   }
 }
@@ -1241,43 +1234,67 @@ std::optional<AccountRecord> SqliteRepository::find_account_by_character(std::st
 }
 
 DbStatus SqliteRepository::set_account_ban(std::int64_t account_id, std::int64_t until, std::string_view reason) {
-  Stmt s(db_, "UPDATE accounts SET banned_until = ?1, ban_reason = ?2 WHERE id = ?3;");
-  s.bind(1, until).bind(2, reason).bind(3, account_id);
-  const int rc = s.step();
-  return changed_one(db_, rc, s.error(), "set_account_ban");
+  try {  // Phase 68 (audit H7): a failure is this call's failure result, never an exception
+    Stmt s(db_, "UPDATE accounts SET banned_until = ?1, ban_reason = ?2 WHERE id = ?3;");
+    s.bind(1, until).bind(2, reason).bind(3, account_id);
+    const int rc = s.step();
+    return changed_one(db_, rc, s.error(), "set_account_ban");
+  } catch (const std::exception& e) {
+    spdlog::error("set_account_ban failed: {}", e.what());
+    return DbStatus::Error;
+  }
 }
 
 DbStatus SqliteRepository::set_account_mute(std::int64_t account_id, std::int64_t until) {
-  Stmt s(db_, "UPDATE accounts SET muted_until = ?1 WHERE id = ?2;");
-  s.bind(1, until).bind(2, account_id);
-  const int rc = s.step();
-  return changed_one(db_, rc, s.error(), "set_account_mute");
+  try {  // Phase 68 (audit H7): a failure is this call's failure result, never an exception
+    Stmt s(db_, "UPDATE accounts SET muted_until = ?1 WHERE id = ?2;");
+    s.bind(1, until).bind(2, account_id);
+    const int rc = s.step();
+    return changed_one(db_, rc, s.error(), "set_account_mute");
+  } catch (const std::exception& e) {
+    spdlog::error("set_account_mute failed: {}", e.what());
+    return DbStatus::Error;
+  }
 }
 
 DbStatus SqliteRepository::set_account_admin(std::string_view username, bool admin) {
-  Stmt s(db_, "UPDATE accounts SET is_admin = ?1 WHERE username = ?2;");
-  s.bind(1, admin ? 1 : 0).bind(2, username);
-  const int rc = s.step();
-  return changed_one(db_, rc, s.error(), "set_account_admin");
+  try {  // Phase 68 (audit H7): a failure is this call's failure result, never an exception
+    Stmt s(db_, "UPDATE accounts SET is_admin = ?1 WHERE username = ?2;");
+    s.bind(1, admin ? 1 : 0).bind(2, username);
+    const int rc = s.step();
+    return changed_one(db_, rc, s.error(), "set_account_admin");
+  } catch (const std::exception& e) {
+    spdlog::error("set_account_admin failed: {}", e.what());
+    return DbStatus::Error;
+  }
 }
 
 DbStatus SqliteRepository::append_audit(const AuditRecord& e) {
-  Stmt s(db_, "INSERT INTO audit_log (at, account, character, command, target, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6);");
-  s.bind(1, e.at).bind(2, e.account).bind(3, e.character).bind(4, e.command).bind(5, e.target).bind(6, e.detail);
-  if (s.step() != SQLITE_DONE) {
-    spdlog::error("append_audit failed: {}", s.error());
+  try {  // Phase 68 (audit H7), as above
+    Stmt s(db_, "INSERT INTO audit_log (at, account, character, command, target, detail) VALUES (?1, ?2, ?3, ?4, ?5, ?6);");
+    s.bind(1, e.at).bind(2, e.account).bind(3, e.character).bind(4, e.command).bind(5, e.target).bind(6, e.detail);
+    if (s.step() != SQLITE_DONE) {
+      spdlog::error("append_audit failed: {}", s.error());
+      return DbStatus::Error;
+    }
+    return DbStatus::Ok;
+  } catch (const std::exception& ex) {
+    spdlog::error("append_audit failed: {}", ex.what());
     return DbStatus::Error;
   }
-  return DbStatus::Ok;
 }
 
 std::vector<AuditRecord> SqliteRepository::recent_audit(int limit) {
   std::vector<AuditRecord> out;
-  Stmt s(db_, "SELECT at, account, character, command, target, detail FROM audit_log ORDER BY id DESC LIMIT ?1;");
-  s.bind(1, std::clamp(limit, 1, 1000));
-  int rc = SQLITE_ROW;
-  while ((rc = s.step()) == SQLITE_ROW) out.push_back({s.col_i64(0), s.col_text(1), s.col_text(2), s.col_text(3), s.col_text(4), s.col_text(5)});
-  if (rc != SQLITE_DONE) spdlog::error("recent_audit failed: {}", s.error());
+  try {  // Phase 68 (audit H7), as above
+    Stmt s(db_, "SELECT at, account, character, command, target, detail FROM audit_log ORDER BY id DESC LIMIT ?1;");
+    s.bind(1, std::clamp(limit, 1, 1000));
+    int rc = SQLITE_ROW;
+    while ((rc = s.step()) == SQLITE_ROW) out.push_back({s.col_i64(0), s.col_text(1), s.col_text(2), s.col_text(3), s.col_text(4), s.col_text(5)});
+    if (rc != SQLITE_DONE) spdlog::error("recent_audit failed: {}", s.error());
+  } catch (const std::exception& e) {
+    spdlog::error("recent_audit failed: {}", e.what());
+  }
   return out;
 }
 

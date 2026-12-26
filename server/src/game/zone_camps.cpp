@@ -32,6 +32,9 @@ const Zone::SpawnGroup* Zone::camp_of(const MobEntity& m) const {
   return g.spawn.camp ? &g : nullptr;
 }
 
+// Phase 68: what goes over every creature of the zone is done twice a second, each camp (or member) in its own tick.
+bool Zone::looks_about(std::size_t who) const { return (tick_ + who) % std::max<std::uint32_t>(1, ticks(0.5f)) == 0; }
+
 int Zone::free_camp_seat(std::size_t group) const {
   if (group >= groups_.size()) return -1;
   const SpawnGroup& g = groups_[group];
@@ -234,6 +237,7 @@ bool Zone::start_errand(MobEntity& m, SpawnGroup& g, ZoneSink& sink) {
   // turns: the one who went last waits while another (not the watch, not charmed) could go instead.
   const Vec3 fire{g.spawn.x, 0.0f, g.spawn.z};
   const float near_fire = c.camp_errand_min_distance;  // (nearer than any errand takes one)
+  if (!looks_about(m.id)) return false;  // Phase 68
   bool kept = false;
   bool another_could_go = false;
   for (const auto& [oid, o] : mobs_) {
@@ -654,6 +658,7 @@ void Zone::tick_nod(std::size_t group, ZoneSink& sink) {
 void Zone::call_up(std::size_t group, ZoneSink& sink) {
   SpawnGroup& g = groups_[group];
   if (g.wake_tick == 0) return;
+  if (tick_ < g.wake_tick && !looks_about(group)) return;  // Phase 68
   MobEntity* watch = nullptr;
   for (auto& [id, o] : mobs_)
     if (o.spawn_index == group && o.alive() && o.camp_seat == 0 && camp_of(o)) watch = &o;
@@ -818,6 +823,7 @@ void Zone::tick_suppers(ZoneSink& sink) {
       if (c && c->alive() && c->spawn_index == gi && calm_state(c->state) && camp_of(*c)) continue;
       // The cook: whoever is calm and awake, not the watch if another can (the watch keeps an eye out meanwhile).
       g.cook = 0;
+      if (tick_ < g.cook_look) continue;  // Phase 68: nobody could a moment ago
       int best = 1 << 30;
       for (const auto& [id, o] : mobs_) {
         if (o.spawn_index != gi || !o.alive() || o.camp_seat < 0 || !camp_of(o) || !calm_state(o.state)) continue;
@@ -831,6 +837,7 @@ void Zone::tick_suppers(ZoneSink& sink) {
           g.cook = id;
         }
       }
+      if (g.cook == 0) g.cook_look = tick_ + ticks(0.5f);
       if (g.breakfast && g.cook == 0 && !can_breakfast(gi)) give_up_meal(g);  // (a rare cooked it, and has gone: no use waiting)
       continue;
     }

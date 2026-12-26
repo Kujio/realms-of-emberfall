@@ -79,6 +79,7 @@ class EnetTransport final : public Transport {
   std::uint64_t bytes_received_ = 0;
   std::unordered_map<PeerId, _ENetPeer*> peers_;
   std::unordered_map<const _ENetPeer*, PeerId> ids_;
+  std::unordered_set<PeerId> closing_;  // Phase 68: on their way out; nothing they send counts any more
   // Phase 34: relays and their sessions. With relays, ENet's own per-address limit (which would count all
   // of a relay's players as one) is lifted and kept here for direct players; the relay keeps its own, and
   // each relay session (one player's socket) may hold one connection.

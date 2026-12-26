@@ -92,6 +92,7 @@ class AuthService {
   void clear_failed_logins(const std::string& username);
   std::mutex fail_mu_;
   std::unordered_map<std::string, Failures> failures_;
+  std::chrono::steady_clock::time_point next_sweep_{};
 };
 
 }  // namespace ef::auth

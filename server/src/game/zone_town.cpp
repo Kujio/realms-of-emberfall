@@ -383,7 +383,10 @@ void Zone::mob_attend(MobEntity& m, const PlayerEntity& p, float seconds) {
   if (dx * dx + dz * dz > 1e-6f) m.yaw = facing(dx, dz);
   end_chat(m);  // Phase 52: it breaks off a word with another townsperson to answer
   end_task(m, true);  // Phase 54: or its work
-  if (!off_duty(m)) m.pause_until = std::max(m.pause_until, tick_ + ticks(seconds));  // (Phase 51: never cut short)
+  if (!off_duty(m)) {
+    m.hail_until = std::max(m.hail_until, tick_ + ticks(seconds));
+    m.pause_until = std::max(m.pause_until, m.hail_until);  // (Phase 51: never cut short)
+  }
   m.changed_tick = tick_;
 }
 
@@ -505,6 +508,8 @@ void Zone::end_shop(MobEntity& m) {
   if (m.shop == ShopStep::None) return;
   if (MobEntity* h = find_mob(m.shop_at); h && h->serving == m.id) {
     h->serving = 0;
+    // Phase 68: nobody is coming any more: it need not stand there (unless a player had it wait).
+    h->pause_until = std::max(tick_, h->hail_until);
     h->next_shop_tick = tick_ + ticks(kHawkerGap);
   }
   m.shop = ShopStep::None;

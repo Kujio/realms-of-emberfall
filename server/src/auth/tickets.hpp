@@ -13,7 +13,6 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include "db/repository.hpp"
@@ -63,6 +62,10 @@ class TicketStore {
   void open_nonce(const std::string& nonce);
   void close_nonce(const std::string& nonce);
   bool nonce_live(const std::string& nonce) const;  // true when tracking is off
+  // Phase 68 (audit H9): one more login is tried for this connection. False if it is not a live one, or has had all
+  // its tries: one game connection must not pay for password hashing without end. (Always true when tracking is off.)
+  static constexpr int kMostTries = 8;
+  bool use_nonce(const std::string& nonce);
 
   // Phase 19 (PR #13 review): drops a ticket whose answer never reached its client (wiped; unknown: no-op).
   void revoke(const std::string& ticket);
@@ -90,7 +93,7 @@ class TicketStore {
   mutable std::mutex mu_;
   std::unordered_map<std::string, Entry> tickets_;
   bool track_nonces_ = false;
-  std::unordered_set<std::string> open_nonces_;
+  std::unordered_map<std::string, int> open_nonces_;  // and how many logins each has tried
 };
 
 // Phase 19: a session's hold on its nonce in the ticket store's live set, given back when the session is

@@ -701,9 +701,10 @@ TEST_CASE("events: what works slowly counts too, and wounds from an earlier one 
   const EntityId hirer = f.zone.add_player(init);
   const EntityId healer = f.add("Mercy", 20, 62, 60, "cleric");
   f.run(30);
-  f.zone.find(f.me)->event_hurt_tick = f.t;
+  f.zone.find(f.me)->event_hurt = {f.t, 50.0};
   f.begin();
-  CHECK(f.zone.find(f.me)->event_hurt_tick == 0);
+  CHECK(f.zone.find(f.me)->event_hurt.tick == 0);
+  CHECK(f.zone.find(f.me)->event_hurt.wounds == 0.0);
   const EntityId giant_id = f.of(EventRole::Leader).at(0);
   MobEntity* leader = f.zone.find_mob(giant_id);
   MobEntity* pet = nullptr;
@@ -723,7 +724,7 @@ TEST_CASE("events: what works slowly counts too, and wounds from an earlier one 
   // ... and what a lasting spell heals of it counts for its caster: as much as it healed.
   pet = f.zone.find_mob(pet_id);
   REQUIRE(pet);
-  CHECK(pet->event_hurt_tick > 0);
+  CHECK(pet->event_hurt.tick > 0);
   pet->hp = pet->stats.max_hp / 2;
   f.zone.force_effect(pet_id, spell("soothing_glow"), 20, f.sink, healer);
   f.run(20 * 7);
@@ -742,7 +743,7 @@ TEST_CASE("events: what works slowly counts too, and wounds from an earlier one 
       PlayerEntity* p = f.zone.find(f.me);
       p->pos = {-60, 0, -60};
       p->hp = p->stats.max_hp / 2;
-      p->event_hurt_tick = hurt ? f.t : 0;
+      p->event_hurt = hurt ? EventHurt{f.t, 1.0e6} : EventHurt{};
       leader = f.zone.find_mob(giant_id);
       leader->hp = leader->stats.max_hp;
       f.zone.tick(++f.t, f.sink);
@@ -761,7 +762,7 @@ TEST_CASE("events: with no room for a token, it is paid in coin", "[events][zone
   f.slay(f.of(EventRole::Leader).at(0));
   REQUIRE(f.until(3, [&] { return f.event().phase == EventPhase::Won; }));
   CHECK(count_of(p, token_of(f.def)) == 0);
-  CHECK(p.coin >= coin + static_cast<std::uint64_t>(3 * content().find_item(token_of(f.def))->value));
+  CHECK(p.coin >= coin + static_cast<std::uint64_t>(3 * vendor_sell_price(content().find_item(token_of(f.def))->value, p.stats.stats.cha, content().rules.economy)));
   CHECK(f.sink.chat_count(f.me, "Your pack is full") >= 1);
 }
 

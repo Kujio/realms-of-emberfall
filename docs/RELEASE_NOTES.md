@@ -1,3 +1,28 @@
+# Realms of Emberfall 0.61.0
+
+Fixes from an outside audit. The protocol stays v40 and the database schema v15, so a 0.60.0 client still connects; update both for all of the fixes.
+
+**For servers:** `client_download_url` must now be an https address (or empty): the server does not start with an http one.
+
+## Downloads
+
+- `EmberfallSetup-0.61.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.61.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Delves are won by those they were made for**: nobody joins a floor far beneath them, or walks in while its keeper is awake. Afterwards, anyone may.
+- **World events pay for a part in them**: not for a single scratch, nor to those far too low for them.
+- **Hired companions break off when you fall**, and are back when you are up again.
+- **Being poisoned keeps you in the fight**, and the ferry does not wait for anyone who is in one.
+- **Dark delves are dark**: the torches burn low there.
+- **Tidier windows**: panels fit their text, one shopkeeper's window closes another's, and Escape closes Settings.
+- **Safer logins**, and server addresses may be IPv6 (`[::1]:7777`).
+
 # Realms of Emberfall 0.60.0
 
 Creatures of our own. Only the client changes: the protocol stays v40 and the database schema v15, so a 0.59.0 client can still connect, but

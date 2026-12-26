@@ -166,7 +166,7 @@ EnetTransport::~EnetTransport() {
 
 void EnetTransport::send(PeerId peer, std::uint8_t channel, std::span<const std::uint8_t> data, bool reliable) {
   auto it = peers_.find(peer);
-  if (it == peers_.end() || channel >= channels_) return;
+  if (it == peers_.end() || channel >= channels_ || closing_.contains(peer)) return;
   const enet_uint32 flags = reliable ? ENET_PACKET_FLAG_RELIABLE : ENET_PACKET_FLAG_UNRELIABLE_FRAGMENT;
   ENetPacket* pkt = enet_packet_create(data.data(), data.size(), flags);
   if (pkt != nullptr && enet_peer_send(it->second, channel, pkt) == 0) return;
@@ -175,13 +175,17 @@ void EnetTransport::send(PeerId peer, std::uint8_t channel, std::span<const std:
   // so the connection cannot go on.
   if (reliable) {
     spdlog::warn("peer {}: ENet refused a reliable packet of {} bytes; closing the connection", peer, data.size());
-    enet_peer_disconnect_later(it->second, 0);
+    disconnect_later(peer);
   }
 }
 
 void EnetTransport::disconnect_later(PeerId peer) {
   auto it = peers_.find(peer);
-  if (it != peers_.end()) enet_peer_disconnect_later(it->second, 0);
+  if (it == peers_.end()) return;
+  // Phase 68 (audit M3): ENet holds the peer until what was sent to it is acknowledged (a client that acknowledges
+  // nothing: until it times out). Meanwhile nothing it sends is listened to any more.
+  closing_.insert(peer);
+  enet_peer_disconnect_later(it->second, 0);
 }
 
 void EnetTransport::enable_encryption(PeerId peer, const std::array<std::uint8_t, 32>& /*session_key*/) {
@@ -208,16 +212,17 @@ bool EnetTransport::dispatch(void* raw, TransportHandler& handler) {
       const PeerId id = it->second;
       ids_.erase(it);
       peers_.erase(id);
+      closing_.erase(id);
       handler.on_disconnect(id);
       return true;
     }
     case ENET_EVENT_TYPE_RECEIVE: {
       auto it = ids_.find(ev.peer);
-      if (it != ids_.end()) {
+      if (it != ids_.end() && !closing_.contains(it->second)) {
         if (ev.packet->dataLength > max_recv_) {  // no client sends this much: drop it and the connection
           spdlog::warn("peer {}: incoming packet of {} bytes is over the limit; closing the connection", it->second,
                        ev.packet->dataLength);
-          enet_peer_disconnect_later(ev.peer, 0);
+          disconnect_later(it->second);
         } else {
           handler.on_packet(it->second, ev.channelID, std::span<const std::uint8_t>(ev.packet->data, ev.packet->dataLength));
         }

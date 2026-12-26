@@ -591,7 +591,8 @@ void Zone::player_swing(PlayerEntity& p, MobEntity& m, ZoneSink& sink, bool coun
   } else {
     engage(m, p, 1.0, sink);
   }
-  if (out.result == SwingResult::Riposte && !counter && m.alive() && m.stunned_until <= tick_ && m.windup.id == 0)
+  if (out.result == SwingResult::Riposte && !counter && m.alive() && m.stunned_until <= tick_ && m.windup.id == 0 &&
+      (control_bits(m.buffs) & (kControlMez | kControlFear)) == 0)  // Phase 68
     mob_swing(m, p, sink, true);  // (Phase 60: nor does it strike back while it winds up)
 }
 
@@ -630,6 +631,7 @@ void Zone::mob_swing(MobEntity& m, PlayerEntity& p, ZoneSink& sink, bool counter
 void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double bonus_threat, ZoneSink& sink, bool direct,
                       MobEntity* via_pet) {
   if (!m.alive() || damage <= 0) return;
+  if (m.state == AiState::Leash) return;  // Phase 68: on its way home nothing hurts it (a lasting spell still on it neither)
   if (m.is_pet() || m.def->civilian) return;  // players and their pets never hurt pets (Phase 36: nor townsfolk)
   on_mob_damaged(m, direct, sink);  // damage breaks mez (and sometimes root)
   // Loot and XP rights count only the HP actually removed, so an overkill finishing blow
@@ -654,7 +656,7 @@ void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double b
 
 void Zone::damage_player(PlayerEntity& p, int damage, EntityId source, const std::string& source_name, ZoneSink& sink) {
   if (p.dead || damage <= 0) return;
-  event_note_taken(p, p.event_hurt_tick, source, std::min(damage, p.hp));  // Phase 65
+  event_note_taken(p, p.event_hurt, source, std::min(damage, p.hp));  // Phase 65
   p.hp -= damage;
   p.changed_tick = tick_;
   // Damage breaks mez on players too (only the mez line; the rest of that spell stays).
@@ -805,6 +807,14 @@ void Zone::kill_player(PlayerEntity& p, EntityId killer, const std::string& kill
   if (p.pet != 0)
     if (MobEntity* pet = find_mob(p.pet)) release_pet(*pet, false, "Your pet fades away as you die.", sink);
   p.pet = 0;
+  // Phase 68: so do their companions, or they would win the fight for someone who is dead. They are back once their
+  // player is up again.
+  bool left = false;
+  for (HiredCompanion& h : p.companions) {
+    left = left || h.entity != 0;
+    send_away(h, sink);
+  }
+  if (left) combat_text(p, "Your companions break off as you fall.", sink);
   p.dead = true;
   p.hp = 0;
   stop_attacks(p);

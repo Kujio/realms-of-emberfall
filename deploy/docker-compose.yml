@@ -27,6 +27,8 @@ services:
       EMBERFALL_CLIENT_DOWNLOAD_URL: ${EMBERFALL_CLIENT_DOWNLOAD_URL-https://github.com/Kujio/realms-of-emberfall/releases/latest}
     volumes:
       - emberfall-data:/var/lib/emberfall
+    ulimits:
+      nofile: 65536 # one socket for each login under way (at most 1024), and the database's and logs' files
     stop_signal: SIGTERM
     stop_grace_period: 20s
     logging:

@@ -127,6 +127,10 @@ void TlsLoginServer::start() {
     listen_fd_ = -1;
     throw TlsError("login: cannot listen on " + cfg_.bind_address + ":" + std::to_string(cfg_.port) + ": " + err);
   }
+  for (const std::string& ip : cfg_.trusted_proxies) {
+    in_addr a{};
+    if (::inet_pton(AF_INET, ip.c_str(), &a) != 1) spdlog::warn("TLS login: trusted proxy {} is not an IPv4 address: logins cannot come through it", ip);
+  }
   sockaddr_in bound{};
   socklen_t blen = sizeof(bound);
   ::getsockname(listen_fd_, reinterpret_cast<sockaddr*>(&bound), &blen);
@@ -181,12 +185,22 @@ bool TlsLoginServer::allow_ip(const std::string& ip) {
   // One address may hold only a few connections at once, and open them only so fast.
   if (auto a = active_per_ip_.find(ip); a != active_per_ip_.end() && a->second >= cfg_.max_concurrent_per_ip) return false;
   if (per_ip_.size() > 10000) {
-    // Forget addresses whose budget has refilled (idle ones), not every limit at once.
-    for (auto it = per_ip_.begin(); it != per_ip_.end();) {  // (a loop: refilling a bucket changes it)
-      if (!active_per_ip_.contains(it->first) && it->second.tokens(now) >= cfg_.attempt_burst_per_ip) it = per_ip_.erase(it);
-      else ++it;
+    // Forget addresses whose budget has refilled (idle ones), not every limit at once. Phase 68 (audit H9): once a
+    // second at most, whatever comes in.
+    if (now >= next_sweep_) {
+      next_sweep_ = now + 1.0;
+      for (auto it = per_ip_.begin(); it != per_ip_.end();) {  // (a loop: refilling a bucket changes it)
+        if (!active_per_ip_.contains(it->first) && it->second.tokens(now) >= cfg_.attempt_burst_per_ip) it = per_ip_.erase(it);
+        else ++it;
+      }
     }
-    if (per_ip_.size() > 10000 && !per_ip_.contains(ip)) return false;  // still flooded: no room for a new address
+    // Still flooded: some address with nothing open is forgotten for a new one, which is not shut out for the flood's
+    // sake. (Few have anything open: max_connections, so this looks at few.)
+    if (per_ip_.size() > 10000 && !per_ip_.contains(ip)) {
+      const auto idle = std::find_if(per_ip_.begin(), per_ip_.end(), [&](const auto& e) { return !active_per_ip_.contains(e.first); });
+      if (idle == per_ip_.end()) return false;
+      per_ip_.erase(idle);
+    }
   }
   auto it = per_ip_.try_emplace(ip, cfg_.attempts_per_second_per_ip, cfg_.attempt_burst_per_ip).first;
   if (!it->second.consume(1.0, now)) return false;
@@ -208,7 +222,15 @@ void TlsLoginServer::accept_ready() {
     sockaddr_storage ss{};
     socklen_t slen = sizeof(ss);
     const int fd = ::accept4(listen_fd_, reinterpret_cast<sockaddr*>(&ss), &slen, SOCK_CLOEXEC | SOCK_NONBLOCK);
-    if (fd < 0) return;  // EAGAIN: nothing more waiting (or a transient error)
+    if (fd < 0) {
+      // Phase 68: out of file handles, the connection stays in the queue and poll would report it again at once,
+      // for ever: leave the door shut for a moment. (Anything else: nothing more waiting, or a transient error.)
+      if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS || errno == ENOMEM) {
+        accept_again_ = Clock::now() + std::chrono::milliseconds(200);
+        spdlog::warn("TLS login: cannot accept a connection: {}", std::system_category().message(errno));
+      }
+      return;
+    }
     std::string ip = peer_ip(ss);
     if (conns_.size() >= cfg_.max_connections) {
       ::close(fd);  // full: shed load
@@ -304,6 +326,7 @@ void TlsLoginServer::drive(Conn& c) {
             c.in.insert(c.in.end(), buf.begin(), buf.begin() + got);
             continue;
           }
+          if (got < 0 && errno == EINTR) continue;
           if (got < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
             c.want = POLLIN;
             return;
@@ -426,9 +449,11 @@ void TlsLoginServer::io_loop() {
   while (!stop_) {
     pfds.clear();
     ids.clear();
-    pfds.push_back({listen_fd_, POLLIN, 0});
+    const bool shut = Clock::now() < accept_again_;  // (poll passes over a negative descriptor)
+    pfds.push_back({shut ? -1 : listen_fd_, POLLIN, 0});
     pfds.push_back({wake_r_, POLLIN, 0});
     auto soonest = Clock::now() + std::chrono::milliseconds(500);
+    if (shut) soonest = std::min(soonest, accept_again_);
     for (auto& [id, c] : conns_) {
       soonest = std::min(soonest, c->deadline);
       if (c->want == 0) continue;

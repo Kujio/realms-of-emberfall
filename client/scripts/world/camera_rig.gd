@@ -28,6 +28,7 @@ var ceiling: float = INF
 ## The distance the camera stands at now (at most `distance`).
 var reach: float = 7.0
 var _camera: Camera3D
+var _drag: bool = false  # Phase 68: the right button went down over the world, not over a window
 
 
 func _ready() -> void:
@@ -48,17 +49,21 @@ func _exit_tree() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var mb: InputEventMouseButton = event as InputEventMouseButton
+	if mb != null and mb.button_index == MOUSE_BUTTON_RIGHT:
+		_drag = mb.pressed
 	if mb != null and mb.pressed:
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
 			distance = maxf(2.5, distance - 0.75)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			distance = minf(25.0, distance + 0.75)
 	var mm: InputEventMouseMotion = event as InputEventMouseMotion
-	if mm != null and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+	if mm != null and _drag:
 		pitch = clampf(pitch - mm.relative.y * PITCH_SENSITIVITY, -1.3, 0.35)
 
 
 func _process(delta: float) -> void:
+	if _drag and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):  # (let go over a window)
+		_drag = false
 	if target == null:
 		return
 	global_position = target.global_position + Vector3(0.0, HEAD, 0.0)

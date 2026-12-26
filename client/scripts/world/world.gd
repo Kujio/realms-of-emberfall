@@ -1242,6 +1242,8 @@ func _on_strike_end(msg: Dictionary) -> void:
 		return
 	var who: Node3D = _anchor_of(int(s["entity"]))
 	fx.cast(who, 0, "", false)
+	fx.cast_ended(who, false)  # Phase 68: (the marks burst; there is no ring round the caster)
+	_note_cast_end(int(s["entity"]))
 	if who != null:
 		who.call("on_cast_end", landed, true)
 	if not landed:
@@ -1477,7 +1479,7 @@ func _on_world_message(msg: Dictionary) -> void:
 			hud.world_ui.call("set_factions", factions)
 		Proto.NPC_DIALOG:
 			last_dialog = msg
-			hud.crafts.call("close_windows")
+			_close_offers()
 			hud.world_ui.call("show_dialog", msg)
 		Proto.QUEST_JOURNAL:
 			quest_journal = msg
@@ -1503,17 +1505,17 @@ func _on_world_message(msg: Dictionary) -> void:
 			hud.world_ui.call("set_titles", msg)
 		Proto.TRAVEL_OPTIONS:
 			last_travel = msg
-			hud.crafts.call("close_windows")
+			_close_offers()
 			hud.world_ui.call("show_travel", msg)
 		Proto.VENDOR_WINDOW:
 			last_vendor = msg
 			if int(msg["npc_id"]) != 0:
-				hud.crafts.call("close_windows")
+				_close_offers()
 			hud.items.call("show_vendor", msg)
 		Proto.BANK_WINDOW:
 			bank_open = int(msg["npc_id"]) != 0
 			if bank_open:
-				hud.crafts.call("close_windows")
+				_close_offers()
 			hud.items.call("show_bank", msg)
 		Proto.TRADE_INVITE:
 			hud.items.call("show_invite", msg)
@@ -1526,7 +1528,7 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.AUCTION_WINDOW:
 			auction_npc = int(msg["npc_id"])
 			if auction_npc != 0:
-				hud.crafts.call("close_windows")
+				_close_offers()
 			hud.items.call("show_auction", msg)
 		Proto.AUCTION_RESULTS:
 			last_auction_results = msg
@@ -1597,7 +1599,7 @@ func _on_fight_stage(msg: Dictionary) -> void:
 	fight_stages[eid] = msg
 	if eid == target_id:
 		hud.set_fight_stage(msg)
-	if not before.is_empty() and stage > int(before["stage"]) and stage - 2 < marks.size():
+	if not before.is_empty() and stage >= 2 and stage > int(before["stage"]) and stage - 2 < marks.size():
 		stage_banner.announce(_name_of(eid, true), str((marks[stage - 2] as Dictionary)["name"]))
 
 
@@ -2047,6 +2049,7 @@ func _build_hud() -> void:
 	hud.world_ui.set("grouped", func() -> bool: return (group_state.get("members", []) as Array).size() > 1)
 	hud.world_ui.set("level_source", func() -> int: return my_level)
 	hud.world_ui.call("set_map_source", map_snapshot, str(info["zone_id"]))
+	hud.events.set("out_of_the_way", str(info.get("delve", "")) != "")  # Phase 68: (before the floor's first word)
 	hud.events.connect("go_requested", func(id: String) -> void: Net.send(Proto.encode_event_go({"id": id})))
 	hud.events.connect("announced", func(over: String, title: String) -> void:
 		UI.sound("invite")
@@ -2147,6 +2150,13 @@ func _typing() -> bool:
 	if focus is LineEdit or focus is TextEdit:
 		return true
 	return chat.is_typing() or bool(hud.crafts.call("is_typing"))
+
+
+## Phase 68: what a recruiter, a warden or a crafting station has open goes when somebody else answers.
+func _close_offers() -> void:
+	hud.crafts.call("close_windows")
+	hud.companions.call("close_windows")
+	hud.delves.call("close_windows")
 
 
 ## Opening a station closes every other NPC window: the vendor, bank and auction (items), the trainer,

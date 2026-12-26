@@ -155,7 +155,9 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
           mob_say(m, s.message.empty() ? "calls for aid!" : s.message, sink);
           for (int k = 0; k < s.count; ++k) {
             const float a = static_cast<float>(k) * 2.0f * kPi / static_cast<float>(std::max(1, s.count)) + static_cast<float>(m.adds_fired[i]);
-            const EntityId id = spawn_mob(*add, {m.pos.x + std::cos(a) * 4.0f, m.pos.y, m.pos.z + std::sin(a) * 4.0f});
+            Vec3 at{m.pos.x + std::cos(a) * 4.0f, m.pos.y, m.pos.z + std::sin(a) * 4.0f};
+            if (!collision_.segment_clear(m.pos, at)) at = m.pos;  // Phase 68: never behind a wall
+            const EntityId id = spawn_mob(*add, at);
             if (MobEntity* am = find_mob(id)) {
               am->home = m.home;
               am->add_of = m.id;
@@ -174,7 +176,17 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
         // A blast around the mob needs no player target (a pet may be holding it); everything else does, or (Phase 62)
         // a hired companion's.
         const bool around_self = s.type == MobSpecialType::Aoe && s.on_self;
+        const AbilityDef* a = s.type == MobSpecialType::Summon ? nullptr : content_.find_mob_spell(s.effect);
+        // Phase 68: held by an ordinary pet, it casts past it at those who sent it; a summons is for whom it fights.
+        EntityId victim = target;
+        const float spell_reach = a && a->range > 0.0f ? a->range : 40.0f;
         const Vec3* aim = aim_at(target);
+        if (!aim && s.type == MobSpecialType::Summon) {
+          if (const MobEntity* pet = find_mob(target); pet && pet->alive() && pet->is_pet()) aim = &pet->pos;
+        } else if (!aim && !around_self) {
+          aim = aim_past_pet(m, victim, s.type == MobSpecialType::Cast && s.range > 0.0f ? s.range : spell_reach);
+        }
+        PlayerEntity* vp = find(victim);
         if (!around_self && !aim) break;
         const float d = aim ? horizontal_distance(m.pos, *aim) : 0.0f;
         if (s.type == MobSpecialType::Summon) {
@@ -182,7 +194,8 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
           m.special_ready[i] = tick_ + ticks(s.every);
           mob_say(m, s.message.empty() ? "You will not escape me!" : s.message, sink);
           const Vec3 f = forward_of(m.yaw);
-          const Vec3 to{m.pos.x + f.x * 2.0f, 0.0f, m.pos.z + f.z * 2.0f};
+          Vec3 to{m.pos.x + f.x * 2.0f, 0.0f, m.pos.z + f.z * 2.0f};
+          if (!collision_.segment_clear(m.pos, to)) to = {m.pos.x, 0.0f, m.pos.z};  // Phase 68: never behind a wall
           if (tp) {
             relocate(*tp, to, tp->yaw, sink, "summoned");
           } else if (MobEntity* c = find_mob(target)) {
@@ -194,7 +207,6 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
           }
           break;
         }
-        const AbilityDef* a = content_.find_mob_spell(s.effect);
         if (!a) break;
         if (s.type == MobSpecialType::Aoe && s.warn > 0.0f) {
           if (!start_strike(m, i, aim, sink)) break;
@@ -206,16 +218,15 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
           if (!collision_.segment_clear(m.pos, *aim)) break;
           m.special_ready[i] = tick_ + ticks(s.every);
           mob_say(m, s.message, sink);
-          if (tp) mob_cast(m, *a, *tp, sink);
-          else if (MobEntity* c = find_mob(target)) mob_cast_pet(m, *a, *c, sink);
+          if (vp) mob_cast(m, *a, *vp, sink);
+          else if (MobEntity* c = find_mob(victim)) mob_cast_pet(m, *a, *c, sink);
           break;
         }
         // Area: everyone within `range` of the target (or of the mob). Phase 18: a blast aimed at a target
         // needs it within the spell's reach and in sight (not across the dungeon or through a wall), and
         // the blast itself does not go through walls.
         if (!around_self) {
-          const float reach_to = a->range > 0.0f ? a->range : 40.0f;
-          if (d > reach_to || !collision_.segment_clear(m.pos, *aim)) break;
+          if (d > spell_reach || !collision_.segment_clear(m.pos, *aim)) break;
         }
         m.special_ready[i] = tick_ + ticks(s.every);
         const Vec3 centre = around_self ? m.pos : *aim;
@@ -224,7 +235,7 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
         grid_.query(centre.x, centre.z, s.range, scratch_dead_);
         const std::vector<EntityId> hit(scratch_dead_.begin(), scratch_dead_.end());
         for (EntityId id : hit)
-          if (PlayerEntity* p = find(id); p && !p->dead && horizontal_distance(p->pos, centre) <= s.range && collision_.segment_clear(centre, p->pos)) {
+          if (PlayerEntity* p = find(id); p && !p->dead && !p->transferring && horizontal_distance(p->pos, centre) <= s.range && collision_.segment_clear(centre, p->pos)) {
             if (!find_mob(m.id) || !m.alive()) return;
             mob_cast(m, *a, *p, sink);
           } else if (MobEntity* c = find_mob(id); c && c->companion && c->alive() && horizontal_distance(c->pos, centre) <= s.range && collision_.segment_clear(centre, c->pos)) {
@@ -353,7 +364,10 @@ bool Zone::start_strike(MobEntity& m, std::size_t special, const Vec3* target, Z
           const float d = static_cast<float>(step);
           const Vec3 at{m.pos.x + f.x * d, m.pos.y, m.pos.z + f.z * d};
           if (at.x < b.min_x || at.x > b.max_x || at.z < b.min_z || at.z > b.max_z) break;
-          if (!collision_.segment_clear(m.pos, at)) break;
+          // Phase 68: with room for its body all the way, and no further than it may go from its home (it would turn back at
+          // once, whole again).
+          if (!collision_.segment_clear(m.pos, at) || !collision_.sweep_clear(m.pos.x, m.pos.z, at.x, at.z, kMobBodyRadius)) break;
+          if (const float out = horizontal_distance(at, m.home); out > m.def->leash_radius && out > horizontal_distance(m.pos, m.home)) break;
           range = d;
         }
         if (range < 4.0f) return false;

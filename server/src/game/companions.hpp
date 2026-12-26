@@ -165,7 +165,8 @@ const AbilityDef* companion_best(const Content& c, const std::vector<std::string
 // The heal for someone who lacks `missing` health: the greatest that is not mostly wasted, or the greatest there is
 // when `urgent`.
 // Only what `mana` pays for (nullptr: nothing).
-const AbilityDef* companion_heal(const Content& c, const CompanionKindDef& kind, int level, int missing, bool urgent, int mana = std::numeric_limits<int>::max());
+const AbilityDef* companion_heal(const Content& c, const CompanionKindDef& kind, int level, int missing, bool urgent, int mana = std::numeric_limits<int>::max(),
+                                 float heal_mult = 0.0f);  // (0: its kind's, without what a keepsake adds)
 // The best of `ids` for its level that `mana` pays for and that works on a creature of that body ("undead", ...).
 const AbilityDef* companion_nuke(const Content& c, const std::vector<std::string>& ids, int level, int mana, std::string_view body);
 

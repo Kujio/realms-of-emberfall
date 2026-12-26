@@ -25,7 +25,6 @@ const SecureLogin := preload("res://scripts/net/secure_login.gd")
 const SETTINGS_PATH: String = "user://settings.cfg"
 const KNOWN_SERVERS_PATH: String = "user://known_servers.cfg"
 const DEFAULT_PORT: int = 7777
-const CLIENT_BUILD: String = "emberfall-client 0.54.0"
 
 var server_address: String = "127.0.0.1:7777"
 var last_username: String = ""
@@ -69,20 +68,73 @@ func _ready() -> void:
 ## Parses "host:port" (port optional). Returns [host, port] or [] if invalid.
 static func parse_address(text: String) -> Array:
 	var t: String = text.strip_edges()
-	if t.is_empty():
-		return []
 	var host: String = t
-	var port: int = DEFAULT_PORT
-	var colon: int = t.rfind(":")
-	if colon > 0:
-		host = t.substr(0, colon)
-		var port_text: String = t.substr(colon + 1)
-		if not port_text.is_valid_int():
+	var port_text: String = str(DEFAULT_PORT)
+	if t.begins_with("["):  # Phase 68: an IPv6 address: "[::1]" or "[::1]:7777"
+		var close: int = t.find("]")
+		if close < 0:
 			return []
-		port = port_text.to_int()
-	if port < 1 or port > 65535 or host.is_empty():
+		host = t.substr(1, close - 1)
+		var after: String = t.substr(close + 1)
+		if after != "":
+			if not after.begins_with(":"):
+				return []
+			port_text = after.substr(1)
+		if not host.is_valid_ip_address():
+			return []
+	elif t.count(":") > 1:  # ... or bare: "::1"
+		if not t.is_valid_ip_address():
+			return []
+	elif t.contains(":"):
+		host = t.get_slice(":", 0)
+		port_text = t.get_slice(":", 1)
+	if host.is_empty() or not port_text.is_valid_int():
 		return []
-	return [host, port]
+	var port: int = port_text.to_int()
+	return [host, port] if port >= 1 and port <= 65535 else []
+
+
+## Phase 68: under what a server's pin is kept: the same for every way of writing its address.
+static func server_key(address: String) -> String:
+	var p: Array = parse_address(address)
+	return address.strip_edges().to_lower().replace(":", "_") if p.is_empty() else ("%s_%d" % [_plain_host(str(p[0])), int(p[1])]).replace(":", "_")
+
+
+## A host in lower case; an IPv6 address written out ("::1" as "0:0:0:0:0:0:0:1"), as there are many ways to shorten one.
+static func _plain_host(host: String) -> String:
+	var h: String = host.to_lower().trim_suffix(".")
+	if not h.contains(":"):
+		return h
+	var last: String = h.get_slice(":", h.count(":"))
+	if last.contains("."):  # ("::ffff:10.0.0.1": its end as an IPv4 address)
+		var b: PackedStringArray = last.split(".")
+		if b.size() != 4:
+			return h
+		h = h.trim_suffix(last) + "%x:%x" % [b[0].to_int() * 256 + b[1].to_int(), b[2].to_int() * 256 + b[3].to_int()]
+	var halves: PackedStringArray = h.split("::")
+	var parts: PackedStringArray = halves[0].split(":", false)
+	if halves.size() > 1:
+		var tail: PackedStringArray = halves[1].split(":", false)
+		while parts.size() + tail.size() < 8:
+			parts.append("0")
+		parts.append_array(tail)
+	for i: int in parts.size():
+		parts[i] = "%x" % parts[i].hex_to_int()
+	return ":".join(parts)
+
+
+## The entries a server's pin is kept under: ours, and as it was written (how they were kept before Phase 68).
+static func pin_entries(cfg: ConfigFile, server: String) -> PackedStringArray:
+	var out: PackedStringArray = PackedStringArray()
+	for key: String in [server_key(server), server.replace(":", "_")]:
+		if cfg.has_section_key("fingerprints", key) and not out.has(key):
+			out.append(key)
+	return out
+
+
+## What this client calls itself to a server.
+static func client_build() -> String:
+	return "emberfall-client " + str(ProjectSettings.get_setting("application/config/version", "?"))
 
 
 func login(address: String, user: String, password: String, register: bool) -> void:
@@ -198,7 +250,7 @@ func _option_name(kind: String, id: String) -> String:
 func _on_connected() -> void:
 	_hello = {}  # Phase 19: one greeting per connection
 	status_changed.emit("Connected. Checking version...", false)
-	Net.send(Proto.encode_hello({"protocol_version": Proto.PROTOCOL_VERSION, "client_build": CLIENT_BUILD}))
+	Net.send(Proto.encode_hello({"protocol_version": Proto.PROTOCOL_VERSION, "client_build": client_build()}))
 
 
 func _on_connection_failed(reason: String) -> void:
@@ -308,9 +360,11 @@ func _on_hello_ok(msg: Dictionary) -> void:
 		status_changed.emit("New server: confirm its fingerprint to continue.", false)
 		trust_requested.emit(server_address, fp)
 	elif known != fp:
+		var cfg: ConfigFile = ConfigFile.new()
+		cfg.load(known_servers_path)
 		_abort_login("WARNING: this server's identity has changed since you last connected (fingerprint %s). "
 			% fp + "This can mean someone is intercepting your connection. If the server admin regenerated "
-			+ "the certificate, remove %s from %s and try again." % [server_address, ProjectSettings.globalize_path(known_servers_path)])
+			+ "the certificate, remove %s from %s and try again." % [" and ".join(pin_entries(cfg, server_address)), ProjectSettings.globalize_path(known_servers_path)])
 	else:
 		_start_secure_login()
 
@@ -369,13 +423,16 @@ func _known_fingerprint(server: String) -> String:
 	var cfg: ConfigFile = ConfigFile.new()
 	if cfg.load(known_servers_path) != OK:
 		return ""
-	return str(cfg.get_value("fingerprints", server.replace(":", "_"), ""))
+	var entries: PackedStringArray = pin_entries(cfg, server)
+	return "" if entries.is_empty() else str(cfg.get_value("fingerprints", entries[0], ""))
 
 
 func _set_known_fingerprint(server: String, fp: String) -> void:
 	var cfg: ConfigFile = ConfigFile.new()
 	cfg.load(known_servers_path)
-	cfg.set_value("fingerprints", server.replace(":", "_"), fp)
+	for key: String in pin_entries(cfg, server):
+		cfg.erase_section_key("fingerprints", key)
+	cfg.set_value("fingerprints", server_key(server), fp)
 	cfg.save(known_servers_path)
 
 

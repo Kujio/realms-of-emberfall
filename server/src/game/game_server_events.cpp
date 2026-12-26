@@ -12,7 +12,6 @@ namespace ef::game {
 
 namespace {
 
-constexpr int kLevelsShort = 3;        // so many levels short of an event, one is still called to it
 constexpr double kHeraldEvery = 35.0;  // seconds between a herald's calls for help
 
 std::string time_words(int seconds) {
@@ -23,7 +22,7 @@ std::string time_words(int seconds) {
 }  // namespace
 
 bool GameServer::event_suits(const EventDef& e, int level) const {
-  return level >= e.min_level - kLevelsShort && event_counts_for(e.max_level, level, content_.rules.con);
+  return event_open_to(e, level, content_.rules.con);
 }
 
 Zone* GameServer::event_zone() {

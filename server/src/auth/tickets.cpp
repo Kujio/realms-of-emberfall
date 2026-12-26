@@ -52,6 +52,7 @@ std::optional<TicketStore::Redeemed> TicketStore::redeem(const std::string& tick
   auto it = tickets_.find(ticket);
   if (it == tickets_.end()) return std::nullopt;
   if (it->second.expires <= now) {
+    sodium_memzero(it->second.session_key.data(), it->second.session_key.size());
     tickets_.erase(it);
     return std::nullopt;
   }
@@ -113,7 +114,7 @@ void TicketStore::track_nonces(bool on) {
 
 void TicketStore::open_nonce(const std::string& nonce) {
   std::lock_guard lock(mu_);
-  if (!nonce.empty()) open_nonces_.insert(nonce);
+  if (!nonce.empty()) open_nonces_.emplace(nonce, 0);
 }
 
 void TicketStore::close_nonce(const std::string& nonce) {
@@ -124,6 +125,13 @@ void TicketStore::close_nonce(const std::string& nonce) {
 bool TicketStore::nonce_live(const std::string& nonce) const {
   std::lock_guard lock(mu_);
   return !track_nonces_ || open_nonces_.contains(nonce);
+}
+
+bool TicketStore::use_nonce(const std::string& nonce) {
+  std::lock_guard lock(mu_);
+  if (!track_nonces_) return true;
+  const auto it = open_nonces_.find(nonce);
+  return it != open_nonces_.end() && it->second < kMostTries && ++it->second > 0;
 }
 
 NonceLease::NonceLease(TicketStore& store, std::string nonce) : store_(&store), nonce_(std::move(nonce)) { store_->open_nonce(nonce_); }

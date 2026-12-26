@@ -862,11 +862,12 @@ TEST_CASE("A way down that is refused does not cost the way back to one still op
   h.tick(30);
   REQUIRE(h.server->zone("delve:1:1"));
   CHECK(h.server->zone("delve:1:1")->player_count() == 2);
-  // Brenna goes up, leaves the group, and asks for a way of their own when there is none to be had.
+  // Brenna goes up, the group breaks up (Phase 68: whoever leaves one gives up the way back into its delves; Aldric, whose
+  // delve it is, does the leaving), and Brenna asks for a way of their own when there is none to be had.
   h.tick(20 * 16);
   b.cmd("delve leave");
   h.tick(30);
-  b.cmd("leave");
+  a.cmd("leave");
   h.tick(2);
   h.content.delves.rules.most_open = 1;
   const EntityId warden = by_the_warden(h, "Brenna");
@@ -1013,4 +1014,33 @@ TEST_CASE("Hostile delve traffic never crashes the server", "[delves][server][fu
   }
   h.tick(40);
   CHECK(h.server->zone("emberhold"));
+}
+
+// Phase 68 (audit H1, H2): a floor made for weak feet was won by strong hands that came late.
+TEST_CASE("Nobody comes down to a floor far beneath them, or in at its keeper", "[delves][server][audit]") {
+  wire::Harness h(200, false, "");
+  make_admin(h, "alice");
+  wire::Client a(h), b(h);
+  enter(h, a, "alice", "Aldric", true);
+  enter(h, b, "bobby", "Brenna");
+  h.tick(25);
+  by_the_warden(h, "Aldric");
+  a.cmd("gm delve open 1 beast_pits stonehide");
+  h.tick(30);
+  a.cmd("invite Brenna");  // (who was not there when it began)
+  h.tick(2);
+  b.cmd("join");
+  h.tick(2);
+  Zone* floor = h.server->zone("delve:1:1");
+  REQUIRE(floor);
+  REQUIRE(floor->player_count() == 1);
+  where_is(h, {"emberhold"}, "Brenna").second->level = 60;
+  b.cmd("delve join");
+  h.tick(30);
+  CHECK(told(h, b, "far beneath you") == 1);
+  CHECK(floor->player_count() == 1);
+  where_is(h, {"emberhold"}, "Brenna").second->level = where_is(h, {"delve:1:1"}, "Aldric").second->level;
+  b.cmd("delve join");
+  h.tick(30);
+  CHECK(floor->player_count() == 2);
 }

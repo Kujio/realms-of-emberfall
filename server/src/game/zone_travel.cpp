@@ -111,7 +111,7 @@ void Zone::tick_travel(ZoneSink& sink) {
     const NpcEntity* n = npc_in_reach(*p, d.npc, "ferry");
     // Phase 19 (PR #13 review): stunned, mesmerized or feared while waiting on the dock misses the boat too.
     const bool controlled = p->stunned_until > tick_ || (control_bits(p->buffs) & (kControlMez | kControlFear)) != 0;
-    if (!n || p->dead || p->transferring || p->trade != 0 || controlled) {
+    if (!n || p->dead || p->transferring || p->trade != 0 || controlled || in_combat(*p)) {  // (Phase 68: nor is it a way out of a fight)
       if (!p->transferring) say("The ferry sails without you.");
       continue;
     }

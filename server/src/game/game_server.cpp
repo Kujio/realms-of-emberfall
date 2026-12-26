@@ -414,7 +414,7 @@ void GameServer::on_disconnect(net::PeerId peer) {
 
 void GameServer::on_packet(net::PeerId peer, std::uint8_t channel, std::span<const std::uint8_t> data) {
   Session* sp = find_session(peer);
-  if (!sp || sp->closing || shutting_down_) return;
+  if (!sp || sp->closing || sp->lingering || shutting_down_) return;
   Session& s = *sp;
 
   if (data.size() > cfg_.max_packet_size) {
@@ -464,7 +464,7 @@ void GameServer::handle(Session& s, const proto::Hello& m) {
   if (s.state != State::AwaitHello) return violation(s, "duplicate hello");
   if (auto err = protocol_mismatch_message(m.protocol_version, proto::kProtocolVersion, cfg_.client_download_url)) {
     spdlog::info("peer {} ({}) rejected: protocol v{} (server v{}), build '{}'", s.peer, s.address, m.protocol_version,
-                 proto::kProtocolVersion, m.client_build);
+                 proto::kProtocolVersion, auth::sanitize_chat(m.client_build));
     send(s.peer, proto::HelloResult{false, proto::kProtocolVersion, *err, 0, "", ""});
     send_server_status(s);
     close_silently(s);
@@ -726,6 +726,13 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
       if (ok) {
         guild_after_character_deleted(char_id);
         delve_list_.forget(char_id);  // Phase 66
+        delve_choices_.erase(char_id);  // Phase 68
+        raid_evict_due_.erase(char_id);
+        for (const auto& run : delves_) {
+          run->been.erase(char_id);
+          run->away.erase(char_id);
+          run->on_floor.erase(char_id);
+        }
         // Phase 19 (audit, low): its corpses go too, loaded or parked (the rows went with the character).
         for (auto& [zid, zone] : zones_) zone->remove_corpses_of(char_id, *this);
         for (auto& [zid, parked] : parked_corpses_) std::erase_if(parked, [&](const CorpseInit& c) { return c.owner_char_id == char_id; });
@@ -1636,6 +1643,8 @@ void GameServer::autosave() {
 
 bool GameServer::shutdown(const std::string& reason) {
   shutting_down_ = true;  // from here: no new connections or packets, and kicked fighters leave at once
+  for (const auto& run : delves_)  // Phase 68: a floor won in the last second is on the week's list too
+    if (const Zone* z = zone(run->zone)) settle_delve(*run, *z);
   autosave();
   for (auto& [peer, s] : sessions_) kick(s, reason);
   process_closes();
@@ -1649,7 +1658,8 @@ bool GameServer::shutdown(const std::string& reason) {
   };
   for (int round = 0; round < 3; ++round) {
     settle();
-    if (group_write_failed_.empty() && raid_write_failed_.empty() && !retry_saves_) return true;
+    if (group_write_failed_.empty() && raid_write_failed_.empty() && delve_marks_failed_.empty() && !retry_saves_) return true;
+    if (!delve_marks_failed_.empty()) retry_delve_marks();
     if (retry_saves_) flush_item_saves();
     for (const std::uint32_t id : std::set<std::uint32_t>(group_write_failed_)) persist_group(id);
     for (const std::uint32_t id : std::set<std::uint32_t>(raid_write_failed_)) persist_raid(id);
@@ -1658,7 +1668,8 @@ bool GameServer::shutdown(const std::string& reason) {
   for (const std::uint32_t id : group_write_failed_) spdlog::error("group {} could not be saved before shutdown", id);
   for (const std::uint32_t id : raid_write_failed_) spdlog::error("raid {} could not be saved before shutdown", id);
   if (retry_saves_) spdlog::error("some characters, auction listings or corpses could not be saved before shutdown");
-  return group_write_failed_.empty() && raid_write_failed_.empty() && !retry_saves_;
+  if (!delve_marks_failed_.empty()) spdlog::error("the week's list of the delves could not be saved before shutdown ({} rows)", delve_marks_failed_.size());
+  return group_write_failed_.empty() && raid_write_failed_.empty() && delve_marks_failed_.empty() && !retry_saves_;
 }
 
 void GameServer::violation(Session& s, const char* reason) {
@@ -1691,6 +1702,7 @@ void GameServer::process_closes() {
     // Phase 18: a kicked fighter (a second login on the account, too many bad packets) lingers like a
     // dropped one: a kick is no quicker way out of a fight than pulling the cable.
     if (s->state == State::InWorld && start_linger(*s)) {
+      s->closing = false;  // Phase 68 (audit H8): it stays, and can be sent away once more (a ban, the server stopping)
       transport_.disconnect_later(peer);
       continue;
     }
@@ -1885,6 +1897,7 @@ void GameServer::reclaim(Session& s, Session& old) {
   send_guild_info(s);
   send_friends(s);
   send_group_state(s, true);
+  send_raid_state(s, true);  // Phase 68
   system_to(s, "You are back with your character.");
 }
 

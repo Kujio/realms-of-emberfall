@@ -6,6 +6,8 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 #include "res://shaders/dungeon_occlude.gdshaderinc"
 
 uniform vec3 color : source_color = vec3(1.0, 0.62, 0.3);
+uniform float strength = 1.0;
+uniform float haze = 0.0;  // Phase 68: per metre (a dark delve; the fog itself is off here)
 
 varying float phase;
 varying vec3 world_pos;
@@ -30,5 +32,5 @@ void fragment() {
 	float d = abs(UV.x - 0.5);
 	float a = (1.0 - smoothstep(width * 0.35, width, d)) * (1.0 - smoothstep(0.55 * flicker, 1.0 * flicker, y));
 	vec3 core = mix(vec3(1.0, 0.95, 0.78), color, smoothstep(0.05, 0.65, y));
-	ALBEDO = core * a * 1.5;
+	ALBEDO = core * a * 1.5 * strength * exp(-haze * length(VERTEX));
 }

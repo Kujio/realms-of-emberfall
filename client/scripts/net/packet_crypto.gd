@@ -89,7 +89,8 @@ class Cipher extends RefCounted:
 			return [Open.BAD_TAG, PackedByteArray()]
 		var counter: int = sealed.decode_u64(0)
 		# Phase 19 (audit, low): a counter past 2^63 reads negative here; refuse it rather than wrap.
-		if counter < 0 or (in_order and counter != _recv_next) or (not in_order and counter < _recv_next):
+		# (Phase 68: nor the very last one, whose next would be negative.)
+		if counter < 0 or counter == 0x7FFFFFFFFFFFFFFF or (in_order and counter != _recv_next) or (not in_order and counter < _recv_next):
 			return [Open.REPLAY, PackedByteArray()]
 		_recv_next = counter + 1
 		return [Open.OK, _crypt(counter, sealed.slice(COUNTER_BYTES, body))]

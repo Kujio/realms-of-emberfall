@@ -272,6 +272,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     std::int64_t leader = 0;        // who opened it
     std::set<std::int64_t> been;    // everyone who has been in it (they, and their groups, may join)
     std::set<std::int64_t> away;    // those of them who left the world while in it: they come back to it
+    std::map<std::int64_t, int> on_floor;  // Phase 68: who has set foot on this floor, and at what level
     bool settled = false;           // the floor's end has been put on the week's list
     double empty_since = -1.0;      // nobody is in it since (below 0: somebody is)
   };
@@ -295,6 +296,9 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void delves_tick();  // once a second
   void close_delve_floor(const std::string& zone_id);  // (nobody is in it)
   void settle_delve(DelveRun& run, const Zone& z);
+  void save_delve_marks(std::vector<db::DelveMarkRecord> rows);
+  void retry_delve_marks();  // those that could not be saved, as the list has them now
+  void delve_forsake(std::int64_t char_id);  // Phase 68: out of the group: no way back into what the group has open
   void load_delve_marks();
   std::int64_t delve_week() const;
   const Destination* delve_door(const std::string& zone_id) const;  // nullptr: that zone is no delve
@@ -546,6 +550,11 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   std::uint64_t board_seen_version_ = 0;        // as last shown to those with the board open
   double board_refresh_at_ = 0.0;
   std::unordered_map<std::uint32_t, std::int64_t> board_popups_;  // asks someone was shown a popup of -> who
+  struct BoardAsked {
+    double until = 0.0;
+    int times = 0;
+  };
+  std::map<std::pair<std::int64_t, std::uint32_t>, BoardAsked> board_asked_;  // Phase 68: who asked at which notice, and how often lately
   std::unordered_map<std::int64_t, double> board_told_;  // who posted lately -> when their next notice is told to others
   struct HeraldTurn {
     double next_at = 0.0;
@@ -565,6 +574,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   std::uint32_t next_delve_ = 1;
   std::unordered_map<std::int64_t, DelveChoice> delve_choices_;
   DelveList delve_list_;
+  std::set<std::pair<std::int64_t, std::int64_t>> delve_marks_failed_;  // Phase 68: week and character: not saved yet
   bool delve_marks_loaded_ = false;
   bool delve_marks_loading_ = false;
   std::uint32_t delve_marks_retry_tick_ = 0;

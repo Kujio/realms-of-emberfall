@@ -23,8 +23,8 @@ bool Zone::start_event(const EventDef& def, float muster_seconds, ZoneSink& sink
   event_ = std::make_unique<ZoneEvent>();
   event_->def = &def;
   // Wounds from an earlier one are nothing to this one.
-  for (auto& [id, p] : players_) p.event_hurt_tick = 0;
-  for (auto& [id, m] : mobs_) m.event_hurt_tick = 0;
+  for (auto& [id, p] : players_) p.event_hurt = {};
+  for (auto& [id, m] : mobs_) m.event_hurt = {};
   event_->until = tick_ + std::max<std::uint32_t>(1, ticks(muster_seconds));
   for (const auto& [id, p] : players_) send_event(p, sink);
   return true;
@@ -82,6 +82,8 @@ MobEntity* Zone::event_spawn(const std::string& mob, EventRole role, const Vec3&
   if (!base || (event_->creatures.size() >= kMostCreatures && role != EventRole::Leader)) return nullptr;
   MobDef d = *base;
   d.flee_hp_pct = 0.0f;  // nobody has to run after them
+  // Phase 68: a raider charmed away was one fewer to stop: the raid could end with it still on its feet.
+  if (role == EventRole::Raider || role == EventRole::Leader) d.charm_immune = true;
   if (role == EventRole::Shard) {
     d.aggro_radius = d.wander_radius = 0.0f;
     d.assist = false;
@@ -122,7 +124,7 @@ void Zone::event_size(ZoneSink& /*sink*/) {
   int here = 0;
   int companions = 0;
   for (const auto& [id, p] : players_) {
-    if (p.dead || p.transferring || !event_counts_for(d.max_level, p.level, rules_.con)) continue;
+    if (p.dead || p.transferring || !event_open_to(d, p.level, rules_.con)) continue;
     if (std::none_of(places.begin(), places.end(), [&](const Vec3& at) { return horizontal_distance(at, p.pos) <= R.radius; })) continue;
     ++here;
     companions += static_cast<int>(std::count_if(p.companions.begin(), p.companions.end(), [](const HiredCompanion& c) { return c.entity != 0; }));
@@ -277,7 +279,7 @@ void Zone::event_on_death(const MobEntity& m) {
 // ---------------------------------------------------------------- who did what
 
 EventPart* Zone::event_part(PlayerEntity& p) {
-  if (!event_ || event_->phase != EventPhase::Running || !event_counts_for(event_->def->max_level, p.level, rules_.con)) return nullptr;
+  if (!event_ || event_->phase != EventPhase::Running || !event_open_to(*event_->def, p.level, rules_.con)) return nullptr;
   EventPart& part = event_->parts[p.char_id];
   if (part.name.empty()) part.name = p.name;
   return &part;
@@ -287,16 +289,21 @@ void Zone::event_note_dealt(PlayerEntity& p, const MobEntity& /*m*/, int amount)
   if (EventPart* part = event_part(p)) part->dealt += amount;
 }
 
-void Zone::event_note_healed(PlayerEntity& healer, std::uint32_t hurt_tick, double amount) {
-  if (!event_ || amount <= 0.0 || hurt_tick == 0 || tick_ - hurt_tick > ticks(kHurtLately)) return;
-  if (EventPart* part = event_part(healer)) part->healed += amount;
+void Zone::event_note_healed(PlayerEntity& healer, EventHurt& hurt, double amount) {
+  if (!event_ || amount <= 0.0 || hurt.tick == 0 || tick_ - hurt.tick > ticks(kHurtLately)) return;
+  const double counts = std::min(amount, hurt.wounds);  // Phase 68: other wounds (a fall, one's own spells) are not the event's
+  hurt.wounds -= counts;
+  if (counts <= 0.0) return;
+  if (EventPart* part = event_part(healer)) part->healed += counts;
 }
 
-void Zone::event_note_taken(PlayerEntity& p, std::uint32_t& hurt_tick, EntityId source, int amount) {
+void Zone::event_note_taken(PlayerEntity& p, EventHurt& hurt, EntityId source, int amount) {
   if (!event_ || source == 0) return;
   const MobEntity* m = find_mob(source);
   if (!m || m->event_role == EventRole::None || m->is_pet()) return;
-  hurt_tick = tick_;
+  if (hurt.tick == 0 || tick_ - hurt.tick > ticks(kHurtLately)) hurt.wounds = 0.0;
+  hurt.tick = tick_;
+  hurt.wounds += std::max(0, amount);
   if (EventPart* part = event_part(p)) part->taken += amount;
 }
 
@@ -359,7 +366,7 @@ void Zone::event_reward_all(bool won, ZoneSink& sink) {
         mark_inventory(*p);
       }
       if (const int over = r.tokens - got; over > 0) {
-        coin += static_cast<std::uint64_t>(over) * static_cast<std::uint64_t>(std::max(0, item->value));
+        coin += static_cast<std::uint64_t>(over) * vendor_sell_price(item->value, p->stats.stats.cha, rules_.economy);  // (Phase 68: what a vendor gives)
         say("Your pack is full: you are paid for " + counted(over, "token", "tokens") + " instead.");
       }
     }
@@ -371,8 +378,10 @@ void Zone::event_reward_all(bool won, ZoneSink& sink) {
     }
     award_xp(*p, quest_xp(r.xp_levels, total_xp_for_level(level + 1, rules_.xp) - total_xp_for_level(level, rules_.xp)), sink);
     p->save_dirty = true;
-    sink.zone_character_changed(*p);
   }
+  // (Saved together: the first of them brings all the others along.)
+  for (const auto& [cid, part] : event_->parts)
+    if (const PlayerEntity* p = find_by_char(cid); p && p->save_dirty) sink.zone_character_changed(*p);
 }
 
 // ---------------------------------------------------------------- what is shown of it
@@ -391,7 +400,7 @@ void Zone::send_event(const PlayerEntity& p, ZoneSink& sink) {
   st.goal = d.goal;
   st.seconds = word(event_seconds_left());
   st.players = static_cast<std::uint8_t>(std::clamp(event_->players, 0, 255));
-  st.counts = event_counts_for(d.max_level, p.level, rules_.con);
+  st.counts = event_open_to(d, p.level, rules_.con);
   st.note = event_->phase == EventPhase::Won ? d.won : event_->phase == EventPhase::Lost ? d.lost : d.call;
   const auto mark = [&](const Vec3& at, std::uint8_t what) {
     if (st.marks.size() < 24) st.marks.push_back({at.x, at.z, what});
