@@ -149,7 +149,6 @@
     {"id": "horror", "scene": "", "scale": 1.0, "nameplate_height": 2.4, "collision_radius": 0.55, "placeholder": {"shape": "upright", "color": "#335940"}},
     {"id": "strongbox", "scene": "", "scale": 1.0, "nameplate_height": 1.1, "collision_radius": 0.5, "placeholder": {"shape": "low", "color": "#7a5a34"}},
     {"id": "rift_shard", "static": true, "scene": "res://zones/props/rift_shard.tscn", "scale": 1.0, "nameplate_height": 3.5, "collision_radius": 0.8, "placeholder": {"shape": "upright", "color": "#b83df2"}},
-    {"id": "riftling", "scene": "res://assets/models/emberfall_basic/humanoid_male.glb", "scale": 0.8, "nameplate_height": 2.05, "collision_radius": 0.35, "yaw_offset_deg": 180, "animations": "emberfall_humanoid", "placeholder": {"shape": "upright", "color": "#7a3aa8"}, "parts": {"hair": ["HairShort", "HairLong", "HairTopknot"], "beard": ["Beard"], "ears": ["EarsPointed"], "head": ["Helm", "Hood", "WizardHat", "Circlet"], "legs": ["Robe"], "back": ["Cape"], "shoulders": ["Pauldrons"], "chest": ["Tabard"]}, "default_parts": {"hair": "HairTopknot", "ears": "EarsPointed"}, "tints": {"Skin": "#5b2c86", "Cloth": "#24123a", "Pants": "#1a0d2b", "Hair": "#0f0818", "Eyes": "#ff7af0"}},
     {"id": "station_forge", "static": true, "scene": "res://zones/props/station_forge.tscn", "scale": 1.0, "nameplate_height": 2.0, "collision_radius": 1.0, "placeholder": {"shape": "low", "color": "#3a3633"}},
     {"id": "station_loom", "static": true, "scene": "res://zones/props/station_loom.tscn", "scale": 1.0, "nameplate_height": 2.6, "collision_radius": 1.0, "placeholder": {"shape": "low", "color": "#7a5a34"}},
     {"id": "station_oven", "static": true, "scene": "res://zones/props/station_oven.tscn", "scale": 1.0, "nameplate_height": 2.4, "collision_radius": 1.0, "placeholder": {"shape": "low", "color": "#8a847a"}},
@@ -1952,6 +1951,201 @@
       "vertex_colors": true,
       "tints": {"*": "#b9c4ff"},
       "placeholder": {"shape": "low", "color": "#6a5a4a"}
+    },
+    {
+      "id": "eb_viper",
+      "_comment": "Phase 67: creatures of our own, made in Blender (tools/blender).",
+      "scene": "res://assets/models/emberfall_beasts/viper.glb",
+      "scale": 1.5,
+      "nameplate_height": 1.15,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_serpent",
+      "vertex_colors": true,
+      "placeholder": {"shape": "low", "color": "#7a7f55"}
+    },
+    {
+      "id": "eb_marsh_viper",
+      "scene": "res://assets/models/emberfall_beasts/viper.glb",
+      "scale": 1.5,
+      "nameplate_height": 1.15,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_serpent",
+      "vertex_colors": true,
+      "tints": {"*": "#b4d8a4"},
+      "placeholder": {"shape": "low", "color": "#7a7f55"}
+    },
+    {
+      "id": "eb_pale_viper",
+      "scene": "res://assets/models/emberfall_beasts/viper.glb",
+      "scale": 1.6,
+      "nameplate_height": 1.2,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_serpent",
+      "vertex_colors": true,
+      "tints": {"*": "#cfd0ea"},
+      "placeholder": {"shape": "low", "color": "#9a9a9a"}
+    },
+    {
+      "id": "eb_asp",
+      "scene": "res://assets/models/emberfall_beasts/cobra.glb",
+      "scale": 1.5,
+      "nameplate_height": 1.3,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_serpent",
+      "vertex_colors": true,
+      "tints": {"*": "#ffe2b8"},
+      "placeholder": {"shape": "low", "color": "#b09058"}
+    },
+    {
+      "id": "eb_cobra",
+      "scene": "res://assets/models/emberfall_beasts/cobra.glb",
+      "scale": 1.8,
+      "nameplate_height": 1.5,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_serpent",
+      "vertex_colors": true,
+      "tints": {"*": "#a892c4"},
+      "placeholder": {"shape": "low", "color": "#6a5a7a"}
+    },
+    {
+      "id": "eb_horned_serpent",
+      "scene": "res://assets/models/emberfall_beasts/horned_serpent.glb",
+      "scale": 1.9,
+      "nameplate_height": 1.7,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_serpent",
+      "vertex_colors": true,
+      "placeholder": {"shape": "low", "color": "#3f6b4c"}
+    },
+    {
+      "id": "eb_bog_serpent",
+      "scene": "res://assets/models/emberfall_beasts/bog_serpent.glb",
+      "scale": 1.9,
+      "nameplate_height": 1.6,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_serpent",
+      "vertex_colors": true,
+      "placeholder": {"shape": "low", "color": "#4f6a5a"}
+    },
+    {
+      "id": "eb_basilisk",
+      "scene": "res://assets/models/emberfall_beasts/basilisk.glb",
+      "scale": 1.5,
+      "nameplate_height": 1.65,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_basilisk",
+      "vertex_colors": true,
+      "placeholder": {"shape": "low", "color": "#67805a"}
+    },
+    {
+      "id": "eb_harpy",
+      "scene": "res://assets/models/emberfall_beasts/harpy.glb",
+      "scale": 1.2,
+      "nameplate_height": 2.45,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_flier",
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#6d5347"}
+    },
+    {
+      "id": "eb_thunderhawk",
+      "scene": "res://assets/models/emberfall_beasts/thunderhawk.glb",
+      "scale": 1.4,
+      "nameplate_height": 2.1,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_flier",
+      "vertex_colors": true,
+      "placeholder": {"shape": "low", "color": "#3d4c66"}
+    },
+    {
+      "id": "eb_gale_hawk",
+      "scene": "res://assets/models/emberfall_beasts/thunderhawk.glb",
+      "scale": 0.8,
+      "nameplate_height": 1.25,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_flier",
+      "vertex_colors": true,
+      "tints": {"*": "#dcfff0"},
+      "placeholder": {"shape": "low", "color": "#8fa8b8"}
+    },
+    {
+      "id": "eb_heron",
+      "scene": "res://assets/models/emberfall_beasts/heron.glb",
+      "scale": 1.4,
+      "nameplate_height": 2.35,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_heron",
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#93a4b4"}
+    },
+    {
+      "id": "eb_ghoul",
+      "scene": "res://assets/models/emberfall_beasts/ghoul.glb",
+      "scale": 1.2,
+      "nameplate_height": 2.05,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_ghoul",
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#8d9878"}
+    },
+    {
+      "id": "eb_crypt_ghoul",
+      "scene": "res://assets/models/emberfall_beasts/ghoul.glb",
+      "scale": 1.25,
+      "nameplate_height": 2.15,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_ghoul",
+      "vertex_colors": true,
+      "tints": {"*": "#e6d3dc"},
+      "placeholder": {"shape": "upright", "color": "#a8a4a0"}
+    },
+    {
+      "id": "eb_imp",
+      "scene": "res://assets/models/emberfall_beasts/imp.glb",
+      "scale": 1.3,
+      "nameplate_height": 1.75,
+      "collision_radius": 0.35,
+      "yaw_offset_deg": 180,
+      "animations": "eb_imp",
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b8452c"}
+    },
+    {
+      "id": "eb_ash_imp",
+      "scene": "res://assets/models/emberfall_beasts/imp.glb",
+      "scale": 1.3,
+      "nameplate_height": 1.75,
+      "collision_radius": 0.35,
+      "yaw_offset_deg": 180,
+      "animations": "eb_imp",
+      "vertex_colors": true,
+      "tints": {"*": "#a89c9c"},
+      "placeholder": {"shape": "upright", "color": "#6a5048"}
+    },
+    {
+      "id": "riftling",
+      "scene": "res://assets/models/emberfall_beasts/riftling.glb",
+      "scale": 1.5,
+      "nameplate_height": 2.0,
+      "collision_radius": 0.35,
+      "yaw_offset_deg": 180,
+      "animations": "eb_imp",
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#7a3aa8"}
     }
   ],
   "animation_maps": [
@@ -1996,115 +2190,177 @@
     },
     {
       "id": "pf_wolf",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.42}, "run": {"clip": "Run", "ground_speed": 2.34}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.42}, "run": {"clip": "Run", "ground_speed": 2.34}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_ember_hound",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.26}, "run": {"clip": "Run", "ground_speed": 1.19}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.26}, "run": {"clip": "Run", "ground_speed": 1.19}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_rat",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.12}, "run": {"clip": "Run", "ground_speed": 0.33}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.12}, "run": {"clip": "Run", "ground_speed": 0.33}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_thorn_boar",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.49}, "run": {"clip": "Run", "ground_speed": 2.6}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.49}, "run": {"clip": "Run", "ground_speed": 2.6}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_stag_beetle",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.49}, "run": {"clip": "Run", "ground_speed": 1.31}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.49}, "run": {"clip": "Run", "ground_speed": 1.31}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_ant_queen",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.33}, "run": {"clip": "Run", "ground_speed": 0.99}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.33}, "run": {"clip": "Run", "ground_speed": 0.99}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_shore_crab",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.04}, "run": {"clip": "Run", "ground_speed": 0.08}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.04}, "run": {"clip": "Run", "ground_speed": 0.08}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_tarantula",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.03}, "run": {"clip": "Run", "ground_speed": 0.1}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.03}, "run": {"clip": "Run", "ground_speed": 0.1}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_orb_weaver",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.59}, "run": {"clip": "Run", "ground_speed": 1.62}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.59}, "run": {"clip": "Run", "ground_speed": 1.62}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_crow",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.08}, "run": {"clip": "Fly"}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.08}, "run": {"clip": "Fly"}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_owl",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.08}, "run": {"clip": "Fly"}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.08}, "run": {"clip": "Fly"}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_gull",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.18}, "run": {"clip": "Fly"}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.18}, "run": {"clip": "Fly"}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_bat",
-      "clips": {"idle": {"clip": "Fly"}, "walk": {"clip": "Fly"}, "run": {"clip": "Fly"}},
+      "clips": {"idle": {"clip": "Fly"}, "walk": {"clip": "Fly"}, "run": {"clip": "Fly"}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_dragonling",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.09}, "run": {"clip": "Run", "ground_speed": 0.17}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.09}, "run": {"clip": "Run", "ground_speed": 0.17}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_red_dragon",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.35}, "run": {"clip": "Run", "ground_speed": 0.74}, "attack1": {"clip": "FireBreath"}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.35}, "run": {"clip": "Run", "ground_speed": 0.74}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "FireBreath"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_purple_dragon",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.55}, "run": {"clip": "Run", "ground_speed": 2.17}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.55}, "run": {"clip": "Run", "ground_speed": 2.17}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_crystal_dragon",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.62}, "run": {"clip": "Run", "ground_speed": 2.0}, "attack1": {"clip": "FireBreath"}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.62}, "run": {"clip": "Run", "ground_speed": 2.0}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "FireBreath"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_crocodile",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.18}, "run": {"clip": "Run", "ground_speed": 0.8}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.18}, "run": {"clip": "Run", "ground_speed": 0.8}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },
     {
       "id": "pf_centipede",
-      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Crawl", "ground_speed": 0.27}, "run": {"clip": "Crawl", "ground_speed": 0.27}},
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Crawl", "ground_speed": 0.27}, "run": {"clip": "Crawl", "ground_speed": 0.27}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_serpent",
+      "_comment": "Our own creatures (tools/blender/build_beasts.py; clips and ground speeds from tools/gen_beast_clips.py, --speeds).",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.82}, "run": {"clip": "Run", "ground_speed": 1.31}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_basilisk",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.53}, "run": {"clip": "Run", "ground_speed": 2.21}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_heron",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.76}, "run": {"clip": "Run", "ground_speed": 3.13}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_flier",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk"}, "run": {"clip": "Run"}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_ghoul",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.75}, "run": {"clip": "Run", "ground_speed": 4.31}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_imp",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.69}, "run": {"clip": "Run", "ground_speed": 3.33}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}},
+      "release": "attack2",
       "walk_run_threshold": 2.4,
       "blend": 0.15
     }

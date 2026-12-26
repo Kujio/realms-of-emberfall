@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
 - [x] Phase 66: Delves (dungeons made on demand for one to six players: three ways down to choose from, each with a twist, a new layout and other creatures every time; every floor seen to its end opens a deeper one; a weekly list of who went deepest; tallies for new gear; version 0.59.0, protocol v40, schema v15)
 - [x] Phase 65: World events (now and then a land comes under attack: raiders in waves on a road, a rift whose shards must be broken, or a wandering giant; anyone nearby joins without a group and is paid for what they did, in experience, coin and tokens for new gear; the heralds call them and send people there; version 0.58.0, protocol v39)
 - [x] Phase 64: The group board (notices from players who want company: what for, where, for which levels and parts; ask to join and be let in, alone or as a group for a raid; a herald in each city who cries them; `/lfg`; companions who talk to each other on the road; version 0.57.0, protocol v38)
@@ -77,6 +78,33 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 67: Creatures of our own (completed 2026-12-26, version 0.60.0)
+
+What one fights looks like what it is called, and fights with its body. Only the client changes: the protocol (v40), the database (schema v15)
+and the zones' layouts are as they were.
+
+**Done**
+- **Eleven creatures made in Blender** (`tools/blender/`): viper, cobra, horned serpent, bog serpent, basilisk, harpy, thunderhawk, heron, ghoul,
+  imp and riftling, in 17 looks with their tints. They take the place of capsules (every snake), a crocodile, a centipede, a bat, an owl, a gull, a
+  drowned seaman, a goblin and a townsman.
+- **They fight with their bodies**: the 19 Polyfork animals had no attack, flinch or death, and were pushed about whole. They now bite, claw, toss,
+  peck, sting, pinch, breathe fire, flinch and fall (`tools/gen_beast_clips.py`), and gather themselves
+  while they cast or while the ground is marked for a great blow.
+- **The first creatures one meets** (field rat, hill rook, spiderling, burrow beetle, wild piglet) were capsules or our first box models, and are real ones.
+- **The validator refuses** a mob or pet that would be drawn as a bare shape, or that casts with nothing to show for it.
+- **Checks**: a client section that loads every one of them, sees it strike, fall and lie still; `gen_beast_clips.py --check` in CI; three more broken
+  copies in the validator's self-test; `--lineup DIR --beasts` for pictures.
+
+**Stubbed / limitations**
+- The magma imp and Cinder-Eyes keep the goblin's body. Ogres and giants are still orcs and trolls.
+- Birds still walk and fly at ground level.
+- Five animals are shipped but drawn by nothing (docs/ART_TODO.md).
+
+**Next**
+- Ogres and giants of our own: they sit in camps and carry things, so they need the townsfolk's skeleton.
+- A drake for each element.
+- The things named under Phase 66.
 
 ### Phase 66: Delves (completed 2026-12-25, version 0.59.0)
 

@@ -15,7 +15,7 @@
    "license": "CC BY 4.0"
   },
   {
-   "asset": "Polyfork animals (19): wolf, ember hound, rat, thorn-backed boar, stag beetle, ant queen, shore crab, tarantula, orb weaver, crow, owl, herring gull, crypt bat, red fire dragonling, red fire, purple flame and crystal dragons, crocodile, stone centipede, each listed in the pack's LICENSE.txt, unchanged, with their own animations. Used for the beasts, insects, birds and drakes.",
+   "asset": "Polyfork animals (19): wolf, ember hound, rat, thorn-backed boar, stag beetle, ant queen, shore crab, tarantula, orb weaver, crow, owl, herring gull, crypt bat, red fire dragonling, red fire, purple flame and crystal dragons, crocodile, stone centipede, each listed in the pack's LICENSE.txt, with their own animations; attack, hit, death and casting clips were added in Phase 67 (tools/gen_beast_clips.py). Used for the beasts, insects, birds and drakes.",
    "author": "Polyfork",
    "source": "https://polyfork.dev/animal-creator.php (each model's page is https://polyfork.dev/asset/<name>)",
    "license": "CC BY 4.0"
@@ -31,6 +31,12 @@
    "author": "Quaternius",
    "source": "https://opengameart.org/content/universal-animation-library and https://opengameart.org/content/universal-animation-library-2",
    "license": "CC0 1.0"
+  },
+  {
+   "asset": "Emberfall beasts (11): viper, cobra, horned serpent, bog serpent, basilisk, harpy, thunderhawk, heron, ghoul, imp and riftling, each rigged and with 8 clips. Used for the creatures no pack had.",
+   "author": "Realms of Emberfall project",
+   "source": "Made by tools/blender/build_beasts.py in Blender, animated by tools/gen_beast_clips.py (no third-party input)",
+   "license": "CC0 1.0 (public domain dedication)"
   },
   {
    "asset": "Emberfall Basic models: humanoid female and male (18-bone rig, 10 clips, 13 swappable parts), quadruped (13 bones, 6 clips), sword, dagger, mace, staff, bow, shield, and (Phase 25) the waystone and the zone-line gateway. Used for held weapons and shields, restored player corpses, the cities' waystones and the gateways where roads leave a zone; players, mobs and NPCs are Polyfork models since Phase 9.",

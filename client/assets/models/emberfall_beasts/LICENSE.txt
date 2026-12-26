@@ -1,0 +1,9 @@
+Emberfall beasts
+================
+
+The creatures in this folder were made for Realms of Emberfall, with no third-party input: the meshes, skeletons
+and colours by tools/blender/build_beasts.py (run in Blender), the animations by tools/gen_beast_clips.py.
+They are dedicated to the public domain under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+  viper.glb, cobra.glb, horned_serpent.glb, bog_serpent.glb, basilisk.glb, harpy.glb, thunderhawk.glb,
+  heron.glb, ghoul.glb, imp.glb, riftling.glb

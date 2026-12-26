@@ -40,29 +40,27 @@ maps, DECISIONS.md). Still placeholder or plain:
 
 ## Creatures
 
-Beasts, insects, birds and drakes use Polyfork's animals (CC BY 4.0), which come with idle, walk and
-run clips only (plus fly, crawl and a fire breath on some). Attacks, hits and deaths are procedural
-(a lunge, a flinch, rolling onto the side). Still missing:
+Beasts, insects, birds and drakes use Polyfork's animals (CC BY 4.0). Since Phase 67 these have attack, hit,
+death and casting clips (`tools/gen_beast_clips.py`), and the snakes, the basilisk, the harpy, the hawks, the heron, the
+ghouls, the imps and the riftlings are our own models, made in Blender (`tools/blender/`, docs/MODELS.md).
+Still missing:
 
 | Missing | Stand-in today |
 |---|---|
-| Snakes (six vipers, adders, asps and cobras, among them Hissra the Coiled) | The low placeholder shape; Polyfork has no snake |
-| The fen basilisk and the bog serpent | The crocodile and the stone centipede |
-| Attack, hit and death clips for every animal | Procedural motion |
-| A harpy (the cliff harpy) and a hawk (the thunderhawk) | The crypt bat and a tinted owl |
-| A heron (the marsh heron) | The herring gull |
 | Distinct drakes per element (basalt, storm, cinder) | Four Polyfork dragons, two of them shared |
 | Birds that fly above the ground | Birds walk, and run with their flying clip at ground level |
+
+Shipped but drawn by no mob since Phase 67, kept for new creatures (about 12 MB): the crypt bat, the herring
+gull, the owl, the crocodile and the stone centipede.
 
 ## Mobs and NPCs drawn by a stand-in
 
 | Missing | Stand-in today |
 |---|---|
-| Ghouls | The Bloated Drowned Seaman, tinted green |
 | Frost and storm giants | The Ember-Cracked Troll, tinted |
 | Ogres | The Orc Brute |
 | Moss and storm golems | The Mud Colossus and Cathedral Statue, tinted |
-| Imps and fire sprites | The Magma-Cracked Goblin |
+| The magma imp and Cinder-Eyes | The Magma-Cracked Goblin (the other imps are our own since Phase 67) |
 | Female soulbinders, healers and druids | Mirwen and the Forest Witch, shared by many NPCs |
 | A few class trainers and epic quest givers | Player outfit models (the same as players of their city's races) |
 

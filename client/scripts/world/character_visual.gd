@@ -418,6 +418,7 @@ func _setup_model() -> void:
 	var map: Dictionary = VisualLibrary.anim_map(str(model_def.get("animations", "")))
 	_blend = clampf(float(map.get("blend", 0.15)), 0.0, 2.0)
 	anim.walk_run_threshold = float(map.get("walk_run_threshold", 3.2))
+	anim.release = str(map.get("release", "cast"))
 	var clips: Dictionary = map.get("clips", {}) as Dictionary
 	for state: String in clips.keys():
 		var spec: Dictionary = clips[state] as Dictionary
