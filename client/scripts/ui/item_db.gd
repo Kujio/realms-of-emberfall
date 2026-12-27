@@ -26,7 +26,7 @@ const SECONDARY: int = 16
 const RANGED: int = 17
 ## Phase 72: the worn slots everyone sees, by the name the server and VisualLibrary.GEAR_SLOTS give them.
 const SHOWN: Dictionary = {PRIMARY: "main_hand", SECONDARY: "off_hand", RANGED: "ranged", CHEST: "chest", HEAD: "head",
-	3: "shoulders", 9: "hands", 12: "waist", 14: "feet"}
+	3: "shoulders", 9: "hands", 12: "waist", 14: "feet", 13: "legs", 6: "arms", 7: "wrist1", 8: "wrist2", 4: "back"}
 const RARITY_COLORS: Dictionary = {
 	"common": Color(0.9, 0.9, 0.9), "uncommon": Color(0.35, 0.9, 0.4), "rare": Color(0.4, 0.6, 1.0), "epic": Color(0.75, 0.45, 1.0),
 }
@@ -36,13 +36,16 @@ static var _data: Dictionary = {}
 
 
 ## Phase 72: what shows of our own inventory (its items as the server lists them): the item id in each shown slot.
-static func gear_shown(items: Array) -> Dictionary:
+## `helmet_hidden`: the player chose that nobody sees their helmet (Phase 73).
+static func gear_shown(items: Array, helmet_hidden: bool = false) -> Dictionary:
 	var out: Dictionary = {}
 	for slot: int in SHOWN:
 		out[SHOWN[slot]] = ""
 	for it: Dictionary in items:
 		if SHOWN.has(int(it["slot"])):
 			out[SHOWN[int(it["slot"])]] = str(it["item_id"])
+	if helmet_hidden:
+		out["head"] = ""
 	return out
 
 

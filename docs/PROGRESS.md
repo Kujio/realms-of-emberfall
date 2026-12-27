@@ -43,6 +43,7 @@ the gaps recorded below.
 - [x] Phase 70: Giants, drakes and a guild bank (eight more creatures modelled in Blender: frost and storm giants, ogres, moss and storm golems, basalt, cinder and storm drakes; a bank each guild shares, with items, coin, rights by rank and a log; version 0.63.0, protocol v42, schema v16)
 - [x] Phase 71: Dungeons with pieces of their own (seven kits modelled in Blender: carved doors, columns, wall carvings, fourteen statues, stairs with daylight above them, ceilings; and a guild bank that can be enlarged, with daily limits by rank; version 0.64.0, protocol v43, schema v17)
 - [x] Phase 72: Visible armour (80 pieces modelled in Blender: headgear, shoulders, gloves, belts and boots for cloth, leather, chain and plate in four grades and 32 colourings, fitted to all 19 player bodies; version 0.65.0, protocol v44)
+- [x] Phase 73: A full set of armour (72 more pieces modelled in Blender: chests, sleeves, bracers, leggings, and cloaks and shawls that swing; your gear on the character select screen; a choice to hide your helmet; version 0.66.0, protocol v45)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
@@ -83,6 +84,33 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 73: A full set of armour (completed 2026-12-27, version 0.66.0)
+
+Protocol v45, so clients must be updated with the server. The database is unchanged (schema v17).
+
+**Done**
+- **Chests, sleeves, bracers and leggings show as pieces of their own**, in cloth, leather, chain and plate and four grades of shape: 64 pieces modelled in Blender. A breastplate bends with the spine.
+  Each of the two wrist slots shows on its own arm.
+- **Cloaks and shawls** (8 pieces): a cloak hangs from two bones of its own. It streams behind a runner, keeps clear of the legs, lies on the ground behind who sits and over the back of a mount.
+  All 24 things worn on the back have a cut and a colour, and the eight reward bracers a look.
+- **Your gear on the character select screen**: the server sends what each of your characters wears.
+- **Hide your helmet**: a box in the inventory window, or `/helmet`. The server keeps the choice, so everyone sees the same, and it protects you either way. Companions and the other pieces are not affected.
+
+**Frame rate** (Intel Iris Xe, vsync off; 100 walking players in one view, `--lineup DIR --crowd`): 17.9 to 18.2 ms a frame without the pieces, 21.0 to 21.3 ms with all eleven on everyone (about 55
+and 47 frames a second). It was 24.5 ms at first. Past 14 m, armour is now drawn without its rims, studs and cords, and other characters' armour casts a shadow of its own only within 10 m.
+
+**Checks**: server tests of the messages, the character list and the hidden helmet over a relog; client tests that every body wears a full set, that no foot of a runner goes through a cloak and that it
+stays off the ground, and of the helmet box and the preview; a server test that the characters are still listed when their gear cannot be read; broken copies in the validator's self-test; every body looked at in every kind of armour and in a cloak, standing, running, sitting, riding and dead.
+
+**Stubbed / left out**
+- Masks (the face slot) do not show.
+- Under a long robe leggings do not show, and a bracer lies inside a wide sleeve.
+- The skirts of the models' own outfits stay, in the outfit's colours.
+- A cloak is kept clear of the legs and the ground, not of walls, seats or the mount.
+- A guild has no cloak or crest of its own.
+
+**Next**: masks; the things named under Phase 71.
 
 ### Phase 72: Visible armour (completed 2026-12-27, version 0.65.0)
 

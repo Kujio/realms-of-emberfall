@@ -116,6 +116,9 @@ func _run() -> void:
 	if OS.get_cmdline_user_args().has("--crowd"):
 		await _crowd()
 		return
+	if OS.get_cmdline_user_args().has("--cloaks"):
+		await _cloaks()
+		return
 	if OS.get_cmdline_user_args().has("--armor"):
 		await _armors()
 		return
@@ -319,7 +322,7 @@ func _worldmap() -> void:
 	get_tree().quit()
 
 
-## `--screens`: the login screen, character select (with three made-up characters), the loading screen
+## `--screens`: the login screen, character select (with three made-up characters, the first in full armour), the loading screen
 ## for a dungeon and the settings window over the login, each with the backdrop given a few seconds to
 ## move: screen_login.png, screen_select.png, screen_loading.png, screen_settings.png.
 func _screens() -> void:
@@ -331,7 +334,9 @@ func _screens() -> void:
 	if session != null:
 		session.set("username", "lineup")
 		var chars: Array[Dictionary] = [
-			{"id": 1, "name": "Aldric", "level": 34, "race": "highlander", "class_id": "paladin", "city": "emberhold", "gender": 1},
+			{"id": 1, "name": "Aldric", "level": 34, "race": "highlander", "class_id": "paladin", "city": "emberhold", "gender": 1,
+				"main_hand": "longsword_t5", "chest": "plate_t5_chest", "head": "plate_t5_head", "shoulders": "plate_t5_shoulders", "hands": "plate_t5_hands", "waist": "plate_t5_waist",
+				"feet": "plate_t5_feet", "legs": "plate_t5_legs", "arms": "plate_t5_arms", "wrist1": "plate_t5_wrist", "wrist2": "plate_t5_wrist", "back": "martial_back_t5"},
 			{"id": 2, "name": "Sefa", "level": 12, "race": "vaelith", "class_id": "druid", "city": "thornwood", "gender": 0},
 			{"id": 3, "name": "Brokk", "level": 51, "race": "deepkin", "class_id": "warrior", "city": "cragmouth", "gender": 1}]
 		session.set("characters", chars)
@@ -1041,10 +1046,13 @@ func _crowd() -> void:
 			var gear: Dictionary = VisualLibrary.gear_shown({"chest": "%s_t%d_chest" % [kind, tier]})
 			if dressed:
 				for slot: String in ArmorMesh.SLOTS:
-					gear[slot] = "%s_t%d_%s" % [kind, tier, slot]
+					gear[slot] = "%s_t%d_%s" % [kind, tier, slot.trim_suffix("1").trim_suffix("2")] if slot != "back" else "martial_back_t%d" % tier
 			var one: int = Time.get_ticks_usec()
 			var cv: CharacterVisual = CharacterVisual.new()
-			cv.build(VisualLibrary.player_look(str(races[k % races.size()]), (k / 3) % 2, cls, gear), 1.0)
+			var look: Dictionary = VisualLibrary.player_look(str(races[k % races.size()]), (k / 3) % 2, cls, gear)
+			if not dressed:  # (its chest gives the outfit its colour, but is no piece here)
+				look["worn"] = {}
+			cv.build(look, 1.0)
 			slowest = maxi(slowest, Time.get_ticks_usec() - one)
 			cv.position = Vector3(1.4 * (float(k % 10) - 4.5), 0.0, 1.6 * float(k / 10))
 			_row.add_child(cv)
@@ -1058,12 +1066,14 @@ func _crowd() -> void:
 		var frames: int = 0
 		var start: int = 0
 		for f: int in range(100000):
+			for cv: CharacterVisual in (visuals if f <= 100 else []):  # (their far meshes come one a frame)
+				cv.set_distance(cv.global_position.distance_to(_camera.position))
 			for cv: CharacterVisual in visuals:
 				cv.step(0.016, 2.0, false, 0.0)
 			await get_tree().process_frame
-			if f == 40:
+			if f == 110:
 				start = Time.get_ticks_usec()
-			elif f > 40:
+			elif f > 110:
 				frames += 1
 				if Time.get_ticks_usec() - start > 5000000:
 					break
@@ -1077,12 +1087,85 @@ func _crowd() -> void:
 	get_tree().quit(1 if _failed > 0 else 0)
 
 
+## Phase 73 `--cloaks`: every cloak and shawl from both sides (cloaks_tiers.png, shawls_tiers.png), a cloak on every
+## body (cloaks_bodies_<n>.png), and what one does while its wearer moves, from the side and behind (cloaks_side_<n>.png).
+func _cloaks() -> void:
+	var on: String = "polyfork_human_warrior"
+	for cut: String in ["cloak", "shawl"]:
+		var row: Array = []
+		for t: int in range(1, 9):
+			row.append(["%s %d" % [cut, t], _cloaked(on, "chain" if cut == "cloak" else "cloth", cut, t)])
+		await _grid([row, row], "%ss_tiers.png" % cut)
+	var models: Array = _fitted_models()
+	for from: int in range(0, models.size(), 7):
+		var some: Array = []
+		for m: Variant in models.slice(from, from + 7):
+			some.append([str(m).trim_prefix("polyfork_"), _cloaked(str(m), "leather", "cloak", 6)])
+		await _grid([some, some], "cloaks_bodies_%d.png" % (from / 7 + 1))
+	for who: String in [on, "polyfork_orc_hunter", "polyfork_halfling_monk", "polyfork_human_priest"]:
+		if _row != null:
+			_row.queue_free()
+		_row = Node3D.new()
+		add_child(_row)
+		var visuals: Array[CharacterVisual] = []
+		var speeds: Array[float] = [0.0, 1.8, 6.0, 6.0, 6.0, 0.0, 0.0, 0.0]
+		var names: Array[String] = ["stands", "walks", "runs", "runs", "runs", "sits", "dead", "rides"]
+		for y: int in range(2):
+			for k: int in range(speeds.size()):
+				var look: Dictionary = _cloaked(who, "leather", "cloak", 4)
+				look["held"] = VisualLibrary.equipment_held({"ranged": "shortbow_t1"}) if k == 0 else {}
+				if names[k] == "rides":
+					look = VisualLibrary.with_mount(look, "pf_wolf")
+				var cv: CharacterVisual = CharacterVisual.new()
+				cv.build(look, 1.0)
+				cv.position = Vector3(1.9 * (3.5 - k), 2.7 * (1 - y), 0.0)
+				cv.set_meta("turn", PI / 2.0 if y == 0 else PI * 0.85)
+				_row.add_child(cv)
+				visuals.append(cv)
+				var tag: Label3D = Label3D.new()
+				tag.text = names[k]
+				tag.font_size = 24
+				tag.pixel_size = 0.004
+				tag.position = cv.position + Vector3(0.0, -0.08, -0.6)
+				tag.no_depth_test = true
+				tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				_row.add_child(tag)
+		_camera.position = Vector3(0.0, 2.5, -11.0)
+		_camera.look_at(Vector3(0.0, 2.35, 0.0))
+		_camera.fov = 41.0
+		for f: int in range(130):
+			for i: int in range(visuals.size()):
+				var cv: CharacterVisual = visuals[i]
+				var k: int = i % speeds.size()
+				if f == 5:
+					cv.anim.sitting = names[k] == "sits"
+					if names[k] == "dead":
+						cv.anim.set_dead(true, false)
+				if f >= (k - 2) * 4 if names[k] == "runs" else true:  # (the runners out of step)
+					cv.step(1.0 / 30.0, speeds[k], false, float(cv.get_meta("turn")))
+				cv.rotation.y = float(cv.get_meta("turn"))
+			await get_tree().process_frame
+		await _save("cloaks_moving_%s.png" % who.trim_prefix("polyfork_"))
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _fitted_models() -> Array:
+	return (VisualLibrary.data().get("models", {}) as Dictionary).keys().filter(func(m: Variant) -> bool: return ArmorMesh.fits(str(m)))
+
+
+func _cloaked(model_id: String, kind: String, cut: String, tier: int) -> Dictionary:
+	var look: Dictionary = _in_armor(model_id, kind, tier)
+	(look["worn"] as Dictionary)["back"] = VisualLibrary.worn_armor({"back": "%s_back_t%d" % ["martial" if cut == "cloak" else "mystic", tier]})["back"]
+	return look
+
+
 func _in_armor(model_id: String, kind: String, tier: int) -> Dictionary:
 	var look: Dictionary = VisualLibrary.mob_look(model_id)
 	var worn: Dictionary = {}
 	var grade: int = int((VisualLibrary.armor_looks().get("%s_%d" % [kind, tier], {}) as Dictionary).get("grade", 1))
-	for slot: String in ["head", "shoulders", "hands", "waist", "feet"]:
-		worn[slot] = {"piece": "%s_%s_%d" % [kind, slot, grade], "look": "%s_%d" % [kind, tier]}
+	for slot: String in ArmorMesh.SLOTS:
+		if slot != "back":
+			worn[slot] = {"piece": "%s_%s_%d" % [kind, slot.trim_suffix("1").trim_suffix("2"), grade], "look": "%s_%d" % [kind, tier]}
 	look["worn"] = worn
 	return look
 

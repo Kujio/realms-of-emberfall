@@ -305,6 +305,7 @@ struct PlayerEntity {
   bool factions_dirty = false;     // send FactionStandings at the end of the tick
   QuestBook quests;                // quest progress (persisted as JSON)
   bool journal_dirty = false;      // send QuestJournal at the end of the tick
+  bool hide_helmet = false;        // Phase 73: nobody is told of the helmet they wear (saved with their social lists)
   bool titles_dirty = true;        // Phase 61: look at which titles they have earned at the end of the tick
   std::optional<std::vector<const TitleDef*>> titles;  // ... those they had when last looked (none yet: just arrived)
   bool ties_dirty = true;          // Phase 63: send CompanionTies at the end of the tick
@@ -741,6 +742,7 @@ struct ZonePlayerInit {
   std::string guild_tag;  // Phase 7: shown under the name
   std::string lockouts = "{}";  // Phase 15: Lockouts::to_json
   std::vector<std::string> books;  // Phase 16: recipe books read
+  bool hide_helmet = false;        // Phase 73
   std::string companions = "[]";   // Phase 62: companions_to_json
   bool gm = false;                 // Phase 17: the account is a game master's
 };
@@ -929,6 +931,8 @@ class Zone {
   void quest_share(EntityId player, std::string_view quest_id, ZoneSink& sink);
   void quest_share_answer(EntityId player, bool accept, ZoneSink& sink);
   // Phase 61 (zone_titles.cpp): go by a title one has earned ("" = none); "/title ..."; the text after a player's name.
+  // Phase 73: whether anyone sees the helmet they wear.
+  void show_helmet(EntityId player, bool show, ZoneSink& sink);
   void title_choose(EntityId player, std::string_view title_id, ZoneSink& sink);
   void companion_gift(EntityId player, std::string_view person, std::string_view item, ZoneSink& sink);  // Phase 63
   void deeds_open(EntityId player, ZoneSink& sink);  // Phase 63: the list, for the journal

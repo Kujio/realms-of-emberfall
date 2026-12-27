@@ -421,6 +421,52 @@ TEST_CASE("gender is stored at creation and read back", "[db][models]") {
   CHECK(back->gender == 1);
 }
 
+TEST_CASE("the character list carries what each wears and nothing from their packs", "[db][items]") {
+  SqliteRepository repo(":memory:");
+  std::int64_t acct = 0;
+  std::int64_t other = 0;
+  REQUIRE(repo.create_account("dressed", "h", acct) == DbStatus::Ok);
+  REQUIRE(repo.create_account("stranger", "h", other) == DbStatus::Ok);
+  auto a = make_char(acct, "Arda");
+  a.items = {{5, "plate_t2_chest", 1, 0.0f}, {15, "longsword_t1", 1, 0.0f}, {0x100, "bread", 4, 0.0f}};
+  auto b = make_char(acct, "Bron");
+  auto c = make_char(other, "Cade");
+  c.items = {{5, "cloth_t1_chest", 1, 0.0f}};
+  REQUIRE(repo.create_character(a, 4) == DbStatus::Ok);
+  REQUIRE(repo.create_character(b, 4) == DbStatus::Ok);
+  REQUIRE(repo.create_character(c, 4) == DbStatus::Ok);
+  const auto list = repo.list_characters(acct).value();
+  REQUIRE(list.size() == 2);
+  REQUIRE(list[0].items.size() == 2);
+  CHECK(list[0].items[0].slot == 5);
+  CHECK(list[0].items[0].item_id == "plate_t2_chest");
+  CHECK(list[0].items[1].item_id == "longsword_t1");
+  CHECK(list[1].items.empty());
+}
+
+TEST_CASE("the characters are listed even when what they wear cannot be read", "[db][items]") {
+  const auto path = std::filesystem::temp_directory_path() / ("emberfall_test_worn_" + std::to_string(::getpid()) + ".db");
+  std::filesystem::remove(path);
+  {
+    SqliteRepository repo(path.string());
+    std::int64_t acct = 0;
+    REQUIRE(repo.create_account("dressed", "h", acct) == DbStatus::Ok);
+    auto a = make_char(acct, "Arda");
+    a.items = {{5, "plate_t2_chest", 1, 0.0f}};
+    REQUIRE(repo.create_character(a, 4) == DbStatus::Ok);
+    sqlite3* raw = nullptr;
+    REQUIRE(sqlite3_open(path.string().c_str(), &raw) == SQLITE_OK);
+    REQUIRE(sqlite3_exec(raw, "ALTER TABLE character_items RENAME TO gone;", nullptr, nullptr, nullptr) == SQLITE_OK);
+    sqlite3_close(raw);
+    const auto list = repo.list_characters(acct);
+    REQUIRE(list.has_value());
+    REQUIRE(list->size() == 1);
+    CHECK(list->at(0).name == "Arda");
+    CHECK(list->at(0).items.empty());
+  }
+  std::filesystem::remove(path);
+}
+
 TEST_CASE("a Phase 3 (schema v3) database upgrades to v4 in place", "[db][models]") {
   const auto path = std::filesystem::temp_directory_path() / ("emberfall_test_v3_" + std::to_string(::getpid()) + ".db");
   std::filesystem::remove(path);

@@ -48,7 +48,7 @@ const char* const kHelp[] = {
     ("Guilds: /guildcreate NAME /guildinvite [NAME] /guildjoin /guilddecline /guildleave /guildremove NAME /guildpromote NAME "
      "/guilddemote NAME /guildleader NAME /guildmotd [TEXT] /guilddisband /guild."),
     "Social: /friend [NAME] /ignore [NAME] /channel NAME on|off /who [all] [NAME] [CLASS] [RACE] [N-M] [ZONE] [guild NAME].",
-    "Other: /assist [NAME] (no name: your target, or the raid's main assist) /title [NAME|off] /loc /time /sit /stand /con /target NAME.",
+    "Other: /assist [NAME] (no name: your target, or the raid's main assist) /title [NAME|off] /helmet [on|off] /loc /time /sit /stand /con /target NAME.",
 };
 
 }  // namespace
@@ -376,6 +376,11 @@ void GameServer::command(Session& s, const Command& c) {
   if (is({"title", "titles"})) {  // Phase 61
     if (Zone* z = zone_for(s)) z->title_command(s.entity, c.rest, *this);
     return;
+  }
+  if (is({"helmet", "helm"})) {  // Phase 73
+    const std::string want = lower(c.arg(0));
+    if (!want.empty() && want != "on" && want != "off") return system_to(s, "Usage: /helmet on|off (whether anyone sees it)");
+    return show_helmet(s, want.empty() ? s.social.hide_helmet : want == "on");
   }
   if (is({"time"})) return time_command(s);  // Phase 24
   if (is({"gm"})) return gm_command(s, c);

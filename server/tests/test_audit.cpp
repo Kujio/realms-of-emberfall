@@ -67,6 +67,44 @@ TEST_CASE("a zone loaded late keeps the deadlines of what is restored into it", 
   CHECK(timers[0].seconds_left > 45.0f);  // not ready at once
 }
 
+// Phase 73: the select screen shows what a character wears, and a helmet they hide stays hidden there, in the
+// world and after coming back.
+TEST_CASE("a hidden helmet stays hidden over a relog, and the character list shows the gear", "[audit][server][items]") {
+  using namespace wire;
+  Harness h;
+  Client a(h);
+  const auto e = a.login_and_enter("vain_one", "Vain").entity_id;
+  Zone* z = h.server->zone("proving_flats");
+  auto& equip = z->find(e)->inv.equip;
+  equip[static_cast<std::size_t>(EquipSlot::Head)] = {"cloth_t1_head", 1, 0};
+  equip[static_cast<std::size_t>(EquipSlot::Legs)] = {"cloth_t1_legs", 1, 0};
+  a.send(proto::HelmetShow{false});
+  h.tick();
+  CHECK(z->find(e)->hide_helmet);
+  REQUIRE(h.last<proto::CharacterSheet>(a.peer));
+  CHECK(h.last<proto::CharacterSheet>(a.peer)->helmet_hidden);
+  a.send(proto::Logout{});
+  h.tick(3);
+  auto list = h.last<proto::CharList>(a.peer);
+  REQUIRE(list);
+  REQUIRE(list->characters.size() == 1);
+  CHECK(list->characters[0].head.empty());
+  CHECK(list->characters[0].legs == "cloth_t1_legs");
+  a.send(proto::EnterWorld{list->characters[0].id});
+  h.tick(2);
+  const auto back = h.last<proto::EnterWorldResult>(a.peer);
+  REQUIRE(back);
+  REQUIRE(back->ok);
+  CHECK(z->find(back->entity_id)->hide_helmet);
+  a.send(proto::HelmetShow{true});
+  h.tick();
+  a.send(proto::Logout{});
+  h.tick(3);
+  list = h.last<proto::CharList>(a.peer);
+  REQUIRE(list);
+  CHECK(list->characters[0].head == "cloth_t1_head");
+}
+
 // H1: ENet applied the 4 KiB client limit to the server's own packets too, and a refused reliable packet
 // closes the connection. A full spellbook is well over 4 KiB for several classes, so those characters could
 // no longer enter the world.

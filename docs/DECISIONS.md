@@ -3477,3 +3477,15 @@ is another game's race name, and it was replaced.
 - **Ears may show beside a helmet.** Elves and orcs are known by them.
 - **The slots are fields of the messages, not a list**, as the weapons, chest and head already were.
 - **Pieces are data, not models in the project** (`client/data/armor_pieces.json`): they are never drawn as they are, so importing them would gain nothing.
+
+## Phase 73: A full set of armour
+
+- **A breastplate goes over the outfit after all.** Phase 72 left the chest an outfit because the models come dressed. Measured over their clothes, a piece covers them well enough; the skirts below it stay.
+- **Sleeves and leggings are cut from the body itself**, as gloves and shoes were: only a skin that moves exactly as the limb does can cover an elbow or a knee. The plates on it are modelled.
+- **A cloak hangs from two bones, posed by a few lines of script, not by a cloth simulation.** The client adds the bones to the skeleton. Two are enough to stream, to lie on the ground and to keep off
+  the legs, and a hundred cloaks cost about 0.2 ms a frame.
+- **The cut of what is worn on the back is part of its look** (`cloak:cloth_5`): those items have no armour type to tell a shawl from a cloak.
+- **The server hides the helmet**, not each client: it leaves the head out of what it sends, so nobody can see what its owner chose to hide. The choice is kept with the friends list and the other social settings, which
+  needs no change to the database.
+- **From 14 m armour is drawn without its smallest parts.** The piece makers mark rims, studs and cords as they make them, so there is no second set of models to keep in step. One such mesh is built in a frame at most.
+- **Other characters' armour casts its own shadow within 10 m** (it was 14 m): with eleven pieces the shadows cost more.

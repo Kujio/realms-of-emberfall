@@ -55,7 +55,7 @@ def outfits(items: list, tiers: dict) -> dict:
     return out
 
 
-WORN_SLOTS = ("head", "shoulders", "hands", "waist", "feet")  # Phase 72: what armour shows as pieces of its own
+WORN_SLOTS = ("head", "shoulders", "hands", "waist", "feet", "chest", "arms", "wrist", "legs", "back")  # Phase 72, 73: what armour shows as pieces of its own
 
 
 def armor_looks(looks: dict) -> dict:
@@ -74,9 +74,9 @@ def armor_worn(items: list, looks: dict, worn_as: dict) -> dict:
         slot = next((s for s in it.get("slots") or [] if s in WORN_SLOTS), "")
         if not slot:
             continue
-        look = worn_as.get(it.get("id"))
+        cut, _, look = str(worn_as.get(it.get("id"), "")).rpartition(":")
         if look in named:
-            out[it["id"]] = {"piece": f"{look.rpartition('_')[0]}_{slot}_{named[look]['grade']}", "look": look}
+            out[it["id"]] = {"piece": f"{cut or look.rpartition('_')[0]}_{slot}_{named[look]['grade']}", "look": look}
             continue
         if it.get("kind") != "armor" or it.get("armor") not in looks:
             continue

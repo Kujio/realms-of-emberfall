@@ -18,8 +18,8 @@ TEST_CASE("primitive round trip is little-endian", "[protocol]") {
 TEST_CASE("every message type round-trips", "[protocol]") {
   proto::CharList list;
   list.max_characters = 4;
-  list.characters.push_back({42, "Aldric", "highlander", "warrior", "emberhold", 7, "proving_flats"});
-  list.characters.push_back({43, "Brenna", "deepkin", "cleric", "cragmouth", 1, "proving_flats"});
+  list.characters.push_back({42, "Aldric", "highlander", "warrior", "emberhold", 7, "proving_flats", 1, "longsword_t1", "", "", "plate_t2_chest", "", "", "", "", "", "plate_t2_legs", "", "", "plate_t2_wrist", "martial_back_t1"});
+  list.characters.push_back({43, "Brenna", "deepkin", "cleric", "cragmouth", 1, "proving_flats", 0, "", "", "", "", "", "", "", "", "", "", "", "", "", ""});
   auto bytes = proto::encode_packet(list);
   proto::CharList out;
   REQUIRE(proto::decode_packet(bytes, out));

@@ -155,7 +155,7 @@ struct CompanionBody {
   float damage_mult = 1.0f;    // of its abilities: its kind's share, and what a keepsake adds
   float heal_mult = 1.0f;
   std::array<int, 6> resists{};
-  std::array<std::string, 9> held;  // item ids: main hand, off hand, ranged, chest, head, shoulders, hands, waist, feet
+  std::array<std::string, 14> held;  // item ids, in EntityEquipment's order: main hand, off hand, ranged, chest, head, shoulders, hands, waist, feet, legs, arms, wrists, back
 };
 // `keepsake`: what it was given to carry (nullptr = nothing); one above its level does nothing yet.
 CompanionBody companion_body(const Content& c, const CompanionDef& who, const CompanionKindDef& kind, int level, const ItemDef* keepsake = nullptr);

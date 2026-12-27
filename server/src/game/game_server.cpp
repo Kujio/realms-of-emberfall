@@ -30,6 +30,19 @@ proto::CharSummary to_summary(const db::CharacterRecord& r) {
   s.level = static_cast<std::uint8_t>(std::clamp(r.level, 1, 255));
   s.zone = r.zone;
   s.gender = static_cast<std::uint8_t>(std::clamp(r.gender, 0, 1));
+  // Phase 73: what it wears, so that it is seen in it before entering the world.
+  const bool bare = SocialLists::from_json(r.social, 0, 0).hide_helmet;
+  const std::pair<EquipSlot, std::string proto::CharSummary::*> shown[] = {
+      {EquipSlot::Primary, &proto::CharSummary::main_hand}, {EquipSlot::Secondary, &proto::CharSummary::off_hand},
+      {EquipSlot::Ranged, &proto::CharSummary::ranged},     {EquipSlot::Chest, &proto::CharSummary::chest},
+      {EquipSlot::Head, &proto::CharSummary::head},         {EquipSlot::Shoulders, &proto::CharSummary::shoulders},
+      {EquipSlot::Hands, &proto::CharSummary::hands},       {EquipSlot::Waist, &proto::CharSummary::waist},
+      {EquipSlot::Feet, &proto::CharSummary::feet},         {EquipSlot::Legs, &proto::CharSummary::legs},
+      {EquipSlot::Arms, &proto::CharSummary::arms},         {EquipSlot::Wrist1, &proto::CharSummary::wrist1},
+      {EquipSlot::Wrist2, &proto::CharSummary::wrist2},     {EquipSlot::Back, &proto::CharSummary::back}};
+  for (const auto& it : r.items)
+    for (const auto& [slot, field] : shown)
+      if (it.slot == static_cast<int>(equip_code(slot)) && it.item_id.size() <= 32 && !(bare && slot == EquipSlot::Head)) s.*field = it.item_id;
   return s;
 }
 
@@ -874,6 +887,7 @@ ZonePlayerInit GameServer::init_from_record(net::PeerId peer, const db::Characte
   init.quests = rec.quests;
   init.lockouts = rec.lockouts;
   init.books = rec.books;
+  init.hide_helmet = SocialLists::from_json(rec.social, 0, 0).hide_helmet;
   init.companions = rec.companions;
   if (const auto it = sessions_.find(peer); it != sessions_.end()) init.gm = it->second.is_admin;  // Phase 17
   if (const Guild* g = guilds_.of(rec.id)) init.guild_tag = g->name;
@@ -1360,6 +1374,17 @@ void GameServer::handle(Session& s, const proto::QuestShare& m) {
 
 void GameServer::handle(Session& s, const proto::TitleChoose& m) {
   if (Zone* z = world_action(s, "title in wrong state")) z->title_choose(s.entity, m.id, *this);
+}
+
+void GameServer::handle(Session& s, const proto::HelmetShow& m) { show_helmet(s, m.show); }
+
+// Phase 73: the choice is the character's, saved with their other lists; the zone tells everyone near.
+void GameServer::show_helmet(Session& s, bool show) {
+  Zone* z = world_action(s, "helmet in wrong state");
+  if (!z || s.social.hide_helmet == !show) return;
+  s.social.hide_helmet = !show;
+  z->show_helmet(s.entity, show, *this);
+  system_to(s, show ? "Your helmet is seen again." : "Your helmet is hidden. It protects you all the same.");
 }
 
 void GameServer::handle(Session& s, const proto::DeedsOpen&) {

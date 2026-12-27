@@ -879,6 +879,20 @@ std::optional<std::vector<CharacterRecord>> SqliteRepository::list_characters(st
     spdlog::error("list_characters {}: query failed: {}", account_id, s.error());
     return std::nullopt;  // never a partial list
   }
+  // Phase 73: with what each wears (slot codes under 256), for the character select screen. It is only for show: when it
+  // cannot be read, the characters are listed without it rather than not at all.
+  try {
+  Stmt worn(db_, "SELECT i.char_id, i.slot, i.item_id, i.count, i.seconds_left FROM character_items i"
+                 " JOIN characters c ON c.id = i.char_id WHERE c.account_id = ?1 AND i.slot < 256 ORDER BY i.char_id, i.slot;");
+  worn.bind(1, account_id);
+  while ((rc = worn.step()) == SQLITE_ROW)
+    for (auto& r : out)
+      if (r.id == worn.col_i64(0)) r.items.push_back({worn.col_int(1), worn.col_text(2), worn.col_int(3), worn.col_float(4)});
+  if (rc != SQLITE_DONE) throw std::runtime_error(worn.error());
+  } catch (const std::exception& e) {
+    spdlog::error("list_characters {}: worn items query failed: {}", account_id, e.what());
+    for (auto& r : out) r.items.clear();
+  }
   return out;
   } catch (const std::exception& e) {
     spdlog::error("list_characters failed: {}", e.what());

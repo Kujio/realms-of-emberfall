@@ -45,7 +45,7 @@
    "license": "CC0 1.0 (public domain dedication)"
   },
   {
-   "asset": "Emberfall armour (80 pieces): headgear, shoulders, gloves, belts and boots of cloth, leather, chain and plate in four grades. Worn by players and hired companions.",
+   "asset": "Emberfall armour (152 pieces): headgear, shoulders, gloves, belts, boots, chests, sleeves, bracers and leggings of cloth, leather, chain and plate in four grades, and cloaks and shawls. Worn by players and hired companions.",
    "author": "Realms of Emberfall project",
    "source": "Made by tools/blender/build_armor.py in Blender (no third-party input)",
    "license": "CC0 1.0 (public domain dedication)"
