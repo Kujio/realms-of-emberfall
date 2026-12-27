@@ -63,14 +63,22 @@ def armor_looks(looks: dict) -> dict:
     return {f"{kind}_{i + 1}": tier for kind, tiers in looks.items() if isinstance(tiers, list) for i, tier in enumerate(tiers)}
 
 
-def armor_worn(items: list, looks: dict) -> dict:
-    """What each piece of armour looks like when it is worn: its shapes ("plate_head_2") and its colours ("plate_3")."""
+def armor_worn(items: list, looks: dict, worn_as: dict) -> dict:
+    """What each piece of armour looks like when it is worn: its shapes ("plate_head_2") and its colours ("plate_3").
+    What is no armour of a type has its look named in appearance.json's worn_as."""
     out = {}
+    named = armor_looks(looks)
     for it in items:
-        if not isinstance(it, dict) or it.get("kind") != "armor" or it.get("armor") not in looks:
+        if not isinstance(it, dict):
             continue
         slot = next((s for s in it.get("slots") or [] if s in WORN_SLOTS), "")
         if not slot:
+            continue
+        look = worn_as.get(it.get("id"))
+        if look in named:
+            out[it["id"]] = {"piece": f"{look.rpartition('_')[0]}_{slot}_{named[look]['grade']}", "look": look}
+            continue
+        if it.get("kind") != "armor" or it.get("armor") not in looks:
             continue
         at = 0
         for i, tier in enumerate(looks[it["armor"]]):
@@ -99,7 +107,7 @@ def render() -> str:
         "class_armor": {c["id"]: c["armor"] for c in classes if isinstance(c, dict) and c.get("armor")},
         "outfit_of": outfits(items, appearance.get("armor_tiers", {})),
         "armor_looks": armor_looks(appearance.get("armor_looks", {})),
-        "armor_of": armor_worn(items, appearance.get("armor_looks", {})),
+        "armor_of": armor_worn(items, appearance.get("armor_looks", {}), appearance.get("worn_as", {})),
         "outfit_tint": {k: v for k, v in appearance.get("armor_tiers", {}).items() if k in ("prefix", "keep")},
     }
     return json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False) + "\n"

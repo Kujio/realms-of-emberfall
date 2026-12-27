@@ -177,6 +177,31 @@ FINISHES = ("cloth", "leather", "steel", "polished", "gem", "glow")
 ARMOR_GRADES = 4
 
 
+WORN_SLOTS = ("head", "shoulders", "hands", "waist", "feet")
+
+
+def worn_as_ok(c: Any, adoc: Any, items: list) -> None:
+    """Phase 72: whatever is worn where it shows has a look: by its armour type, or named in worn_as."""
+    w = "appearance.worn_as"
+    named = adoc.get("worn_as", {})
+    if not isinstance(named, dict):
+        c.err(f"{w}: must be an object of item id -> look")
+        return
+    looks = adoc.get("armor_looks") if isinstance(adoc.get("armor_looks"), dict) else {}
+    known = {f"{kind}_{i + 1}" for kind, tiers in looks.items() if isinstance(tiers, list) for i in range(len(tiers))}
+    shown = {it.get("id"): it for it in items if isinstance(it, dict) and isinstance(it.get("slots"), list) and any(s in WORN_SLOTS for s in it["slots"])}
+    for item, look in named.items():
+        if item == "_comment":
+            continue
+        if item not in shown:
+            c.err(f"{w}: '{item}' is no item worn on the {', '.join(WORN_SLOTS)}")
+        if not isinstance(look, str) or look not in known:
+            c.err(f"{w}: '{item}' has the unknown look '{look}'")
+    for item, it in shown.items():
+        if it.get("kind") != "armor" and item not in named:
+            c.err(f"{w}: '{item}' is worn where it shows, but has no look")
+
+
 def armor_looks_ok(c: Any, looks: Any) -> None:
     """Phase 72: how worn armour looks: for each armour type a list of tiers, each with its shapes and its palette."""
     w = "appearance.armor_looks"
@@ -771,6 +796,7 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
             if "epic" in tiers and (not isinstance(tiers["epic"], str) or not COLOR_RE.match(tiers["epic"])):
                 c.err(f"{w}: 'epic' must be a #rrggbb tint")
     armor_looks_ok(c, adoc.get("armor_looks"))
+    worn_as_ok(c, adoc, items if isinstance(items, list) else [])
     seen.clear()
     for i, ca in enumerate(c.list_of(adoc, "classes", "appearance.json")):
         cid = c.string(ca, "class", f"appearance.classes[{i}]")

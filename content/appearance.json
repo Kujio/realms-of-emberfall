@@ -177,6 +177,25 @@
       {"min_level": 54, "grade": 4, "main": ["#5a2a22", "polished"], "second": ["#2a1a18", "steel"], "trim": ["#f0b04a", "polished"], "strap": ["#1f110d", "leather"], "gem": ["#ff7a1c", "glow"], "dark": ["#120805", "leather"], "soft": ["#e8641e", "cloth"]}
     ]
   },
+  "worn_as": {
+    "_comment": "Phase 72: the look of what is worn on the head, shoulders, hands, waist or feet without being armour of a type (anyone may wear it): one of armor_looks, as type_tier. The validator asks for every such item.",
+    "muster_plaited_sash": "cloth_3",
+    "muster_drovers_belt": "leather_2",
+    "muster_tidewoven_sash": "cloth_4",
+    "muster_hobnailed_belt": "leather_3",
+    "muster_starless_sash": "cloth_7",
+    "muster_marshals_belt": "plate_5",
+    "muster_stormlit_sash": "cloth_6",
+    "muster_thunderhide_belt": "leather_5",
+    "delve_cobweb_mantle": "cloth_2",
+    "delve_prop_shouldered_yoke": "leather_2",
+    "delve_damp_silk_mantle": "cloth_4",
+    "delve_shoring_pauldrons": "plate_3",
+    "delve_choirless_stole": "cloth_5",
+    "delve_ram_shoulders": "leather_6",
+    "delve_mantle_of_the_under_dark": "cloth_7",
+    "delve_castellans_shoulders": "plate_4"
+  },
   "classes": [
     {"class": "warrior", "tints": {"Cloth": "#7a2a20", "Pants": "#3b2f27", "Trim": "#9c9ea3"}, "parts": {"shoulders": "Pauldrons"}, "held": {"main_hand": "training_sword", "off_hand": "training_shield"}},
     {"class": "paladin", "tints": {"Cloth": "#d9d3c2", "Pants": "#5c5547", "Trim": "#d6a640"}, "parts": {"shoulders": "Pauldrons", "chest": "Tabard", "back": "Cape"}, "held": {"main_hand": "training_mace", "off_hand": "training_shield"}},

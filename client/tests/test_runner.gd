@@ -333,6 +333,9 @@ func _test_worn_armor(none: Dictionary) -> void:
 	odd["head"] = "no_such_item"
 	odd["feet"] = "longsword_t3"
 	check(VisualLibrary.worn_armor(odd).is_empty(), "an unknown item, or one that is no armour, draws nothing")
+	odd["head"] = ""
+	odd["waist"] = "muster_marshals_belt"
+	check(VisualLibrary.worn_armor(odd) == {"waist": {"piece": "plate_waist_3", "look": "plate_5"}}, "a reward anyone may wear has a look of its own")
 	var looks: Dictionary = VisualLibrary.armor_looks()
 	check(looks.size() == 32, "four kinds of armour in eight tiers")
 	var missing: Array[String] = []

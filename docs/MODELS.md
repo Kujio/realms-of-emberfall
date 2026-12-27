@@ -403,6 +403,8 @@ Headgear, shoulders, gloves, belts and boots are drawn over the outfit. Three th
 - **Its colours**: `armor_looks` in `content/appearance.json`, for each kind of armour a list of tiers. An item wears the last whose `min_level` its `req_level` reaches; `grade` (1-4) picks the shapes,
   and the seven slots `main`, `second`, `trim`, `strap`, `gem`, `dark` and `soft` each have a colour and a finish (`cloth`, `leather`, `steel`, `polished`, `gem`, or `glow` for the gem alone).
 
+What shows but is no armour of a type (the reward belts and shoulders that anyone may wear) has its look named in `worn_as`, as `plate_5`.
+
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python tools/blender/build_armor.py -- plate cloth
 ```

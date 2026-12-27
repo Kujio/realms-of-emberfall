@@ -2680,6 +2680,38 @@
    "look": "cloth_8",
    "piece": "cloth_waist_4"
   },
+  "delve_castellans_shoulders": {
+   "look": "plate_4",
+   "piece": "plate_shoulders_2"
+  },
+  "delve_choirless_stole": {
+   "look": "cloth_5",
+   "piece": "cloth_shoulders_3"
+  },
+  "delve_cobweb_mantle": {
+   "look": "cloth_2",
+   "piece": "cloth_shoulders_1"
+  },
+  "delve_damp_silk_mantle": {
+   "look": "cloth_4",
+   "piece": "cloth_shoulders_2"
+  },
+  "delve_mantle_of_the_under_dark": {
+   "look": "cloth_7",
+   "piece": "cloth_shoulders_4"
+  },
+  "delve_prop_shouldered_yoke": {
+   "look": "leather_2",
+   "piece": "leather_shoulders_1"
+  },
+  "delve_ram_shoulders": {
+   "look": "leather_6",
+   "piece": "leather_shoulders_3"
+  },
+  "delve_shoring_pauldrons": {
+   "look": "plate_3",
+   "piece": "plate_shoulders_2"
+  },
   "leather_t1_feet": {
    "look": "leather_1",
    "piece": "leather_feet_1"
@@ -2839,6 +2871,38 @@
   "leather_t8_waist": {
    "look": "leather_8",
    "piece": "leather_waist_4"
+  },
+  "muster_drovers_belt": {
+   "look": "leather_2",
+   "piece": "leather_waist_1"
+  },
+  "muster_hobnailed_belt": {
+   "look": "leather_3",
+   "piece": "leather_waist_2"
+  },
+  "muster_marshals_belt": {
+   "look": "plate_5",
+   "piece": "plate_waist_3"
+  },
+  "muster_plaited_sash": {
+   "look": "cloth_3",
+   "piece": "cloth_waist_2"
+  },
+  "muster_starless_sash": {
+   "look": "cloth_7",
+   "piece": "cloth_waist_4"
+  },
+  "muster_stormlit_sash": {
+   "look": "cloth_6",
+   "piece": "cloth_waist_3"
+  },
+  "muster_thunderhide_belt": {
+   "look": "leather_5",
+   "piece": "leather_waist_3"
+  },
+  "muster_tidewoven_sash": {
+   "look": "cloth_4",
+   "piece": "cloth_waist_2"
   },
   "plate_t1_feet": {
    "look": "plate_1",

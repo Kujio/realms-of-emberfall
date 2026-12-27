@@ -1903,6 +1903,9 @@ SELF_TESTS = [
     ("appearance.json", lambda d: d["armor_looks"]["plate"].reverse(), "min_level must be an integer above"),
     ("appearance.json", lambda d: d["armor_looks"]["cloth"][0].__setitem__("trim", ["#12345", "cloth"]), "'trim' must be [#rrggbb, finish]"),
     ("appearance.json", lambda d: d["armor_looks"]["leather"][7].__setitem__("main", ["#123456", "glow"]), "only the gem can glow"),
+    ("appearance.json", lambda d: d["worn_as"].pop("muster_marshals_belt"), "'muster_marshals_belt' is worn where it shows, but has no look"),
+    ("appearance.json", lambda d: d["worn_as"].__setitem__("muster_marshals_belt", "plate_9"), "unknown look 'plate_9'"),
+    ("appearance.json", lambda d: d["worn_as"].__setitem__("longsword_t3", "plate_1"), "'longsword_t3' is no item worn on the"),
     # Phase 66: delves.
     ("loot.json", lambda d: d["loot_tables"][-1].__setitem__("pools", d["loot_tables"][-1]["pools"] * 9), "at most 8 pools"),
     ("quests.json", lambda d: _in(d, "titles", "deepwalker").__setitem__("tally", "delves"), "nothing counts 'delves'"),
