@@ -2301,7 +2301,10 @@ func _test_item_ui() -> void:
 	ui.set_sheet(known)
 	check(not box.disabled and not box.button_pressed and asked.is_empty(), "and shows what the server keeps, without asking for it again")
 	box.button_pressed = true
-	check(asked == [true], "ticking it asks the server to show the helmet")
+	check(asked == [true] and not box.button_pressed, "ticking it asks the server to show the helmet, and waits for its answer")
+	known["helmet_hidden"] = false
+	ui.set_sheet(known)
+	check(box.button_pressed and asked == [true], "which turns the box")
 	ui.set_sheet({})
 	check(ItemDb.gear_shown([{"slot": 0, "item_id": "plate_t5_head"}])["head"] == "plate_t5_head" and
 		ItemDb.gear_shown([{"slot": 0, "item_id": "plate_t5_head"}], true)["head"] == "", "a hidden helmet is left out of our own look")

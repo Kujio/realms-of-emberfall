@@ -1049,7 +1049,10 @@ func _crowd() -> void:
 					gear[slot] = "%s_t%d_%s" % [kind, tier, slot.trim_suffix("1").trim_suffix("2")] if slot != "back" else "martial_back_t%d" % tier
 			var one: int = Time.get_ticks_usec()
 			var cv: CharacterVisual = CharacterVisual.new()
-			cv.build(VisualLibrary.player_look(str(races[k % races.size()]), (k / 3) % 2, cls, gear), 1.0)
+			var look: Dictionary = VisualLibrary.player_look(str(races[k % races.size()]), (k / 3) % 2, cls, gear)
+			if not dressed:  # (its chest gives the outfit its colour, but is no piece here)
+				look["worn"] = {}
+			cv.build(look, 1.0)
 			slowest = maxi(slowest, Time.get_ticks_usec() - one)
 			cv.position = Vector3(1.4 * (float(k % 10) - 4.5), 0.0, 1.6 * float(k / 10))
 			_row.add_child(cv)

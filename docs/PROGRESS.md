@@ -97,11 +97,11 @@ Protocol v45, so clients must be updated with the server. The database is unchan
 - **Your gear on the character select screen**: the server sends what each of your characters wears.
 - **Hide your helmet**: a box in the inventory window, or `/helmet`. The server keeps the choice, so everyone sees the same, and it protects you either way. Companions and the other pieces are not affected.
 
-**Frame rate** (Intel Iris Xe, vsync off; 100 walking players in one view, `--lineup DIR --crowd`): 19.1 to 19.4 ms a frame without the pieces, 21.1 to 21.3 ms with all eleven on everyone (about 52
+**Frame rate** (Intel Iris Xe, vsync off; 100 walking players in one view, `--lineup DIR --crowd`): 17.9 to 18.2 ms a frame without the pieces, 21.0 to 21.3 ms with all eleven on everyone (about 55
 and 47 frames a second). It was 24.5 ms at first. Past 14 m, armour is now drawn without its rims, studs and cords, and other characters' armour casts a shadow of its own only within 10 m.
 
 **Checks**: server tests of the messages, the character list and the hidden helmet over a relog; client tests that every body wears a full set, that no foot of a runner goes through a cloak and that it
-stays off the ground, and of the helmet box and the preview; broken copies in the validator's self-test; every body looked at in every kind of armour and in a cloak, standing, running, sitting, riding and dead.
+stays off the ground, and of the helmet box and the preview; a server test that the characters are still listed when their gear cannot be read; broken copies in the validator's self-test; every body looked at in every kind of armour and in a cloak, standing, running, sitting, riding and dead.
 
 **Stubbed / left out**
 - Masks (the face slot) do not show.

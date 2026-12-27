@@ -123,7 +123,7 @@ class Body:
 def hull(p):
     """The convex outline of 2D points, anticlockwise: the furthest point in each of 48 directions."""
     t = np.arange(48) * 2 * np.pi / 48
-    far = p[np.argmax(p @ np.stack([np.cos(t), np.sin(t)]), axis=0)]
+    far = p[np.argmax(np.round(p @ np.stack([np.cos(t), np.sin(t)]), 6), axis=0)]  # (rounded: ties fall alike on every machine)
     keep = [i for i in range(48) if np.linalg.norm(far[i] - far[i - 1]) > 1e-6]
     return far[keep] if len(keep) >= 3 else far[:1].repeat(3, axis=0)
 
@@ -154,9 +154,9 @@ def tube(pts, a, b, rings, axes, cap, band):
     mids, reaches = [], []
     for i in range(rings):
         c = a + (b - a) * i / (rings - 1)
-        near = pts[np.abs((pts - c) @ along) <= band]
+        near = pts[np.round(np.abs((pts - c) @ along) - band, 6) <= 0]
         flat = np.stack([(near - c) @ axes[0], (near - c) @ axes[1]], axis=1)
-        flat = flat[np.linalg.norm(flat, axis=1) < cap * 2.2]
+        flat = flat[np.round(np.linalg.norm(flat, axis=1) - cap * 2.2, 6) < 0]
         if len(flat) < 8:
             mids.append(None), reaches.append(None)
             continue
@@ -377,7 +377,7 @@ def measure(body):
     rings, last = [], np.zeros(ANGLES)
     for i in range(n - 1, -1, -1):
         c = np.array([0, hem + (top - hem) * i / (n - 1), mid_z])
-        near = under[np.abs(under[:, 1] - c[1]) <= 0.02 * k]
+        near = under[np.round(np.abs(under[:, 1] - c[1]) - 0.02 * k, 6) <= 0]
         flat = np.stack([near[:, 0], near[:, 2] - mid_z], axis=1)
         got = reach(hull(flat), np.zeros(2)) if len(flat) >= 8 else np.zeros(ANGLES)
         last = np.maximum(last * 1.02, got)
@@ -418,7 +418,7 @@ def measure(body):
         sockets["fore_" + s] = {"kind": "tube", "bone": side + "ForeArm", "axes": [r4(Y * 1.0), r4(Z * 1.0)], "along": r4(hi - lo), **t}
 
     # ---- thighs: from the knee up to where a skirt hides them (a long robe hides them whole: then there is no socket)
-    skirts = [m for m in on if m not in aside and m not in ("trousers", "leggings", "leg-wraps", "body", "boots", "shoes", "sandals", "slippers", "gloves", "gauntlets", "bracers", "wraps")]
+    skirts = [m for m in on if m not in aside and m not in body.hides["legs"] and m not in ("trousers", "leggings", "leg-wraps", "body", "boots", "shoes", "sandals", "slippers", "gloves", "gauntlets", "bracers", "wraps")]
     for side in ("Left", "Right"):
         s, out_x = side[0].lower(), 1.0 if side == "Left" else -1.0
         hip, knee = at[side + "UpLeg"], at[side + "Leg"]

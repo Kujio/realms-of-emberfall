@@ -444,6 +444,29 @@ TEST_CASE("the character list carries what each wears and nothing from their pac
   CHECK(list[1].items.empty());
 }
 
+TEST_CASE("the characters are listed even when what they wear cannot be read", "[db][items]") {
+  const auto path = std::filesystem::temp_directory_path() / ("emberfall_test_worn_" + std::to_string(::getpid()) + ".db");
+  std::filesystem::remove(path);
+  {
+    SqliteRepository repo(path.string());
+    std::int64_t acct = 0;
+    REQUIRE(repo.create_account("dressed", "h", acct) == DbStatus::Ok);
+    auto a = make_char(acct, "Arda");
+    a.items = {{5, "plate_t2_chest", 1, 0.0f}};
+    REQUIRE(repo.create_character(a, 4) == DbStatus::Ok);
+    sqlite3* raw = nullptr;
+    REQUIRE(sqlite3_open(path.string().c_str(), &raw) == SQLITE_OK);
+    REQUIRE(sqlite3_exec(raw, "ALTER TABLE character_items RENAME TO gone;", nullptr, nullptr, nullptr) == SQLITE_OK);
+    sqlite3_close(raw);
+    const auto list = repo.list_characters(acct);
+    REQUIRE(list.has_value());
+    REQUIRE(list->size() == 1);
+    CHECK(list->at(0).name == "Arda");
+    CHECK(list->at(0).items.empty());
+  }
+  std::filesystem::remove(path);
+}
+
 TEST_CASE("a Phase 3 (schema v3) database upgrades to v4 in place", "[db][models]") {
   const auto path = std::filesystem::temp_directory_path() / ("emberfall_test_v3_" + std::to_string(::getpid()) + ".db");
   std::filesystem::remove(path);

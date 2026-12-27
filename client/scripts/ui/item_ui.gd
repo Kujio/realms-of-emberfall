@@ -195,7 +195,9 @@ func _build_inventory() -> void:
 	_helmet_box.focus_mode = Control.FOCUS_NONE
 	_helmet_box.disabled = true  # (until the server has said how it is)
 	_helmet_box.set_pressed_no_signal(true)
-	_helmet_box.toggled.connect(func(on: bool) -> void: show_helmet.emit(on))
+	_helmet_box.toggled.connect(func(on: bool) -> void:  # it turns when the server says so, which it may not
+		_helmet_box.set_pressed_no_signal(not on)
+		show_helmet.emit(on))
 	side.add_child(_helmet_box)
 	UI.label(box, "Pack")
 	_pack = HBoxContainer.new()
