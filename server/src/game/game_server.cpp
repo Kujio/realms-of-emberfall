@@ -83,6 +83,9 @@ db::GuildBankRecord bank_record(const Guild& g) {
   r.coin = g.bank.coin;
   for (const auto& [slot, it] : g.bank.items) r.items.push_back({slot, it.item_id, it.count});
   for (const auto& l : g.bank.log) r.log.push_back({l.seq, l.at, l.who, static_cast<int>(l.kind), l.item_id, l.amount});
+  r.rooms = g.bank.rooms;
+  for (const auto& [rank, l] : g.bank.limits) r.limits.push_back({rank, l.stacks, l.coin});
+  for (const auto& [who, t] : g.bank.taken) r.taken.push_back({who, t.day, t.stacks, t.coin});
   return r;
 }
 

@@ -801,6 +801,33 @@ void SqliteRepository::migrate() {
     version = 16;
     spdlog::info("database migrated to schema v{}", version);
   }
+  if (version < 17) {
+    // Phase 71: the room a guild bought for its bank, what each rank may take out in a day, and who took what today
+    // (char_id refers to nothing on purpose: a character deleted that day must not stop the bank from being saved).
+    exec(R"sql(
+      BEGIN;
+      ALTER TABLE guilds ADD COLUMN bank_rooms INTEGER NOT NULL DEFAULT 0;
+      CREATE TABLE IF NOT EXISTS guild_bank_limits (
+        guild_id  INTEGER NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+        rank      INTEGER NOT NULL,
+        stacks    INTEGER NOT NULL,
+        coin      INTEGER NOT NULL,
+        PRIMARY KEY (guild_id, rank)
+      );
+      CREATE TABLE IF NOT EXISTS guild_bank_taken (
+        guild_id  INTEGER NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+        char_id   INTEGER NOT NULL,
+        day       INTEGER NOT NULL,
+        stacks    INTEGER NOT NULL,
+        coin      INTEGER NOT NULL,
+        PRIMARY KEY (guild_id, char_id)
+      );
+      PRAGMA user_version = 17;
+      COMMIT;
+    )sql");
+    version = 17;
+    spdlog::info("database migrated to schema v{}", version);
+  }
 }
 
 DbStatus SqliteRepository::read_account(std::string_view username, std::optional<AccountRecord>& out) {
@@ -977,8 +1004,8 @@ void SqliteRepository::write_corpse(const CorpseRecord& c) {
 }
 
 void SqliteRepository::write_guild_bank(const GuildBankRecord& b) {
-  Stmt coin(db_, "UPDATE guilds SET bank_coin = ?1 WHERE id = ?2;");
-  coin.bind(1, to_i64(b.coin)).bind(2, b.guild_id);
+  Stmt coin(db_, "UPDATE guilds SET bank_coin = ?1, bank_rooms = ?3 WHERE id = ?2;");
+  coin.bind(1, to_i64(b.coin)).bind(2, b.guild_id).bind(3, b.rooms);
   if (coin.step() != SQLITE_DONE) throw std::runtime_error(coin.error());
   if (sqlite3_changes(db_) == 0) return;  // the guild is gone, and its bank with it (it had to be empty)
   Stmt del(db_, "DELETE FROM guild_bank_items WHERE guild_id = ?1;");
@@ -989,6 +1016,23 @@ void SqliteRepository::write_guild_bank(const GuildBankRecord& b) {
     ins.bind(1, b.guild_id).bind(2, it.slot).bind(3, it.item_id).bind(4, it.count);
     if (ins.step() != SQLITE_DONE) throw std::runtime_error(ins.error());
     ins.reset();
+  }
+  for (const char* sql : {"DELETE FROM guild_bank_limits WHERE guild_id = ?1;", "DELETE FROM guild_bank_taken WHERE guild_id = ?1;"}) {
+    Stmt clear(db_, sql);
+    clear.bind(1, b.guild_id);
+    if (clear.step() != SQLITE_DONE) throw std::runtime_error(clear.error());
+  }
+  Stmt limit(db_, "INSERT INTO guild_bank_limits (guild_id, rank, stacks, coin) VALUES (?1, ?2, ?3, ?4);");
+  for (const auto& l : b.limits) {
+    limit.bind(1, b.guild_id).bind(2, l.rank).bind(3, l.stacks).bind(4, l.coin);
+    if (limit.step() != SQLITE_DONE) throw std::runtime_error(limit.error());
+    limit.reset();
+  }
+  Stmt taken(db_, "INSERT INTO guild_bank_taken (guild_id, char_id, day, stacks, coin) VALUES (?1, ?2, ?3, ?4, ?5);");
+  for (const auto& t : b.taken) {
+    taken.bind(1, b.guild_id).bind(2, t.char_id).bind(3, t.day).bind(4, t.stacks).bind(5, to_i64(t.coin));
+    if (taken.step() != SQLITE_DONE) throw std::runtime_error(taken.error());
+    taken.reset();
   }
   // The list only grows at its end, so the lines already stored stay, but for those it no longer has.
   std::string kept;
@@ -1402,8 +1446,8 @@ std::optional<std::vector<GuildBankRecord>> SqliteRepository::load_guild_banks()
       return it != out.end() && it->guild_id == id ? &*it : nullptr;
     };
     int rc = SQLITE_ROW;
-    Stmt g(db_, "SELECT id, bank_coin FROM guilds ORDER BY id;");
-    while ((rc = g.step()) == SQLITE_ROW) out.push_back({g.col_i64(0), to_u64(g.col_i64(1)), {}, {}});
+    Stmt g(db_, "SELECT id, bank_coin, bank_rooms FROM guilds ORDER BY id;");
+    while ((rc = g.step()) == SQLITE_ROW) out.push_back({g.col_i64(0), to_u64(g.col_i64(1)), {}, {}, std::max(0, g.col_int(2)), {}, {}});
     if (rc != SQLITE_DONE) throw std::runtime_error(g.error());
     Stmt i(db_, "SELECT guild_id, slot, item_id, count FROM guild_bank_items ORDER BY guild_id, slot;");
     while ((rc = i.step()) == SQLITE_ROW)
@@ -1412,8 +1456,16 @@ std::optional<std::vector<GuildBankRecord>> SqliteRepository::load_guild_banks()
     Stmt l(db_, "SELECT guild_id, seq, at, who, kind, item_id, amount FROM guild_bank_log ORDER BY guild_id, seq;");
     while ((rc = l.step()) == SQLITE_ROW)
       if (GuildBankRecord* b = of(l.col_i64(0)))
-        b->log.push_back({l.col_i64(1), l.col_i64(2), l.col_text(3), std::clamp(l.col_int(4), 0, 3), l.col_text(5), to_u64(l.col_i64(6))});
+        b->log.push_back({l.col_i64(1), l.col_i64(2), l.col_text(3), std::clamp(l.col_int(4), 0, 4), l.col_text(5), to_u64(l.col_i64(6))});
     if (rc != SQLITE_DONE) throw std::runtime_error(l.error());
+    Stmt m(db_, "SELECT guild_id, rank, stacks, coin FROM guild_bank_limits ORDER BY guild_id, rank;");
+    while ((rc = m.step()) == SQLITE_ROW)
+      if (GuildBankRecord* b = of(m.col_i64(0))) b->limits.push_back({m.col_int(1), m.col_i64(2), m.col_i64(3)});
+    if (rc != SQLITE_DONE) throw std::runtime_error(m.error());
+    Stmt t(db_, "SELECT guild_id, char_id, day, stacks, coin FROM guild_bank_taken ORDER BY guild_id, char_id;");
+    while ((rc = t.step()) == SQLITE_ROW)
+      if (GuildBankRecord* b = of(t.col_i64(0))) b->taken.push_back({t.col_i64(1), t.col_i64(2), std::max(0, t.col_int(3)), to_u64(t.col_i64(4))});
+    if (rc != SQLITE_DONE) throw std::runtime_error(t.error());
     return out;
   } catch (const std::exception& e) {
     spdlog::error("load_guild_banks failed: {}", e.what());

@@ -51,6 +51,26 @@ bool GuildBank::take_coin(std::uint64_t amount) {
   return true;
 }
 
+GuildBankLimit GuildBank::left_today(int rank, std::int64_t who, std::int64_t day) const {
+  const auto limit = limits.find(rank);
+  if (limit == limits.end()) return {};
+  GuildBankLimit left = limit->second;
+  const auto it = taken.find(who);
+  if (it == taken.end() || it->second.day != day) return left;
+  if (left.stacks != kNoLimit) left.stacks = std::max<std::int64_t>(0, left.stacks - it->second.stacks);
+  if (left.coin != kNoLimit)
+    left.coin = it->second.coin >= static_cast<std::uint64_t>(left.coin) ? 0 : left.coin - static_cast<std::int64_t>(it->second.coin);
+  return left;
+}
+
+void GuildBank::took(std::int64_t who, std::int64_t day, int stacks, std::uint64_t amount) {
+  std::erase_if(taken, [&](const auto& kv) { return kv.second.day != day; });
+  GuildBankTaken& t = taken[who];
+  t.day = day;
+  t.stacks = std::min(1'000'000, t.stacks + std::max(0, stacks));
+  t.coin = amount > kGuildBankMaxCoin - t.coin ? kGuildBankMaxCoin : t.coin + amount;
+}
+
 void GuildBank::note(std::int64_t at, std::string_view who, GuildBankKind kind, std::string_view item_id, std::uint64_t amount, int keep) {
   const std::int64_t seq = log.empty() ? 1 : log.back().seq + 1;
   if (!log.empty()) {

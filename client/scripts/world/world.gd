@@ -993,6 +993,15 @@ func guild_bank_move(deposit: bool, code: int, item_id: String, count: int = 0) 
 	Net.send(Proto.encode_guild_bank_move({"deposit": deposit, "slot": code, "item_id": item_id, "count": count}))
 
 
+## Phase 71: its leader buys its next size, or sets what a rank may take out in a day.
+func guild_bank_room(slots: int) -> void:
+	Net.send(Proto.encode_guild_bank_room({"slots": slots}))
+
+
+func guild_bank_limit(rank: int, stacks: int, coin: int) -> void:
+	Net.send(Proto.encode_guild_bank_limit({"rank": rank, "stacks": stacks, "coin": coin}))
+
+
 func guild_bank_coin(deposit: bool, amount: int) -> void:
 	if amount > 0:
 		Net.send(Proto.encode_guild_bank_coin({"deposit": deposit, "amount": amount}))
@@ -2105,6 +2114,8 @@ func _build_hud() -> void:
 	it.connect("guild_bank_look", guild_bank_look)
 	it.connect("guild_bank_move", guild_bank_move)
 	it.connect("guild_bank_coin", guild_bank_coin)
+	it.connect("guild_bank_room", guild_bank_room)
+	it.connect("guild_bank_limit", guild_bank_limit)
 	it.connect("trade_respond", trade_respond)
 	it.connect("trade_set_item", trade_set_item)
 	it.connect("trade_set_coin", trade_set_coin)

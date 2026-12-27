@@ -41,6 +41,7 @@ the gaps recorded below.
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
 - [x] Phase 70: Giants, drakes and a guild bank (eight more creatures modelled in Blender: frost and storm giants, ogres, moss and storm golems, basalt, cinder and storm drakes; a bank each guild shares, with items, coin, rights by rank and a log; version 0.63.0, protocol v42, schema v16)
+- [x] Phase 71: Dungeons with pieces of their own (seven kits modelled in Blender: carved doors, columns, wall carvings, fourteen statues, stairs with daylight above them, ceilings; and a guild bank that can be enlarged, with daily limits by rank; version 0.64.0, protocol v43, schema v17)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
@@ -81,6 +82,32 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 71: Dungeons with pieces of their own (completed 2026-12-27, version 0.64.0)
+
+Protocol v43, so clients must be updated with the server. The database moves to schema v17 by itself at the first start: **back it up first**: going back to an older server means restoring that backup.
+
+**Done**
+- **Seven kits of dungeon pieces**, modelled in Blender: crypt, ruin, temple, citadel, mine, cave and lair. Each has its own archways, door leaves, columns, mouldings, wall carvings, ceiling pieces,
+  two statues made for the niches, and the stair that leads out. All ten dungeons and the delves use them (`architecture.kit` in `environments.json`).
+- **The way out can be seen**: a stair climbs to daylight where a dungeon's exit is, instead of only a veil of light at a wall.
+- **Nothing stands in the way**: layouts and collision are as they were, and the client tests measure every piece against the clearances.
+- **A larger guild bank**: the leader buys 60, 72, 84 and at last 96 places with the coin in the bank (`bank_more` in `social.json`). The page scrolls.
+- **Daily limits**: the leader sets how many stacks and how much coin each member of a rank may take out in a day. The page tells everyone else what they have left and when a new day begins.
+
+**Frame rate** (Intel Iris Xe, vsync off, before and after; overview / boss room / corridor): crypts 145/124/166 and 134/100/140, sanctum 152/116/189 and 147/94/165,
+citadel 150/118/202 and 150/101/197, mines 169/129/171 and 164/111/189, lair 162/128/162 and 165/123/156, caverns 178/145/186 and 176/139/190, ruins 146/141/184 and 134/140/144. The boss
+rooms of the crypts and the sanctum lose the most, about a fifth. Dungeons build as fast as before.
+
+**Checks**: `test_guild_bank.cpp` (sizes, limits, a new day, coming back, a restart); an old database brought up to v17; broken copies in the validator's self-test; client checks of every kit
+(pieces, clearances, what shines) and of the bank's page; every kit and the page looked at in the real client.
+
+**Stubbed / left out**
+- Doors stand open: none can be shut or locked.
+- The stair out is only to look at; one still leaves by walking into the light at its foot.
+- A bank's room cannot be sold back.
+
+**Next**: birds that fly above the ground; orcs; doors that open and shut; the things named under Phase 66.
 
 ### Phase 70: Giants, drakes and a guild bank (completed 2026-12-26, version 0.63.0)
 

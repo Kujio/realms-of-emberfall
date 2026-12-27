@@ -21,6 +21,8 @@ signal bank_coin(deposit: bool, amount: int)
 signal guild_bank_look(open: bool)
 signal guild_bank_move(deposit: bool, code: int, item_id: String, count: int)
 signal guild_bank_coin(deposit: bool, amount: int)
+signal guild_bank_room(slots: int)  # Phase 71
+signal guild_bank_limit(rank: int, stacks: int, coin: int)
 signal trade_respond(from_id: int, accept: bool)
 signal trade_set_item(index: int, code: int)
 signal trade_set_coin(coin: int)
@@ -218,6 +220,9 @@ func _build_bank() -> void:
 	frame.add_child(guild_page)
 	guild_page.setup(func(code: int) -> Control: return _slot("gbank", code))
 	guild_page.coin_asked.connect(_guild_coin)
+	guild_page.room_asked.connect(func(slots: int) -> void: guild_bank_room.emit(slots))
+	guild_page.limit_asked.connect(_guild_limit)
+	guild_page.refit.connect(func() -> void: _bank_win.reset_size())
 	guild_page.visible = false
 	_bank_tabs[0].button_pressed = true
 	UI.label(box, "Drag items between your pack and the bank; right-click moves them across.")
@@ -407,6 +412,23 @@ func _guild_coin(deposit: bool, text: String) -> void:
 		notice.emit("Enter an amount like 2p 5g 3s or 250 (copper).")
 		return
 	guild_bank_coin.emit(deposit, amount)
+
+
+## Phase 71: an empty text is no limit.
+func _guild_limit(rank: int, stacks_text: String, coin_text: String) -> void:
+	var stacks: int = GuildBankPage.ANY_STACKS
+	var coin: int = GuildBankPage.ANY_COIN
+	if stacks_text.strip_edges() != "":
+		if not stacks_text.strip_edges().is_valid_int() or int(stacks_text) < 0 or int(stacks_text) >= GuildBankPage.ANY_STACKS:
+			notice.emit("Enter how many stacks a day (0 for none), or leave it empty for no limit.")
+			return
+		stacks = int(stacks_text)
+	if coin_text.strip_edges() != "":
+		coin = parse_coin(coin_text)
+		if coin < 0 or coin_text.replace(",", "").strip_edges() == "":
+			notice.emit("Enter an amount like 2p 5g 3s or 250 (copper), 0 for none, or leave it empty for no limit.")
+			return
+	guild_bank_limit.emit(rank, stacks, coin)
 
 
 func _set_trade_coin() -> void:

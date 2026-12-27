@@ -144,6 +144,20 @@ def check_social(c, doc, rules: dict, classes: set = frozenset(), heralds: list[
             c.err("social.guild.bank_slots must be 1..64 (the window carries 64)")
         if not 1 <= c.integer(guild, "bank_log", w) <= 100:
             c.err("social.guild.bank_log must be 1..100")
+        places = guild.get("bank_slots") if isinstance(guild.get("bank_slots"), int) else 0
+        more = guild.get("bank_more", [])
+        if not isinstance(more, list):
+            c.err("social.guild: 'bank_more' must be an array")
+            more = []
+        for i, m in enumerate(more):  # Phase 71: more room, bought in turn
+            wm = f"social.guild.bank_more[{i}]"
+            m = c.obj(m, wm)
+            slots = c.integer(m, "slots", wm)
+            if not places < slots <= 128:
+                c.err("social.guild.bank_more: each must have more slots than the one before it, 128 at most")
+            if c.integer(m, "cost", wm) < 1:
+                c.err("social.guild.bank_more: each must cost something")
+            places = slots
         ranks = guild.get("ranks")
         if not isinstance(ranks, list):
             c.err("social.guild: 'ranks' must be an array")

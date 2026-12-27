@@ -393,6 +393,24 @@ The `eb_*` models and the riftling are made by us in two steps, so that a moveme
 model, animation map and voice (`models.json`, `audio.json`) and pick it in `model_picks.py`. **To see them all** in the
 client: `--lineup DIR --beasts` saves pictures of each at rest, striking, casting and dead.
 
+### Dungeon pieces (Phase 71)
+
+`tools/blender/build_dungeon.py` models the dungeons' pieces, a kit for each kind of place (`crypt`, `ruin`, `temple`, `citadel`,
+`mine`, `cave`, `lair`), and writes `client/assets/dungeon/<kit>.glb` with one mesh a piece. `stonework.py` has the shapes, the paint
+and the shading, `carvings.py` the statues.
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python tools/blender/build_dungeon.py -- crypt mine
+```
+
+- **A biome uses a kit** by naming it in `content/environments.json` (`architecture.kit`); `panels` is the share of the rooms' free wall
+  faces that carry a carving. A piece the kit does not have is drawn by the generated shape of Phase 29, so a kit can be built up bit by bit.
+- **The names are the interface**: `client/scripts/world/dungeon_kit.gd` asks for a piece by its name (`arch2`, `leaf_l`, `statue_a`, ...).
+- **Keep the clearances.** Below head height (2.6 m) nothing stands further than 0.35 m out of a wall or past a pillar's circle: the server
+  knows only the layout, and nobody may be stopped by a carving. The client tests measure every piece of every kit.
+- **Colour** is in the vertices, and the shader lays the place's own stone over it. A part painted with `GLOW` shines by itself.
+- **To see them**: `--lineup DIR --zones --zone hollowmere_crypts --arch-views --fps`.
+
 ## 7. Checking your work
 
 1. `python tools/sync_client_content.py && python tools/validate_content.py`

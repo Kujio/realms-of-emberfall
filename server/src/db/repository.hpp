@@ -157,11 +157,26 @@ struct GuildBankLogRecord {
   std::string item_id;
   std::uint64_t amount = 0;
 };
+// Phase 71: what a rank may take out in a day (-1 = no limit), and what a character took on a day (days since 1970).
+struct GuildBankLimitRecord {
+  int rank = 0;
+  std::int64_t stacks = -1;
+  std::int64_t coin = -1;
+};
+struct GuildBankTakenRecord {
+  std::int64_t char_id = 0;
+  std::int64_t day = 0;
+  int stacks = 0;
+  std::uint64_t coin = 0;
+};
 struct GuildBankRecord {
   std::int64_t guild_id = 0;
   std::uint64_t coin = 0;
   std::vector<GuildBankItemRecord> items;
   std::vector<GuildBankLogRecord> log;  // oldest first
+  int rooms = 0;
+  std::vector<GuildBankLimitRecord> limits;
+  std::vector<GuildBankTakenRecord> taken;
 };
 
 // A group (Phase 12): its leader, loot rule and members in joining order. Name, level and class come

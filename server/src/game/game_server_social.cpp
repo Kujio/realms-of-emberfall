@@ -560,6 +560,9 @@ void GameServer::load_guilds() {
           g.bank.coin = std::min(b.coin, kGuildBankMaxCoin);
           for (const auto& it : b.items) g.bank.items[it.slot] = {it.item_id, it.count};
           for (const auto& l : b.log) g.bank.log.push_back({l.seq, l.at, l.who, static_cast<GuildBankKind>(l.kind), l.item_id, l.amount});
+          g.bank.rooms = b.rooms;
+          for (const auto& l : b.limits) g.bank.limits[l.rank] = {std::max(kNoLimit, l.stacks), std::max(kNoLimit, l.coin)};
+          for (const auto& t : b.taken) g.bank.taken[t.char_id] = {t.day, t.stacks, std::min(t.coin, kGuildBankMaxCoin)};
         }
         // Left over from a cleanup that did not finish: an empty guild is deleted (freeing its name) ...
         if (g.members.empty()) {

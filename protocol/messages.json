@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 42,
+  "version": 43,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -327,9 +327,15 @@
     "GuildBankLine": [
       {"name": "ago", "type": "u32", "_comment": "seconds since"},
       {"name": "who", "type": "string", "max": 15},
-      {"name": "kind", "type": "u8", "_comment": "0 item in, 1 item out, 2 coin in, 3 coin out"},
+      {"name": "kind", "type": "u8", "_comment": "0 item in, 1 item out, 2 coin in, 3 coin out, 4 coin spent on more room"},
       {"name": "item_id", "type": "string", "max": 32, "_comment": "\"\" for coin"},
       {"name": "amount", "type": "u64", "_comment": "how many of the item, or copper"}
+    ],
+    "GuildBankRankLimit": [
+      {"name": "rank", "type": "u8"},
+      {"name": "name", "type": "string", "max": 24},
+      {"name": "stacks", "type": "u16", "_comment": "times a day something may be taken out; 65535 = no limit"},
+      {"name": "coin", "type": "u64", "_comment": "copper a day; all bits set = no limit"}
     ],
     "GuildMemberInfo": [
       {"name": "name", "type": "string", "max": 15},
@@ -1248,8 +1254,15 @@
       {"name": "slots", "type": "u8"},
       {"name": "may_deposit", "type": "bool"},
       {"name": "may_withdraw", "type": "bool"},
-      {"name": "items", "type": "array", "of": "GuildBankStack", "max": 64},
-      {"name": "log", "type": "array", "of": "GuildBankLine", "max": 100, "_comment": "newest first"}
+      {"name": "items", "type": "array", "of": "GuildBankStack", "max": 128},
+      {"name": "log", "type": "array", "of": "GuildBankLine", "max": 100, "_comment": "newest first"},
+      {"name": "leads", "type": "bool", "_comment": "Phase 71: the viewer leads the guild: may buy room and set limits"},
+      {"name": "next_slots", "type": "u8", "_comment": "places in all with the next room bought; 0 = as large as it gets"},
+      {"name": "next_cost", "type": "u64", "_comment": "copper, out of the bank's coin"},
+      {"name": "left_stacks", "type": "u16", "_comment": "what the viewer may still take out today, as in GuildBankRankLimit"},
+      {"name": "left_coin", "type": "u64"},
+      {"name": "day_left", "type": "u32", "_comment": "seconds until the allowance is whole again (midnight UTC)"},
+      {"name": "limits", "type": "array", "of": "GuildBankRankLimit", "max": 8, "_comment": "of every rank that may take things out, but for the leader's, which has none"}
     ]},
     {"id": 189, "name": "GuildBankMove", "dir": "c2s", "channel": 0, "_comment": "Phase 70: a stack from the pack into the guild's bank, or out of it into the pack.", "fields": [
       {"name": "deposit", "type": "bool"},
@@ -1260,6 +1273,14 @@
     {"id": 190, "name": "GuildBankCoin", "dir": "c2s", "channel": 0, "fields": [
       {"name": "deposit", "type": "bool"},
       {"name": "amount", "type": "u64"}
+    ]},
+    {"id": 191, "name": "GuildBankRoom", "dir": "c2s", "channel": 0, "_comment": "Phase 71: the leader buys the bank's next size with the coin in it.", "fields": [
+      {"name": "slots", "type": "u8", "_comment": "next_slots as the player saw it: an old page buys nothing"}
+    ]},
+    {"id": 192, "name": "GuildBankLimit", "dir": "c2s", "channel": 0, "_comment": "Phase 71: the leader sets what a rank may take out in a day.", "fields": [
+      {"name": "rank", "type": "u8"},
+      {"name": "stacks", "type": "u16", "_comment": "65535 = no limit"},
+      {"name": "coin", "type": "u64", "_comment": "all bits set = no limit"}
     ]}
   ]
 }

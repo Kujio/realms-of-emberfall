@@ -179,6 +179,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void handle(Session& s, const proto::GuildBankOpen& m);  // Phase 70
   void handle(Session& s, const proto::GuildBankMove& m);
   void handle(Session& s, const proto::GuildBankCoin& m);
+  void handle(Session& s, const proto::GuildBankRoom& m);  // Phase 71
+  void handle(Session& s, const proto::GuildBankLimit& m);
   void handle(Session& s, const proto::TradeRequest& m);
   void handle(Session& s, const proto::TradeRespond& m);
   void handle(Session& s, const proto::TradeSetItem& m);
@@ -378,6 +380,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   // Their guild, if they stand at a banker, their rank may do this, and nothing about the guild is being stored; else
   // nullptr, and they are told why.
   Guild* guild_bank_for(Session& s, Zone& z, GuildPerm perm);
+  // Phase 71: the same, for what only the guild's leader does (buying room, setting limits).
+  Guild* guild_bank_led_by(Session& s, Zone& z);
   void guild_bank_changed(Session& s, Guild& g);  // stores it with the character, and shows it to those looking
   void send_guild_bank(Session& s);
   // Friends, ignore, channels, /who.

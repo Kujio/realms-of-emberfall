@@ -419,6 +419,14 @@ static func _zone_lines(parent: Node3D, z: ZoneData) -> void:
 		mi.rotation.y = float(ld.get("yaw", 0.0)) + (0.0 if hx >= hz else PI * 0.5)
 		mi.set_meta("to", str(ld.get("to", "")))
 		parent.add_child(mi)
+		# Phase 71: where a stair stands in the line (DungeonArch) the veil hangs on both its sides, not inside it.
+		if z.dungeon != null and DungeonArch.stair_at(z.dungeon, DungeonArch.settings(z), ld):
+			var off: Vector3 = mi.basis.z * minf(hx, hz)
+			mi.position += off
+			var back: MeshInstance3D = mi.duplicate() as MeshInstance3D
+			back.name = "ZoneVeil_" + str(ld.get("id", ""))
+			back.position -= off * 2.0
+			parent.add_child(back)
 		if ld.get("gate") is Dictionary:
 			_gate(parent, z, ld["gate"] as Dictionary, str(ld.get("to", "")))
 

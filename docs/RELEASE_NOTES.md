@@ -1,3 +1,26 @@
+# Realms of Emberfall 0.64.0
+
+Dungeons with carved pieces of their own. The protocol is now v43: **update the server and the clients together**. The database schema moves to v17 by itself at the first start.
+
+**For servers:** back up the database before updating. Going back to an older server means restoring that backup.
+
+## Downloads
+
+- `EmberfallSetup-0.64.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.64.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Every dungeon has its own look**: carved archways with their doors folded back, columns, wall carvings, worked ceilings and statues in the niches, made for crypts, ruins, temples, the citadel, mines, caves and
+  the dragon's lair. The delves have them too.
+- **Stairs lead out**: look for the daylight above them.
+- **A larger guild bank**: a guild's leader can buy up to 96 places with the coin in the bank.
+- **Daily limits**: the leader decides how much each rank may take out in a day.
+
 # Realms of Emberfall 0.63.0
 
 Giants, drakes and a guild bank. The protocol is now v42: **update the server and the clients together**. The database schema moves to v16 by itself at the first start.

@@ -11,7 +11,13 @@
 ##
 ## Phase 32: a ceiling over every room and corridor at the walls' tops (zone_builder.gd draws the slab), and
 ## what hangs from it by style: stone ribs across the rooms, timber beams, or stalactites.
+##
+## Phase 71: where the biome names a kit (DungeonKit) its modelled pieces stand in place of the generated ones, and it adds
+## door leaves folded back at the corridors' mouths, carvings on the rooms' walls, corbels and bosses under the ribs,
+## statues of its own and the stair that leads out. The layout, the clearances and the names of the pieces are the same.
 extends RefCounted
+
+const DungeonKit := preload("res://scripts/world/dungeon_kit.gd")
 
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
@@ -43,6 +49,8 @@ const CEILING_TRIM: float = 0.45
 const STALACTITE_MAX: float = 2.1
 const CEILINGS: Array[String] = ["ribs", "beams", "rock", "flat", "none"]
 const CEILING_TRIM_SHADER: Shader = preload("res://shaders/dungeon_ceiling_trim.gdshader")
+const KIT_SHADER: Shader = preload("res://shaders/dungeon_kit.gdshader")
+const KIT_HUNG_SHADER: Shader = preload("res://shaders/dungeon_kit_hung.gdshader")
 ## The most a piece stands out from a wall face below HEAD metres (the player keeps 0.4 m from walls).
 const REACH: float = 0.35
 const HEAD: float = 2.6
@@ -199,9 +207,13 @@ static func build(parent: Node3D, z: ZoneData, d: DungeonGen, wall_mat: Material
 			_rock(groups, d, p, a, mats)
 	if style != "none":
 		_lights(groups, d, p, a, mats)
+		_leaves(groups, d, p, a, mats)
+		_panels(groups, d, p, a, mats)
 	_furnish(holder, groups, d, a, mats, "masonry" if style == "none" else style, style != "none")
 	_seal(groups, d, a)
 	_ceiling(groups, d, p, a, mats)
+	_under_ceiling(groups, d, p, a, mats)
+	_way_out(groups, z, d, a, mats)
 	for key: String in groups.keys():
 		var g: Dictionary = groups[key]
 		_emit(holder, key, g["mesh"] as Mesh, g["mat"] as Material, g["at"] as Array[Transform3D], bool(g["shade"]), d)
@@ -270,7 +282,15 @@ static func _materials(z: ZoneData, a: Dictionary, wall_mat: Material) -> Dictio
 	var rock: bool = str(a.get("style", "masonry")) == "rock"
 	var dais_tex: String = str(Surfaces.block(z, "dungeon").get("wall", "cave_rock")) if rock else str(a.get("trim", "blocks"))
 	var dais_tint: Color = (wall_c if rock else trim_tint).lightened(0.2)
+	# Phase 71: a kit's pieces: masonry in the trim's tint, timber and rock in the walls'; what they have of their own colour is
+	# painted on them. Their blocks are modelled, so the stone on them is a plain one.
+	var masonry: bool = str(a.get("style", "masonry")) in ["masonry", "none"]
+	var kit: ShaderMaterial = Surfaces.architecture_material(z, "cave_rock", trim_tint.lightened(0.2) if masonry else wall_c.lightened(0.2), 2.2)
+	kit.shader = KIT_SHADER
+	var kit_hung: ShaderMaterial = _hung(kit)
+	kit_hung.shader = KIT_HUNG_SHADER
 	return {
+		"kit": kit, "kit_hung": kit_hung,
 		"wall": wall_mat,
 		"dais": Surfaces.architecture_material(z, dais_tex, dais_tint, 2.5),
 		"trim": Surfaces.architecture_material(z, str(a.get("trim", "blocks")), trim_tint, float(a.get("trim_scale", 3.0))),
@@ -307,6 +327,16 @@ static func _add(groups: Dictionary, key: String, mesh: Mesh, mat: Material, xf:
 		var at: Array[Transform3D] = []
 		groups[key] = {"mesh": mesh, "mat": mat, "at": at, "shade": shade}
 	(groups[key]["at"] as Array[Transform3D]).append(xf)
+
+
+## Phase 71: adds a piece from the biome's kit, or where it has none the generated one.
+static func _put(groups: Dictionary, a: Dictionary, mats: Dictionary, cell: float, key: String, piece: String, fallback: String, make: Callable,
+		mat: Material, xf: Transform3D) -> void:
+	var m: Mesh = DungeonKit.piece(a, cell, piece)
+	if m != null:
+		_add(groups, key, m, mats["kit"] as Material, xf)
+	else:
+		_add(groups, key, _mesh(fallback, make), mat, xf)
 
 
 ## The transform that stands a piece built against a wall in the z = 0 plane (reaching toward +z) on the
@@ -362,25 +392,26 @@ static func _masonry(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Dictio
 		# Odd sides sit a centimetre higher, so two mouldings meeting in a corner never fight for a face.
 		var lift: float = 0.01 * float(f.z % 2)
 		if _h(f.x, f.y, f.z + 11) >= ruined:
-			_add(groups, "Plinth%d" % (f.z % 2), _mesh("plinth_%s" % d.cell, func() -> Mesh: return _plinth_mesh(d.cell)), trim,
+			_put(groups, a, mats, d.cell, "Plinth%d" % (f.z % 2), "plinth", "plinth_%s" % d.cell, func() -> Mesh: return _plinth_mesh(d.cell), trim,
 				_on_face(d, f.x, f.y, f.z).translated_local(Vector3(0, lift, 0)))
 		if _h(f.x, f.y, f.z + 23) >= ruined * 1.5:
-			_add(groups, "Cornice%d" % (f.z % 2), _mesh("cornice_%s" % d.cell, func() -> Mesh: return _cornice_mesh(d.cell)), trim,
+			var hall: bool = (p["room_of"] as PackedInt32Array)[f.y * d.w + f.x] < 0 and DungeonKit.piece(a, d.cell, "cornice_hall") != null
+			_put(groups, a, mats, d.cell, ("CorniceHall%d" if hall else "Cornice%d") % (f.z % 2), "cornice_hall" if hall else "cornice", "cornice_%s" % d.cell, func() -> Mesh: return _cornice_mesh(d.cell), trim,
 				_on_face(d, f.x, f.y, f.z).translated_local(Vector3(0, lift, 0)))
 	var every: int = clampi(int(a.get("pilaster_every", 2)), 0, 8)
 	for f: Vector3i in _pilaster_spots(d, p, every):
 		if _h(f.x, f.y, f.z + 37) >= ruined:
-			_add(groups, "Pilasters", _mesh("pilaster", func() -> Mesh: return _pilaster_mesh()), trim, _on_face(d, f.x, f.y, f.z, d.cell * 0.5))
+			_put(groups, a, mats, d.cell, "Pilasters", "pilaster", "pilaster", func() -> Mesh: return _pilaster_mesh(), trim, _on_face(d, f.x, f.y, f.z, d.cell * 0.5))
 	for door: Dictionary in p["doors"] as Array[Dictionary]:
 		var cells: int = int(door["cells"])
-		_add(groups, "Arch%s%d" % ["P" if pointed else "R", cells], _mesh("arch_%s_%d_%s" % [pointed, cells, d.cell],
-			func() -> Mesh: return _arch_mesh(float(cells) * d.cell, pointed, 0.56)), trim, _across(d, door))
+		_put(groups, a, mats, d.cell, "Arch%s%d" % ["P" if pointed else "R", cells], "arch%d" % cells, "arch_%s_%d_%s" % [pointed, cells, d.cell],
+			func() -> Mesh: return _arch_mesh(float(cells) * d.cell, pointed, 0.56), trim, _across(d, door))
 	var ribs: int = clampi(int(a.get("rib_every", 3)), 0, 16)
 	for c: Dictionary in p["crossings"] as Array[Dictionary]:
 		if _every(c, ribs):
 			var cells: int = int(c["cells"])
-			_add(groups, "Rib%s%d" % ["P" if pointed else "R", cells], _mesh("rib_%s_%d_%s" % [pointed, cells, d.cell],
-				func() -> Mesh: return _arch_mesh(float(cells) * d.cell, pointed, 0.5, true)), trim, _crossing(d, c))
+			_put(groups, a, mats, d.cell, "Rib%s%d" % ["P" if pointed else "R", cells], "rib%d" % cells, "rib_%s_%d_%s" % [pointed, cells, d.cell],
+				func() -> Mesh: return _arch_mesh(float(cells) * d.cell, pointed, 0.5, true), trim, _crossing(d, c))
 	_rubble(groups, d, p, a, mats)
 
 
@@ -388,21 +419,21 @@ static func _timber(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Diction
 	var wood: Material = mats["timber"]
 	for door: Dictionary in p["doors"] as Array[Dictionary]:
 		var cells: int = int(door["cells"])
-		_add(groups, "Frame%d" % cells, _mesh("frame_%d_%s" % [cells, d.cell], func() -> Mesh: return _frame_mesh(float(cells) * d.cell)),
+		_put(groups, a, mats, d.cell, "Frame%d" % cells, "arch%d" % cells, "frame_%d_%s" % [cells, d.cell], func() -> Mesh: return _frame_mesh(float(cells) * d.cell),
 			wood, _across(d, door).translated_local(Vector3(0, 0, -0.23)))
 	var every: int = clampi(int(a.get("rib_every", 3)), 0, 16)
 	for c: Dictionary in p["crossings"] as Array[Dictionary]:
 		if _every(c, every):
 			var cells: int = int(c["cells"])
-			_add(groups, "Frame%d" % cells, _mesh("frame_%d_%s" % [cells, d.cell], func() -> Mesh: return _frame_mesh(float(cells) * d.cell)),
+			_put(groups, a, mats, d.cell, "Frame%d" % cells, "arch%d" % cells, "frame_%d_%s" % [cells, d.cell], func() -> Mesh: return _frame_mesh(float(cells) * d.cell),
 				wood, _crossing(d, c))
 	# Props along the room walls, with a beam (a wall plate) along their tops.
 	for f: Vector3i in _pilaster_spots(d, p, clampi(int(a.get("pilaster_every", 2)), 0, 8)):
-		_add(groups, "Posts", _mesh("post", func() -> Mesh: return _post_mesh()), wood, _on_face(d, f.x, f.y, f.z, d.cell * 0.5))
+		_put(groups, a, mats, d.cell, "Posts", "post", "post", func() -> Mesh: return _post_mesh(), wood, _on_face(d, f.x, f.y, f.z, d.cell * 0.5))
 	var room_of: PackedInt32Array = p["room_of"]
 	for f: Vector3i in p["faces"] as Array[Vector3i]:
 		if room_of[f.y * d.w + f.x] >= 0:
-			_add(groups, "Plate%d" % (f.z % 2), _mesh("plate_%s" % d.cell, func() -> Mesh: return _plate_mesh(d.cell)), wood,
+			_put(groups, a, mats, d.cell, "Plate%d" % (f.z % 2), "plate", "plate_%s" % d.cell, func() -> Mesh: return _plate_mesh(d.cell), wood,
 				_on_face(d, f.x, f.y, f.z).translated_local(Vector3(0, 0.01 * float(f.z % 2), 0)))
 	_rubble(groups, d, p, a, mats)
 
@@ -413,11 +444,11 @@ static func _rock(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Dictionar
 	for f: Vector3i in _pilaster_spots(d, p, every):
 		var v: int = int(_h(f.x, f.y, f.z + 41) * 4.0)
 		if _h(f.x, f.y, f.z + 43) < 0.7:
-			_add(groups, "Buttress%d" % v, _mesh("buttress_%d" % v, func() -> Mesh: return _buttress_mesh(v)), rock,
+			_put(groups, a, mats, d.cell, "Buttress%d" % v, "buttress%d" % v, "buttress_%d" % v, func() -> Mesh: return _buttress_mesh(v), rock,
 				_on_face(d, f.x, f.y, f.z, d.cell * 0.5))
 	for door: Dictionary in p["doors"] as Array[Dictionary]:
 		var cells: int = int(door["cells"])
-		_add(groups, "Lintel%d" % cells, _mesh("lintel_%d_%s" % [cells, d.cell], func() -> Mesh: return _lintel_mesh(float(cells) * d.cell)),
+		_put(groups, a, mats, d.cell, "Lintel%d" % cells, "arch%d" % cells, "lintel_%d_%s" % [cells, d.cell], func() -> Mesh: return _lintel_mesh(float(cells) * d.cell),
 			rock, _across(d, door))
 	_rubble(groups, d, p, a, mats)
 
@@ -429,7 +460,7 @@ static func _rubble(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Diction
 		if _h(f.x, f.y, f.z + 53) < share:
 			var v: int = int(_h(f.x, f.y, f.z + 59) * 3.0)
 			var along: float = (_h(f.x, f.y, f.z + 61) - 0.5) * d.cell * 0.6
-			_add(groups, "Rubble%d" % v, _mesh("rubble_%d" % v, func() -> Mesh: return _rubble_mesh(v)), mats["wall"] as Material,
+			_put(groups, a, mats, d.cell, "Rubble%d" % v, "rubble%d" % v, "rubble_%d" % v, func() -> Mesh: return _rubble_mesh(v), mats["wall"] as Material,
 				_on_face(d, f.x, f.y, f.z, along))
 
 
@@ -463,12 +494,10 @@ static func _lights(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Diction
 		return
 	var every: int = clampi(int(a.get("light_every", 3)), 1, 16)
 	var room_of: PackedInt32Array = p["room_of"]
+	var behind: Dictionary = leaf_faces(d, p, a)  # Phase 71: no light behind an open door
 	for f: Vector3i in p["faces"] as Array[Vector3i]:
-		var t: int = f.x if f.z % 2 == 0 else f.y
 		var in_room: bool = room_of[f.y * d.w + f.x] >= 0
-		if in_room and t % every != every / 2:
-			continue
-		if not in_room and (t % (every + 1) != 0 or f.z >= 2):
+		if not _lit_face(f, in_room, every) or behind.has(f):
 			continue
 		var xf: Transform3D = _on_face(d, f.x, f.y, f.z)
 		match kind:
@@ -489,6 +518,128 @@ static func _lights(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Diction
 		var glow_y: float = 0.4 if kind == "fungus" or kind == "ember" else 3.2
 		_add(groups, "GlowWall", _mesh("glow_wall", func() -> Mesh: return _glow_wall_mesh()), mats["glow"] as Material, xf.translated_local(Vector3(0, glow_y, 0.03)), false)
 		_add(groups, "GlowFloor", _mesh("glow_floor", func() -> Mesh: return _glow_floor_mesh()), mats["glow"] as Material, xf.translated_local(Vector3(0, 0.03, 1.4)), false)
+
+
+static func _lit_face(f: Vector3i, in_room: bool, every: int) -> bool:
+	var t: int = f.x if f.z % 2 == 0 else f.y
+	return t % every == every / 2 if in_room else t % (every + 1) == 0 and f.z < 2
+
+
+# --- Phase 71: what only a kit has --------------------------------------------------------------------
+
+const STATUE_PIECES: Array[String] = ["statue_a", "statue_b"]
+## How far into the corridor a door leaf's hinge is: just behind the arch.
+const HINGE: float = 0.62
+
+
+## Where door leaves stand open: {wall face of the corridor's first cell: the side of the room it leads out of}. Two at
+## each doorway of a corridor (not at an alcove), against the walls the doorway has on both hands; where two doorways share
+## that cell, the first has it. In a ruin some are gone. Empty for a kit without doors.
+static func leaf_faces(d: DungeonGen, p: Dictionary, a: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	if DungeonKit.piece(a, d.cell, "leaf_l") == null:
+		return out
+	var ruined: float = clampf(float(a.get("ruined", 0.0)), 0.0, 0.9)
+	for door: Dictionary in p["doors"] as Array[Dictionary]:
+		var cells: int = int(door["cells"])
+		if cells < 2:
+			continue
+		var s: int = int(door["side"])
+		var r: Dictionary = d.rooms[int(door["room"])]
+		var line: int = [int(r["z"]) - 1, int(r["x"]) + int(r["w"]), int(r["z"]) + int(r["h"]), int(r["x"]) - 1][s]
+		for high: bool in [false, true]:
+			var t: int = int(door["start"]) + (cells - 1 if high else 0)
+			var f: Vector3i = Vector3i(t, line, 1 if high else 3) if s % 2 == 0 else Vector3i(line, t, 2 if high else 0)
+			if not out.has(f) and _h(f.x, f.y, f.z + 83) >= ruined:
+				out[f] = s
+	return out
+
+
+static func _leaves(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Dictionary, mats: Dictionary) -> void:
+	var faces: Dictionary = leaf_faces(d, p, a)
+	for f: Vector3i in faces.keys():
+		var s: int = int(faces[f])
+		var away: Vector3 = Vector3(DX[s], 0.0, DZ[s])  # out of the room, along the corridor
+		var xf: Transform3D = _on_face(d, f.x, f.y, f.z)
+		var left: bool = xf.basis.x.dot(away) > 0.0
+		xf.origin += away * (HINGE - d.cell * 0.5)
+		_add(groups, "LeafL" if left else "LeafR", DungeonKit.piece(a, d.cell, "leaf_l" if left else "leaf_r"), mats["kit"] as Material, xf)
+
+
+## The kit's carving on a share of the rooms' walls ('panels', 0..1), between the pilasters and never under a light.
+static func panel_faces(d: DungeonGen, p: Dictionary, a: Dictionary) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	var share: float = clampf(float(a.get("panels", 0.0)), 0.0, 1.0)
+	if share <= 0.0 or DungeonKit.piece(a, d.cell, "panel") == null:
+		return out
+	var every: int = clampi(int(a.get("light_every", 3)), 1, 16)
+	var room_of: PackedInt32Array = p["room_of"]
+	for f: Vector3i in p["faces"] as Array[Vector3i]:
+		if room_of[f.y * d.w + f.x] >= 0 and not _lit_face(f, true, every) and _h(f.x, f.y, f.z + 91) < share:
+			out.append(f)
+	return out
+
+
+static func _panels(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Dictionary, mats: Dictionary) -> void:
+	for f: Vector3i in panel_faces(d, p, a):
+		_add(groups, "Panels", DungeonKit.piece(a, d.cell, "panel"), mats["kit"] as Material, _on_face(d, f.x, f.y, f.z))
+
+
+## A carved stone in the middle of each ceiling rib, and a corbel (a strut, in a mine) under both its ends, wherever there
+## is a wall there and no pilaster already carries it.
+static func _under_ceiling(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Dictionary, mats: Dictionary) -> void:
+	var boss: Mesh = DungeonKit.piece(a, d.cell, "boss")
+	var corbel: Mesh = DungeonKit.piece(a, d.cell, "corbel")
+	if boss == null and corbel == null:
+		return
+	var carried: Dictionary = {}
+	if str(a.get("style", "masonry")) == "masonry":
+		var ruined: float = clampf(float(a.get("ruined", 0.0)), 0.0, 0.9)
+		for f: Vector3i in _pilaster_spots(d, p, clampi(int(a.get("pilaster_every", 2)), 0, 8)):
+			if _h(f.x, f.y, f.z + 37) >= ruined:
+				carried[f] = true
+	for rib: Dictionary in rib_lines(d, a):
+		var at: Transform3D = rib["at"]
+		if boss != null:
+			_add(groups, "Bosses", boss, mats["kit_hung"] as Material, Transform3D(Basis(), at.origin))
+		if corbel == null:
+			continue
+		var r: Dictionary = d.rooms[int(rib["room"])]
+		var k: int = int(rib["k"])
+		for far: bool in [false, true]:
+			# The face before the line the rib runs on, as the pilasters count theirs.
+			var f: Vector3i
+			if bool(rib["long_x"]):
+				f = Vector3i(int(r["x"]) + k - 1, int(r["z"]) + (int(r["h"]) - 1 if far else 0), 2 if far else 0)
+			else:
+				f = Vector3i(int(r["x"]) + (int(r["w"]) - 1 if far else 0), int(r["z"]) + k - 1, 1 if far else 3)
+			var next: Vector2i = Vector2i(f.x + (1 if f.z % 2 == 0 else 0), f.y + (0 if f.z % 2 == 0 else 1))
+			if carried.has(f) or _open(d, f.x + DX[f.z], f.y + DZ[f.z]) or _open(d, next.x + DX[f.z], next.y + DZ[f.z]):
+				continue
+			_add(groups, "Corbels", corbel, mats["kit_hung"] as Material, _on_face(d, f.x, f.y, f.z, d.cell * 0.5))
+
+
+## The stair up at each way out, inside the zone line's own box: whoever comes to it has left, so nobody walks through it.
+## (stair_at: whether the kit has one that fits the line.)
+static func stair_at(d: DungeonGen, a: Dictionary, ld: Dictionary) -> bool:
+	var hx: float = float(ld.get("hx", 0.0))
+	var hz: float = float(ld.get("hz", 0.0))
+	return maxf(hx, hz) >= STAIR_LONG - 0.01 and minf(hx, hz) >= STAIR_WIDE - 0.01 and DungeonKit.piece(a, d.cell, "stairs") != null
+
+
+static func _way_out(groups: Dictionary, z: ZoneData, d: DungeonGen, a: Dictionary, mats: Dictionary) -> void:
+	for l: Variant in z.zone_lines():
+		var ld: Dictionary = l as Dictionary
+		if not stair_at(d, a, ld):
+			continue
+		var along_x: bool = float(ld["hx"]) >= float(ld["hz"])
+		var at: Vector3 = Vector3(float(ld["x"]), 0.0, float(ld["z"]))
+		_add(groups, "Stairs", DungeonKit.piece(a, d.cell, "stairs"), mats["kit"] as Material, Transform3D(Basis(Vector3.UP, 0.0 if along_x else PI * 0.5), at))
+
+
+## Half the length and half the width of the kits' stairs.
+const STAIR_LONG: float = 3.0
+const STAIR_WIDE: float = 1.5
 
 
 ## A ring of inlaid lines on the boss room's floor ('seal': #rrggbb, or "" for none).
@@ -518,33 +669,14 @@ static func _ceiling(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Dictio
 	var kind: String = ceiling_kind(a)
 	if kind == "ribs" or kind == "beams":
 		var ribs: bool = kind == "ribs"
-		var every: int = clampi(int(a.get("ceiling_every", 2 if ribs else 1)), 1, 8)
-		var ruined: float = clampf(float(a.get("ruined", 0.0)), 0.0, 0.9) if ribs else 0.0
 		var mat: Material = mats["ceiling_trim" if ribs else "ceiling_timber"] as Material
-		for i: int in range(d.rooms.size()):
-			var r: Dictionary = d.rooms[i]
-			var rx: int = int(r["x"])
-			var rz: int = int(r["z"])
-			var rw: int = int(r["w"])
-			var rh: int = int(r["h"])
-			var long_x: bool = rw >= rh  # longer east-west: the ribs run north-south, across it
-			var cells: int = rh if long_x else rw
-			var n: int = rw if long_x else rh
-			for k: int in range(every, n, every):
-				if _h(i, k, 71) < ruined:
-					continue
-				var at: Vector3 = Vector3(d.origin.x + float(rx + k) * d.cell, 0.0, d.origin.y + (float(rz) + float(rh) * 0.5) * d.cell)
-				if not long_x:
-					at = Vector3(d.origin.x + (float(rx) + float(rw) * 0.5) * d.cell, 0.0, d.origin.y + float(rz + k) * d.cell)
-				# The mesh runs along x: turned a quarter to run north-south across a room long in x.
-				var turn: Basis = Basis(Vector3.UP, PI * 0.5) if long_x else Basis()
-				var span: float = float(cells) * d.cell
-				if ribs:
-					_add(groups, "CeilingRibs%d" % cells, _mesh("ceiling_rib_%s" % span, func() -> Mesh: return _ceiling_rib_mesh(span)), mat,
-						Transform3D(turn, at))
-				else:
-					_add(groups, "CeilingBeams%d" % cells, _mesh("ceiling_beam_%s" % span, func() -> Mesh: return _ceiling_beam_mesh(span)), mat,
-						Transform3D(turn, at))
+		for rib: Dictionary in rib_lines(d, a):
+			var cells: int = int(rib["cells"])
+			var span: float = float(cells) * d.cell
+			if ribs:
+				_add(groups, "CeilingRibs%d" % cells, _mesh("ceiling_rib_%s" % span, func() -> Mesh: return _ceiling_rib_mesh(span)), mat, rib["at"])
+			else:
+				_add(groups, "CeilingBeams%d" % cells, _mesh("ceiling_beam_%s" % span, func() -> Mesh: return _ceiling_beam_mesh(span)), mat, rib["at"])
 	elif kind == "rock":
 		var share: float = clampf(float(a.get("stalactites", 0.3)), 0.0, 1.0)
 		for zz: int in range(d.h):
@@ -556,6 +688,31 @@ static func _ceiling(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Dictio
 				var at: Vector3 = Vector3(d.origin.x + (float(xx) + 0.5) * d.cell, 0.0, d.origin.y + (float(zz) + 0.5) * d.cell) + off
 				_add(groups, "Stalactites%d" % v, _mesh("stalactites_%d" % v, func() -> Mesh: return _stalactites_mesh(v)),
 					mats["ceiling_rock"] as Material, Transform3D(Basis(Vector3.UP, _h(xx, zz, 69) * TAU), at))
+
+
+## Each rib or beam: {room, k (cells along the room's longer side), cells (its length), long_x, at}. Its mesh runs along x, so
+## it is turned a quarter across a room that is longer east to west.
+static func rib_lines(d: DungeonGen, a: Dictionary) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var kind: String = ceiling_kind(a)
+	if kind != "ribs" and kind != "beams":
+		return out
+	var ribs: bool = kind == "ribs"
+	var every: int = clampi(int(a.get("ceiling_every", 2 if ribs else 1)), 1, 8)
+	var ruined: float = clampf(float(a.get("ruined", 0.0)), 0.0, 0.9) if ribs else 0.0
+	for i: int in range(d.rooms.size()):
+		var r: Dictionary = d.rooms[i]
+		var rw: int = int(r["w"])
+		var rh: int = int(r["h"])
+		var long_x: bool = rw >= rh
+		for k: int in range(every, rw if long_x else rh, every):
+			if _h(i, k, 71) < ruined:
+				continue
+			var at: Vector3 = Vector3(d.origin.x + (float(r["x"]) + (float(k) if long_x else float(rw) * 0.5)) * d.cell, 0.0,
+				d.origin.y + (float(r["z"]) + (float(rh) * 0.5 if long_x else float(k))) * d.cell)
+			out.append({"room": i, "k": k, "cells": rh if long_x else rw, "long_x": long_x,
+				"at": Transform3D(Basis(Vector3.UP, PI * 0.5) if long_x else Basis(), at)})
+	return out
 
 
 # --- Phase 30: columns, alcove statues and the dais -------------------------------------------------
@@ -570,6 +727,7 @@ static func _furnish(holder: Node3D, groups: Dictionary, d: DungeonGen, a: Dicti
 	var raw: Variant = a.get("alcove", [])
 	var models: Array = raw if raw is Array else []
 	var statues: Node3D = null
+	var niche: int = 0
 	for pl: Dictionary in d.pillars:
 		var pos: Vector3 = Vector3(d.eighth_x(int(pl["u"])), 0.0, d.eighth_z(int(pl["v"])))
 		var u: int = int(pl["u"])
@@ -577,14 +735,21 @@ static func _furnish(holder: Node3D, groups: Dictionary, d: DungeonGen, a: Dicti
 		if int(pl["kind"]) == DungeonGen.PILLAR_COLUMN:
 			var variant: int = int(_h(u, v, 3) * 4.0) % 4 if style == "rock" else 0
 			var turn: float = _h(u, v, 5) * TAU if style == "rock" else 0.0
-			_add(groups, "Column%d" % variant, _mesh("column_%s_%d_%s" % [style, variant, r], func() -> Mesh: return _column_mesh(style, r, variant)),
-				stone, Transform3D(Basis(Vector3.UP, turn), pos))
+			_put(groups, a, mats, d.cell, "Column%d" % variant, "column%d" % variant if style == "rock" else "column", "column_%s_%d_%s" % [style, variant, r],
+				func() -> Mesh: return _column_mesh(style, r, variant), stone, Transform3D(Basis(Vector3.UP, turn), pos))
 			if lit:
 				_column_light(holder, groups, d, pl, pos, style, a, mats)
 			continue
 		var s: int = int(pl["side"])
 		var face: Basis = Basis(Vector3.UP, atan2(float(-DX[s]), float(-DZ[s])))  # local +z into the room
-		_add(groups, "Pedestals", _mesh("pedestal_%s_%s" % [style, r], func() -> Mesh: return _pedestal_mesh(style, r)), stone, Transform3D(face, pos))
+		_put(groups, a, mats, d.cell, "Pedestals", "pedestal", "pedestal_%s_%s" % [style, r], func() -> Mesh: return _pedestal_mesh(style, r), stone, Transform3D(face, pos))
+		# Phase 71: one of the kit's two statues, in turn along the dungeon's niches.
+		var which: String = STATUE_PIECES[niche % STATUE_PIECES.size()]
+		var carved: Mesh = DungeonKit.piece(a, d.cell, which)
+		niche += 1
+		if carved != null:
+			_add(groups, which.capitalize().replace(" ", ""), carved, mats["kit"] as Material, Transform3D(face, pos + Vector3(0.0, float(PEDESTAL_TOP[style]), 0.0)))
+			continue
 		if models.is_empty():
 			continue
 		var pick: Variant = models[int(_h(u, v, 9) * float(models.size())) % models.size()]

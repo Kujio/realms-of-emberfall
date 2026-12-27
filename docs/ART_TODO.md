@@ -25,11 +25,12 @@ for the ash lands and the wastes (they keep the cavern loop), and a theme per st
 
 Every zone prop, hub building, ground clutter and dungeon decoration now uses Polyfork kit parts.
 Since Phase 11 the ground, water, sky and dungeon walls and floors are textured (generated detail
-maps, DECISIONS.md). Still placeholder or plain:
+maps, DECISIONS.md). Since Phase 71
+the dungeons' arches, doors, columns, wall carvings, statues and stairs are our own models (`tools/blender/build_dungeon.py`), on
+textured blocks of the layout. Still placeholder or plain:
 
 | Missing | Stand-in today |
 |---|---|
-| Modelled dungeon pieces (carved doors, stairs, ceilings, statues made for niches) | Textured blocks dressed with generated arches, pilasters, mouldings, timber sets, rock buttresses and wall lights (Phase 29), generated columns and a dais, kit statues scaled down into alcoves (Phase 30), and a flat textured ceiling hung with generated ribs, beams or stalactites (Phase 32); a Dungeon & Crypt kit is in production at Polyfork |
 | Riding pose and mount animations (a rider astride, mounting and dismounting, saddles and harness) | Riders use the sitting pose on the Polyfork animals, each scaled to the same height; the mount appears and vanishes at once (Phase 33) |
 | Waterfalls, rivers that fall downhill, shoreline foam on still water, reflections of the world | Still water sheets that reflect only the sky; rivers (Phase 25) flow level, with foam along their banks |
 | Moving clouds | Still clouds (a moving sky costs a radiance update every frame); since Phase 24 they thicken and darken with the weather |
