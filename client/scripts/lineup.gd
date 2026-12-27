@@ -572,9 +572,9 @@ const CARRIERS: Array = [
 	["pf_forest_bandit", ["carry_firewood", "carry_game"]], ["pf_crossbowman", ["carry_firewood", "carry_game"]],
 	["pf_rat_kobold", ["carry_sack", "carry_firewood"]], ["pf_bog_fiend", ["carry_fish", "carry_reeds"]],
 	["pf_undersea_priest", ["carry_fish", "carry_reeds"]], ["pf_fire_cultist", ["carry_firewood", "carry_sack"]],
-	["pf_hooded_cultist", ["carry_firewood", "carry_sack"]], ["pf_orc_brute", ["carry_rock", "carry_game"]],
-	["pf_ashen_troll", ["carry_rock", "carry_game"]], ["pf_frost_giant", ["carry_rock", "carry_game"]],
-	["pf_storm_giant", ["carry_rock", "carry_game"]],
+	["pf_hooded_cultist", ["carry_firewood", "carry_sack"]], ["eb_ogre", ["carry_rock", "carry_game"]],
+	["pf_ashen_troll", ["carry_rock", "carry_game"]], ["eb_frost_giant", ["carry_rock", "carry_game"]],
+	["eb_storm_giant", ["carry_rock", "carry_game"]],
 ]
 
 ## Phase 47: each kind of townsfolk and what it carries about the city (tools/town_roster.py LOADS; update it with them).
@@ -864,13 +864,13 @@ func _fire_hours() -> void:
 ## each meal cooking over the night fire, banked under it, an eater seated by it (supper_<model>.png). Phase 57:
 ## what it leaves for breakfast (breakfast_kept.png).
 const USE_WORKERS: Array = [["pf_forest_bandit", "stock_game"], ["pf_rat_kobold", "stock_sack"], ["pf_bog_fiend", "stock_fish"],
-	["pf_undersea_priest", "stock_reeds"], ["pf_hooded_cultist", "stock_woodpile"], ["pf_orc_brute", "stock_game_large"]]
+	["pf_undersea_priest", "stock_reeds"], ["pf_hooded_cultist", "stock_woodpile"], ["eb_ogre", "stock_game_large"]]
 ## Phase 55: [eater, what cooks, its portion] for the supper shots.
 const SUPPERS: Array = [["pf_forest_bandit", "cook_spit", "portion_meat"], ["pf_rat_kobold", "cook_pot", "portion_bowl"],
-	["pf_bog_fiend", "cook_fish", "portion_fish"], ["pf_frost_giant", "cook_spit", "portion_meat"]]
-const USE_SITTERS: Array = ["pf_orc_brute", "pf_ashen_troll", "pf_frost_giant", "pf_storm_giant"]
-const USE_SCALES: Dictionary = {"pf_rat_kobold": 0.7, "pf_bog_fiend": 1.05, "pf_undersea_priest": 1.05, "pf_orc_brute": 1.3, "pf_ashen_troll": 1.3,
-	"pf_frost_giant": 1.3, "pf_storm_giant": 1.3}
+	["pf_bog_fiend", "cook_fish", "portion_fish"], ["eb_frost_giant", "cook_spit", "portion_meat"]]
+const USE_SITTERS: Array = ["eb_ogre", "pf_ashen_troll", "eb_frost_giant", "eb_storm_giant"]
+const USE_SCALES: Dictionary = {"pf_rat_kobold": 0.7, "pf_bog_fiend": 1.05, "pf_undersea_priest": 1.05, "eb_ogre": 1.3, "pf_ashen_troll": 1.3,
+	"eb_frost_giant": 1.3, "eb_storm_giant": 1.3}
 
 
 func _uses(root: Node3D, cs: CampStock, fire: Vector3, z: ZoneData) -> void:

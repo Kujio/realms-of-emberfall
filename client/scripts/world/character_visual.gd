@@ -225,8 +225,9 @@ const ONE_HAND_GRIPS: Array = ["hang", "tool", "food", "hammer", "tongs", "scrub
 var _perch_t: float = 0.0
 var _perch_lift: float = 0.0
 var _perch_shift: Vector3 = Vector3.ZERO
-const SPINE_BONES: Array = ["Spine", "Spine1", "Spine2"]
+const SPINE_BONES: Array = ["Spine", "Spine1", "Spine2", "Chest"]  # ("Chest": our own creatures' name for the last)
 const BACK_BONES: Array = ["hips", "spine", "chest", "pelvis", "body", "root"]  # (a mount's bones, by part of the name)
+var _weapon_shown: bool = true
 var _arms: Array = []  # [upper arm, forearm, hand] bone indices per arm
 var _spine: Array[int] = []
 var _grip: String = ""  # Phase 47: how it holds what it carries ("" in its arms, "sides" a tray, Phase 51: "hands")
@@ -601,9 +602,24 @@ func _lay_wares(tray: Node3D, visual: Dictionary) -> void:
 ## Phase 47: what the model itself holds (models.json in_hands: a gardener's shears, a street vendor's tongs) is put
 ## away while both its arms are full.
 func _show_in_hands(shown: bool) -> void:
+	_show_nodes("in_hands", shown)
+
+
+## Phase 70: a giant's own weapon (models.json wields) is laid by while it carries, works, sits or stretches, and in its
+## hand again for anything else: at once for a blow, though it is still straightening up from its work.
+func _mind_weapon(state: String) -> void:
+	var at_ease: bool = state == "sit" or (busy and state == "idle") or _busy_t > 0.0 or _stretch_k > 0.0
+	var strikes: bool = state.begins_with("attack") or state == "cast" or state == "release"
+	var held: bool = not attached.has("carry") and (strikes or not at_ease)
+	if held != _weapon_shown:
+		_weapon_shown = held
+		_show_nodes("wields", held)
+
+
+func _show_nodes(key: String, shown: bool) -> void:
 	if _instance == null:
 		return
-	for part: Variant in model_def.get("in_hands", []) as Array:
+	for part: Variant in model_def.get(key, []) as Array:
 		var n: Node3D = _instance.find_child(str(part), true, false) as Node3D
 		if n != null:
 			n.visible = shown
@@ -700,6 +716,7 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 		else:
 			talk_pass(delta)  # (riding or perched: a line said meanwhile runs out all the same)
 		_morning(delta, state)  # Phase 58
+		_mind_weapon(state)
 	if _at_rail and not is_placeholder:
 		_mind_manners()
 	if ridden_manners != null and not is_placeholder:

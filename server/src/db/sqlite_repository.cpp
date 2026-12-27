@@ -773,6 +773,34 @@ void SqliteRepository::migrate() {
     version = 15;
     spdlog::info("database migrated to schema v{}", version);
   }
+  if (version < 16) {
+    // Phase 70: the guild banks.
+    exec(R"sql(
+      BEGIN;
+      ALTER TABLE guilds ADD COLUMN bank_coin INTEGER NOT NULL DEFAULT 0;
+      CREATE TABLE IF NOT EXISTS guild_bank_items (
+        guild_id  INTEGER NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+        slot      INTEGER NOT NULL,
+        item_id   TEXT NOT NULL,
+        count     INTEGER NOT NULL,
+        PRIMARY KEY (guild_id, slot)
+      );
+      CREATE TABLE IF NOT EXISTS guild_bank_log (
+        guild_id  INTEGER NOT NULL REFERENCES guilds(id) ON DELETE CASCADE,
+        seq       INTEGER NOT NULL,
+        at        INTEGER NOT NULL,
+        who       TEXT NOT NULL,
+        kind      INTEGER NOT NULL,
+        item_id   TEXT NOT NULL,
+        amount    INTEGER NOT NULL,
+        PRIMARY KEY (guild_id, seq)
+      );
+      PRAGMA user_version = 16;
+      COMMIT;
+    )sql");
+    version = 16;
+    spdlog::info("database migrated to schema v{}", version);
+  }
 }
 
 DbStatus SqliteRepository::read_account(std::string_view username, std::optional<AccountRecord>& out) {
@@ -946,6 +974,34 @@ void SqliteRepository::write_corpse(const CorpseRecord& c) {
   s.bind(6, c.x).bind(7, c.y).bind(8, c.z).bind(9, c.yaw).bind(10, to_i64(c.coin)).bind(11, to_i64(c.xp_lost));
   s.bind(12, c.expires_at).bind(13, items_json(c.items));
   if (s.step() != SQLITE_DONE) throw std::runtime_error(s.error());
+}
+
+void SqliteRepository::write_guild_bank(const GuildBankRecord& b) {
+  Stmt coin(db_, "UPDATE guilds SET bank_coin = ?1 WHERE id = ?2;");
+  coin.bind(1, to_i64(b.coin)).bind(2, b.guild_id);
+  if (coin.step() != SQLITE_DONE) throw std::runtime_error(coin.error());
+  if (sqlite3_changes(db_) == 0) return;  // the guild is gone, and its bank with it (it had to be empty)
+  Stmt del(db_, "DELETE FROM guild_bank_items WHERE guild_id = ?1;");
+  del.bind(1, b.guild_id);
+  if (del.step() != SQLITE_DONE) throw std::runtime_error(del.error());
+  Stmt ins(db_, "INSERT INTO guild_bank_items (guild_id, slot, item_id, count) VALUES (?1, ?2, ?3, ?4);");
+  for (const auto& it : b.items) {
+    ins.bind(1, b.guild_id).bind(2, it.slot).bind(3, it.item_id).bind(4, it.count);
+    if (ins.step() != SQLITE_DONE) throw std::runtime_error(ins.error());
+    ins.reset();
+  }
+  // The list only grows at its end, so the lines already stored stay, but for those it no longer has.
+  std::string kept;
+  for (const auto& l : b.log) kept += (kept.empty() ? "" : ",") + std::to_string(l.seq);
+  Stmt old(db_, ("DELETE FROM guild_bank_log WHERE guild_id = ?1 AND seq NOT IN (" + kept + ");").c_str());
+  old.bind(1, b.guild_id);
+  if (old.step() != SQLITE_DONE) throw std::runtime_error(old.error());
+  Stmt line(db_, "INSERT OR IGNORE INTO guild_bank_log (guild_id, seq, at, who, kind, item_id, amount) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7);");
+  for (const auto& l : b.log) {
+    line.bind(1, b.guild_id).bind(2, l.seq).bind(3, l.at).bind(4, l.who).bind(5, l.kind).bind(6, l.item_id).bind(7, to_i64(l.amount));
+    if (line.step() != SQLITE_DONE) throw std::runtime_error(line.error());
+    line.reset();
+  }
 }
 
 DbStatus SqliteRepository::save_characters(const std::vector<CharacterRecord>& chars) {
@@ -1159,7 +1215,7 @@ DbStatus SqliteRepository::apply_auction(const std::vector<AuctionRecord>& upser
 
 DbStatus SqliteRepository::apply_batch(const std::vector<CharacterRecord>& chars, const std::vector<AuctionRecord>& auction_upserts,
                                        const std::vector<std::int64_t>& auction_deletes, const std::vector<CorpseRecord>& corpse_upserts,
-                                       const std::vector<std::int64_t>& corpse_deletes) {
+                                       const std::vector<std::int64_t>& corpse_deletes, const std::vector<GuildBankRecord>& guild_banks) {
   try {
     Tx tx(db_);
     // A row whose character was deleted meanwhile is skipped: it went with the character (ON DELETE
@@ -1196,6 +1252,7 @@ DbStatus SqliteRepository::apply_batch(const std::vector<CharacterRecord>& chars
       if (cdel.step() != SQLITE_DONE) throw std::runtime_error(cdel.error());
       cdel.reset();
     }
+    for (const auto& b : guild_banks) write_guild_bank(b);
     for (const auto& c : chars) save_one(c);
     tx.commit();
     return DbStatus::Ok;
@@ -1334,6 +1391,33 @@ std::optional<std::vector<GuildRecord>> SqliteRepository::load_guilds() {
   } catch (const std::exception& e) {
     spdlog::error("load_guilds failed: {}", e.what());
     return std::nullopt;
+  }
+}
+
+std::optional<std::vector<GuildBankRecord>> SqliteRepository::load_guild_banks() {
+  try {
+    std::vector<GuildBankRecord> out;
+    const auto of = [&](std::int64_t id) -> GuildBankRecord* {
+      auto it = std::lower_bound(out.begin(), out.end(), id, [](const GuildBankRecord& b, std::int64_t v) { return b.guild_id < v; });
+      return it != out.end() && it->guild_id == id ? &*it : nullptr;
+    };
+    int rc = SQLITE_ROW;
+    Stmt g(db_, "SELECT id, bank_coin FROM guilds ORDER BY id;");
+    while ((rc = g.step()) == SQLITE_ROW) out.push_back({g.col_i64(0), to_u64(g.col_i64(1)), {}, {}});
+    if (rc != SQLITE_DONE) throw std::runtime_error(g.error());
+    Stmt i(db_, "SELECT guild_id, slot, item_id, count FROM guild_bank_items ORDER BY guild_id, slot;");
+    while ((rc = i.step()) == SQLITE_ROW)
+      if (GuildBankRecord* b = of(i.col_i64(0))) b->items.push_back({i.col_int(1), i.col_text(2), std::max(1, i.col_int(3))});
+    if (rc != SQLITE_DONE) throw std::runtime_error(i.error());
+    Stmt l(db_, "SELECT guild_id, seq, at, who, kind, item_id, amount FROM guild_bank_log ORDER BY guild_id, seq;");
+    while ((rc = l.step()) == SQLITE_ROW)
+      if (GuildBankRecord* b = of(l.col_i64(0)))
+        b->log.push_back({l.col_i64(1), l.col_i64(2), l.col_text(3), std::clamp(l.col_int(4), 0, 3), l.col_text(5), to_u64(l.col_i64(6))});
+    if (rc != SQLITE_DONE) throw std::runtime_error(l.error());
+    return out;
+  } catch (const std::exception& e) {
+    spdlog::error("load_guild_banks failed: {}", e.what());
+    return std::nullopt;  // never a partial bank: the next change would store it as the whole one
   }
 }
 

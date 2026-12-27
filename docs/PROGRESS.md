@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 70: Giants, drakes and a guild bank (eight more creatures modelled in Blender: frost and storm giants, ogres, moss and storm golems, basalt, cinder and storm drakes; a bank each guild shares, with items, coin, rights by rank and a log; version 0.63.0, protocol v42, schema v16)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
@@ -80,6 +81,31 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 70: Giants, drakes and a guild bank (completed 2026-12-26, version 0.63.0)
+
+Protocol v42, so clients must be updated with the server. The database moves to schema v16 by itself at the first start: **back it up first**: going back to an older server means restoring that backup.
+
+**Done**
+- **Eight creatures of our own**, modelled in Blender and animated by our tools: the frost giant with an ice axe, the storm giant with a bronze spear, the ogre with a spiked club, the moss golem of
+  mossy boulders, the storm golem that floats in pieces, the wingless basalt drake with a hammer for a tail, the cinder drake with a burning mane, and the storm drake, always on the wing. Each has its own way
+  to stand, walk, run, strike (twice), flinch, die and gather itself for a marked blow; the drakes also breathe.
+- **They took over 19 mobs**: every frost and storm giant, ogre, moss and storm golem, and basalt, cinder and storm drake, with the named ones among them. World events use them too.
+- **Giants at their camps**: giants and ogres sit, carry, work, cook and eat as before, now with their weapon laid by while they do (`wields` in `models.json`).
+- **The guild bank**: at any banker, a second page of 48 places and a purse that all of the guild shares, with a list of who put in or took out what (its last 100 lines; the same person moving the same thing again within a minute adds to one line). Leaders and officers put in and take
+  out, members put in, recruits look. The rights are in `social.json`.
+- **Kept safe**: an item is in a pack or in the bank, never both or neither, whatever happens between (the pack, the bank and the log are saved in one step). A guild cannot be disbanded, nor left or lost with its last member, while its bank holds
+  anything.
+
+**Checks**: `test_guild_bank.cpp`; an old database brought up to v16; more broken copies in the validator's self-test; client checks for the bank page and for a weapon laid by and taken up; every new creature and the bank looked at
+in the real client.
+
+**Stubbed / left out**
+- The guild bank has one page of fixed size. Nobody can buy more places, and there is no limit on what one officer may take in a day.
+- The Emberwyrm, the lair drake and What It Saw keep Polyfork's dragons: they are meant to be something else than the drakes.
+- The orc brute is drawn by no mob now, and is kept for orcs to come.
+
+**Next**: more room in the guild bank and daily limits; birds that fly above the ground; orcs; the things named under Phase 66.
 
 ### Phase 69: Cities under attack (completed 2026-12-26, version 0.62.0)
 

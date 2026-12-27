@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 41;
+inline constexpr std::uint16_t kProtocolVersion = 42;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -175,6 +175,10 @@ enum class MsgId : std::uint16_t {
   DelveBegin = 184,
   DelveAct = 185,
   DelveState = 186,
+  GuildBankOpen = 187,
+  GuildBankWindow = 188,
+  GuildBankMove = 189,
+  GuildBankCoin = 190,
 };
 
 struct CharSummary {
@@ -1225,6 +1229,46 @@ struct GuildRankInfo {
   bool decode(Reader& r) {
     if (!r.str(name, 24)) return false;
     if (!r.u16(permissions)) return false;
+    return true;
+  }
+};
+
+struct GuildBankStack {
+  std::uint8_t slot{};
+  std::string item_id;
+  std::uint16_t count{};
+  void encode(Writer& w) const {
+    w.u8(slot);
+    w.str(item_id, 32);
+    w.u16(count);
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(slot)) return false;
+    if (!r.str(item_id, 32)) return false;
+    if (!r.u16(count)) return false;
+    return true;
+  }
+};
+
+struct GuildBankLine {
+  std::uint32_t ago{};
+  std::string who;
+  std::uint8_t kind{};
+  std::string item_id;
+  std::uint64_t amount{};
+  void encode(Writer& w) const {
+    w.u32(ago);
+    w.str(who, 15);
+    w.u8(kind);
+    w.str(item_id, 32);
+    w.u64(amount);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(ago)) return false;
+    if (!r.str(who, 15)) return false;
+    if (!r.u8(kind)) return false;
+    if (!r.str(item_id, 32)) return false;
+    if (!r.u64(amount)) return false;
     return true;
   }
 };
@@ -5632,6 +5676,124 @@ struct DelveState {
   }
 };
 
+struct GuildBankOpen {
+  static constexpr MsgId kId = MsgId::GuildBankOpen;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "GuildBankOpen";
+  bool open{};
+  void encode(Writer& w) const {
+    w.boolean(open);
+  }
+  bool decode(Reader& r) {
+    if (!r.boolean(open)) return false;
+    return true;
+  }
+};
+
+struct GuildBankWindow {
+  static constexpr MsgId kId = MsgId::GuildBankWindow;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "GuildBankWindow";
+  std::uint32_t guild_id{};
+  std::uint64_t coin{};
+  std::uint8_t slots{};
+  bool may_deposit{};
+  bool may_withdraw{};
+  std::vector<GuildBankStack> items;
+  std::vector<GuildBankLine> log;
+  void encode(Writer& w) const {
+    w.u32(guild_id);
+    w.u64(coin);
+    w.u8(slots);
+    w.boolean(may_deposit);
+    w.boolean(may_withdraw);
+    { const std::size_t count = std::min<std::size_t>(items.size(), 64);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        items[i].encode(w);
+      }
+    }
+    { const std::size_t count = std::min<std::size_t>(log.size(), 100);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        log[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(guild_id)) return false;
+    if (!r.u64(coin)) return false;
+    if (!r.u8(slots)) return false;
+    if (!r.boolean(may_deposit)) return false;
+    if (!r.boolean(may_withdraw)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 64) return r.fail();
+      items.clear();
+      items.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        GuildBankStack v;
+        if (!v.decode(r)) return false;
+        items.push_back(std::move(v));
+      }
+    }
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 100) return r.fail();
+      log.clear();
+      log.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        GuildBankLine v;
+        if (!v.decode(r)) return false;
+        log.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
+struct GuildBankMove {
+  static constexpr MsgId kId = MsgId::GuildBankMove;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "GuildBankMove";
+  bool deposit{};
+  std::uint16_t slot{};
+  std::string item_id;
+  std::uint16_t count{};
+  void encode(Writer& w) const {
+    w.boolean(deposit);
+    w.u16(slot);
+    w.str(item_id, 32);
+    w.u16(count);
+  }
+  bool decode(Reader& r) {
+    if (!r.boolean(deposit)) return false;
+    if (!r.u16(slot)) return false;
+    if (!r.str(item_id, 32)) return false;
+    if (!r.u16(count)) return false;
+    return true;
+  }
+};
+
+struct GuildBankCoin {
+  static constexpr MsgId kId = MsgId::GuildBankCoin;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "GuildBankCoin";
+  bool deposit{};
+  std::uint64_t amount{};
+  void encode(Writer& w) const {
+    w.boolean(deposit);
+    w.u64(amount);
+  }
+  bool decode(Reader& r) {
+    if (!r.boolean(deposit)) return false;
+    if (!r.u64(amount)) return false;
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -5782,6 +5944,10 @@ inline const char* msg_name(std::uint16_t id) {
     case 184: return "DelveBegin";
     case 185: return "DelveAct";
     case 186: return "DelveState";
+    case 187: return "GuildBankOpen";
+    case 188: return "GuildBankWindow";
+    case 189: return "GuildBankMove";
+    case 190: return "GuildBankCoin";
     default: return "Unknown";
   }
 }
@@ -5937,6 +6103,10 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 184: dir = Direction::ClientToServer; channel = 0; return true;
     case 185: dir = Direction::ClientToServer; channel = 0; return true;
     case 186: dir = Direction::ServerToClient; channel = 0; return true;
+    case 187: dir = Direction::ClientToServer; channel = 0; return true;
+    case 188: dir = Direction::ServerToClient; channel = 0; return true;
+    case 189: dir = Direction::ClientToServer; channel = 0; return true;
+    case 190: dir = Direction::ClientToServer; channel = 0; return true;
     default: return false;
   }
 }
@@ -6131,6 +6301,10 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 184: { DelveBegin m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 185: { DelveAct m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 186: { DelveState m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 187: { GuildBankOpen m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 188: { GuildBankWindow m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 189: { GuildBankMove m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 190: { GuildBankCoin m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

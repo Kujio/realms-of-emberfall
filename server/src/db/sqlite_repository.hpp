@@ -59,7 +59,7 @@ class SqliteRepository final : public Repository {
                          const std::vector<CharacterRecord>& chars, bool missing_ok) override;
   DbStatus apply_batch(const std::vector<CharacterRecord>& chars, const std::vector<AuctionRecord>& auction_upserts,
                        const std::vector<std::int64_t>& auction_deletes, const std::vector<CorpseRecord>& corpse_upserts,
-                       const std::vector<std::int64_t>& corpse_deletes) override;
+                       const std::vector<std::int64_t>& corpse_deletes, const std::vector<GuildBankRecord>& guild_banks) override;
   std::optional<AccountRecord> find_account_by_character(std::string_view char_name) override;
   DbStatus set_account_ban(std::int64_t account_id, std::int64_t until, std::string_view reason) override;
   DbStatus set_account_mute(std::int64_t account_id, std::int64_t until) override;
@@ -67,6 +67,7 @@ class SqliteRepository final : public Repository {
   DbStatus append_audit(const AuditRecord& entry) override;
   std::optional<std::vector<AuditRecord>> recent_audit(int limit) override;
   std::optional<std::vector<GuildRecord>> load_guilds() override;
+  std::optional<std::vector<GuildBankRecord>> load_guild_banks() override;
   DbStatus create_guild(std::string_view name, std::int64_t leader_char, std::int64_t& out_id) override;
   DbStatus delete_guild(std::int64_t guild_id) override;
   std::optional<std::vector<GroupRecord>> load_groups() override;
@@ -85,6 +86,7 @@ class SqliteRepository final : public Repository {
   void migrate();
   void save_one(const CharacterRecord& c);  // inside a transaction; throws on failure
   void write_corpse(const CorpseRecord& c);  // insert or replace; throws on failure
+  void write_guild_bank(const GuildBankRecord& b);  // Phase 70
   sqlite3* db_ = nullptr;
 };
 

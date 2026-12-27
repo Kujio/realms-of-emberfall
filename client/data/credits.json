@@ -33,7 +33,7 @@
    "license": "CC0 1.0"
   },
   {
-   "asset": "Emberfall beasts (11): viper, cobra, horned serpent, bog serpent, basilisk, harpy, thunderhawk, heron, ghoul, imp and riftling, each rigged and with 8 clips. Used for the creatures no pack had.",
+   "asset": "Emberfall beasts (19): viper, cobra, horned serpent, bog serpent, basilisk, harpy, thunderhawk, heron, ghoul, imp, riftling, frost giant, storm giant, ogre, moss golem, storm golem, basalt drake, cinder drake and storm drake, each rigged and with 8 or 9 clips. Used for the creatures no pack had.",
    "author": "Realms of Emberfall project",
    "source": "Made by tools/blender/build_beasts.py in Blender, animated by tools/gen_beast_clips.py (no third-party input)",
    "license": "CC0 1.0 (public domain dedication)"

@@ -48,6 +48,8 @@ enum class GuildPerm : std::uint16_t {
   Motd = 16,
   Speak = 32,
   Disband = 64,
+  BankDeposit = 128,   // Phase 70: the guild bank (every member may look into it)
+  BankWithdraw = 256,
 };
 std::optional<GuildPerm> guild_perm_by_name(std::string_view name);
 
@@ -189,6 +191,8 @@ struct SocialRules {
   int guild_max_members = 250;
   float guild_invite_seconds = 60.0f;
   int motd_max = 200;
+  int guild_bank_slots = 48;  // Phase 70
+  int guild_bank_log = 100;   // how many moves its list keeps
   std::vector<GuildRankDef> guild_ranks;  // [0] = leader
   // Friends and /who.
   int max_friends = 50;

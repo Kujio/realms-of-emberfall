@@ -41,6 +41,7 @@ add_executable(emberfall-tests
   test_guide.cpp
   test_social.cpp
   test_group_zone.cpp
+  test_guild_bank.cpp
   test_social_server.cpp
   test_audit.cpp
   test_world_time.cpp

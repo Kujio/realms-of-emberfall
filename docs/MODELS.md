@@ -101,6 +101,7 @@ python tools/inspect_model.py client/assets/models/emberfall_basic/humanoid_male
 | `parts` | Groups of alternative mesh nodes. In each group at most one is visible; nodes in no group (nor in `in_hands`) are always visible. What one model of a scene chooses between has to be in a group in every model of it (`""` hides it) or in its `in_hands`, never both, or the validator refuses it |
 | `default_parts` | The default choice per group (`""` = none) |
 | `in_hands` | Phase 47: mesh nodes the model itself holds (a hoe, tongs), hidden while it carries something in both arms |
+| `wields` | Phase 70: mesh nodes of the model's own weapon, hidden while it carries, works, sits or stretches |
 | `tints` | Material name (or `"*"` for every material not named) → `#rrggbb` |
 | `attachments` | Attachment point → `{bone, position, rotation_deg}` (or just the bone name). Standard points: `main_hand`, `off_hand`, `back`, `head`; you may add others (the starter models add `off_hand_held` for an off-hand weapon held in the hand rather than strapped to the forearm) |
 
@@ -372,7 +373,9 @@ The `eb_*` models and the riftling are made by us in two steps, so that a moveme
 
 1. `tools/blender/build_beasts.py` builds the body, the skeleton and the colours, and writes
    `client/assets/models/emberfall_beasts/<name>.glb` with no movement in it. `tools/blender/workshop.py` has the
-   building blocks (bones, tubes, balls, spikes, blades, sheets, eyes). Every bone rests with no rotation of its own.
+   building blocks (bones, tubes, balls, spikes, blades, sheets, eyes, rocks, rods). Every bone rests with no rotation of its own.
+   The giants, ogres and golems are in `big_folk.py`, the drakes in `drakes.py` (Phase 70). What is made while `c.holding` is set becomes a mesh
+   of its own, `Weapon`, that the model names in `wields`.
 
    ```sh
    blender --background --factory-startup --python-exit-code 1 --python tools/blender/build_beasts.py -- viper imp
@@ -381,8 +384,10 @@ The `eb_*` models and the riftling are made by us in two steps, so that a moveme
 2. `tools/gen_beast_clips.py` (plain Python, no Blender) writes the clips into those files, and Attack, Attack2, Hit,
    Death and Cast (what it does before a marked blow falls) into Polyfork's animals. `beast_rig.py` poses a skeleton (turn, reach with a limb, keep feet planted, rest on
    the ground), `beast_fight.py` holds the strikes, flinches and deaths, `beast_gaits.py` how ours stand, walk, slither
-   and fly. It can be run again at any time: it takes its own clips out first. CI runs it with `--check`.
+   and fly, `beast_big.py` all that the giants, golems and drakes do. It can be run again at any time: it takes its own clips out first. CI runs it with `--check`.
    `--speeds` prints the ground speeds for the animation maps.
+
+**After building a body again, run step 2 for it again**: the new file has no clips.
 
 **To add one**, write its body in `build_beasts.py` and name it in `CREATURES` there, add a row to `BEASTS` in `gen_beast_clips.py`, run both, then add its
 model, animation map and voice (`models.json`, `audio.json`) and pick it in `model_picks.py`. **To see them all** in the

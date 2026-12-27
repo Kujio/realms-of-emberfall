@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 41,
+  "version": 42,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -318,6 +318,18 @@
     "GuildRankInfo": [
       {"name": "name", "type": "string", "max": 24},
       {"name": "permissions", "type": "u16", "_comment": "bit per game/guilds.hpp GuildPerm"}
+    ],
+    "GuildBankStack": [
+      {"name": "slot", "type": "u8"},
+      {"name": "item_id", "type": "string", "max": 32},
+      {"name": "count", "type": "u16"}
+    ],
+    "GuildBankLine": [
+      {"name": "ago", "type": "u32", "_comment": "seconds since"},
+      {"name": "who", "type": "string", "max": 15},
+      {"name": "kind", "type": "u8", "_comment": "0 item in, 1 item out, 2 coin in, 3 coin out"},
+      {"name": "item_id", "type": "string", "max": 32, "_comment": "\"\" for coin"},
+      {"name": "amount", "type": "u64", "_comment": "how many of the item, or copper"}
     ],
     "GuildMemberInfo": [
       {"name": "name", "type": "string", "max": 15},
@@ -1226,6 +1238,28 @@
       {"name": "may_lead", "type": "bool", "_comment": "DelveAct 1 is yours to choose"},
       {"name": "note", "type": "string", "max": 160},
       {"name": "twists", "type": "array", "of": "DelveTwistInfo", "max": 6}
+    ]},
+    {"id": 187, "name": "GuildBankOpen", "dir": "c2s", "channel": 0, "_comment": "Phase 70: at a banker (BankOpen first): show the guild's bank and what changes in it, or stop. Answered with GuildBankWindow.", "fields": [
+      {"name": "open", "type": "bool"}
+    ]},
+    {"id": 188, "name": "GuildBankWindow", "dir": "s2c", "channel": 0, "fields": [
+      {"name": "guild_id", "type": "u32", "_comment": "0 = not in a guild (any more)"},
+      {"name": "coin", "type": "u64"},
+      {"name": "slots", "type": "u8"},
+      {"name": "may_deposit", "type": "bool"},
+      {"name": "may_withdraw", "type": "bool"},
+      {"name": "items", "type": "array", "of": "GuildBankStack", "max": 64},
+      {"name": "log", "type": "array", "of": "GuildBankLine", "max": 100, "_comment": "newest first"}
+    ]},
+    {"id": 189, "name": "GuildBankMove", "dir": "c2s", "channel": 0, "_comment": "Phase 70: a stack from the pack into the guild's bank, or out of it into the pack.", "fields": [
+      {"name": "deposit", "type": "bool"},
+      {"name": "slot", "type": "u16", "_comment": "deposit: a pack slot code; else the guild bank's slot"},
+      {"name": "item_id", "type": "string", "max": 32, "_comment": "what the player saw there: nothing moves if it holds something else by now"},
+      {"name": "count", "type": "u16", "_comment": "0 = the whole stack"}
+    ]},
+    {"id": 190, "name": "GuildBankCoin", "dir": "c2s", "channel": 0, "fields": [
+      {"name": "deposit", "type": "bool"},
+      {"name": "amount", "type": "u64"}
     ]}
   ]
 }

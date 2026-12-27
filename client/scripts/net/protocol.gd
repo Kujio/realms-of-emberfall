@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 41
+const PROTOCOL_VERSION: int = 42
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -156,6 +156,10 @@ const DELVE_OFFERS: int = 183
 const DELVE_BEGIN: int = 184
 const DELVE_ACT: int = 185
 const DELVE_STATE: int = 186
+const GUILD_BANK_OPEN: int = 187
+const GUILD_BANK_WINDOW: int = 188
+const GUILD_BANK_MOVE: int = 189
+const GUILD_BANK_COIN: int = 190
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -306,6 +310,10 @@ const NAMES: Dictionary = {
 	184: "DelveBegin",
 	185: "DelveAct",
 	186: "DelveState",
+	187: "GuildBankOpen",
+	188: "GuildBankWindow",
+	189: "GuildBankMove",
+	190: "GuildBankCoin",
 }
 
 const CHANNELS: Dictionary = {
@@ -457,6 +465,10 @@ const CHANNELS: Dictionary = {
 	184: 0,
 	185: 0,
 	186: 0,
+	187: 0,
+	188: 0,
+	189: 0,
+	190: 0,
 }
 
 
@@ -1304,6 +1316,34 @@ static func _dec_GuildRankInfo(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
 	m["name"] = r.text(24)
 	m["permissions"] = r.u16()
+	return m
+
+static func _enc_GuildBankStack(w: Writer, m: Dictionary) -> void:
+	w.u8(int(m.get("slot", 0)))
+	w.text(str(m.get("item_id", "")), 32)
+	w.u16(int(m.get("count", 0)))
+
+static func _dec_GuildBankStack(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["slot"] = r.u8()
+	m["item_id"] = r.text(32)
+	m["count"] = r.u16()
+	return m
+
+static func _enc_GuildBankLine(w: Writer, m: Dictionary) -> void:
+	w.u32(int(m.get("ago", 0)))
+	w.text(str(m.get("who", "")), 15)
+	w.u8(int(m.get("kind", 0)))
+	w.text(str(m.get("item_id", "")), 32)
+	w.u64(int(m.get("amount", 0)))
+
+static func _dec_GuildBankLine(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["ago"] = r.u32()
+	m["who"] = r.text(15)
+	m["kind"] = r.u8()
+	m["item_id"] = r.text(32)
+	m["amount"] = r.u64()
 	return m
 
 static func _enc_GuildMemberInfo(w: Writer, m: Dictionary) -> void:
@@ -4556,6 +4596,94 @@ static func _dec_msg_186(r: Reader) -> Dictionary:
 	m["twists"] = arr_twists
 	return m
 
+static func encode_guild_bank_open(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(187)
+	w.boolean(bool(m.get("open", false)))
+	return w.data()
+
+static func _dec_msg_187(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["open"] = r.boolean()
+	return m
+
+static func encode_guild_bank_window(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(188)
+	w.u32(int(m.get("guild_id", 0)))
+	w.u64(int(m.get("coin", 0)))
+	w.u8(int(m.get("slots", 0)))
+	w.boolean(bool(m.get("may_deposit", false)))
+	w.boolean(bool(m.get("may_withdraw", false)))
+	var arr_items: Array = m.get("items", [])
+	var cnt_items: int = mini(arr_items.size(), 64)
+	w.u16(cnt_items)
+	for i in range(cnt_items):
+		_enc_GuildBankStack(w, arr_items[i])
+	var arr_log: Array = m.get("log", [])
+	var cnt_log: int = mini(arr_log.size(), 100)
+	w.u16(cnt_log)
+	for i in range(cnt_log):
+		_enc_GuildBankLine(w, arr_log[i])
+	return w.data()
+
+static func _dec_msg_188(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["guild_id"] = r.u32()
+	m["coin"] = r.u64()
+	m["slots"] = r.u8()
+	m["may_deposit"] = r.boolean()
+	m["may_withdraw"] = r.boolean()
+	var cnt_items: int = r.u16()
+	if cnt_items > 64:
+		r.ok = false
+	var arr_items: Array = []
+	for _i in range(cnt_items if r.ok else 0):
+		arr_items.append(_dec_GuildBankStack(r))
+		if not r.ok:
+			break
+	m["items"] = arr_items
+	var cnt_log: int = r.u16()
+	if cnt_log > 100:
+		r.ok = false
+	var arr_log: Array = []
+	for _i in range(cnt_log if r.ok else 0):
+		arr_log.append(_dec_GuildBankLine(r))
+		if not r.ok:
+			break
+	m["log"] = arr_log
+	return m
+
+static func encode_guild_bank_move(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(189)
+	w.boolean(bool(m.get("deposit", false)))
+	w.u16(int(m.get("slot", 0)))
+	w.text(str(m.get("item_id", "")), 32)
+	w.u16(int(m.get("count", 0)))
+	return w.data()
+
+static func _dec_msg_189(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["deposit"] = r.boolean()
+	m["slot"] = r.u16()
+	m["item_id"] = r.text(32)
+	m["count"] = r.u16()
+	return m
+
+static func encode_guild_bank_coin(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(190)
+	w.boolean(bool(m.get("deposit", false)))
+	w.u64(int(m.get("amount", 0)))
+	return w.data()
+
+static func _dec_msg_190(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["deposit"] = r.boolean()
+	m["amount"] = r.u64()
+	return m
+
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
 ## fields plus "_id" (int) and "_name" (String).
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -4861,6 +4989,14 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_185(r)
 		186:
 			m = _dec_msg_186(r)
+		187:
+			m = _dec_msg_187(r)
+		188:
+			m = _dec_msg_188(r)
+		189:
+			m = _dec_msg_189(r)
+		190:
+			m = _dec_msg_190(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

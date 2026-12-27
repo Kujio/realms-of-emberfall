@@ -416,8 +416,18 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                     if n not in info.meshes:
                         c.err(f"{w}: part '{n}' (group '{g}') is not a mesh node in {scene}")
         parts_ok(c, m.get("default_parts", {}), f"{w}.default_parts", groups)
-        # Phase 47: what the model itself holds, hidden while it carries something.
+        # Phase 47: what the model itself holds, hidden while it carries something. Phase 70: what it wields, laid by
+        # while it carries, works or sits.
         in_hands = m.get("in_hands", [])
+        wields = m.get("wields", [])
+        if not isinstance(wields, list) or not all(isinstance(n, str) for n in wields):
+            c.err(f"{w}: wields must be an array of node names")
+        elif info is not None:
+            for n in wields:
+                if n not in info.meshes:
+                    c.err(f"{w}: wields node '{n}' is not a mesh node in {scene}")
+                if isinstance(in_hands, list) and n in in_hands:
+                    c.err(f"{w}: '{n}' is both in_hands and wielded")
         if not isinstance(in_hands, list) or not all(isinstance(n, str) for n in in_hands):
             c.err(f"{w}: in_hands must be an array of node names")
         elif info is not None:

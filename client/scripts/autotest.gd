@@ -2811,6 +2811,11 @@ func _fps_report() -> Dictionary:
 		"frames": sorted.size(), "quality": Settings.quality, "window": str(get_window().size)}
 
 
+## The guild the items run founds: a name of at most 24 characters, however long the character's is.
+func _test_guild() -> String:
+	return ("Coffers " + str(opts["char"])).left(24)
+
+
 func _screenshot_now(path: String) -> void:
 	if path == "" or DisplayServer.get_name() == "headless":
 		return
@@ -3196,6 +3201,43 @@ func _items_run(world: Node, lp: Node3D) -> void:
 			var items2: Dictionary = ui.get("items")
 			if not items2.has(0x0200) and int(ui.get("bank_coin_amount")) == 0 and coin == int(_items_mark["coin"]):
 				_result["withdrew"] = true
+				(world.get("chat") as Node).call("say", "/guildcreate " + _test_guild())
+				_items_goto("await_guild")
+		"await_guild":  # Phase 70: the guild bank, through its page of the bank window
+			# (this test's own guild, by its name: another the character is in is not to be emptied and ended)
+			var mine: Dictionary = ((world.get("hud") as Node).get("social") as Node).get("guild") as Dictionary
+			if int(mine.get("guild_id", 0)) != 0 and str(mine.get("name", "")).to_lower() == _test_guild().to_lower():
+				ui.call("show_guild_page", true)
+				_items_goto("await_guild_bank")
+		"await_guild_bank":
+			var page: Node = ui.get("guild_page")
+			if bool(page.call("may", true)) and bool(page.call("may", false)):
+				_items_mark = {"coin": coin, "food": int(ui.call("count_of", "trail_rations"))}
+				world.call("guild_bank_move", true, int(ui.call("find_item", "trail_rations", false)), "trail_rations", 1)
+				world.call("guild_bank_coin", true, 7)
+				_items_goto("await_guild_put")
+		"await_guild_put":
+			var held: Dictionary = (ui.get("guild_page") as Node).get("state")
+			if int(held.get("coin", 0)) == 7 and (held["items"] as Array).size() == 1 and (held["log"] as Array).size() == 2 \
+					and int(ui.call("count_of", "trail_rations")) == int(_items_mark["food"]) - 1 and coin == int(_items_mark["coin"]) - 7:
+				if since < 1.0:
+					return  # (long enough to be seen)
+				if str(opts["screenshot"]) != "" and DisplayServer.get_name() != "headless":
+					get_viewport().get_texture().get_image().save_png(str(opts["screenshot"]).get_basename() + "_guild_bank.png")
+				(world.get("chat") as Node).call("say", "/guilddisband")  # refused: it is not empty
+				world.call("guild_bank_move", false, int((held["items"] as Array)[0]["slot"]), "trail_rations", 0)
+				world.call("guild_bank_coin", false, 7)
+				_items_goto("await_guild_take")
+		"await_guild_take":
+			var left: Dictionary = (ui.get("guild_page") as Node).get("state")
+			if int(left.get("guild_id", 0)) != 0 and int(left["coin"]) == 0 and (left["items"] as Array).is_empty() \
+					and int(ui.call("count_of", "trail_rations")) == int(_items_mark["food"]) and coin == int(_items_mark["coin"]):
+				_result["guild_bank"] = {"item": "trail_rations", "coin": 7, "moves": (left["log"] as Array).size()}
+				_log("autotest: the guild bank held a trail ration and 7 copper, and gave them back")
+				(world.get("chat") as Node).call("say", "/guilddisband")
+				_items_goto("await_guild_end")
+		"await_guild_end":
+			if not bool((ui.get("guild_page") as Node).call("in_guild")):
 				_items_goto("to_auction")
 		"to_auction":
 			_walk_to_npc(world, lp, "auctioneer", "", "await_auction")

@@ -3425,3 +3425,23 @@ is another game's race name, and it was replaced.
 - **Marks are points, not a choice.** Titles are chosen; the mark simply shows what the deeds come to, so it cannot be hidden or borrowed. There are five, and the last takes
   most of the points there are.
 - **Marks are drawn by the client at run time**: no image files and nothing to license, sharp at the size they are seen at.
+
+## Phase 70: Giants, drakes and a guild bank
+
+- **What may not go into the guild bank**: no-trade and summoned things, and bags with something in them. It would otherwise be a way round no-trade.
+- **Only from the pack and back to it**, not between one's own bank and the guild's: one place that can be full or refuse at a time.
+- **Nothing moves while a change to the guild is being stored.** Two officers taking the last of something at once get one of it and one refusal.
+- **Every member may look.** Hiding the bank from recruits would only move the questions into guild chat; the log is there for trust.
+- **A guild with something in its bank cannot be ended**, by disbanding, by its last member leaving or by that character's deletion. What would become of it has no
+  good answer, and it takes the leader a minute to empty it. Things whose definition has gone from the content do not count, or no one could ever end that guild.
+- **A guild ends only once every save that failed before has gone through.** The bank may be empty in the game while the stored one still holds what somebody
+  just took out; ending the guild then, and losing the server before the retry, would lose it.
+- **Deleting a character counts as a change to its guild**, one at a time like the others, and waits until guilds are loaded: two last members going at
+  the same moment would each have seen the other still there, and the bank would have gone with them.
+- **Rights are per rank and in the content**, not something each guild sets: the ranks themselves are fixed too.
+- **Eight bodies, not one giant in three colours.** The point of the phase was that they no longer look alike, so each has its own proportions, weapon and way of moving. They share the code for
+  moving, not the movements.
+- **A weapon is a mesh of its own** in a creature's file, so that it can be put away. It vanishes from the hand rather than being laid on the ground.
+- **The storm drake never lands** and the storm golem has no feet: neither can seem to slide, whatever their speed.
+- **Colours were toned down after seeing them in the game**: its light makes blues far stronger than Blender shows them.
+- **Scorchwing is a cinder drake**, as its kind is in the story, not the red dragon it borrowed.

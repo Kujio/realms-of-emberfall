@@ -77,6 +77,15 @@ AuctionListing to_listing(const db::AuctionRecord& r) {
   return l;
 }
 
+db::GuildBankRecord bank_record(const Guild& g) {
+  db::GuildBankRecord r;
+  r.guild_id = g.id;
+  r.coin = g.bank.coin;
+  for (const auto& [slot, it] : g.bank.items) r.items.push_back({slot, it.item_id, it.count});
+  for (const auto& l : g.bank.log) r.log.push_back({l.seq, l.at, l.who, static_cast<int>(l.kind), l.item_id, l.amount});
+  return r;
+}
+
 db::AuctionRecord to_record(const AuctionListing& l) {
   return {l.id, l.seller_char, l.seller_name, l.item_id, l.count, l.price, l.listed_at, l.expires_at, static_cast<int>(l.state), l.buyer};
 }
@@ -693,7 +702,22 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
   // anyway, and a list read only partly would otherwise let a delete through with its listings left on.
   if (std::find(s.listed_chars.begin(), s.listed_chars.end(), char_id) == s.listed_chars.end())
     return send(s.peer, proto::CharDeleteResult{false, m.char_id, "Character not found."});
+  // Phase 70: the last member of a guild takes it with them, but never what is still in its bank. Who is the last is only
+  // known once guilds are loaded and no change to this one is being stored; the deletion then counts as such a change
+  // itself, so that nobody leaves, joins or is deleted, and nothing moves in the bank, until it is done.
+  if (!guilds_loaded_) return send(s.peer, proto::CharDeleteResult{false, m.char_id, "Guilds are still being set up. Try again in a moment."});
+  std::int64_t guild_id = 0;
+  bool ends_guild = false;
+  if (const Guild* g = guilds_.of(char_id)) {
+    if (guild_busy_.contains(g->id))
+      return send(s.peer, proto::CharDeleteResult{false, m.char_id, "Their guild's roster is being updated. Try again in a moment."});
+    if (g->members.size() == 1 && guild_bank_holds(*g))
+      return send(s.peer, proto::CharDeleteResult{false, m.char_id, "They are the last of <" + g->name + ">, whose guild bank is not empty. Empty it first."});
+    guild_id = g->id;
+    ends_guild = g->members.size() == 1;
+  }
   if (Session* old = lingering_for_account(s.account_id); old && old->char_id == char_id) end_linger(old->peer);
+  if (guild_id != 0) guild_busy_.insert(guild_id);
   ++s.inflight;
   const net::PeerId peer = s.peer;
   const std::int64_t account = s.account_id;
@@ -704,11 +728,12 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
   flush_item_saves();
   std::vector<AuctionListing> listings = auctions_.take_seller(char_id);
   for (const auto& l : listings) pending_auctions_.erase(l.id);
-  db_.post([this, peer, account, char_id, listings = std::move(listings)](db::Repository& repo, db::DbWorker& w) mutable {
+  db_.post([this, peer, account, char_id, guild_id, ends_guild, listings = std::move(listings)](db::Repository& repo, db::DbWorker& w) mutable {
     // The completion always runs (a throw is a failure), so the listings go back and the session is freed.
     db::DbStatus st = db::DbStatus::Error;
     try {
-      st = repo.delete_character(account, char_id);
+      // Phase 70: if their guild ends with them, what was taken out of its bank is stored first (as in end_guild).
+      if (!ends_guild || commit_with_carry(repo, {}, {}, {})) st = repo.delete_character(account, char_id);
     } catch (const std::exception& e) {
       spdlog::error("deleting character {} failed: {}", char_id, e.what());
     }
@@ -717,7 +742,8 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
       for (const auto& l : listings) carry_.up.erase(l.id);
       std::erase_if(carry_.corpse_up, [&](const auto& e) { return e.second.char_id == char_id; });  // went with it
     }
-    w.complete([this, peer, char_id, st, listings = std::move(listings)]() mutable {
+    w.complete([this, peer, char_id, guild_id, st, listings = std::move(listings)]() mutable {
+      const bool promote = guild_id != 0 && guild_busy_.erase(guild_id) > 0 && guild_promote_pending_.erase(guild_id) > 0;
       // The character is gone whether or not its account is still connected: tidy its guild and its
       // group first (Phase 12: an offline member would otherwise wait out the grace period).
       const bool ok = st == db::DbStatus::Ok;
@@ -725,6 +751,7 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
         for (auto& l : listings) auctions_.add(std::move(l));
       if (ok) {
         guild_after_character_deleted(char_id);
+        if (promote) guild_promote_if_leaderless(guild_id);
         delve_list_.forget(char_id);  // Phase 66
         delve_choices_.erase(char_id);  // Phase 68
         raid_evict_due_.erase(char_id);
@@ -742,7 +769,8 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
       if (sp->inflight > 0) --sp->inflight;
       if (ok) std::erase(sp->listed_chars, char_id);
       if (sp->closing) return;
-      send(peer, proto::CharDeleteResult{ok, static_cast<std::uint64_t>(char_id), ok ? "Character deleted." : "Character not found."});
+      send(peer, proto::CharDeleteResult{ok, static_cast<std::uint64_t>(char_id),
+                                             ok ? "Character deleted." : st == db::DbStatus::Error ? "That could not be saved. Please try again." : "Character not found."});
       if (ok) spdlog::info("account '{}' deleted character {}", sp->username, char_id);
       request_char_list(*sp);
     });
@@ -1546,13 +1574,17 @@ void GameServer::flush_item_saves(bool all, std::vector<db::CorpseRecord> corpse
     else del.push_back(id);
   }
   pending_auctions_.clear();
-  if (batch.empty() && up.empty() && del.empty() && corpse_up.empty() && corpse_del.empty() && !retry_saves_) return;
+  std::vector<db::GuildBankRecord> banks;  // Phase 70: as they are now; a guild that is gone took its (empty) bank along
+  for (std::int64_t id : pending_banks_)
+    if (const Guild* g = guilds_.find(id)) banks.push_back(bank_record(*g));
+  pending_banks_.clear();
+  if (batch.empty() && up.empty() && del.empty() && corpse_up.empty() && corpse_del.empty() && banks.empty() && !retry_saves_) return;
   retry_saves_ = false;
   db_.post([this, batch = std::move(batch), up = std::move(up), del = std::move(del), corpse_up = std::move(corpse_up),
-            corpse_del = std::move(corpse_del)](db::Repository& repo, db::DbWorker& w) mutable {
-    if (commit_with_carry(repo, std::move(batch), std::move(up), del, std::move(corpse_up), corpse_del)) return;
+            corpse_del = std::move(corpse_del), banks = std::move(banks)](db::Repository& repo, db::DbWorker& w) mutable {
+    if (commit_with_carry(repo, std::move(batch), std::move(up), del, std::move(corpse_up), corpse_del, std::move(banks))) return;
     w.complete([this] {
-      spdlog::error("saving characters, auction listings and corpses failed three times; they are kept and retried with the next save");
+      spdlog::error("saving characters, auction listings, guild banks and corpses failed three times; they are kept and retried with the next save");
       retry_saves_ = true;
     });
   });
@@ -1560,7 +1592,7 @@ void GameServer::flush_item_saves(bool all, std::vector<db::CorpseRecord> corpse
 
 bool GameServer::commit_with_carry(db::Repository& repo, std::vector<db::CharacterRecord> chars, std::vector<db::AuctionRecord> up,
                                    const std::vector<std::int64_t>& del, std::vector<db::CorpseRecord> corpse_up,
-                                   const std::vector<std::int64_t>& corpse_del) {
+                                   const std::vector<std::int64_t>& corpse_del, std::vector<db::GuildBankRecord> banks) {
   // What failed before goes out with this batch; anything newer in this batch replaces it.
   SaveCarry merged = std::move(carry_);
   carry_ = {};
@@ -1581,6 +1613,7 @@ bool GameServer::commit_with_carry(db::Repository& repo, std::vector<db::Charact
     merged.corpse_up.erase(id);
     merged.corpse_del.insert(id);
   }
+  for (auto& b : banks) merged.banks.insert_or_assign(b.guild_id, std::move(b));
   if (merged.empty()) return true;
   std::vector<db::CharacterRecord> all_chars;
   all_chars.reserve(merged.chars.size());
@@ -1593,12 +1626,15 @@ bool GameServer::commit_with_carry(db::Repository& repo, std::vector<db::Charact
   all_corpses.reserve(merged.corpse_up.size());
   for (const auto& [id, c] : merged.corpse_up) all_corpses.push_back(c);
   std::vector<std::int64_t> all_corpse_del(merged.corpse_del.begin(), merged.corpse_del.end());
+  std::vector<db::GuildBankRecord> all_banks;
+  all_banks.reserve(merged.banks.size());
+  for (const auto& [id, b] : merged.banks) all_banks.push_back(b);
   db::DbStatus st = db::DbStatus::Error;
   for (int attempt = 0; attempt < 3 && st != db::DbStatus::Ok; ++attempt) {
     if (attempt > 0) std::this_thread::sleep_for(std::chrono::milliseconds(50 * attempt));
     // Phase 18: one path for every batch. It skips rows (listings, corpses) whose character was deleted
     // meanwhile instead of failing on the foreign key, which would hold back every later save.
-    st = repo.apply_batch(all_chars, all_up, all_del, all_corpses, all_corpse_del);
+    st = repo.apply_batch(all_chars, all_up, all_del, all_corpses, all_corpse_del, all_banks);
   }
   if (st == db::DbStatus::Ok) return true;
   carry_ = std::move(merged);

@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 CHANNELS = ("say", "shout", "ooc", "tell", "group", "guild", "emote", "raid")
-PERMISSIONS = {"invite", "remove", "promote", "demote", "motd", "speak", "disband"}
+PERMISSIONS = {"invite", "remove", "promote", "demote", "motd", "speak", "disband", "bank_deposit", "bank_withdraw"}
 BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand", "hawk", "set_down", "stoke", "wake", "startle", "buy", "sell",
               "greet", "gossip", "answer", "part")  # Phase 37 (warn: 40; errand: 41; hawk: 46; set_down: 47; stoke: 50; buy, sell: 51; greet..part: 52; wake: 57)
 PLACEHOLDERS = {"hail": "player", "warn": "player", "hawk": "ware", "buy": "ware", "sell": "ware"}  # the one placeholder a list's lines may hold (the rest: none)
@@ -140,6 +140,10 @@ def check_social(c, doc, rules: dict, classes: set = frozenset(), heralds: list[
             c.err("social.guild.invite_seconds must be 5..600")
         if not 1 <= c.integer(guild, "motd_max", w) <= 256:
             c.err("social.guild.motd_max must be 1..256")
+        if not 1 <= c.integer(guild, "bank_slots", w) <= 64:
+            c.err("social.guild.bank_slots must be 1..64 (the window carries 64)")
+        if not 1 <= c.integer(guild, "bank_log", w) <= 100:
+            c.err("social.guild.bank_log must be 1..100")
         ranks = guild.get("ranks")
         if not isinstance(ranks, list):
             c.err("social.guild: 'ranks' must be an array")

@@ -25,6 +25,7 @@ add_library(ef_server_core STATIC
   src/game/game_server_board.cpp
   src/game/lockouts.cpp
   src/game/raids.cpp
+  src/game/guild_bank.cpp
   src/game/guilds.cpp
   src/game/commands.cpp
   src/game/quests.cpp
@@ -74,6 +75,7 @@ add_library(ef_server_core STATIC
   src/game/class_rules.cpp
   src/game/spells.cpp
   src/game/game_server.cpp
+  src/game/game_server_guild_bank.cpp
   src/game/game_server_social.cpp
   src/game/game_server_raids.cpp
   src/game/game_server_admin.cpp

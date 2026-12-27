@@ -17,7 +17,7 @@ std::string lower(std::string_view s) {
   return out;
 }
 
-constexpr std::uint16_t kAllPerms = 127;
+constexpr std::uint16_t kAllPerms = 511;
 
 // The channels players speak on, as social.json's chat.channels names them (each needs a rate).
 constexpr const char* kRateChannels[] = {"say", "shout", "ooc", "tell", "group", "guild", "emote", "raid"};
@@ -74,7 +74,8 @@ SocialRules::SocialRules() {
   rates[chat_id(ChatChannel::Emote)] = {0.5, 3.0};
   guild_ranks = {{"leader", "Leader", kAllPerms},
                  {"officer", "Officer", static_cast<std::uint16_t>(kAllPerms & ~static_cast<std::uint16_t>(GuildPerm::Disband))},
-                 {"member", "Member", static_cast<std::uint16_t>(static_cast<std::uint16_t>(GuildPerm::Invite) | static_cast<std::uint16_t>(GuildPerm::Speak))},
+                 {"member", "Member", static_cast<std::uint16_t>(static_cast<std::uint16_t>(GuildPerm::Invite) | static_cast<std::uint16_t>(GuildPerm::Speak) |
+                                                                static_cast<std::uint16_t>(GuildPerm::BankDeposit))},
                  {"recruit", "Recruit", static_cast<std::uint16_t>(GuildPerm::Speak)}};
 }
 
@@ -138,6 +139,8 @@ std::optional<GuildPerm> guild_perm_by_name(std::string_view name) {
   if (name == "motd") return GuildPerm::Motd;
   if (name == "speak") return GuildPerm::Speak;
   if (name == "disband") return GuildPerm::Disband;
+  if (name == "bank_deposit") return GuildPerm::BankDeposit;
+  if (name == "bank_withdraw") return GuildPerm::BankWithdraw;
   return std::nullopt;
 }
 
@@ -212,6 +215,8 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     s.guild_max_members = p.integer(*g, "max_members", w, s.guild_max_members);
     s.guild_invite_seconds = p.num(*g, "invite_seconds", w, s.guild_invite_seconds);
     s.motd_max = p.integer(*g, "motd_max", w, s.motd_max);
+    s.guild_bank_slots = p.integer(*g, "bank_slots", w, s.guild_bank_slots);
+    s.guild_bank_log = p.integer(*g, "bank_log", w, s.guild_bank_log);
     if (!g->contains("ranks") || !g->at("ranks").is_array()) {
       p.error(w + ": 'ranks' must be an array");
     } else {
@@ -510,6 +515,8 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.guild_max_members < 2 || s.guild_max_members > 256) e.emplace_back("social.guild.max_members must be 2..256 (the roster carries 256)");
   if (s.guild_invite_seconds < 5.0f || s.guild_invite_seconds > 600.0f) e.emplace_back("social.guild.invite_seconds must be 5..600");
   if (s.motd_max < 1 || s.motd_max > 256) e.emplace_back("social.guild.motd_max must be 1..256");
+  if (s.guild_bank_slots < 1 || s.guild_bank_slots > 64) e.emplace_back("social.guild.bank_slots must be 1..64 (the window carries 64)");
+  if (s.guild_bank_log < 1 || s.guild_bank_log > 100) e.emplace_back("social.guild.bank_log must be 1..100");
   if (s.guild_ranks.size() < 2 || s.guild_ranks.size() > 8) e.emplace_back("social.guild.ranks must list 2..8 ranks (leader first)");
   std::set<std::string> rank_ids;
   for (const auto& r : s.guild_ranks) {

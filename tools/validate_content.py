@@ -1972,6 +1972,8 @@ SELF_TESTS = [
     ("social.json", lambda d: d["group"].__setitem__("max_members", 5), "group must be 1..5"),
     ("social.json", lambda d: d["guild"]["ranks"][1]["permissions"].append("disband"), "only the leader may disband"),
     ("social.json", lambda d: d["guild"]["ranks"][0]["permissions"].remove("motd"), "must hold every permission"),
+    ("social.json", lambda d: d["guild"].update(bank_slots=65), "bank_slots must be 1..64"),
+    ("social.json", lambda d: d["guild"].update(bank_log=101), "bank_log must be 1..100"),
     ("social.json", lambda d: d["chat"]["channels"].pop("ooc"), "channels.ooc: missing"),
     ("social.json", lambda d: d["filter"]["words"].append("two words"), "must be 1-32 ASCII letters"),
     ("social.json", lambda d: d.__setitem__("group", {}), "social.group: 'max_members' must be an integer"),
@@ -2023,6 +2025,7 @@ SELF_TESTS = [
      "in_hands node 'attach-righthand' is not a mesh node"),  # (an empty node the hoe hangs from)
     ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("barks", "brigand_camp"), "it may carry only one kind"),
     ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "pf_farmer").__setitem__("in_hands", "hoe"), "in_hands must be an array"),
+    ("models.json", lambda d: next(m for m in d["models"] if m["id"] == "eb_ogre").__setitem__("wields", ["Club"]), "wields node 'Club' is not a mesh node"),
     ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("loads", ["carry_anvil"]), "load 'carry_anvil': unknown item visual"),
     ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("loads", ["sword_basic"]), "load 'sword_basic': its visual's slot must be carry"),
     ("mobs.json", lambda d: _mob(d, "emberhold_porter").__setitem__("loads", ["carry_sack", "carry_sack"]), "at most 8 loads, each listed once"),

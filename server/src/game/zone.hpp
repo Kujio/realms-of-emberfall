@@ -944,6 +944,14 @@ class Zone {
   bool take_for_auction(EntityId player, SlotCode slot, std::string_view item_id, std::uint64_t fee, ItemStackState& out, ZoneSink& sink);
   // Gives an auction item to a player's pack (and optionally charges `price`). False if no room/coin.
   bool give_from_auction(EntityId player, const ItemStackState& stack, std::uint64_t price, ZoneSink& sink);
+  // Phase 70, for the guild bank: a banker's window is open and they stand in reach of them (is_banking), and are free to
+  // move things (at_banker, which tells them if not).
+  bool is_banking(EntityId player) const;
+  bool at_banker(EntityId player, ZoneSink& sink);
+  // How many of this pack stack may go into a guild's bank: 0 when it may not, and they are told why.
+  int can_bank_for_guild(EntityId player, SlotCode slot, std::string_view item_id, ZoneSink& sink);
+  bool take_for_guild(EntityId player, SlotCode slot, int count);  // right after can_bank_for_guild allowed it
+  void take_coin(EntityId player, std::uint64_t amount);
   void add_coin(EntityId player, std::uint64_t amount, ZoneSink& sink);
   // Messages the player through the zone's system channel.
   void tell(EntityId player, const std::string& text, ZoneSink& sink);
