@@ -518,7 +518,7 @@ def check():
     if not OUT.exists():
         return "is missing"
     text = OUT.read_text(encoding="utf-8")
-    if text != marked(text) or '"mark": "' not in text:
+    if text != marked(text) or not re.search(r'"mark": "[0-9a-f]{64}"', text):
         return "was changed by hand"
     return None if f'"made_from": "{made_from()}"' in text else "is out of date"
 
