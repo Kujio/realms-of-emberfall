@@ -91,7 +91,8 @@ void Zone::gear_changed(PlayerEntity& p, ZoneSink& sink) {
 
 std::string Zone::equipment_sig(const PlayerEntity& p) const {
   std::string sig;
-  for (EquipSlot s : {EquipSlot::Primary, EquipSlot::Secondary, EquipSlot::Ranged, EquipSlot::Chest, EquipSlot::Head}) {
+  for (EquipSlot s : {EquipSlot::Primary, EquipSlot::Secondary, EquipSlot::Ranged, EquipSlot::Chest, EquipSlot::Head,
+                      EquipSlot::Shoulders, EquipSlot::Hands, EquipSlot::Waist, EquipSlot::Feet}) {
     sig += held_item(p, s);
     sig += '|';
   }
@@ -108,7 +109,9 @@ void Zone::broadcast_equipment(PlayerEntity& p, ZoneSink& sink) {
   std::string sig = equipment_sig(p);
   if (sig == p.held_sig) return;
   p.held_sig = std::move(sig);
-  const proto::EntityEquipment msg{p.id, main, off, ranged, chest, head, "", {}};
+  // Phase 72: the head, shoulders, hands, waist and feet are drawn as pieces of their own over the outfit.
+  const proto::EntityEquipment msg{p.id, main, off, ranged, chest, head, "", {}, held_item(p, EquipSlot::Shoulders),
+                                   held_item(p, EquipSlot::Hands), held_item(p, EquipSlot::Waist), held_item(p, EquipSlot::Feet)};
   proto::encode_packet_into(msg, send_buf_);
   for (auto& [oid, o] : players_)
     if (oid == p.id || std::binary_search(o.known.begin(), o.known.end(), p.id)) sink.zone_send(o, proto::EntityEquipment::kChannel, send_buf_);

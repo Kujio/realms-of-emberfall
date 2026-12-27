@@ -55,6 +55,31 @@ def outfits(items: list, tiers: dict) -> dict:
     return out
 
 
+WORN_SLOTS = ("head", "shoulders", "hands", "waist", "feet")  # Phase 72: what armour shows as pieces of its own
+
+
+def armor_looks(looks: dict) -> dict:
+    """appearance.json's armor_looks as {"plate_3": {min_level, grade, the palette}}."""
+    return {f"{kind}_{i + 1}": tier for kind, tiers in looks.items() if isinstance(tiers, list) for i, tier in enumerate(tiers)}
+
+
+def armor_worn(items: list, looks: dict) -> dict:
+    """What each piece of armour looks like when it is worn: its shapes ("plate_head_2") and its colours ("plate_3")."""
+    out = {}
+    for it in items:
+        if not isinstance(it, dict) or it.get("kind") != "armor" or it.get("armor") not in looks:
+            continue
+        slot = next((s for s in it.get("slots") or [] if s in WORN_SLOTS), "")
+        if not slot:
+            continue
+        at = 0
+        for i, tier in enumerate(looks[it["armor"]]):
+            if it.get("req_level", 1) >= tier["min_level"]:
+                at = i
+        out[it["id"]] = {"piece": f"{it['armor']}_{slot}_{looks[it['armor']][at]['grade']}", "look": f"{it['armor']}_{at + 1}"}
+    return out
+
+
 def render() -> str:
     def read(name: str) -> dict:
         return json.loads((CONTENT / name).read_text(encoding="utf-8"))
@@ -73,6 +98,8 @@ def render() -> str:
         "item_visual_of": {it["id"]: it["visual"] for it in items if isinstance(it, dict) and it.get("visual")},
         "class_armor": {c["id"]: c["armor"] for c in classes if isinstance(c, dict) and c.get("armor")},
         "outfit_of": outfits(items, appearance.get("armor_tiers", {})),
+        "armor_looks": armor_looks(appearance.get("armor_looks", {})),
+        "armor_of": armor_worn(items, appearance.get("armor_looks", {})),
         "outfit_tint": {k: v for k, v in appearance.get("armor_tiers", {}).items() if k in ("prefix", "keep")},
     }
     return json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False) + "\n"

@@ -5,6 +5,7 @@ extends Node3D
 
 const Proto := preload("res://scripts/net/protocol.gd")
 const LocalPlayer := preload("res://scripts/world/local_player.gd")
+const VisualLibrary := preload("res://scripts/world/visual_library.gd")
 const RemoteEntity := preload("res://scripts/world/remote_entity.gd")
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
 const Effects := preload("res://scripts/world/effects.gd")
@@ -1057,11 +1058,10 @@ func roll_choice(roll_id: int, choice: int) -> void:
 
 
 ## Players and NPCs show what they wear: the server sends the worn primary/secondary/ranged items, and the
-## chest and head pieces that pick the outfit and helmet. Phase 43: for a mob, what it carries in its arms.
+## armour that is drawn: the chest picks the outfit, the rest are pieces over it (Phase 72). Phase 43: for a mob, what it carries in its arms.
 func _on_equipment(msg: Dictionary) -> void:
 	var eid: int = int(msg["entity_id"])
-	var held: Dictionary = {"main_hand": str(msg["main_hand"]), "off_hand": str(msg["off_hand"]), "ranged": str(msg["ranged"]),
-		"chest": str(msg["chest"]), "head": str(msg["head"])}
+	var held: Dictionary = VisualLibrary.gear_shown(msg)
 	if eid == my_id:
 		local_player.set_equipment(held)
 	elif remotes.has(eid):
@@ -1391,15 +1391,7 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.INVENTORY:
 			hud.set_inventory(msg)
 			hud.crafts.call("set_inventory", msg)
-			var held: Dictionary = {"main_hand": "", "off_hand": "", "ranged": "", "chest": "", "head": ""}
-			for it: Dictionary in msg["items"]:
-				match int(it["slot"]):
-					ItemDb.PRIMARY: held["main_hand"] = str(it["item_id"])
-					ItemDb.SECONDARY: held["off_hand"] = str(it["item_id"])
-					ItemDb.RANGED: held["ranged"] = str(it["item_id"])
-					ItemDb.CHEST: held["chest"] = str(it["item_id"])
-					ItemDb.HEAD: held["head"] = str(it["item_id"])
-			local_player.set_equipment(held)
+			local_player.set_equipment(ItemDb.gear_shown(msg["items"] as Array))
 		Proto.CRAFT_WINDOW:
 			last_craft_window = msg
 			if int(msg["npc_id"]) != 0:

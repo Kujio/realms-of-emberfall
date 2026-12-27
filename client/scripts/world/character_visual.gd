@@ -6,6 +6,7 @@
 extends Node3D
 
 const VisualLibrary := preload("res://scripts/world/visual_library.gd")
+const ArmorMesh := preload("res://scripts/world/armor_mesh.gd")
 const AnimState := preload("res://scripts/world/anim_state.gd")
 
 const TURN_RATE: float = 12.0  # exponential turn smoothing (1/s)
@@ -66,6 +67,7 @@ static var lod_far: float = 90.0
 var lod_step: int = 1
 var _lod_frame: int = 0
 var _lod_acc: float = 0.0
+var _armor: MeshInstance3D = null  # Phase 72: the worn pieces, one mesh
 var _casting: bool = true
 ## Phase 33: a ridden mount (look["mount"], a mob look) drawn under the rider, who sits in its saddle.
 ## MOUNT_HEIGHT: how tall a mount is drawn (its nameplate height, metres), whatever its size as a creature (Phase 35:
@@ -226,6 +228,7 @@ var _perch_t: float = 0.0
 var _perch_lift: float = 0.0
 var _perch_shift: Vector3 = Vector3.ZERO
 const SPINE_BONES: Array = ["Spine", "Spine1", "Spine2", "Chest"]  # ("Chest": our own creatures' name for the last)
+const ARMOR_SHADOW: float = 14.0  # metres from the camera within which worn armour casts a shadow of its own
 const BACK_BONES: Array = ["hips", "spine", "chest", "pelvis", "body", "root"]  # (a mount's bones, by part of the name)
 var _weapon_shown: bool = true
 var _arms: Array = []  # [upper arm, forearm, hand] bone indices per arm
@@ -416,6 +419,7 @@ func _setup_model() -> void:
 	if bool(model_def.get("vertex_colors", false)):
 		_use_vertex_colors()
 	_apply_tints()
+	_wear_armor()
 	var map: Dictionary = VisualLibrary.anim_map(str(model_def.get("animations", "")))
 	_blend = clampf(float(map.get("blend", 0.15)), 0.0, 2.0)
 	anim.walk_run_threshold = float(map.get("walk_run_threshold", 3.2))
@@ -499,6 +503,15 @@ func _apply_tints() -> void:
 				c = outfit
 			if c is Color:
 				mi.set_surface_override_material(i, _tinted(active if active != null else mat, c))
+
+
+## Phase 72: headgear, shoulders, gloves, belt and boots over the outfit, in place of the garments they cover.
+func _wear_armor() -> void:
+	var worn: Variant = look.get("worn")
+	if worn is Dictionary and not (worn as Dictionary).is_empty():
+		_armor = ArmorMesh.dress(str(model_def.get("id", "")), _instance, worn as Dictionary, VisualLibrary.armor_looks())
+		if _armor != null:
+			_armor.set_meta(MountTack.NO_SHADOW, true)  # (set_distance sees to its shadow itself)
 
 
 static func _tinted(mat: Material, c: Color) -> Material:
@@ -772,6 +785,12 @@ func set_distance(d: float) -> bool:
 			if n.has_meta(MountTack.NO_SHADOW):
 				continue  # (one that never casts, near or far: PR #41 review)
 			(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Worn armour is most of a crowd's shadow triangles: past the nearest few the body's own shadow does (Phase 72).
+	if _armor != null:
+		var its: GeometryInstance3D.ShadowCastingSetting = (GeometryInstance3D.SHADOW_CASTING_SETTING_ON if d < minf(ARMOR_SHADOW, lod_full * 1.5)
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+		if _armor.cast_shadow != its:
+			_armor.cast_shadow = its
 	return shown
 
 

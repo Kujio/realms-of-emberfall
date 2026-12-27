@@ -10,7 +10,8 @@
 ## carrying their finds home (Phase 43) and townsfolk their loads (Phase 47); with --stock what each people's camp leaves by its fire (Phase 44)
 ## and how they use it, and the loads the towns' folk set down (Phase 48), and supper over the fire (Phase 55); with --rail each city's mounts for sale at
 ## their rail, and a campfire through the day (Phase 50); with --bought townsfolk holding what they bought at a
-## hawker's tray (Phase 51); with --talking townsfolk saying a line (Phase 52).
+## hawker's tray (Phase 51); with --crowd a hundred players timed with and without worn armour; with --armor every tier of each kind of armour on one body, and the finest and the plainest of
+## each kind on every body, from ahead and behind (Phase 72; --armor plate: only that kind); with --talking townsfolk saying a line (Phase 52).
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z (--eye M: M metres), looking at TX,TZ;
 ## --arch-views (Phase 29, dungeons) adds eye-level shots of a doorway's arch and along a corridor (Phase 32: and
 ## with --fps times the follow views with and without the ceiling; Phase 71: and of a door's leaf and the stair out); --fps prints
@@ -22,6 +23,7 @@ extends Node3D
 
 const RailManners := preload("res://scripts/world/rail_manners.gd")
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
+const ArmorMesh := preload("res://scripts/world/armor_mesh.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const Surfaces := preload("res://scripts/world/surfaces.gd")
 const WorldUi := preload("res://scripts/ui/world_ui.gd")
@@ -110,6 +112,12 @@ func _run() -> void:
 		return
 	if OS.get_cmdline_user_args().has("--talking"):
 		await _talking()
+		return
+	if OS.get_cmdline_user_args().has("--crowd"):
+		await _crowd()
+		return
+	if OS.get_cmdline_user_args().has("--armor"):
+		await _armors()
 		return
 	if OS.get_cmdline_user_args().has("--beasts"):
 		await _beasts()
@@ -977,6 +985,144 @@ func _pose(cv: CharacterVisual, yaw: float = 0.0) -> void:
 	for f: int in range(30):
 		cv.step(1.0 / 30.0, 0.0, false, yaw)
 		await get_tree().process_frame
+
+
+## `--armor`: worn armour. armor_<kind>_tiers.png: its eight tiers on one body, below them the same from behind;
+## armor_<kind>_<grade>_<n>.png: one grade on all the bodies, seven to a picture.
+func _armors() -> void:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	var after: int = args.find("--armor") + 1
+	var kinds: Array = ["cloth", "leather", "chain", "plate"]
+	if after < args.size() and kinds.has(args[after]):
+		kinds = [args[after]]
+	var lamp: DirectionalLight3D = DirectionalLight3D.new()
+	lamp.rotation_degrees = Vector3(-28.0, 155.0, 0.0)
+	lamp.light_energy = 0.9
+	add_child(lamp)
+	var models: Array = (VisualLibrary.data().get("models", {}) as Dictionary).keys().filter(func(m: Variant) -> bool: return ArmorMesh.fits(str(m)))
+	models.sort()
+	for kind: String in kinds:
+		var on: Dictionary = {"cloth": "polyfork_human_priest", "leather": "polyfork_human_mage", "chain": "polyfork_human_warrior", "plate": "polyfork_human_warrior"}
+		var steps: Array = []
+		for t: int in range(1, 9):
+			steps.append(["%s %d" % [kind, t], _in_armor(str(on[kind]), kind, t)])
+		await _grid([steps, steps], "armor_%s_tiers.png" % kind)
+		for t: int in [2, 4, 6, 8]:
+			for from: int in range(0, models.size(), 7):
+				var some: Array = []
+				for m: Variant in models.slice(from, from + 7):
+					some.append([str(m).trim_prefix("polyfork_"), _in_armor(str(m), kind, t)])
+				await _grid([some, some], "armor_%s_%d_%d.png" % [kind, t / 2, from / 7 + 1])
+	print("lineup: wrote %s" % ProjectSettings.globalize_path(_dir))
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## `--crowd`: what worn armour costs (Phase 72): a hundred players walking, of every race and class and in gear of every
+## tier, timed with and without the pieces over their outfits; crowd.png shows them.
+func _crowd() -> void:
+	const COUNT: int = 100
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var races: Array = (VisualLibrary.data().get("races", {}) as Dictionary).keys()
+	var classes: Array = (VisualLibrary.data().get("class_armor", {}) as Dictionary).keys()
+	var found: Dictionary = {false: [], true: []}
+	for turn: int in range(6):  # by turns, so that a machine that warms up slows both alike
+		var dressed: bool = turn % 2 == 1
+		if _row != null:
+			_row.queue_free()
+		_row = Node3D.new()
+		add_child(_row)
+		var visuals: Array[CharacterVisual] = []
+		var slowest: int = 0
+		var began: int = Time.get_ticks_usec()
+		for k: int in range(COUNT):
+			var cls: String = str(classes[k % classes.size()])
+			var kind: String = str((VisualLibrary.data()["class_armor"] as Dictionary)[cls])
+			var tier: int = 1 + (k * 5) % 8
+			var gear: Dictionary = VisualLibrary.gear_shown({"chest": "%s_t%d_chest" % [kind, tier]})
+			if dressed:
+				for slot: String in ArmorMesh.SLOTS:
+					gear[slot] = "%s_t%d_%s" % [kind, tier, slot]
+			var one: int = Time.get_ticks_usec()
+			var cv: CharacterVisual = CharacterVisual.new()
+			cv.build(VisualLibrary.player_look(str(races[k % races.size()]), (k / 3) % 2, cls, gear), 1.0)
+			slowest = maxi(slowest, Time.get_ticks_usec() - one)
+			cv.position = Vector3(1.4 * (float(k % 10) - 4.5), 0.0, 1.6 * float(k / 10))
+			_row.add_child(cv)
+			visuals.append(cv)
+		var built: float = float(Time.get_ticks_usec() - began) / 1000.0
+		_camera.position = Vector3(0.0, 5.0, -9.0)
+		_camera.look_at(Vector3(0.0, 0.0, 6.0))
+		_camera.fov = 60.0
+		for cv: CharacterVisual in visuals:
+			cv.set_distance(cv.global_position.distance_to(_camera.position))
+		var frames: int = 0
+		var start: int = 0
+		for f: int in range(100000):
+			for cv: CharacterVisual in visuals:
+				cv.step(0.016, 2.0, false, 0.0)
+			await get_tree().process_frame
+			if f == 40:
+				start = Time.get_ticks_usec()
+			elif f > 40:
+				frames += 1
+				if Time.get_ticks_usec() - start > 5000000:
+					break
+		var ms: float = float(Time.get_ticks_usec() - start) / 1000.0 / float(maxi(1, frames))
+		(found[dressed] as Array).append(ms)
+		print("lineup: crowd %s: %.2f ms a frame (%.0f fps), %d draws, %d triangles, built in %.0f ms (the slowest %.1f ms), %.0f MiB of buffers" % [
+			"in armour" if dressed else "without", ms, 1000.0 / ms, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), built, float(slowest) / 1000.0,
+			float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED)) / 1048576.0])
+	await _save("crowd.png")
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _in_armor(model_id: String, kind: String, tier: int) -> Dictionary:
+	var look: Dictionary = VisualLibrary.mob_look(model_id)
+	var worn: Dictionary = {}
+	var grade: int = int((VisualLibrary.armor_looks().get("%s_%d" % [kind, tier], {}) as Dictionary).get("grade", 1))
+	for slot: String in ["head", "shoulders", "hands", "waist", "feet"]:
+		worn[slot] = {"piece": "%s_%s_%d" % [kind, slot, grade], "look": "%s_%d" % [kind, tier]}
+	look["worn"] = worn
+	return look
+
+
+## Two rows of the same looks, the lower from behind, each drawn at the same height whatever the body's own.
+func _grid(rows: Array, file: String) -> void:
+	if _row != null:
+		_row.queue_free()
+	_row = Node3D.new()
+	add_child(_row)
+	var visuals: Array[CharacterVisual] = []
+	for y: int in range(rows.size()):
+		var looks: Array = rows[y] as Array
+		for k: int in range(looks.size()):
+			var cv: CharacterVisual = CharacterVisual.new()
+			cv.build(looks[k][1] as Dictionary, 1.0)
+			var size: float = 1.75 / maxf(0.5, float(cv.model_def.get("nameplate_height", 1.95)))
+			var stand: Node3D = Node3D.new()
+			stand.scale = Vector3.ONE * size
+			stand.position = Vector3(1.18 * (float(looks.size() - 1) / 2.0 - k), 2.3 * (1 - y), 0.0)
+			stand.rotation.y = 0.35 if y == 0 else PI + 0.35
+			_row.add_child(stand)
+			stand.add_child(cv)
+			visuals.append(cv)
+			var tag: Label3D = Label3D.new()
+			tag.text = str(looks[k][0])
+			tag.font_size = 24
+			tag.pixel_size = 0.004
+			tag.position = stand.position + Vector3(0.0, -0.08, -0.6)
+			tag.no_depth_test = true
+			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			_row.add_child(tag)
+	_camera.position = Vector3(0.0, 2.15, -8.0)
+	_camera.look_at(Vector3(0.0, 2.2, 0.0))
+	_camera.fov = 36.0
+	for f: int in range(20):
+		for cv: CharacterVisual in visuals:
+			cv.step(1.0 / 30.0, 0.0, false, 0.0)
+		await get_tree().process_frame
+	await _save(file)
 
 
 func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool = false, speed: float = 0.0, look_y: float = NAN, talking: bool = false) -> void:

@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 43
+const PROTOCOL_VERSION: int = 44
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -1896,6 +1896,10 @@ static func encode_entity_spawn(m: Dictionary = {}) -> PackedByteArray:
 		w.text(str(arr_wares[i]), 32)
 	w.text(str(m.get("title", "")), 48)
 	w.u8(int(m.get("mark", 0)))
+	w.text(str(m.get("shoulders", "")), 32)
+	w.text(str(m.get("hands", "")), 32)
+	w.text(str(m.get("waist", "")), 32)
+	w.text(str(m.get("feet", "")), 32)
 	return w.data()
 
 static func _dec_msg_40(r: Reader) -> Dictionary:
@@ -1936,6 +1940,10 @@ static func _dec_msg_40(r: Reader) -> Dictionary:
 	m["wares"] = arr_wares
 	m["title"] = r.text(48)
 	m["mark"] = r.u8()
+	m["shoulders"] = r.text(32)
+	m["hands"] = r.text(32)
+	m["waist"] = r.text(32)
+	m["feet"] = r.text(32)
 	return m
 
 static func encode_entity_despawn(m: Dictionary = {}) -> PackedByteArray:
@@ -2822,6 +2830,10 @@ static func encode_entity_equipment(m: Dictionary = {}) -> PackedByteArray:
 	w.u16(cnt_wares)
 	for i in range(cnt_wares):
 		w.text(str(arr_wares[i]), 32)
+	w.text(str(m.get("shoulders", "")), 32)
+	w.text(str(m.get("hands", "")), 32)
+	w.text(str(m.get("waist", "")), 32)
+	w.text(str(m.get("feet", "")), 32)
 	return w.data()
 
 static func _dec_msg_104(r: Reader) -> Dictionary:
@@ -2842,6 +2854,10 @@ static func _dec_msg_104(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["wares"] = arr_wares
+	m["shoulders"] = r.text(32)
+	m["hands"] = r.text(32)
+	m["waist"] = r.text(32)
+	m["feet"] = r.text(32)
 	return m
 
 static func encode_vendor_open(m: Dictionary = {}) -> PackedByteArray:

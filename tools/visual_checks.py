@@ -172,6 +172,50 @@ def tints_ok(c, tints, where: str, info: GltfInfo | None) -> None:
             c.err(f"{where}: tint names '{mat}', which is neither a material nor a mesh node of the model")
 
 
+PALETTE = ("main", "second", "trim", "strap", "gem", "dark", "soft")
+FINISHES = ("cloth", "leather", "steel", "polished", "gem", "glow")
+ARMOR_GRADES = 4
+
+
+def armor_looks_ok(c: Any, looks: Any) -> None:
+    """Phase 72: how worn armour looks: for each armour type a list of tiers, each with its shapes and its palette."""
+    w = "appearance.armor_looks"
+    if not isinstance(looks, dict):
+        c.err(f"{w}: must be an object of armour type -> tiers")
+        return
+    for kind in ARMOR_TYPES:
+        if kind not in looks:
+            c.err(f"{w}: no looks for '{kind}' armour")
+    for kind, tiers in looks.items():
+        if kind == "_comment":
+            continue
+        if kind not in ARMOR_TYPES:
+            c.err(f"{w}: '{kind}' is not an armour type ({', '.join(ARMOR_TYPES)})")
+            continue
+        if not isinstance(tiers, list) or not tiers:
+            c.err(f"{w}.{kind}: must be a non-empty list of tiers")
+            continue
+        last = 0
+        for i, t in enumerate(tiers):
+            at = f"{w}.{kind}[{i}]"
+            if not isinstance(t, dict):
+                c.err(f"{at}: must be an object")
+                continue
+            level, grade = t.get("min_level"), t.get("grade")
+            if not isinstance(level, int) or isinstance(level, bool) or level <= last:
+                c.err(f"{at}: min_level must be an integer above the tier's before it")
+            else:
+                last = level
+            if not isinstance(grade, int) or isinstance(grade, bool) or not 1 <= grade <= ARMOR_GRADES:
+                c.err(f"{at}: grade must be 1-{ARMOR_GRADES}")
+            for slot in PALETTE:
+                paint = t.get(slot)
+                if not isinstance(paint, list) or len(paint) != 2 or not isinstance(paint[0], str) or not COLOR_RE.match(paint[0]) or paint[1] not in FINISHES:
+                    c.err(f"{at}: '{slot}' must be [#rrggbb, finish], the finish one of {', '.join(FINISHES)}")
+                elif paint[1] == "glow" and slot != "gem":
+                    c.err(f"{at}: only the gem can glow")
+
+
 def parts_ok(c, parts, where: str, groups: dict[str, list[str]]) -> None:
     if not isinstance(parts, dict):
         c.err(f"{where}: parts must be an object of group -> part")
@@ -726,6 +770,7 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
                 last = t["min_level"]
             if "epic" in tiers and (not isinstance(tiers["epic"], str) or not COLOR_RE.match(tiers["epic"])):
                 c.err(f"{w}: 'epic' must be a #rrggbb tint")
+    armor_looks_ok(c, adoc.get("armor_looks"))
     seen.clear()
     for i, ca in enumerate(c.list_of(adoc, "classes", "appearance.json")):
         cid = c.string(ca, "class", f"appearance.classes[{i}]")

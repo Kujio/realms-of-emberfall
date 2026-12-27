@@ -4,6 +4,7 @@
 extends SceneTree
 
 const AnimState := preload("res://scripts/world/anim_state.gd")
+const ArmorMesh := preload("res://scripts/world/armor_mesh.gd")
 const VisualLibrary := preload("res://scripts/world/visual_library.gd")
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
 const ModelPreview := preload("res://scripts/ui/model_preview.gd")
@@ -292,7 +293,10 @@ func _test_player_look() -> void:
 	check(sl.get("outfit_tint") is Color, "higher-tier armour tints the outfit")
 	var helmed: Dictionary = none.duplicate()
 	helmed["head"] = "plate_t1_head"
-	check(str(VisualLibrary.player_look("highlander", 0, "warrior", helmed)["parts"].get("helm")) == "garment-helmet", "a worn helm shows the helmet")
+	var hl: Dictionary = VisualLibrary.player_look("highlander", 0, "warrior", helmed)
+	check(str(hl["parts"].get("helm")) == "", "the model's own helmet stays hidden under a worn one (Phase 72)")
+	check(hl.get("worn") == {"head": {"piece": "plate_head_1", "look": "plate_1"}}, "a worn helm is drawn as a piece of its own")
+	_test_worn_armor(none)
 	check(str(VisualLibrary.player_look("highlander", 0, "warrior", none)["parts"].get("helm")) == "", "bare-headed, no helmet")
 	check(str(VisualLibrary.player_look("highlander", 0, "warrior")["parts"].get("helm")) == "", "previews show the face")
 	var v: Dictionary = VisualLibrary.player_look("vaelith", 0, "wizard")
@@ -316,6 +320,78 @@ func _test_player_look() -> void:
 
 
 ## The bundled data with the highlander male drawn by the class-styled humanoid model (as before Phase 9).
+## Phase 72: worn headgear, shoulders, gloves, belt and boots, on every body a player can have.
+func _test_worn_armor(none: Dictionary) -> void:
+	var gear: Dictionary = none.duplicate()
+	for slot: String in ArmorMesh.SLOTS:
+		gear[slot] = "chain_t5_%s" % slot
+	var worn: Dictionary = VisualLibrary.player_look("highlander", 1, "warrior", gear)["worn"]
+	check(worn.size() == 5 and worn["feet"] == {"piece": "chain_feet_3", "look": "chain_5"}, "five pieces show, in the shapes and colours of their tier")
+	check((VisualLibrary.player_look("highlander", 1, "warrior", none)["worn"] as Dictionary).is_empty(), "nothing worn, nothing drawn")
+	check(not VisualLibrary.player_look("highlander", 1, "warrior").has("worn"), "nor where the gear is not known")
+	var odd: Dictionary = none.duplicate()
+	odd["head"] = "no_such_item"
+	odd["feet"] = "longsword_t3"
+	check(VisualLibrary.worn_armor(odd).is_empty(), "an unknown item, or one that is no armour, draws nothing")
+	var looks: Dictionary = VisualLibrary.armor_looks()
+	check(looks.size() == 32, "four kinds of armour in eight tiers")
+	var missing: Array[String] = []
+	for item_id: Variant in VisualLibrary.data().get("armor_of", {}) as Dictionary:
+		var of: Dictionary = (VisualLibrary.data()["armor_of"] as Dictionary)[item_id]
+		if not ArmorMesh.has_piece(str(of["piece"])) or not looks.has(str(of["look"])):
+			missing.append(str(item_id))
+	check(missing.is_empty(), "every piece of armour has shapes and colours %s" % [missing])
+	var bodies: Dictionary = {}
+	for race: Dictionary in (VisualLibrary.data().get("races", {}) as Dictionary).values():
+		for g: String in ["female", "male"]:
+			for spec: Variant in [race.get(g)] + ((race.get(g, {}) as Dictionary).get("outfits", {}) as Dictionary).values():
+				if spec is Dictionary and (spec as Dictionary).has("model"):
+					bodies[str((spec as Dictionary)["model"])] = true
+	check(bodies.size() >= 19, "the bodies players can have were found (%d)" % bodies.size())
+	var bare: Array[String] = []
+	var loose: Array[String] = []
+	var most: int = 0
+	for id: String in bodies:
+		var l: Dictionary = VisualLibrary.mob_look(id)
+		l["worn"] = worn
+		var cv: CharacterVisual = _add(l)
+		var mi: MeshInstance3D = cv.model_instance().find_child("WornArmor", true, false) as MeshInstance3D if cv.model_instance() != null else null
+		if mi == null or mi.mesh == null or mi.mesh.get_surface_count() != 1:
+			bare.append(id)
+		else:
+			var box: AABB = mi.mesh.get_aabb()
+			var body: MeshInstance3D = cv.model_instance().find_child("body", true, false) as MeshInstance3D
+			var tall: float = body.mesh.get_aabb().end.y if body != null else box.end.y
+			if box.position.y < -0.1 * tall or box.end.y > 1.5 * tall or box.size.x > 1.6 * tall:
+				loose.append("%s %s" % [id, box])
+			most = maxi(most, mi.mesh.surface_get_array_len(0) / 3)
+		cv.queue_free()
+	# A glove moves as the hand in it does: each of its corners has the weights the fit gives that very point.
+	var fit: Dictionary = (JSON.parse_string(FileAccess.get_file_as_string(ArmorMesh.FIT_PATH)) as Dictionary)["bodies"]["polyfork_human_warrior"]["glove"]
+	var pos: PackedFloat32Array = Marshalls.base64_to_raw(str(fit["pos"])).to_float32_array()
+	var wts: PackedFloat32Array = Marshalls.base64_to_raw(str(fit["weights"])).to_float32_array()
+	var weights_at: Dictionary = {}
+	for i: int in range(pos.size() / 3):
+		var at: Vector3 = Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2])
+		if not weights_at.has(at):
+			weights_at[at] = []
+		(weights_at[at] as Array).append(wts.slice(i * 4, i * 4 + 4))
+	var glove: Dictionary = ArmorMesh._part("polyfork_human_warrior", "hands", "cloth_hands_1", "cloth_1", looks)
+	var corners: PackedVector3Array = glove["v"]
+	var given: PackedFloat32Array = glove["w"]
+	var wrong: int = 0
+	var skin_corners: int = Marshalls.base64_to_raw(str(fit["tri"])).size() / 4
+	for i: int in range(skin_corners):
+		if not (weights_at.get(corners[i], []) as Array).has(given.slice(i * 4, i * 4 + 4)):
+			wrong += 1
+	check(ArmorMesh.material(looks).vertex_color_is_srgb and ArmorMesh._paint(looks["plate_7"], 0)["colours"][0] == Color.html(str(looks["plate_7"]["main"][0])),
+		"armour is drawn in the colours its palette gives")
+	check(skin_corners > 0 and wrong == 0, "a glove's corners keep the weights of the hand (%d of %d wrong)" % [wrong, skin_corners])
+	check(bare.is_empty(), "every body wears a full set as one mesh with one material %s" % [bare])
+	check(loose.is_empty(), "and it stays about the body %s" % [loose])
+	check(most > 500 and most < 9000, "a set is a sane number of triangles (%d)" % most)
+
+
 func _classic_data() -> Dictionary:
 	var data: Dictionary = (VisualLibrary.data() as Dictionary).duplicate(true)
 	(data["races"]["highlander"] as Dictionary)["male"] = {"model": "humanoid_male", "scale": 1.0,

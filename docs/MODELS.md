@@ -229,7 +229,7 @@ so class tints and parts do not apply. A race and gender then lists an outfit pe
   `parts`); fields it leaves out come from the gender.
 - `armor_tiers` (in `appearance.json`) tints the outfit by the chest piece's `req_level` (and `epic`
   rarity). The tint applies to mesh nodes starting with `prefix`, except those in `keep` (hair, beards).
-- A model's `helm` part group shows only while a head item is worn; its `held` group (the model's
+- A model's `helm` part group shows only while a head item is worn, and only on a model without a fit for worn armour (below); its `held` group (the model's
   own weapons) stays hidden so equipment shows instead.
 - `stride` scales the animation map's ground speeds for the model's leg length, and an attachment
   point's `scale` shrinks held items for a small model built at its true size.
@@ -392,6 +392,23 @@ The `eb_*` models and the riftling are made by us in two steps, so that a moveme
 **To add one**, write its body in `build_beasts.py` and name it in `CREATURES` there, add a row to `BEASTS` in `gen_beast_clips.py`, run both, then add its
 model, animation map and voice (`models.json`, `audio.json`) and pick it in `model_picks.py`. **To see them all** in the
 client: `--lineup DIR --beasts` saves pictures of each at rest, striking, casting and dead.
+
+### Worn armour (Phase 72)
+
+Headgear, shoulders, gloves, belts and boots are drawn over the outfit. Three things make a piece:
+
+- **Its shapes**: `tools/blender/build_armor.py` (with `armor_parts.py`) models 80 pieces, `<kind>_<slot>_<grade>`, around unit-sized sockets, and writes `client/data/armor_pieces.json`.
+- **Its fit**: `python3 tools/armor_fit.py` measures each player model's head, shoulders, forearms, hands, waist, shins and feet, and lists the garments a piece replaces, in
+  `client/data/armor_fit.json`. Run it after adding or changing a player model (`--show` prints the sizes; CI runs `--check`).
+- **Its colours**: `armor_looks` in `content/appearance.json`, for each kind of armour a list of tiers. An item wears the last whose `min_level` its `req_level` reaches; `grade` (1-4) picks the shapes,
+  and the seven slots `main`, `second`, `trim`, `strap`, `gem`, `dark` and `soft` each have a colour and a finish (`cloth`, `leather`, `steel`, `polished`, `gem`, or `glow` for the gem alone).
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python tools/blender/build_armor.py -- plate cloth
+```
+
+`client/scripts/world/armor_mesh.gd` bends the pieces to the body, colours them and joins them into one mesh on the body's skeleton. `--lineup DIR --armor` photographs every tier and every body
+(`--armor plate`: one kind), and `--lineup DIR --crowd` times a hundred players with and without.
 
 ### Dungeon pieces (Phase 71)
 
