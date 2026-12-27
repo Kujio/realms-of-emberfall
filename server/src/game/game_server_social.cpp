@@ -538,7 +538,9 @@ void GameServer::load_guilds() {
   guilds_loading_ = true;
   db_.post([this](db::Repository& repo, db::DbWorker& w) {
     auto rows = repo.load_guilds();
-    w.complete([this, rows = std::move(rows)] {
+    auto banks = repo.load_guild_banks();  // Phase 70: both, or neither: a guild without its bank would store it empty
+    if (!banks) rows.reset();
+    w.complete([this, rows = std::move(rows), banks = std::move(banks)] {
       guilds_loading_ = false;
       if (!rows) {
         spdlog::error("loading guilds failed; retrying in 10 s");
@@ -553,6 +555,12 @@ void GameServer::load_guilds() {
         g.name = r.name;
         g.motd = r.motd;
         for (const auto& m : r.members) g.members.push_back({m.char_id, m.name, m.rank, m.level, m.class_id});
+        for (const auto& b : *banks) {
+          if (b.guild_id != r.id) continue;
+          g.bank.coin = std::min(b.coin, kGuildBankMaxCoin);
+          for (const auto& it : b.items) g.bank.items[it.slot] = {it.item_id, it.count};
+          for (const auto& l : b.log) g.bank.log.push_back({l.seq, l.at, l.who, static_cast<GuildBankKind>(l.kind), l.item_id, l.amount});
+        }
         // Left over from a cleanup that did not finish: an empty guild is deleted (freeing its name) ...
         if (g.members.empty()) {
           const std::int64_t gid = g.id;
@@ -623,6 +631,7 @@ void GameServer::send_guild_info(Session& s) {
     }
   }
   send(s.peer, info);
+  if (s.guild_bank_open) send_guild_bank(s);  // Phase 70: a new rank may do other things, and one put out sees no more
 }
 
 void GameServer::guild_create(Session& s, const std::string& raw_name) {
@@ -769,6 +778,7 @@ void GameServer::guild_leave(Session& s) {
   const std::int64_t gid = g->id;
   const std::int64_t cid = s.char_id;
   const bool empty = check.members.empty();
+  if (empty && guild_bank_holds(*g)) return system_to(s, "You are the last of your guild, and its bank is not empty. Empty it at a banker first.");
   guild_write(
       gid, s.peer,
       [cid, gid, empty](db::Repository& repo) {
@@ -885,6 +895,7 @@ void GameServer::guild_disband(Session& s) {
   if (guild_busy(s, g->id)) return;
   const GuildMember* me = g->member(s.char_id);
   if (!me || !guild_allows(content_.social, me->rank, GuildPerm::Disband)) return system_to(s, guild_error_text(GuildError::NoPermission));
+  if (guild_bank_holds(*g)) return system_to(s, "The guild bank is not empty. Empty it at a banker before you disband the guild.");
   const std::int64_t gid = g->id;
   const std::string actor_name = s.char_name;
   guild_write(gid, s.peer, [gid](db::Repository& repo) { return repo.delete_guild(gid); },

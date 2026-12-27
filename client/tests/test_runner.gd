@@ -76,6 +76,7 @@ func _run() -> void:
 	await _test_entity_flags2()
 	_test_item_db()
 	await _test_item_ui()
+	await _test_guild_bank()
 	_test_equipment_visuals()
 	_test_world_geometry()
 	_test_zone_data()
@@ -87,6 +88,7 @@ func _run() -> void:
 	_test_routes()
 	_test_roads_speed()
 	_test_rail_manners()
+	_test_wielded()
 	await _test_carried_finds()
 	await _test_one_handed()
 	await _test_trade_poses()
@@ -2185,6 +2187,67 @@ func _test_item_ui() -> void:
 	ui.queue_free()
 
 
+func _test_guild_bank() -> void:
+	section("guild bank")
+	var ui: ItemUi = ItemUi.new()
+	root.add_child(ui)
+	await process_frame
+	ui.set_inventory({"coin": 100, "bank_coin": 0, "bank_slots": 16, "items": [{"slot": 0x0101, "item_id": "rat_whisker", "count": 5, "expires_ms": 0}]})
+	var looks: Array[bool] = []
+	ui.guild_bank_look.connect(func(on: bool) -> void: looks.append(on))
+	var moves: Array = []
+	ui.guild_bank_move.connect(func(d: bool, c: int, id: String, n: int) -> void: moves.append([d, c, id, n]))
+	var own: Array = []
+	ui.move_item.connect(func(f: int, t: int, n: int) -> void: own.append([f, t, n]))
+	var coins: Array = []
+	ui.guild_bank_coin.connect(func(d: bool, n: int) -> void: coins.append([d, n]))
+	var notices: Array[String] = []
+	ui.notice.connect(func(t: String) -> void: notices.append(t))
+	ui.show_bank({"npc_id": 3, "name": "Odell", "slots": 16})
+	check(ui.is_bank_open() and not ui.is_guild_bank_open() and looks.is_empty(), "the bank opens on one's own side")
+	ui.show_guild_page(true)
+	check(looks == [true] and ui.is_guild_bank_open(), "turning to the guild's side asks for it")
+	var pack: Control = null
+	for n: Node in ui.find_children("*", "Panel", true, false):
+		if n.get("role") == "inv" and n.get("code") == 0x0101 and not n.is_queued_for_deletion():
+			pack = n as Control
+	pack.call("_gui_input", _right_click())
+	check(moves.is_empty() and notices.size() == 1, "nothing goes in without a guild")
+	var w: Dictionary = {"guild_id": 4, "coin": 1234, "slots": 48, "may_deposit": true, "may_withdraw": false,
+		"items": [{"slot": 2, "item_id": "rat_whisker", "count": 7}, {"slot": 50, "item_id": "longsword_t1", "count": 1}],
+		"log": [{"ago": 30, "who": "Brenna", "kind": 1, "item_id": "longsword_t1", "amount": 1}, {"ago": 7300, "who": "Aldric", "kind": 2, "item_id": "", "amount": 250},
+			{"ago": 200000, "who": "Aldric", "kind": 0, "item_id": "rat_whisker", "amount": 7}]}
+	ui.set_guild_bank(w)
+	var page: Control = ui.guild_page
+	var grid: Node = page.get("_grid")
+	check(grid.get_child_count() == 51 and int(grid.get_child(2).get("count")) == 7 and str(grid.get_child(50).get("item_id")) == "longsword_t1",
+		"each stack lies in its slot, one past the end too")
+	check(page.call("line_text", w["log"][0]) == "just now: Brenna took out %s" % ItemDb.name_of("longsword_t1"), "the list: an item out")
+	check(page.call("line_text", w["log"][1]) == "2 h ago: Aldric put in %s" % ItemDb.format_coin(250), "the list: coin in")
+	check(page.call("line_text", w["log"][2]) == "2 days ago: Aldric put in 7 x %s" % ItemDb.name_of("rat_whisker"), "the list: a stack in")
+	pack.call("_gui_input", _right_click())
+	check(moves == [[true, 0x0101, "rat_whisker", 0]] and own.is_empty(), "right-click puts a stack in the guild's bank, not one's own")
+	grid.get_child(2).call("_gui_input", _right_click())
+	check(moves.size() == 1 and grid.get_child(2).call("_get_drag_data", Vector2.ZERO) == null, "what the rank may not take out stays")
+	check((page.get("_take") as Button).disabled and not (page.get("_put") as Button).disabled, "the buttons say so")
+	w["may_withdraw"] = true
+	ui.set_guild_bank(w)
+	pack.call("_drop_data", Vector2.ZERO, {"kind": "item", "code": 2, "item_id": "rat_whisker", "count": 1, "source": "gbank"})
+	check(moves.size() == 2 and moves[1] == [false, 2, "rat_whisker", 1], "dragged onto the pack, it comes out")
+	grid.get_child(0).call("_drop_data", Vector2.ZERO, {"kind": "item", "code": 0x0101, "item_id": "rat_whisker", "count": 0, "source": "inv"})
+	check(moves.size() == 3 and moves[2] == [true, 0x0101, "rat_whisker", 0], "and dragged from it, it goes in")
+	(page.get("_amount") as LineEdit).text = "2g"
+	(page.get("_take") as Button).pressed.emit()
+	(page.get("_amount") as LineEdit).text = "nonsense"
+	(page.get("_put") as Button).pressed.emit()
+	check(coins == [[false, ItemUi.parse_coin("2g")]] and notices.size() == 2, "coin by the amount typed")
+	ui.set_guild_bank({"guild_id": 0, "coin": 0, "slots": 0, "may_deposit": false, "may_withdraw": false, "items": [], "log": []})
+	check(not (page.get("_grid") as Control).visible and str((page.get("_note") as Label).text).contains("not in a guild"), "put out of the guild, nothing of it shows")
+	ui.show_bank({"npc_id": 0, "name": "", "slots": 0})
+	check(looks == [true, false] and not ui.is_bank_open() and not page.visible, "walking away looks away")
+	ui.queue_free()
+
+
 func _right_click() -> InputEventMouseButton:
 	var e: InputEventMouseButton = InputEventMouseButton.new()
 	e.button_index = MOUSE_BUTTON_RIGHT
@@ -3285,7 +3348,7 @@ func _test_camp_stock() -> void:
 	cs.apply({"camp": 3, "piles": [{"visual": "stock_woodpile", "x": east.x, "z": east.z, "yaw": 0.0, "count": 1}]})
 	check(is_nan(cs.seat_at(cs.copy_nodes(3)[0].position)), "and nobody sits on a woodpile")
 	# Every giant that sits there has its seat on the top, its knees out in front and its feet below them.
-	for model: String in ["pf_orc_brute", "pf_ashen_troll", "pf_frost_giant", "pf_storm_giant"]:
+	for model: String in ["pf_orc_brute", "eb_ogre", "pf_ashen_troll", "eb_frost_giant", "eb_storm_giant"]:
 		var giant: CharacterVisual = CharacterVisual.new()
 		giant.build(VisualLibrary.mob_look(model), 1.3)
 		root.add_child(giant)
@@ -3315,7 +3378,7 @@ func _test_camp_stock() -> void:
 		giant.queue_free()
 	# Each of the peoples that works at what its camp has brought home bends to it, its hands down before it.
 	for model: String in ["pf_forest_bandit", "pf_crossbowman", "pf_rat_kobold", "pf_bog_fiend", "pf_undersea_priest", "pf_fire_cultist",
-			"pf_hooded_cultist", "pf_orc_brute", "pf_ashen_troll", "pf_frost_giant", "pf_storm_giant"]:
+			"pf_hooded_cultist", "pf_orc_brute", "eb_ogre", "pf_ashen_troll", "eb_frost_giant", "eb_storm_giant"]:
 		var hand: CharacterVisual = CharacterVisual.new()
 		hand.build(VisualLibrary.mob_look(model), 1.0)
 		root.add_child(hand)
@@ -3336,7 +3399,7 @@ func _test_camp_stock() -> void:
 				least = minf(least, l.y)
 				most = maxf(most, l.y)
 		var bent: Vector3 = where.call("Head")
-		var chest: Vector3 = where.call("Spine2")
+		var chest: Vector3 = where.call("Spine2" if bones.find_bone("Spine2") >= 0 else "Chest")
 		check(bent.z < upright.z - 0.05 and bent.y < upright.y, "%s bends to its work (its head %s, was %s)" % [model.trim_prefix("pf_"), bent, upright])
 		for side: String in ["LeftHand", "RightHand"]:
 			var h: Vector3 = where.call(side)
@@ -3348,6 +3411,34 @@ func _test_camp_stock() -> void:
 		check((where.call("Head") as Vector3).distance_to(upright) < 0.12, "then it straightens up")
 		hand.queue_free()
 	cs.queue_free()
+
+
+## Phase 70: a giant's own weapon is in its hand, but laid by while it carries, works or sits.
+func _test_wielded() -> void:
+	section("wielded")
+	for model: String in ["eb_frost_giant", "eb_storm_giant", "eb_ogre"]:
+		var v: CharacterVisual = _add(VisualLibrary.mob_look(model))
+		var weapon: Node3D = v.model_instance().find_child("Weapon", true, false) as Node3D
+		var after: Callable = func(frames: int) -> bool:
+			for i: int in range(frames):
+				v.step(1.0 / 30.0, 0.0, false, 0.0)
+			return weapon != null and weapon.visible
+		check(after.call(2), "%s stands with its weapon in its hand" % model)
+		v.anim.sitting = true
+		check(v.has_clip_for("sit") and not after.call(20), "lays it by to sit")
+		v.anim.sitting = false
+		check(after.call(20), "takes it up again")
+		v.busy = true
+		check(not after.call(20), "has both hands free to work")
+		v.busy = false
+		check(after.call(60), "and has it again when the work is done")
+		v.set_carry(VisualLibrary.visual_by_id("carry_rock"))
+		check(v.arms_full() and not after.call(2), "carries a rock in both arms, not a weapon as well")
+		v.set_carry({})
+		check(after.call(2), "and has its hand free for it after")
+		v.anim.trigger_attack(0)
+		check(after.call(3), "and strikes with it")
+		v.queue_free()
 
 
 func _test_carried_finds() -> void:
@@ -5233,7 +5324,7 @@ func _test_supper() -> void:
 		var s3: Skeleton3D = v.skeleton()
 		return (v.global_transform.affine_inverse() * s3.global_transform) * s3.get_bone_global_pose(s3.find_bone(bone)).origin
 	for pair: Array in [["pf_forest_bandit", "portion_meat"], ["pf_rat_kobold", "portion_bowl"], ["pf_bog_fiend", "portion_fish"],
-			["pf_orc_brute", "portion_meat"], ["pf_frost_giant", "portion_meat"], ["pf_frost_giant", "portion_meat", 0.75]]:
+			["pf_orc_brute", "portion_meat"], ["eb_ogre", "portion_meat"], ["eb_frost_giant", "portion_meat"], ["eb_frost_giant", "portion_meat", 0.75]]:
 		var model: String = str(pair[0]).trim_prefix("pf_") + (" on a seat" if pair.size() > 2 else "")
 		var v: CharacterVisual = _add(VisualLibrary.with_carry(VisualLibrary.mob_look(str(pair[0])), str(pair[1])))
 		await process_frame

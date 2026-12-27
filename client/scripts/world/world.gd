@@ -984,6 +984,20 @@ func bank_coin(deposit: bool, amount: int) -> void:
 		Net.send(Proto.encode_bank_coin({"deposit": deposit, "amount": amount}))
 
 
+## Phase 70: the guild bank (at a banker): look at it or look away, move a stack in or out, and coin.
+func guild_bank_look(open: bool) -> void:
+	Net.send(Proto.encode_guild_bank_open({"open": open}))
+
+
+func guild_bank_move(deposit: bool, code: int, item_id: String, count: int = 0) -> void:
+	Net.send(Proto.encode_guild_bank_move({"deposit": deposit, "slot": code, "item_id": item_id, "count": count}))
+
+
+func guild_bank_coin(deposit: bool, amount: int) -> void:
+	if amount > 0:
+		Net.send(Proto.encode_guild_bank_coin({"deposit": deposit, "amount": amount}))
+
+
 func trade_request() -> void:
 	if target_id == 0 or not remotes.has(target_id) or (remotes[target_id] as RemoteEntity).kind != RemoteEntity.KIND_PLAYER:
 		chat.add_system("Target another player to trade with them.")
@@ -1518,6 +1532,8 @@ func _on_world_message(msg: Dictionary) -> void:
 			if bank_open:
 				_close_offers()
 			hud.items.call("show_bank", msg)
+		Proto.GUILD_BANK_WINDOW:
+			hud.items.call("set_guild_bank", msg)
 		Proto.TRADE_INVITE:
 			hud.items.call("show_invite", msg)
 			chat.add_system("%s would like to trade with you." % str(msg["from_name"]))
@@ -2086,6 +2102,9 @@ func _build_hud() -> void:
 	it.connect("vendor_buy", vendor_buy)
 	it.connect("vendor_sell", vendor_sell)
 	it.connect("bank_coin", bank_coin)
+	it.connect("guild_bank_look", guild_bank_look)
+	it.connect("guild_bank_move", guild_bank_move)
+	it.connect("guild_bank_coin", guild_bank_coin)
 	it.connect("trade_respond", trade_respond)
 	it.connect("trade_set_item", trade_set_item)
 	it.connect("trade_set_coin", trade_set_coin)

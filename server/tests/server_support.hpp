@@ -79,9 +79,9 @@ struct FlakyRepository final : db::Repository {
     return real.apply_auction(u, d, c, ok);
   }
   db::DbStatus apply_batch(const std::vector<db::CharacterRecord>& c, const std::vector<db::AuctionRecord>& u, const std::vector<std::int64_t>& d,
-                           const std::vector<db::CorpseRecord>& cu, const std::vector<std::int64_t>& cd) override {
+                           const std::vector<db::CorpseRecord>& cu, const std::vector<std::int64_t>& cd, const std::vector<db::GuildBankRecord>& gb) override {
     if (fail > 0) return --fail, db::DbStatus::Error;
-    return real.apply_batch(c, u, d, cu, cd);
+    return real.apply_batch(c, u, d, cu, cd, gb);
   }
   std::optional<db::AccountRecord> find_account_by_character(std::string_view n) override { return real.find_account_by_character(n); }
   db::DbStatus set_account_ban(std::int64_t a, std::int64_t u, std::string_view r) override { return real.set_account_ban(a, u, r); }
@@ -90,6 +90,11 @@ struct FlakyRepository final : db::Repository {
   db::DbStatus append_audit(const db::AuditRecord& e) override { return real.append_audit(e); }
   std::optional<std::vector<db::AuditRecord>> recent_audit(int n) override { return real.recent_audit(n); }
   std::optional<std::vector<db::GuildRecord>> load_guilds() override { return real.load_guilds(); }
+  int failed_bank_loads = 0;  // Phase 70
+  std::optional<std::vector<db::GuildBankRecord>> load_guild_banks() override {
+    if (failed_bank_loads > 0) return --failed_bank_loads, std::nullopt;
+    return real.load_guild_banks();
+  }
   db::DbStatus create_guild(std::string_view n, std::int64_t l, std::int64_t& id) override { return real.create_guild(n, l, id); }
   db::DbStatus delete_guild(std::int64_t g) override { return real.delete_guild(g); }
   db::DbStatus set_guild_motd(std::int64_t g, std::string_view m) override { return real.set_guild_motd(g, m); }

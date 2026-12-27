@@ -1,3 +1,26 @@
+# Realms of Emberfall 0.63.0
+
+Giants, drakes and a guild bank. The protocol is now v42: **update the server and the clients together**. The database schema moves to v16 by itself at the first start.
+
+**For servers:** back up the database before updating. Going back to an older server means restoring that backup.
+
+## Downloads
+
+- `EmberfallSetup-0.63.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.63.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **A guild bank**: any banker keeps 48 places and a purse for your whole guild. Officers put in and take out, members put in, everyone can look, and a list shows who moved what.
+  A guild must empty its bank before it can be disbanded.
+- **Giants, ogres and golems with bodies of their own**: frost giants with ice axes, storm giants with bronze spears, ogres with spiked clubs, golems of mossy boulders and of floating storm stone.
+- **Three new drakes**: basalt with a hammer for a tail, cinder with a burning mane, and storm, which never lands.
+- **Giants put their weapons away** to sit, eat and work at their camps.
+
 # Realms of Emberfall 0.62.0
 
 The cities come under attack. The protocol is now v41: **update the server and the clients together**. The database schema stays v15.

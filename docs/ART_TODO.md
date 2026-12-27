@@ -42,24 +42,21 @@ maps, DECISIONS.md). Still placeholder or plain:
 
 Beasts, insects, birds and drakes use Polyfork's animals (CC BY 4.0). Since Phase 67 these have attack, hit,
 death and casting clips (`tools/gen_beast_clips.py`), and the snakes, the basilisk, the harpy, the hawks, the heron, the
-ghouls, the imps and the riftlings are our own models, made in Blender (`tools/blender/`, docs/MODELS.md).
+ghouls, the imps and the riftlings are our own models, made in Blender (`tools/blender/`, docs/MODELS.md). Since Phase 70
+so are the frost and storm giants, the ogres, the moss and storm golems and the basalt, cinder and storm drakes.
 Still missing:
 
 | Missing | Stand-in today |
 |---|---|
-| Distinct drakes per element (basalt, storm, cinder) | Four Polyfork dragons, two of them shared |
 | Birds that fly above the ground | Birds walk, and run with their flying clip at ground level |
 
 Shipped but drawn by no mob since Phase 67, kept for new creatures (about 12 MB): the crypt bat, the herring
-gull, the owl, the crocodile and the stone centipede.
+gull, the owl, the crocodile and the stone centipede. Since Phase 70 the same goes for the Orc Brute.
 
 ## Mobs and NPCs drawn by a stand-in
 
 | Missing | Stand-in today |
 |---|---|
-| Frost and storm giants | The Ember-Cracked Troll, tinted |
-| Ogres | The Orc Brute |
-| Moss and storm golems | The Mud Colossus and Cathedral Statue, tinted |
 | The magma imp and Cinder-Eyes | The Magma-Cracked Goblin (the other imps are our own since Phase 67) |
 | Female soulbinders, healers and druids | Mirwen and the Forest Witch, shared by many NPCs |
 | A few class trainers and epic quest givers | Player outfit models (the same as players of their city's races) |

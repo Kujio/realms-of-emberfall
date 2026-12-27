@@ -1440,92 +1440,6 @@
       }
     },
     {
-      "id": "pf_frost_giant",
-      "scene": "res://assets/models/polyfork/ashen_troll.glb",
-      "scale": 0.87,
-      "nameplate_height": 2.14,
-      "collision_radius": 0.55,
-      "yaw_offset_deg": 180,
-      "animations": "polyfork_humanoid",
-      "stride": 0.85,
-      "class_style": false,
-      "vertex_colors": true,
-      "tints": {"*": "#a9c6f2"},
-      "placeholder": {"shape": "upright", "color": "#8a7a6a"},
-      "attachments": {
-        "main_hand": {"bone": "RightHand", "position": [-0.08, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.38},
-        "off_hand": {"bone": "LeftForeArm", "position": [0.14, 0.07, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.38},
-        "off_hand_held": {"bone": "LeftHand", "position": [0.08, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.38},
-        "carry": {"bone": "Spine2", "position": [0.0, 0.16, 0.85], "scale": 1.38},
-        "back": {"bone": "Spine2", "position": [0.0, 0.07, -0.22], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.38},
-        "head": {"bone": "Head", "position": [0.0, 0.19, 0.0], "scale": 1.38}
-      }
-    },
-    {
-      "id": "pf_storm_giant",
-      "scene": "res://assets/models/polyfork/ashen_troll.glb",
-      "scale": 0.87,
-      "nameplate_height": 2.14,
-      "collision_radius": 0.55,
-      "yaw_offset_deg": 180,
-      "animations": "polyfork_humanoid",
-      "stride": 0.85,
-      "class_style": false,
-      "vertex_colors": true,
-      "tints": {"*": "#b9b3e0"},
-      "placeholder": {"shape": "upright", "color": "#8a7a6a"},
-      "attachments": {
-        "main_hand": {"bone": "RightHand", "position": [-0.08, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.38},
-        "off_hand": {"bone": "LeftForeArm", "position": [0.14, 0.07, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.38},
-        "off_hand_held": {"bone": "LeftHand", "position": [0.08, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.38},
-        "carry": {"bone": "Spine2", "position": [0.0, 0.16, 0.85], "scale": 1.38},
-        "back": {"bone": "Spine2", "position": [0.0, 0.07, -0.22], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.38},
-        "head": {"bone": "Head", "position": [0.0, 0.19, 0.0], "scale": 1.38}
-      }
-    },
-    {
-      "id": "pf_moss_golem",
-      "scene": "res://assets/models/polyfork/mud_colossus.glb",
-      "scale": 0.75,
-      "nameplate_height": 1.97,
-      "collision_radius": 0.6,
-      "yaw_offset_deg": 180,
-      "animations": "polyfork_humanoid",
-      "stride": 1.2,
-      "class_style": false,
-      "vertex_colors": true,
-      "tints": {"*": "#a3c98c"},
-      "placeholder": {"shape": "upright", "color": "#8a7a6a"},
-      "attachments": {
-        "main_hand": {"bone": "RightHand", "position": [-0.09, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.48},
-        "off_hand": {"bone": "LeftForeArm", "position": [0.15, 0.07, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.48},
-        "off_hand_held": {"bone": "LeftHand", "position": [0.09, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.48},
-        "back": {"bone": "Spine2", "position": [0.0, 0.07, -0.24], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.48},
-        "head": {"bone": "Head", "position": [0.0, 0.21, 0.0], "scale": 1.48}
-      }
-    },
-    {
-      "id": "pf_storm_golem",
-      "scene": "res://assets/models/polyfork/cathedral_statue.glb",
-      "scale": 0.77,
-      "nameplate_height": 1.98,
-      "collision_radius": 0.6,
-      "yaw_offset_deg": 180,
-      "animations": "polyfork_humanoid",
-      "stride": 1.53,
-      "class_style": false,
-      "vertex_colors": true,
-      "tints": {"*": "#b3c4ff"},
-      "placeholder": {"shape": "upright", "color": "#8a7a6a"},
-      "attachments": {
-        "main_hand": {"bone": "RightHand", "position": [-0.09, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.44},
-        "off_hand": {"bone": "LeftForeArm", "position": [0.14, 0.07, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.44},
-        "off_hand_held": {"bone": "LeftHand", "position": [0.09, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.44},
-        "back": {"bone": "Spine2", "position": [0.0, 0.07, -0.23], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.44},
-        "head": {"bone": "Head", "position": [0.0, 0.2, 0.0], "scale": 1.44}
-      }
-    },
-    {
       "id": "pf_frost_wraith",
       "scene": "res://assets/models/polyfork/sea_ghost.glb",
       "scale": 0.98,
@@ -2091,6 +2005,112 @@
       "placeholder": {"shape": "upright", "color": "#93a4b4"}
     },
     {
+      "id": "eb_frost_giant",
+      "scene": "res://assets/models/emberfall_beasts/frost_giant.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.3,
+      "collision_radius": 0.55,
+      "yaw_offset_deg": 180,
+      "animations": "eb_frost_giant",
+      "vertex_colors": true,
+      "wields": ["Weapon"],
+      "placeholder": {"shape": "upright", "color": "#a6bccd"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [0.0, -0.095, 0.012], "scale": 1.15},
+        "carry": {"bone": "Chest", "position": [0.0, 0.0, 0.55], "scale": 1.15},
+        "head": {"bone": "Head", "position": [0.0, 0.2, 0.0], "scale": 1.15}
+      }
+    },
+    {
+      "id": "eb_storm_giant",
+      "scene": "res://assets/models/emberfall_beasts/storm_giant.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.45,
+      "collision_radius": 0.55,
+      "yaw_offset_deg": 180,
+      "animations": "eb_storm_giant",
+      "vertex_colors": true,
+      "wields": ["Weapon"],
+      "placeholder": {"shape": "upright", "color": "#9893b3"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [0.0, -0.075, 0.012], "scale": 1.15},
+        "carry": {"bone": "Chest", "position": [0.0, 0.02, 0.45], "scale": 1.15},
+        "head": {"bone": "Head", "position": [0.0, 0.2, 0.0], "scale": 1.15}
+      }
+    },
+    {
+      "id": "eb_ogre",
+      "scene": "res://assets/models/emberfall_beasts/ogre.glb",
+      "scale": 1.05,
+      "nameplate_height": 2.05,
+      "collision_radius": 0.55,
+      "yaw_offset_deg": 180,
+      "animations": "eb_ogre",
+      "vertex_colors": true,
+      "wields": ["Weapon"],
+      "placeholder": {"shape": "upright", "color": "#9c8553"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [0.0, -0.115, 0.012], "scale": 1.15},
+        "carry": {"bone": "Chest", "position": [0.0, -0.05, 0.62], "scale": 1.15},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.15}
+      }
+    },
+    {
+      "id": "eb_moss_golem",
+      "scene": "res://assets/models/emberfall_beasts/moss_golem.glb",
+      "scale": 0.95,
+      "nameplate_height": 2.15,
+      "collision_radius": 0.6,
+      "yaw_offset_deg": 180,
+      "animations": "eb_moss_golem",
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#7d7a70"}
+    },
+    {
+      "id": "eb_storm_golem",
+      "scene": "res://assets/models/emberfall_beasts/storm_golem.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.4,
+      "collision_radius": 0.6,
+      "yaw_offset_deg": 180,
+      "animations": "eb_storm_golem",
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#4d5670"}
+    },
+    {
+      "id": "eb_basalt_drake",
+      "scene": "res://assets/models/emberfall_beasts/basalt_drake.glb",
+      "scale": 0.95,
+      "nameplate_height": 1.55,
+      "collision_radius": 0.6,
+      "yaw_offset_deg": 180,
+      "animations": "eb_basalt_drake",
+      "vertex_colors": true,
+      "placeholder": {"shape": "low", "color": "#49464c"}
+    },
+    {
+      "id": "eb_cinder_drake",
+      "scene": "res://assets/models/emberfall_beasts/cinder_drake.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.85,
+      "collision_radius": 0.6,
+      "yaw_offset_deg": 180,
+      "animations": "eb_cinder_drake",
+      "vertex_colors": true,
+      "placeholder": {"shape": "low", "color": "#3a2c2e"}
+    },
+    {
+      "id": "eb_storm_drake",
+      "scene": "res://assets/models/emberfall_beasts/storm_drake.glb",
+      "scale": 0.95,
+      "nameplate_height": 2.2,
+      "collision_radius": 0.6,
+      "yaw_offset_deg": 180,
+      "animations": "eb_storm_drake",
+      "vertex_colors": true,
+      "placeholder": {"shape": "low", "color": "#6d8099"}
+    },
+    {
       "id": "eb_ghoul",
       "scene": "res://assets/models/emberfall_beasts/ghoul.glb",
       "scale": 1.2,
@@ -2324,6 +2344,54 @@
     {
       "id": "eb_flier",
       "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk"}, "run": {"clip": "Run"}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack2", "from": 0.25}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_frost_giant",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.84}, "run": {"clip": "Run", "ground_speed": 3.12}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack", "from": 0.36}, "sit": {"clip": "Sit"}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_storm_giant",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 1.05}, "run": {"clip": "Run", "ground_speed": 4.3}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack2", "from": 0.36}, "sit": {"clip": "Sit"}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_ogre",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.67}, "run": {"clip": "Run", "ground_speed": 2.59}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack", "from": 0.36}, "sit": {"clip": "Sit"}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_moss_golem",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.47}, "run": {"clip": "Run", "ground_speed": 1.44}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack", "from": 0.36}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_storm_golem",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 1.6}, "run": {"clip": "Run", "ground_speed": 5.0}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack2", "from": 0.34}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_basalt_drake",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.43}, "run": {"clip": "Run", "ground_speed": 1.53}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Breath", "from": 0.24}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_cinder_drake",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.87}, "run": {"clip": "Run", "ground_speed": 4.46}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Breath", "from": 0.24}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_storm_drake",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 2.0}, "run": {"clip": "Run", "ground_speed": 6.5}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Breath", "from": 0.24}},
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },

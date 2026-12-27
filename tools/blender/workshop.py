@@ -13,6 +13,8 @@ import bpy
 from mathutils import Matrix, Vector
 from mathutils.kdtree import KDTree
 
+BONE_WHITE, CLAW = "#d9cfb4", "#2b2521"
+
 
 def to_blender(p):
     return Vector((p[0], -p[2], p[1]))
@@ -40,6 +42,25 @@ def mirrored(p):
     return (-p[0],) + tuple(p[1:])
 
 
+def near(p, q):
+    return (Vector(p) - Vector(q)).length
+
+
+def biped(c, hips, spine, chest, neck, head, head_end, jaw, jaw_end, shoulder, elbow, hand, hand_end, hip, knee, ankle, toe):
+    c.bone("Hips", "", hips)
+    c.bone("Spine", "Hips", spine)
+    c.bone("Chest", "Spine", chest)
+    c.bone("Neck", "Chest", neck)
+    c.bone("Head", "Neck", head, head_end)
+    c.bone("Jaw", "Head", jaw, jaw_end)
+    c.pair("Arm", "Chest", shoulder)
+    c.pair("ForeArm", "Arm", elbow)
+    c.pair("Hand", "ForeArm", hand, hand_end)
+    c.pair("UpLeg", "Hips", hip)
+    c.pair("Leg", "UpLeg", knee)
+    c.pair("Foot", "Leg", ankle, toe)
+
+
 def _curve(points, steps):
     """Catmull-Rom through points of any width, `steps` pieces between each two."""
     pts = [points[0]] + list(points) + [points[-1]]
@@ -61,6 +82,8 @@ class Creature:
         self.bones = {}      # name -> (parent, joint, end)
         self.soft = []       # (bmesh-ready verts, faces, bones it may follow)
         self.hard = []       # (verts, faces, colour or function, weights: bone name or None for the skin's)
+        self.wielded = []    # the same, of what it holds: a mesh of its own ("Weapon"), so that it can be put away
+        self.holding = False  # (pieces made while this is set go there)
 
     # -------------------------------------------------------------- bones
 
@@ -88,6 +111,7 @@ class Creature:
         """A swept skin through (x, y, z, half width, half height) points."""
         ring = _curve(points, steps)
         verts, faces = [], []
+        last = None
         for i, (x, y, z, rx, ry) in enumerate(ring):
             a, b = ring[max(0, i - 1)], ring[min(len(ring) - 1, i + 1)]
             along = Vector((b[0] - a[0], b[1] - a[1], b[2] - a[2])).normalized()
@@ -95,6 +119,9 @@ class Creature:
             up = along.cross(hint).normalized()
             if up.y < 0 or (abs(up.y) < 0.2 and up.z > 0):
                 up = -up
+            if last and up.dot(last) < 0:  # (never half a turn from one ring to the next: that wrings the tube's neck)
+                up = -up
+            last = up
             side = up.cross(along).normalized()
             for s in range(sides):
                 t = math.tau * s / sides
@@ -128,9 +155,10 @@ class Creature:
     # -------------------------------------------------------------- hard pieces
 
     def piece(self, verts, faces, colour, bone=None, both=False):
-        self.hard.append(([Vector(v) for v in verts], faces, colour, bone))
+        into = self.wielded if self.holding else self.hard
+        into.append(([Vector(v) for v in verts], faces, colour, bone))
         if both:
-            self.hard.append(([Vector((-v[0], v[1], v[2])) for v in verts], [tuple(reversed(f)) for f in faces], colour,
+            into.append(([Vector((-v[0], v[1], v[2])) for v in verts], [tuple(reversed(f)) for f in faces], colour,
                               bone.replace("Left", "Right") if bone else None))
 
     def spike(self, path, r, colour, bone=None, both=False, sides=5, flat=1.0, tip=None):
@@ -177,6 +205,41 @@ class Creature:
         bm.verts.index_update()
         faces = [tuple(v.index for v in f.verts) for f in bm.faces]
         bm.free()
+        self.piece(verts, faces, colour, bone, both)
+
+    def rock(self, at, size, colour, bone, both=False, turn=(0, 0, 0), points=16, square=0.0):
+        """A boulder: the hull of points strewn over a ball. `square` (0..1) pushes them out toward a block's corners."""
+        rot = Matrix.Rotation(math.radians(turn[2]), 3, "Z") @ Matrix.Rotation(math.radians(turn[1]), 3, "Y") @ Matrix.Rotation(math.radians(turn[0]), 3, "X")
+        bm = bmesh.new()
+        for i in range(points):
+            y = 1 - 2 * (i + 0.5) / points
+            a = i * 2.39996 + self.rng.uniform(-0.35, 0.35)
+            r = math.sqrt(1 - y * y)
+            d = Vector((r * math.cos(a), y, r * math.sin(a))) * self.rng.uniform(0.88, 1.06)
+            if square:
+                most = max(abs(d.x), abs(d.y), abs(d.z))
+                d = d.lerp(d / most * 0.92, square)
+            bm.verts.new(rot @ Vector((d.x * size[0], d.y * size[1], d.z * size[2])))
+        out = bmesh.ops.convex_hull(bm, input=bm.verts)
+        bmesh.ops.delete(bm, geom=list({v for v in out["geom_interior"] + out["geom_unused"] if isinstance(v, bmesh.types.BMVert)}), context="VERTS")
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.verts.index_update()
+        verts = [Vector(at) + v.co for v in bm.verts]
+        faces = [tuple(v.index for v in f.verts) for f in bm.faces]
+        bm.free()
+        self.piece(verts, faces, colour, bone, both)
+
+    def rod(self, a, b, r, colour, bone, both=False, sides=7, end=None):
+        """A shaft, a haft or a band: round, blunt at both ends, `end` thick at its far one."""
+        a, b = Vector(a), Vector(b)
+        along = (b - a).normalized()
+        hint = Vector((1, 0, 0)) if abs(along.x) < 0.8 else Vector((0, 1, 0))
+        up = along.cross(hint).normalized()
+        side = up.cross(along).normalized()
+        verts = [p + side * (math.cos(math.tau * s / sides) * k) + up * (math.sin(math.tau * s / sides) * k)
+                 for p, k in ((a, r), (b, r if end is None else end)) for s in range(sides)]
+        faces = [(s, (s + 1) % sides, sides + (s + 1) % sides, sides + s) for s in range(sides)]
+        faces += [tuple(reversed(range(sides))), tuple(range(sides, 2 * sides))]
         self.piece(verts, faces, colour, bone, both)
 
     def eye(self, at, r, colour, bone="Head", pupil="#120d0a", out=(1, 0.15, 0.55), slit=False):
@@ -275,7 +338,27 @@ class Creature:
             n = from_blender(f.normal)
             c = paint(from_blender(f.calc_center_median()), n)
             colours.append(self._speck(c, speckle))
-        for verts, faces, colour, bone in self.hard:
+        self._lay_on(bm, self.hard, weights, colours, follow, speckle)
+        self._finish(bm, body, weights, colours)
+        arm = self._armature()
+        self._bind(body, arm)
+        if self.wielded:
+            me2 = bpy.data.meshes.new("Weapon")
+            weapon = bpy.data.objects.new("Weapon", me2)
+            bpy.context.scene.collection.objects.link(weapon)
+            bm, weights, colours = bmesh.new(), [], []
+            self._lay_on(bm, self.wielded, weights, colours, follow, speckle)
+            self._finish(bm, weapon, weights, colours)
+            self._bind(weapon, arm)
+        return arm, body
+
+    def _bind(self, ob, arm):
+        ob.parent = arm
+        ob.modifiers.new("Armature", "ARMATURE").object = arm
+
+    def _lay_on(self, bm, pieces, weights, colours, follow, speckle):
+        """Adds hard pieces to a mesh in the making, with what each of their points follows and their faces' colours."""
+        for verts, faces, colour, bone in pieces:
             made = [bm.verts.new(to_blender(v)) for v in verts]
             weights += [[(bone, 1.0)] if bone else follow(v) for v in verts]
             for face in faces:
@@ -292,6 +375,9 @@ class Creature:
                     mid = (pts[0] + pts[1] + pts[2]) / 3
                     c = colour(mid, n.normalized()) if callable(colour) else hexa(colour)
                     colours.append(self._speck(c, speckle * 0.6))
+
+    def _finish(self, bm, body, weights, colours):
+        me = body.data
         bm.verts.index_update()
         bm.to_mesh(me)
         bm.free()
@@ -307,11 +393,6 @@ class Creature:
         for i, row in enumerate(weights):
             for b, w in row:
                 body.vertex_groups[b].add([i], w, "REPLACE")
-        arm = self._armature()
-        body.parent = arm
-        mod = body.modifiers.new("Armature", "ARMATURE")
-        mod.object = arm
-        return arm, body
 
     def _speck(self, c, much):
         k = 1.0 + (self.rng.random() - 0.5) * 2 * much
@@ -351,7 +432,11 @@ class Creature:
         return ob
 
     def _material(self, me):
-        m = bpy.data.materials.new(self.name.capitalize() + "Hide")
+        name = self.name.capitalize() + "Hide"
+        if name in bpy.data.materials:  # (its weapon is painted the same way)
+            me.materials.append(bpy.data.materials[name])
+            return
+        m = bpy.data.materials.new(name)
         m.use_nodes = True
         tree = m.node_tree
         bsdf = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")

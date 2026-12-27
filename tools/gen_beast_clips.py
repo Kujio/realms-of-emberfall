@@ -4,7 +4,7 @@
 Polyfork's animals come with idle, walk and run only. This poses their own skeletons (tools/beast_rig.py, the engine;
 tools/beast_fight.py, the motions) and appends Attack, Attack2, Hit and Death to each file. The mesh, the skeleton and the
 clips a file came with stay as they were, byte for byte. The creatures in emberfall_beasts come out of Blender with a
-skeleton and no motion (tools/blender/build_beasts.py): theirs is all from here (tools/beast_gaits.py), and --speeds prints
+skeleton and no motion (tools/blender/build_beasts.py): theirs is all from here (tools/beast_gaits.py; tools/beast_big.py for giants, golems and drakes), and --speeds prints
 the ground speeds for content/models.json. Standard library only.
 
 Usage: python tools/gen_beast_clips.py [--check] [--speeds] [name...]   (--check: fail if a committed file is stale)"""
@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import beast_big as big  # noqa: E402
 import beast_fight as f  # noqa: E402
 import beast_gaits as g  # noqa: E402
 from beast_rig import Rig, add_clip, load  # noqa: E402
@@ -101,9 +102,16 @@ def biped(walk, run, hunch: float):
     return lambda rig: g.Biped(rig, walk, run, hunch).clips()
 
 
+def giant(walk, run, carry: str, heavy: float = 1.0):
+    return lambda rig: big.Giant(rig, walk, run, carry, heavy).clips()
+
+
 SPEEDS = {"serpents": (g.Serpent.speed(1.0, 40), g.Serpent.speed(0.6, 46)), "basilisk": (g.BASILISK_WALK.speed, g.BASILISK_RUN.speed),
           "heron": (g.HERON_WALK.speed, g.HERON_RUN.speed), "ghoul": (g.GHOUL_WALK.speed, g.GHOUL_RUN.speed),
-          "imp, riftling": (g.IMP_WALK.speed, g.IMP_RUN.speed)}
+          "imp, riftling": (g.IMP_WALK.speed, g.IMP_RUN.speed), "frost_giant": (big.GIANT_WALK.speed, big.GIANT_RUN.speed),
+          "storm_giant": (big.STORM_WALK.speed, big.STORM_RUN.speed), "ogre": (big.OGRE_WALK.speed, big.OGRE_RUN.speed),
+          "moss_golem": (big.GOLEM_WALK.speed, big.GOLEM_RUN.speed), "basalt_drake": (big.BASALT_WALK.speed, big.BASALT_RUN.speed),
+          "cinder_drake": (big.CINDER_WALK.speed, big.CINDER_RUN.speed)}
 
 BEASTS = {
     **{ANIMALS / f"{n}.glb": quad() for n in ("wolf", "ember_hound", "rat")},
@@ -124,6 +132,14 @@ BEASTS = {
     OURS / "ghoul.glb": biped(g.GHOUL_WALK, g.GHOUL_RUN, 40),
     OURS / "imp.glb": biped(g.IMP_WALK, g.IMP_RUN, 14),
     OURS / "riftling.glb": biped(g.IMP_WALK, g.IMP_RUN, 14),
+    OURS / "frost_giant.glb": giant(big.GIANT_WALK, big.GIANT_RUN, "low"),
+    OURS / "storm_giant.glb": giant(big.STORM_WALK, big.STORM_RUN, "staff", 0.5),
+    OURS / "ogre.glb": giant(big.OGRE_WALK, big.OGRE_RUN, "shoulder", 1.7),
+    OURS / "moss_golem.glb": giant(big.GOLEM_WALK, big.GOLEM_RUN, "fists", 1.9),
+    OURS / "storm_golem.glb": lambda rig: big.Floater(rig).clips(),
+    OURS / "basalt_drake.glb": big.basalt_drake,
+    OURS / "cinder_drake.glb": big.cinder_drake,
+    OURS / "storm_drake.glb": big.storm_drake,
 }
 
 

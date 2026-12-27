@@ -142,6 +142,28 @@ struct GuildRecord {
   std::vector<GuildMemberRecord> members;
 };
 
+// Phase 70: a guild's bank as it is after a change: its coin, every stack, and the newest lines of its list (their seq
+// counts up within the guild; lines before the first one here are forgotten).
+struct GuildBankItemRecord {
+  int slot = 0;
+  std::string item_id;
+  int count = 1;
+};
+struct GuildBankLogRecord {
+  std::int64_t seq = 0;
+  std::int64_t at = 0;
+  std::string who;
+  int kind = 0;
+  std::string item_id;
+  std::uint64_t amount = 0;
+};
+struct GuildBankRecord {
+  std::int64_t guild_id = 0;
+  std::uint64_t coin = 0;
+  std::vector<GuildBankItemRecord> items;
+  std::vector<GuildBankLogRecord> log;  // oldest first
+};
+
 // A group (Phase 12): its leader, loot rule and members in joining order. Name, level and class come
 // from the characters table.
 struct GroupMemberRecord {
@@ -231,9 +253,10 @@ class Repository {
   // Phase 18: characters, listings and corpses in one transaction (a death, a corpse looted or a
   // resurrection, together with every save still waiting), so a failure keeps them all for the retry
   // and a crash never stores one side of a move without the other. Missing listings and corpses are skipped.
+  // Phase 70: guild banks too (the bank of a guild that is gone is skipped).
   virtual DbStatus apply_batch(const std::vector<CharacterRecord>& chars, const std::vector<AuctionRecord>& auction_upserts,
                                const std::vector<std::int64_t>& auction_deletes, const std::vector<CorpseRecord>& corpse_upserts,
-                               const std::vector<std::int64_t>& corpse_deletes) = 0;
+                               const std::vector<std::int64_t>& corpse_deletes, const std::vector<GuildBankRecord>& guild_banks) = 0;
 
   // Moderation (Phase 7).
   // The account that owns a character (case-insensitive name), for bans and mutes by character name.
@@ -248,6 +271,8 @@ class Repository {
 
   // Guilds (Phase 7). nullopt when the read did not complete (a partial roster must not look whole).
   virtual std::optional<std::vector<GuildRecord>> load_guilds() = 0;
+  // Phase 70: every guild bank that holds or ever held something. nullopt when the read did not complete.
+  virtual std::optional<std::vector<GuildBankRecord>> load_guild_banks() = 0;
   // Creates the guild with `leader_char` as its leader (rank 0). Duplicate if the name is taken (any case).
   virtual DbStatus create_guild(std::string_view name, std::int64_t leader_char, std::int64_t& out_id) = 0;
   virtual DbStatus delete_guild(std::int64_t guild_id) = 0;

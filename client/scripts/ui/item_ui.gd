@@ -8,6 +8,7 @@ const UIArt := preload("res://scripts/ui/ui_art.gd")
 const UI := preload("res://scripts/ui/ui.gd")
 const ItemDb := preload("res://scripts/ui/item_db.gd")
 const ItemSlot := preload("res://scripts/ui/item_slot.gd")
+const GuildBankPage := preload("res://scripts/ui/guild_bank_page.gd")
 
 signal move_item(from_code: int, to_code: int, count: int)
 signal destroy_item(code: int, item_id: String)
@@ -15,6 +16,11 @@ signal use_item(code: int)
 signal vendor_buy(npc_id: int, item_id: String, count: int, buyback: bool)
 signal vendor_sell(npc_id: int, code: int, count: int)
 signal bank_coin(deposit: bool, amount: int)
+## Phase 70: the guild's side of the bank window is looked at (or no longer), and what is moved there. `code`: a pack slot
+## when it goes in, the guild bank's slot when it comes out.
+signal guild_bank_look(open: bool)
+signal guild_bank_move(deposit: bool, code: int, item_id: String, count: int)
+signal guild_bank_coin(deposit: bool, amount: int)
 signal trade_respond(from_id: int, accept: bool)
 signal trade_set_item(index: int, code: int)
 signal trade_set_coin(coin: int)
@@ -64,6 +70,9 @@ var _bank_grid: GridContainer
 var _bank_bags: VBoxContainer
 var _bank_coin_label: Label
 var _bank_amount: LineEdit
+var _bank_own: VBoxContainer         # Phase 70: the page of one's own bank ...
+var guild_page: GuildBankPage        # ... and the guild's
+var _bank_tabs: Array[Button] = []
 var _vendor_win: PanelContainer
 var _vendor_title: Label
 var _vendor_list: VBoxContainer
@@ -192,9 +201,25 @@ func _build_inventory() -> void:
 
 
 func _build_bank() -> void:
-	var parts: Array = _window("Bank", Vector2(40, 40), func() -> void: _bank_win.visible = false)
+	var parts: Array = _window("Bank", Vector2(40, 40), _close_bank)
 	_bank_win = parts[0]
-	var box: VBoxContainer = parts[1]
+	var frame: VBoxContainer = parts[1]
+	var tabs: HBoxContainer = HBoxContainer.new()
+	frame.add_child(tabs)
+	for guild: bool in [false, true]:
+		var tab: Button = UI.button(tabs, "Guild bank" if guild else "Your bank", func() -> void: show_guild_page(guild))
+		tab.toggle_mode = true
+		_bank_tabs.append(tab)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	frame.add_child(box)
+	_bank_own = box
+	guild_page = GuildBankPage.new()
+	frame.add_child(guild_page)
+	guild_page.setup(func(code: int) -> Control: return _slot("gbank", code))
+	guild_page.coin_asked.connect(_guild_coin)
+	guild_page.visible = false
+	_bank_tabs[0].button_pressed = true
 	UI.label(box, "Drag items between your pack and the bank; right-click moves them across.")
 	_bank_grid = GridContainer.new()
 	_bank_grid.columns = 8
@@ -374,6 +399,14 @@ func _bank_move(deposit: bool) -> void:
 		notice.emit("Enter an amount like 2p 5g 3s or 250 (copper).")
 		return
 	bank_coin.emit(deposit, amount)
+
+
+func _guild_coin(deposit: bool, text: String) -> void:
+	var amount: int = parse_coin(text)
+	if amount <= 0:
+		notice.emit("Enter an amount like 2p 5g 3s or 250 (copper).")
+		return
+	guild_bank_coin.emit(deposit, amount)
 
 
 func _set_trade_coin() -> void:
@@ -583,6 +616,14 @@ func _on_dropped(data: Dictionary, target: Control) -> void:
 	var n: int = int(data.get("count", 0))
 	var role: String = str(target.get("role"))
 	var source: String = str(data.get("source", ""))
+	if source == "gbank":  # Phase 70: out of the guild bank, onto the pack
+		if role == "inv" and not ItemDb.in_bank(int(target.get("code"))):
+			guild_bank_move.emit(false, from, str(data.get("item_id", "")), n)
+		return
+	if role == "gbank":
+		if source == "inv":
+			_to_guild_bank(from, str(data.get("item_id", "")), n)
+		return
 	if source not in ["inv", "equip"]:
 		return
 	match role:
@@ -619,7 +660,14 @@ func _on_used(target: Control) -> void:
 	if role == "trade":
 		trade_set_item.emit(int(target.get_meta("index")), ItemDb.NO_SLOT)
 		return
+	if role == "gbank":
+		if guild_page.may(false):
+			guild_bank_move.emit(false, c, id, 0)
+		return
 	if role not in ["inv", "equip"]:
+		return
+	if role == "inv" and is_guild_bank_open():
+		_to_guild_bank(c, id, 0)
 		return
 	if not vendor.is_empty() and role == "inv" and not ItemDb.in_bank(c):
 		vendor_sell.emit(int(vendor["npc_id"]), c, 0)
@@ -713,8 +761,9 @@ func is_vendor_open() -> bool:
 func show_bank(w: Dictionary) -> void:
 	bank_npc = int(w["npc_id"])
 	if bank_npc == 0:
-		_bank_win.visible = false
+		_close_bank()
 		return
+	show_guild_page(false)
 	bank_slots = maxi(1, int(w["slots"]))
 	_only_npc_window(_bank_win)
 	_rebuild_bank()
@@ -736,6 +785,42 @@ func _rebuild_bank() -> void:
 
 func is_bank_open() -> bool:
 	return bank_npc != 0 and _bank_win.visible
+
+
+func _close_bank() -> void:
+	show_guild_page(false)
+	_bank_win.visible = false
+
+
+## Phase 70: turns the bank window to the guild's side, or back. The server is asked to show it, and told when we look away.
+func show_guild_page(on: bool) -> void:
+	_bank_tabs[0].set_pressed_no_signal(not on)
+	_bank_tabs[1].set_pressed_no_signal(on)
+	if on == guild_page.visible:
+		return
+	guild_page.visible = on
+	_bank_own.visible = not on
+	_bank_win.reset_size()
+	if on:
+		guild_page.show_state({})
+	guild_bank_look.emit(on)
+
+
+func is_guild_bank_open() -> bool:
+	return is_bank_open() and guild_page.visible
+
+
+func set_guild_bank(w: Dictionary) -> void:
+	if guild_page.visible:
+		guild_page.show_state(w)
+		_bank_win.reset_size()
+
+
+func _to_guild_bank(code: int, item_id: String, count: int) -> void:
+	if guild_page.may(true):
+		guild_bank_move.emit(true, code, item_id, count)
+	else:
+		notice.emit("Your guild rank may not put anything into the guild bank." if guild_page.in_guild() else "You are not in a guild.")
 
 
 # ------------------------------------------------------------------------------ trade
@@ -990,7 +1075,7 @@ func _only_npc_window(keep: Control) -> void:
 	if keep != _vendor_win and not vendor.is_empty():
 		_close_vendor()
 	if keep != _bank_win:
-		_bank_win.visible = false
+		_close_bank()
 	if keep != _auction_win:
 		_auction_win.visible = false
 
@@ -1006,7 +1091,7 @@ func any_window_open() -> bool:
 
 func close_windows() -> void:
 	_inv_win.visible = false
-	_bank_win.visible = false
+	_close_bank()
 	_auction_win.visible = false
 	_close_vendor()
 	if not trade.is_empty():

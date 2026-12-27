@@ -631,6 +631,53 @@ bool Zone::give_from_auction(EntityId player, const ItemStackState& stack, std::
   return true;
 }
 
+// ---------------------------------------------------------------- the guild bank (zone side, Phase 70)
+
+bool Zone::is_banking(EntityId player) const {
+  const PlayerEntity* p = find(player);
+  return p && !p->dead && p->banking != 0 && npc_in_reach(*p, p->banking, "banker") != nullptr;
+}
+
+bool Zone::at_banker(EntityId player, ZoneSink& sink) {
+  PlayerEntity* p = find(player);
+  if (!p || items_locked(*p, sink)) return false;
+  if (is_banking(player)) return true;
+  send(sink, *p, proto::ChatMessage{kChatSystem, "", "You must be at a banker."});
+  return false;
+}
+
+int Zone::can_bank_for_guild(EntityId player, SlotCode slot, std::string_view item_id, ZoneSink& sink) {
+  PlayerEntity* pp = find(player);
+  if (!pp) return 0;
+  PlayerEntity& p = *pp;
+  auto say = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSystem, "", text}); };
+  const ItemStackState* s = pack_slot(slot) && slot_valid(p.inv, slot, content_, move_context(p).bank_slots) ? p.inv.at(slot) : nullptr;
+  if (!s || s->empty()) return say("Put things into the guild bank from your pack."), 0;
+  if (s->item_id != item_id) return say("That slot holds something else now; choose the item again."), 0;
+  const ItemDef* d = content_.find_item(s->item_id);
+  if (!d || d->no_trade || d->summoned) return say("That cannot go into the guild bank."), 0;
+  if (d->is_bag() && bag_has_items(p.inv, slot)) return say("Empty the bag first."), 0;
+  if (p.cast.casting() && p.cast.item_slot == slot) return say("You are using that item."), 0;
+  return s->count;
+}
+
+bool Zone::take_for_guild(EntityId player, SlotCode slot, int count) {
+  PlayerEntity* p = find(player);
+  ItemStackState* s = p ? p->inv.at(slot) : nullptr;
+  if (!s || s->empty() || count <= 0 || count > s->count) return false;
+  s->count -= count;
+  if (s->count <= 0) *s = {};
+  mark_inventory(*p);
+  return true;
+}
+
+void Zone::take_coin(EntityId player, std::uint64_t amount) {
+  PlayerEntity* p = find(player);
+  if (!p) return;
+  p->coin -= std::min(amount, p->coin);
+  mark_inventory(*p);
+}
+
 void Zone::add_coin(EntityId player, std::uint64_t amount, ZoneSink& sink) {
   PlayerEntity* p = find(player);
   if (!p || amount == 0) return;

@@ -1,4 +1,4 @@
-"""Model the creatures of our own (Phase 67) in Blender: bodies, paint and skeletons, without motion.
+"""Model the creatures of our own (Phases 67 and 70) in Blender: bodies, paint and skeletons, without motion.
 
 Run it headless, then give the results their clips:
   blender --background --factory-startup --python-exit-code 1 --python tools/blender/build_beasts.py -- [name...]
@@ -15,14 +15,11 @@ from mathutils import Vector
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from workshop import Creature, clear, export, hexa, mix  # noqa: E402
+import big_folk  # noqa: E402
+import drakes  # noqa: E402
+from workshop import BONE_WHITE, CLAW, Creature, biped, clear, export, hexa, mix, near  # noqa: E402
 
 OUT = HERE.parent.parent / "client" / "assets" / "models" / "emberfall_beasts"
-BONE_WHITE, CLAW = "#d9cfb4", "#2b2521"
-
-
-def near(p, q):
-    return (Vector(p) - Vector(q)).length
 
 
 # ------------------------------------------------------------------------------------------------ serpents
@@ -428,21 +425,6 @@ def heron():
 # ------------------------------------------------------------------------------------------------ two legs
 
 
-def biped(c, hips, spine, chest, neck, head, head_end, jaw, jaw_end, shoulder, elbow, hand, hand_end, hip, knee, ankle, toe):
-    c.bone("Hips", "", hips)
-    c.bone("Spine", "Hips", spine)
-    c.bone("Chest", "Spine", chest)
-    c.bone("Neck", "Chest", neck)
-    c.bone("Head", "Neck", head, head_end)
-    c.bone("Jaw", "Head", jaw, jaw_end)
-    c.pair("Arm", "Chest", shoulder)
-    c.pair("ForeArm", "Arm", elbow)
-    c.pair("Hand", "ForeArm", hand, hand_end)
-    c.pair("UpLeg", "Hips", hip)
-    c.pair("Leg", "UpLeg", knee)
-    c.pair("Foot", "Leg", ankle, toe)
-
-
 def ghoul():
     """Starved, hunched and long in the arm; it goes for the throat."""
     c = Creature("ghoul", 41)
@@ -584,7 +566,8 @@ def riftling():
 
 
 CREATURES = {"viper": viper, "cobra": cobra, "horned_serpent": horned_serpent, "bog_serpent": bog_serpent, "basilisk": basilisk, "harpy": harpy,
-             "thunderhawk": thunderhawk, "heron": heron, "ghoul": ghoul, "imp": imp, "riftling": riftling}
+             "thunderhawk": thunderhawk, "heron": heron, "ghoul": ghoul, "imp": imp, "riftling": riftling,
+             **big_folk.CREATURES, **drakes.CREATURES}
 
 
 def main():
@@ -596,7 +579,7 @@ def main():
         clear()
         c, paint, how = build()
         arm, body = c.make(paint, **how)
-        export(OUT / f"{name}.glb", [arm, body])
+        export(OUT / f"{name}.glb", [arm, *sorted(arm.children, key=lambda ob: ob.name == "Weapon")])
         print(f"[beasts] {name}: {len(body.data.polygons)} triangles, {len(c.bones)} bones")
 
 

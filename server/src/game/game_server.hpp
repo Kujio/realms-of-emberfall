@@ -118,6 +118,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     SocialLists social;            // friends, ignore list, muted channels (saved with the character)
     std::string reply_to;          // who last sent this character a tell (/reply)
     std::string race;              // for /who
+    bool guild_bank_open = false;  // Phase 70: they look at their guild's bank, and are shown what changes in it
     bool guild_pending = false;    // a guild creation is waiting on the database
     bool friends_dirty = false;    // send FriendsList with the next social tick
     std::uint64_t group_hash = 0;  // the last GroupState sent
@@ -175,6 +176,9 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void handle(Session& s, const proto::CraftOpen& m);
   void handle(Session& s, const proto::CraftCombine& m);
   void handle(Session& s, const proto::BankCoin& m);
+  void handle(Session& s, const proto::GuildBankOpen& m);  // Phase 70
+  void handle(Session& s, const proto::GuildBankMove& m);
+  void handle(Session& s, const proto::GuildBankCoin& m);
   void handle(Session& s, const proto::TradeRequest& m);
   void handle(Session& s, const proto::TradeRespond& m);
   void handle(Session& s, const proto::TradeSetItem& m);
@@ -368,6 +372,13 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void guild_write(std::int64_t guild_id, net::PeerId actor, std::function<db::DbStatus(db::Repository&)> write, std::function<void()> apply,
                    std::function<void()> failed = {});
   void set_guild_tag(Session& s, const std::string& tag);
+  // Phase 70: the guild bank (game_server_guild_bank.cpp).
+  bool guild_bank_holds(const Guild& g) const;  // anything that would be lost with the guild
+  // Their guild, if they stand at a banker, their rank may do this, and nothing about the guild is being stored; else
+  // nullptr, and they are told why.
+  Guild* guild_bank_for(Session& s, Zone& z, GuildPerm perm);
+  void guild_bank_changed(Session& s, Guild& g);  // stores it with the character, and shows it to those looking
+  void send_guild_bank(Session& s);
   // Friends, ignore, channels, /who.
   // mode: +1 add only, -1 remove only, 0 toggle.
   void friend_toggle(Session& s, const std::string& raw, int mode);
@@ -438,7 +449,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   // batch becomes the new carry. Returns true when everything is stored.
   bool commit_with_carry(db::Repository& repo, std::vector<db::CharacterRecord> chars, std::vector<db::AuctionRecord> up,
                          const std::vector<std::int64_t>& del, std::vector<db::CorpseRecord> corpse_up = {},
-                         const std::vector<std::int64_t>& corpse_del = {});
+                         const std::vector<std::int64_t>& corpse_del = {}, std::vector<db::GuildBankRecord> banks = {});
   // Auctions: collect what sold or expired for this seller, then show the board.
   void collect_auctions(Session& s, Zone& z);
   void send_auction_page(Session& s, const AuctionQuery& q);
@@ -514,6 +525,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   proto::CreateOptions create_options_;
   AuctionHouse auctions_;
   bool auctions_loaded_ = false;
+  std::set<std::int64_t> pending_banks_;     // Phase 70: guilds whose bank changed since the last flush
   std::set<std::int64_t> pending_auctions_;  // listing ids changed since the last flush (game thread)
   bool retry_saves_ = false;                  // a save batch failed: flush again even with nothing new (game thread)
   bool shutting_down_ = false;                // Phase 18: no new connections or packets, and no lingering
@@ -533,7 +545,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     std::set<std::int64_t> del;
     std::map<std::int64_t, db::CorpseRecord> corpse_up;  // Phase 18: newest per corpse
     std::set<std::int64_t> corpse_del;
-    bool empty() const { return chars.empty() && up.empty() && del.empty() && corpse_up.empty() && corpse_del.empty(); }
+    std::map<std::int64_t, db::GuildBankRecord> banks;  // Phase 70: newest per guild
+    bool empty() const { return chars.empty() && up.empty() && del.empty() && corpse_up.empty() && corpse_del.empty() && banks.empty(); }
   };
   SaveCarry carry_;
   std::vector<std::uint8_t> send_buf_;
