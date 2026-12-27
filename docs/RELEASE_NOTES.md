@@ -14,7 +14,7 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 ## What is new
 
 - **Your armour shows**: helmets and hoods, shoulders, gloves, belts and boots are drawn on every character, yours and everyone else's.
-- **Every upgrade looks different**: cloth, leather, chain and plate each change shape four times and colour eight times between level 1 and 54.
+- **Better armour looks better**: cloth, leather, chain and plate each come in eight tiers from level 1 to 54, every tier in colours of its own and with four grades of shape between them.
 - **Every race wears them**, each piece fitted to the body. Hired companions wear theirs too.
 
 # Realms of Emberfall 0.64.0

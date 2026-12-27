@@ -92,10 +92,10 @@ Protocol v44, so clients must be updated with the server. The database is unchan
 - **What you wear is what everyone sees**: headgear, shoulders, gloves, belt and boots are drawn over the outfit that the chest piece picks. 80 pieces modelled in Blender: cloth, leather, chain and
   plate, five slots, four grades of shape, from a dented cap to a horned helm. Each of the eight tiers has colours of its own, so all 32 kinds of set look different.
 - **They fit every body**: `tools/armor_fit.py` measures the 19 player models, and the client bends each piece to the body that wears it. The model's own garment underneath is put away.
-- **Hired companions too**: the server already gave them real gear, and now sends all of it.
+- **Hired companions too**: the server already gave them real gear, and now sends its head, shoulders, hands, waist and feet. The chest of some kinds stays the one they are meant to be seen in (`seen_in`).
 
 **Frame rate** (Intel Iris Xe, vsync off; 100 walking players in one view, `--lineup DIR --crowd`): 18.6 to 18.8 ms a frame without the pieces, 19.5 to 20.0 ms with a full set on everyone (about 54 and
-50 frames a second). A set is one mesh and one draw, and replaces several of the model's own. Its shadow was most of the cost, so only characters within 14 m cast it. A set takes up to 14 ms to
+50 frames a second). A set is one mesh and one draw, and replaces several of the model's own. Its shadow was most of the cost, so other characters cast it only within 14 m of the camera. A set takes up to 14 ms to
 make the first time it is seen; after that a character in it is built in about 1 ms.
 
 **Checks**: server tests of the messages for players and companions; client tests that every armour item has shapes and colours and that every body wears a full set; broken copies in the

@@ -3470,9 +3470,9 @@ is another game's race name, and it was replaced.
 
 - **Each piece is modelled once and bent to the body at run time.** 80 pieces for 19 bodies would be 1520 meshes to build, ship and keep in step. The fit is measured from the models by a tool,
   so a new body needs no hand work, only a look at the pictures.
-- **Four grades of shape, eight of colour.** Eight shapes for every slot and kind would double the modelling for differences few would notice; a colouring for each tier keeps every upgrade visible.
+- **Four grades of shape, eight of colour.** Eight shapes for every slot and kind would double the modelling for differences few would notice; a colouring for each tier keeps every new tier visible.
 - **One mesh for all that is worn**, made when first seen and kept. Five more skinned meshes for each player would have cost far more in a crowd than the triangles do.
-- **Worn armour casts its own shadow only near the camera** (14 m). In a crowd of a hundred its shadows cost more than drawing it; the body still casts one.
+- **Other characters' armour casts its own shadow only near the camera** (14 m); one's own always does, being one character that is always looked at. In a crowd of a hundred its shadows cost more than drawing it; the body still casts one.
 - **The chest stays an outfit.** The models come dressed, each in clothes of its own cut, and a breastplate would have to go over all of them.
 - **Ears may show beside a helmet.** Elves and orcs are known by them.
 - **The slots are fields of the messages, not a list**, as the weapons, chest and head already were.
