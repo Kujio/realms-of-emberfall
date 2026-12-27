@@ -49,6 +49,8 @@ var bank_coin_amount: int = 0
 var bank_slots: int = 16
 var sheet: Dictionary = {}
 var _helmet_box: CheckBox
+var _helmet_wait: Timer  # runs while the server has not answered the box
+var _helmet_asked: bool = true  # what it was asked for
 var vendor: Dictionary = {}    # the open VendorWindow ({} = closed)
 var bank_npc: int = 0
 var trade: Dictionary = {}     # the open TradeState
@@ -196,6 +198,11 @@ func _build_inventory() -> void:
 	_helmet_box.disabled = true  # (until the server has said how it is)
 	_helmet_box.set_pressed_no_signal(true)
 	_helmet_box.toggled.connect(_on_helmet_box)
+	_helmet_wait = Timer.new()
+	_helmet_wait.one_shot = true
+	_helmet_wait.wait_time = 2.0
+	_helmet_wait.timeout.connect(_free_helmet_box)
+	add_child(_helmet_wait)
 	side.add_child(_helmet_box)
 	UI.label(box, "Pack")
 	_pack = HBoxContainer.new()
@@ -571,23 +578,27 @@ func set_inventory(inv: Dictionary) -> void:
 		_rebuild_trade()
 
 
-## Phase 73: the box turns when the server says so (the character sheet), which it may not: until then, or for two
-## seconds at most, it takes no other click, so that a second one is never the first over again.
+## Phase 73: the box turns when the server says so (a character sheet with what was asked for), which it may not: until
+## then, or for two seconds at most, it takes no other click, so that a second one is never the first over again.
 func _on_helmet_box(on: bool) -> void:
 	_helmet_box.set_pressed_no_signal(not on)
 	_helmet_box.disabled = true
-	get_tree().create_timer(2.0).timeout.connect(_free_helmet_box)
+	_helmet_asked = on
+	_helmet_wait.start()
 	show_helmet.emit(on)
 
 
 func _free_helmet_box() -> void:
+	_helmet_wait.stop()
 	_helmet_box.disabled = sheet.is_empty()
 
 
 func set_sheet(s: Dictionary) -> void:
 	sheet = s
-	_helmet_box.disabled = false
-	_helmet_box.set_pressed_no_signal(not bool(s.get("helmet_hidden", false)))
+	var shown: bool = not bool(s.get("helmet_hidden", false))
+	_helmet_box.set_pressed_no_signal(shown)
+	if _helmet_wait.is_stopped() or shown == _helmet_asked:  # (else a sheet about something else)
+		_free_helmet_box()
 	_rebuild_stats()
 
 
