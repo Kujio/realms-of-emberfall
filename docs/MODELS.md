@@ -400,7 +400,7 @@ Headgear, shoulders, gloves, belts, boots, chests, sleeves, bracers, leggings, c
 - **Its shapes**: `tools/blender/build_armor.py` (with `armor_parts.py` and `armor_body.py`) models 152 pieces, `<kind>_<slot>_<grade>`, around unit-sized sockets, and writes `client/data/armor_pieces.json`.
   Rims, studs and cords are marked as they are made and left out of what is drawn past 14 m (`Part.fine`).
 - **Its fit**: `python3 tools/armor_fit.py` measures each player model's head, shoulders, trunk, arms, hands, waist, legs and feet, says how the trunk bends and where a cloak hangs, cuts gloves, shoes, sleeves and leggings from the body, and lists the garments a piece replaces, in
-  `client/data/armor_fit.json`. Run it after adding or changing a player model (`--show` prints the sizes; CI runs `--check`).
+  `client/data/armor_fit.json`. Run it after adding or changing a player model (`--show` prints the sizes; CI runs `--check`, which compares marks of the tool, the models and the file, since machines round what they measure differently).
 - **Its colours**: `armor_looks` in `content/appearance.json`, for each kind of armour a list of tiers. An item wears the last whose `min_level` its `req_level` reaches; `grade` (1-4) picks the shapes,
   and the seven slots `main`, `second`, `trim`, `strap`, `gem`, `dark` and `soft` each have a colour and a finish (`cloth`, `leather`, `steel`, `polished`, `gem`, or `glow` for the gem alone).
 

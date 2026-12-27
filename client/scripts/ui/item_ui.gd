@@ -195,9 +195,7 @@ func _build_inventory() -> void:
 	_helmet_box.focus_mode = Control.FOCUS_NONE
 	_helmet_box.disabled = true  # (until the server has said how it is)
 	_helmet_box.set_pressed_no_signal(true)
-	_helmet_box.toggled.connect(func(on: bool) -> void:  # it turns when the server says so, which it may not
-		_helmet_box.set_pressed_no_signal(not on)
-		show_helmet.emit(on))
+	_helmet_box.toggled.connect(_on_helmet_box)
 	side.add_child(_helmet_box)
 	UI.label(box, "Pack")
 	_pack = HBoxContainer.new()
@@ -571,6 +569,19 @@ func set_inventory(inv: Dictionary) -> void:
 		_rebuild_bank()
 	if not trade.is_empty():
 		_rebuild_trade()
+
+
+## Phase 73: the box turns when the server says so (the character sheet), which it may not: until then, or for two
+## seconds at most, it takes no other click, so that a second one is never the first over again.
+func _on_helmet_box(on: bool) -> void:
+	_helmet_box.set_pressed_no_signal(not on)
+	_helmet_box.disabled = true
+	get_tree().create_timer(2.0).timeout.connect(_free_helmet_box)
+	show_helmet.emit(on)
+
+
+func _free_helmet_box() -> void:
+	_helmet_box.disabled = sheet.is_empty()
 
 
 func set_sheet(s: Dictionary) -> void:
