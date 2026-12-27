@@ -4,6 +4,7 @@
 ## stunned flags, combat, casts, and combat events (attacks and hits).
 extends Node3D
 
+const DeedMark := preload("res://scripts/world/deed_mark.gd")
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
 const VisualLibrary := preload("res://scripts/world/visual_library.gd")
 const MAX_BUFFER: int = 40
@@ -76,6 +77,7 @@ var _buffer: Array[Dictionary] = []
 var _tag: Label3D
 var guild: String = ""  # players: their guild, shown under the name
 var title: String = ""  # players: the title they go by, after the name (Phase 61)
+var deed_mark: int = 0  # players: what their deeds have earned (Phase 69, deed_mark.gd)
 var _last_pos: Vector3 = Vector3.ZERO
 var _has_last: bool = false
 var _speed: float = 0.0
@@ -113,6 +115,7 @@ func _apply_spawn(spawn: Dictionary) -> void:
 	scale_factor = clampf(float(spawn["scale"]), 0.1, 10.0)
 	guild = str(spawn.get("guild", ""))
 	title = str(spawn.get("title", "")) if kind == KIND_PLAYER else ""
+	deed_mark = int(spawn.get("mark", 0)) if kind == KIND_PLAYER else 0
 	if (kind == KIND_PLAYER or is_companion()) and spawn.has("main_hand"):
 		equipment = {"main_hand": str(spawn["main_hand"]), "off_hand": str(spawn["off_hand"]), "ranged": str(spawn["ranged"]),
 			"chest": str(spawn.get("chest", "")), "head": str(spawn.get("head", ""))}
@@ -128,6 +131,7 @@ func refresh(spawn: Dictionary) -> void:
 	if _tag != null:
 		_tag.text = _tag_text()
 		_tag.modulate = _tag_color()
+		DeedMark.show_on(_tag, deed_mark)
 	_sync_flags(false)
 
 
@@ -200,6 +204,7 @@ func _ready() -> void:
 	_tag.modulate = _tag_color()
 	_tag.no_depth_test = true
 	add_child(_tag)
+	DeedMark.show_on(_tag, deed_mark)
 	_sync_quest_sign()
 	if kind == KIND_CORPSE:
 		visual.anim.set_dead(true, not fresh_death)
@@ -519,7 +524,7 @@ func bubble_point() -> Vector3:
 	if _tag == null or not is_inside_tree():
 		return global_position + Vector3.UP * 2.2 if is_inside_tree() else position + Vector3.UP * 2.2
 	var lines: int = _tag.text.count("\n") + 1
-	return _tag.global_position + Vector3.UP * (0.08 + 0.11 * float(lines)) * _tag.scale.y
+	return _tag.global_position + Vector3.UP * (0.08 + 0.11 * float(lines) + (0.28 if deed_mark > 0 else 0.0)) * _tag.scale.y
 
 
 ## Phase 38: bubbles show while the entity is drawn (not past the quality level's distance).

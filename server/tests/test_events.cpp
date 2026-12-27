@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <set>
@@ -56,6 +57,14 @@ EventDef rift() {
 EventDef giant() {
   EventDef e = basic(EventKind::Giant);
   e.leader = "the_drowned_reeve";
+  return e;
+}
+
+EventDef siege() {
+  EventDef e = march();
+  e.kind = EventKind::Siege;
+  e.watch = "emberhold_watchman";
+  e.posts = {{-20, -3}, {-20, 3}};
   return e;
 }
 
@@ -195,14 +204,14 @@ TEST_CASE("events: what comes next suits those who are on, and is not what was o
   }
   Rng rng(5);
   EventDirector next(R);
-  CHECK(next.pick(all, {5}, 99.0, rng) == nullptr);
-  CHECK(next.pick(all, {}, 100.0, rng) == nullptr);
-  CHECK(next.pick(all, {30}, 100.0, rng) == nullptr);  // nothing for them
-  REQUIRE(next.pick(all, {55}, 100.0, rng) == &all[6]);
+  CHECK(next.pick(all, {5}, 99.0, rng, ConRules{}) == nullptr);
+  CHECK(next.pick(all, {}, 100.0, rng, ConRules{}) == nullptr);
+  CHECK(next.pick(all, {30}, 100.0, rng, ConRules{}) == nullptr);  // nothing for them
+  REQUIRE(next.pick(all, {55}, 100.0, rng, ConRules{}) == &all[6]);
   double now = 100.0;
   std::vector<std::string> on;
   for (int i = 0; i < 60; ++i) {
-    const EventDef* e = next.pick(all, {5, 6}, now, rng);
+    const EventDef* e = next.pick(all, {5, 6}, now, rng, ConRules{});
     REQUIRE(e);
     CHECK(e->max_level == 8);
     for (std::size_t k = on.size() > 4 ? on.size() - 4 : 0; k < on.size(); ++k) CHECK(on[k] != e->id);
@@ -210,18 +219,64 @@ TEST_CASE("events: what comes next suits those who are on, and is not what was o
     next.over(*e, now, rng);
     CHECK(next.next_at() >= now + static_cast<double>(R.gap_min));
     CHECK(next.next_at() <= now + static_cast<double>(R.gap_max));
-    CHECK(next.pick(all, {5, 6}, next.next_at() - 1.0, rng) == nullptr);
+    CHECK(next.pick(all, {5, 6}, next.next_at() - 1.0, rng, ConRules{}) == nullptr);
     now = next.next_at();
   }
   // The one there is comes again, when there is no other.
   next.over(all[6], now, rng);
-  CHECK(next.pick(all, {55}, next.next_at(), rng) == &all[6]);
+  CHECK(next.pick(all, {55}, next.next_at(), rng, ConRules{}) == &all[6]);
   // More of those on are of its levels: it is likelier.
   EventDirector fresh(R);
   int high = 0;
-  for (int i = 0; i < 400; ++i) high += fresh.pick({all[0], all[6]}, {5, 55, 56, 57}, 200.0, rng)->min_level == 50 ? 1 : 0;
+  for (int i = 0; i < 400; ++i) high += fresh.pick({all[0], all[6]}, {5, 55, 56, 57}, 200.0, rng, ConRules{})->min_level == 50 ? 1 : 0;
   CHECK(high > 250);
   CHECK(high < 350);
+}
+
+TEST_CASE("events: what comes of losing one comes soon, before anything else, if it still suits anybody", "[events]") {
+  EventRules R;
+  R.first_seconds = 100.0f;
+  std::vector<EventDef> all(3, basic(EventKind::March));
+  all[0].id = "first";
+  all[1].id = "worse";
+  all[1].only_after = true;
+  all[2].id = "other";
+  Rng rng(5);
+  EventDirector next(R);
+  for (int i = 0; i < 40; ++i) CHECK(next.pick(all, {18}, 100.0, rng, ConRules{}) != &all[1]);  // it comes no other way
+  next.over(all[0], 200.0, rng, &all[1]);
+  CHECK(next.next_at() == Catch::Approx(200.0 + static_cast<double>(R.follow_seconds)));
+  CHECK(next.pick(all, {18}, next.next_at() - 1.0, rng, ConRules{}) == nullptr);
+  CHECK(next.pick(all, {18}, next.next_at(), rng, ConRules{}) == &all[1]);
+  CHECK(next.pick(all, {18}, next.next_at(), rng, ConRules{}) != &all[1]);  // once
+  // Whom it would have been for have gone.
+  next.over(all[0], 1000.0, rng, &all[1]);
+  const double due = next.next_at();
+  CHECK(next.pick(all, {50}, due, rng, ConRules{}) == nullptr);
+  CHECK(next.next_at() == Catch::Approx(due + static_cast<double>(R.gap_min)));
+  CHECK(next.pick(all, {18}, next.next_at(), rng, ConRules{}) != &all[1]);
+  // So does it if everybody has: it does not lie in wait for whoever comes on hours later.
+  next.over(all[0], 3000.0, rng, &all[1]);
+  const double unseen = next.next_at();
+  CHECK(next.pick(all, {}, unseen, rng, ConRules{}) == nullptr);
+  CHECK(next.next_at() == Catch::Approx(unseen + static_cast<double>(R.gap_min)));
+  CHECK(next.pick(all, {18}, next.next_at(), rng, ConRules{}) != &all[1]);
+  // One a little past its levels, to whom it is still worth something, is reason enough.
+  next.over(all[0], 4000.0, rng, &all[1]);
+  REQUIRE(event_open_to(all[1], all[1].max_level + 1, ConRules{}));
+  CHECK(next.pick(all, {all[1].max_level + 1}, 4100.0, rng, ConRules{}) == &all[1]);
+  // One a little short of its levels may still help, and it comes for them.
+  next.over(all[0], 5000.0, rng, &all[1]);
+  CHECK(next.pick(all, {all[1].min_level - kEventLevelsShort}, 5100.0, rng, ConRules{}) == &all[1]);
+}
+
+TEST_CASE("events: a guard's blow at the gate is a help, whatever the levels", "[events]") {
+  const EventRules R;
+  CHECK(siege_blow(R, 1000, true, false) == 20);
+  CHECK(siege_blow(R, 1000, true, true) == 4);
+  CHECK(siege_blow(R, 10000, false, false) == 200);
+  CHECK(siege_blow(R, 3, true, true) == 1);
+  CHECK(siege_blow(R, -5, false, false) == 1);
 }
 
 // ---------------------------------------------------------------- the content
@@ -249,7 +304,23 @@ TEST_CASE("events: every open land has them, and what they pay in", "[events][co
     }));
     CHECK(event_counts_for(e.max_level, e.max_level, content().rules.con));
   }
-  CHECK(kinds.size() == 3);
+  CHECK(kinds.size() == 4);
+  // Phase 69: every city is attacked; and no rift is left open for nothing: something worse comes of it, and in the end it is over.
+  for (const ZoneDef& z : content().zones)
+    if (z.kind == "hub") CHECK(std::count_if(ec().events.begin(), ec().events.end(), [&](const EventDef& e) { return e.zone == z.id && e.kind == EventKind::Siege; }) >= 1);
+  for (const EventDef& e : ec().events) {
+    if (e.kind == EventKind::Rift) CHECK_FALSE(e.if_lost.empty());
+    int more = 0;
+    for (const EventDef* at = &e; !at->if_lost.empty(); ++more) {
+      const EventDef* next = ec().find(at->if_lost);
+      REQUIRE(next);
+      REQUIRE(more < 5);
+      // Those who lost one can stand up to what comes of it.
+      CHECK(next->min_level - kEventLevelsShort <= at->max_level);
+      CHECK(next->max_level >= at->min_level);
+      at = next;
+    }
+  }
   CHECK(ec().find("no such") == nullptr);
   CHECK(std::string(event_kind_text(EventKind::Rift)) == "rift");
 }
@@ -275,7 +346,7 @@ TEST_CASE("events: a broken events.json is refused, with what is wrong with it",
       {[](json& d) { d["events"] = 5; }, "events"},
       {[](json& d) { d["events"][0] = "x"; }, "events[0]"},
       {[](json& d) { d["events"].push_back(d["events"][0]); }, "defined twice"},
-      {[&](json& d) { one(d, "raid_steppe")["kind"] = "parade"; }, "kind must be march, rift or giant"},
+      {[&](json& d) { one(d, "raid_steppe")["kind"] = "parade"; }, "kind must be march, rift, giant or siege"},
       {[&](json& d) { one(d, "raid_steppe")["zone"] = "emberhold"; }, "events are for the open country"},
       {[&](json& d) { one(d, "raid_steppe")["zone"] = "atlantis"; }, "unknown zone 'atlantis'"},
       {[&](json& d) { one(d, "raid_steppe")["way"].push_back({1}); }, "a point must be [x, z]"},
@@ -290,6 +361,18 @@ TEST_CASE("events: a broken events.json is refused, with what is wrong with it",
       {[&](json& d) { one(d, "giant_redrock").erase("leader"); }, "a giant needs a leader"},
       {[&](json& d) { one(d, "rift_steppe").erase("shard"); }, "has a shard"},
       {[&](json& d) { one(d, "rift_steppe")["way"] = json::array(); }, "a rift has 1..8 shards"},
+      // Phase 69
+      {[](json& d) { d["rules"]["raider_blow"] = 0.9; }, "raider_blow is out of range"},
+      {[&](json& d) { one(d, "siege_emberhold")["zone"] = "emberglade"; }, "only a city's gate is attacked"},
+      {[&](json& d) { one(d, "siege_emberhold").erase("watch"); }, "has a watch"},
+      {[&](json& d) { one(d, "siege_emberhold")["watch"] = 7; }, "'posts' must be a list"},
+      {[&](json& d) { one(d, "siege_emberhold")["watch"]["mob"] = "field_rat"; }, "which is no guard"},
+      {[&](json& d) { one(d, "siege_emberhold")["watch"]["posts"] = json::array(); }, "its watch needs 1..12 posts"},
+      {[&](json& d) { one(d, "siege_emberhold")["watch"]["posts"][0] = {9000, 0}; }, "a post of its watch is outside"},
+      {[&](json& d) { one(d, "rift_steppe")["if_lost"] = "nothing"; }, "if_lost names unknown event 'nothing'"},
+      {[&](json& d) { one(d, "raid_steppe")["if_lost"] = "rift_steppe"; }, "round in a circle"},
+      {[&](json& d) { one(d, "giant_hollowpine").erase("if_lost"); }, "none leads to it"},
+      {[&](json& d) { one(d, "siege_emberhold")["only_after"] = "yes"; }, "only_after"},
   };
   for (const auto& [spoil, want] : broken) {
     ContentDocs docs = good;
@@ -304,6 +387,244 @@ TEST_CASE("events: a broken events.json is refused, with what is wrong with it",
     }
     CHECK(said.find(want) != std::string::npos);
   }
+}
+
+// ---------------------------------------------------------------- at a city's gate (Phase 69)
+
+TEST_CASE("events: the watch turn out for an attack on their city, and fight beside us", "[events][siege][zone]") {
+  Field f(siege());
+  REQUIRE(f.zone.start_event(f.def, 3.0f, f.sink));
+  f.run(1);
+  const auto watch = f.of(EventRole::Watch);
+  REQUIRE(watch.size() == 2);  // at their posts while the city waits
+  auto st = f.sink.last<proto::EventState>(f.me);
+  CHECK(st->kind == 3);
+  CHECK(st->watch == 2);
+  CHECK(st->watch_of == 2);
+  CHECK(st->stakes.empty());
+  REQUIRE(f.until(5, [&] { return f.event().phase == EventPhase::Running; }));
+  f.run(20);
+  const EntityId raider = f.of(EventRole::Raider).at(0);
+  // They go for it by themselves, and it for them: neither falls in a blow or two.
+  REQUIRE(f.until(30, [&] { return f.zone.find_mob(raider)->npc_damage > 0; }));
+  f.run(20 * 4);
+  const MobEntity* m = f.zone.find_mob(raider);
+  REQUIRE(m);
+  CHECK(m->hp > m->stats.max_hp / 2);
+  REQUIRE(f.until(30, [&] {
+    const MobEntity* a = f.zone.find_mob(watch[0]);
+    const MobEntity* b = f.zone.find_mob(watch[1]);
+    return a->hp < a->stats.max_hp || b->hp < b->stats.max_hp;
+  }));
+  // Theirs may be the last blow: we did most of it, and it is ours all the same.
+  MobEntity* mine = f.zone.find_mob(raider);
+  REQUIRE(mine);
+  mine->npc_damage = 5;
+  mine->damage_by = {{f.zone.find(f.me)->char_id, 50}};
+  f.zone.find(f.me)->pos = {mine->pos.x + 6.0f, 0, mine->pos.z};
+  const auto xp = f.zone.find(f.me)->xp;
+  const auto slain = f.zone.find(f.me)->quests.deeds().count(tally::kKill);
+  REQUIRE(f.until(20, [&] {
+    MobEntity* o = f.zone.find_mob(raider);
+    if (!o || !o->alive()) return true;
+    o->hp = 1;
+    return false;
+  }));
+  CHECK(f.zone.find(f.me)->xp > xp);
+  CHECK(f.zone.find(f.me)->quests.deeds().count(tally::kKill) == slain + 1);
+  // Over, they go again.
+  f.zone.find(f.me)->pos = {40, 0, 0};
+  f.zone.stop_event(f.sink);
+  CHECK(f.of(EventRole::Watch).empty());
+}
+
+TEST_CASE("events: a gate held counts as one, and what the guards did alone is nobody's", "[events][siege][zone]") {
+  Field f(siege());
+  f.def.if_lost = "siege_cragmouth";
+  f.begin();
+  f.run(25);
+  CHECK(f.sink.last<proto::EventState>(f.me)->stakes == "If it is lost, Cragmouth is next.");
+  MobEntity* m = f.zone.find_mob(f.of(EventRole::Raider).at(0));
+  m->npc_damage = m->stats.max_hp;
+  const auto xp = f.zone.find(f.me)->xp;
+  f.slay(m->id);
+  CHECK(f.zone.find(f.me)->xp == xp);
+  REQUIRE(f.until(5, [&] { return !f.of(EventRole::Leader).empty(); }));
+  for (const auto id : f.of(EventRole::Raider)) f.slay(id);
+  f.slay(f.of(EventRole::Leader).at(0));
+  REQUIRE(f.until(3, [&] { return f.event().phase == EventPhase::Won; }));
+  CHECK(f.zone.find(f.me)->quests.deeds().count(tally::kEventSiege) == 1);
+  CHECK(f.zone.find(f.me)->quests.deeds().count(tally::kEventRaid) == 0);
+  CHECK(f.sink.chat_count(f.me, "does not end here") == 0);
+  REQUIRE(f.until(40, [&] { return f.zone.event() == nullptr; }));
+  CHECK(f.of(EventRole::Watch).empty());
+}
+
+TEST_CASE("events: nobody is set upon for living in a city, or for coming through its gate", "[events][siege][zone]") {
+  EventDef d = siege();
+  d.posts = {{60, 60}};  // (out of the way)
+  d.way = {{-160, 0}, {-80, 0}, {0, 0}};
+  Field f(d);
+  f.zone.find(f.me)->pos = {-300, 0, 300};
+  f.begin();
+  f.run(20);
+  const EntityId raider = f.of(EventRole::Raider).at(0);
+  const auto beside = [&](EntityId id, float off) {
+    const MobEntity* m = f.zone.find_mob(raider);
+    f.zone.find(id)->pos = {m->pos.x + 3.0f, 0, m->pos.z + off};
+  };
+  const EntityId young = f.add("Newcomer", 5, -300, 300);  // far too young for it
+  f.run(20 * 11);
+  f.run(20 * 5, [&] { beside(young, 3.0f); });
+  CHECK_FALSE(f.zone.find_mob(raider)->threat.contains(young));
+  // One it is for, who has just come in, is let be a moment, and no longer.
+  const EntityId late = f.add("Latecomer", 20, -300, 300);
+  f.run(20 * 5, [&] { beside(late, -3.0f); });
+  CHECK_FALSE(f.zone.find_mob(raider)->threat.contains(late));
+  bool noticed = false;
+  f.run(20 * 8, [&] {
+    const MobEntity* m = f.zone.find_mob(raider);
+    noticed = noticed || (m && m->threat.contains(late));
+    if (m && !noticed) beside(late, -3.0f);
+  });
+  CHECK(noticed);
+  // Whoever strikes one has only themselves to blame.
+  REQUIRE(f.zone.find_mob(raider));
+  beside(young, 0.0f);
+  f.zone.set_target(young, raider, f.sink);
+  f.zone.set_auto_attack(young, true, f.sink);
+  bool turned = false;
+  f.run(20 * 15, [&] {
+    const MobEntity* m = f.zone.find_mob(raider);
+    turned = turned || (m && m->threat.contains(young));
+    if (!m || turned) return;
+    beside(young, 0.0f);
+    PlayerEntity* p = f.zone.find(young);
+    p->yaw = static_cast<float>(std::atan2(p->pos.x - m->pos.x, p->pos.z - m->pos.z));
+  });
+  CHECK(turned);
+}
+
+TEST_CASE("events: a raider struck does not turn on a newcomer of the same group", "[events][siege][zone]") {
+  EventDef d = siege();
+  d.posts = {{60, 60}};
+  Field f(d);
+  f.begin();
+  f.run(20 * 11);
+  const EntityId young = f.add("Newcomer", 5, -300, 300);
+  f.run(20 * 11);
+  GroupRegistry reg;
+  REQUIRE(reg.invite(f.zone.find(f.me)->char_id, "Aldric", f.zone.find(young)->char_id, 1e9).ok());
+  REQUIRE(reg.accept(f.zone.find(young)->char_id, "Newcomer").ok());
+  f.zone.set_groups(&reg);
+  const EntityId raider = f.of(EventRole::Raider).at(0);
+  bool fought = false;
+  bool pulled_in = false;
+  f.run(20 * 6, [&] {
+    const MobEntity* m = f.zone.find_mob(raider);
+    if (!m) return;
+    f.zone.find(f.me)->pos = {m->pos.x + 1.5f, 0, m->pos.z};
+    f.zone.find(young)->pos = {m->pos.x + 4.0f, 0, m->pos.z};
+    fought = fought || m->threat.contains(f.me);
+    pulled_in = pulled_in || m->threat.contains(young);
+  });
+  CHECK(fought);
+  CHECK_FALSE(pulled_in);
+}
+
+TEST_CASE("events: falling at a city's gate costs nothing learned", "[events][siege][zone]") {
+  for (const bool city : {true, false}) {
+    Field f(city ? siege() : march());
+    if (city) f.def.posts = {{60, 60}};
+    f.begin();
+    f.run(20 * 11);
+    const EntityId raider = f.of(EventRole::Raider).at(0);
+    PlayerEntity* p = f.zone.find(f.me);
+    f.zone.grant_xp(f.me, 5000, f.sink);
+    const auto xp = p->xp;
+    for (int i = 0; i < 20 * 40 && !f.zone.find(f.me)->dead; ++i) {
+      p = f.zone.find(f.me);
+      const MobEntity* m = f.zone.find_mob(raider);
+      REQUIRE(m);
+      p->pos = {m->pos.x + 1.5f, 0, m->pos.z};
+      p->hp = 1;
+      f.zone.tick(++f.t, f.sink);
+    }
+    REQUIRE(f.zone.find(f.me)->dead);
+    if (city) CHECK(f.zone.find(f.me)->xp == xp);
+    else CHECK(f.zone.find(f.me)->xp < xp);
+  }
+}
+
+TEST_CASE("events: nor does the poison of a raider who fell first", "[events][siege][zone]") {
+  Field f(siege());
+  f.def.posts = {{60, 60}};
+  f.begin();
+  f.zone.grant_xp(f.me, 5000, f.sink);
+  const EntityId raider = f.of(EventRole::Raider).at(0);
+  f.zone.force_effect(f.me, spell("rotting_grip"), 20, f.sink, raider);
+  f.zone.gm_kill_mob(raider, f.sink);
+  f.run(20 * 2);
+  REQUIRE_FALSE(f.zone.find_mob(raider));
+  const auto xp = f.zone.find(f.me)->xp;
+  for (int i = 0; i < 20 * 30 && !f.zone.find(f.me)->dead; ++i) {
+    f.zone.find(f.me)->hp = 1;
+    f.zone.tick(++f.t, f.sink);
+  }
+  REQUIRE(f.zone.find(f.me)->dead);
+  CHECK(f.zone.find(f.me)->xp == xp);
+}
+
+TEST_CASE("events: whoever only shops in a city does not make it harder", "[events][siege][zone][content]") {
+  for (const EventDef& e : ec().events) {
+    if (e.kind != EventKind::Siege) continue;
+    INFO(e.id);
+    Zone city(*content().find_zone(e.zone), content(), kDt, 70);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    std::vector<EntityId> shoppers;
+    for (int i = 0; i < 4; ++i) shoppers.push_back(city.add_player(geared(as_class(at(static_cast<float>(i) * 2.0f, 5.0f, std::array{"Asta", "Bram", "Cilla", "Dorn"}[static_cast<std::size_t>(i)], e.max_level), "warrior"))));
+    city.tick(++t, sink);
+    REQUIRE(city.start_event(e, 2.0f, sink));
+    for (int i = 0; i < 20 * 40; ++i) city.tick(++t, sink);
+    REQUIRE(city.event());
+    CHECK(city.event()->players <= 1);
+    for (std::size_t i = 0; i < 3; ++i) city.find(shoppers[i])->pos = {e.posts[0].x + static_cast<float>(i), 0, e.posts[0].z};
+    for (int i = 0; i < 20; ++i) city.tick(++t, sink);  // (looked at now and then, not every tick)
+    CHECK(city.event()->players == 3);
+  }
+}
+
+TEST_CASE("events: every city falls if nobody comes, and its watch does not give it up cheaply", "[events][siege][zone][content]") {
+  int fallen = 0;
+  for (const EventDef& e : ec().events) {
+    if (e.kind != EventKind::Siege) continue;
+    INFO(e.id);
+    Zone city(*content().find_zone(e.zone), content(), kDt, 69);
+    RecordingSink sink;
+    std::uint32_t t = 0;
+    for (int i = 0; i < 40; ++i) city.tick(++t, sink);
+    REQUIRE(city.start_event(e, 2.0f, sink));
+    int fell = 0;
+    std::size_t stood = city.event()->watch.size();
+    CHECK(stood == e.posts.size());
+    const int most = static_cast<int>(e.seconds + 10.0f) * 20;
+    int folk_hurt = 0;
+    for (int i = 0; i < most && city.event()->phase <= EventPhase::Running; ++i) {
+      city.tick(++t, sink);
+      if (city.event()->watch.size() < stood) {
+        fell += static_cast<int>(stood - city.event()->watch.size());
+        stood = city.event()->watch.size();
+      }
+      city.for_each_mob([&](const MobEntity& m) { folk_hurt += m.def->civilian && !m.away && m.hp < m.stats.max_hp ? 1 : 0; });
+    }
+    CHECK(city.event()->phase == EventPhase::Lost);
+    CHECK(city.event()->got_through >= e.bears);  // (not by the clock: they got in)
+    CHECK(city.event()->slain >= 3);
+    CHECK(folk_hurt == 0);
+    fallen += fell;
+  }
+  CHECK(fallen >= 2);
 }
 
 // ---------------------------------------------------------------- in the world
@@ -899,6 +1220,44 @@ TEST_CASE("events over the wire: they come by themselves, to a land nobody was i
   h.tick(20 * 30);
   REQUIRE(h.server->zone(zid));
   CHECK(h.server->zone(zid)->event());
+}
+
+TEST_CASE("events over the wire: one that is lost leads to the next", "[events][siege][server]") {
+  Harness h(200, false, "");
+  make_admin(h, "alice");
+  Client a(h);
+  enter(h, a, "alice", "Aldric");
+  a.cmd("gm setlevel 6");
+  a.cmd("gm event start rift_emberglade now");
+  h.tick(25);
+  auto on = h.last<proto::WorldEvents>(a.peer);
+  REQUIRE(on->events.size() == 1);
+  CHECK(on->events[0].stakes == "If it is lost, Emberhold is next.");
+  // Nobody goes: its time runs out.
+  const EventDef* rift = h.content.events.find("rift_emberglade");
+  h.tick(static_cast<int>(rift->seconds + h.content.events.rules.linger_seconds + 10.0f) * 20);
+  CHECK(told(h, a, "Word from") == 1);
+  CHECK(h.last<proto::WorldEvents>(a.peer)->events.empty());
+  h.now += static_cast<double>(h.content.events.rules.follow_seconds) + 5.0;
+  h.tick(40);
+  on = h.last<proto::WorldEvents>(a.peer);
+  REQUIRE(on->events.size() == 1);
+  CHECK(on->events[0].id == "siege_emberhold");
+  CHECK(on->events[0].kind == 3);
+  CHECK(on->events[0].stakes.empty());
+  // One called off leads to nothing.
+  a.cmd("gm event stop");
+  h.now += static_cast<double>(h.content.events.rules.follow_seconds) + 5.0;
+  h.tick(40);
+  CHECK(h.last<proto::WorldEvents>(a.peer)->events.empty());
+  // Nor does one called off when it was lost already, and is still being told of.
+  a.cmd("gm event start rift_emberglade now");
+  h.tick(static_cast<int>(rift->seconds + 10.0f) * 20);
+  CHECK(told(h, a, "Word from") == 2);
+  a.cmd("gm event stop");
+  h.now += static_cast<double>(h.content.events.rules.follow_seconds) + 5.0;
+  h.tick(40);
+  CHECK(h.last<proto::WorldEvents>(a.peer)->events.empty());
 }
 
 TEST_CASE("hostile event traffic never crashes the server", "[events][server][fuzz]") {

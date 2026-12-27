@@ -140,3 +140,54 @@ TEST_CASE("deeds: counted in the zone, told once, and listed when asked", "[deed
   CHECK(it->want == 500);
   zone.deeds_open(9999, sink);  // (nobody)
 }
+
+TEST_CASE("deeds: what their points earn", "[deeds]") {
+  const std::vector<DeedMark> marks = {{25, "Spark"}, {100, "Candle"}, {250, "Torch"}};
+  CHECK(deed_mark(marks, 0) == 0);
+  CHECK(deed_mark(marks, 24) == 0);
+  CHECK(deed_mark(marks, 25) == 1);
+  CHECK(deed_mark(marks, 249) == 2);
+  CHECK(deed_mark(marks, 99999) == 3);
+  CHECK(deed_mark({}, 99999) == 0);
+  REQUIRE(content().deed_marks.size() == 5);
+}
+
+TEST_CASE("deeds: a mark is worn for all to see, and told of once", "[deeds][zone]") {
+  Zone zone(test_zone(), content(), kDt, 9);
+  RecordingSink sink;
+  const EntityId me = zone.add_player(geared(as_class(at(0, 0, "Aldric", 30), "warrior")));
+  const EntityId other = zone.add_player(geared(as_class(at(3, 0, "Brenna", 30), "warrior")));
+  std::uint32_t t = 0;
+  for (int i = 0; i < 5; ++i) zone.tick(++t, sink);
+  const auto seen = [&] {
+    int mark = -1;
+    for (const auto& s : sink.all<proto::EntitySpawn>(other))
+      if (s.entity_id == me) mark = s.mark;
+    return mark;
+  };
+  const int before = zone.find(me)->deed_mark;
+  CHECK(seen() == before);
+  // One earned by arriving is news to those already there as well.
+  auto init = geared(as_class(at(1, 1, "Corin", 30), "warrior"));
+  const EntityId third = zone.add_player(std::move(init));
+  zone.find(third)->quests.deeds().add("kill", 5000);
+  zone.find(third)->quests.deeds().add("named", 100);
+  for (int i = 0; i < 5; ++i) zone.tick(++t, sink);
+  REQUIRE(zone.find(third)->deed_mark > 0);
+  int told = -1;
+  for (const auto& s : sink.all<proto::EntitySpawn>(other))
+    if (s.entity_id == third) told = s.mark;
+  CHECK(told == zone.find(third)->deed_mark);
+  zone.find(me)->quests.deeds().add("kill", 5000);
+  zone.find(me)->quests.deeds().add("named", 100);
+  zone.find(me)->quests.deeds().add("event", 50);
+  zone.find(me)->deeds_dirty = true;
+  for (int i = 0; i < 5; ++i) zone.tick(++t, sink);
+  const int now = zone.find(me)->deed_mark;
+  CHECK(now > before);
+  CHECK(seen() == now);
+  CHECK(sink.last<proto::TitleList>(me)->mark == now);
+  CHECK(sink.chat_count(me, "earned you a mark") == 1);
+  zone.deeds_open(me, sink);
+  CHECK(sink.last<proto::DeedList>(me)->marks.size() == content().deed_marks.size());
+}

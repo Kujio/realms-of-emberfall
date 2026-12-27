@@ -370,6 +370,17 @@ void Zone::mob_swing_mob(MobEntity& m, MobEntity& target, ZoneSink& sink) {
     m.threat.remove(target.id);
     return;
   }
+  if (event_at_gate(m, target)) {  // Phase 69
+    const EventRules& R = content_.events.rules;
+    const bool hits = rng_.chance(R.watch_hits);
+    const bool leads = target.event_role == EventRole::Leader;
+    // (Of a leader's health as it is for one player: the guards are no more for its having more to fight.)
+    const int damage = hits ? siege_blow(R, leads ? event_->leader_hp : target.stats.max_hp, m.def->guard, leads) : 0;
+    combat_event(target.pos, m.id, target.id, hits ? CombatKind::Hit : CombatKind::Miss, static_cast<std::uint32_t>(damage), "", sink);
+    if (hits) damage_mob_by_mob(target, m, damage, sink);
+    else engage_id(target, m.id, 1.0);
+    return;
+  }
   const AttackerView a{m.def->level, m.stats.offense, m.stats.hit, 0.0f,
                        std::max(0.1f, 1.0f + stat_total(m.buffs, BuffStat::MeleeDamagePct) / 100.0f) * (1.0f + m.enrage_pct / 100.0f)};  // Phase 18: enraged at pets too
   const int avoid = target.stats.avoid_skill;

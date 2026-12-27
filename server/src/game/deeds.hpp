@@ -25,17 +25,18 @@ inline constexpr std::string_view kCraft = "craft";    // successful combines
 inline constexpr std::string_view kBounty = "bounty";  // daily bounties turned in
 inline constexpr std::string_view kHire = "hire";      // companions hired
 inline constexpr std::string_view kErrand = "errand";  // companions' errands seen to
-// Phase 65: world events won, with a hand in it. Also by their kind: "event:raid", "event:rift", "event:giant".
+// Phase 65: world events won, with a hand in it. Also by their kind: "event:raid", "event:rift", "event:giant", "event:siege".
 inline constexpr std::string_view kEvent = "event";
 inline constexpr std::string_view kEventRaid = "event:raid";
 inline constexpr std::string_view kEventRift = "event:rift";
 inline constexpr std::string_view kEventGiant = "event:giant";
+inline constexpr std::string_view kEventSiege = "event:siege";  // Phase 69: attacks on a city
 inline constexpr std::string_view kEventForemost = "event_foremost";  // ... and among the foremost there
 // Phase 66: floors of the delves seen to their end, and (never lowered) the deepest of them.
 inline constexpr std::string_view kDelve = "delve";
 inline constexpr std::string_view kDelveDepth = "delve_depth";
 // Every tally there is but kills by body: what a deed or a title may ask for.
-inline constexpr std::string_view kAll[] = {kKill, kNamed, kCraft, kBounty, kHire, kErrand, kEvent, kEventRaid, kEventRift, kEventGiant, kEventForemost,
+inline constexpr std::string_view kAll[] = {kKill, kNamed, kCraft, kBounty, kHire, kErrand, kEvent, kEventRaid, kEventRift, kEventGiant, kEventSiege, kEventForemost,
                                           kDelve, kDelveDepth};
 }  // namespace tally
 
@@ -82,5 +83,13 @@ struct DeedProgress {
   bool done() const { return have >= want; }
 };
 DeedProgress deed_progress(const DeedDef& d, const QuestBook& book, int level);
+
+// Phase 69: what the points show for themselves: a mark over the name, for all to see. By rising points.
+struct DeedMark {
+  int points = 0;
+  std::string name;
+};
+// Which of `marks` so many points have earned: 0 none, 1 the first of them, ...
+int deed_mark(const std::vector<DeedMark>& marks, int points);
 
 }  // namespace ef::game

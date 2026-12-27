@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 40
+const PROTOCOL_VERSION: int = 41
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -723,6 +723,7 @@ static func _enc_WorldEvent(w: Writer, m: Dictionary) -> void:
 	w.u8(int(m.get("max_level", 0)))
 	w.u16(int(m.get("seconds", 0)))
 	w.boolean(bool(m.get("suits", false)))
+	w.text(str(m.get("stakes", "")), 96)
 	w.boolean(bool(m.get("may_go", false)))
 
 static func _dec_WorldEvent(r: Reader) -> Dictionary:
@@ -739,6 +740,7 @@ static func _dec_WorldEvent(r: Reader) -> Dictionary:
 	m["max_level"] = r.u8()
 	m["seconds"] = r.u16()
 	m["suits"] = r.boolean()
+	m["stakes"] = r.text(96)
 	m["may_go"] = r.boolean()
 	return m
 
@@ -900,6 +902,16 @@ static func _dec_DeedEntry(r: Reader) -> Dictionary:
 	m["points"] = r.u8()
 	m["have"] = r.u32()
 	m["want"] = r.u32()
+	return m
+
+static func _enc_DeedMarkInfo(w: Writer, m: Dictionary) -> void:
+	w.u16(int(m.get("points", 0)))
+	w.text(str(m.get("name", "")), 24)
+
+static func _dec_DeedMarkInfo(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["points"] = r.u16()
+	m["name"] = r.text(24)
 	return m
 
 static func _enc_QuestMark(w: Writer, m: Dictionary) -> void:
@@ -1823,6 +1835,7 @@ static func encode_entity_spawn(m: Dictionary = {}) -> PackedByteArray:
 	for i in range(cnt_wares):
 		w.text(str(arr_wares[i]), 32)
 	w.text(str(m.get("title", "")), 48)
+	w.u8(int(m.get("mark", 0)))
 	return w.data()
 
 static func _dec_msg_40(r: Reader) -> Dictionary:
@@ -1862,6 +1875,7 @@ static func _dec_msg_40(r: Reader) -> Dictionary:
 			break
 	m["wares"] = arr_wares
 	m["title"] = r.text(48)
+	m["mark"] = r.u8()
 	return m
 
 static func encode_entity_despawn(m: Dictionary = {}) -> PackedByteArray:
@@ -3932,6 +3946,7 @@ static func encode_title_list(m: Dictionary = {}) -> PackedByteArray:
 	for i in range(cnt_titles):
 		_enc_TitleEntry(w, arr_titles[i])
 	w.text(str(m.get("chosen", "")), 32)
+	w.u8(int(m.get("mark", 0)))
 	return w.data()
 
 static func _dec_msg_162(r: Reader) -> Dictionary:
@@ -3946,6 +3961,7 @@ static func _dec_msg_162(r: Reader) -> Dictionary:
 			break
 	m["titles"] = arr_titles
 	m["chosen"] = r.text(32)
+	m["mark"] = r.u8()
 	return m
 
 static func encode_title_choose(m: Dictionary = {}) -> PackedByteArray:
@@ -4070,6 +4086,11 @@ static func encode_deed_list(m: Dictionary = {}) -> PackedByteArray:
 	w.u16(cnt_deeds)
 	for i in range(cnt_deeds):
 		_enc_DeedEntry(w, arr_deeds[i])
+	var arr_marks: Array = m.get("marks", [])
+	var cnt_marks: int = mini(arr_marks.size(), 5)
+	w.u16(cnt_marks)
+	for i in range(cnt_marks):
+		_enc_DeedMarkInfo(w, arr_marks[i])
 	return w.data()
 
 static func _dec_msg_169(r: Reader) -> Dictionary:
@@ -4083,6 +4104,15 @@ static func _dec_msg_169(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["deeds"] = arr_deeds
+	var cnt_marks: int = r.u16()
+	if cnt_marks > 5:
+		r.ok = false
+	var arr_marks: Array = []
+	for _i in range(cnt_marks if r.ok else 0):
+		arr_marks.append(_dec_DeedMarkInfo(r))
+		if not r.ok:
+			break
+	m["marks"] = arr_marks
 	return m
 
 static func encode_deeds_open(_m: Dictionary = {}) -> PackedByteArray:
@@ -4269,6 +4299,9 @@ static func encode_event_state(m: Dictionary = {}) -> PackedByteArray:
 	w.u16(cnt_marks)
 	for i in range(cnt_marks):
 		_enc_EventMark(w, arr_marks[i])
+	w.text(str(m.get("stakes", "")), 96)
+	w.u8(int(m.get("watch", 0)))
+	w.u8(int(m.get("watch_of", 0)))
 	return w.data()
 
 static func _dec_msg_179(r: Reader) -> Dictionary:
@@ -4297,6 +4330,9 @@ static func _dec_msg_179(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["marks"] = arr_marks
+	m["stakes"] = r.text(96)
+	m["watch"] = r.u8()
+	m["watch_of"] = r.u8()
 	return m
 
 static func encode_world_events(m: Dictionary = {}) -> PackedByteArray:

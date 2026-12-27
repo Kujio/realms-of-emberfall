@@ -416,8 +416,26 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
                     c.err(f"quest '{q['id']}': the epic reward should be for level 46-50")
 
 
-TALLIES = ("kill", "named", "craft", "bounty", "hire", "errand", "event", "event:raid", "event:rift", "event:giant", "event_foremost", "delve",
+TALLIES = ("kill", "named", "craft", "bounty", "hire", "errand", "event", "event:raid", "event:rift", "event:giant", "event:siege", "event_foremost", "delve",
            "delve_depth")  # deeds.hpp
+
+
+def check_marks(c, marks, deeds) -> None:
+    """Phase 69: the marks the deeds' points earn (quests.json), as content_quests.cpp checks them."""
+    if not isinstance(marks, list) or not all(isinstance(m, dict) for m in marks):
+        c.err("quests.json: 'deed_marks' must be an array of objects")
+        return
+    if len(marks) > 5:
+        c.err("quests.json: at most 5 deed marks")
+    total = sum(d["points"] for d in deeds if isinstance(d, dict) and isinstance(d.get("points"), int)) if isinstance(deeds, list) else 0
+    last = 0
+    for m in marks:
+        name, points = c.string(m, "name", "deed_marks"), c.integer(m, "points", "deed_marks")
+        if not 1 <= utf8_len(name) <= 24:
+            c.err("deed_marks: a name must be 1..24 characters")
+        if not last < points <= total:
+            c.err(f"deed mark '{name}': points must rise, and be no more than all deeds give")
+        last = points
 
 
 def check_deeds(c, deeds, quests: list[dict], mobs: dict, zones: dict, max_level: int) -> None:

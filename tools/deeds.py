@@ -85,6 +85,7 @@ BOSS_TITLES = {
 }
 CONTRACT_TITLES = [("contractor", "the Contractor", 1), ("reliable", "the Reliable", 8), ("contract_keeper", "the Keeper of Contracts", 24)]
 EVENT_TITLES = [("answerer", "the Answerer", 10), ("stalwart", "the Stalwart", 50)]
+SIEGE_TITLE = ("gate_warden", "the Gate-Warden", 5)  # Phase 69
 DELVE_TITLES = [("way_down", "of the Way Down", "delve", 10), ("deepwalker", "the Deepwalker", "delve_depth", 5), ("fathomless", "the Fathomless", "delve_depth", 12)]
 LEVEL_TITLES = [("seasoned", "the Seasoned", 20), ("proven", "the Proven", 40), ("emberborn", "the Emberborn", 60)]
 
@@ -122,6 +123,8 @@ def titles(quests: list[dict], mobs: dict, giver_names: dict) -> list[dict]:
         out.append({"id": tid, "text": text, "how": f"Fulfil {n} weekly contract{'s' if n != 1 else ''} from the bounty boards.", "contracts": n})
     for tid, text, n in EVENT_TITLES:  # Phase 65
         out.append({"id": tid, "text": text, "how": f"Help to win {n} world events, when the heralds call.", "tally": "event", "count": n})
+    tid, text, n = SIEGE_TITLE
+    out.append({"id": tid, "text": text, "how": f"Help to hold a city's gate {n} times.", "tally": "event:siege", "count": n})
     for tid, text, tally, n in DELVE_TITLES:  # Phase 66
         how = f"See {n} floors of the delves to their end." if tally == "delve" else f"See the {ordinal(n)} floor of a delve to its end."
         out.append({"id": tid, "text": text, "how": how, "tally": tally, "count": n})
@@ -185,6 +188,9 @@ def deeds(quests: list[dict], mobs: dict, zones: dict) -> list[dict]:
     for kind, name, text in [("raid", "This Far", "Help to turn back 10 raids."), ("rift", "Close the Door", "Help to close 10 rifts."),
                              ("giant", "Timber", "Help to fell 10 wandering giants.")]:
         deed("When the Heralds Call", f"events_{kind}_10", name, text, 10, tally=f"event:{kind}", count=10)
+    for n, name, points in [(1, "At the Gate", 5), (10, "The City Remembers", 20)]:  # Phase 69
+        deed("When the Heralds Call", f"events_siege_{n}", name, f"Help to hold a city's gate {n} times." if n > 1 else "Help to hold a city's gate against an attack.",
+             points, tally="event:siege", count=n)
     deed("When the Heralds Call", "events_foremost_10", "In the Thick of It", "Be among the foremost at 10 world events, with others there to see it.", 15,
          tally="event_foremost", count=10)
 
@@ -200,3 +206,11 @@ def deeds(quests: list[dict], mobs: dict, zones: dict) -> list[dict]:
         deed("Company", f"errands_{n}", name, f"See to the errands of {n} companions." if n > 1 else "See to a companion's errand, with them at your side.",
              points, tally="errand", count=n)
     return out
+
+
+# Phase 69: what the points earn: a mark over the name, for all to see (points, name). The client draws them (deed_mark.gd).
+MARKS = [(25, "Spark"), (100, "Candle"), (250, "Torch"), (450, "Hearth"), (700, "Beacon")]
+
+
+def marks() -> list[dict]:
+    return [{"points": p, "name": n} for p, n in MARKS]

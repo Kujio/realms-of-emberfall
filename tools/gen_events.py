@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes content/events.json: the world events (tools/world_events.py) laid out in their zones. A raid and a giant walk one of
 the zone's own roads towards (or away from) the crossroads; a rift opens off a road, its shards round it on open ground;
-those the heralds send arrive a safe way off. Run it after tools/gen_world.py, whose roads and obstacles it reads.
+those the heralds send arrive a safe way off. An attack on a city comes in by its gate, where more of the watch are posted. Run it after tools/gen_world.py, whose roads and obstacles it reads.
 
   py tools/gen_events.py          # write
   py tools/gen_events.py --check  # exit 1 if the committed file is stale
@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import event_check  # noqa: E402
-from world_events import GIANTS, GOALS, MARCHES, RIFTS, SECONDS, TOKENS  # noqa: E402
+from world_events import GATES, GIANTS, GOALS, IF_LOST, MARCHES, ONLY_AFTER, RIFTS, SECONDS, SIEGES, TOKENS, WATCH_ACROSS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
@@ -32,6 +32,7 @@ RULES = {
     "first_seconds": 600, "gap_min": 1500, "gap_max": 2400, "muster_seconds": 180, "linger_seconds": 25, "radius": 90,
     "health_per_extra": 0.75, "pack_per_extra": 0.5, "most_counted": 12, "taken_share": 0.35, "heal_share": 0.8, "good_share": 0.25, "great_share": 0.75,
     "xp": [0.05, 0.09, 0.13], "coin": [0.5, 0.75, 1.0], "tokens": [1, 2, 3], "lost_share": 0.3,
+    "follow_seconds": 60, "watch_blow": 0.02, "watch_blow_leader": 0.004, "raider_blow": 0.02, "watch_hits": 0.8, "arrive_grace": 10,
 }
 
 
@@ -43,6 +44,19 @@ def road_out(zone: dict, index: int) -> list[tuple[float, float]]:
     if math.hypot(*pts[0]) > 1.0:
         raise SystemExit(f"gen_events: road {index} of {zone['id']} does not reach the crossroads")
     return pts
+
+
+def gate_road(zone: dict) -> list[tuple[float, float]]:
+    """A city's road from its middle out through its gate (its first that runs to the edge)."""
+    b = zone["bounds"]
+    for r in zone["roads"]:
+        pts = [(float(x), float(z)) for x, z in r["points"]]
+        if len(pts) > 1 and math.hypot(*pts[0]) > math.hypot(*pts[-1]):
+            pts.reverse()
+        x, z = pts[-1]
+        if len(pts) > 1 and min(x - b["min_x"], b["max_x"] - x, z - b["min_z"], b["max_z"] - z) < 20:
+            return ([(0.0, 0.0)] if math.hypot(*pts[0]) > 5.0 else []) + pts
+    raise SystemExit(f"gen_events: {zone['id']} has no road out")
 
 
 def at(road: list[tuple[float, float]], metres: float) -> tuple[float, float]:
@@ -142,7 +156,27 @@ def build(zones: dict[str, dict], mobs: dict[str, dict]) -> list[dict]:
         road = road_out(zones[zid], road_i)
         out.append(head(eid, "giant", zid, name, place, call, f"Slay {giant[1]} on the road", won, lost, stretch(road, far, near),
                         muster(zones[zid], road, far - MUSTER_OFF - 20, at(road, far), eid)) | {"leader": giant[0]})
+    for eid, zid, name, lo, hi, place, call, won, lost, waves, bears, every, leader in SIEGES:  # Phase 69
+        zone, road = zones[zid], gate_road(zones[zid])
+        far, near, post, watch = GATES[zid]
+        (ax, az), (bx, bz) = at(road, post - 1), at(road, post + 1)
+        nx, nz = -(bz - az) / math.dist((ax, az), (bx, bz)), (bx - ax) / math.dist((ax, az), (bx, bz))
+        mx, mz = at(road, post)
+        posts = [list(open_spot(zone, mx + nx * s, mz + nz * s, 0.8, 3, eid)) for s in WATCH_ACROSS]
+        mux, muz = open_spot(zone, *at(road, near - 14), CLEAR, 6, eid)
+        fx, fz = at(road, far)
+        arrive = {"x": mux, "y": 0.0, "z": muz, "yaw": round(math.atan2(-(fx - mux), -(fz - muz)), 3)}
+        out.append(head(eid, "siege", zid, name, place, call, GOALS["siege"], won, lost, stretch(road, far, near), arrive) |
+                   {"min_level": lo, "max_level": hi, "waves": [{"mobs": m, "count": n} for m, n in waves], "wave_seconds": every, "bears": bears, "leader": leader[0],
+                    "watch": {"mob": watch, "posts": posts}})
+    ids = {e["id"] for e in out}
+    if unknown := (IF_LOST.keys() | set(IF_LOST.values()) | ONLY_AFTER) - ids:
+        raise SystemExit(f"gen_events: IF_LOST names unknown events: {sorted(unknown)}")
     for e in out:
+        if e["id"] in IF_LOST:
+            e["if_lost"] = IF_LOST[e["id"]]
+        if e["id"] in ONLY_AFTER:
+            e["only_after"] = True
         for mid in [e.get("leader"), e.get("shard")] + e.get("through", {}).get("mobs", []) + [m for w in e.get("waves", []) for m in w["mobs"]]:
             if mid and mid not in mobs:
                 raise SystemExit(f"gen_events: {e['id']} names unknown creature '{mid}' (run tools/gen_mobs.py)")
@@ -152,8 +186,8 @@ def build(zones: dict[str, dict], mobs: dict[str, dict]) -> list[dict]:
 def render(events: list[dict]) -> str:
     tokens = [{"level": t[3], "item": t[0]} for t in sorted(TOKENS.values(), key=lambda t: t[3])]
     lines = ["{", '  "_comment": ' + json.dumps("World events (generated by tools/gen_events.py from tools/world_events.py): raids along a road in waves, rifts held "
-                                             "open by shards, wandering giants. 'way': where they walk, or where the shards stand. 'muster': where the heralds send "
-                                             "people. rules: see server/src/game/events.hpp. tokens: what winning pays in, by the event's highest level.") + ",",
+                                             "open by shards, wandering giants, attacks on a city's gate. 'way': where they walk, or where the shards stand. 'muster': where the heralds send "
+                                             "people. rules: see server/src/game/events.hpp. tokens: what winning pays in, by the event's highest level. if_lost: what comes of losing it; only_after: it comes no other way.") + ",",
              '  "rules": ' + json.dumps(RULES) + ",", '  "tokens": ' + json.dumps(tokens) + ",", '  "events": [']
     lines += ["    " + json.dumps(e, ensure_ascii=False) + ("," if i < len(events) - 1 else "") for i, e in enumerate(events)]
     return "\n".join(lines + ["  ]", "}", ""])
@@ -164,6 +198,9 @@ def main() -> int:
     zones = {}
     for p in sorted((CONTENT / "zones").glob("*.json")):
         z = json.loads(p.read_text(encoding="utf-8"))
+        scene = CONTENT / "zones" / "scenes" / p.name  # a city's walls and props are in its scene
+        if scene.is_file():
+            z = z | {k: v for k, v in json.loads(scene.read_text(encoding="utf-8")).items() if k in ("walls", "obstacles")}
         zones[z["id"]] = z
     mobs = {m["id"]: m for m in json.loads((CONTENT / "mobs.json").read_text(encoding="utf-8"))["mobs"]}
     events = build(zones, mobs)

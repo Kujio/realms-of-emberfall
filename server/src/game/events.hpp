@@ -2,6 +2,8 @@
 //   march   raiders come down a road in waves; each that reaches the end of it takes from what the place can bear
 //   rift    a rift held open by its shards, which keep letting creatures through until all of them are broken
 //   giant   something huge walks a road, to be slain before it is through with its way
+//   siege   (Phase 69) a march on a city's own gate, where more of its watch turn out to hold it beside the players
+// One that is lost may lead to another (if_lost).
 // This file is the content (content/events.json) and the pure, unit-tested rules: how big an event is for the players
 // who came, what each of them did, what that is worth, and which event comes next. How one goes on in its zone is in
 // zone_events.cpp, and who hears of it in game_server_events.cpp.
@@ -20,9 +22,11 @@ struct Content;
 struct ConRules;
 
 // Wire values (EventState.kind, WorldEvents.kind).
-enum class EventKind : std::uint8_t { March = 0, Rift = 1, Giant = 2 };
+enum class EventKind : std::uint8_t { March = 0, Rift = 1, Giant = 2, Siege = 3 };
 bool parse_event_kind(std::string_view name, EventKind& out);
-const char* event_kind_text(EventKind k);  // "raid", "rift", "wandering giant"
+const char* event_kind_text(EventKind k);  // "raid", "rift", "wandering giant", "city attack"
+// Whether raiders come in waves, some of whom getting through loses it.
+constexpr bool event_has_waves(EventKind k) { return k == EventKind::March || k == EventKind::Siege; }
 
 // Wire values. Muster: announced, and the first of it yet to come. Won and Lost: over, shown a little longer.
 enum class EventPhase : std::uint8_t { None = 0, Muster = 1, Running = 2, Won = 3, Lost = 4 };
@@ -64,6 +68,12 @@ struct EventDef {
   float through_seconds = 12.0f;
   // march: comes with the last wave (""=nobody); rift: comes through when the last shard breaks (""=nobody); giant: itself
   std::string leader;
+  // siege: who of the city's guards turn out for it, and where they stand
+  std::string watch;
+  std::vector<EventPoint> posts;
+  // Phase 69: the event that comes of losing this one (""=none), and whether it comes no other way
+  std::string if_lost;
+  bool only_after = false;
 };
 
 struct EventRules {
@@ -85,6 +95,13 @@ struct EventRules {
   float coin[3] = {0.5f, 0.75f, 1.0f};  // of event_coin
   int tokens[3] = {1, 2, 3};
   float lost_share = 0.3f;         // of the xp and coin when it was lost (and no tokens)
+  // Phase 69
+  float follow_seconds = 60.0f;    // from the end of one that was lost to the call of what comes of it
+  float watch_blow = 0.02f;        // a city guard's blow at a raider takes so much of the raider's health,
+  float watch_blow_leader = 0.004f;  // ... at whoever leads them,
+  float raider_blow = 0.02f;       // and a raider's blow at a guard so much of the guard's
+  float watch_hits = 0.8f;         // so many of these blows land
+  float arrive_grace = 10.0f;      // seconds in which someone who has just come through the gate is not set upon
 };
 
 // What winning pays in, by the event's levels: a token (an item) from `level` up.
@@ -109,6 +126,10 @@ int event_company(int players, int companions);
 float event_health_mult(const EventRules& r, int players);
 // How many come in a wave (or live at a time of one shard's).
 int event_pack_size(const EventRules& r, int base, int players);
+
+// Phase 69: what a blow between a city's guard and one of those at its gate takes. The guards are far above any of them, so that
+// nobody troubles a city: here they are only a help, and may fall, whatever the levels of those who came.
+int siege_blow(const EventRules& r, int full_health, bool by_guard, bool at_leader);
 
 // ---------------------------------------------------------------- who did what
 
@@ -142,24 +163,28 @@ bool event_open_to(const EventDef& e, int level, const ConRules& con);
 
 // ---------------------------------------------------------------- what comes next
 
+// What there is to lose besides, for the tracker: "If it is lost, they march on Emberhold."
+std::string event_stakes(const EventDef& next, const Content& c);
+
 // Picks which event is next and when; the game server owns one. Times are in seconds of the server's own clock.
 class EventDirector {
  public:
   explicit EventDirector(EventRules rules = {}) : rules_(rules), next_at_(static_cast<double>(rules.first_seconds)) {}
 
   double next_at() const { return next_at_; }
-  // One is over (or could not be): the next is a while off.
-  void over(const EventDef& e, double now, Rng& rng);
+  // One is over (or could not be): the next is a while off. `next`: what comes of it, soon, if it still suits somebody then.
+  void over(const EventDef& e, double now, Rng& rng, const EventDef* next = nullptr);
   void put_off(double until) { next_at_ = until; }
   // The next event for players of these `levels`, or nullptr when it is not yet time, or suits nobody. More likely the more
-  // of them it suits, and not one of the last few unless there is no other.
-  const EventDef* pick(const std::vector<EventDef>& events, const std::vector<int>& levels, double now, Rng& rng) const;
+  // of them it suits, and not one of the last few unless there is no other. What comes of the last goes before all that.
+  const EventDef* pick(const std::vector<EventDef>& events, const std::vector<int>& levels, double now, Rng& rng, const ConRules& con);
 
  private:
   static constexpr std::size_t kRemembered = 4;
   EventRules rules_;
   double next_at_ = 0.0;
   std::vector<std::string> last_;  // newest last
+  const EventDef* follows_ = nullptr;  // (the content's)
 };
 
 }  // namespace ef::game

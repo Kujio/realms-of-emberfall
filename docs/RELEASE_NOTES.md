@@ -1,3 +1,24 @@
+# Realms of Emberfall 0.62.0
+
+The cities come under attack. The protocol is now v41: **update the server and the clients together**. The database schema stays v15.
+
+## Downloads
+
+- `EmberfallSetup-0.62.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.62.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Hold the gate**: raiders march on Emberhold, Thornwood and Cragmouth, two different attacks on each, for levels 5 to 58. The city watch turns out and fights beside you, but
+  cannot win alone. Falling there costs no experience, and raiders leave alone whoever is too low or too high in level for the attack, and whoever has just arrived, unless they strike first.
+- **What nobody stops gets worse**: a rift left open lets something out, a raid that gets through goes on to a city. The event panel says what is at stake.
+- **Marks for your deeds**: a flame over your name for all to see, from the Spark at 25 points to the Beacon at 700. The journal's deeds page shows how far the next one is.
+- **New deeds and a title** for those who hold the gates.
+
 # Realms of Emberfall 0.61.0
 
 Fixes from an outside audit. The protocol stays v40 and the database schema v15, so a 0.60.0 client still connects; update both for all of the fixes.

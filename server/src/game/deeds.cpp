@@ -50,6 +50,13 @@ DeedRecord DeedRecord::from_json(const nlohmann::json& j) {
   return r;
 }
 
+int deed_mark(const std::vector<DeedMark>& marks, int points) {
+  int out = 0;
+  for (const DeedMark& m : marks)
+    if (points >= m.points) ++out;
+  return out;
+}
+
 DeedProgress deed_progress(const DeedDef& d, const QuestBook& book, int level) {
   const auto of = [](int have, int want) { return DeedProgress{std::clamp(have, 0, std::max(1, want)), std::max(1, want)}; };
   const auto all = [&](const std::vector<std::string>& list, const auto& has) {

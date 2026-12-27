@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <functional>
 #include <map>
+#include <numeric>
 #include <set>
 
 #include "game/content.hpp"
@@ -128,6 +129,12 @@ void parse_quests(Parser& p, const ContentDocs& docs, Content& c) {
         d.contracts = p.integer(j, "contracts", w, 0, false);
         d.level = p.integer(j, "level", w, 0, false);
         c.deeds.push_back(std::move(d));
+      }
+  if (docs.quests.contains("deed_marks"))  // Phase 69
+    if (const auto* marks = p.list(docs.quests, "deed_marks", "quests.json"))
+      for (std::size_t i = 0; i < marks->size(); ++i) {
+        const std::string w = "deed_marks[" + std::to_string(i) + "]";
+        c.deed_marks.push_back({p.integer((*marks)[i], "points", w, 0), p.str((*marks)[i], "name", w)});
       }
   if (!docs.quests.contains("titles")) return;  // Phase 61
   const auto* titles = p.list(docs.quests, "titles", "quests.json");
@@ -304,6 +311,15 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
     if (d.quests_done < 0 || d.quests_done > once) e.push_back(w + "quests_done must be 0.." + std::to_string(once) + ", as many as anyone can do");
     if (d.contracts < 0 || d.contracts > 10000) e.push_back(w + "contracts must be 0..10000");
     if (d.level < 0 || d.level > c.rules.max_level) e.push_back(w + "level must be 0..max_level");
+  }
+  // Phase 69: the marks their points earn.
+  if (c.deed_marks.size() > 5) e.emplace_back("at most 5 deed marks");
+  const std::int64_t all_points = std::accumulate(c.deeds.begin(), c.deeds.end(), std::int64_t{0}, [](std::int64_t n, const DeedDef& d) { return n + d.points; });
+  int last_points = 0;
+  for (const DeedMark& m : c.deed_marks) {
+    if (m.name.empty() || m.name.size() > 24) e.emplace_back("deed_marks: a name must be 1..24 characters");
+    if (m.points <= last_points || m.points > all_points) e.push_back("deed mark '" + m.name + "': points must rise, and be no more than all deeds give");
+    last_points = m.points;
   }
   // Prerequisites never form a loop.
   std::map<std::string, int> state;  // 0 unvisited, 1 visiting, 2 done

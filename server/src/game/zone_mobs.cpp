@@ -391,6 +391,7 @@ void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
     for (EntityId id : scratch_near_) {
       PlayerEntity* p = find(id);
       if (!p || p->dead || p->stealthed() || con_color(p->level, m.def->level, rules_.con) == Con::Grey) continue;
+      if (event_spares(m, *p)) continue;  // Phase 69
       // Only foes: a faction that does not hate the player leaves them be (guards and the like).
       const bool faction_member = !m.def->faction.empty() && content_.find_faction(m.def->faction);
       const Regard r = faction_member ? regard(*p, m.def->faction) : Regard::Scowls;
@@ -610,7 +611,8 @@ void Zone::guard_scan(MobEntity& guard, ZoneSink& /*sink*/) {
   for (EntityId id : scratch_near_) {
     MobEntity* o = find_mob(id);
     if (!o || o == &guard || !o->alive() || !mobs_hostile(guard, *o)) continue;
-    if (o->state != AiState::Chase && o->state != AiState::Aggro && o->state != AiState::Flee) continue;
+    // Phase 69: (those who come against the city are its business, whatever they are doing)
+    if (o->state != AiState::Chase && o->state != AiState::Aggro && o->state != AiState::Flee && (o->state == AiState::Leash || !event_at_gate(guard, *o))) continue;
     const float d = horizontal_distance(o->pos, guard.pos);
     if (d > guard.def->aggro_radius || (pick && d >= best)) continue;
     pick = o;

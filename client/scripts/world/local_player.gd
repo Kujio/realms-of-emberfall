@@ -2,6 +2,7 @@
 ## the shared step rule, sends sequenced intents, and reconciles against server snapshots.
 extends Node3D
 
+const DeedMark := preload("res://scripts/world/deed_mark.gd")
 const Proto := preload("res://scripts/net/protocol.gd")
 const Movement := preload("res://scripts/world/movement.gd")
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
@@ -72,6 +73,7 @@ var _casting_at: WeakRef = null
 var _now: float = 0.0
 var _tag: Label3D
 var title: String = ""  # what they go by after the name (Phase 61)
+var deed_mark: int = 0  # what our deeds have earned (Phase 69)
 
 
 ## Our own name plate says what everyone else reads on it.
@@ -79,6 +81,13 @@ func go_by(new_title: String) -> void:
 	title = new_title
 	if _tag != null:
 		_tag.text = display_name if title == "" else "%s %s" % [display_name, title]
+
+
+## Phase 69: and shows the mark our deeds have earned.
+func wear_mark(mark: int) -> void:
+	deed_mark = mark
+	if _tag != null:
+		DeedMark.show_on(_tag, deed_mark)
 
 
 func setup(info: Dictionary, char_name: String, char_class: String, char_race: String = "", char_gender: int = 0) -> void:
@@ -130,13 +139,14 @@ func _ready() -> void:
 	_tag.modulate = Color(1.0, 0.85, 0.35)
 	_tag.no_depth_test = true
 	add_child(_tag)
+	DeedMark.show_on(_tag, deed_mark)
 
 
 ## Phase 38: where our own speech bubbles sit, just over our name tag.
 func bubble_point() -> Vector3:
 	if _tag == null or not is_inside_tree():
 		return global_position + Vector3.UP * 2.2 if is_inside_tree() else position + Vector3.UP * 2.2
-	return _tag.global_position + Vector3.UP * 0.2 * _tag.scale.y
+	return _tag.global_position + Vector3.UP * (0.48 if deed_mark > 0 else 0.2) * _tag.scale.y
 
 
 func bubble_visible() -> bool:

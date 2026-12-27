@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <set>
+#include <utility>
 
+#include "game/content.hpp"
 #include "game/content_parser.hpp"
 #include "game/rules.hpp"
 
@@ -13,6 +16,7 @@ bool parse_event_kind(std::string_view name, EventKind& out) {
   if (name == "march") out = EventKind::March;
   else if (name == "rift") out = EventKind::Rift;
   else if (name == "giant") out = EventKind::Giant;
+  else if (name == "siege") out = EventKind::Siege;
   else return false;
   return true;
 }
@@ -22,6 +26,7 @@ const char* event_kind_text(EventKind k) {
     case EventKind::March: return "raid";
     case EventKind::Rift: return "rift";
     case EventKind::Giant: return "wandering giant";
+    case EventKind::Siege: return "city attack";
   }
   return "";
 }
@@ -52,6 +57,11 @@ int event_pack_size(const EventRules& r, int base, int players) {
   if (base <= 0) return 0;
   const float size = static_cast<float>(base) * (1.0f + r.pack_per_extra * static_cast<float>(extra_players(r, players)));
   return std::max(base, static_cast<int>(std::floor(size + 0.001f)));
+}
+
+int siege_blow(const EventRules& r, int full_health, bool by_guard, bool at_leader) {
+  const float share = !by_guard ? r.raider_blow : at_leader ? r.watch_blow_leader : r.watch_blow;
+  return std::max(1, static_cast<int>(std::lround(static_cast<float>(std::max(0, full_health)) * share)));
 }
 
 // ---------------------------------------------------------------- who did what
@@ -101,17 +111,31 @@ bool event_open_to(const EventDef& e, int level, const ConRules& con) {
 
 // ---------------------------------------------------------------- what comes next
 
-void EventDirector::over(const EventDef& e, double now, Rng& rng) {
-  next_at_ = now + static_cast<double>(rules_.gap_min) + rng.uniform() * static_cast<double>(std::max(0.0f, rules_.gap_max - rules_.gap_min));
+std::string event_stakes(const EventDef& next, const Content& c) {
+  const ZoneDef* z = c.find_zone(next.zone);
+  const std::string where = z ? z->name : next.zone;
+  return next.kind == EventKind::Siege ? "If it is lost, " + where + " is next." : "If it is lost, worse will follow.";
+}
+
+void EventDirector::over(const EventDef& e, double now, Rng& rng, const EventDef* next) {
+  const double gap = static_cast<double>(rules_.gap_min) + rng.uniform() * static_cast<double>(std::max(0.0f, rules_.gap_max - rules_.gap_min));
+  follows_ = next;
+  next_at_ = now + (next ? static_cast<double>(rules_.follow_seconds) : gap);
   std::erase(last_, e.id);
   last_.push_back(e.id);
   if (last_.size() > kRemembered) last_.erase(last_.begin());
 }
 
-const EventDef* EventDirector::pick(const std::vector<EventDef>& events, const std::vector<int>& levels, double now, Rng& rng) const {
-  if (now < next_at_ || levels.empty()) return nullptr;
+const EventDef* EventDirector::pick(const std::vector<EventDef>& events, const std::vector<int>& levels, double now, Rng& rng, const ConRules& con) {
+  if (now < next_at_ || (levels.empty() && !follows_)) return nullptr;
+  if (const EventDef* e = std::exchange(follows_, nullptr); e) {
+    if (std::any_of(levels.begin(), levels.end(), [&](int l) { return event_open_to(*e, l, con); })) return e;
+    next_at_ = now + static_cast<double>(rules_.gap_min);  // those it would have been for have gone: it comes to nothing
+    return nullptr;
+  }
   std::vector<std::pair<const EventDef*, int>> fit;
   for (const EventDef& e : events) {
+    if (e.only_after) continue;
     const auto suits = static_cast<int>(std::count_if(levels.begin(), levels.end(), [&](int l) { return l >= e.min_level && l <= e.max_level; }));
     if (suits > 0) fit.emplace_back(&e, suits);
   }
@@ -172,7 +196,7 @@ void parse_tiers(Parser& p, const json& r, const char* key, T (&out)[3], Read re
 EventDef parse_event(Parser& p, const json& j, const std::string& w) {
   EventDef e;
   e.id = p.str(j, "id", w);
-  if (const std::string kind = p.str(j, "kind", w); !parse_event_kind(kind, e.kind)) p.error(w + ": kind must be march, rift or giant");
+  if (const std::string kind = p.str(j, "kind", w); !parse_event_kind(kind, e.kind)) p.error(w + ": kind must be march, rift, giant or siege");
   e.name = p.str(j, "name", w);
   e.zone = p.str(j, "zone", w);
   e.place = p.str(j, "place", w);
@@ -208,6 +232,18 @@ EventDef parse_event(Parser& p, const json& j, const std::string& w) {
   if (j.is_object() && j.contains("through")) e.through = parse_pack(p, j.at("through"), w + ".through");
   e.through_seconds = p.opt(j, "through_seconds", w, e.through_seconds);
   e.leader = p.str(j, "leader", w, false);
+  if (j.is_object() && j.contains("watch")) {
+    const json& watch = j.at("watch");
+    e.watch = p.str(watch, "mob", w + ".watch");
+    if (!watch.is_object() || !watch.contains("posts") || !watch.at("posts").is_array()) p.error(w + ".watch: 'posts' must be a list of [x, z] points");
+    else
+      for (const auto& pt : watch.at("posts")) {
+        if (e.posts.size() >= 32) break;  // (refused below)
+        e.posts.push_back(parse_point(p, pt, w + ".watch.posts"));
+      }
+  }
+  e.if_lost = p.str(j, "if_lost", w, false);
+  e.only_after = p.boolean(j, "only_after", w, false, false);
   return e;
 }
 
@@ -222,7 +258,9 @@ void parse_events(Parser& p, const ContentDocs& docs, Content& c) {
   const std::pair<const char*, float*> numbers[] = {
       {"first_seconds", &R.first_seconds}, {"gap_min", &R.gap_min}, {"gap_max", &R.gap_max}, {"muster_seconds", &R.muster_seconds},
       {"linger_seconds", &R.linger_seconds}, {"radius", &R.radius}, {"health_per_extra", &R.health_per_extra}, {"pack_per_extra", &R.pack_per_extra},
-      {"taken_share", &R.taken_share}, {"heal_share", &R.heal_share}, {"good_share", &R.good_share}, {"great_share", &R.great_share}, {"lost_share", &R.lost_share}};
+      {"taken_share", &R.taken_share}, {"heal_share", &R.heal_share}, {"good_share", &R.good_share}, {"great_share", &R.great_share}, {"lost_share", &R.lost_share},
+      {"follow_seconds", &R.follow_seconds}, {"watch_blow", &R.watch_blow}, {"watch_blow_leader", &R.watch_blow_leader}, {"raider_blow", &R.raider_blow},
+      {"watch_hits", &R.watch_hits}, {"arrive_grace", &R.arrive_grace}};
   for (const auto& [key, at] : numbers) *at = p.opt(r, key, wr, *at);
   R.most_counted = p.integer(r, "most_counted", wr, R.most_counted, false);
   parse_tiers(p, r, "xp", R.xp, [](const json& v) { return v.is_number(); });
@@ -248,7 +286,7 @@ void validate_events(const Content& c, std::vector<std::string>& e) {
   within("gap_min", R.gap_min, 60, 86400);
   within("gap_max", R.gap_max, R.gap_min, 86400);
   within("muster_seconds", R.muster_seconds, 10, 1800);
-  within("linger_seconds", R.linger_seconds, 5, 120);
+  within("linger_seconds", R.linger_seconds, 15, 120);  // (longer than any raider's poison lasts: Zone::event_fell_at_gate)
   within("radius", R.radius, 20, 200);
   within("health_per_extra", R.health_per_extra, 0, 2);
   within("pack_per_extra", R.pack_per_extra, 0, 2);
@@ -258,6 +296,12 @@ void validate_events(const Content& c, std::vector<std::string>& e) {
   within("good_share", R.good_share, 0, 1);
   within("great_share", R.great_share, R.good_share, 1);
   within("lost_share", R.lost_share, 0, 1);
+  within("follow_seconds", R.follow_seconds, 10, 3600);
+  within("watch_blow", R.watch_blow, 0.001f, 0.5);
+  within("watch_blow_leader", R.watch_blow_leader, 0.0001f, 0.5);
+  within("raider_blow", R.raider_blow, 0.001f, 0.5);
+  within("watch_hits", R.watch_hits, 0, 1);
+  within("arrive_grace", R.arrive_grace, 0, 60);
   for (std::size_t i = 0; i < 3; ++i) {
     within("xp", R.xp[i], i ? R.xp[i - 1] : 0.0f, 1);
     within("coin", R.coin[i], i ? R.coin[i - 1] : 0.0f, 10);
@@ -287,7 +331,8 @@ void validate_events(const Content& c, std::vector<std::string>& e) {
       e.push_back(w + "unknown zone '" + v.zone + "'");
       continue;
     }
-    if (z->has_dungeon || z->kind == "hub") e.push_back(w + "events are for the open country, not '" + v.zone + "'");
+    const bool siege = v.kind == EventKind::Siege;
+    if (z->has_dungeon || (z->kind == "hub") != siege) e.push_back(w + (siege ? "only a city's gate is attacked, not '" : "events are for the open country, not '") + v.zone + "'");
     const auto inside = [&](const EventPoint& at) { return at.x > z->min_x && at.x < z->max_x && at.z > z->min_z && at.z < z->max_z; };
     if (!std::all_of(v.way.begin(), v.way.end(), inside) || !inside(v.muster)) e.push_back(w + "its way or muster point is outside the zone");
     const auto mob = [&](const std::string& id, const char* what, bool lead) {
@@ -301,7 +346,7 @@ void validate_events(const Content& c, std::vector<std::string>& e) {
       for (const auto& id : k.mobs) mob(id, what, false);
     };
     if (!v.leader.empty()) mob(v.leader, "leader", true);
-    const bool march = v.kind == EventKind::March;
+    const bool march = event_has_waves(v.kind);
     const bool rift = v.kind == EventKind::Rift;
     if (march != !v.waves.empty()) e.push_back(w + "a march, and only a march, has waves");
     if (march) {
@@ -323,6 +368,18 @@ void validate_events(const Content& c, std::vector<std::string>& e) {
       if (v.way.size() < 2 || v.way.size() > 64) e.push_back(w + "its way needs 2..64 points");
     }
     if (v.kind == EventKind::Giant && v.leader.empty()) e.push_back(w + "a giant needs a leader (itself)");
+    if (siege != !v.watch.empty()) e.push_back(w + "an attack on a city, and only that, has a watch");
+    if (siege) {
+      if (const MobDef* m = c.find_mob(v.watch); !m || !m->guard) e.push_back(w + "watch names '" + v.watch + "', which is no guard");
+      if (v.posts.empty() || v.posts.size() > 12) e.push_back(w + "its watch needs 1..12 posts");
+      if (!std::all_of(v.posts.begin(), v.posts.end(), inside)) e.push_back(w + "a post of its watch is outside the zone");
+    }
+    if (const EventDef* next = v.if_lost.empty() ? nullptr : ec.find(v.if_lost); !v.if_lost.empty() && !next) e.push_back(w + "if_lost names unknown event '" + v.if_lost + "'");
+    if (v.only_after && std::none_of(ec.events.begin(), ec.events.end(), [&](const EventDef& o) { return o.if_lost == v.id; })) e.push_back(w + "it only comes after another, but none leads to it");
+    // (What comes of losing one must come to an end.)
+    const EventDef* at = &v;
+    for (std::size_t n = 0; at && n <= ec.events.size(); ++n) at = at->if_lost.empty() ? nullptr : ec.find(at->if_lost);
+    if (at) e.push_back(w + "losing it leads round in a circle");
   }
 }
 

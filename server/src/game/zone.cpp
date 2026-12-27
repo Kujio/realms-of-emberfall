@@ -191,6 +191,8 @@ EntityId Zone::add_player(const ZonePlayerInit& init) {
   p.guild_tag = init.guild_tag;
   p.gm = init.gm;
   p.deeds = deeds_done(p);  // Phase 63 (before this zone is counted: a deed done by coming here is news)
+  p.deed_mark = mark_of(p);  // Phase 69
+  p.mark_shown = p.deed_mark;
   if (def_.kind != "test" && !delve_ && p.quests.deeds().visit(def_.id)) p.save_dirty = true;
   p.deeds_dirty = true;
   restore_companions(p, init.companions);  // Phase 62 (they appear beside them within a second)
@@ -582,7 +584,8 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
                            static_cast<std::uint8_t>(o.level), o.pos.x, o.pos.y, o.pos.z, o.yaw,
                            pct(o.hp, o.stats.max_hp), flags, 1.0f, o.gender, player_flags2(o), model, 0,
                            held_item(o, EquipSlot::Primary), held_item(o, EquipSlot::Secondary), held_item(o, EquipSlot::Ranged), o.guild_tag,
-                           held_item(o, EquipSlot::Chest), held_item(o, EquipSlot::Head), mount_name(o.buffs), "", {}, title_of(o)};
+                           held_item(o, EquipSlot::Chest), held_item(o, EquipSlot::Head), mount_name(o.buffs), "", {}, title_of(o),
+                           static_cast<std::uint8_t>(o.deed_mark)};
     return true;
   }
   if (auto it = mobs_.find(id); it != mobs_.end() && it->second.alive()) {
@@ -897,8 +900,8 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
       send_journal(p, sink);
       p.guide_dirty = true;
     }
+    if (p.deeds_dirty) refresh_deeds(p, sink);  // (before the titles, which also tell of the mark they earn)
     if (p.titles_dirty) refresh_titles(p, sink);
-    if (p.deeds_dirty) refresh_deeds(p, sink);
     if (p.ties_dirty) send_ties(p, sink);
     if (p.guide_dirty || (tick_ + p.id) % guide_every == 0) send_quest_guide(p, sink);
   }

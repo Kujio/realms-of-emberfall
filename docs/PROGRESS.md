@@ -40,6 +40,7 @@ the gaps recorded below.
 - [x] Phase 29: Dungeon architecture (arches over doorways and ribs across corridors, pilasters, mouldings and cornices in masonry dungeons; timber sets, props and lanterns in the mine; rock buttresses, stalactite lintels and rubble in caves; torches, crystals, mushrooms and embers with a glow on the stone; an inlaid seal in boss rooms; all generated from the seeded layout; version 0.22.0, protocol v26)
 - [x] Phase 30: Dungeon rooms (free-standing columns in the larger rooms and every boss room, alcoves with statues cut into room walls, a raised dais in the boss room; generated from the layout seed on server and client alike, solid to movement, mob paths and line of sight; version 0.23.0, protocol v26)
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
+- [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
 - [x] Phase 66: Delves (dungeons made on demand for one to six players: three ways down to choose from, each with a twist, a new layout and other creatures every time; every floor seen to its end opens a deeper one; a weekly list of who went deepest; tallies for new gear; version 0.59.0, protocol v40, schema v15)
@@ -79,6 +80,30 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 69: Cities under attack (completed 2026-12-26, version 0.62.0)
+
+Protocol v41, so clients must be updated with the server. The database is as it was (schema v15).
+
+**Done**
+- **Six attacks on the cities**, two at each, for levels 5 to 58: Emberhold's east gate, Thornwood's north gate, Cragmouth's south gate. Five waves come up the road with one of
+  six new leaders; four more of the city's guards turn out for it and stand across the road. The raid is lost when enough of them are through the gate.
+- **The watch and the raiders are a real fight** (`siege_blow`), and the kills are the players' unless the watch did more of the work. Dying there costs no experience. People the event is
+  not for, and those who have just arrived, are left alone.
+- **Events lead on**: 19 events name what follows if they are lost, over up to three steps (a rift, then what came out of it, then a city's gate). Two attacks come in no other way.
+- **Marks for deeds**: Spark, Candle, Torch, Hearth and Beacon, at 25, 100, 250, 450 and 700 points, over the name for everyone to see. The deeds page shows all five, ours, and what the next one takes.
+- **Two deeds and a title** for holding the gates ("the Gate-Warden", for five).
+- **The client**: the event panel shows how many of the watch still stand and what is at stake; the gate has the ring that a raid's goal has; heralds and maps show the attacks as they do other events.
+
+**Checks**: new cases in `test_events.cpp` and `test_deeds.cpp`; an attack left alone is played through for each city; about sixteen more broken copies in the validator's self-test; client
+checks; two attacks looked at in the real client (`--event ID,LEVEL`).
+
+**Stubbed / left out**
+- A restart ends an event and what would have followed it.
+- The attackers fight at the gate only. Nothing in the city burns, and shops stay open.
+- How hard the attacks are for a full group has been worked out, not played by people.
+
+**Next**: a guild bank; ogres, giants and drakes with bodies of their own; the things named under Phases 66 and 67.
 
 ### Phase 68: A second outside audit (completed 2026-12-26, version 0.61.0)
 

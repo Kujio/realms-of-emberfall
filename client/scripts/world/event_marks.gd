@@ -42,7 +42,7 @@ func apply(st: Dictionary) -> void:
 		_open_to = 0.35 if phase == EventUi.MUSTER else 0.55 + 0.45 * (1.0 - EventUi.share_done(st))
 	elif rift != null:
 		_open_to = 0.0
-	if on and int(st["kind"]) == EventUi.RAID and not line.is_empty():
+	if on and int(st["kind"]) in [EventUi.RAID, EventUi.SIEGE] and not line.is_empty():
 		if goal == null:
 			_build_goal(line[0])
 	elif goal != null:

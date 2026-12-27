@@ -38,8 +38,10 @@ void Zone::refresh_titles(PlayerEntity& p, ZoneSink& sink) {
   p.titles = std::move(now);
   const std::string shown = title_of(p);
   if (!shown.empty()) msg.chosen = p.quests.title();
-  if (p.title_shown && *p.title_shown != shown) respawn_spot_watchers(p.id, sink);  // chosen, or gone with a level lost
+  if ((p.title_shown && *p.title_shown != shown) || p.mark_shown != p.deed_mark) respawn_spot_watchers(p.id, sink);  // chosen, or gone with a level lost
   p.title_shown = shown;
+  p.mark_shown = p.deed_mark;  // Phase 69
+  msg.mark = static_cast<std::uint8_t>(p.deed_mark);
   send(sink, p, msg);
 }
 
