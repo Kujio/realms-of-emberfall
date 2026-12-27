@@ -7,7 +7,8 @@ A part is modelled round one socket of unit size (tools/armor_fit.py says where 
 - "foot":     the left one: x outward, y up (-1 the sole), z ahead (1 the toes);
 - "cuff", "shin", "waist": round a tube of radius 1, y 0..1 along it. An angle goes from +x to +z. The cuff runs from the
   forearm to the wrist with +x the back of the arm; the shin from the ankle up, +x outward, +z ahead; the waist from its
-  lower edge to its upper, +z ahead. Past 0..1 a tube goes straight on.
+  lower edge to its upper, +z ahead;
+- "chest", "cloak", "upper", "fore", "thigh": tubes too (Phase 73: armor_body.py says how each runs). Past 0..1 a tube goes straight on.
 A face has a palette slot (SLOTS) instead of a colour: the game paints it by the item's tier. How dark each corner lies
 (how little of the open air it sees, the body underneath counted in) is worked out here."""
 import math
@@ -29,10 +30,14 @@ def rad(a):
     return math.radians(a)
 
 
+FINE = 128  # set on the slot of a triangle that is left out of what is drawn from afar (client: ArmorMesh.FINE)
+
+
 class Part:
     def __init__(self, socket):
         self.socket = socket
         self.tris = []  # (three points, slot, shade)
+        self.fine = False  # what is made now is too small to see from afar: rims, studs, cords
 
     # ------------------------------------------------------------ faces
 
@@ -45,7 +50,7 @@ class Part:
                 pts.reverse()
         for i in range(1, len(pts) - 1):
             if (pts[i] - pts[0]).cross(pts[i + 1] - pts[0]).length > 1e-6:
-                self.tris.append(((pts[0], pts[i], pts[i + 1]), slot, shade))
+                self.tris.append(((pts[0], pts[i], pts[i + 1]), slot | (FINE if self.fine else 0), shade))
 
     def grid(self, rows, slot, closed=False, look=None, away=(0, 0, 0), skip=None):
         """A skin through rows of points. look(i, j) -> (slot, shade) paints each field; skip(i, j) leaves it out."""
@@ -112,15 +117,19 @@ class Part:
                 self.face(rows[-1], slot, shade, pts[-2])
 
     def rim(self, row, r, slot, loop=False, sides=4, flat=1.0, shade=1.0):
+        was, self.fine = self.fine, True
         self.sweep([(*Vector(p), r) for p in row], slot, sides, shade, loop, flat)
+        self.fine = was
 
     def stud(self, at, way, r, high, slot, sides=4, shade=1.1):
         at, way = Vector(at), Vector(way).normalized()
         t = way.orthogonal().normalized()
         b = way.cross(t)
         ring = [at + (t * math.cos(math.tau * i / sides) + b * math.sin(math.tau * i / sides)) * r for i in range(sides)]
+        was, self.fine = self.fine, True
         for i in range(sides):
             self.face([ring[i], ring[(i + 1) % sides], at + way * high], slot, shade, at - way)
+        self.fine = was
 
     def gem(self, at, way, r, high=0.6, slot=GEM, sides=6, tall=1.0, set_in=TRIM):
         """A cut stone in its setting, looking along `way`; `tall` stretches it along y."""

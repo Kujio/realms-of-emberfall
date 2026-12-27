@@ -13,6 +13,7 @@ const GuildBankPage := preload("res://scripts/ui/guild_bank_page.gd")
 signal move_item(from_code: int, to_code: int, count: int)
 signal destroy_item(code: int, item_id: String)
 signal use_item(code: int)
+signal show_helmet(show: bool)  # Phase 73
 signal vendor_buy(npc_id: int, item_id: String, count: int, buyback: bool)
 signal vendor_sell(npc_id: int, code: int, count: int)
 signal bank_coin(deposit: bool, amount: int)
@@ -47,6 +48,7 @@ var coin: int = 0
 var bank_coin_amount: int = 0
 var bank_slots: int = 16
 var sheet: Dictionary = {}
+var _helmet_box: CheckBox
 var vendor: Dictionary = {}    # the open VendorWindow ({} = closed)
 var bank_npc: int = 0
 var trade: Dictionary = {}     # the open TradeState
@@ -184,7 +186,17 @@ func _build_inventory() -> void:
 	_stats = Label.new()
 	_stats.custom_minimum_size = Vector2(190, 0)
 	_stats.add_theme_font_size_override("font_size", 12)
-	top.add_child(_stats)
+	var side: VBoxContainer = VBoxContainer.new()
+	top.add_child(side)
+	side.add_child(_stats)
+	_helmet_box = CheckBox.new()  # Phase 73
+	_helmet_box.text = "Show my helmet"
+	_helmet_box.tooltip_text = "Whether you and everyone else see the helmet you wear. It protects you either way."
+	_helmet_box.focus_mode = Control.FOCUS_NONE
+	_helmet_box.disabled = true  # (until the server has said how it is)
+	_helmet_box.set_pressed_no_signal(true)
+	_helmet_box.toggled.connect(func(on: bool) -> void: show_helmet.emit(on))
+	side.add_child(_helmet_box)
 	UI.label(box, "Pack")
 	_pack = HBoxContainer.new()
 	box.add_child(_pack)
@@ -561,6 +573,8 @@ func set_inventory(inv: Dictionary) -> void:
 
 func set_sheet(s: Dictionary) -> void:
 	sheet = s
+	_helmet_box.disabled = false
+	_helmet_box.set_pressed_no_signal(not bool(s.get("helmet_hidden", false)))
 	_rebuild_stats()
 
 

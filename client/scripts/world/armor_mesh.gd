@@ -1,4 +1,5 @@
-## Phase 72: the armour a character is seen in: headgear, shoulders, gloves, belt and boots over the body's own outfit.
+## Phase 72: the armour a character is seen in: headgear, shoulders, gloves, belt and boots over the body's own outfit;
+## Phase 73: and its chest, sleeves, bracers, leggings and cloak.
 ## Each piece is modelled once round sockets of unit size (data/armor_pieces.json, tools/blender/build_armor.py) and bent
 ## here to where those sockets lie on the body (data/armor_fit.json, tools/armor_fit.py), painted in its tier's colours
 ## (visuals.json "armor_looks") and joined with whatever else is worn into one mesh on the body's own skeleton: a
@@ -8,13 +9,19 @@ extends RefCounted
 const FIT_PATH: String = "res://data/armor_fit.json"
 const PIECES_PATH: String = "res://data/armor_pieces.json"
 ## The order pieces are joined in, and the equipment each is worn as.
-const SLOTS: Array[String] = ["head", "shoulders", "hands", "waist", "feet"]
+const SLOTS: Array[String] = ["head", "shoulders", "hands", "waist", "feet", "chest", "arms", "wrist1", "wrist2", "legs", "back"]
+## Phase 73: what is cut from the body itself for a slot, and the one side a slot is worn on (else both).
+const SHELLS: Dictionary = {"hands": "glove", "feet": "sole", "arms": "sleeve", "legs": "hose"}
+const SIDES: Dictionary = {"wrist1": "_l", "wrist2": "_r"}
+## The bones a cloak hangs from (the fit's "extra"): dress() adds them, CharacterVisual swings them.
+const CLOAK_BONES: Array[String] = ["cloak_1", "cloak_2"]
 const PALETTE: Array[String] = ["main", "second", "trim", "strap", "gem", "dark", "soft"]
 ## How a slot of the palette takes the light: [roughness, metal]. The last one glows in the look's gem colour.
 const FINISHES: Dictionary = {"cloth": [0.92, 0.0], "leather": [0.68, 0.0], "steel": [0.5, 0.15], "polished": [0.34, 0.25], "gem": [0.18, 0.1], "glow": [0.4, 0.0]}
 ## Meshes and fitted pieces kept for the next one who wears the same; past this many they are all let go at once.
 const KEEP_MESHES: int = 160
 const KEEP_PARTS: int = 700
+const FINE: int = 128  # (armor_parts.py: set on the slot of a triangle too small to see from afar)
 const SHADE_FULL: float = 200.0  # (armor_parts.py: 200 is a colour as it is, 255 an edge that catches the light)
 
 static var _fit: Dictionary = {}
@@ -25,6 +32,8 @@ static var _parts: Dictionary = {}  # "body|piece|look" -> {v, n, c, uv, b, w}
 static var _meshes: Dictionary = {}  # "body|worn" -> ArrayMesh
 static var _decoded: Dictionary = {}  # piece id -> its parts, unpacked
 static var _material: StandardMaterial3D = null
+static var _skins: Dictionary = {}  # body id -> its Skin with the cloak's bones
+static var _built_in: int = -1  # the frame the last far mesh was built in
 static var _look_rows: Dictionary = {}  # look id -> its row in the finish texture
 
 
@@ -95,6 +104,8 @@ static func dress(model_id: String, instance: Node3D, worn: Dictionary, looks: D
 	out.name = "WornArmor"
 	out.mesh = mesh
 	out.skin = _skin_of(model_id, like)
+	if worn.has("back"):
+		out.skin = _with_cloak(model_id, like, out.skin)
 	out.skeleton = like.skeleton
 	like.get_parent().add_child(out)
 	return out
@@ -122,14 +133,46 @@ static func _skin_of(model_id: String, like: MeshInstance3D) -> Skin:
 	return out
 
 
-static func mesh_for(model_id: String, worn: Dictionary, looks: Dictionary) -> ArrayMesh:
+## Phase 73: gives the skeleton the two bones a cloak hangs from, and a skin that knows them.
+static func _with_cloak(model_id: String, like: MeshInstance3D, skin: Skin) -> Skin:
+	var sk: Skeleton3D = like.get_node_or_null(like.skeleton) as Skeleton3D
+	var extra: Array = (_fit[model_id] as Dictionary).get("extra", []) as Array
+	if sk == null or extra.is_empty():
+		return skin
+	for e: Dictionary in extra:
+		if sk.find_bone(str(e["name"])) < 0:
+			var parent: int = sk.find_bone(str(e["parent"]))
+			var bone: int = sk.add_bone(str(e["name"]))
+			sk.set_bone_parent(bone, parent)
+			var rest: Transform3D = sk.get_bone_global_rest(parent).affine_inverse() * Transform3D(Basis.IDENTITY, _v3(e["at"]))
+			sk.set_bone_rest(bone, rest)
+			sk.reset_bone_pose(bone)
+	if _skins.has(model_id):
+		return _skins[model_id] as Skin
+	var out: Skin = Skin.new()
+	var joints: Array = (_fit[model_id] as Dictionary).get("joints", []) as Array
+	for i: int in range(joints.size()):
+		out.add_named_bind(str(joints[i]), skin.get_bind_pose(i))
+	for e: Dictionary in extra:
+		out.add_named_bind(str(e["name"]), Transform3D(Basis.IDENTITY, -_v3(e["at"])))
+	_skins[model_id] = out
+	return out
+
+
+## The mesh of what is worn. `far`: as it is drawn from some way off, without its rims, studs and cords. One of those is
+## built in a frame at most (null: ask again), so that a crowd walking away costs no frame its time.
+static func mesh_for(model_id: String, worn: Dictionary, looks: Dictionary, far: bool = false) -> ArrayMesh:
 	_load()
-	var key: String = model_id
+	var key: String = model_id + ("~" if far else "")
 	for slot: String in SLOTS:
 		if worn.has(slot):
-			key += "|%s:%s" % [(worn[slot] as Dictionary).get("piece", ""), (worn[slot] as Dictionary).get("look", "")]
+			key += "|%s%s:%s" % [SIDES.get(slot, ""), (worn[slot] as Dictionary).get("piece", ""), (worn[slot] as Dictionary).get("look", "")]
 	if _meshes.has(key):
 		return _meshes[key] as ArrayMesh
+	if far:
+		if _built_in == Engine.get_process_frames():
+			return null
+		_built_in = Engine.get_process_frames()
 	var v: PackedVector3Array = PackedVector3Array()
 	var n: PackedVector3Array = PackedVector3Array()
 	var c: PackedColorArray = PackedColorArray()
@@ -139,7 +182,7 @@ static func mesh_for(model_id: String, worn: Dictionary, looks: Dictionary) -> A
 	for slot: String in SLOTS:
 		if not worn.has(slot):
 			continue
-		var p: Dictionary = _part(model_id, slot, str((worn[slot] as Dictionary).get("piece", "")), str((worn[slot] as Dictionary).get("look", "")), looks)
+		var p: Dictionary = _part(model_id, slot, str((worn[slot] as Dictionary).get("piece", "")), str((worn[slot] as Dictionary).get("look", "")), looks, far)
 		if p.is_empty():
 			continue
 		v.append_array(p["v"] as PackedVector3Array)
@@ -168,10 +211,10 @@ static func mesh_for(model_id: String, worn: Dictionary, looks: Dictionary) -> A
 
 
 ## One worn piece on one body in one tier's colours, as flat triangles ready to be joined.
-static func _part(model_id: String, slot: String, piece_id: String, look_id: String, looks: Dictionary) -> Dictionary:
+static func _part(model_id: String, slot: String, piece_id: String, look_id: String, looks: Dictionary, far: bool = false) -> Dictionary:
 	if not _pieces.has(piece_id) or not looks.has(look_id):
 		return {}
-	var key: String = "%s|%s|%s" % [model_id, piece_id, look_id]
+	var key: String = "%s|%s%s|%s%s" % [model_id, piece_id, SIDES.get(slot, ""), look_id, "~" if far else ""]
 	if _parts.has(key):
 		return _parts[key] as Dictionary
 	material(looks)  # (gives each look its row)
@@ -181,11 +224,12 @@ static func _part(model_id: String, slot: String, piece_id: String, look_id: Str
 	var paint: Dictionary = _paint(looks[look_id] as Dictionary, int(_look_rows.get(look_id, 0)))
 	var out: Dictionary = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "uv": PackedVector2Array(),
 		"b": PackedInt32Array(), "w": PackedFloat32Array()}
-	if slot == "hands" or slot == "feet":
-		_add_skin(body.get("glove" if slot == "hands" else "sole", {}) as Dictionary, int(piece.get("skin", 0)), paint, out)
-	for part: Dictionary in _unpacked(piece_id):
+	if SHELLS.has(slot):
+		_add_skin(body.get(SHELLS[slot], {}) as Dictionary, int(piece.get("skin", 0)), paint, out)
+	for part: Dictionary in _unpacked(piece_id, far):
 		var socket: String = str(part["socket"])
-		for name: String in ([socket] if sockets.has(socket) else [socket + "_l", socket + "_r"]):
+		var names: Array = [socket + str(SIDES[slot])] if SIDES.has(slot) else ([socket] if sockets.has(socket) else [socket + "_l", socket + "_r"])
+		for name: String in names:
 			if sockets.has(name):
 				_add_fitted(sockets[name] as Dictionary, (body["joints"] as Array).find((sockets[name] as Dictionary)["bone"]), part, paint, out)
 	if _parts.size() >= KEEP_PARTS:
@@ -194,9 +238,10 @@ static func _part(model_id: String, slot: String, piece_id: String, look_id: Str
 	return out
 
 
-static func _unpacked(piece_id: String) -> Array:
-	if _decoded.has(piece_id):
-		return _decoded[piece_id] as Array
+static func _unpacked(piece_id: String, far: bool = false) -> Array:
+	var key: String = piece_id + ("~" if far else "")
+	if _decoded.has(key):
+		return _decoded[key] as Array
 	var out: Array = []
 	for p: Dictionary in (_pieces[piece_id] as Dictionary)["parts"]:
 		var flat: PackedFloat32Array = Marshalls.base64_to_raw(str(p["points"])).to_float32_array()
@@ -204,9 +249,23 @@ static func _unpacked(piece_id: String) -> Array:
 		points.resize(flat.size() / 3)
 		for i: int in range(points.size()):
 			points[i] = Vector3(flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2])
-		out.append({"socket": p["socket"], "points": points, "corners": Marshalls.base64_to_raw(str(p["corners"])).to_int32_array(),
-			"slots": Marshalls.base64_to_raw(str(p["slots"])), "shades": Marshalls.base64_to_raw(str(p["shades"]))})
-	_decoded[piece_id] = out
+		var corners: PackedInt32Array = Marshalls.base64_to_raw(str(p["corners"])).to_int32_array()
+		var slots: PackedByteArray = Marshalls.base64_to_raw(str(p["slots"]))
+		var shades: PackedByteArray = Marshalls.base64_to_raw(str(p["shades"]))
+		var many: int = 0
+		for t: int in range(slots.size()):  # (kept where they are, those left out are written over)
+			if far and slots[t] & FINE:
+				continue
+			slots[many] = slots[t] & ~FINE
+			for k: int in range(3):
+				corners[many * 3 + k] = corners[t * 3 + k]
+				shades[many * 3 + k] = shades[t * 3 + k]
+			many += 1
+		slots.resize(many)
+		corners.resize(many * 3)
+		shades.resize(many * 3)
+		out.append({"socket": p["socket"], "points": points, "corners": corners, "slots": slots, "shades": shades})
+	_decoded[key] = out
 	return out
 
 
@@ -263,16 +322,57 @@ static func turned(socket: Dictionary) -> bool:
 static func _add_fitted(socket: Dictionary, bone: int, part: Dictionary, paint: Dictionary, out: Dictionary) -> void:
 	var at: PackedVector3Array = bent(socket, part["points"] as PackedVector3Array)
 	_add(at, part["corners"] as PackedInt32Array, part["slots"] as PackedByteArray, part["shades"] as PackedByteArray, turned(socket), paint, out)
-	var many: int = (part["corners"] as PackedInt32Array).size()
+	var corners: PackedInt32Array = part["corners"] as PackedInt32Array
+	var many: int = corners.size()
 	var b: PackedInt32Array = PackedInt32Array()
 	var w: PackedFloat32Array = PackedFloat32Array()
 	b.resize(many * 4)  # (zeros)
 	w.resize(many * 4)
+	if socket.has("rig"):  # Phase 73: it bends with more than one bone
+		var of: Array = _rigged(socket, part["points"] as PackedVector3Array)
+		var flip: bool = turned(socket)
+		for i: int in range(many):
+			var from: int = corners[i if flip else i - i % 3 + (3 - i % 3) % 3]  # (as _add winds them)
+			var k: int = 0
+			for j: int in (of[from] as Dictionary):
+				b[i * 4 + k] = j
+				w[i * 4 + k] = float((of[from] as Dictionary)[j])
+				k += 1
+		_join(out, "b", b)
+		_join(out, "w", w)
+		return
 	for i: int in range(many):
 		b[i * 4] = maxi(bone, 0)
 		w[i * 4] = 1.0
 	_join(out, "b", b)
 	_join(out, "w", w)
+
+
+## How much of each bone every point of a part follows, from the rings it lies between: [{joint: share}, ...], four at most.
+static func _rigged(socket: Dictionary, points: PackedVector3Array) -> Array:
+	var rings: Array = socket["rig"] as Array
+	var out: Array = []
+	for p: Vector3 in points:
+		var at: float = clampf(p.y, 0.0, 1.0) * (rings.size() - 1)
+		var r0: int = mini(int(at), rings.size() - 2)
+		var share: Dictionary = {}
+		for pair: Array in (rings[r0] as Array):
+			share[int(pair[0])] = float(pair[1]) * (1.0 - (at - r0))
+		for pair: Array in (rings[r0 + 1] as Array):
+			share[int(pair[0])] = float(share.get(int(pair[0]), 0.0)) + float(pair[1]) * (at - r0)
+		while share.size() > 4:
+			var least: int = int(share.keys()[0])
+			for j: int in share:
+				if float(share[j]) < float(share[least]):
+					least = j
+			share.erase(least)
+		var total: float = 0.0
+		for j: int in share:
+			total += float(share[j])
+		for j: int in share:
+			share[j] = float(share[j]) / maxf(total, 0.0001)
+		out.append(share)
+	return out
 
 
 ## The body's own hands or feet, a little larger, in the piece's colour: gloves and shoes that move as they do.

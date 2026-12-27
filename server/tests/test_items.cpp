@@ -605,6 +605,11 @@ TEST_CASE("equipping through the zone updates stats, the character sheet and wha
   i.items.push_back({general_code(4), {"plate_t3_hands", 1, 0}});
   i.items.push_back({general_code(5), {"plate_t3_waist", 1, 0}});
   i.items.push_back({general_code(6), {"plate_t3_feet", 1, 0}});
+  i.items.push_back({equip_code(EquipSlot::Head), {"plate_t3_head", 1, 0}});
+  i.items.push_back({equip_code(EquipSlot::Legs), {"plate_t3_legs", 1, 0}});
+  i.items.push_back({equip_code(EquipSlot::Arms), {"plate_t3_arms", 1, 0}});
+  i.items.push_back({equip_code(EquipSlot::Wrist2), {"plate_t3_wrist", 1, 0}});
+  i.items.push_back({equip_code(EquipSlot::Back), {"martial_back_t3", 1, 0}});
   const auto p = zone.add_player(i);
   const auto watcher = zone.add_player(at(3, 0, "Watcher", 20));
   zone.tick(++t, sink);
@@ -623,8 +628,14 @@ TEST_CASE("equipping through the zone updates stats, the character sheet and wha
   CHECK(held->entity_id == p);
   CHECK(held->main_hand == "longsword_t5");
   CHECK(held->chest == "plate_t3_chest");  // the chest piece picks the outfit others see (v14)
-  CHECK(held->head.empty());
+  CHECK(held->head == "plate_t3_head");
   CHECK(held->shoulders.empty());
+  // Phase 73: and the legs, the arms, each wrist by itself, and the cloak.
+  CHECK(held->legs == "plate_t3_legs");
+  CHECK(held->arms == "plate_t3_arms");
+  CHECK(held->wrist1.empty());
+  CHECK(held->wrist2 == "plate_t3_wrist");
+  CHECK(held->back == "martial_back_t3");
   // Phase 72: the shoulders, gloves, belt and boots show too, each as it is put on.
   for (std::size_t bag = 3; bag <= 6; ++bag) zone.use_item(p, general_code(bag), 0, sink);
   zone.tick(++t, sink);
@@ -639,8 +650,27 @@ TEST_CASE("equipping through the zone updates stats, the character sheet and wha
   bool seen = false;
   for (const auto& sp : sink.all<proto::EntitySpawn>(late))
     if (sp.entity_id == p) seen = sp.chest == "plate_t3_chest" && sp.main_hand == "longsword_t5" && sp.shoulders == "plate_t3_shoulders" &&
-                                sp.hands == "plate_t3_hands" && sp.waist == "plate_t3_waist" && sp.feet == "plate_t3_feet";
+                                sp.hands == "plate_t3_hands" && sp.waist == "plate_t3_waist" && sp.feet == "plate_t3_feet" && sp.legs == "plate_t3_legs" &&
+                                sp.arms == "plate_t3_arms" && sp.wrist1.empty() && sp.wrist2 == "plate_t3_wrist" && sp.back == "martial_back_t3";
   CHECK(seen);
+  // Phase 73: a hidden helmet is worn, but told to nobody, neither those who saw it nor those who come later.
+  const int ac_on = zone.find(p)->stats.ac;
+  zone.find(p)->save_dirty = false;
+  CHECK_FALSE(sink.last<proto::CharacterSheet>(p)->helmet_hidden);
+  zone.show_helmet(p, false, sink);
+  CHECK(sink.last<proto::EntityEquipment>(watcher)->head.empty());
+  CHECK(sink.last<proto::EntityEquipment>(p)->head.empty());
+  CHECK(sink.last<proto::CharacterSheet>(p)->helmet_hidden);
+  CHECK(zone.find(p)->stats.ac == ac_on);
+  CHECK(zone.find(p)->save_dirty);
+  const auto later = zone.add_player(at(2, 3, "Later", 20));
+  zone.tick(++t, sink);
+  bool met = false;
+  for (const auto& sp : sink.all<proto::EntitySpawn>(later))
+    if (sp.entity_id == p) met = sp.head.empty() && sp.legs == "plate_t3_legs";
+  CHECK(met);
+  zone.show_helmet(p, true, sink);
+  CHECK(sink.last<proto::EntityEquipment>(later)->head == "plate_t3_head");
   CHECK(sink.last<proto::Inventory>(p));
   CHECK(zone.find(p)->save_dirty);
   CHECK(count_of(*zone.find(p), "wizard_robe_nonexistent") == 0);

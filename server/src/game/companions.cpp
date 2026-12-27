@@ -120,7 +120,8 @@ CompanionBody companion_body(const Content& c, const CompanionDef& who, const Co
   b.meditate = cap_of(*cls, "meditate", b.level);
   b.resists = d.resists;
   b.held = {equipped(EquipSlot::Primary), equipped(EquipSlot::Secondary), equipped(EquipSlot::Ranged), kind.seen_in.empty() ? equipped(EquipSlot::Chest) : kind.seen_in, equipped(EquipSlot::Head),
-            equipped(EquipSlot::Shoulders), equipped(EquipSlot::Hands), equipped(EquipSlot::Waist), equipped(EquipSlot::Feet)};
+            equipped(EquipSlot::Shoulders), equipped(EquipSlot::Hands), equipped(EquipSlot::Waist), equipped(EquipSlot::Feet), equipped(EquipSlot::Legs), equipped(EquipSlot::Arms),
+            equipped(EquipSlot::Wrist1), equipped(EquipSlot::Wrist2), equipped(EquipSlot::Back)};
   return b;
 }
 

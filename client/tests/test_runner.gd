@@ -320,13 +320,15 @@ func _test_player_look() -> void:
 
 
 ## The bundled data with the highlander male drawn by the class-styled humanoid model (as before Phase 9).
-## Phase 72: worn headgear, shoulders, gloves, belt and boots, on every body a player can have.
+## Phase 72, 73: a full set of armour, on every body a player can have.
 func _test_worn_armor(none: Dictionary) -> void:
 	var gear: Dictionary = none.duplicate()
 	for slot: String in ArmorMesh.SLOTS:
-		gear[slot] = "chain_t5_%s" % slot
+		gear[slot] = "chain_t5_%s" % slot.trim_suffix("1").trim_suffix("2") if slot != "back" else "martial_back_t5"
 	var worn: Dictionary = VisualLibrary.player_look("highlander", 1, "warrior", gear)["worn"]
-	check(worn.size() == 5 and worn["feet"] == {"piece": "chain_feet_3", "look": "chain_5"}, "five pieces show, in the shapes and colours of their tier")
+	check(worn.size() == 11 and worn["feet"] == {"piece": "chain_feet_3", "look": "chain_5"}, "eleven pieces show, in the shapes and colours of their tier")
+	check(worn["wrist1"] == {"piece": "chain_wrist_3", "look": "chain_5"} and worn["back"] == {"piece": "cloak_back_3", "look": "cloth_5"}, "bracers and a cloak among them")
+	check(VisualLibrary.worn_armor({"back": "bounty_snowlight_shawl"}) == {"back": {"piece": "shawl_back_1", "look": "cloth_2"}}, "a shawl is cut as a shawl")
 	check((VisualLibrary.player_look("highlander", 1, "warrior", none)["worn"] as Dictionary).is_empty(), "nothing worn, nothing drawn")
 	check(not VisualLibrary.player_look("highlander", 1, "warrior").has("worn"), "nor where the gear is not known")
 	var odd: Dictionary = none.duplicate()
@@ -353,6 +355,7 @@ func _test_worn_armor(none: Dictionary) -> void:
 	check(bodies.size() >= 19, "the bodies players can have were found (%d)" % bodies.size())
 	var bare: Array[String] = []
 	var loose: Array[String] = []
+	var unbound: Array[String] = []
 	var most: int = 0
 	for id: String in bodies:
 		var l: Dictionary = VisualLibrary.mob_look(id)
@@ -367,6 +370,14 @@ func _test_worn_armor(none: Dictionary) -> void:
 			var tall: float = body.mesh.get_aabb().end.y if body != null else box.end.y
 			if box.position.y < -0.1 * tall or box.end.y > 1.5 * tall or box.size.x > 1.6 * tall:
 				loose.append("%s %s" % [id, box])
+			var arrays: Array = mi.mesh.surface_get_arrays(0)
+			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var share: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			for i: int in range(share.size() / 4):  # (each corner follows bones that are there, by shares that add up)
+				if absf(share[i * 4] + share[i * 4 + 1] + share[i * 4 + 2] + share[i * 4 + 3] - 1.0) > 0.01 or \
+						maxi(maxi(bones[i * 4], bones[i * 4 + 1]), maxi(bones[i * 4 + 2], bones[i * 4 + 3])) >= mi.skin.get_bind_count():
+					unbound.append(id)
+					break
 			most = maxi(most, mi.mesh.surface_get_array_len(0) / 3)
 		cv.queue_free()
 	# A glove moves as the hand in it does: each of its corners has the weights the fit gives that very point.
@@ -392,7 +403,74 @@ func _test_worn_armor(none: Dictionary) -> void:
 	check(skin_corners > 0 and wrong == 0, "a glove's corners keep the weights of the hand (%d of %d wrong)" % [wrong, skin_corners])
 	check(bare.is_empty(), "every body wears a full set as one mesh with one material %s" % [bare])
 	check(loose.is_empty(), "and it stays about the body %s" % [loose])
-	check(most > 500 and most < 9000, "a set is a sane number of triangles (%d)" % most)
+	check(unbound.is_empty(), "every corner of it moves with the body's bones %s" % [unbound])
+	for slot: String in ["wrist1", "wrist2"]:
+		var arm: PackedVector3Array = ArmorMesh._part("polyfork_human_warrior", slot, "plate_wrist_3", "plate_5", looks)["v"]
+		var astray: int = 0
+		for p: Vector3 in arm:
+			astray += 1 if p.x * (1.0 if slot == "wrist1" else -1.0) < 0.1 else 0
+		check(arm.size() > 0 and astray == 0, "%s is on its own arm alone (%d astray)" % [slot, astray])
+	check(most > 500 and most < 16000, "a set is a sane number of triangles (%d)" % most)
+	# From afar it is drawn without its smallest parts, and close by with them again.
+	var l: Dictionary = VisualLibrary.mob_look("polyfork_human_warrior")
+	l["worn"] = worn
+	var one: CharacterVisual = _add(l)
+	var mi: MeshInstance3D = one.model_instance().find_child("WornArmor", true, false) as MeshInstance3D
+	var near_mesh: Mesh = mi.mesh
+	ArmorMesh._built_in = -1  # (as in a new frame)
+	one.set_distance(20.0)
+	check(mi.mesh != near_mesh and mi.mesh.surface_get_array_len(0) < near_mesh.surface_get_array_len(0) * 0.8 and mi.mesh.surface_get_array_len(0) > 3000,
+		"far off, armour is drawn without rims and studs (%d of %d)" % [mi.mesh.surface_get_array_len(0) / 3, near_mesh.surface_get_array_len(0) / 3])
+	check(mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "and casts no shadow of its own")
+	one.set_distance(4.0)
+	check(mi.mesh == near_mesh and mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "close by it is whole again")
+	var others: Dictionary = worn.duplicate(true)
+	others.erase("back")
+	ArmorMesh._built_in = -1
+	check(ArmorMesh.mesh_for("polyfork_human_warrior", others, looks, true) != null and ArmorMesh.mesh_for("polyfork_human_knight", others, looks, true) == null,
+		"no more than one such mesh is built in a frame")
+	one.queue_free()
+	_test_cloak(worn)
+
+
+## Phase 73: a cloak hangs behind its wearer, clear of the legs and off the ground, whatever they do.
+func _test_cloak(worn: Dictionary) -> void:
+	for id: String in ["polyfork_human_warrior", "polyfork_halfling_monk", "polyfork_orc_berserker"]:
+		var l: Dictionary = VisualLibrary.mob_look(id)
+		l["worn"] = worn
+		var cv: CharacterVisual = _add(l)
+		var sk: Skeleton3D = cv.get("_skeleton") as Skeleton3D
+		var b: int = sk.find_bone("cloak_2")
+		check(b >= 0 and sk.get_bone_parent(b) == sk.find_bone("cloak_1"), "%s has the bones a cloak hangs from" % id)
+		var long: float = sk.get_bone_global_rest(b).origin.y
+		var still: float = _hem(sk, b, long).z
+		check(still < 0.0, "it hangs behind")
+		var through: int = 0
+		var far: float = 0.0
+		for f: int in range(90):
+			cv.step(1.0 / 30.0, 6.0, false, 0.0)
+			var knee: Vector3 = sk.get_bone_global_pose(b).origin
+			var hem: Vector3 = _hem(sk, b, long)
+			far = minf(far, hem.z)
+			for foot: String in ["LeftFoot", "RightFoot"]:
+				var q: Vector3 = sk.get_bone_global_pose(sk.find_bone(foot)).origin
+				if f > 15 and q.y > hem.y and q.y < knee.y and q.z < lerpf(hem.z, knee.z, (q.y - hem.y) / (knee.y - hem.y)):
+					through += 1
+		check(through == 0, "no foot of a runner goes through it (%d)" % through)
+		check(far < still - 0.15 * long, "it streams behind a runner (%.2f, %.2f)" % [far, still])
+		cv.anim.sitting = true
+		for f: int in range(90):
+			cv.step(1.0 / 30.0, 0.0, false, 0.0)
+		check(_hem(sk, b, long).y > -0.08 * long, "it does not hang through the ground of who sits (%.2f)" % _hem(sk, b, long).y)
+		cv.anim.set_dead(true, true)
+		for f: int in range(90):
+			cv.step(1.0 / 30.0, 0.0, false, 0.0)
+		check(absf(_hem(sk, b, long).y) < 0.35 * long, "it lies along the ground under the dead (%.2f)" % _hem(sk, b, long).y)
+		cv.queue_free()
+
+
+func _hem(sk: Skeleton3D, bone: int, long: float) -> Vector3:
+	return sk.get_bone_global_pose(bone) * Vector3(0.0, -long, 0.0)
 
 
 func _classic_data() -> Dictionary:
@@ -1357,6 +1435,16 @@ func _test_preview() -> void:
 	check(p.visual == first, "the same choice does not rebuild")
 	p.show_character("deepkin", 0, "cleric")
 	check(p.visual != first and p.shown_key == "deepkin/0/cleric", "changing gender rebuilds")
+	# Phase 73: with the gear the character list gives.
+	var worn: Dictionary = {}
+	for slot: String in VisualLibrary.GEAR_SLOTS:
+		worn[slot] = ""
+	p.show_character("deepkin", 0, "cleric", worn)
+	check((p.visual.look["held"] as Dictionary).is_empty() and (p.visual.look["worn"] as Dictionary).is_empty(), "who wears nothing is shown so")
+	var bare: CharacterVisual = p.visual
+	worn["head"] = "plate_t5_head"
+	p.show_character("deepkin", 0, "cleric", worn)
+	check(p.visual != bare and (p.visual.look["worn"] as Dictionary).keys() == ["head"], "changing the gear rebuilds")
 	p.queue_free()
 
 
@@ -2200,6 +2288,23 @@ func _test_item_ui() -> void:
 	ui.set_inventory(inv)
 	await process_frame
 	check(ui.count_of("trail_rations") == 5, "inventory parsed by slot code")
+	# Phase 73: the helmet box follows the server, and asks it.
+	var box: CheckBox = ui.get("_helmet_box") as CheckBox
+	var asked: Array = []
+	ui.show_helmet.connect(func(on: bool) -> void: asked.append(on))
+	check(box.disabled and box.button_pressed, "the helmet box waits for the character sheet")
+	var known: Dictionary = {}
+	for f: String in ["ac", "max_hp", "max_mana", "max_endurance", "str", "sta", "agi", "dex", "wis", "intel", "cha", "haste", "weapon_damage", "weapon_delay_ms",
+			"offhand_damage", "offhand_delay_ms", "crit_pct", "resist_magic", "resist_fire", "resist_cold", "resist_poison", "resist_disease"]:
+		known[f] = 0
+	known["helmet_hidden"] = true
+	ui.set_sheet(known)
+	check(not box.disabled and not box.button_pressed and asked.is_empty(), "and shows what the server keeps, without asking for it again")
+	box.button_pressed = true
+	check(asked == [true], "ticking it asks the server to show the helmet")
+	ui.set_sheet({})
+	check(ItemDb.gear_shown([{"slot": 0, "item_id": "plate_t5_head"}])["head"] == "plate_t5_head" and
+		ItemDb.gear_shown([{"slot": 0, "item_id": "plate_t5_head"}], true)["head"] == "", "a hidden helmet is left out of our own look")
 	check(ui.free_pack_slot("rat_whisker") == 0x0102, "the first empty pack slot")
 	check(ui.free_pack_slot("cloth_pouch") == 0x0102, "bags only go in pack slots")
 	var bag_rows: int = (ui.get("_bags") as Node).get_child_count()

@@ -1906,6 +1906,9 @@ SELF_TESTS = [
     ("appearance.json", lambda d: d["worn_as"].pop("muster_marshals_belt"), "'muster_marshals_belt' is worn where it shows, but has no look"),
     ("appearance.json", lambda d: d["worn_as"].__setitem__("muster_marshals_belt", "plate_9"), "unknown look 'plate_9'"),
     ("appearance.json", lambda d: d["worn_as"].__setitem__("longsword_t3", "plate_1"), "'longsword_t3' is no item worn on the"),
+    ("appearance.json", lambda d: d["worn_as"].__setitem__("martial_back_t3", "cloth_3"), "'martial_back_t3' must name a cut (cloak or shawl)"),
+    ("appearance.json", lambda d: d["worn_as"].__setitem__("muster_marshals_belt", "cloak:plate_5"), "'muster_marshals_belt' must name a cut (cloak or shawl)"),
+    ("appearance.json", lambda d: d["worn_as"].__setitem__("muster_marshals_belt", ":plate_5"), "'muster_marshals_belt' must name a cut (cloak or shawl)"),
     # Phase 66: delves.
     ("loot.json", lambda d: d["loot_tables"][-1].__setitem__("pools", d["loot_tables"][-1]["pools"] * 9), "at most 8 pools"),
     ("quests.json", lambda d: _in(d, "titles", "deepwalker").__setitem__("tally", "delves"), "nothing counts 'delves'"),

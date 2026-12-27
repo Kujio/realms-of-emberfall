@@ -6,6 +6,7 @@ signal create_requested
 const UI := preload("res://scripts/ui/ui.gd")
 const UIArt := preload("res://scripts/ui/ui_art.gd")
 const ModelPreview := preload("res://scripts/ui/model_preview.gd")
+const VisualLibrary := preload("res://scripts/world/visual_library.gd")
 
 var _list: ItemList
 var _status: Label
@@ -92,7 +93,7 @@ func _update_preview() -> void:
 	var id: int = _selected_id()
 	for c: Dictionary in Session.characters:
 		if int(c["id"]) == id:
-			preview.show_character(str(c["race"]), int(c.get("gender", 0)), str(c["class_id"]))
+			preview.show_character(str(c["race"]), int(c.get("gender", 0)), str(c["class_id"]), VisualLibrary.gear_shown(c))
 			return
 	preview.clear()
 

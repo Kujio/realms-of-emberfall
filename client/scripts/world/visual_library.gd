@@ -6,7 +6,7 @@
 extends RefCounted
 
 const ArmorMesh := preload("res://scripts/world/armor_mesh.gd")
-const GEAR_SLOTS: Array[String] = ["main_hand", "off_hand", "ranged", "chest", "head", "shoulders", "hands", "waist", "feet"]
+const GEAR_SLOTS: Array[String] = ["main_hand", "off_hand", "ranged", "chest", "head", "shoulders", "hands", "waist", "feet", "legs", "arms", "wrist1", "wrist2", "back"]
 const DATA_PATH: String = "res://data/visuals.json"
 const GENDERS: Array[String] = ["female", "male"]
 const FALLBACK_MODEL: Dictionary = {
@@ -106,7 +106,7 @@ static func gender_name(gender: int) -> String:
 ## A resolved look: {model: Dictionary, scale: Vector3, tints: {material: Color}, parts: {group: node},
 ## held: {slot: item visual Dictionary}, outfit_tint?: Color}. Layers: model defaults, then race+gender
 ## (and its outfit for the armour type worn), then class.
-## `equipment` ({main_hand, off_hand, ranged, chest, head, shoulders, hands, waist, feet} item ids) replaces the class's default held items
+## `equipment` (GEAR_SLOTS: item ids) replaces the class's default held items
 ## with what the character actually wears, picks the outfit from the chest piece and shows a helmet while a
 ## head item is worn; null keeps the class defaults (character select previews).
 static func player_look(race_id: String, gender: int, class_id: String, equipment: Variant = null) -> Dictionary:
@@ -141,7 +141,7 @@ static func player_look(race_id: String, gender: int, class_id: String, equipmen
 	var tint: String = str(outfit.get("tint", ""))
 	if tint.is_valid_html_color() and Color.html(tint) != Color.WHITE:
 		look["outfit_tint"] = Color.html(tint)
-	# Phase 72: headgear, shoulders, gloves, belt and boots are pieces of their own, over the outfit.
+	# Phase 72, 73: what is worn is drawn as pieces of their own, over the outfit.
 	var fits: bool = ArmorMesh.fits(model_id)
 	if fits and equipment is Dictionary:
 		look["worn"] = worn_armor(equipment as Dictionary)
@@ -152,7 +152,7 @@ static func player_look(race_id: String, gender: int, class_id: String, equipmen
 	return look
 
 
-## Phase 72: what shows of a message about someone's gear (EntitySpawn or EntityEquipment): the item id in each slot.
+## Phase 72: what shows of a message about someone's gear (EntitySpawn, EntityEquipment or CharSummary): the item id in each slot.
 static func gear_shown(msg: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
 	for slot: String in GEAR_SLOTS:

@@ -1,5 +1,5 @@
 ## A slowly turning 3D preview of a character for the select and create screens. show_character()
-## rebuilds the model whenever race, gender or class changes, and plays a short flourish (a swing,
+## rebuilds the model whenever race, gender, class or gear changes, and plays a short flourish (a swing,
 ## or a cast for spellcasters) so the animation set is visible too.
 extends SubViewportContainer
 
@@ -65,8 +65,11 @@ func _init() -> void:
 	_viewport.add_child(_pivot)
 
 
-func show_character(race_id: String, gender: int, class_id: String) -> void:
+## `equipment` (GEAR_SLOTS: item ids): what the character wears (Phase 73); null shows its class's usual things.
+func show_character(race_id: String, gender: int, class_id: String, equipment: Variant = null) -> void:
 	var key: String = "%s/%d/%s" % [race_id, gender, class_id]
+	if equipment is Dictionary:
+		key += "/" + ",".join(VisualLibrary.GEAR_SLOTS.map(func(s: String) -> String: return str((equipment as Dictionary).get(s, ""))))
 	if key == shown_key:
 		return
 	shown_key = key
@@ -74,7 +77,7 @@ func show_character(race_id: String, gender: int, class_id: String) -> void:
 	if visual != null:
 		visual.queue_free()
 	visual = CharacterVisual.new()
-	visual.build(VisualLibrary.player_look(race_id, gender, class_id), 1.0)
+	visual.build(VisualLibrary.player_look(race_id, gender, class_id, equipment), 1.0)
 	_pivot.add_child(visual)
 	_pivot.rotation.y = PI
 	_flourish_in = 0.6

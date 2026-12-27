@@ -1,3 +1,23 @@
+# Realms of Emberfall 0.66.0
+
+A full set of armour, and cloaks. The protocol is now v45: **update the server and the clients together**. The database is unchanged.
+
+## Downloads
+
+- `EmberfallSetup-0.66.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.66.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **The rest of your armour shows**: breastplates, sleeves, bracers and leggings, in cloth, leather, chain and plate, finer with every second tier.
+- **Cloaks and shawls** hang from your shoulders, swing as you walk and stream behind you when you run or ride.
+- **Your characters wear their gear on the character select screen.**
+- **Hide your helmet** if you would rather show your face: tick the box in the inventory window, or type `/helmet`. It still protects you.
+
 # Realms of Emberfall 0.65.0
 
 Armour you can see. The protocol is now v44: **update the server and the clients together**. The database is unchanged.

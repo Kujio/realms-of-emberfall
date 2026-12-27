@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 44
+const PROTOCOL_VERSION: int = 45
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -162,6 +162,7 @@ const GUILD_BANK_MOVE: int = 189
 const GUILD_BANK_COIN: int = 190
 const GUILD_BANK_ROOM: int = 191
 const GUILD_BANK_LIMIT: int = 192
+const HELMET_SHOW: int = 193
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -318,6 +319,7 @@ const NAMES: Dictionary = {
 	190: "GuildBankCoin",
 	191: "GuildBankRoom",
 	192: "GuildBankLimit",
+	193: "HelmetShow",
 }
 
 const CHANNELS: Dictionary = {
@@ -475,6 +477,7 @@ const CHANNELS: Dictionary = {
 	190: 0,
 	191: 0,
 	192: 0,
+	193: 0,
 }
 
 
@@ -597,6 +600,20 @@ static func _enc_CharSummary(w: Writer, m: Dictionary) -> void:
 	w.u8(int(m.get("level", 0)))
 	w.text(str(m.get("zone", "")), 32)
 	w.u8(int(m.get("gender", 0)))
+	w.text(str(m.get("main_hand", "")), 32)
+	w.text(str(m.get("off_hand", "")), 32)
+	w.text(str(m.get("ranged", "")), 32)
+	w.text(str(m.get("chest", "")), 32)
+	w.text(str(m.get("head", "")), 32)
+	w.text(str(m.get("shoulders", "")), 32)
+	w.text(str(m.get("hands", "")), 32)
+	w.text(str(m.get("waist", "")), 32)
+	w.text(str(m.get("feet", "")), 32)
+	w.text(str(m.get("legs", "")), 32)
+	w.text(str(m.get("arms", "")), 32)
+	w.text(str(m.get("wrist1", "")), 32)
+	w.text(str(m.get("wrist2", "")), 32)
+	w.text(str(m.get("back", "")), 32)
 
 static func _dec_CharSummary(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
@@ -608,6 +625,20 @@ static func _dec_CharSummary(r: Reader) -> Dictionary:
 	m["level"] = r.u8()
 	m["zone"] = r.text(32)
 	m["gender"] = r.u8()
+	m["main_hand"] = r.text(32)
+	m["off_hand"] = r.text(32)
+	m["ranged"] = r.text(32)
+	m["chest"] = r.text(32)
+	m["head"] = r.text(32)
+	m["shoulders"] = r.text(32)
+	m["hands"] = r.text(32)
+	m["waist"] = r.text(32)
+	m["feet"] = r.text(32)
+	m["legs"] = r.text(32)
+	m["arms"] = r.text(32)
+	m["wrist1"] = r.text(32)
+	m["wrist2"] = r.text(32)
+	m["back"] = r.text(32)
 	return m
 
 static func _enc_OptionEntry(w: Writer, m: Dictionary) -> void:
@@ -1900,6 +1931,11 @@ static func encode_entity_spawn(m: Dictionary = {}) -> PackedByteArray:
 	w.text(str(m.get("hands", "")), 32)
 	w.text(str(m.get("waist", "")), 32)
 	w.text(str(m.get("feet", "")), 32)
+	w.text(str(m.get("legs", "")), 32)
+	w.text(str(m.get("arms", "")), 32)
+	w.text(str(m.get("wrist1", "")), 32)
+	w.text(str(m.get("wrist2", "")), 32)
+	w.text(str(m.get("back", "")), 32)
 	return w.data()
 
 static func _dec_msg_40(r: Reader) -> Dictionary:
@@ -1944,6 +1980,11 @@ static func _dec_msg_40(r: Reader) -> Dictionary:
 	m["hands"] = r.text(32)
 	m["waist"] = r.text(32)
 	m["feet"] = r.text(32)
+	m["legs"] = r.text(32)
+	m["arms"] = r.text(32)
+	m["wrist1"] = r.text(32)
+	m["wrist2"] = r.text(32)
+	m["back"] = r.text(32)
 	return m
 
 static func encode_entity_despawn(m: Dictionary = {}) -> PackedByteArray:
@@ -2787,6 +2828,7 @@ static func encode_character_sheet(m: Dictionary = {}) -> PackedByteArray:
 	w.i32(int(m.get("max_mana", 0)))
 	w.i32(int(m.get("max_endurance", 0)))
 	w.f32(float(m.get("crit_pct", 0.0)))
+	w.boolean(bool(m.get("helmet_hidden", false)))
 	return w.data()
 
 static func _dec_msg_103(r: Reader) -> Dictionary:
@@ -2813,6 +2855,7 @@ static func _dec_msg_103(r: Reader) -> Dictionary:
 	m["max_mana"] = r.i32()
 	m["max_endurance"] = r.i32()
 	m["crit_pct"] = r.f32()
+	m["helmet_hidden"] = r.boolean()
 	return m
 
 static func encode_entity_equipment(m: Dictionary = {}) -> PackedByteArray:
@@ -2834,6 +2877,11 @@ static func encode_entity_equipment(m: Dictionary = {}) -> PackedByteArray:
 	w.text(str(m.get("hands", "")), 32)
 	w.text(str(m.get("waist", "")), 32)
 	w.text(str(m.get("feet", "")), 32)
+	w.text(str(m.get("legs", "")), 32)
+	w.text(str(m.get("arms", "")), 32)
+	w.text(str(m.get("wrist1", "")), 32)
+	w.text(str(m.get("wrist2", "")), 32)
+	w.text(str(m.get("back", "")), 32)
 	return w.data()
 
 static func _dec_msg_104(r: Reader) -> Dictionary:
@@ -2858,6 +2906,11 @@ static func _dec_msg_104(r: Reader) -> Dictionary:
 	m["hands"] = r.text(32)
 	m["waist"] = r.text(32)
 	m["feet"] = r.text(32)
+	m["legs"] = r.text(32)
+	m["arms"] = r.text(32)
+	m["wrist1"] = r.text(32)
+	m["wrist2"] = r.text(32)
+	m["back"] = r.text(32)
 	return m
 
 static func encode_vendor_open(m: Dictionary = {}) -> PackedByteArray:
@@ -4772,6 +4825,17 @@ static func _dec_msg_192(r: Reader) -> Dictionary:
 	m["coin"] = r.u64()
 	return m
 
+static func encode_helmet_show(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(193)
+	w.boolean(bool(m.get("show", false)))
+	return w.data()
+
+static func _dec_msg_193(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["show"] = r.boolean()
+	return m
+
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
 ## fields plus "_id" (int) and "_name" (String).
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -5089,6 +5153,8 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_191(r)
 		192:
 			m = _dec_msg_192(r)
+		193:
+			m = _dec_msg_193(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

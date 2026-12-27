@@ -76,6 +76,7 @@ const NpcEntity* Zone::npc_in_reach(const PlayerEntity& p, EntityId npc, const c
 }
 
 std::string Zone::held_item(const PlayerEntity& p, EquipSlot slot) const {
+  if (slot == EquipSlot::Head && p.hide_helmet) return {};  // Phase 73: worn all the same, but nobody sees it
   const auto& s = p.inv.equip[static_cast<std::size_t>(slot)];
   return s.empty() ? std::string() : s.item_id;
 }
@@ -92,11 +93,21 @@ void Zone::gear_changed(PlayerEntity& p, ZoneSink& sink) {
 std::string Zone::equipment_sig(const PlayerEntity& p) const {
   std::string sig;
   for (EquipSlot s : {EquipSlot::Primary, EquipSlot::Secondary, EquipSlot::Ranged, EquipSlot::Chest, EquipSlot::Head,
-                      EquipSlot::Shoulders, EquipSlot::Hands, EquipSlot::Waist, EquipSlot::Feet}) {
+                      EquipSlot::Shoulders, EquipSlot::Hands, EquipSlot::Waist, EquipSlot::Feet, EquipSlot::Legs, EquipSlot::Arms,
+                      EquipSlot::Wrist1, EquipSlot::Wrist2, EquipSlot::Back}) {
     sig += held_item(p, s);
     sig += '|';
   }
   return sig;
+}
+
+void Zone::show_helmet(EntityId player, bool show, ZoneSink& sink) {
+  PlayerEntity* p = find(player);
+  if (!p || p->hide_helmet == !show) return;
+  p->hide_helmet = !show;
+  p->save_dirty = true;
+  send_character_sheet(*p, sink, true);  // (before the gear: their own client draws from their pack)
+  broadcast_equipment(*p, sink);
 }
 
 void Zone::broadcast_equipment(PlayerEntity& p, ZoneSink& sink) {
@@ -109,9 +120,11 @@ void Zone::broadcast_equipment(PlayerEntity& p, ZoneSink& sink) {
   std::string sig = equipment_sig(p);
   if (sig == p.held_sig) return;
   p.held_sig = std::move(sig);
-  // Phase 72: the head, shoulders, hands, waist and feet are drawn as pieces of their own over the outfit.
+  // Phase 72 and 73: all of it is drawn as pieces of their own over the outfit.
   const proto::EntityEquipment msg{p.id, main, off, ranged, chest, head, "", {}, held_item(p, EquipSlot::Shoulders),
-                                   held_item(p, EquipSlot::Hands), held_item(p, EquipSlot::Waist), held_item(p, EquipSlot::Feet)};
+                                   held_item(p, EquipSlot::Hands), held_item(p, EquipSlot::Waist), held_item(p, EquipSlot::Feet),
+                                   held_item(p, EquipSlot::Legs), held_item(p, EquipSlot::Arms), held_item(p, EquipSlot::Wrist1),
+                                   held_item(p, EquipSlot::Wrist2), held_item(p, EquipSlot::Back)};
   proto::encode_packet_into(msg, send_buf_);
   for (auto& [oid, o] : players_)
     if (oid == p.id || std::binary_search(o.known.begin(), o.known.end(), p.id)) sink.zone_send(o, proto::EntityEquipment::kChannel, send_buf_);
@@ -147,6 +160,7 @@ void Zone::send_character_sheet(PlayerEntity& p, ZoneSink& sink, bool force) {
   s.max_mana = d.max_mana;
   s.max_endurance = d.max_endurance;
   s.crit_pct = (d.crit_chance + p.buff_total(BuffStat::CritChancePct) / 100.0f) * 100.0f;
+  s.helmet_hidden = p.hide_helmet;
   // Compare what would be sent (buffs to resists and crit included), not just the derived stats.
   std::uint64_t h = 0xcbf29ce484222325ULL;
   for (std::int64_t v : {std::int64_t{s.str}, std::int64_t{s.sta}, std::int64_t{s.agi}, std::int64_t{s.dex}, std::int64_t{s.wis},

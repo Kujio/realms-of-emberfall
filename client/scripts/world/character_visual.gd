@@ -68,6 +68,12 @@ var lod_step: int = 1
 var _lod_frame: int = 0
 var _lod_acc: float = 0.0
 var _armor: MeshInstance3D = null  # Phase 72: the worn pieces, one mesh
+var _armor_plain: bool = false
+var _cloak: Array[int] = []  # Phase 73: the two bones a cloak hangs from (none: no cloak)
+var _cloak_at: Array[float] = [0.0, 0.0]  # how far back each leans, radians
+var _cloak_long: float = 1.0  # from the lower bone to the ground, standing
+var _cloak_time: float = 0.0
+var _cloak_speed: float = 0.0
 var _casting: bool = true
 ## Phase 33: a ridden mount (look["mount"], a mob look) drawn under the rider, who sits in its saddle.
 ## MOUNT_HEIGHT: how tall a mount is drawn (its nameplate height, metres), whatever its size as a creature (Phase 35:
@@ -228,7 +234,12 @@ var _perch_t: float = 0.0
 var _perch_lift: float = 0.0
 var _perch_shift: Vector3 = Vector3.ZERO
 const SPINE_BONES: Array = ["Spine", "Spine1", "Spine2", "Chest"]  # ("Chest": our own creatures' name for the last)
-const ARMOR_SHADOW: float = 14.0  # metres from the camera within which worn armour casts a shadow of its own
+const CLOAK_CLEAR: float = 0.13  # how far a cloak keeps from the bones of a leg, of its lower bone's height
+const CLOAK_LAID: float = 0.1  # how much the hem of a cloak lies higher than its neck, under the dead
+const OVER_CLOAK: float = 0.09  # what is slung on the back hangs outside the cloak, in metres on a man-sized body
+const CLOAK_ASTRIDE: float = 0.95  # how far back it lies over a mount
+const ARMOR_PLAIN: float = 14.0  # metres from the camera past which armour is drawn without its smallest parts
+const ARMOR_SHADOW: float = 10.0  # metres from the camera within which worn armour casts a shadow of its own
 const BACK_BONES: Array = ["hips", "spine", "chest", "pelvis", "body", "root"]  # (a mount's bones, by part of the name)
 var _weapon_shown: bool = true
 var _arms: Array = []  # [upper arm, forearm, hand] bone indices per arm
@@ -505,13 +516,75 @@ func _apply_tints() -> void:
 				mi.set_surface_override_material(i, _tinted(active if active != null else mat, c))
 
 
-## Phase 72: headgear, shoulders, gloves, belt and boots over the outfit, in place of the garments they cover.
+## Phase 72, 73: what is worn, over the outfit and in place of the garments it covers.
 func _wear_armor() -> void:
 	var worn: Variant = look.get("worn")
 	if worn is Dictionary and not (worn as Dictionary).is_empty():
 		_armor = ArmorMesh.dress(str(model_def.get("id", "")), _instance, worn as Dictionary, VisualLibrary.armor_looks())
+		if _armor != null and (worn as Dictionary).has("back"):
+			_hang_cloak()
 		if _armor != null:
 			_armor.set_meta(MountTack.NO_SHADOW, true)  # (set_distance sees to its shadow itself)
+
+
+## Phase 73: the bones a cloak hangs from, with where they rest.
+func _hang_cloak() -> void:
+	_cloak.clear()
+	for n: String in ArmorMesh.CLOAK_BONES:
+		var b: int = _skeleton.find_bone(n) if _skeleton != null else -1
+		if b < 0:
+			_cloak.clear()
+			return
+		_cloak.append(b)
+	_cloak_long = maxf(0.1, _skeleton.get_bone_global_rest(_cloak[1]).origin.y)
+	_cloak_at = [0.0, 0.0]
+
+
+## Phase 73: a cloak hangs straight down whatever the back does, but never through it, nor through a leg that swings
+## back; it trails behind a runner and lies on the ground behind who sits. Everything in the model's own space: +Z ahead.
+func _swing_cloak(delta: float, state: String) -> void:
+	if _cloak.is_empty() or _lod_frame % maxi(1, lod_step) != 0:
+		return
+	delta *= maxi(1, lod_step)
+	var parent: Transform3D = _skeleton.get_bone_global_pose(_skeleton.get_bone_parent(_cloak[0]))
+	if anim.dead:  # it settles flat along the ground, on whichever side of the body its back is
+		var along: Vector3 = Vector3(parent.basis.y.x, 0.0, parent.basis.y.z)
+		if along.length() < 0.5 * parent.basis.y.length():
+			return  # (still falling)
+		var face: Vector3 = Vector3(0.0, 1.0 if parent.basis.z.y > 0.0 else -1.0, 0.0)
+		var neck: Vector3 = (along.normalized() - Vector3(0.0, CLOAK_LAID, 0.0)).normalized()
+		var flat: Basis = Basis(neck.cross(face), neck, face).orthonormalized()
+		var turn: Quaternion = (parent.basis.orthonormalized().inverse() * flat).get_rotation_quaternion()
+		_skeleton.set_bone_pose_rotation(_cloak[0], _skeleton.get_bone_pose_rotation(_cloak[0]).slerp(turn, 1.0 - exp(-8.0 * delta)))
+		_skeleton.set_bone_pose_rotation(_cloak[1], _skeleton.get_bone_pose_rotation(_cloak[1]).slerp(Quaternion.IDENTITY, 1.0 - exp(-8.0 * delta)))
+		return
+	_cloak_time += delta
+	var down: Vector3 = -parent.basis.y.normalized()
+	var trail: float = clampf(_cloak_speed * 0.055, 0.0, 0.42)
+	var sway: float = sin(_cloak_time * (1.3 + _cloak_speed * 0.9)) * (0.018 + minf(_cloak_speed, 6.0) * 0.008)
+	var upper: float = maxf(trail * 0.45 + sway, atan2(-down.z, maxf(0.15, -down.y)))
+	var top: Vector3 = parent * _skeleton.get_bone_rest(_cloak[0]).origin
+	var link: float = _skeleton.get_bone_rest(_cloak[1]).origin.length()
+	var knee: Vector3 = top + Vector3(0.0, -cos(upper), -sin(upper)) * link
+	var lower: float = trail + sway * 1.6
+	if mount != null:
+		lower = maxf(lower, CLOAK_ASTRIDE)
+	else:
+		for leg: Array in _legs:
+			for i: int in range(1, 3):
+				var q: Vector3 = _skeleton.get_bone_global_pose(int(leg[i])).origin
+				var drop: float = knee.y - q.y
+				if drop > 0.06 * _cloak_long:
+					lower = maxf(lower, atan2(knee.z - q.z + CLOAK_CLEAR * _cloak_long, drop))
+		if knee.y < _cloak_long:  # (sitting or crouched: the rest of it lies on the ground)
+			lower = maxf(lower, acos(clampf((knee.y - 0.02) / _cloak_long, 0.0, 1.0)))
+	var want: Array[float] = [clampf(upper, -0.1, 1.2), clampf(lower, -0.05, 1.5)]
+	for i: int in range(2):  # thrown back at once, falling again slowly
+		var rate: float = 16.0 if want[i] > _cloak_at[i] else 5.0
+		_cloak_at[i] = lerpf(_cloak_at[i], want[i], 1.0 - exp(-rate * delta))
+	var hung: Basis = Basis(Vector3.RIGHT, _cloak_at[0])
+	_skeleton.set_bone_pose_rotation(_cloak[0], (parent.basis.orthonormalized().inverse() * hung).get_rotation_quaternion())
+	_skeleton.set_bone_pose_rotation(_cloak[1], Quaternion(Vector3.RIGHT, _cloak_at[1] - _cloak_at[0]))
 
 
 static func _tinted(mat: Material, c: Color) -> Material:
@@ -559,6 +632,8 @@ func attach(slot: String, visual: Dictionary) -> bool:
 		ba.bone_name = str(spec["bone"])
 		_skeleton.add_child(ba)
 		holder.position = _vec3(spec.get("position"), Vector3.ZERO)
+		if point == "back" and not _cloak.is_empty():
+			holder.position.z -= OVER_CLOAK * float(model_def.get("nameplate_height", 1.9)) / 1.9
 		holder.rotation_degrees = _vec3(spec.get("rotation_deg"), Vector3.ZERO)
 		# A small model built at its true size (no entity scale) holds items scaled down to fit its hands.
 		holder.scale = Vector3.ONE * clampf(float(spec.get("scale", 1.0)), 0.05, 20.0)
@@ -741,6 +816,8 @@ func step(delta: float, speed: float, backward: bool, root_yaw: float, face_yaw:
 	if is_placeholder and perched(state):
 		_perch_lift = perch
 	_procedural(state, delta)
+	_cloak_speed = lerpf(_cloak_speed, speed if mount == null else speed * 0.5, 1.0 - exp(-6.0 * delta))
+	_swing_cloak(delta, state)
 	if _tack != null and mount != null and state == "sit":
 		_draw_reins()  # (now the body is where it is drawn this frame, its hands with it)
 	var desired: float = root_yaw
@@ -791,6 +868,13 @@ func set_distance(d: float) -> bool:
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 		if _armor.cast_shadow != its:
 			_armor.cast_shadow = its
+		# Phase 73: and its rims and studs are too small to see from there.
+		var plain: bool = d > (ARMOR_PLAIN if not _armor_plain else ARMOR_PLAIN - 1.5)
+		if plain != _armor_plain:
+			var mesh: ArrayMesh = ArmorMesh.mesh_for(str(model_def.get("id", "")), look["worn"] as Dictionary, VisualLibrary.armor_looks(), plain)
+			if mesh != null:
+				_armor.mesh = mesh
+				_armor_plain = plain
 	return shown
 
 

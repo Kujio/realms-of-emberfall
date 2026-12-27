@@ -86,6 +86,7 @@ struct SocialLists {
   std::vector<std::string> friends;  // sorted
   std::vector<std::string> ignored;  // sorted
   std::uint16_t muted = 0;           // chat_bit per channel
+  bool hide_helmet = false;          // Phase 73: kept here with their other choices about what is seen and heard
   bool ignores(std::string_view name) const { return has_name(ignored, name); }
   bool hears(ChatChannel c) const { return (muted & chat_bit(c)) == 0; }
   std::string to_json() const;

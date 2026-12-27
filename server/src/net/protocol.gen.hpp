@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 44;
+inline constexpr std::uint16_t kProtocolVersion = 45;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -181,6 +181,7 @@ enum class MsgId : std::uint16_t {
   GuildBankCoin = 190,
   GuildBankRoom = 191,
   GuildBankLimit = 192,
+  HelmetShow = 193,
 };
 
 struct CharSummary {
@@ -192,6 +193,20 @@ struct CharSummary {
   std::uint8_t level{};
   std::string zone;
   std::uint8_t gender{};
+  std::string main_hand;
+  std::string off_hand;
+  std::string ranged;
+  std::string chest;
+  std::string head;
+  std::string shoulders;
+  std::string hands;
+  std::string waist;
+  std::string feet;
+  std::string legs;
+  std::string arms;
+  std::string wrist1;
+  std::string wrist2;
+  std::string back;
   void encode(Writer& w) const {
     w.u64(id);
     w.str(name, 15);
@@ -201,6 +216,20 @@ struct CharSummary {
     w.u8(level);
     w.str(zone, 32);
     w.u8(gender);
+    w.str(main_hand, 32);
+    w.str(off_hand, 32);
+    w.str(ranged, 32);
+    w.str(chest, 32);
+    w.str(head, 32);
+    w.str(shoulders, 32);
+    w.str(hands, 32);
+    w.str(waist, 32);
+    w.str(feet, 32);
+    w.str(legs, 32);
+    w.str(arms, 32);
+    w.str(wrist1, 32);
+    w.str(wrist2, 32);
+    w.str(back, 32);
   }
   bool decode(Reader& r) {
     if (!r.u64(id)) return false;
@@ -211,6 +240,20 @@ struct CharSummary {
     if (!r.u8(level)) return false;
     if (!r.str(zone, 32)) return false;
     if (!r.u8(gender)) return false;
+    if (!r.str(main_hand, 32)) return false;
+    if (!r.str(off_hand, 32)) return false;
+    if (!r.str(ranged, 32)) return false;
+    if (!r.str(chest, 32)) return false;
+    if (!r.str(head, 32)) return false;
+    if (!r.str(shoulders, 32)) return false;
+    if (!r.str(hands, 32)) return false;
+    if (!r.str(waist, 32)) return false;
+    if (!r.str(feet, 32)) return false;
+    if (!r.str(legs, 32)) return false;
+    if (!r.str(arms, 32)) return false;
+    if (!r.str(wrist1, 32)) return false;
+    if (!r.str(wrist2, 32)) return false;
+    if (!r.str(back, 32)) return false;
     return true;
   }
 };
@@ -2015,6 +2058,11 @@ struct EntitySpawn {
   std::string hands;
   std::string waist;
   std::string feet;
+  std::string legs;
+  std::string arms;
+  std::string wrist1;
+  std::string wrist2;
+  std::string back;
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.u8(kind);
@@ -2053,6 +2101,11 @@ struct EntitySpawn {
     w.str(hands, 32);
     w.str(waist, 32);
     w.str(feet, 32);
+    w.str(legs, 32);
+    w.str(arms, 32);
+    w.str(wrist1, 32);
+    w.str(wrist2, 32);
+    w.str(back, 32);
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -2096,6 +2149,11 @@ struct EntitySpawn {
     if (!r.str(hands, 32)) return false;
     if (!r.str(waist, 32)) return false;
     if (!r.str(feet, 32)) return false;
+    if (!r.str(legs, 32)) return false;
+    if (!r.str(arms, 32)) return false;
+    if (!r.str(wrist1, 32)) return false;
+    if (!r.str(wrist2, 32)) return false;
+    if (!r.str(back, 32)) return false;
     return true;
   }
 };
@@ -3235,6 +3293,7 @@ struct CharacterSheet {
   std::int32_t max_mana{};
   std::int32_t max_endurance{};
   float crit_pct{};
+  bool helmet_hidden{};
   void encode(Writer& w) const {
     w.u16(str);
     w.u16(sta);
@@ -3258,6 +3317,7 @@ struct CharacterSheet {
     w.i32(max_mana);
     w.i32(max_endurance);
     w.f32(crit_pct);
+    w.boolean(helmet_hidden);
   }
   bool decode(Reader& r) {
     if (!r.u16(str)) return false;
@@ -3282,6 +3342,7 @@ struct CharacterSheet {
     if (!r.i32(max_mana)) return false;
     if (!r.i32(max_endurance)) return false;
     if (!r.f32(crit_pct)) return false;
+    if (!r.boolean(helmet_hidden)) return false;
     return true;
   }
 };
@@ -3303,6 +3364,11 @@ struct EntityEquipment {
   std::string hands;
   std::string waist;
   std::string feet;
+  std::string legs;
+  std::string arms;
+  std::string wrist1;
+  std::string wrist2;
+  std::string back;
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.str(main_hand, 32);
@@ -3321,6 +3387,11 @@ struct EntityEquipment {
     w.str(hands, 32);
     w.str(waist, 32);
     w.str(feet, 32);
+    w.str(legs, 32);
+    w.str(arms, 32);
+    w.str(wrist1, 32);
+    w.str(wrist2, 32);
+    w.str(back, 32);
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -3344,6 +3415,11 @@ struct EntityEquipment {
     if (!r.str(hands, 32)) return false;
     if (!r.str(waist, 32)) return false;
     if (!r.str(feet, 32)) return false;
+    if (!r.str(legs, 32)) return false;
+    if (!r.str(arms, 32)) return false;
+    if (!r.str(wrist1, 32)) return false;
+    if (!r.str(wrist2, 32)) return false;
+    if (!r.str(back, 32)) return false;
     return true;
   }
 };
@@ -5911,6 +5987,21 @@ struct GuildBankLimit {
   }
 };
 
+struct HelmetShow {
+  static constexpr MsgId kId = MsgId::HelmetShow;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "HelmetShow";
+  bool show{};
+  void encode(Writer& w) const {
+    w.boolean(show);
+  }
+  bool decode(Reader& r) {
+    if (!r.boolean(show)) return false;
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -6067,6 +6158,7 @@ inline const char* msg_name(std::uint16_t id) {
     case 190: return "GuildBankCoin";
     case 191: return "GuildBankRoom";
     case 192: return "GuildBankLimit";
+    case 193: return "HelmetShow";
     default: return "Unknown";
   }
 }
@@ -6228,6 +6320,7 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 190: dir = Direction::ClientToServer; channel = 0; return true;
     case 191: dir = Direction::ClientToServer; channel = 0; return true;
     case 192: dir = Direction::ClientToServer; channel = 0; return true;
+    case 193: dir = Direction::ClientToServer; channel = 0; return true;
     default: return false;
   }
 }
@@ -6428,6 +6521,7 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 190: { GuildBankCoin m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 191: { GuildBankRoom m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 192: { GuildBankLimit m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 193: { HelmetShow m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

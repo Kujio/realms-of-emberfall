@@ -2360,6 +2360,46 @@
   }
  },
  "armor_of": {
+  "bounty_highwind_shawl": {
+   "look": "cloth_7",
+   "piece": "shawl_back_4"
+  },
+  "bounty_mistwoven_shawl": {
+   "look": "cloth_6",
+   "piece": "shawl_back_3"
+  },
+  "bounty_peatblack_cloak": {
+   "look": "leather_5",
+   "piece": "cloak_back_3"
+  },
+  "bounty_red_dust_shawl": {
+   "look": "cloth_3",
+   "piece": "shawl_back_2"
+  },
+  "bounty_roadwardens_duster": {
+   "look": "leather_3",
+   "piece": "cloak_back_2"
+  },
+  "bounty_snowlight_shawl": {
+   "look": "cloth_2",
+   "piece": "shawl_back_1"
+  },
+  "bounty_thunderhawk_cloak": {
+   "look": "leather_8",
+   "piece": "cloak_back_4"
+  },
+  "bounty_worgpelt_cloak": {
+   "look": "leather_7",
+   "piece": "cloak_back_4"
+  },
+  "chain_t1_arms": {
+   "look": "chain_1",
+   "piece": "chain_arms_1"
+  },
+  "chain_t1_chest": {
+   "look": "chain_1",
+   "piece": "chain_chest_1"
+  },
   "chain_t1_feet": {
    "look": "chain_1",
    "piece": "chain_feet_1"
@@ -2372,6 +2412,10 @@
    "look": "chain_1",
    "piece": "chain_head_1"
   },
+  "chain_t1_legs": {
+   "look": "chain_1",
+   "piece": "chain_legs_1"
+  },
   "chain_t1_shoulders": {
    "look": "chain_1",
    "piece": "chain_shoulders_1"
@@ -2379,6 +2423,18 @@
   "chain_t1_waist": {
    "look": "chain_1",
    "piece": "chain_waist_1"
+  },
+  "chain_t1_wrist": {
+   "look": "chain_1",
+   "piece": "chain_wrist_1"
+  },
+  "chain_t2_arms": {
+   "look": "chain_2",
+   "piece": "chain_arms_1"
+  },
+  "chain_t2_chest": {
+   "look": "chain_2",
+   "piece": "chain_chest_1"
   },
   "chain_t2_feet": {
    "look": "chain_2",
@@ -2392,6 +2448,10 @@
    "look": "chain_2",
    "piece": "chain_head_1"
   },
+  "chain_t2_legs": {
+   "look": "chain_2",
+   "piece": "chain_legs_1"
+  },
   "chain_t2_shoulders": {
    "look": "chain_2",
    "piece": "chain_shoulders_1"
@@ -2399,6 +2459,18 @@
   "chain_t2_waist": {
    "look": "chain_2",
    "piece": "chain_waist_1"
+  },
+  "chain_t2_wrist": {
+   "look": "chain_2",
+   "piece": "chain_wrist_1"
+  },
+  "chain_t3_arms": {
+   "look": "chain_3",
+   "piece": "chain_arms_2"
+  },
+  "chain_t3_chest": {
+   "look": "chain_3",
+   "piece": "chain_chest_2"
   },
   "chain_t3_feet": {
    "look": "chain_3",
@@ -2412,6 +2484,10 @@
    "look": "chain_3",
    "piece": "chain_head_2"
   },
+  "chain_t3_legs": {
+   "look": "chain_3",
+   "piece": "chain_legs_2"
+  },
   "chain_t3_shoulders": {
    "look": "chain_3",
    "piece": "chain_shoulders_2"
@@ -2419,6 +2495,18 @@
   "chain_t3_waist": {
    "look": "chain_3",
    "piece": "chain_waist_2"
+  },
+  "chain_t3_wrist": {
+   "look": "chain_3",
+   "piece": "chain_wrist_2"
+  },
+  "chain_t4_arms": {
+   "look": "chain_4",
+   "piece": "chain_arms_2"
+  },
+  "chain_t4_chest": {
+   "look": "chain_4",
+   "piece": "chain_chest_2"
   },
   "chain_t4_feet": {
    "look": "chain_4",
@@ -2432,6 +2520,10 @@
    "look": "chain_4",
    "piece": "chain_head_2"
   },
+  "chain_t4_legs": {
+   "look": "chain_4",
+   "piece": "chain_legs_2"
+  },
   "chain_t4_shoulders": {
    "look": "chain_4",
    "piece": "chain_shoulders_2"
@@ -2439,6 +2531,18 @@
   "chain_t4_waist": {
    "look": "chain_4",
    "piece": "chain_waist_2"
+  },
+  "chain_t4_wrist": {
+   "look": "chain_4",
+   "piece": "chain_wrist_2"
+  },
+  "chain_t5_arms": {
+   "look": "chain_5",
+   "piece": "chain_arms_3"
+  },
+  "chain_t5_chest": {
+   "look": "chain_5",
+   "piece": "chain_chest_3"
   },
   "chain_t5_feet": {
    "look": "chain_5",
@@ -2452,6 +2556,10 @@
    "look": "chain_5",
    "piece": "chain_head_3"
   },
+  "chain_t5_legs": {
+   "look": "chain_5",
+   "piece": "chain_legs_3"
+  },
   "chain_t5_shoulders": {
    "look": "chain_5",
    "piece": "chain_shoulders_3"
@@ -2459,6 +2567,18 @@
   "chain_t5_waist": {
    "look": "chain_5",
    "piece": "chain_waist_3"
+  },
+  "chain_t5_wrist": {
+   "look": "chain_5",
+   "piece": "chain_wrist_3"
+  },
+  "chain_t6_arms": {
+   "look": "chain_6",
+   "piece": "chain_arms_3"
+  },
+  "chain_t6_chest": {
+   "look": "chain_6",
+   "piece": "chain_chest_3"
   },
   "chain_t6_feet": {
    "look": "chain_6",
@@ -2472,6 +2592,10 @@
    "look": "chain_6",
    "piece": "chain_head_3"
   },
+  "chain_t6_legs": {
+   "look": "chain_6",
+   "piece": "chain_legs_3"
+  },
   "chain_t6_shoulders": {
    "look": "chain_6",
    "piece": "chain_shoulders_3"
@@ -2479,6 +2603,18 @@
   "chain_t6_waist": {
    "look": "chain_6",
    "piece": "chain_waist_3"
+  },
+  "chain_t6_wrist": {
+   "look": "chain_6",
+   "piece": "chain_wrist_3"
+  },
+  "chain_t7_arms": {
+   "look": "chain_7",
+   "piece": "chain_arms_4"
+  },
+  "chain_t7_chest": {
+   "look": "chain_7",
+   "piece": "chain_chest_4"
   },
   "chain_t7_feet": {
    "look": "chain_7",
@@ -2492,6 +2628,10 @@
    "look": "chain_7",
    "piece": "chain_head_4"
   },
+  "chain_t7_legs": {
+   "look": "chain_7",
+   "piece": "chain_legs_4"
+  },
   "chain_t7_shoulders": {
    "look": "chain_7",
    "piece": "chain_shoulders_4"
@@ -2499,6 +2639,18 @@
   "chain_t7_waist": {
    "look": "chain_7",
    "piece": "chain_waist_4"
+  },
+  "chain_t7_wrist": {
+   "look": "chain_7",
+   "piece": "chain_wrist_4"
+  },
+  "chain_t8_arms": {
+   "look": "chain_8",
+   "piece": "chain_arms_4"
+  },
+  "chain_t8_chest": {
+   "look": "chain_8",
+   "piece": "chain_chest_4"
   },
   "chain_t8_feet": {
    "look": "chain_8",
@@ -2512,6 +2664,10 @@
    "look": "chain_8",
    "piece": "chain_head_4"
   },
+  "chain_t8_legs": {
+   "look": "chain_8",
+   "piece": "chain_legs_4"
+  },
   "chain_t8_shoulders": {
    "look": "chain_8",
    "piece": "chain_shoulders_4"
@@ -2519,6 +2675,26 @@
   "chain_t8_waist": {
    "look": "chain_8",
    "piece": "chain_waist_4"
+  },
+  "chain_t8_wrist": {
+   "look": "chain_8",
+   "piece": "chain_wrist_4"
+  },
+  "cinderdeep_plate": {
+   "look": "plate_4",
+   "piece": "plate_chest_2"
+  },
+  "cinderdeep_robe": {
+   "look": "cloth_4",
+   "piece": "cloth_chest_2"
+  },
+  "cloth_t1_arms": {
+   "look": "cloth_1",
+   "piece": "cloth_arms_1"
+  },
+  "cloth_t1_chest": {
+   "look": "cloth_1",
+   "piece": "cloth_chest_1"
   },
   "cloth_t1_feet": {
    "look": "cloth_1",
@@ -2532,6 +2708,10 @@
    "look": "cloth_1",
    "piece": "cloth_head_1"
   },
+  "cloth_t1_legs": {
+   "look": "cloth_1",
+   "piece": "cloth_legs_1"
+  },
   "cloth_t1_shoulders": {
    "look": "cloth_1",
    "piece": "cloth_shoulders_1"
@@ -2539,6 +2719,18 @@
   "cloth_t1_waist": {
    "look": "cloth_1",
    "piece": "cloth_waist_1"
+  },
+  "cloth_t1_wrist": {
+   "look": "cloth_1",
+   "piece": "cloth_wrist_1"
+  },
+  "cloth_t2_arms": {
+   "look": "cloth_2",
+   "piece": "cloth_arms_1"
+  },
+  "cloth_t2_chest": {
+   "look": "cloth_2",
+   "piece": "cloth_chest_1"
   },
   "cloth_t2_feet": {
    "look": "cloth_2",
@@ -2552,6 +2744,10 @@
    "look": "cloth_2",
    "piece": "cloth_head_1"
   },
+  "cloth_t2_legs": {
+   "look": "cloth_2",
+   "piece": "cloth_legs_1"
+  },
   "cloth_t2_shoulders": {
    "look": "cloth_2",
    "piece": "cloth_shoulders_1"
@@ -2559,6 +2755,18 @@
   "cloth_t2_waist": {
    "look": "cloth_2",
    "piece": "cloth_waist_1"
+  },
+  "cloth_t2_wrist": {
+   "look": "cloth_2",
+   "piece": "cloth_wrist_1"
+  },
+  "cloth_t3_arms": {
+   "look": "cloth_3",
+   "piece": "cloth_arms_2"
+  },
+  "cloth_t3_chest": {
+   "look": "cloth_3",
+   "piece": "cloth_chest_2"
   },
   "cloth_t3_feet": {
    "look": "cloth_3",
@@ -2572,6 +2780,10 @@
    "look": "cloth_3",
    "piece": "cloth_head_2"
   },
+  "cloth_t3_legs": {
+   "look": "cloth_3",
+   "piece": "cloth_legs_2"
+  },
   "cloth_t3_shoulders": {
    "look": "cloth_3",
    "piece": "cloth_shoulders_2"
@@ -2579,6 +2791,18 @@
   "cloth_t3_waist": {
    "look": "cloth_3",
    "piece": "cloth_waist_2"
+  },
+  "cloth_t3_wrist": {
+   "look": "cloth_3",
+   "piece": "cloth_wrist_2"
+  },
+  "cloth_t4_arms": {
+   "look": "cloth_4",
+   "piece": "cloth_arms_2"
+  },
+  "cloth_t4_chest": {
+   "look": "cloth_4",
+   "piece": "cloth_chest_2"
   },
   "cloth_t4_feet": {
    "look": "cloth_4",
@@ -2592,6 +2816,10 @@
    "look": "cloth_4",
    "piece": "cloth_head_2"
   },
+  "cloth_t4_legs": {
+   "look": "cloth_4",
+   "piece": "cloth_legs_2"
+  },
   "cloth_t4_shoulders": {
    "look": "cloth_4",
    "piece": "cloth_shoulders_2"
@@ -2599,6 +2827,18 @@
   "cloth_t4_waist": {
    "look": "cloth_4",
    "piece": "cloth_waist_2"
+  },
+  "cloth_t4_wrist": {
+   "look": "cloth_4",
+   "piece": "cloth_wrist_2"
+  },
+  "cloth_t5_arms": {
+   "look": "cloth_5",
+   "piece": "cloth_arms_3"
+  },
+  "cloth_t5_chest": {
+   "look": "cloth_5",
+   "piece": "cloth_chest_3"
   },
   "cloth_t5_feet": {
    "look": "cloth_5",
@@ -2612,6 +2852,10 @@
    "look": "cloth_5",
    "piece": "cloth_head_3"
   },
+  "cloth_t5_legs": {
+   "look": "cloth_5",
+   "piece": "cloth_legs_3"
+  },
   "cloth_t5_shoulders": {
    "look": "cloth_5",
    "piece": "cloth_shoulders_3"
@@ -2619,6 +2863,18 @@
   "cloth_t5_waist": {
    "look": "cloth_5",
    "piece": "cloth_waist_3"
+  },
+  "cloth_t5_wrist": {
+   "look": "cloth_5",
+   "piece": "cloth_wrist_3"
+  },
+  "cloth_t6_arms": {
+   "look": "cloth_6",
+   "piece": "cloth_arms_3"
+  },
+  "cloth_t6_chest": {
+   "look": "cloth_6",
+   "piece": "cloth_chest_3"
   },
   "cloth_t6_feet": {
    "look": "cloth_6",
@@ -2632,6 +2888,10 @@
    "look": "cloth_6",
    "piece": "cloth_head_3"
   },
+  "cloth_t6_legs": {
+   "look": "cloth_6",
+   "piece": "cloth_legs_3"
+  },
   "cloth_t6_shoulders": {
    "look": "cloth_6",
    "piece": "cloth_shoulders_3"
@@ -2639,6 +2899,18 @@
   "cloth_t6_waist": {
    "look": "cloth_6",
    "piece": "cloth_waist_3"
+  },
+  "cloth_t6_wrist": {
+   "look": "cloth_6",
+   "piece": "cloth_wrist_3"
+  },
+  "cloth_t7_arms": {
+   "look": "cloth_7",
+   "piece": "cloth_arms_4"
+  },
+  "cloth_t7_chest": {
+   "look": "cloth_7",
+   "piece": "cloth_chest_4"
   },
   "cloth_t7_feet": {
    "look": "cloth_7",
@@ -2652,6 +2924,10 @@
    "look": "cloth_7",
    "piece": "cloth_head_4"
   },
+  "cloth_t7_legs": {
+   "look": "cloth_7",
+   "piece": "cloth_legs_4"
+  },
   "cloth_t7_shoulders": {
    "look": "cloth_7",
    "piece": "cloth_shoulders_4"
@@ -2659,6 +2935,18 @@
   "cloth_t7_waist": {
    "look": "cloth_7",
    "piece": "cloth_waist_4"
+  },
+  "cloth_t7_wrist": {
+   "look": "cloth_7",
+   "piece": "cloth_wrist_4"
+  },
+  "cloth_t8_arms": {
+   "look": "cloth_8",
+   "piece": "cloth_arms_4"
+  },
+  "cloth_t8_chest": {
+   "look": "cloth_8",
+   "piece": "cloth_chest_4"
   },
   "cloth_t8_feet": {
    "look": "cloth_8",
@@ -2672,6 +2960,10 @@
    "look": "cloth_8",
    "piece": "cloth_head_4"
   },
+  "cloth_t8_legs": {
+   "look": "cloth_8",
+   "piece": "cloth_legs_4"
+  },
   "cloth_t8_shoulders": {
    "look": "cloth_8",
    "piece": "cloth_shoulders_4"
@@ -2679,6 +2971,18 @@
   "cloth_t8_waist": {
    "look": "cloth_8",
    "piece": "cloth_waist_4"
+  },
+  "cloth_t8_wrist": {
+   "look": "cloth_8",
+   "piece": "cloth_wrist_4"
+  },
+  "deathless_plate": {
+   "look": "plate_7",
+   "piece": "plate_chest_4"
+  },
+  "deathless_robe": {
+   "look": "cloth_7",
+   "piece": "cloth_chest_4"
   },
   "delve_castellans_shoulders": {
    "look": "plate_4",
@@ -2712,6 +3016,38 @@
    "look": "plate_3",
    "piece": "plate_shoulders_2"
   },
+  "emberwyrm_plate": {
+   "look": "plate_8",
+   "piece": "plate_chest_4"
+  },
+  "emberwyrm_robe": {
+   "look": "cloth_8",
+   "piece": "cloth_chest_4"
+  },
+  "gloomroot_plate": {
+   "look": "plate_6",
+   "piece": "plate_chest_3"
+  },
+  "gloomroot_robe": {
+   "look": "cloth_6",
+   "piece": "cloth_chest_3"
+  },
+  "hollowmere_plate": {
+   "look": "plate_4",
+   "piece": "plate_chest_2"
+  },
+  "hollowmere_robe": {
+   "look": "cloth_4",
+   "piece": "cloth_chest_2"
+  },
+  "leather_t1_arms": {
+   "look": "leather_1",
+   "piece": "leather_arms_1"
+  },
+  "leather_t1_chest": {
+   "look": "leather_1",
+   "piece": "leather_chest_1"
+  },
   "leather_t1_feet": {
    "look": "leather_1",
    "piece": "leather_feet_1"
@@ -2724,6 +3060,10 @@
    "look": "leather_1",
    "piece": "leather_head_1"
   },
+  "leather_t1_legs": {
+   "look": "leather_1",
+   "piece": "leather_legs_1"
+  },
   "leather_t1_shoulders": {
    "look": "leather_1",
    "piece": "leather_shoulders_1"
@@ -2731,6 +3071,18 @@
   "leather_t1_waist": {
    "look": "leather_1",
    "piece": "leather_waist_1"
+  },
+  "leather_t1_wrist": {
+   "look": "leather_1",
+   "piece": "leather_wrist_1"
+  },
+  "leather_t2_arms": {
+   "look": "leather_2",
+   "piece": "leather_arms_1"
+  },
+  "leather_t2_chest": {
+   "look": "leather_2",
+   "piece": "leather_chest_1"
   },
   "leather_t2_feet": {
    "look": "leather_2",
@@ -2744,6 +3096,10 @@
    "look": "leather_2",
    "piece": "leather_head_1"
   },
+  "leather_t2_legs": {
+   "look": "leather_2",
+   "piece": "leather_legs_1"
+  },
   "leather_t2_shoulders": {
    "look": "leather_2",
    "piece": "leather_shoulders_1"
@@ -2751,6 +3107,18 @@
   "leather_t2_waist": {
    "look": "leather_2",
    "piece": "leather_waist_1"
+  },
+  "leather_t2_wrist": {
+   "look": "leather_2",
+   "piece": "leather_wrist_1"
+  },
+  "leather_t3_arms": {
+   "look": "leather_3",
+   "piece": "leather_arms_2"
+  },
+  "leather_t3_chest": {
+   "look": "leather_3",
+   "piece": "leather_chest_2"
   },
   "leather_t3_feet": {
    "look": "leather_3",
@@ -2764,6 +3132,10 @@
    "look": "leather_3",
    "piece": "leather_head_2"
   },
+  "leather_t3_legs": {
+   "look": "leather_3",
+   "piece": "leather_legs_2"
+  },
   "leather_t3_shoulders": {
    "look": "leather_3",
    "piece": "leather_shoulders_2"
@@ -2771,6 +3143,18 @@
   "leather_t3_waist": {
    "look": "leather_3",
    "piece": "leather_waist_2"
+  },
+  "leather_t3_wrist": {
+   "look": "leather_3",
+   "piece": "leather_wrist_2"
+  },
+  "leather_t4_arms": {
+   "look": "leather_4",
+   "piece": "leather_arms_2"
+  },
+  "leather_t4_chest": {
+   "look": "leather_4",
+   "piece": "leather_chest_2"
   },
   "leather_t4_feet": {
    "look": "leather_4",
@@ -2784,6 +3168,10 @@
    "look": "leather_4",
    "piece": "leather_head_2"
   },
+  "leather_t4_legs": {
+   "look": "leather_4",
+   "piece": "leather_legs_2"
+  },
   "leather_t4_shoulders": {
    "look": "leather_4",
    "piece": "leather_shoulders_2"
@@ -2791,6 +3179,18 @@
   "leather_t4_waist": {
    "look": "leather_4",
    "piece": "leather_waist_2"
+  },
+  "leather_t4_wrist": {
+   "look": "leather_4",
+   "piece": "leather_wrist_2"
+  },
+  "leather_t5_arms": {
+   "look": "leather_5",
+   "piece": "leather_arms_3"
+  },
+  "leather_t5_chest": {
+   "look": "leather_5",
+   "piece": "leather_chest_3"
   },
   "leather_t5_feet": {
    "look": "leather_5",
@@ -2804,6 +3204,10 @@
    "look": "leather_5",
    "piece": "leather_head_3"
   },
+  "leather_t5_legs": {
+   "look": "leather_5",
+   "piece": "leather_legs_3"
+  },
   "leather_t5_shoulders": {
    "look": "leather_5",
    "piece": "leather_shoulders_3"
@@ -2811,6 +3215,18 @@
   "leather_t5_waist": {
    "look": "leather_5",
    "piece": "leather_waist_3"
+  },
+  "leather_t5_wrist": {
+   "look": "leather_5",
+   "piece": "leather_wrist_3"
+  },
+  "leather_t6_arms": {
+   "look": "leather_6",
+   "piece": "leather_arms_3"
+  },
+  "leather_t6_chest": {
+   "look": "leather_6",
+   "piece": "leather_chest_3"
   },
   "leather_t6_feet": {
    "look": "leather_6",
@@ -2824,6 +3240,10 @@
    "look": "leather_6",
    "piece": "leather_head_3"
   },
+  "leather_t6_legs": {
+   "look": "leather_6",
+   "piece": "leather_legs_3"
+  },
   "leather_t6_shoulders": {
    "look": "leather_6",
    "piece": "leather_shoulders_3"
@@ -2831,6 +3251,18 @@
   "leather_t6_waist": {
    "look": "leather_6",
    "piece": "leather_waist_3"
+  },
+  "leather_t6_wrist": {
+   "look": "leather_6",
+   "piece": "leather_wrist_3"
+  },
+  "leather_t7_arms": {
+   "look": "leather_7",
+   "piece": "leather_arms_4"
+  },
+  "leather_t7_chest": {
+   "look": "leather_7",
+   "piece": "leather_chest_4"
   },
   "leather_t7_feet": {
    "look": "leather_7",
@@ -2844,6 +3276,10 @@
    "look": "leather_7",
    "piece": "leather_head_4"
   },
+  "leather_t7_legs": {
+   "look": "leather_7",
+   "piece": "leather_legs_4"
+  },
   "leather_t7_shoulders": {
    "look": "leather_7",
    "piece": "leather_shoulders_4"
@@ -2851,6 +3287,18 @@
   "leather_t7_waist": {
    "look": "leather_7",
    "piece": "leather_waist_4"
+  },
+  "leather_t7_wrist": {
+   "look": "leather_7",
+   "piece": "leather_wrist_4"
+  },
+  "leather_t8_arms": {
+   "look": "leather_8",
+   "piece": "leather_arms_4"
+  },
+  "leather_t8_chest": {
+   "look": "leather_8",
+   "piece": "leather_chest_4"
   },
   "leather_t8_feet": {
    "look": "leather_8",
@@ -2864,6 +3312,10 @@
    "look": "leather_8",
    "piece": "leather_head_4"
   },
+  "leather_t8_legs": {
+   "look": "leather_8",
+   "piece": "leather_legs_4"
+  },
   "leather_t8_shoulders": {
    "look": "leather_8",
    "piece": "leather_shoulders_4"
@@ -2871,6 +3323,54 @@
   "leather_t8_waist": {
    "look": "leather_8",
    "piece": "leather_waist_4"
+  },
+  "leather_t8_wrist": {
+   "look": "leather_8",
+   "piece": "leather_wrist_4"
+  },
+  "martial_back_t1": {
+   "look": "cloth_1",
+   "piece": "cloak_back_1"
+  },
+  "martial_back_t2": {
+   "look": "cloth_2",
+   "piece": "cloak_back_1"
+  },
+  "martial_back_t3": {
+   "look": "cloth_3",
+   "piece": "cloak_back_2"
+  },
+  "martial_back_t4": {
+   "look": "cloth_4",
+   "piece": "cloak_back_2"
+  },
+  "martial_back_t5": {
+   "look": "cloth_5",
+   "piece": "cloak_back_3"
+  },
+  "martial_back_t6": {
+   "look": "cloth_6",
+   "piece": "cloak_back_3"
+  },
+  "martial_back_t7": {
+   "look": "cloth_7",
+   "piece": "cloak_back_4"
+  },
+  "martial_back_t8": {
+   "look": "cloth_8",
+   "piece": "cloak_back_4"
+  },
+  "mirefang_plate": {
+   "look": "plate_2",
+   "piece": "plate_chest_1"
+  },
+  "mirefang_robe": {
+   "look": "cloth_2",
+   "piece": "cloth_chest_1"
+  },
+  "muster_beaded_wristlet": {
+   "look": "cloth_2",
+   "piece": "cloth_wrist_1"
   },
   "muster_drovers_belt": {
    "look": "leather_2",
@@ -2880,13 +3380,33 @@
    "look": "leather_3",
    "piece": "leather_waist_2"
   },
+  "muster_hollow_bangle": {
+   "look": "cloth_4",
+   "piece": "cloth_wrist_2"
+  },
+  "muster_legates_bracer": {
+   "look": "plate_8",
+   "piece": "plate_wrist_4"
+  },
   "muster_marshals_belt": {
    "look": "plate_5",
    "piece": "plate_waist_3"
   },
+  "muster_ogrehide_bracer": {
+   "look": "leather_4",
+   "piece": "leather_wrist_2"
+  },
   "muster_plaited_sash": {
    "look": "cloth_3",
    "piece": "cloth_waist_2"
+  },
+  "muster_rimeglass_wristlet": {
+   "look": "cloth_6",
+   "piece": "cloth_wrist_3"
+  },
+  "muster_shardstruck_bracer": {
+   "look": "plate_5",
+   "piece": "plate_wrist_3"
   },
   "muster_starless_sash": {
    "look": "cloth_7",
@@ -2896,6 +3416,10 @@
    "look": "cloth_6",
    "piece": "cloth_waist_3"
   },
+  "muster_strapped_bracer": {
+   "look": "leather_2",
+   "piece": "leather_wrist_1"
+  },
   "muster_thunderhide_belt": {
    "look": "leather_5",
    "piece": "leather_waist_3"
@@ -2903,6 +3427,58 @@
   "muster_tidewoven_sash": {
    "look": "cloth_4",
    "piece": "cloth_waist_2"
+  },
+  "muster_unblinking_bangle": {
+   "look": "cloth_7",
+   "piece": "cloth_wrist_4"
+  },
+  "mystic_back_t1": {
+   "look": "cloth_1",
+   "piece": "shawl_back_1"
+  },
+  "mystic_back_t2": {
+   "look": "cloth_2",
+   "piece": "shawl_back_1"
+  },
+  "mystic_back_t3": {
+   "look": "cloth_3",
+   "piece": "shawl_back_2"
+  },
+  "mystic_back_t4": {
+   "look": "cloth_4",
+   "piece": "shawl_back_2"
+  },
+  "mystic_back_t5": {
+   "look": "cloth_5",
+   "piece": "shawl_back_3"
+  },
+  "mystic_back_t6": {
+   "look": "cloth_6",
+   "piece": "shawl_back_3"
+  },
+  "mystic_back_t7": {
+   "look": "cloth_7",
+   "piece": "shawl_back_4"
+  },
+  "mystic_back_t8": {
+   "look": "cloth_8",
+   "piece": "shawl_back_4"
+  },
+  "obsidian_plate": {
+   "look": "plate_8",
+   "piece": "plate_chest_4"
+  },
+  "obsidian_robe": {
+   "look": "cloth_8",
+   "piece": "cloth_chest_4"
+  },
+  "plate_t1_arms": {
+   "look": "plate_1",
+   "piece": "plate_arms_1"
+  },
+  "plate_t1_chest": {
+   "look": "plate_1",
+   "piece": "plate_chest_1"
   },
   "plate_t1_feet": {
    "look": "plate_1",
@@ -2916,6 +3492,10 @@
    "look": "plate_1",
    "piece": "plate_head_1"
   },
+  "plate_t1_legs": {
+   "look": "plate_1",
+   "piece": "plate_legs_1"
+  },
   "plate_t1_shoulders": {
    "look": "plate_1",
    "piece": "plate_shoulders_1"
@@ -2923,6 +3503,18 @@
   "plate_t1_waist": {
    "look": "plate_1",
    "piece": "plate_waist_1"
+  },
+  "plate_t1_wrist": {
+   "look": "plate_1",
+   "piece": "plate_wrist_1"
+  },
+  "plate_t2_arms": {
+   "look": "plate_2",
+   "piece": "plate_arms_1"
+  },
+  "plate_t2_chest": {
+   "look": "plate_2",
+   "piece": "plate_chest_1"
   },
   "plate_t2_feet": {
    "look": "plate_2",
@@ -2936,6 +3528,10 @@
    "look": "plate_2",
    "piece": "plate_head_1"
   },
+  "plate_t2_legs": {
+   "look": "plate_2",
+   "piece": "plate_legs_1"
+  },
   "plate_t2_shoulders": {
    "look": "plate_2",
    "piece": "plate_shoulders_1"
@@ -2943,6 +3539,18 @@
   "plate_t2_waist": {
    "look": "plate_2",
    "piece": "plate_waist_1"
+  },
+  "plate_t2_wrist": {
+   "look": "plate_2",
+   "piece": "plate_wrist_1"
+  },
+  "plate_t3_arms": {
+   "look": "plate_3",
+   "piece": "plate_arms_2"
+  },
+  "plate_t3_chest": {
+   "look": "plate_3",
+   "piece": "plate_chest_2"
   },
   "plate_t3_feet": {
    "look": "plate_3",
@@ -2956,6 +3564,10 @@
    "look": "plate_3",
    "piece": "plate_head_2"
   },
+  "plate_t3_legs": {
+   "look": "plate_3",
+   "piece": "plate_legs_2"
+  },
   "plate_t3_shoulders": {
    "look": "plate_3",
    "piece": "plate_shoulders_2"
@@ -2963,6 +3575,18 @@
   "plate_t3_waist": {
    "look": "plate_3",
    "piece": "plate_waist_2"
+  },
+  "plate_t3_wrist": {
+   "look": "plate_3",
+   "piece": "plate_wrist_2"
+  },
+  "plate_t4_arms": {
+   "look": "plate_4",
+   "piece": "plate_arms_2"
+  },
+  "plate_t4_chest": {
+   "look": "plate_4",
+   "piece": "plate_chest_2"
   },
   "plate_t4_feet": {
    "look": "plate_4",
@@ -2976,6 +3600,10 @@
    "look": "plate_4",
    "piece": "plate_head_2"
   },
+  "plate_t4_legs": {
+   "look": "plate_4",
+   "piece": "plate_legs_2"
+  },
   "plate_t4_shoulders": {
    "look": "plate_4",
    "piece": "plate_shoulders_2"
@@ -2983,6 +3611,18 @@
   "plate_t4_waist": {
    "look": "plate_4",
    "piece": "plate_waist_2"
+  },
+  "plate_t4_wrist": {
+   "look": "plate_4",
+   "piece": "plate_wrist_2"
+  },
+  "plate_t5_arms": {
+   "look": "plate_5",
+   "piece": "plate_arms_3"
+  },
+  "plate_t5_chest": {
+   "look": "plate_5",
+   "piece": "plate_chest_3"
   },
   "plate_t5_feet": {
    "look": "plate_5",
@@ -2996,6 +3636,10 @@
    "look": "plate_5",
    "piece": "plate_head_3"
   },
+  "plate_t5_legs": {
+   "look": "plate_5",
+   "piece": "plate_legs_3"
+  },
   "plate_t5_shoulders": {
    "look": "plate_5",
    "piece": "plate_shoulders_3"
@@ -3003,6 +3647,18 @@
   "plate_t5_waist": {
    "look": "plate_5",
    "piece": "plate_waist_3"
+  },
+  "plate_t5_wrist": {
+   "look": "plate_5",
+   "piece": "plate_wrist_3"
+  },
+  "plate_t6_arms": {
+   "look": "plate_6",
+   "piece": "plate_arms_3"
+  },
+  "plate_t6_chest": {
+   "look": "plate_6",
+   "piece": "plate_chest_3"
   },
   "plate_t6_feet": {
    "look": "plate_6",
@@ -3016,6 +3672,10 @@
    "look": "plate_6",
    "piece": "plate_head_3"
   },
+  "plate_t6_legs": {
+   "look": "plate_6",
+   "piece": "plate_legs_3"
+  },
   "plate_t6_shoulders": {
    "look": "plate_6",
    "piece": "plate_shoulders_3"
@@ -3023,6 +3683,18 @@
   "plate_t6_waist": {
    "look": "plate_6",
    "piece": "plate_waist_3"
+  },
+  "plate_t6_wrist": {
+   "look": "plate_6",
+   "piece": "plate_wrist_3"
+  },
+  "plate_t7_arms": {
+   "look": "plate_7",
+   "piece": "plate_arms_4"
+  },
+  "plate_t7_chest": {
+   "look": "plate_7",
+   "piece": "plate_chest_4"
   },
   "plate_t7_feet": {
    "look": "plate_7",
@@ -3036,6 +3708,10 @@
    "look": "plate_7",
    "piece": "plate_head_4"
   },
+  "plate_t7_legs": {
+   "look": "plate_7",
+   "piece": "plate_legs_4"
+  },
   "plate_t7_shoulders": {
    "look": "plate_7",
    "piece": "plate_shoulders_4"
@@ -3043,6 +3719,18 @@
   "plate_t7_waist": {
    "look": "plate_7",
    "piece": "plate_waist_4"
+  },
+  "plate_t7_wrist": {
+   "look": "plate_7",
+   "piece": "plate_wrist_4"
+  },
+  "plate_t8_arms": {
+   "look": "plate_8",
+   "piece": "plate_arms_4"
+  },
+  "plate_t8_chest": {
+   "look": "plate_8",
+   "piece": "plate_chest_4"
   },
   "plate_t8_feet": {
    "look": "plate_8",
@@ -3056,6 +3744,10 @@
    "look": "plate_8",
    "piece": "plate_head_4"
   },
+  "plate_t8_legs": {
+   "look": "plate_8",
+   "piece": "plate_legs_4"
+  },
   "plate_t8_shoulders": {
    "look": "plate_8",
    "piece": "plate_shoulders_4"
@@ -3063,6 +3755,34 @@
   "plate_t8_waist": {
    "look": "plate_8",
    "piece": "plate_waist_4"
+  },
+  "plate_t8_wrist": {
+   "look": "plate_8",
+   "piece": "plate_wrist_4"
+  },
+  "rattlebone_plate": {
+   "look": "plate_1",
+   "piece": "plate_chest_1"
+  },
+  "rattlebone_robe": {
+   "look": "cloth_1",
+   "piece": "cloth_chest_1"
+  },
+  "stormspire_plate": {
+   "look": "plate_5",
+   "piece": "plate_chest_3"
+  },
+  "stormspire_robe": {
+   "look": "cloth_5",
+   "piece": "cloth_chest_3"
+  },
+  "sunken_plate": {
+   "look": "plate_3",
+   "piece": "plate_chest_2"
+  },
+  "sunken_robe": {
+   "look": "cloth_3",
+   "piece": "cloth_chest_2"
   }
  },
  "class_armor": {

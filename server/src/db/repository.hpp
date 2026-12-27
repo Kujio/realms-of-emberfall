@@ -66,7 +66,7 @@ struct CharacterRecord {
   float bind_z = 0.0f;
   float bind_yaw = 0.0f;
   std::vector<std::pair<std::string, int>> skills;
-  std::vector<StoredItem> items;  // loaded/saved by load_character / save_characters; create_character stores a new kit
+  std::vector<StoredItem> items;  // loaded/saved by load_character / save_characters; create_character stores a new kit; list_characters reads only what is worn
   // Phase 3 state.
   std::vector<std::string> spellbook;
   std::vector<std::string> gems;  // "" = empty gem

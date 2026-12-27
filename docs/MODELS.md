@@ -393,24 +393,26 @@ The `eb_*` models and the riftling are made by us in two steps, so that a moveme
 model, animation map and voice (`models.json`, `audio.json`) and pick it in `model_picks.py`. **To see them all** in the
 client: `--lineup DIR --beasts` saves pictures of each at rest, striking, casting and dead.
 
-### Worn armour (Phase 72)
+### Worn armour (Phase 72, 73)
 
-Headgear, shoulders, gloves, belts and boots are drawn over the outfit. Three things make a piece:
+Headgear, shoulders, gloves, belts, boots, chests, sleeves, bracers, leggings, cloaks and shawls are drawn over the outfit. Three things make a piece:
 
-- **Its shapes**: `tools/blender/build_armor.py` (with `armor_parts.py`) models 80 pieces, `<kind>_<slot>_<grade>`, around unit-sized sockets, and writes `client/data/armor_pieces.json`.
-- **Its fit**: `python3 tools/armor_fit.py` measures each player model's head, shoulders, forearms, hands, waist, shins and feet, and lists the garments a piece replaces, in
+- **Its shapes**: `tools/blender/build_armor.py` (with `armor_parts.py` and `armor_body.py`) models 152 pieces, `<kind>_<slot>_<grade>`, around unit-sized sockets, and writes `client/data/armor_pieces.json`.
+  Rims, studs and cords are marked as they are made and left out of what is drawn past 14 m (`Part.fine`).
+- **Its fit**: `python3 tools/armor_fit.py` measures each player model's head, shoulders, trunk, arms, hands, waist, legs and feet, says how the trunk bends and where a cloak hangs, cuts gloves, shoes, sleeves and leggings from the body, and lists the garments a piece replaces, in
   `client/data/armor_fit.json`. Run it after adding or changing a player model (`--show` prints the sizes; CI runs `--check`).
 - **Its colours**: `armor_looks` in `content/appearance.json`, for each kind of armour a list of tiers. An item wears the last whose `min_level` its `req_level` reaches; `grade` (1-4) picks the shapes,
   and the seven slots `main`, `second`, `trim`, `strap`, `gem`, `dark` and `soft` each have a colour and a finish (`cloth`, `leather`, `steel`, `polished`, `gem`, or `glow` for the gem alone).
 
-What shows but is no armour of a type (the reward belts and shoulders that anyone may wear) has its look named in `worn_as`, as `plate_5`.
+What shows but is no armour of a type (the reward belts, shoulders and bracers that anyone may wear) has its look named in `worn_as`, as `plate_5`. What is worn on the back names its cut too: `cloak:cloth_5` or `shawl:cloth_5`.
+A cloak has two bones of its own (`cloak_1`, `cloak_2`), which the client adds to the skeleton and `CharacterVisual` swings.
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python tools/blender/build_armor.py -- plate cloth
 ```
 
 `client/scripts/world/armor_mesh.gd` bends the pieces to the body, colours them and joins them into one mesh on the body's skeleton. `--lineup DIR --armor` photographs every tier and every body
-(`--armor plate`: one kind), and `--lineup DIR --crowd` times a hundred players with and without.
+(`--armor plate`: one kind), `--lineup DIR --cloaks` every cloak and shawl and what one does as its wearer moves, and `--lineup DIR --crowd` times a hundred players with and without.
 
 ### Dungeon pieces (Phase 71)
 

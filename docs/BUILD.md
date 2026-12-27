@@ -260,7 +260,7 @@ then register or log in.
 | Other | X sits/stands (sitting meditates: faster mana), Enter chats, Esc for the menu |
 
 Chat commands: `/sit`, `/stand`, `/loc`, `/con`, `/attack`, `/target NAME`, `/cast N`, `/stopcast`,
-`/stopsong`, `/pet attack|follow|guard|back|dismiss`, `/book`, `/skills`. The chat window has a Combat tab with the combat log. When you die, press *Respawn at bind
+`/stopsong`, `/pet attack|follow|guard|back|dismiss`, `/book`, `/skills`, `/helmet [on|off]` (whether your helmet shows). The chat window has a Combat tab with the combat log. When you die, press *Respawn at bind
 point*, walk back to your corpse (it keeps your coin and pack for an hour), target it, and press L to
 loot it; a Cleric can instead resurrect you at the corpse, which restores some of the lost XP.
 

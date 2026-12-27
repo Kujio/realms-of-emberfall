@@ -124,6 +124,7 @@ var songs_started: int = 0
 var strikes_landed: int = 0  # Phase 60
 # Phase 5: items. The autotest reads these.
 var sheet: Dictionary = {}
+var worn_items: Array = []  # the inventory as last sent
 var last_vendor: Dictionary = {}
 var last_craft_window: Dictionary = {}  # Phase 13
 var last_craft_result: Dictionary = {}
@@ -1057,6 +1058,11 @@ func roll_choice(roll_id: int, choice: int) -> void:
 	Net.send(Proto.encode_loot_roll_choice({"roll_id": roll_id, "choice": choice}))
 
 
+## Phase 73: our own look follows our inventory, less a helmet we chose to hide.
+func _show_own_gear() -> void:
+	local_player.set_equipment(ItemDb.gear_shown(worn_items, bool(sheet.get("helmet_hidden", false))))
+
+
 ## Players and NPCs show what they wear: the server sends the worn primary/secondary/ranged items, and the
 ## armour that is drawn: the chest picks the outfit, the rest are pieces over it (Phase 72). Phase 43: for a mob, what it carries in its arms.
 func _on_equipment(msg: Dictionary) -> void:
@@ -1391,7 +1397,8 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.INVENTORY:
 			hud.set_inventory(msg)
 			hud.crafts.call("set_inventory", msg)
-			local_player.set_equipment(ItemDb.gear_shown(msg["items"] as Array))
+			worn_items = msg["items"] as Array
+			_show_own_gear()
 		Proto.CRAFT_WINDOW:
 			last_craft_window = msg
 			if int(msg["npc_id"]) != 0:
@@ -1485,8 +1492,11 @@ func _on_world_message(msg: Dictionary) -> void:
 				songs_started += 1
 			hud.class_ui.call("set_song", msg)
 		Proto.CHARACTER_SHEET:
+			var hid: bool = bool(sheet.get("helmet_hidden", false))
 			sheet = msg
 			hud.items.call("set_sheet", msg)
+			if bool(msg["helmet_hidden"]) != hid:
+				_show_own_gear()
 		Proto.ENTITY_EQUIPMENT:
 			_on_equipment(msg)
 		Proto.FACTION_STANDINGS:
@@ -2100,6 +2110,7 @@ func _build_hud() -> void:
 	it.connect("move_item", move_item)
 	it.connect("destroy_item", destroy_item)
 	it.connect("use_item", use_item)
+	it.connect("show_helmet", func(on: bool) -> void: Net.send(Proto.encode_helmet_show({"show": on})))
 	it.connect("vendor_buy", vendor_buy)
 	it.connect("vendor_sell", vendor_sell)
 	it.connect("bank_coin", bank_coin)

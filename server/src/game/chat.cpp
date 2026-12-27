@@ -123,6 +123,7 @@ std::string SocialLists::to_json() const {
   j["friends"] = friends;
   j["ignore"] = ignored;
   j["muted"] = muted;
+  if (hide_helmet) j["hide_helmet"] = true;
   return j.dump();
 }
 
@@ -143,6 +144,7 @@ SocialLists SocialLists::from_json(std::string_view text, int max_friends, int m
   read("ignore", out.ignored, max_ignored);
   if (j.contains("muted") && j.at("muted").is_number_unsigned())
     out.muted = static_cast<std::uint16_t>(j.at("muted").get<std::uint64_t>() & 0xFFFFu);
+  if (j.contains("hide_helmet") && j.at("hide_helmet").is_boolean()) out.hide_helmet = j.at("hide_helmet").get<bool>();
   return out;
 }
 
