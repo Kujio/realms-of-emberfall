@@ -424,6 +424,23 @@ TEST_CASE("guild bank: a guild does not end while what was taken out of its bank
   CHECK(chars->front().coin == 50);
 }
 
+TEST_CASE("guild bank: only a deletion that ends the guild waits for saves that failed", "[guild][bank][server]") {
+  Harness h(200, true);
+  Member a(h);
+  Member b(h);
+  found(h, a, b);
+  b.c.send(proto::Logout{});
+  h.tick(2);
+  body(h, a.id).coin = 50;
+  h.flaky->fail = 6;
+  a.c.send(proto::GuildBankCoin{true, 50});  // not stored
+  b.c.send(proto::CharDelete{static_cast<std::uint64_t>(b.char_id)});  // Aldric stays, and so does the guild
+  h.tick(2);
+  REQUIRE(h.last<proto::CharDeleteResult>(b.c.peer));
+  CHECK(h.last<proto::CharDeleteResult>(b.c.peer)->ok);
+  CHECK(bank(h).coin == 50);
+}
+
 TEST_CASE("guild bank: someone at the page as they join a guild sees its bank", "[guild][bank][server]") {
   Harness h;
   Member a(h);

@@ -707,12 +707,14 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
   // itself, so that nobody leaves, joins or is deleted, and nothing moves in the bank, until it is done.
   if (!guilds_loaded_) return send(s.peer, proto::CharDeleteResult{false, m.char_id, "Guilds are still being set up. Try again in a moment."});
   std::int64_t guild_id = 0;
+  bool ends_guild = false;
   if (const Guild* g = guilds_.of(char_id)) {
     if (guild_busy_.contains(g->id))
       return send(s.peer, proto::CharDeleteResult{false, m.char_id, "Their guild's roster is being updated. Try again in a moment."});
     if (g->members.size() == 1 && guild_bank_holds(*g))
       return send(s.peer, proto::CharDeleteResult{false, m.char_id, "They are the last of <" + g->name + ">, whose guild bank is not empty. Empty it first."});
     guild_id = g->id;
+    ends_guild = g->members.size() == 1;
   }
   if (Session* old = lingering_for_account(s.account_id); old && old->char_id == char_id) end_linger(old->peer);
   if (guild_id != 0) guild_busy_.insert(guild_id);
@@ -726,12 +728,12 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
   flush_item_saves();
   std::vector<AuctionListing> listings = auctions_.take_seller(char_id);
   for (const auto& l : listings) pending_auctions_.erase(l.id);
-  db_.post([this, peer, account, char_id, guild_id, listings = std::move(listings)](db::Repository& repo, db::DbWorker& w) mutable {
+  db_.post([this, peer, account, char_id, guild_id, ends_guild, listings = std::move(listings)](db::Repository& repo, db::DbWorker& w) mutable {
     // The completion always runs (a throw is a failure), so the listings go back and the session is freed.
     db::DbStatus st = db::DbStatus::Error;
     try {
-      // Phase 70: their guild may end with them, so what was taken out of its bank is stored first (as in end_guild).
-      if (guild_id == 0 || commit_with_carry(repo, {}, {}, {})) st = repo.delete_character(account, char_id);
+      // Phase 70: if their guild ends with them, what was taken out of its bank is stored first (as in end_guild).
+      if (!ends_guild || commit_with_carry(repo, {}, {}, {})) st = repo.delete_character(account, char_id);
     } catch (const std::exception& e) {
       spdlog::error("deleting character {} failed: {}", char_id, e.what());
     }
