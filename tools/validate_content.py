@@ -1973,7 +1973,7 @@ SELF_TESTS = [
     ("social.json", lambda d: d["guild"]["ranks"][1]["permissions"].append("disband"), "only the leader may disband"),
     ("social.json", lambda d: d["guild"]["ranks"][0]["permissions"].remove("motd"), "must hold every permission"),
     ("social.json", lambda d: d["guild"].update(bank_slots=65), "bank_slots must be 1..64"),
-    ("social.json", lambda d: d["guild"].update(bank_log=0), "bank_log must be 1..500"),
+    ("social.json", lambda d: d["guild"].update(bank_log=101), "bank_log must be 1..100"),
     ("social.json", lambda d: d["chat"]["channels"].pop("ooc"), "channels.ooc: missing"),
     ("social.json", lambda d: d["filter"]["words"].append("two words"), "must be 1-32 ASCII letters"),
     ("social.json", lambda d: d.__setitem__("group", {}), "social.group: 'max_members' must be an integer"),

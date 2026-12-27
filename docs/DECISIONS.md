@@ -3434,6 +3434,8 @@ is another game's race name, and it was replaced.
 - **Every member may look.** Hiding the bank from recruits would only move the questions into guild chat; the log is there for trust.
 - **A guild with something in its bank cannot be ended**, by disbanding, by its last member leaving or by that character's deletion. What would become of it has no
   good answer, and it takes the leader a minute to empty it. Things whose definition has gone from the content do not count, or no one could ever end that guild.
+- **A guild ends only once every save that failed before has gone through.** The bank may be empty in the game while the stored one still holds what somebody
+  just took out; ending the guild then, and losing the server before the retry, would lose it.
 - **Deleting a character counts as a change to its guild**, one at a time like the others, and waits until guilds are loaded: two last members going at
   the same moment would each have seen the other still there, and the bank would have gone with them.
 - **Rights are per rank and in the content**, not something each guild sets: the ranks themselves are fixed too.

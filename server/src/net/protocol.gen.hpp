@@ -5715,7 +5715,7 @@ struct GuildBankWindow {
         items[i].encode(w);
       }
     }
-    { const std::size_t count = std::min<std::size_t>(log.size(), 50);
+    { const std::size_t count = std::min<std::size_t>(log.size(), 100);
       w.u16(static_cast<std::uint16_t>(count));
       for (std::size_t i = 0; i < count; ++i) {
         log[i].encode(w);
@@ -5739,7 +5739,7 @@ struct GuildBankWindow {
       }
     }
     { std::uint16_t count = 0;
-      if (!r.u16(count) || count > 50) return r.fail();
+      if (!r.u16(count) || count > 100) return r.fail();
       log.clear();
       log.reserve(count);
       for (std::uint16_t i = 0; i < count; ++i) {

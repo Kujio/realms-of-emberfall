@@ -4621,7 +4621,7 @@ static func encode_guild_bank_window(m: Dictionary = {}) -> PackedByteArray:
 	for i in range(cnt_items):
 		_enc_GuildBankStack(w, arr_items[i])
 	var arr_log: Array = m.get("log", [])
-	var cnt_log: int = mini(arr_log.size(), 50)
+	var cnt_log: int = mini(arr_log.size(), 100)
 	w.u16(cnt_log)
 	for i in range(cnt_log):
 		_enc_GuildBankLine(w, arr_log[i])
@@ -4644,7 +4644,7 @@ static func _dec_msg_188(r: Reader) -> Dictionary:
 			break
 	m["items"] = arr_items
 	var cnt_log: int = r.u16()
-	if cnt_log > 50:
+	if cnt_log > 100:
 		r.ok = false
 	var arr_log: Array = []
 	for _i in range(cnt_log if r.ok else 0):

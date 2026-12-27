@@ -2811,6 +2811,11 @@ func _fps_report() -> Dictionary:
 		"frames": sorted.size(), "quality": Settings.quality, "window": str(get_window().size)}
 
 
+## The guild the items run founds: a name of at most 24 characters, however long the character's is.
+func _test_guild() -> String:
+	return ("Coffers " + str(opts["char"])).left(24)
+
+
 func _screenshot_now(path: String) -> void:
 	if path == "" or DisplayServer.get_name() == "headless":
 		return
@@ -3196,12 +3201,12 @@ func _items_run(world: Node, lp: Node3D) -> void:
 			var items2: Dictionary = ui.get("items")
 			if not items2.has(0x0200) and int(ui.get("bank_coin_amount")) == 0 and coin == int(_items_mark["coin"]):
 				_result["withdrew"] = true
-				(world.get("chat") as Node).call("say", "/guildcreate Coffers of " + str(opts["char"]))
+				(world.get("chat") as Node).call("say", "/guildcreate " + _test_guild())
 				_items_goto("await_guild")
 		"await_guild":  # Phase 70: the guild bank, through its page of the bank window
 			# (this test's own guild, by its name: another the character is in is not to be emptied and ended)
 			var mine: Dictionary = ((world.get("hud") as Node).get("social") as Node).get("guild") as Dictionary
-			if int(mine.get("guild_id", 0)) != 0 and str(mine.get("name", "")).to_lower() == ("Coffers of " + str(opts["char"])).to_lower():
+			if int(mine.get("guild_id", 0)) != 0 and str(mine.get("name", "")).to_lower() == _test_guild().to_lower():
 				ui.call("show_guild_page", true)
 				_items_goto("await_guild_bank")
 		"await_guild_bank":

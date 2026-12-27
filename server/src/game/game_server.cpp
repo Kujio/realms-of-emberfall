@@ -730,7 +730,8 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
     // The completion always runs (a throw is a failure), so the listings go back and the session is freed.
     db::DbStatus st = db::DbStatus::Error;
     try {
-      st = repo.delete_character(account, char_id);
+      // Phase 70: their guild may end with them, so what was taken out of its bank is stored first (as in end_guild).
+      if (guild_id == 0 || commit_with_carry(repo, {}, {}, {})) st = repo.delete_character(account, char_id);
     } catch (const std::exception& e) {
       spdlog::error("deleting character {} failed: {}", char_id, e.what());
     }
@@ -766,7 +767,8 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
       if (sp->inflight > 0) --sp->inflight;
       if (ok) std::erase(sp->listed_chars, char_id);
       if (sp->closing) return;
-      send(peer, proto::CharDeleteResult{ok, static_cast<std::uint64_t>(char_id), ok ? "Character deleted." : "Character not found."});
+      send(peer, proto::CharDeleteResult{ok, static_cast<std::uint64_t>(char_id),
+                                             ok ? "Character deleted." : st == db::DbStatus::Error ? "That could not be saved. Please try again." : "Character not found."});
       if (ok) spdlog::info("account '{}' deleted character {}", sp->username, char_id);
       request_char_list(*sp);
     });

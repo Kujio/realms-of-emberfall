@@ -367,6 +367,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void guild_after_character_deleted(std::int64_t char_id);
   // One change per guild at a time: answers `s` and returns true while one is being stored.
   bool guild_busy(Session& s, std::int64_t guild_id);
+  db::DbStatus end_guild(db::Repository& repo, std::int64_t guild_id);  // DB thread
   // Stores a guild change, then applies it in memory (and announces it) only once it is saved.
   // `failed` (optional) runs instead of `apply` when the write is refused.
   void guild_write(std::int64_t guild_id, net::PeerId actor, std::function<db::DbStatus(db::Repository&)> write, std::function<void()> apply,

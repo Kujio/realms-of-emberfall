@@ -387,6 +387,58 @@ TEST_CASE("guild bank: the last two members cannot both go at once and leave it 
   CHECK(bank(h).coin == 50);
 }
 
+TEST_CASE("guild bank: a guild does not end while what was taken out of its bank is not stored", "[guild][bank][server]") {
+  Harness h(200, true);
+  Member a(h);
+  Member b(h);
+  found(h, a, b);
+  body(h, a.id).coin = 50;
+  a.c.send(proto::GuildBankCoin{true, 50});
+  b.c.cmd("guildleave");
+  h.tick(2);
+  h.flaky->fail = 6;  // the withdrawal's three tries, and three more when the guild is to end
+  a.c.send(proto::GuildBankCoin{false, 50});
+  REQUIRE(body(h, a.id).coin == 50);
+  const auto stored = [&] { return h.flaky->real.load_guild_banks(); };
+  SECTION("disbanding") {
+    a.c.cmd("guilddisband");
+    h.tick(2);
+    CHECK(told(h, a.c, "could not be saved"));
+    REQUIRE(h.server->guilds().of(a.char_id));
+    REQUIRE(stored());
+    REQUIRE(stored()->size() == 1);  // the coin is still in the stored bank, not lost
+    CHECK(stored()->front().coin == 50);
+    a.c.cmd("guilddisband");  // now it can be saved
+  }
+  SECTION("the last member leaving") {
+    a.c.cmd("guildleave");
+    h.tick(2);
+    REQUIRE(h.server->guilds().of(a.char_id));
+    a.c.cmd("guildleave");
+  }
+  h.tick(2);
+  CHECK_FALSE(h.server->guilds().of(a.char_id));
+  const auto chars = h.flaky->real.list_characters(1);
+  REQUIRE(chars);
+  REQUIRE(chars->size() == 1);
+  CHECK(chars->front().coin == 50);
+}
+
+TEST_CASE("guild bank: someone at the page as they join a guild sees its bank", "[guild][bank][server]") {
+  Harness h;
+  Member a(h);
+  h.tick();
+  a.id = a.c.login_and_enter("alice", "Aldric").entity_id;
+  h.tick(2);
+  to_bank(h, a);
+  a.c.send(proto::GuildBankOpen{true});
+  REQUIRE(h.last<proto::GuildBankWindow>(a.c.peer));
+  CHECK(h.last<proto::GuildBankWindow>(a.c.peer)->guild_id == 0);
+  a.c.cmd("guildcreate The Iron Vow");
+  h.tick(2);
+  CHECK(h.last<proto::GuildBankWindow>(a.c.peer)->guild_id != 0);
+}
+
 TEST_CASE("guild bank: a save that fails keeps both sides for the retry", "[guild][bank][server]") {
   Harness h(200, true);
   Member a(h);

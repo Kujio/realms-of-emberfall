@@ -796,8 +796,8 @@ func _close_bank() -> void:
 func show_guild_page(on: bool) -> void:
 	_bank_tabs[0].set_pressed_no_signal(not on)
 	_bank_tabs[1].set_pressed_no_signal(on)
-	if on == guild_page.visible:
-		return
+	if on == guild_page.visible and (not on or guild_page.in_guild()):
+		return  # (pressed again by someone in no guild, it asks again)
 	guild_page.visible = on
 	_bank_own.visible = not on
 	_bank_win.reset_size()

@@ -532,12 +532,17 @@ def cinder_run(rig: Rig) -> Motion:
     return pose
 
 
-def tail_clear(rig: Rig, motion: Motion, floor: float, sideways: bool = False) -> Motion:
+def tail_clear(rig: Rig, motion: Motion, floor: float, sideways: bool = False, heavy: bool = False) -> Motion:
     """The motion, with the tail bent just far enough to keep its tip above `floor`: up, or (for a beast lying on its flank)
-    to the side that has become up."""
+    to the side that has become up. `heavy`: what hangs on the end of it (a hammer) is kept above it, not just the joint."""
+    end = [i for i, row in enumerate(rig.skin) if max(row, key=lambda c: c[2])[0] == "TailTip"]
+
     def height(p: Pose, bend: float) -> float:
         q = p.copy()
         q.spread(TAIL, 0 if sideways else bend, bend if sideways else 0)
+        if heavy:
+            spots = q.points()
+            return min(spots[i][1] for i in end)
         return q.world()["TailTip"][0][1]
 
     def pose(t: float) -> Pose:
@@ -628,7 +633,7 @@ def basalt_drake(rig: Rig) -> list[tuple]:
     b: Motion = lambda _t: stand(0.0)  # noqa: E731
     return [("Idle", 8.0, stand, True), ("Walk", BASALT_WALK.seconds, basalt_go(rig, BASALT_WALK, 1.0), True),
             ("Run", BASALT_RUN.seconds, basalt_go(rig, BASALT_RUN, 1.5), True), ("Attack", 0.7, quad_bite(rig, b, 0.8)),
-            ("Attack2", 1.0, hammer_tail(rig, b)), ("Hit", 0.42, quad_hit(rig, b, 0.6)), ("Death", 1.1, slump(rig, b)),
+            ("Attack2", 1.0, hammer_tail(rig, b)), ("Hit", 0.42, quad_hit(rig, b, 0.6)), ("Death", 1.1, tail_clear(rig, slump(rig, b), 0.0, heavy=True)),
             ("Cast", 1.0, quad_windup(rig, b, 0.8), True), ("Breath", 1.2, breath(rig, b, quad_legs(rig)))]
 
 

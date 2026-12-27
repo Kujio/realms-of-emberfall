@@ -42,8 +42,7 @@ void GameServer::send_guild_bank(Session& s) {
   proto::GuildBankWindow w;
   const Guild* g = guilds_.of(s.char_id);
   if (!g) {
-    s.guild_bank_open = false;  // no longer in one: the page closes
-    send(s.peer, w);
+    send(s.peer, w);  // in none (any more): the page says so, and fills if they join one while they look
     return;
   }
   w.guild_id = static_cast<std::uint32_t>(std::clamp<std::int64_t>(g->id, 0, 0xFFFFFFFFLL));
@@ -58,7 +57,7 @@ void GameServer::send_guild_bank(Session& s) {
     w.items.push_back({static_cast<std::uint8_t>(std::clamp(slot, 0, 255)), it.item_id, static_cast<std::uint16_t>(std::clamp(it.count, 1, 65535))});
   }
   const std::int64_t now = unix_now();
-  constexpr std::size_t kShown = 50;
+  constexpr std::size_t kShown = 100;  // all that is kept (social.guild.bank_log)
   for (auto it = g->bank.log.rbegin(); it != g->bank.log.rend() && w.log.size() < kShown; ++it)
     w.log.push_back({static_cast<std::uint32_t>(std::clamp<std::int64_t>(now - it->at, 0, 0xFFFFFFFFLL)), it->who, static_cast<std::uint8_t>(it->kind),
                      it->item_id, it->amount});

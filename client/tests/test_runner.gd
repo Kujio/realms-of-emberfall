@@ -3438,6 +3438,12 @@ func _test_wielded() -> void:
 		check(after.call(2), "and has its hand free for it after")
 		v.anim.trigger_attack(0)
 		check(after.call(3), "and strikes with it")
+		after.call(40)
+		v.busy = true
+		after.call(20)
+		v.busy = false
+		v.anim.trigger_attack(0)
+		check(after.call(1), "and has it at once when a fight breaks into its work")
 		v.queue_free()
 
 

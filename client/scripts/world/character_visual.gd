@@ -606,9 +606,11 @@ func _show_in_hands(shown: bool) -> void:
 
 
 ## Phase 70: a giant's own weapon (models.json wields) is laid by while it carries, works, sits or stretches, and in its
-## hand again for anything else.
+## hand again for anything else: at once for a blow, though it is still straightening up from its work.
 func _mind_weapon(state: String) -> void:
-	var held: bool = not attached.has("carry") and state != "sit" and not (busy and state == "idle") and _busy_t <= 0.0 and _stretch_k <= 0.0
+	var at_ease: bool = state == "sit" or (busy and state == "idle") or _busy_t > 0.0 or _stretch_k > 0.0
+	var strikes: bool = state.begins_with("attack") or state == "cast" or state == "release"
+	var held: bool = not attached.has("carry") and (strikes or not at_ease)
 	if held != _weapon_shown:
 		_weapon_shown = held
 		_show_nodes("wields", held)

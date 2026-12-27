@@ -516,7 +516,7 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.guild_invite_seconds < 5.0f || s.guild_invite_seconds > 600.0f) e.emplace_back("social.guild.invite_seconds must be 5..600");
   if (s.motd_max < 1 || s.motd_max > 256) e.emplace_back("social.guild.motd_max must be 1..256");
   if (s.guild_bank_slots < 1 || s.guild_bank_slots > 64) e.emplace_back("social.guild.bank_slots must be 1..64 (the window carries 64)");
-  if (s.guild_bank_log < 1 || s.guild_bank_log > 500) e.emplace_back("social.guild.bank_log must be 1..500");
+  if (s.guild_bank_log < 1 || s.guild_bank_log > 100) e.emplace_back("social.guild.bank_log must be 1..100");
   if (s.guild_ranks.size() < 2 || s.guild_ranks.size() > 8) e.emplace_back("social.guild.ranks must list 2..8 ranks (leader first)");
   std::set<std::string> rank_ids;
   for (const auto& r : s.guild_ranks) {

@@ -269,7 +269,8 @@ three cities' heralds are `HERALDS` in `tools/gen_world.py`. A herald's `greetin
 
 ## The guild bank (Phase 70)
 
-`social.json` `guild`: `bank_slots` is how many stacks it holds, `bank_log` how many moves its list keeps. Who may put in and take out is each
+`social.json` `guild`: `bank_slots` is how many stacks it holds, `bank_log` how many lines its list keeps (up to 100, all of which are shown). The same
+person moving the same thing the same way again within a minute adds to one line. Who may put in and take out is each
 rank's `permissions` (`bank_deposit`, `bank_withdraw`); every member may look. It opens at any NPC who is a banker. No-trade and summoned items stay out by their flags.
 
 ## A world event (Phase 65)

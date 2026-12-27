@@ -92,7 +92,7 @@ Protocol v42, so clients must be updated with the server. The database moves to 
   to stand, walk, run, strike (twice), flinch, die and gather itself for a marked blow; the drakes also breathe.
 - **They took over 19 mobs**: every frost and storm giant, ogre, moss and storm golem, and basalt, cinder and storm drake, with the named ones among them. World events use them too.
 - **Giants at their camps**: giants and ogres sit, carry, work, cook and eat as before, now with their weapon laid by while they do (`wields` in `models.json`).
-- **The guild bank**: at any banker, a second page of 48 places and a purse that all of the guild shares, with a list of who put in or took out what (the last 100 moves). Leaders and officers put in and take
+- **The guild bank**: at any banker, a second page of 48 places and a purse that all of the guild shares, with a list of who put in or took out what (its last 100 lines; the same person moving the same thing again within a minute adds to one line). Leaders and officers put in and take
   out, members put in, recruits look. The rights are in `social.json`.
 - **Kept safe**: an item is in a pack or in the bank, never both or neither, whatever happens between (the pack, the bank and the log are saved in one step). A guild cannot be disbanded, nor left or lost with its last member, while its bank holds
   anything.

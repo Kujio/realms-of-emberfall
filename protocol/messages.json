@@ -1249,7 +1249,7 @@
       {"name": "may_deposit", "type": "bool"},
       {"name": "may_withdraw", "type": "bool"},
       {"name": "items", "type": "array", "of": "GuildBankStack", "max": 64},
-      {"name": "log", "type": "array", "of": "GuildBankLine", "max": 50, "_comment": "newest first"}
+      {"name": "log", "type": "array", "of": "GuildBankLine", "max": 100, "_comment": "newest first"}
     ]},
     {"id": 189, "name": "GuildBankMove", "dir": "c2s", "channel": 0, "_comment": "Phase 70: a stack from the pack into the guild's bank, or out of it into the pack.", "fields": [
       {"name": "deposit", "type": "bool"},

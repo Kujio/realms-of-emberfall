@@ -142,8 +142,8 @@ def check_social(c, doc, rules: dict, classes: set = frozenset(), heralds: list[
             c.err("social.guild.motd_max must be 1..256")
         if not 1 <= c.integer(guild, "bank_slots", w) <= 64:
             c.err("social.guild.bank_slots must be 1..64 (the window carries 64)")
-        if not 1 <= c.integer(guild, "bank_log", w) <= 500:
-            c.err("social.guild.bank_log must be 1..500")
+        if not 1 <= c.integer(guild, "bank_log", w) <= 100:
+            c.err("social.guild.bank_log must be 1..100")
         ranks = guild.get("ranks")
         if not isinstance(ranks, list):
             c.err("social.guild: 'ranks' must be an array")
