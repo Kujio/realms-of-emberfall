@@ -96,8 +96,8 @@ Protocol v43, so clients must be updated with the server. The database moves to 
 - **Daily limits**: the leader sets how many stacks and how much coin each member of a rank may take out in a day. The page tells everyone else what they have left and when a new day begins.
 
 **Frame rate** (Intel Iris Xe, vsync off, before and after; overview / boss room / corridor): crypts 145/124/166 and 134/100/140, sanctum 152/116/189 and 147/94/165,
-citadel 150/118/202 and 150/101/197, mines 169/129/171 and 164/111/189, lair 162/128/162 and 165/123/156, caverns 178/145/186 and 176/139/190, ruins 146/141/184 and 134/140/144. The boss
-rooms of the crypts and the sanctum lose the most, about a fifth. Dungeons build as fast as before.
+citadel 150/118/202 and 150/101/197, mines 169/129/171 and 164/111/189, lair 162/128/162 and 165/123/156, caverns 178/145/186 and 176/139/190, ruins 146/141/184 and 134/140/144. The ruins'
+corridor and the boss rooms of the crypts and the sanctum lose the most, about a fifth; the lowest figure is 94. Dungeons build as fast as before.
 
 **Checks**: `test_guild_bank.cpp` (sizes, limits, a new day, coming back, a restart); an old database brought up to v17; broken copies in the validator's self-test; client checks of every kit
 (pieces, clearances, what shines) and of the bank's page; every kit and the page looked at in the real client.
