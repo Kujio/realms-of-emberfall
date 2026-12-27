@@ -3215,10 +3215,13 @@ func _items_run(world: Node, lp: Node3D) -> void:
 				_items_mark = {"coin": coin, "food": int(ui.call("count_of", "trail_rations"))}
 				world.call("guild_bank_move", true, int(ui.call("find_item", "trail_rations", false)), "trail_rations", 1)
 				world.call("guild_bank_coin", true, 7)
+				world.call("guild_bank_limit", 1, 3, -1)  # Phase 71: officers three stacks a day, and any amount of coin
+				world.call("guild_bank_room", int(((ui.get("guild_page") as Node).get("state") as Dictionary)["next_slots"]))  # refused: 7 copper do not buy it
 				_items_goto("await_guild_put")
 		"await_guild_put":
 			var held: Dictionary = (ui.get("guild_page") as Node).get("state")
-			if int(held.get("coin", 0)) == 7 and (held["items"] as Array).size() == 1 and (held["log"] as Array).size() == 2 \
+			var caps: Array = held.get("limits", [])
+			if int(held.get("coin", 0)) == 7 and not caps.is_empty() and int(caps[0]["stacks"]) == 3 and int(caps[0]["coin"]) == -1 and (held["items"] as Array).size() == 1 and (held["log"] as Array).size() == 2 \
 					and int(ui.call("count_of", "trail_rations")) == int(_items_mark["food"]) - 1 and coin == int(_items_mark["coin"]) - 7:
 				if since < 1.0:
 					return  # (long enough to be seen)

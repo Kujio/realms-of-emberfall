@@ -17,7 +17,7 @@ struct GuildBankStack {
   bool operator==(const GuildBankStack&) const = default;
 };
 
-enum class GuildBankKind : std::uint8_t { ItemIn = 0, ItemOut = 1, CoinIn = 2, CoinOut = 3 };
+enum class GuildBankKind : std::uint8_t { ItemIn = 0, ItemOut = 1, CoinIn = 2, CoinOut = 3, Room = 4 };  // Room (Phase 71): coin spent on more places
 
 struct GuildBankEntry {
   std::int64_t seq = 0;  // counts up within the guild
@@ -32,8 +32,27 @@ struct GuildBankEntry {
 // The most copper a guild bank holds: far beyond any fortune, and safe in the database's signed 64 bits.
 inline constexpr std::uint64_t kGuildBankMaxCoin = 1'000'000'000'000'000'000ULL;
 
+// Phase 71: what a rank may take out in a day (kNoLimit = as much as it likes), and what a member has taken today.
+inline constexpr std::int64_t kNoLimit = -1;
+struct GuildBankLimit {
+  std::int64_t stacks = kNoLimit;
+  std::int64_t coin = kNoLimit;
+  bool operator==(const GuildBankLimit&) const = default;
+};
+struct GuildBankTaken {
+  std::int64_t day = 0;  // guild_bank_day
+  int stacks = 0;        // each time something is taken out counts as one, however much of a stack it was
+  std::uint64_t coin = 0;
+  bool operator==(const GuildBankTaken&) const = default;
+};
+// Days since 1970, UTC: the allowance is whole again at midnight UTC.
+constexpr std::int64_t guild_bank_day(std::int64_t unix_seconds) { return unix_seconds / 86400; }
+
 struct GuildBank {
   std::uint64_t coin = 0;
+  int rooms = 0;  // Phase 71: how many of social.guild.bank_more were bought
+  std::map<int, GuildBankLimit> limits;          // by rank; a rank without one has no limit
+  std::map<std::int64_t, GuildBankTaken> taken;  // by character; one from another day counts for nothing
   std::map<int, GuildBankStack> items;  // by slot; never an empty stack
   std::vector<GuildBankEntry> log;      // oldest first
 
@@ -47,6 +66,11 @@ struct GuildBank {
 
   bool put_coin(std::uint64_t amount);   // false when it would hold too much
   bool take_coin(std::uint64_t amount);  // false when it holds less
+
+  // What `who`, of `rank`, may still take out today; kNoLimit when nothing holds them back.
+  GuildBankLimit left_today(int rank, std::int64_t who, std::int64_t day) const;
+  // Counts what was taken against today, and forgets the days before it.
+  void took(std::int64_t who, std::int64_t day, int stacks, std::uint64_t amount);
 
   // Notes a move, keeping the newest `keep`. A run of the same person moving the same thing the same way within
   // a minute is one line, so that emptying a bag does not push everything else off the list.

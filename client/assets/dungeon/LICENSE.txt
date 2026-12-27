@@ -1,0 +1,8 @@
+Emberfall dungeon pieces
+========================
+
+The dungeon pieces in this folder were made for Realms of Emberfall, with no third-party input: shapes and paint by
+tools/blender/build_dungeon.py (run in Blender), the statues by tools/blender/carvings.py.
+They are dedicated to the public domain under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+  crypt.glb, ruin.glb, temple.glb, citadel.glb, mine.glb, cave.glb, lair.glb

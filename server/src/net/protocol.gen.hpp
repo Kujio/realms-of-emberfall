@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 42;
+inline constexpr std::uint16_t kProtocolVersion = 43;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -179,6 +179,8 @@ enum class MsgId : std::uint16_t {
   GuildBankWindow = 188,
   GuildBankMove = 189,
   GuildBankCoin = 190,
+  GuildBankRoom = 191,
+  GuildBankLimit = 192,
 };
 
 struct CharSummary {
@@ -1269,6 +1271,26 @@ struct GuildBankLine {
     if (!r.u8(kind)) return false;
     if (!r.str(item_id, 32)) return false;
     if (!r.u64(amount)) return false;
+    return true;
+  }
+};
+
+struct GuildBankRankLimit {
+  std::uint8_t rank{};
+  std::string name;
+  std::uint16_t stacks{};
+  std::uint64_t coin{};
+  void encode(Writer& w) const {
+    w.u8(rank);
+    w.str(name, 24);
+    w.u16(stacks);
+    w.u64(coin);
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(rank)) return false;
+    if (!r.str(name, 24)) return false;
+    if (!r.u16(stacks)) return false;
+    if (!r.u64(coin)) return false;
     return true;
   }
 };
@@ -5703,13 +5725,20 @@ struct GuildBankWindow {
   bool may_withdraw{};
   std::vector<GuildBankStack> items;
   std::vector<GuildBankLine> log;
+  bool leads{};
+  std::uint8_t next_slots{};
+  std::uint64_t next_cost{};
+  std::uint16_t left_stacks{};
+  std::uint64_t left_coin{};
+  std::uint32_t day_left{};
+  std::vector<GuildBankRankLimit> limits;
   void encode(Writer& w) const {
     w.u32(guild_id);
     w.u64(coin);
     w.u8(slots);
     w.boolean(may_deposit);
     w.boolean(may_withdraw);
-    { const std::size_t count = std::min<std::size_t>(items.size(), 64);
+    { const std::size_t count = std::min<std::size_t>(items.size(), 128);
       w.u16(static_cast<std::uint16_t>(count));
       for (std::size_t i = 0; i < count; ++i) {
         items[i].encode(w);
@@ -5721,6 +5750,18 @@ struct GuildBankWindow {
         log[i].encode(w);
       }
     }
+    w.boolean(leads);
+    w.u8(next_slots);
+    w.u64(next_cost);
+    w.u16(left_stacks);
+    w.u64(left_coin);
+    w.u32(day_left);
+    { const std::size_t count = std::min<std::size_t>(limits.size(), 8);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        limits[i].encode(w);
+      }
+    }
   }
   bool decode(Reader& r) {
     if (!r.u32(guild_id)) return false;
@@ -5729,7 +5770,7 @@ struct GuildBankWindow {
     if (!r.boolean(may_deposit)) return false;
     if (!r.boolean(may_withdraw)) return false;
     { std::uint16_t count = 0;
-      if (!r.u16(count) || count > 64) return r.fail();
+      if (!r.u16(count) || count > 128) return r.fail();
       items.clear();
       items.reserve(count);
       for (std::uint16_t i = 0; i < count; ++i) {
@@ -5746,6 +5787,22 @@ struct GuildBankWindow {
         GuildBankLine v;
         if (!v.decode(r)) return false;
         log.push_back(std::move(v));
+      }
+    }
+    if (!r.boolean(leads)) return false;
+    if (!r.u8(next_slots)) return false;
+    if (!r.u64(next_cost)) return false;
+    if (!r.u16(left_stacks)) return false;
+    if (!r.u64(left_coin)) return false;
+    if (!r.u32(day_left)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 8) return r.fail();
+      limits.clear();
+      limits.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        GuildBankRankLimit v;
+        if (!v.decode(r)) return false;
+        limits.push_back(std::move(v));
       }
     }
     return true;
@@ -5790,6 +5847,42 @@ struct GuildBankCoin {
   bool decode(Reader& r) {
     if (!r.boolean(deposit)) return false;
     if (!r.u64(amount)) return false;
+    return true;
+  }
+};
+
+struct GuildBankRoom {
+  static constexpr MsgId kId = MsgId::GuildBankRoom;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "GuildBankRoom";
+  std::uint8_t slots{};
+  void encode(Writer& w) const {
+    w.u8(slots);
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(slots)) return false;
+    return true;
+  }
+};
+
+struct GuildBankLimit {
+  static constexpr MsgId kId = MsgId::GuildBankLimit;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "GuildBankLimit";
+  std::uint8_t rank{};
+  std::uint16_t stacks{};
+  std::uint64_t coin{};
+  void encode(Writer& w) const {
+    w.u8(rank);
+    w.u16(stacks);
+    w.u64(coin);
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(rank)) return false;
+    if (!r.u16(stacks)) return false;
+    if (!r.u64(coin)) return false;
     return true;
   }
 };
@@ -5948,6 +6041,8 @@ inline const char* msg_name(std::uint16_t id) {
     case 188: return "GuildBankWindow";
     case 189: return "GuildBankMove";
     case 190: return "GuildBankCoin";
+    case 191: return "GuildBankRoom";
+    case 192: return "GuildBankLimit";
     default: return "Unknown";
   }
 }
@@ -6107,6 +6202,8 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 188: dir = Direction::ServerToClient; channel = 0; return true;
     case 189: dir = Direction::ClientToServer; channel = 0; return true;
     case 190: dir = Direction::ClientToServer; channel = 0; return true;
+    case 191: dir = Direction::ClientToServer; channel = 0; return true;
+    case 192: dir = Direction::ClientToServer; channel = 0; return true;
     default: return false;
   }
 }
@@ -6305,6 +6402,8 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 188: { GuildBankWindow m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 189: { GuildBankMove m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 190: { GuildBankCoin m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 191: { GuildBankRoom m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 192: { GuildBankLimit m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

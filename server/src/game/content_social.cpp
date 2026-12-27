@@ -217,6 +217,19 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     s.motd_max = p.integer(*g, "motd_max", w, s.motd_max);
     s.guild_bank_slots = p.integer(*g, "bank_slots", w, s.guild_bank_slots);
     s.guild_bank_log = p.integer(*g, "bank_log", w, s.guild_bank_log);
+    if (g->contains("bank_more")) {  // Phase 71, optional
+      const json& more = g->at("bank_more");
+      if (!more.is_array()) p.error(w + ": 'bank_more' must be an array");
+      else
+        for (std::size_t i = 0; i < more.size(); ++i) {
+          const std::string wm = w + ".bank_more[" + std::to_string(i) + "]";
+          if (!more[i].is_object()) {
+            p.error(wm + ": must be an object");
+            continue;
+          }
+          s.guild_bank_more.push_back({p.integer(more[i], "slots", wm, 0), static_cast<std::uint64_t>(std::max(0, p.integer(more[i], "cost", wm, 0)))});
+        }
+    }
     if (!g->contains("ranks") || !g->at("ranks").is_array()) {
       p.error(w + ": 'ranks' must be an array");
     } else {
@@ -516,6 +529,12 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.guild_invite_seconds < 5.0f || s.guild_invite_seconds > 600.0f) e.emplace_back("social.guild.invite_seconds must be 5..600");
   if (s.motd_max < 1 || s.motd_max > 256) e.emplace_back("social.guild.motd_max must be 1..256");
   if (s.guild_bank_slots < 1 || s.guild_bank_slots > 64) e.emplace_back("social.guild.bank_slots must be 1..64 (the window carries 64)");
+  int places = s.guild_bank_slots;
+  for (const auto& m : s.guild_bank_more) {
+    if (m.slots <= places || m.slots > 128) e.emplace_back("social.guild.bank_more: each must have more slots than the one before it, 128 at most");
+    if (m.cost < 1) e.emplace_back("social.guild.bank_more: each must cost something");
+    places = m.slots;
+  }
   if (s.guild_bank_log < 1 || s.guild_bank_log > 100) e.emplace_back("social.guild.bank_log must be 1..100");
   if (s.guild_ranks.size() < 2 || s.guild_ranks.size() > 8) e.emplace_back("social.guild.ranks must list 2..8 ranks (leader first)");
   std::set<std::string> rank_ids;

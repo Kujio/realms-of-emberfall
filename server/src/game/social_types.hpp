@@ -2,6 +2,7 @@
 // game server: chat channels as they travel on the wire, and guild permissions.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -192,6 +193,19 @@ struct SocialRules {
   float guild_invite_seconds = 60.0f;
   int motd_max = 200;
   int guild_bank_slots = 48;  // Phase 70
+  struct GuildBankRoom {
+    int slots = 0;  // places in all once it is bought
+    std::uint64_t cost = 0;
+  };
+  std::vector<GuildBankRoom> guild_bank_more;  // Phase 71: what a guild may buy, in turn
+  // How many places a bank has with `rooms` of them bought, and the next to buy (nullptr = none).
+  int guild_bank_places(int rooms) const {
+    return rooms <= 0 || guild_bank_more.empty() ? guild_bank_slots : guild_bank_more[std::min(static_cast<std::size_t>(rooms), guild_bank_more.size()) - 1].slots;
+  }
+  const GuildBankRoom* guild_bank_next(int rooms) const {
+    const auto at = static_cast<std::size_t>(std::max(0, rooms));
+    return at < guild_bank_more.size() ? &guild_bank_more[at] : nullptr;
+  }
   int guild_bank_log = 100;   // how many moves its list keeps
   std::vector<GuildRankDef> guild_ranks;  // [0] = leader
   // Friends and /who.

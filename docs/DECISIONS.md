@@ -3445,3 +3445,23 @@ is another game's race name, and it was replaced.
 - **The storm drake never lands** and the storm golem has no feet: neither can seem to slide, whatever their speed.
 - **Colours were toned down after seeing them in the game**: its light makes blues far stronger than Blender shows them.
 - **Scorchwing is a cinder drake**, as its kind is in the story, not the red dragon it borrowed.
+
+## Phase 71: Dungeons with pieces of their own, and a larger guild bank
+
+- **The layout stays what it was.** The kits only replace what is drawn; rooms, corridors and what stops a player are still made from the seed on both sides,
+  so the server did not change for them.
+- **Door leaves stand open, folded back against the wall.** A door that shuts would have to be known to the server, and to the mobs that come after somebody.
+- **The kits cover the corridors' full look with cheaper mouldings.** The first version cost a third of the frame rate in the crypts; a plain
+  moulding in the corridors and slimmer pieces brought most of that back.
+- **A kit's colours are painted on its corners, with the place's own stone laid over them** by the shader. No new textures to ship, and the pieces look cut from the same rock as the walls.
+- **The generated shapes stay**: they are what a biome without a kit gets, what stands in for a piece that a kit lacks, and what a layout with cells other than 4 m needs.
+- **The daylight above the stair** is there to be found: it shows the way out from across the first room.
+- **More room is bought, by the leader, with the bank's coin**: four sizes, 60, 72, 84 and 96 places for 50, 200, 600 and 1500 platinum. A guild pays
+  for it together, and one officer cannot spend the purse on it. The coin is gone for good, which the economy can use.
+- **Buying names the size that was seen.** An old page or a second click never buys the next size as well, and the button asks before it spends.
+- **Limits are set by each guild, not by the content**, unlike the rights: how far a guild trusts its officers is its own affair. There are none until the leader sets some.
+- **Stacks are counted by the time, not by the piece.** One arrow or twenty count as one: counting pieces would make a limit for potions useless for swords.
+- **The leader has no limit.** They could lift it at once, so it would only be in the way.
+- **What was taken is counted even where no limit is set**, by character and not by membership, and is stored with the bank. A limit set at noon knows of the morning, and
+  leaving the guild and being asked back does not make the day new.
+- **The day turns at midnight UTC**, for everyone at once. The page says how long that is, so nobody has to know.

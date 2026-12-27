@@ -82,6 +82,7 @@ func _run() -> void:
 	_test_zone_data()
 	_test_surfaces()
 	_test_dungeon_architecture()
+	_test_dungeon_kits()
 	_test_dungeon_rooms()
 	_test_dungeon_camera_and_light()
 	_test_dungeon_ceilings()
@@ -2241,8 +2242,56 @@ func _test_guild_bank() -> void:
 	(page.get("_amount") as LineEdit).text = "nonsense"
 	(page.get("_put") as Button).pressed.emit()
 	check(coins == [[false, ItemUi.parse_coin("2g")]] and notices.size() == 2, "coin by the amount typed")
+	# Phase 71: room and limits, for the leader; what is left of the day, for a rank that has one.
+	check(not (page.get("_lead") as Control).visible and not (page.get("_today") as Control).visible, "neither the leader's buttons nor an allowance where there are none")
+	var rooms: Array = []
+	ui.guild_bank_room.connect(func(n: int) -> void: rooms.append(n))
+	var limits: Array = []
+	ui.guild_bank_limit.connect(func(rk: int, n: int, c: int) -> void: limits.append([rk, n, c]))
+	w.merge({"leads": true, "slots": 96, "next_slots": 0, "next_cost": 0, "left_stacks": 65535, "left_coin": -1, "day_left": 7300,
+		"limits": [{"rank": 1, "name": "Officer", "stacks": 3, "coin": 5000}]}, true)
+	ui.set_guild_bank(w)
+	check((page.get("_room") as Button).disabled and grid.get_child_count() == 96, "the largest bank shows its 96 places and offers no more")
+	check((page.get("_grid_scroll") as Control).custom_minimum_size.y < 200.0, "and is no taller for it")
+	w.merge({"next_slots": 108, "next_cost": 60000}, true)
+	ui.set_guild_bank(w)
+	(page.get("_room") as Button).pressed.emit()
+	check(rooms.is_empty() and (page.get("_room") as Button).text.contains(ItemDb.format_coin(60000)), "one click asks")
+	(page.get("_room") as Button).pressed.emit()
+	check(rooms.is_empty(), "a double click is no answer")
+	page.set("_room_asked_ms", -1000)
+	(page.get("_room") as Button).pressed.emit()
+	check(rooms == [108], "the next buys the size that was shown")
+	var typed: Array[Node] = (page.get("_limits") as Node).find_children("*", "LineEdit", true, false)
+	check(typed.size() == 2 and (typed[0] as LineEdit).text == "3" and (typed[1] as LineEdit).text == "5p", "a rank's limits as they are")
+	(typed[0] as LineEdit).text = ""
+	ui.set_guild_bank(w)
+	check((page.get("_limits") as Node).find_children("*", "LineEdit", true, false)[0] == typed[0] and (typed[0] as LineEdit).text == "", "somebody's move does not undo what is being typed")
+	page.emit_signal("limit_asked", 1, "", "2p")
+	page.emit_signal("limit_asked", 1, "4", "")
+	page.emit_signal("limit_asked", 1, "0", "0")
+	page.emit_signal("limit_asked", 1, "many", "")
+	page.emit_signal("limit_asked", 1, "1", "lots")
+	page.emit_signal("limit_asked", 1, "1", ",")
+	check(limits == [[1, 65535, 2000], [1, 4, -1], [1, 0, 0]] and notices.size() == 5, "empty is no limit, nonsense is refused")
+	check(page.call("today_text", {"left_stacks": 1, "left_coin": 0, "day_left": 7300}) == "Today you may still take out 1 stack and no more coin (a new day in 2 h).", "the day's allowance")
+	w.merge({"left_stacks": 0, "left_coin": 0, "day_left": 7300}, true)
+	ui.set_guild_bank(w)
+	looks.clear()
+	page.set("_said_ms", Time.get_ticks_msec() - 3700 * 1000)
+	page.call("_tick_day")
+	check(looks.is_empty() and (page.get("_today") as Label).text.contains("in 1 h"), "the hours run down while the page is open")
+	page.set("_said_ms", Time.get_ticks_msec() - 7302 * 1000)
+	page.call("_tick_day")
+	check(looks == [true], "past midnight the new day's allowance is asked for")
+	looks.assign([true])
+	check(ItemUi.parse_coin(ItemDb.format_coin(9007199254740993)) == 9007199254740993, "a great fortune is read back to the copper")
+	check(page.call("today_text", {"left_stacks": 65535, "left_coin": -1, "day_left": 5}) == "", "no limit, no words")
+	check(page.call("line_text", {"ago": 5, "who": "Aldric", "kind": 4, "item_id": "", "amount": 50000}) == "just now: Aldric bought more room for 50p", "the list: more room")
+	var sent: PackedByteArray = ProtoLib.encode_guild_bank_limit({"rank": 1, "stacks": 65535, "coin": -1})
+	check(sent.size() == 13 and sent.slice(3).hex_encode() == "ff".repeat(10), "no limit goes over the wire as all bits set")
 	ui.set_guild_bank({"guild_id": 0, "coin": 0, "slots": 0, "may_deposit": false, "may_withdraw": false, "items": [], "log": []})
-	check(not (page.get("_grid") as Control).visible and str((page.get("_note") as Label).text).contains("not in a guild"), "put out of the guild, nothing of it shows")
+	check(not (page.get("_grid_scroll") as Control).visible and not (page.get("_lead") as Control).visible and str((page.get("_note") as Label).text).contains("not in a guild"), "put out of the guild, nothing of it shows")
 	ui.show_bank({"npc_id": 0, "name": "", "slots": 0})
 	check(looks == [true, false] and not ui.is_bank_open() and not page.visible, "walking away looks away")
 	ui.queue_free()
@@ -3965,6 +4014,119 @@ func _test_dungeon_architecture() -> void:
 	check(str(DungeonArch.settings(mine).get("style", "")) == "timber" and str(DungeonArch.settings(mine).get("seal", "x")) == "", "the mine is timbered, with no seal")
 
 
+## Phase 71: the modelled kits. Each biome's kit has what its style asks for, and every piece keeps the clearances the
+## generated ones keep, so what a player sees is still what the server blocks.
+func _test_dungeon_kits() -> void:
+	section("dungeon kits")
+	const DungeonKit := preload("res://scripts/world/dungeon_kit.gd")
+	var envs: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/environments.json")) as Dictionary
+	var masonry: Array[String] = ["arch1", "arch2", "arch3", "rib1", "rib2", "rib3", "plinth", "cornice", "cornice_hall", "pilaster", "column",
+		"pedestal", "corbel", "boss", "stairs", "panel", "leaf_l", "leaf_r", "statue_a", "statue_b"]
+	var need: Dictionary = {"masonry": masonry,
+		"timber": ["arch1", "arch2", "arch3", "post", "plate", "column", "pedestal", "corbel", "stairs", "panel", "leaf_l", "leaf_r", "rubble0", "rubble1", "rubble2", "statue_a", "statue_b"],
+		"rock": ["arch1", "arch2", "arch3", "column0", "column1", "column2", "column3", "buttress0", "buttress1", "buttress2", "buttress3", "pedestal",
+			"stairs", "panel", "rubble0", "rubble1", "rubble2", "statue_a", "statue_b"]}
+	var r: float = 4.0 * 0.15625
+	var most: float = DungeonArch.REACH + 0.001
+	var kits: Dictionary = {}
+	var bad: Array[String] = []
+	for biome: String in (envs["biomes"] as Dictionary).keys():
+		var arch: Dictionary = ((envs["biomes"] as Dictionary)[biome] as Dictionary).get("architecture", {}) as Dictionary
+		var kit: String = str(arch.get("kit", ""))
+		if kit == "" or kits.has(kit):
+			continue
+		kits[kit] = true
+		var have: Dictionary = DungeonKit.pieces(kit)
+		var total: int = 0
+		for name: String in need[str(arch.get("style", "masonry"))] as Array:
+			if not have.has(name):
+				bad.append("%s has no %s" % [kit, name])
+		for name: String in have.keys():
+			var m: Mesh = have[name] as Mesh
+			var box: AABB = m.get_aabb()
+			for si: int in range(m.get_surface_count()):
+				var arrays: Array = m.surface_get_arrays(si)
+				total += (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+				if arrays[Mesh.ARRAY_COLOR] == null or arrays[Mesh.ARRAY_TEX_UV] == null:
+					bad.append("%s %s has no paint" % [kit, name])
+			if name.begins_with("arch"):
+				var half: float = float(name.right(1).to_int()) * 2.0
+				# The mine's frame is placed 0.23 m into the corridor.
+				var room_side: float = _reach_below_head(m, 0.0) - (0.23 if str(arch.get("style", "")) == "timber" else 0.0)
+				if _reach_below_head(m, half, true) > most or room_side > 0.001:
+					bad.append("%s %s: %.2f in, %.2f on the room's side" % [kit, name, _reach_below_head(m, half, true), room_side])
+			elif name.begins_with("rib"):
+				if _reach_below_head(m, float(name.right(1).to_int()) * 2.0, true) > most:
+					bad.append("%s %s: %.2f in" % [kit, name, _reach_below_head(m, float(name.right(1).to_int()) * 2.0, true)])
+			elif name.begins_with("column"):
+				var reach: Vector2 = _radial_below_head(m)
+				if not is_finite(reach.x) or reach.y > r + most or reach.x < r * 0.85:  # (infinite: it does not come down to the floor)
+					bad.append("%s %s: %.2f..%.2f" % [kit, name, reach.x, reach.y])
+			elif name == "pedestal":
+				if _radial_below_head(m).y > r + most or _radial_below_head(m, 0.1).y < r:
+					bad.append("%s pedestal: %.2f, foot %.2f" % [kit, _radial_below_head(m).y, _radial_below_head(m, 0.1).y])
+			elif name.begins_with("statue"):
+				if _radial_below_head(m, 6.0).y > r + most or box.position.y < -0.05 or box.end.y > 3.3:
+					bad.append("%s %s: %.2f out, %s" % [kit, name, _radial_below_head(m, 6.0).y, box])
+			elif name == "stairs":
+				if box.position.x < -DungeonArch.STAIR_LONG - 0.06 or box.end.x > DungeonArch.STAIR_LONG + 0.06 or absf(box.position.z) > DungeonArch.STAIR_WIDE + 0.06 \
+						or box.end.z > DungeonArch.STAIR_WIDE + 0.06 or box.end.y < DungeonArch.CEILING - 0.05:
+					bad.append("%s stairs: %s" % [kit, box])
+			elif name == "boss":
+				if box.position.y < DungeonArch.HEAD + 1.0:
+					bad.append("%s boss hangs to %.2f" % [kit, box.position.y])
+			elif _reach_below_head(m, 0.0) > most:
+				bad.append("%s %s: %.2f" % [kit, name, _reach_below_head(m, 0.0)])
+			if name in ["leaf_l", "leaf_r"] and (box.size.x > 4.0 - DungeonArch.HINGE or absf(box.get_center().x) > 2.0):
+				bad.append("%s %s is %.2f wide" % [kit, name, box.size.x])
+			# Only what is meant to glows (glTF counts v from the top, so a kit written wrongly would light every stone).
+			var lit: int = 0
+			var paint: Variant = m.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+			var uvs: PackedVector2Array = paint if paint != null else PackedVector2Array()  # (none is reported above)
+			for q: Vector2 in uvs:
+				lit += 1 if q.y > 0.5 else 0
+			if lit * 3 > uvs.size():
+				bad.append("%s %s glows all over" % [kit, name])
+		if total > 40000:
+			bad.append("%s has %d triangles" % [kit, total])
+	check(kits.size() == 7 and bad.is_empty(), "%d kits have every piece their style needs, in the generated pieces' clearances %s" % [kits.size(), str(bad)])
+	var crypt: Dictionary = {"kit": "crypt"}
+	check(DungeonKit.piece(crypt, 4.0, "arch1") != null and DungeonKit.piece(crypt, 2.0, "arch1") == null and DungeonKit.piece({}, 4.0, "arch1") == null
+		and DungeonKit.piece(crypt, 4.0, "no_such") == null, "a kit's piece is used only where it fits")
+	# What only the kits have, as placed.
+	for zid: String in ["hollowmere_crypts", "sunken_bastion", "deathless_sanctum", "obsidian_citadel", "cinderdeep_mines", "gloomroot_caverns", "emberwyrm_lair"]:
+		var z: ZoneData = ZoneData.new()
+		z.load_file(zid)
+		var d: DungeonGen = z.dungeon
+		var a: Dictionary = DungeonArch.settings(z)
+		var p: Dictionary = DungeonArch.plan(d)
+		var leaves: Dictionary = DungeonArch.leaf_faces(d, p, a)
+		var panels: Array[Vector3i] = DungeonArch.panel_faces(d, p, a)
+		var faces: Dictionary = {}
+		for f: Vector3i in p["faces"] as Array[Vector3i]:
+			faces[f] = true
+		var ok: bool = true
+		for f: Vector3i in leaves.keys():
+			ok = ok and faces.has(f) and int((p["room_of"] as PackedInt32Array)[f.y * d.w + f.x]) < 0
+		for f: Vector3i in panels:
+			ok = ok and int((p["room_of"] as PackedInt32Array)[f.y * d.w + f.x]) >= 0 and not leaves.has(f)
+		var root: Node3D = Node3D.new()
+		get_root().add_child(root)
+		ZoneBuilder.build(root, z)
+		var n: Dictionary = {}
+		for c: Node in (root.get_node("Architecture") as Node3D).get_children():
+			if c is MultiMeshInstance3D:
+				var k: String = _piece_kind(str(c.name))
+				n[k] = int(n.get(k, 0)) + (c as MultiMeshInstance3D).multimesh.instance_count
+		var doors: bool = str(a.get("style", "")) != "rock"
+		check(ok and leaves.is_empty() != doors and int(n.get("LeafL", 0)) + int(n.get("LeafR", 0)) == leaves.size() and not panels.is_empty()
+			and int(n.get("Panels", 0)) == panels.size() and int(n.get("Stairs", 0)) == z.zone_lines().size() and not n.has("Statues"),
+			"%s: %d door leaves on corridor walls, %d carvings in rooms, a stair at the way out" % [zid, leaves.size(), panels.size()])
+		check(root.find_children("ZoneLine_*", "MeshInstance3D", true, false).size() == z.zone_lines().size()
+			and root.find_children("ZoneVeil_*", "MeshInstance3D", true, false).size() == z.zone_lines().size(), "%s: the way out glows on both sides" % zid)
+		root.free()
+
+
 ## How far a piece reaches below head height (its triangles clipped at HEAD, so a sloping edge counts where
 ## it passes under): for a piece against a wall (half_span 0) its greatest z; for one across a gap, the
 ## furthest it reaches in from the gap's sides, and unless across_only, out through its thickness too.
@@ -4441,7 +4603,9 @@ func _test_dungeon_rooms() -> void:
 				elif _piece_kind(str(n2.name)) == "Pedestals":
 					peds += (n2 as MultiMeshInstance3D).multimesh.instance_count
 				elif str(n2.name) == "Statues":
-					placed = n2.get_child_count()
+					placed += n2.get_child_count()
+				elif _piece_kind(str(n2.name)) in ["StatueA", "StatueB"]:  # Phase 71: the kit's own
+					placed += (n2 as MultiMeshInstance3D).multimesh.instance_count
 				elif _piece_kind(str(n2.name)) == "Dais":
 					has_dais = true
 			check(arch_node.find_children("*", "CollisionObject3D", true, false).is_empty(), "%s: drawn pieces add no collision of their own" % zid)
@@ -4466,7 +4630,13 @@ func _radial_below_head(m: Mesh, top: float = DungeonArch.HEAD) -> Vector2:
 	var bands: PackedFloat32Array = PackedFloat32Array()
 	bands.resize(maxi(1, ceili(top / 0.1)))  # 0.1 m bands up to top
 	for si: int in range(m.get_surface_count()):
-		var verts: PackedVector3Array = m.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]
+		var arrays: Array = m.surface_get_arrays(si)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		if arrays[Mesh.ARRAY_INDEX] != null and not (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
+			var flat: PackedVector3Array = PackedVector3Array()
+			for i: int in arrays[Mesh.ARRAY_INDEX] as PackedInt32Array:
+				flat.append(verts[i])
+			verts = flat
 		for t: int in range(0, verts.size() - 2, 3):
 			for k: int in range(3):
 				var p0: Vector3 = verts[t + k]

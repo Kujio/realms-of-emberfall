@@ -13,6 +13,12 @@ namespace ef::game {
 namespace {
 std::int64_t unix_now() { return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 
+// How the wire says "no limit".
+constexpr std::uint16_t kUnlimitedStacks = 0xFFFF;
+constexpr std::uint64_t kUnlimitedCoin = ~std::uint64_t{0};
+std::uint16_t wire_stacks(std::int64_t n) { return n < 0 ? kUnlimitedStacks : static_cast<std::uint16_t>(std::min<std::int64_t>(n, kUnlimitedStacks - 1)); }
+std::uint64_t wire_coin(std::int64_t n) { return n < 0 ? kUnlimitedCoin : static_cast<std::uint64_t>(n); }
+
 std::string stack_text(const ItemDef& d, int count) { return (count > 1 ? std::to_string(count) + " x " : std::string()) + d.name; }
 }  // namespace
 
@@ -38,6 +44,13 @@ Guild* GameServer::guild_bank_for(Session& s, Zone& z, GuildPerm perm) {
   return g;
 }
 
+Guild* GameServer::guild_bank_led_by(Session& s, Zone& z) {
+  Guild* g = guild_bank_for(s, z, GuildPerm::BankWithdraw);
+  if (!g) return nullptr;
+  if (g->member(s.char_id)->rank != 0) return system_to(s, "Only the guild's leader may do that."), nullptr;
+  return g;
+}
+
 void GameServer::send_guild_bank(Session& s) {
   proto::GuildBankWindow w;
   const Guild* g = guilds_.of(s.char_id);
@@ -47,16 +60,33 @@ void GameServer::send_guild_bank(Session& s) {
   }
   w.guild_id = static_cast<std::uint32_t>(std::clamp<std::int64_t>(g->id, 0, 0xFFFFFFFFLL));
   w.coin = g->bank.coin;
-  w.slots = static_cast<std::uint8_t>(std::clamp(content_.social.guild_bank_slots, 1, 64));
+  w.slots = static_cast<std::uint8_t>(std::clamp(content_.social.guild_bank_places(g->bank.rooms), 1, 128));
+  const std::int64_t now = unix_now();
+  w.day_left = static_cast<std::uint32_t>(86400 - now % 86400);
+  w.left_stacks = kUnlimitedStacks;
+  w.left_coin = kUnlimitedCoin;
   if (const GuildMember* me = g->member(s.char_id)) {
     w.may_deposit = guild_allows(content_.social, me->rank, GuildPerm::BankDeposit);
     w.may_withdraw = guild_allows(content_.social, me->rank, GuildPerm::BankWithdraw);
+    w.leads = me->rank == 0;
+    const GuildBankLimit left = g->bank.left_today(me->rank, me->char_id, guild_bank_day(now));
+    w.left_stacks = wire_stacks(left.stacks);
+    w.left_coin = wire_coin(left.coin);
+  }
+  if (const auto* next = content_.social.guild_bank_next(g->bank.rooms)) {
+    w.next_slots = static_cast<std::uint8_t>(std::clamp(next->slots, 1, 128));
+    w.next_cost = next->cost;
+  }
+  for (int rank = 1; rank < static_cast<int>(content_.social.guild_ranks.size()); ++rank) {
+    if (!guild_allows(content_.social, rank, GuildPerm::BankWithdraw)) continue;
+    const auto it = g->bank.limits.find(rank);
+    const GuildBankLimit l = it == g->bank.limits.end() ? GuildBankLimit{} : it->second;
+    w.limits.push_back({static_cast<std::uint8_t>(rank), rank_name(content_.social, rank), wire_stacks(l.stacks), wire_coin(l.coin)});
   }
   for (const auto& [slot, it] : g->bank.items) {
-    if (w.items.size() >= 64) break;  // what the message carries
+    if (w.items.size() >= 128) break;  // what the message carries
     w.items.push_back({static_cast<std::uint8_t>(std::clamp(slot, 0, 255)), it.item_id, static_cast<std::uint16_t>(std::clamp(it.count, 1, 65535))});
   }
-  const std::int64_t now = unix_now();
   constexpr std::size_t kShown = 100;  // all that is kept (social.guild.bank_log)
   for (auto it = g->bank.log.rbegin(); it != g->bank.log.rend() && w.log.size() < kShown; ++it)
     w.log.push_back({static_cast<std::uint32_t>(std::clamp<std::int64_t>(now - it->at, 0, 0xFFFFFFFFLL)), it->who, static_cast<std::uint8_t>(it->kind),
@@ -102,7 +132,7 @@ void GameServer::handle(Session& s, const proto::GuildBankMove& m) {
     const int have = z->can_bank_for_guild(s.entity, m.slot, m.item_id, *this);
     if (have <= 0) return;  // told why
     moved = {d->id, m.count == 0 ? have : std::min<int>(m.count, have)};
-    if (!next.put(moved.item_id, moved.count, d->stack, content_.social.guild_bank_slots)) return system_to(s, "The guild bank has no room for that.");
+    if (!next.put(moved.item_id, moved.count, d->stack, content_.social.guild_bank_places(g->bank.rooms))) return system_to(s, "The guild bank has no room for that.");
     if (!z->take_for_guild(s.entity, m.slot, moved.count)) return;
     g->bank = std::move(next);
   } else {
@@ -111,8 +141,12 @@ void GameServer::handle(Session& s, const proto::GuildBankMove& m) {
       system_to(s, "That is no longer in the guild bank.");
       return send_guild_bank(s);
     }
+    const std::int64_t day = guild_bank_day(unix_now());  // (counted against the day that allowed it)
+    if (g->bank.left_today(g->member(s.char_id)->rank, s.char_id, day).stacks == 0)
+      return system_to(s, "You have taken out all that your rank may take today.");
     if (!z->give_from_auction(s.entity, {moved.item_id, moved.count, 0}, 0, *this)) return;  // told why (no room, lore)
     g->bank.take(m.slot, moved.count);
+    g->bank.took(s.char_id, day, 1, 0);
   }
   g->bank.note(unix_now(), s.char_name, m.deposit ? GuildBankKind::ItemIn : GuildBankKind::ItemOut, moved.item_id,
                static_cast<std::uint64_t>(moved.count), content_.social.guild_bank_log);
@@ -132,14 +166,57 @@ void GameServer::handle(Session& s, const proto::GuildBankCoin& m) {
     if (!g->bank.put_coin(m.amount)) return system_to(s, "The guild bank cannot hold any more coin.");
     z->take_coin(s.entity, m.amount);
   } else {
+    const std::int64_t day = guild_bank_day(unix_now());
+    const std::int64_t left = g->bank.left_today(g->member(s.char_id)->rank, s.char_id, day).coin;
+    if (left != kNoLimit && m.amount > static_cast<std::uint64_t>(left))
+      return system_to(s, left == 0 ? "You have taken out all the coin that your rank may take today."
+                                    : "Your rank may take out only " + format_coin(static_cast<std::uint64_t>(left)) + " more today.");
     if (!g->bank.take_coin(m.amount)) {
       system_to(s, "The guild bank does not hold that much.");
       return send_guild_bank(s);
     }
+    g->bank.took(s.char_id, day, 0, m.amount);
     z->add_coin(s.entity, m.amount, *this);
   }
   g->bank.note(unix_now(), s.char_name, m.deposit ? GuildBankKind::CoinIn : GuildBankKind::CoinOut, "", m.amount, content_.social.guild_bank_log);
   system_to(s, (m.deposit ? "You put " : "You take ") + format_coin(m.amount) + (m.deposit ? " into" : " from") + " the guild bank.");
+  guild_bank_changed(s, *g);
+}
+
+void GameServer::handle(Session& s, const proto::GuildBankRoom& m) {
+  Zone* z = item_action(s, "guild bank in wrong state");
+  if (!z) return;
+  Guild* g = guild_bank_led_by(s, *z);
+  if (!g) return;
+  const auto* next = content_.social.guild_bank_next(g->bank.rooms);
+  if (!next) return system_to(s, "The guild bank is as large as it can be.");
+  // What they saw offered: a second click, or an old page, does not buy the next size too.
+  if (next->slots != m.slots) return send_guild_bank(s);
+  if (!g->bank.take_coin(next->cost)) return system_to(s, "The guild bank does not hold the " + format_coin(next->cost) + " that more room costs.");
+  ++g->bank.rooms;
+  g->bank.note(unix_now(), s.char_name, GuildBankKind::Room, "", next->cost, content_.social.guild_bank_log);
+  guild_broadcast(*g, s.char_name + " has bought more room for the guild bank: it now has " + std::to_string(next->slots) + " places.");
+  guild_bank_changed(s, *g);
+}
+
+void GameServer::handle(Session& s, const proto::GuildBankLimit& m) {
+  Zone* z = item_action(s, "guild bank in wrong state");
+  if (!z) return;
+  Guild* g = guild_bank_led_by(s, *z);
+  if (!g) return;
+  if (m.rank == 0 || m.rank >= content_.social.guild_ranks.size() || !guild_allows(content_.social, m.rank, GuildPerm::BankWithdraw))
+    return system_to(s, "That rank takes nothing out of the guild bank.");
+  if (m.coin != kUnlimitedCoin && m.coin > kGuildBankMaxCoin) return system_to(s, "That is more than a guild bank can hold.");
+  const GuildBankLimit l{m.stacks == kUnlimitedStacks ? kNoLimit : m.stacks, m.coin == kUnlimitedCoin ? kNoLimit : static_cast<std::int64_t>(m.coin)};
+  if (l == GuildBankLimit{}) g->bank.limits.erase(m.rank);
+  else g->bank.limits[m.rank] = l;
+  const std::string& name = rank_name(content_.social, m.rank);
+  if (l == GuildBankLimit{}) {
+    system_to(s, name + ": no limit on what may be taken out in a day.");
+  } else {
+    system_to(s, name + ": " + (l.stacks == kNoLimit ? "any number of stacks" : std::to_string(l.stacks) + (l.stacks == 1 ? " stack" : " stacks")) + " and " +
+                     (l.coin == kNoLimit ? "any amount of coin" : format_coin(static_cast<std::uint64_t>(l.coin))) + " a day.");
+  }
   guild_bank_changed(s, *g);
 }
 

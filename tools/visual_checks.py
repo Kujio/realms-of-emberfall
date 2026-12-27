@@ -770,6 +770,7 @@ def validate_visuals(c, content_dir: Path, races: list[dict], classes: list[dict
 
 
 ENV_DIR = ROOT / "client" / "assets" / "env"
+DUNGEON_KIT_DIR = ROOT / "client" / "assets" / "dungeon"  # Phase 71
 
 
 TEXTURE_DIR = CLIENT / "assets" / "textures"
@@ -795,7 +796,7 @@ ARCH_LIGHTS = ("torch", "lantern", "crystal", "fungus", "ember", "")
 # Phase 32: what hangs from the ceiling (dungeon_architecture.gd CEILINGS); no key means the style's own.
 ARCH_CEILINGS = ("ribs", "beams", "rock", "flat", "none")
 ARCH_NUMBERS = (("glow", 0.0, 1.0), ("rubble", 0.0, 1.0), ("ruined", 0.0, 0.9), ("seal_glow", 0.0, 2.0), ("trim_scale", 0.5, 50.0),
-                ("stalactites", 0.0, 1.0))
+                ("stalactites", 0.0, 1.0), ("panels", 0.0, 1.0))
 ARCH_COUNTS = (("light_every", 1, 16), ("pilaster_every", 0, 8), ("rib_every", 0, 16), ("ceiling_every", 1, 8))
 
 
@@ -809,7 +810,7 @@ def validate_architecture(c, where: str, b: dict) -> None:
     if not isinstance(a, dict):
         c.err(f"{w}: must be an object")
         return
-    known = {"style", "arch", "lights", "ceiling", "trim", "trim_tint", "timber_tint", "light", "seal", "alcove"} | {n for n, _, _ in ARCH_NUMBERS + ARCH_COUNTS}
+    known = {"style", "arch", "lights", "ceiling", "trim", "trim_tint", "timber_tint", "light", "seal", "alcove", "kit"} | {n for n, _, _ in ARCH_NUMBERS + ARCH_COUNTS}
     for k in a:
         if k not in known:
             c.err(f"{w}: unknown key '{k}'")
@@ -818,6 +819,9 @@ def validate_architecture(c, where: str, b: dict) -> None:
             c.err(f"{w}: {key} '{a[key]}' must be one of {', '.join(repr(x) for x in allowed)}")
     if "trim" in a and (not isinstance(a["trim"], str) or not (TEXTURE_DIR / f"{a['trim']}.png").is_file()):
         c.err(f"{w}: trim '{a['trim']}' is not a texture in client/assets/textures (tools/gen_textures.py)")
+    # Phase 71: its modelled pieces (tools/blender/build_dungeon.py).
+    if "kit" in a and (not isinstance(a["kit"], str) or not re.fullmatch(r"[a-z0-9_]+", a["kit"]) or not (DUNGEON_KIT_DIR / f"{a['kit']}.glb").is_file()):
+        c.err(f"{w}: kit '{a['kit']}' is not a file in client/assets/dungeon")
     if (a.get("style") == "timber" or a.get("ceiling") == "beams") and not (TEXTURE_DIR / "timber.png").is_file():
         c.err(f"{w}: the timber style needs client/assets/textures/timber.png (tools/gen_textures.py)")
     for key in ("trim_tint", "timber_tint", "light", "seal"):

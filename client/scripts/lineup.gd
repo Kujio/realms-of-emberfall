@@ -13,7 +13,7 @@
 ## hawker's tray (Phase 51); with --talking townsfolk saying a line (Phase 52).
 ## --view X,Z,TX,TZ (with --zone) puts the zone camera 12 m above X,Z (--eye M: M metres), looking at TX,TZ;
 ## --arch-views (Phase 29, dungeons) adds eye-level shots of a doorway's arch and along a corridor (Phase 32: and
-## with --fps times the follow views with and without the ceiling); --fps prints
+## with --fps times the follow views with and without the ceiling; Phase 71: and of a door's leaf and the stair out); --fps prints
 ## each zone's frame rate over three seconds with vsync off, and how long the zone took to build;
 ## --stations draws each city's crafting stations on its yard ring, as the server places them (Phase 13).
 ## --sky H1,H2,... (with --zones) photographs each zone at those hours of the day instead, and --weather
@@ -1060,6 +1060,30 @@ func _arch_views(z: ZoneData) -> void:
 		for f: int in range(12):
 			await get_tree().process_frame
 		await _save("zone_%s_door.png" % z.id)
+	# Phase 71: the way out from the entrance's middle (zone_<id>_exit.png), and an open door leaf from inside its corridor
+	# (zone_<id>_leaf.png).
+	var hall: Vector2 = d.room_center(0)
+	for l: Variant in z.zone_lines():
+		var way: Vector3 = Vector3(float((l as Dictionary)["x"]), 2.2, float((l as Dictionary)["z"]))
+		var back: Vector3 = (Vector3(hall.x, 2.2, hall.y) - way).normalized()
+		_camera.position = way + back * 8.0 + Vector3(back.z, 0.0, -back.x) * 3.5
+		_camera.look_at(way + Vector3(0.0, 0.6, 0.0))
+		for f: int in range(12):
+			await get_tree().process_frame
+		await _save("zone_%s_exit.png" % z.id)
+		break
+	var leaves: Dictionary = DungeonArch.leaf_faces(d, p, DungeonArch.settings(z))
+	if not leaves.is_empty():
+		var lf: Vector3i = leaves.keys()[0]
+		var side: int = int(leaves[lf])
+		var out_of: Vector3 = Vector3(DungeonArch.DX[side], 0.0, DungeonArch.DZ[side])
+		var from_wall: Vector3 = Vector3(-DungeonArch.DX[lf.z], 0.0, -DungeonArch.DZ[lf.z])
+		var cell_at: Vector3 = Vector3(d.origin.x + (float(lf.x) + 0.5) * d.cell, 2.2, d.origin.y + (float(lf.y) + 0.5) * d.cell)
+		_camera.position = cell_at + from_wall * 3.4 + out_of * 3.6
+		_camera.look_at(cell_at - from_wall * 1.6)
+		for f: int in range(12):
+			await get_tree().process_frame
+		await _save("zone_%s_leaf.png" % z.id)
 	var crossings: Array = p["crossings"] as Array
 	if not crossings.is_empty():
 		var c: Dictionary = crossings[crossings.size() / 2] as Dictionary
@@ -1188,7 +1212,8 @@ func _follow_shot(z: ZoneData, d: DungeonGen, head: Vector3, back: Vector3, name
 		if _fps and k == 0 and DisplayServer.get_name() != "headless":
 			# Phase 32: what the ceiling costs from where a player sees it, by hiding it and timing again.
 			var roof: Array[Node] = get_tree().root.find_children("Ceiling*", "Node3D", true, false)
-			roof.append_array(get_tree().root.find_children("Stalactites*", "Node3D", true, false))
+			for hung: String in ["Stalactites*", "Bosses*", "Corbels*"]:
+				roof.append_array(get_tree().root.find_children(hung, "Node3D", true, false))
 			var with_roof: float = await _time_frames()
 			for n: Node in roof:
 				(n as Node3D).visible = false

@@ -143,8 +143,10 @@
      }
     ],
     "glow": 0.6,
+    "kit": "cave",
     "light": "#5fd6c0",
     "lights": "fungus",
+    "panels": 0.35,
     "rubble": 0.4,
     "style": "rock"
    },
@@ -195,8 +197,10 @@
     ],
     "arch": "pointed",
     "glow": 0.65,
+    "kit": "citadel",
     "light": "#b070ff",
     "lights": "crystal",
+    "panels": 0.35,
     "seal": "#a070e0",
     "seal_glow": 1.0,
     "trim_tint": "#4a4252"
@@ -243,7 +247,9 @@
      }
     ],
     "arch": "pointed",
+    "kit": "crypt",
     "light": "#ff9a40",
+    "panels": 0.4,
     "rubble": 0.15,
     "seal": "#a89e88"
    },
@@ -407,8 +413,10 @@
      }
     ],
     "glow": 0.5,
+    "kit": "lair",
     "light": "#ff6a20",
     "lights": "ember",
+    "panels": 0.35,
     "rubble": 0.45,
     "style": "rock"
    },
@@ -538,8 +546,10 @@
       "scale": 1.0
      }
     ],
+    "kit": "mine",
     "light": "#ffb35a",
     "lights": "lantern",
+    "panels": 0.35,
     "rubble": 0.35,
     "style": "timber",
     "timber_tint": "#94683f"
@@ -684,6 +694,8 @@
       "scale": 1.3
      }
     ],
+    "kit": "ruin",
+    "panels": 0.3,
     "rubble": 0.4,
     "ruined": 0.3,
     "seal": "#a89c84"
@@ -803,7 +815,9 @@
      }
     ],
     "arch": "pointed",
+    "kit": "temple",
     "light": "#ffc060",
+    "panels": 0.35,
     "seal": "#d8b45a",
     "seal_glow": 0.6,
     "trim_tint": "#8c8494"

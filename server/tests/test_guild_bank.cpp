@@ -165,6 +165,142 @@ TEST_CASE("guild bank: the list joins a run of the same move, keeps the newest, 
   for (std::size_t i = 1; i < b.log.size(); ++i) CHECK(b.log[i].seq > b.log[i - 1].seq);
 }
 
+TEST_CASE("guild bank: a rank's day: what is left, counted for each, and whole again the next day", "[guild][bank]") {
+  GuildBank b;
+  CHECK(b.left_today(1, 7, 100) == GuildBankLimit{kNoLimit, kNoLimit});  // nobody has set any
+  b.took(7, 100, 2, 300);  // counted all the same: a limit set later today knows of it
+  b.limits[1] = {3, 1000};
+  CHECK(b.left_today(1, 7, 100) == GuildBankLimit{1, 700});
+  CHECK(b.left_today(1, 8, 100) == GuildBankLimit{3, 1000});  // another of the rank has their own
+  CHECK(b.left_today(0, 7, 100) == GuildBankLimit{});
+  b.took(7, 100, 5, 5000);
+  CHECK(b.left_today(1, 7, 100) == GuildBankLimit{0, 0});
+  b.limits[1] = {kNoLimit, 0};
+  CHECK(b.left_today(1, 8, 100) == GuildBankLimit{kNoLimit, 0});
+  b.limits[1] = {3, 1000};
+  CHECK(b.left_today(1, 7, 101) == GuildBankLimit{3, 1000});
+  b.took(8, 101, 1, 0);
+  CHECK(b.taken.size() == 1);  // yesterday is forgotten
+  b.took(8, 101, 1, ~std::uint64_t{0});
+  CHECK(b.taken.at(8).coin == kGuildBankMaxCoin);
+  CHECK(guild_bank_day(86399) == 0);
+  CHECK(guild_bank_day(86400) == 1);
+}
+
+TEST_CASE("guild bank: the leader buys room out of its coin, a size at a time", "[guild][bank][server]") {
+  Harness h;
+  h.content.social.guild_bank_slots = 1;
+  h.content.social.guild_bank_more = {{2, 100}, {4, 300}};
+  Member a(h);
+  Member b(h);
+  found(h, a, b);
+  promote(h, a, "Brenna", 2);  // an officer
+  body(h, a.id).coin = 1000;
+  a.c.send(proto::GuildBankOpen{true});
+  auto w = h.last<proto::GuildBankWindow>(a.c.peer);
+  REQUIRE(w);
+  CHECK(w->slots == 1);
+  CHECK(w->next_slots == 2);
+  CHECK(w->next_cost == 100);
+  CHECK(w->leads);
+  a.c.send(proto::GuildBankRoom{2});
+  CHECK(told(h, a.c, "does not hold the"));
+  CHECK(bank(h).rooms == 0);
+  a.c.send(proto::GuildBankCoin{true, 450});
+  b.c.send(proto::GuildBankRoom{2});
+  CHECK(told(h, b.c, "Only the guild's leader"));
+  CHECK(bank(h).coin == 450);
+  a.c.send(proto::GuildBankRoom{2});
+  a.c.send(proto::GuildBankRoom{2});  // the second click of a double click buys nothing
+  CHECK(bank(h).rooms == 1);
+  CHECK(bank(h).coin == 350);
+  CHECK(told(h, b.c, "now has 2 places"));
+  CHECK(bank(h).log.back().kind == GuildBankKind::Room);
+  Zone* z = h.server->zone("proving_flats");
+  REQUIRE(z->give(a.id, kItem, 20, *h.server));
+  a.c.send(proto::GuildBankMove{true, slot_of(h, a, kItem), kItem, 0});
+  REQUIRE(z->give(a.id, kItem, 20, *h.server));
+  a.c.send(proto::GuildBankMove{true, slot_of(h, a, kItem), kItem, 0});
+  CHECK(banked(h, kItem) == 40);  // the second place is there
+  a.c.send(proto::GuildBankRoom{4});
+  w = h.last<proto::GuildBankWindow>(a.c.peer);
+  CHECK(w->slots == 4);
+  CHECK(w->next_slots == 0);
+  a.c.send(proto::GuildBankRoom{0});
+  CHECK(told(h, a.c, "as large as it can be"));
+  CHECK(bank(h).coin == 50);
+}
+
+TEST_CASE("guild bank: what a rank may take out in a day holds over moves and a new login", "[guild][bank][server]") {
+  Harness h;
+  Member a(h);
+  Member b(h);
+  found(h, a, b);
+  promote(h, a, "Brenna", 2);
+  Zone* z = h.server->zone("proving_flats");
+  REQUIRE(z->give(a.id, kItem, 20, *h.server));
+  body(h, a.id).coin = 1000;
+  body(h, b.id).coin = 0;
+  a.c.send(proto::GuildBankMove{true, slot_of(h, a, kItem), kItem, 0});
+  a.c.send(proto::GuildBankCoin{true, 1000});
+
+  b.c.send(proto::GuildBankLimit{1, 65535, ~std::uint64_t{0}});  // not theirs to set
+  CHECK(told(h, b.c, "Only the guild's leader"));
+  a.c.send(proto::GuildBankLimit{0, 1, 1});    // the leader has none
+  a.c.send(proto::GuildBankLimit{2, 1, 1});    // members take nothing out as it is
+  a.c.send(proto::GuildBankLimit{200, 1, 1});  // no such rank
+  a.c.send(proto::GuildBankLimit{1, 1, kGuildBankMaxCoin + 1});
+  CHECK(bank(h).limits.empty());
+  a.c.send(proto::GuildBankLimit{1, 2, 300});
+  REQUIRE(bank(h).limits.size() == 1);
+
+  b.c.send(proto::GuildBankOpen{true});
+  auto w = h.last<proto::GuildBankWindow>(b.c.peer);
+  REQUIRE(w);
+  CHECK_FALSE(w->leads);
+  CHECK(w->left_stacks == 2);
+  CHECK(w->left_coin == 300);
+  CHECK(w->day_left > 0);
+  CHECK(w->day_left <= 86400);
+  REQUIRE(w->limits.size() == 1);
+  CHECK(w->limits[0].name == "Officer");
+  CHECK(w->limits[0].stacks == 2);
+
+  b.c.send(proto::GuildBankCoin{false, 301});
+  CHECK(told(h, b.c, "more today"));
+  b.c.send(proto::GuildBankCoin{false, 200});
+  b.c.send(proto::GuildBankCoin{false, 101});
+  CHECK(body(h, b.id).coin == 200);
+  b.c.send(proto::GuildBankMove{false, 0, kItem, 3});
+  b.c.send(proto::GuildBankMove{false, 0, kItem, 3});
+  b.c.send(proto::GuildBankMove{false, 0, kItem, 3});  // the third time
+  CHECK(told(h, b.c, "all that your rank may take today"));
+  CHECK(carried(h, b, kItem) == 6);
+  w = h.last<proto::GuildBankWindow>(b.c.peer);
+  CHECK(w->left_stacks == 0);
+  CHECK(w->left_coin == 100);
+  a.c.send(proto::GuildBankMove{false, 0, kItem, 3});  // the leader is not held to it
+  a.c.send(proto::GuildBankCoin{false, 700});
+  CHECK(body(h, a.id).coin == 700);
+
+  // Coming back does not make the day new, nor does leaving the guild and being asked back.
+  b.c.cmd("guildleave");
+  h.tick(2);
+  a.c.cmd("guildinvite Brenna");
+  b.c.cmd("guildjoin");
+  h.tick(2);
+  promote(h, a, "Brenna", 2);
+  b.c.send(proto::GuildBankMove{false, 0, kItem, 1});
+  b.c.send(proto::GuildBankCoin{false, 101});
+  CHECK(carried(h, b, kItem) == 6);
+  CHECK(body(h, b.id).coin == 200);
+
+  a.c.send(proto::GuildBankLimit{1, 65535, ~std::uint64_t{0}});
+  CHECK(bank(h).limits.empty());
+  b.c.send(proto::GuildBankMove{false, 0, kItem, 1});
+  CHECK(carried(h, b, kItem) == 7);
+}
+
 TEST_CASE("guild bank over the wire: ranks, items, coin, and those looking see it change", "[guild][bank][server]") {
   Harness h;
   Member a(h);
@@ -493,14 +629,22 @@ TEST_CASE("guild bank: what is in it survives a restart, and a failed read is tr
     body(h, a.id).coin = 70;
     a.c.send(proto::GuildBankMove{true, slot_of(h, a, kItem), kItem, 6});
     a.c.send(proto::GuildBankCoin{true, 30});
+    a.c.send(proto::GuildBankCoin{false, 10});
+    h.content.social.guild_bank_more = {{60, 5}};
+    a.c.send(proto::GuildBankRoom{60});
+    a.c.send(proto::GuildBankLimit{1, 4, ~std::uint64_t{0}});
     // No clean shutdown: the moves were stored as they happened.
   }
   {
     Harness h(200, false, "proving_flats", 1, path.string());
     h.tick();
     CHECK(banked(h, kItem) == 6);
-    CHECK(bank(h).coin == 30);
-    REQUIRE(bank(h).log.size() == 2);
+    CHECK(bank(h).coin == 15);
+    CHECK(bank(h).rooms == 1);
+    CHECK(bank(h).limits == std::map<int, GuildBankLimit>{{1, {4, kNoLimit}}});
+    REQUIRE(bank(h).taken.size() == 1);  // who took what today is remembered too
+    CHECK(bank(h).taken.begin()->second.coin == 10);
+    REQUIRE(bank(h).log.size() == 4);
     CHECK(bank(h).log[0].who == "Aldric");
     CHECK(bank(h).log[1].kind == GuildBankKind::CoinIn);
   }
