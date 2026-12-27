@@ -20,6 +20,7 @@ const ANY_COIN: int = -1
 ## Phase 71, for the guild's leader: the next size is to be bought; what a rank may take out in a day is to be set, from
 ## the texts typed ("" = no limit).
 signal room_asked(slots: int)
+signal new_day  # midnight UTC has passed since the last GuildBankWindow: ask for what may be taken out now
 signal refit  # the page has become shorter or taller
 signal limit_asked(rank: int, stacks: String, coin: String)
 
@@ -37,6 +38,8 @@ var _take: Button
 var _log: VBoxContainer
 var _grid_scroll: ScrollContainer
 var _today: Label           # what one may still take out today
+var _said_ms: int = 0       # when the state came
+var _clock: Timer
 var _lead: HBoxContainer    # the leader's buttons
 var _room: Button
 var _room_sure: bool = false  # asked once: the next click buys
@@ -47,6 +50,10 @@ var _limits: VBoxContainer
 
 func setup(make_slot: Callable) -> void:
 	_make_slot = make_slot
+	_clock = Timer.new()
+	_clock.wait_time = 20.0
+	_clock.timeout.connect(_tick_day)
+	add_child(_clock)
 	add_theme_constant_override("separation", 6)
 	_note = UI.label(self, "")
 	_note.custom_minimum_size.x = COLUMNS * SLOT  # (a wrapping label without a width asks for a line to every word)
@@ -146,8 +153,23 @@ func show_state(w: Dictionary) -> void:
 		UI.label(_log, "Nothing has been put in or taken out yet.")
 
 
+## The allowance's hours run down while the page is open; past midnight the server is asked for the new day's, once.
+func _tick_day() -> void:
+	if not is_visible_in_tree() or not may(false) or today_text(state) == "":
+		return
+	var gone: int = (Time.get_ticks_msec() - _said_ms) / 1000
+	if gone <= int(state.get("day_left", 0)):
+		_today.text = today_text(state, gone)
+	else:
+		_clock.stop()
+		new_day.emit()
+
+
 ## Phase 71: today's allowance, and what only the leader may do.
 func _show_rules() -> void:
+	_said_ms = Time.get_ticks_msec()
+	if _clock.is_inside_tree():
+		_clock.start()
 	_today.text = today_text(state) if may(false) else ""
 	_today.visible = _today.text != ""
 	var leads: bool = in_guild() and bool(state.get("leads", false))
@@ -209,14 +231,14 @@ func _on_room() -> void:
 
 
 ## "Today you may still take out 2 stacks and 5p (a new day in 4 h)."; "" for someone no limit holds.
-static func today_text(w: Dictionary) -> String:
+static func today_text(w: Dictionary, gone: int = 0) -> String:
 	var stacks: int = int(w.get("left_stacks", ANY_STACKS))
 	var coin: int = int(w.get("left_coin", ANY_COIN))
 	if stacks == ANY_STACKS and coin == ANY_COIN:
 		return ""
 	var things: String = "any number of stacks" if stacks == ANY_STACKS else ("no more stacks" if stacks == 0 else "%d stack%s" % [stacks, "" if stacks == 1 else "s"])
 	var money: String = "any amount of coin" if coin == ANY_COIN else ("no more coin" if coin == 0 else ItemDb.format_coin(coin))
-	var left: int = int(w.get("day_left", 0))
+	var left: int = maxi(0, int(w.get("day_left", 0)) - gone)
 	return "Today you may still take out %s and %s (a new day in %s)." % [things, money, "%d h" % (left / 3600) if left >= 3600 else "%d min" % maxi(1, left / 60)]
 
 

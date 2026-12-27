@@ -404,7 +404,8 @@ blender --background --factory-startup --python-exit-code 1 --python tools/blend
 ```
 
 - **A biome uses a kit** by naming it in `content/environments.json` (`architecture.kit`); `panels` is the share of the rooms' free wall
-  faces that carry a carving. A piece the kit does not have is drawn by the generated shape of Phase 29, so a kit can be built up bit by bit.
+  faces that carry a carving. A piece the kit does not have is drawn by the generated shape of Phase 29, so a kit can be built up bit by bit; what has no generated
+  shape (door leaves, which need both hands, carvings, corbels, bosses, the stair) is left out until the kit has it.
 - **The names are the interface**: `client/scripts/world/dungeon_kit.gd` asks for a piece by its name (`arch2`, `leaf_l`, `statue_a`, ...).
 - **Keep the clearances.** Below head height (2.6 m) nothing stands further than 0.35 m out of a wall or past a pillar's circle: the server
   knows only the layout, and nobody may be stopped by a carving. The client tests measure every piece of every kit.

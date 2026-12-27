@@ -1980,6 +1980,7 @@ SELF_TESTS = [
     ("social.json", lambda d: d["guild"]["bank_more"][1].update(slots=60), "more slots than the one before it"),
     ("social.json", lambda d: d["guild"]["bank_more"][-1].update(slots=129), "128 at most"),
     ("social.json", lambda d: d["guild"]["bank_more"][0].update(cost=0), "each must cost something"),
+    ("social.json", lambda d: d["guild"]["bank_more"][0].update(cost=1000000001), "1000000000 copper at most"),
     ("social.json", lambda d: d["chat"]["channels"].pop("ooc"), "channels.ooc: missing"),
     ("social.json", lambda d: d["filter"]["words"].append("two words"), "must be 1-32 ASCII letters"),
     ("social.json", lambda d: d.__setitem__("group", {}), "social.group: 'max_members' must be an integer"),

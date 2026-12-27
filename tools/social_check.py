@@ -155,8 +155,8 @@ def check_social(c, doc, rules: dict, classes: set = frozenset(), heralds: list[
             slots = c.integer(m, "slots", wm)
             if not places < slots <= 128:
                 c.err("social.guild.bank_more: each must have more slots than the one before it, 128 at most")
-            if c.integer(m, "cost", wm) < 1:
-                c.err("social.guild.bank_more: each must cost something")
+            if not 1 <= c.integer(m, "cost", wm) <= 1_000_000_000:
+                c.err("social.guild.bank_more: each must cost something, 1000000000 copper at most")
             places = slots
         ranks = guild.get("ranks")
         if not isinstance(ranks, list):

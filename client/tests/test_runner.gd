@@ -2275,6 +2275,17 @@ func _test_guild_bank() -> void:
 	page.emit_signal("limit_asked", 1, "1", ",")
 	check(limits == [[1, 65535, 2000], [1, 4, -1], [1, 0, 0]] and notices.size() == 5, "empty is no limit, nonsense is refused")
 	check(page.call("today_text", {"left_stacks": 1, "left_coin": 0, "day_left": 7300}) == "Today you may still take out 1 stack and no more coin (a new day in 2 h).", "the day's allowance")
+	w.merge({"left_stacks": 0, "left_coin": 0, "day_left": 7300}, true)
+	ui.set_guild_bank(w)
+	looks.clear()
+	page.set("_said_ms", Time.get_ticks_msec() - 3700 * 1000)
+	page.call("_tick_day")
+	check(looks.is_empty() and (page.get("_today") as Label).text.contains("in 1 h"), "the hours run down while the page is open")
+	page.set("_said_ms", Time.get_ticks_msec() - 7302 * 1000)
+	page.call("_tick_day")
+	check(looks == [true], "past midnight the new day's allowance is asked for")
+	looks.assign([true])
+	check(ItemUi.parse_coin(ItemDb.format_coin(9007199254740993)) == 9007199254740993, "a great fortune is read back to the copper")
 	check(page.call("today_text", {"left_stacks": 65535, "left_coin": -1, "day_left": 5}) == "", "no limit, no words")
 	check(page.call("line_text", {"ago": 5, "who": "Aldric", "kind": 4, "item_id": "", "amount": 50000}) == "just now: Aldric bought more room for 50p", "the list: more room")
 	var sent: PackedByteArray = ProtoLib.encode_guild_bank_limit({"rank": 1, "stacks": 65535, "coin": -1})
@@ -4049,7 +4060,7 @@ func _test_dungeon_kits() -> void:
 					bad.append("%s %s: %.2f in" % [kit, name, _reach_below_head(m, float(name.right(1).to_int()) * 2.0, true)])
 			elif name.begins_with("column"):
 				var reach: Vector2 = _radial_below_head(m)
-				if reach.y > r + most or reach.x < r * 0.85:
+				if not is_finite(reach.x) or reach.y > r + most or reach.x < r * 0.85:  # (infinite: it does not come down to the floor)
 					bad.append("%s %s: %.2f..%.2f" % [kit, name, reach.x, reach.y])
 			elif name == "pedestal":
 				if _radial_below_head(m).y > r + most or _radial_below_head(m, 0.1).y < r:

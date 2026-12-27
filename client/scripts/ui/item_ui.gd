@@ -222,6 +222,7 @@ func _build_bank() -> void:
 	guild_page.coin_asked.connect(_guild_coin)
 	guild_page.room_asked.connect(func(slots: int) -> void: guild_bank_room.emit(slots))
 	guild_page.limit_asked.connect(_guild_limit)
+	guild_page.new_day.connect(func() -> void: guild_bank_look.emit(true))
 	guild_page.refit.connect(func() -> void: _bank_win.reset_size())
 	guild_page.visible = false
 	_bank_tabs[0].button_pressed = true
@@ -387,6 +388,7 @@ static func parse_coin(text: String) -> int:
 		return 0
 	if t.is_valid_int():
 		return t.to_int() if t.to_int() >= 0 else -1
+	var whole: int = 0  # (whole amounts are added up exactly: a float loses coppers in a guild's fortune)
 	var total: float = 0.0
 	var mult: Dictionary = {"p": 1000.0, "g": 100.0, "s": 10.0, "c": 1.0}
 	for part: String in t.split(" ", false):
@@ -394,8 +396,11 @@ static func parse_coin(text: String) -> int:
 		var num: String = part.left(part.length() - 1)
 		if not mult.has(unit) or not num.is_valid_float() or num.to_float() < 0.0:
 			return -1
-		total += num.to_float() * float(mult[unit])
-	return int(round(total))
+		if num.is_valid_int() and num.length() <= 15:
+			whole += num.to_int() * int(mult[unit])
+		else:
+			total += num.to_float() * float(mult[unit])
+	return whole + int(round(total))
 
 
 func _bank_move(deposit: bool) -> void:

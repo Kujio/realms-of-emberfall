@@ -537,7 +537,7 @@ const HINGE: float = 0.62
 ## that cell, the first has it. In a ruin some are gone. Empty for a kit without doors.
 static func leaf_faces(d: DungeonGen, p: Dictionary, a: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
-	if DungeonKit.piece(a, d.cell, "leaf_l") == null:
+	if DungeonKit.piece(a, d.cell, "leaf_l") == null or DungeonKit.piece(a, d.cell, "leaf_r") == null:
 		return out
 	var ruined: float = clampf(float(a.get("ruined", 0.0)), 0.0, 0.9)
 	for door: Dictionary in p["doors"] as Array[Dictionary]:
