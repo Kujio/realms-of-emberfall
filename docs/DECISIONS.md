@@ -3465,3 +3465,15 @@ is another game's race name, and it was replaced.
 - **What was taken is counted even where no limit is set**, by character and not by membership, and is stored with the bank. A limit set at noon knows of the morning, and
   leaving the guild and being asked back does not make the day new.
 - **The day turns at midnight UTC**, for everyone at once. The page says how long that is, so nobody has to know.
+
+## Phase 72: Visible armour
+
+- **Each piece is modelled once and bent to the body at run time.** 80 pieces for 19 bodies would be 1520 meshes to build, ship and keep in step. The fit is measured from the models by a tool,
+  so a new body needs no hand work, only a look at the pictures.
+- **Four grades of shape, eight of colour.** Eight shapes for every slot and kind would double the modelling for differences few would notice; a colouring for each tier keeps every new tier visible.
+- **One mesh for all that is worn**, made when first seen and kept. Five more skinned meshes for each player would have cost far more in a crowd than the triangles do.
+- **Other characters' armour casts its own shadow only near the camera** (14 m); one's own always does, being one character that is always looked at. In a crowd of a hundred its shadows cost more than drawing it; the body still casts one.
+- **The chest stays an outfit.** The models come dressed, each in clothes of its own cut, and a breastplate would have to go over all of them.
+- **Ears may show beside a helmet.** Elves and orcs are known by them.
+- **The slots are fields of the messages, not a list**, as the weapons, chest and head already were.
+- **Pieces are data, not models in the project** (`client/data/armor_pieces.json`): they are never drawn as they are, so importing them would gain nothing.

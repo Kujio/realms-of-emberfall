@@ -1333,6 +1333,1738 @@
    "walk_run_threshold": 2.4
   }
  },
+ "armor_looks": {
+  "chain_1": {
+   "dark": [
+    "#221b16",
+    "leather"
+   ],
+   "gem": [
+    "#8a8a8a",
+    "gem"
+   ],
+   "grade": 1,
+   "main": [
+    "#7d5f4a",
+    "steel"
+   ],
+   "min_level": 1,
+   "second": [
+    "#6e6258",
+    "steel"
+   ],
+   "soft": [
+    "#a08a6c",
+    "cloth"
+   ],
+   "strap": [
+    "#5a3f2a",
+    "leather"
+   ],
+   "trim": [
+    "#8a7a68",
+    "steel"
+   ]
+  },
+  "chain_2": {
+   "dark": [
+    "#1e1f21",
+    "leather"
+   ],
+   "gem": [
+    "#9aa6ad",
+    "gem"
+   ],
+   "grade": 1,
+   "main": [
+    "#8b8f93",
+    "steel"
+   ],
+   "min_level": 8,
+   "second": [
+    "#73777c",
+    "steel"
+   ],
+   "soft": [
+    "#8a2f2a",
+    "cloth"
+   ],
+   "strap": [
+    "#4d3726",
+    "leather"
+   ],
+   "trim": [
+    "#6f5a3f",
+    "leather"
+   ]
+  },
+  "chain_3": {
+   "dark": [
+    "#1c1d1f",
+    "leather"
+   ],
+   "gem": [
+    "#c25a3a",
+    "gem"
+   ],
+   "grade": 2,
+   "main": [
+    "#9ba1a6",
+    "steel"
+   ],
+   "min_level": 15,
+   "second": [
+    "#83898f",
+    "steel"
+   ],
+   "soft": [
+    "#31507a",
+    "cloth"
+   ],
+   "strap": [
+    "#3f2d20",
+    "leather"
+   ],
+   "trim": [
+    "#b48a4a",
+    "polished"
+   ]
+  },
+  "chain_4": {
+   "dark": [
+    "#14201c",
+    "leather"
+   ],
+   "gem": [
+    "#58c9a0",
+    "gem"
+   ],
+   "grade": 2,
+   "main": [
+    "#5f8076",
+    "steel"
+   ],
+   "min_level": 22,
+   "second": [
+    "#8a979a",
+    "steel"
+   ],
+   "soft": [
+    "#2f6a58",
+    "cloth"
+   ],
+   "strap": [
+    "#33413a",
+    "leather"
+   ],
+   "trim": [
+    "#c9b36a",
+    "polished"
+   ]
+  },
+  "chain_5": {
+   "dark": [
+    "#20130a",
+    "leather"
+   ],
+   "gem": [
+    "#ffcf5a",
+    "glow"
+   ],
+   "grade": 3,
+   "main": [
+    "#a87a42",
+    "steel"
+   ],
+   "min_level": 30,
+   "second": [
+    "#8a5a2c",
+    "steel"
+   ],
+   "soft": [
+    "#7a1f1c",
+    "cloth"
+   ],
+   "strap": [
+    "#3d2616",
+    "leather"
+   ],
+   "trim": [
+    "#e2c680",
+    "polished"
+   ]
+  },
+  "chain_6": {
+   "dark": [
+    "#141a26",
+    "leather"
+   ],
+   "gem": [
+    "#6ab4ff",
+    "glow"
+   ],
+   "grade": 3,
+   "main": [
+    "#8d9bb0",
+    "steel"
+   ],
+   "min_level": 38,
+   "second": [
+    "#5c6b86",
+    "steel"
+   ],
+   "soft": [
+    "#2a4a8a",
+    "cloth"
+   ],
+   "strap": [
+    "#2c3446",
+    "leather"
+   ],
+   "trim": [
+    "#d5dce6",
+    "polished"
+   ]
+  },
+  "chain_7": {
+   "dark": [
+    "#16252a",
+    "leather"
+   ],
+   "gem": [
+    "#8affea",
+    "glow"
+   ],
+   "grade": 4,
+   "main": [
+    "#b9c8cf",
+    "polished"
+   ],
+   "min_level": 46,
+   "second": [
+    "#7fa0ad",
+    "steel"
+   ],
+   "soft": [
+    "#d5eef0",
+    "cloth"
+   ],
+   "strap": [
+    "#3a4a52",
+    "leather"
+   ],
+   "trim": [
+    "#f0f4f2",
+    "polished"
+   ]
+  },
+  "chain_8": {
+   "dark": [
+    "#120a08",
+    "leather"
+   ],
+   "gem": [
+    "#ff7420",
+    "glow"
+   ],
+   "grade": 4,
+   "main": [
+    "#4a3a36",
+    "steel"
+   ],
+   "min_level": 54,
+   "second": [
+    "#2f2422",
+    "steel"
+   ],
+   "soft": [
+    "#d2541e",
+    "cloth"
+   ],
+   "strap": [
+    "#231512",
+    "leather"
+   ],
+   "trim": [
+    "#e8a040",
+    "polished"
+   ]
+  },
+  "cloth_1": {
+   "dark": [
+    "#2a241c",
+    "cloth"
+   ],
+   "gem": [
+    "#8a8a8a",
+    "gem"
+   ],
+   "grade": 1,
+   "main": [
+    "#8d7f68",
+    "cloth"
+   ],
+   "min_level": 1,
+   "second": [
+    "#6f634f",
+    "cloth"
+   ],
+   "soft": [
+    "#a59a86",
+    "cloth"
+   ],
+   "strap": [
+    "#5a4a36",
+    "leather"
+   ],
+   "trim": [
+    "#a3957a",
+    "cloth"
+   ]
+  },
+  "cloth_2": {
+   "dark": [
+    "#2c2a26",
+    "cloth"
+   ],
+   "gem": [
+    "#7fa7b5",
+    "gem"
+   ],
+   "grade": 1,
+   "main": [
+    "#c3b89c",
+    "cloth"
+   ],
+   "min_level": 8,
+   "second": [
+    "#4f6b7d",
+    "cloth"
+   ],
+   "soft": [
+    "#d8d0bb",
+    "cloth"
+   ],
+   "strap": [
+    "#5f4a34",
+    "leather"
+   ],
+   "trim": [
+    "#7d5a3a",
+    "leather"
+   ]
+  },
+  "cloth_3": {
+   "dark": [
+    "#201a18",
+    "cloth"
+   ],
+   "gem": [
+    "#c9843a",
+    "gem"
+   ],
+   "grade": 2,
+   "main": [
+    "#6b3a34",
+    "cloth"
+   ],
+   "min_level": 15,
+   "second": [
+    "#3f3a38",
+    "cloth"
+   ],
+   "soft": [
+    "#b6a78c",
+    "cloth"
+   ],
+   "strap": [
+    "#4d3423",
+    "leather"
+   ],
+   "trim": [
+    "#b08a4a",
+    "cloth"
+   ]
+  },
+  "cloth_4": {
+   "dark": [
+    "#17242c",
+    "cloth"
+   ],
+   "gem": [
+    "#59b6d9",
+    "gem"
+   ],
+   "grade": 2,
+   "main": [
+    "#2f5c73",
+    "cloth"
+   ],
+   "min_level": 22,
+   "second": [
+    "#d2d3cc",
+    "cloth"
+   ],
+   "soft": [
+    "#dfe6e6",
+    "cloth"
+   ],
+   "strap": [
+    "#3a4650",
+    "leather"
+   ],
+   "trim": [
+    "#c7cdd2",
+    "polished"
+   ]
+  },
+  "cloth_5": {
+   "dark": [
+    "#1b1228",
+    "cloth"
+   ],
+   "gem": [
+    "#b36bff",
+    "glow"
+   ],
+   "grade": 3,
+   "main": [
+    "#4a2d6e",
+    "cloth"
+   ],
+   "min_level": 30,
+   "second": [
+    "#7a5aa6",
+    "cloth"
+   ],
+   "soft": [
+    "#c9b8e6",
+    "cloth"
+   ],
+   "strap": [
+    "#3a2650",
+    "leather"
+   ],
+   "trim": [
+    "#d1a648",
+    "polished"
+   ]
+  },
+  "cloth_6": {
+   "dark": [
+    "#1c2436",
+    "cloth"
+   ],
+   "gem": [
+    "#9fd0ff",
+    "glow"
+   ],
+   "grade": 3,
+   "main": [
+    "#8fa3bf",
+    "cloth"
+   ],
+   "min_level": 38,
+   "second": [
+    "#3d4f78",
+    "cloth"
+   ],
+   "soft": [
+    "#eef3fa",
+    "cloth"
+   ],
+   "strap": [
+    "#46546e",
+    "leather"
+   ],
+   "trim": [
+    "#dfe6ee",
+    "polished"
+   ]
+  },
+  "cloth_7": {
+   "dark": [
+    "#0d1026",
+    "cloth"
+   ],
+   "gem": [
+    "#fff0a8",
+    "glow"
+   ],
+   "grade": 4,
+   "main": [
+    "#1c2350",
+    "cloth"
+   ],
+   "min_level": 46,
+   "second": [
+    "#39458c",
+    "cloth"
+   ],
+   "soft": [
+    "#b9c3f0",
+    "cloth"
+   ],
+   "strap": [
+    "#262c52",
+    "leather"
+   ],
+   "trim": [
+    "#e6d9a8",
+    "polished"
+   ]
+  },
+  "cloth_8": {
+   "dark": [
+    "#170a08",
+    "cloth"
+   ],
+   "gem": [
+    "#ff7a24",
+    "glow"
+   ],
+   "grade": 4,
+   "main": [
+    "#5e1712",
+    "cloth"
+   ],
+   "min_level": 54,
+   "second": [
+    "#2a1614",
+    "cloth"
+   ],
+   "soft": [
+    "#e88a3a",
+    "cloth"
+   ],
+   "strap": [
+    "#3a1f18",
+    "leather"
+   ],
+   "trim": [
+    "#e0a13a",
+    "polished"
+   ]
+  },
+  "leather_1": {
+   "dark": [
+    "#2a2018",
+    "leather"
+   ],
+   "gem": [
+    "#8a8a8a",
+    "gem"
+   ],
+   "grade": 1,
+   "main": [
+    "#9b7a54",
+    "leather"
+   ],
+   "min_level": 1,
+   "second": [
+    "#7d5f3f",
+    "leather"
+   ],
+   "soft": [
+    "#b79d78",
+    "cloth"
+   ],
+   "strap": [
+    "#5b4229",
+    "leather"
+   ],
+   "trim": [
+    "#6d655a",
+    "steel"
+   ]
+  },
+  "leather_2": {
+   "dark": [
+    "#23170f",
+    "leather"
+   ],
+   "gem": [
+    "#b06f3a",
+    "gem"
+   ],
+   "grade": 1,
+   "main": [
+    "#7a4a28",
+    "leather"
+   ],
+   "min_level": 8,
+   "second": [
+    "#94663a",
+    "leather"
+   ],
+   "soft": [
+    "#c9b48f",
+    "cloth"
+   ],
+   "strap": [
+    "#4a2f1b",
+    "leather"
+   ],
+   "trim": [
+    "#8c8371",
+    "steel"
+   ]
+  },
+  "leather_3": {
+   "dark": [
+    "#1c140e",
+    "leather"
+   ],
+   "gem": [
+    "#8fa0a8",
+    "gem"
+   ],
+   "grade": 2,
+   "main": [
+    "#4f3a28",
+    "leather"
+   ],
+   "min_level": 15,
+   "second": [
+    "#6e5236",
+    "leather"
+   ],
+   "soft": [
+    "#a5937a",
+    "cloth"
+   ],
+   "strap": [
+    "#33241a",
+    "leather"
+   ],
+   "trim": [
+    "#a9adb0",
+    "steel"
+   ]
+  },
+  "leather_4": {
+   "dark": [
+    "#18200f",
+    "leather"
+   ],
+   "gem": [
+    "#8fd06a",
+    "gem"
+   ],
+   "grade": 2,
+   "main": [
+    "#3f5a3a",
+    "leather"
+   ],
+   "min_level": 22,
+   "second": [
+    "#5a7a48",
+    "leather"
+   ],
+   "soft": [
+    "#8f9a6a",
+    "cloth"
+   ],
+   "strap": [
+    "#3a2f20",
+    "leather"
+   ],
+   "trim": [
+    "#b59a5a",
+    "steel"
+   ]
+  },
+  "leather_5": {
+   "dark": [
+    "#111016",
+    "leather"
+   ],
+   "gem": [
+    "#8a6bd0",
+    "glow"
+   ],
+   "grade": 3,
+   "main": [
+    "#2c2a33",
+    "leather"
+   ],
+   "min_level": 30,
+   "second": [
+    "#45404f",
+    "leather"
+   ],
+   "soft": [
+    "#5a5566",
+    "cloth"
+   ],
+   "strap": [
+    "#1e1c24",
+    "leather"
+   ],
+   "trim": [
+    "#8a8f9c",
+    "steel"
+   ]
+  },
+  "leather_6": {
+   "dark": [
+    "#1d0c0a",
+    "leather"
+   ],
+   "gem": [
+    "#ffb03a",
+    "glow"
+   ],
+   "grade": 3,
+   "main": [
+    "#6b2320",
+    "leather"
+   ],
+   "min_level": 38,
+   "second": [
+    "#8f3a2a",
+    "leather"
+   ],
+   "soft": [
+    "#b7a48a",
+    "cloth"
+   ],
+   "strap": [
+    "#331512",
+    "leather"
+   ],
+   "trim": [
+    "#d8c9a4",
+    "steel"
+   ]
+  },
+  "leather_7": {
+   "dark": [
+    "#10180c",
+    "leather"
+   ],
+   "gem": [
+    "#7dff6a",
+    "glow"
+   ],
+   "grade": 4,
+   "main": [
+    "#2f4a2a",
+    "leather"
+   ],
+   "min_level": 46,
+   "second": [
+    "#5a3f26",
+    "leather"
+   ],
+   "soft": [
+    "#6f8a4a",
+    "cloth"
+   ],
+   "strap": [
+    "#2a2014",
+    "leather"
+   ],
+   "trim": [
+    "#d6c79a",
+    "leather"
+   ]
+  },
+  "leather_8": {
+   "dark": [
+    "#0f0806",
+    "leather"
+   ],
+   "gem": [
+    "#ff6a1c",
+    "glow"
+   ],
+   "grade": 4,
+   "main": [
+    "#2b1c18",
+    "leather"
+   ],
+   "min_level": 54,
+   "second": [
+    "#7a2a16",
+    "leather"
+   ],
+   "soft": [
+    "#c65a26",
+    "cloth"
+   ],
+   "strap": [
+    "#1a100d",
+    "leather"
+   ],
+   "trim": [
+    "#e39a3c",
+    "polished"
+   ]
+  },
+  "plate_1": {
+   "dark": [
+    "#1f1c19",
+    "leather"
+   ],
+   "gem": [
+    "#8a8a8a",
+    "gem"
+   ],
+   "grade": 1,
+   "main": [
+    "#8f8a82",
+    "steel"
+   ],
+   "min_level": 1,
+   "second": [
+    "#6f6a62",
+    "steel"
+   ],
+   "soft": [
+    "#8a7a5f",
+    "cloth"
+   ],
+   "strap": [
+    "#5a412b",
+    "leather"
+   ],
+   "trim": [
+    "#7a6a52",
+    "steel"
+   ]
+  },
+  "plate_2": {
+   "dark": [
+    "#17181a",
+    "leather"
+   ],
+   "gem": [
+    "#9aa6ad",
+    "gem"
+   ],
+   "grade": 1,
+   "main": [
+    "#7c8086",
+    "steel"
+   ],
+   "min_level": 8,
+   "second": [
+    "#5f6369",
+    "steel"
+   ],
+   "soft": [
+    "#6b2320",
+    "cloth"
+   ],
+   "strap": [
+    "#4a3323",
+    "leather"
+   ],
+   "trim": [
+    "#94989d",
+    "steel"
+   ]
+  },
+  "plate_3": {
+   "dark": [
+    "#16171a",
+    "leather"
+   ],
+   "gem": [
+    "#c25a3a",
+    "gem"
+   ],
+   "grade": 2,
+   "main": [
+    "#9aa0a6",
+    "steel"
+   ],
+   "min_level": 15,
+   "second": [
+    "#6a625a",
+    "steel"
+   ],
+   "soft": [
+    "#7a2a22",
+    "cloth"
+   ],
+   "strap": [
+    "#432e1f",
+    "leather"
+   ],
+   "trim": [
+    "#b98a48",
+    "polished"
+   ]
+  },
+  "plate_4": {
+   "dark": [
+    "#15171a",
+    "leather"
+   ],
+   "gem": [
+    "#4f8fd0",
+    "gem"
+   ],
+   "grade": 2,
+   "main": [
+    "#b4bcc4",
+    "polished"
+   ],
+   "min_level": 22,
+   "second": [
+    "#8d959d",
+    "steel"
+   ],
+   "soft": [
+    "#2a4a86",
+    "cloth"
+   ],
+   "strap": [
+    "#3a2a1e",
+    "leather"
+   ],
+   "trim": [
+    "#c7a457",
+    "polished"
+   ]
+  },
+  "plate_5": {
+   "dark": [
+    "#0f131b",
+    "leather"
+   ],
+   "gem": [
+    "#6ab0ff",
+    "glow"
+   ],
+   "grade": 3,
+   "main": [
+    "#7f93b0",
+    "polished"
+   ],
+   "min_level": 30,
+   "second": [
+    "#4d5f7d",
+    "steel"
+   ],
+   "soft": [
+    "#b3282a",
+    "cloth"
+   ],
+   "strap": [
+    "#2a2f3c",
+    "leather"
+   ],
+   "trim": [
+    "#dcc27a",
+    "polished"
+   ]
+  },
+  "plate_6": {
+   "dark": [
+    "#0c1412",
+    "leather"
+   ],
+   "gem": [
+    "#5affc8",
+    "glow"
+   ],
+   "grade": 3,
+   "main": [
+    "#5a6b68",
+    "steel"
+   ],
+   "min_level": 38,
+   "second": [
+    "#37433f",
+    "steel"
+   ],
+   "soft": [
+    "#e6eee8",
+    "cloth"
+   ],
+   "strap": [
+    "#22302c",
+    "leather"
+   ],
+   "trim": [
+    "#b9d8cf",
+    "polished"
+   ]
+  },
+  "plate_7": {
+   "dark": [
+    "#0b0a0e",
+    "leather"
+   ],
+   "gem": [
+    "#c070ff",
+    "glow"
+   ],
+   "grade": 4,
+   "main": [
+    "#2a2730",
+    "polished"
+   ],
+   "min_level": 46,
+   "second": [
+    "#45404f",
+    "steel"
+   ],
+   "soft": [
+    "#6a3fa0",
+    "cloth"
+   ],
+   "strap": [
+    "#1b1920",
+    "leather"
+   ],
+   "trim": [
+    "#a58ad0",
+    "polished"
+   ]
+  },
+  "plate_8": {
+   "dark": [
+    "#120805",
+    "leather"
+   ],
+   "gem": [
+    "#ff7a1c",
+    "glow"
+   ],
+   "grade": 4,
+   "main": [
+    "#5a2a22",
+    "polished"
+   ],
+   "min_level": 54,
+   "second": [
+    "#2a1a18",
+    "steel"
+   ],
+   "soft": [
+    "#e8641e",
+    "cloth"
+   ],
+   "strap": [
+    "#1f110d",
+    "leather"
+   ],
+   "trim": [
+    "#f0b04a",
+    "polished"
+   ]
+  }
+ },
+ "armor_of": {
+  "chain_t1_feet": {
+   "look": "chain_1",
+   "piece": "chain_feet_1"
+  },
+  "chain_t1_hands": {
+   "look": "chain_1",
+   "piece": "chain_hands_1"
+  },
+  "chain_t1_head": {
+   "look": "chain_1",
+   "piece": "chain_head_1"
+  },
+  "chain_t1_shoulders": {
+   "look": "chain_1",
+   "piece": "chain_shoulders_1"
+  },
+  "chain_t1_waist": {
+   "look": "chain_1",
+   "piece": "chain_waist_1"
+  },
+  "chain_t2_feet": {
+   "look": "chain_2",
+   "piece": "chain_feet_1"
+  },
+  "chain_t2_hands": {
+   "look": "chain_2",
+   "piece": "chain_hands_1"
+  },
+  "chain_t2_head": {
+   "look": "chain_2",
+   "piece": "chain_head_1"
+  },
+  "chain_t2_shoulders": {
+   "look": "chain_2",
+   "piece": "chain_shoulders_1"
+  },
+  "chain_t2_waist": {
+   "look": "chain_2",
+   "piece": "chain_waist_1"
+  },
+  "chain_t3_feet": {
+   "look": "chain_3",
+   "piece": "chain_feet_2"
+  },
+  "chain_t3_hands": {
+   "look": "chain_3",
+   "piece": "chain_hands_2"
+  },
+  "chain_t3_head": {
+   "look": "chain_3",
+   "piece": "chain_head_2"
+  },
+  "chain_t3_shoulders": {
+   "look": "chain_3",
+   "piece": "chain_shoulders_2"
+  },
+  "chain_t3_waist": {
+   "look": "chain_3",
+   "piece": "chain_waist_2"
+  },
+  "chain_t4_feet": {
+   "look": "chain_4",
+   "piece": "chain_feet_2"
+  },
+  "chain_t4_hands": {
+   "look": "chain_4",
+   "piece": "chain_hands_2"
+  },
+  "chain_t4_head": {
+   "look": "chain_4",
+   "piece": "chain_head_2"
+  },
+  "chain_t4_shoulders": {
+   "look": "chain_4",
+   "piece": "chain_shoulders_2"
+  },
+  "chain_t4_waist": {
+   "look": "chain_4",
+   "piece": "chain_waist_2"
+  },
+  "chain_t5_feet": {
+   "look": "chain_5",
+   "piece": "chain_feet_3"
+  },
+  "chain_t5_hands": {
+   "look": "chain_5",
+   "piece": "chain_hands_3"
+  },
+  "chain_t5_head": {
+   "look": "chain_5",
+   "piece": "chain_head_3"
+  },
+  "chain_t5_shoulders": {
+   "look": "chain_5",
+   "piece": "chain_shoulders_3"
+  },
+  "chain_t5_waist": {
+   "look": "chain_5",
+   "piece": "chain_waist_3"
+  },
+  "chain_t6_feet": {
+   "look": "chain_6",
+   "piece": "chain_feet_3"
+  },
+  "chain_t6_hands": {
+   "look": "chain_6",
+   "piece": "chain_hands_3"
+  },
+  "chain_t6_head": {
+   "look": "chain_6",
+   "piece": "chain_head_3"
+  },
+  "chain_t6_shoulders": {
+   "look": "chain_6",
+   "piece": "chain_shoulders_3"
+  },
+  "chain_t6_waist": {
+   "look": "chain_6",
+   "piece": "chain_waist_3"
+  },
+  "chain_t7_feet": {
+   "look": "chain_7",
+   "piece": "chain_feet_4"
+  },
+  "chain_t7_hands": {
+   "look": "chain_7",
+   "piece": "chain_hands_4"
+  },
+  "chain_t7_head": {
+   "look": "chain_7",
+   "piece": "chain_head_4"
+  },
+  "chain_t7_shoulders": {
+   "look": "chain_7",
+   "piece": "chain_shoulders_4"
+  },
+  "chain_t7_waist": {
+   "look": "chain_7",
+   "piece": "chain_waist_4"
+  },
+  "chain_t8_feet": {
+   "look": "chain_8",
+   "piece": "chain_feet_4"
+  },
+  "chain_t8_hands": {
+   "look": "chain_8",
+   "piece": "chain_hands_4"
+  },
+  "chain_t8_head": {
+   "look": "chain_8",
+   "piece": "chain_head_4"
+  },
+  "chain_t8_shoulders": {
+   "look": "chain_8",
+   "piece": "chain_shoulders_4"
+  },
+  "chain_t8_waist": {
+   "look": "chain_8",
+   "piece": "chain_waist_4"
+  },
+  "cloth_t1_feet": {
+   "look": "cloth_1",
+   "piece": "cloth_feet_1"
+  },
+  "cloth_t1_hands": {
+   "look": "cloth_1",
+   "piece": "cloth_hands_1"
+  },
+  "cloth_t1_head": {
+   "look": "cloth_1",
+   "piece": "cloth_head_1"
+  },
+  "cloth_t1_shoulders": {
+   "look": "cloth_1",
+   "piece": "cloth_shoulders_1"
+  },
+  "cloth_t1_waist": {
+   "look": "cloth_1",
+   "piece": "cloth_waist_1"
+  },
+  "cloth_t2_feet": {
+   "look": "cloth_2",
+   "piece": "cloth_feet_1"
+  },
+  "cloth_t2_hands": {
+   "look": "cloth_2",
+   "piece": "cloth_hands_1"
+  },
+  "cloth_t2_head": {
+   "look": "cloth_2",
+   "piece": "cloth_head_1"
+  },
+  "cloth_t2_shoulders": {
+   "look": "cloth_2",
+   "piece": "cloth_shoulders_1"
+  },
+  "cloth_t2_waist": {
+   "look": "cloth_2",
+   "piece": "cloth_waist_1"
+  },
+  "cloth_t3_feet": {
+   "look": "cloth_3",
+   "piece": "cloth_feet_2"
+  },
+  "cloth_t3_hands": {
+   "look": "cloth_3",
+   "piece": "cloth_hands_2"
+  },
+  "cloth_t3_head": {
+   "look": "cloth_3",
+   "piece": "cloth_head_2"
+  },
+  "cloth_t3_shoulders": {
+   "look": "cloth_3",
+   "piece": "cloth_shoulders_2"
+  },
+  "cloth_t3_waist": {
+   "look": "cloth_3",
+   "piece": "cloth_waist_2"
+  },
+  "cloth_t4_feet": {
+   "look": "cloth_4",
+   "piece": "cloth_feet_2"
+  },
+  "cloth_t4_hands": {
+   "look": "cloth_4",
+   "piece": "cloth_hands_2"
+  },
+  "cloth_t4_head": {
+   "look": "cloth_4",
+   "piece": "cloth_head_2"
+  },
+  "cloth_t4_shoulders": {
+   "look": "cloth_4",
+   "piece": "cloth_shoulders_2"
+  },
+  "cloth_t4_waist": {
+   "look": "cloth_4",
+   "piece": "cloth_waist_2"
+  },
+  "cloth_t5_feet": {
+   "look": "cloth_5",
+   "piece": "cloth_feet_3"
+  },
+  "cloth_t5_hands": {
+   "look": "cloth_5",
+   "piece": "cloth_hands_3"
+  },
+  "cloth_t5_head": {
+   "look": "cloth_5",
+   "piece": "cloth_head_3"
+  },
+  "cloth_t5_shoulders": {
+   "look": "cloth_5",
+   "piece": "cloth_shoulders_3"
+  },
+  "cloth_t5_waist": {
+   "look": "cloth_5",
+   "piece": "cloth_waist_3"
+  },
+  "cloth_t6_feet": {
+   "look": "cloth_6",
+   "piece": "cloth_feet_3"
+  },
+  "cloth_t6_hands": {
+   "look": "cloth_6",
+   "piece": "cloth_hands_3"
+  },
+  "cloth_t6_head": {
+   "look": "cloth_6",
+   "piece": "cloth_head_3"
+  },
+  "cloth_t6_shoulders": {
+   "look": "cloth_6",
+   "piece": "cloth_shoulders_3"
+  },
+  "cloth_t6_waist": {
+   "look": "cloth_6",
+   "piece": "cloth_waist_3"
+  },
+  "cloth_t7_feet": {
+   "look": "cloth_7",
+   "piece": "cloth_feet_4"
+  },
+  "cloth_t7_hands": {
+   "look": "cloth_7",
+   "piece": "cloth_hands_4"
+  },
+  "cloth_t7_head": {
+   "look": "cloth_7",
+   "piece": "cloth_head_4"
+  },
+  "cloth_t7_shoulders": {
+   "look": "cloth_7",
+   "piece": "cloth_shoulders_4"
+  },
+  "cloth_t7_waist": {
+   "look": "cloth_7",
+   "piece": "cloth_waist_4"
+  },
+  "cloth_t8_feet": {
+   "look": "cloth_8",
+   "piece": "cloth_feet_4"
+  },
+  "cloth_t8_hands": {
+   "look": "cloth_8",
+   "piece": "cloth_hands_4"
+  },
+  "cloth_t8_head": {
+   "look": "cloth_8",
+   "piece": "cloth_head_4"
+  },
+  "cloth_t8_shoulders": {
+   "look": "cloth_8",
+   "piece": "cloth_shoulders_4"
+  },
+  "cloth_t8_waist": {
+   "look": "cloth_8",
+   "piece": "cloth_waist_4"
+  },
+  "delve_castellans_shoulders": {
+   "look": "plate_4",
+   "piece": "plate_shoulders_2"
+  },
+  "delve_choirless_stole": {
+   "look": "cloth_5",
+   "piece": "cloth_shoulders_3"
+  },
+  "delve_cobweb_mantle": {
+   "look": "cloth_2",
+   "piece": "cloth_shoulders_1"
+  },
+  "delve_damp_silk_mantle": {
+   "look": "cloth_4",
+   "piece": "cloth_shoulders_2"
+  },
+  "delve_mantle_of_the_under_dark": {
+   "look": "cloth_7",
+   "piece": "cloth_shoulders_4"
+  },
+  "delve_prop_shouldered_yoke": {
+   "look": "leather_2",
+   "piece": "leather_shoulders_1"
+  },
+  "delve_ram_shoulders": {
+   "look": "leather_6",
+   "piece": "leather_shoulders_3"
+  },
+  "delve_shoring_pauldrons": {
+   "look": "plate_3",
+   "piece": "plate_shoulders_2"
+  },
+  "leather_t1_feet": {
+   "look": "leather_1",
+   "piece": "leather_feet_1"
+  },
+  "leather_t1_hands": {
+   "look": "leather_1",
+   "piece": "leather_hands_1"
+  },
+  "leather_t1_head": {
+   "look": "leather_1",
+   "piece": "leather_head_1"
+  },
+  "leather_t1_shoulders": {
+   "look": "leather_1",
+   "piece": "leather_shoulders_1"
+  },
+  "leather_t1_waist": {
+   "look": "leather_1",
+   "piece": "leather_waist_1"
+  },
+  "leather_t2_feet": {
+   "look": "leather_2",
+   "piece": "leather_feet_1"
+  },
+  "leather_t2_hands": {
+   "look": "leather_2",
+   "piece": "leather_hands_1"
+  },
+  "leather_t2_head": {
+   "look": "leather_2",
+   "piece": "leather_head_1"
+  },
+  "leather_t2_shoulders": {
+   "look": "leather_2",
+   "piece": "leather_shoulders_1"
+  },
+  "leather_t2_waist": {
+   "look": "leather_2",
+   "piece": "leather_waist_1"
+  },
+  "leather_t3_feet": {
+   "look": "leather_3",
+   "piece": "leather_feet_2"
+  },
+  "leather_t3_hands": {
+   "look": "leather_3",
+   "piece": "leather_hands_2"
+  },
+  "leather_t3_head": {
+   "look": "leather_3",
+   "piece": "leather_head_2"
+  },
+  "leather_t3_shoulders": {
+   "look": "leather_3",
+   "piece": "leather_shoulders_2"
+  },
+  "leather_t3_waist": {
+   "look": "leather_3",
+   "piece": "leather_waist_2"
+  },
+  "leather_t4_feet": {
+   "look": "leather_4",
+   "piece": "leather_feet_2"
+  },
+  "leather_t4_hands": {
+   "look": "leather_4",
+   "piece": "leather_hands_2"
+  },
+  "leather_t4_head": {
+   "look": "leather_4",
+   "piece": "leather_head_2"
+  },
+  "leather_t4_shoulders": {
+   "look": "leather_4",
+   "piece": "leather_shoulders_2"
+  },
+  "leather_t4_waist": {
+   "look": "leather_4",
+   "piece": "leather_waist_2"
+  },
+  "leather_t5_feet": {
+   "look": "leather_5",
+   "piece": "leather_feet_3"
+  },
+  "leather_t5_hands": {
+   "look": "leather_5",
+   "piece": "leather_hands_3"
+  },
+  "leather_t5_head": {
+   "look": "leather_5",
+   "piece": "leather_head_3"
+  },
+  "leather_t5_shoulders": {
+   "look": "leather_5",
+   "piece": "leather_shoulders_3"
+  },
+  "leather_t5_waist": {
+   "look": "leather_5",
+   "piece": "leather_waist_3"
+  },
+  "leather_t6_feet": {
+   "look": "leather_6",
+   "piece": "leather_feet_3"
+  },
+  "leather_t6_hands": {
+   "look": "leather_6",
+   "piece": "leather_hands_3"
+  },
+  "leather_t6_head": {
+   "look": "leather_6",
+   "piece": "leather_head_3"
+  },
+  "leather_t6_shoulders": {
+   "look": "leather_6",
+   "piece": "leather_shoulders_3"
+  },
+  "leather_t6_waist": {
+   "look": "leather_6",
+   "piece": "leather_waist_3"
+  },
+  "leather_t7_feet": {
+   "look": "leather_7",
+   "piece": "leather_feet_4"
+  },
+  "leather_t7_hands": {
+   "look": "leather_7",
+   "piece": "leather_hands_4"
+  },
+  "leather_t7_head": {
+   "look": "leather_7",
+   "piece": "leather_head_4"
+  },
+  "leather_t7_shoulders": {
+   "look": "leather_7",
+   "piece": "leather_shoulders_4"
+  },
+  "leather_t7_waist": {
+   "look": "leather_7",
+   "piece": "leather_waist_4"
+  },
+  "leather_t8_feet": {
+   "look": "leather_8",
+   "piece": "leather_feet_4"
+  },
+  "leather_t8_hands": {
+   "look": "leather_8",
+   "piece": "leather_hands_4"
+  },
+  "leather_t8_head": {
+   "look": "leather_8",
+   "piece": "leather_head_4"
+  },
+  "leather_t8_shoulders": {
+   "look": "leather_8",
+   "piece": "leather_shoulders_4"
+  },
+  "leather_t8_waist": {
+   "look": "leather_8",
+   "piece": "leather_waist_4"
+  },
+  "muster_drovers_belt": {
+   "look": "leather_2",
+   "piece": "leather_waist_1"
+  },
+  "muster_hobnailed_belt": {
+   "look": "leather_3",
+   "piece": "leather_waist_2"
+  },
+  "muster_marshals_belt": {
+   "look": "plate_5",
+   "piece": "plate_waist_3"
+  },
+  "muster_plaited_sash": {
+   "look": "cloth_3",
+   "piece": "cloth_waist_2"
+  },
+  "muster_starless_sash": {
+   "look": "cloth_7",
+   "piece": "cloth_waist_4"
+  },
+  "muster_stormlit_sash": {
+   "look": "cloth_6",
+   "piece": "cloth_waist_3"
+  },
+  "muster_thunderhide_belt": {
+   "look": "leather_5",
+   "piece": "leather_waist_3"
+  },
+  "muster_tidewoven_sash": {
+   "look": "cloth_4",
+   "piece": "cloth_waist_2"
+  },
+  "plate_t1_feet": {
+   "look": "plate_1",
+   "piece": "plate_feet_1"
+  },
+  "plate_t1_hands": {
+   "look": "plate_1",
+   "piece": "plate_hands_1"
+  },
+  "plate_t1_head": {
+   "look": "plate_1",
+   "piece": "plate_head_1"
+  },
+  "plate_t1_shoulders": {
+   "look": "plate_1",
+   "piece": "plate_shoulders_1"
+  },
+  "plate_t1_waist": {
+   "look": "plate_1",
+   "piece": "plate_waist_1"
+  },
+  "plate_t2_feet": {
+   "look": "plate_2",
+   "piece": "plate_feet_1"
+  },
+  "plate_t2_hands": {
+   "look": "plate_2",
+   "piece": "plate_hands_1"
+  },
+  "plate_t2_head": {
+   "look": "plate_2",
+   "piece": "plate_head_1"
+  },
+  "plate_t2_shoulders": {
+   "look": "plate_2",
+   "piece": "plate_shoulders_1"
+  },
+  "plate_t2_waist": {
+   "look": "plate_2",
+   "piece": "plate_waist_1"
+  },
+  "plate_t3_feet": {
+   "look": "plate_3",
+   "piece": "plate_feet_2"
+  },
+  "plate_t3_hands": {
+   "look": "plate_3",
+   "piece": "plate_hands_2"
+  },
+  "plate_t3_head": {
+   "look": "plate_3",
+   "piece": "plate_head_2"
+  },
+  "plate_t3_shoulders": {
+   "look": "plate_3",
+   "piece": "plate_shoulders_2"
+  },
+  "plate_t3_waist": {
+   "look": "plate_3",
+   "piece": "plate_waist_2"
+  },
+  "plate_t4_feet": {
+   "look": "plate_4",
+   "piece": "plate_feet_2"
+  },
+  "plate_t4_hands": {
+   "look": "plate_4",
+   "piece": "plate_hands_2"
+  },
+  "plate_t4_head": {
+   "look": "plate_4",
+   "piece": "plate_head_2"
+  },
+  "plate_t4_shoulders": {
+   "look": "plate_4",
+   "piece": "plate_shoulders_2"
+  },
+  "plate_t4_waist": {
+   "look": "plate_4",
+   "piece": "plate_waist_2"
+  },
+  "plate_t5_feet": {
+   "look": "plate_5",
+   "piece": "plate_feet_3"
+  },
+  "plate_t5_hands": {
+   "look": "plate_5",
+   "piece": "plate_hands_3"
+  },
+  "plate_t5_head": {
+   "look": "plate_5",
+   "piece": "plate_head_3"
+  },
+  "plate_t5_shoulders": {
+   "look": "plate_5",
+   "piece": "plate_shoulders_3"
+  },
+  "plate_t5_waist": {
+   "look": "plate_5",
+   "piece": "plate_waist_3"
+  },
+  "plate_t6_feet": {
+   "look": "plate_6",
+   "piece": "plate_feet_3"
+  },
+  "plate_t6_hands": {
+   "look": "plate_6",
+   "piece": "plate_hands_3"
+  },
+  "plate_t6_head": {
+   "look": "plate_6",
+   "piece": "plate_head_3"
+  },
+  "plate_t6_shoulders": {
+   "look": "plate_6",
+   "piece": "plate_shoulders_3"
+  },
+  "plate_t6_waist": {
+   "look": "plate_6",
+   "piece": "plate_waist_3"
+  },
+  "plate_t7_feet": {
+   "look": "plate_7",
+   "piece": "plate_feet_4"
+  },
+  "plate_t7_hands": {
+   "look": "plate_7",
+   "piece": "plate_hands_4"
+  },
+  "plate_t7_head": {
+   "look": "plate_7",
+   "piece": "plate_head_4"
+  },
+  "plate_t7_shoulders": {
+   "look": "plate_7",
+   "piece": "plate_shoulders_4"
+  },
+  "plate_t7_waist": {
+   "look": "plate_7",
+   "piece": "plate_waist_4"
+  },
+  "plate_t8_feet": {
+   "look": "plate_8",
+   "piece": "plate_feet_4"
+  },
+  "plate_t8_hands": {
+   "look": "plate_8",
+   "piece": "plate_hands_4"
+  },
+  "plate_t8_head": {
+   "look": "plate_8",
+   "piece": "plate_head_4"
+  },
+  "plate_t8_shoulders": {
+   "look": "plate_8",
+   "piece": "plate_shoulders_4"
+  },
+  "plate_t8_waist": {
+   "look": "plate_8",
+   "piece": "plate_waist_4"
+  }
+ },
  "class_armor": {
   "bard": "chain",
   "cleric": "plate",

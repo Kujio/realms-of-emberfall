@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 43;
+inline constexpr std::uint16_t kProtocolVersion = 44;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -2011,6 +2011,10 @@ struct EntitySpawn {
   std::vector<std::string> wares;
   std::string title;
   std::uint8_t mark{};
+  std::string shoulders;
+  std::string hands;
+  std::string waist;
+  std::string feet;
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.u8(kind);
@@ -2045,6 +2049,10 @@ struct EntitySpawn {
     }
     w.str(title, 48);
     w.u8(mark);
+    w.str(shoulders, 32);
+    w.str(hands, 32);
+    w.str(waist, 32);
+    w.str(feet, 32);
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -2084,6 +2092,10 @@ struct EntitySpawn {
     }
     if (!r.str(title, 48)) return false;
     if (!r.u8(mark)) return false;
+    if (!r.str(shoulders, 32)) return false;
+    if (!r.str(hands, 32)) return false;
+    if (!r.str(waist, 32)) return false;
+    if (!r.str(feet, 32)) return false;
     return true;
   }
 };
@@ -3287,6 +3299,10 @@ struct EntityEquipment {
   std::string head;
   std::string carry;
   std::vector<std::string> wares;
+  std::string shoulders;
+  std::string hands;
+  std::string waist;
+  std::string feet;
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.str(main_hand, 32);
@@ -3301,6 +3317,10 @@ struct EntityEquipment {
         w.str(wares[i], 32);
       }
     }
+    w.str(shoulders, 32);
+    w.str(hands, 32);
+    w.str(waist, 32);
+    w.str(feet, 32);
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -3320,6 +3340,10 @@ struct EntityEquipment {
         wares.push_back(std::move(v));
       }
     }
+    if (!r.str(shoulders, 32)) return false;
+    if (!r.str(hands, 32)) return false;
+    if (!r.str(waist, 32)) return false;
+    if (!r.str(feet, 32)) return false;
     return true;
   }
 };

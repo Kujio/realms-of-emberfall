@@ -92,5 +92,6 @@ Polyfork's creator can make these as variations (a gender swap, other outfits), 
 variations needs a paid Polyfork plan. Any CC0 or CC-BY rigged humanoid with a Mixamo-named skeleton
 retargets the same way (`tools/retarget_to_glb.sh`).
 
-Armour tiers are shown only as a tint over the outfit (`appearance.json` → `armor_tiers`); there are
-no distinct meshes per tier, and gloves, boots, shoulders and the like do not change the look.
+The head, shoulders, hands, waist and feet show as pieces of their own since Phase 72. The chest is still
+an outfit with a tint per tier (`appearance.json` → `armor_tiers`), and cloaks, bracers, leggings and masks
+do not show.

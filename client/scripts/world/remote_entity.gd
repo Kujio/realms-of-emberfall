@@ -117,8 +117,7 @@ func _apply_spawn(spawn: Dictionary) -> void:
 	title = str(spawn.get("title", "")) if kind == KIND_PLAYER else ""
 	deed_mark = int(spawn.get("mark", 0)) if kind == KIND_PLAYER else 0
 	if (kind == KIND_PLAYER or is_companion()) and spawn.has("main_hand"):
-		equipment = {"main_hand": str(spawn["main_hand"]), "off_hand": str(spawn["off_hand"]), "ranged": str(spawn["ranged"]),
-			"chest": str(spawn.get("chest", "")), "head": str(spawn.get("head", ""))}
+		equipment = VisualLibrary.gear_shown(spawn)
 
 
 ## A repeated EntitySpawn for a known id refreshes name/level/state without a respawn; a new look

@@ -5,6 +5,8 @@
 ## model's placeholder shape instead of failing.
 extends RefCounted
 
+const ArmorMesh := preload("res://scripts/world/armor_mesh.gd")
+const GEAR_SLOTS: Array[String] = ["main_hand", "off_hand", "ranged", "chest", "head", "shoulders", "hands", "waist", "feet"]
 const DATA_PATH: String = "res://data/visuals.json"
 const GENDERS: Array[String] = ["female", "male"]
 const FALLBACK_MODEL: Dictionary = {
@@ -104,7 +106,7 @@ static func gender_name(gender: int) -> String:
 ## A resolved look: {model: Dictionary, scale: Vector3, tints: {material: Color}, parts: {group: node},
 ## held: {slot: item visual Dictionary}, outfit_tint?: Color}. Layers: model defaults, then race+gender
 ## (and its outfit for the armour type worn), then class.
-## `equipment` ({main_hand, off_hand, ranged, chest, head} item ids) replaces the class's default held items
+## `equipment` ({main_hand, off_hand, ranged, chest, head, shoulders, hands, waist, feet} item ids) replaces the class's default held items
 ## with what the character actually wears, picks the outfit from the chest piece and shows a helmet while a
 ## head item is worn; null keeps the class defaults (character select previews).
 static func player_look(race_id: String, gender: int, class_id: String, equipment: Variant = null) -> Dictionary:
@@ -139,11 +141,38 @@ static func player_look(race_id: String, gender: int, class_id: String, equipmen
 	var tint: String = str(outfit.get("tint", ""))
 	if tint.is_valid_html_color() and Color.html(tint) != Color.WHITE:
 		look["outfit_tint"] = Color.html(tint)
+	# Phase 72: headgear, shoulders, gloves, belt and boots are pieces of their own, over the outfit.
+	var fits: bool = ArmorMesh.fits(model_id)
+	if fits and equipment is Dictionary:
+		look["worn"] = worn_armor(equipment as Dictionary)
 	var helm: Variant = ((look["model"] as Dictionary).get("parts", {}) as Dictionary).get("helm")
 	if helm is Array and not (helm as Array).is_empty():
 		var worn: bool = equipment is Dictionary and str((equipment as Dictionary).get("head", "")) != ""
-		(look["parts"] as Dictionary)["helm"] = str((helm as Array)[0]) if worn else ""
+		(look["parts"] as Dictionary)["helm"] = str((helm as Array)[0]) if worn and not fits else ""
 	return look
+
+
+## Phase 72: what shows of a message about someone's gear (EntitySpawn or EntityEquipment): the item id in each slot.
+static func gear_shown(msg: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for slot: String in GEAR_SLOTS:
+		out[slot] = str(msg.get(slot, ""))
+	return out
+
+
+## Phase 72: the armour that shows, of what is worn: {slot: {"piece", "look"}} (ArmorMesh). Anything else is left out.
+static func worn_armor(equipment: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	var of: Dictionary = _section("armor_of")
+	for slot: String in ArmorMesh.SLOTS:
+		var spec: Variant = of.get(str(equipment.get(slot, "")))
+		if spec is Dictionary:
+			out[slot] = spec
+	return out
+
+
+static func armor_looks() -> Dictionary:
+	return _section("armor_looks")
 
 
 ## The outfit a character wears: {armor, tint}. The chest piece's armour type and tier tint, or with none

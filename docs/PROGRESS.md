@@ -42,6 +42,7 @@ the gaps recorded below.
 - [x] Phase 31: Dungeon camera and light (whatever stands between the camera and the player in a dungeon fades out, the follow camera keeps inside the rooms, each room's lights reach its own floor and walls, and the columns carry the biome's lights, real ones around the boss room's dais; client only; version 0.24.0, protocol v26)
 - [x] Phase 70: Giants, drakes and a guild bank (eight more creatures modelled in Blender: frost and storm giants, ogres, moss and storm golems, basalt, cinder and storm drakes; a bank each guild shares, with items, coin, rights by rank and a log; version 0.63.0, protocol v42, schema v16)
 - [x] Phase 71: Dungeons with pieces of their own (seven kits modelled in Blender: carved doors, columns, wall carvings, fourteen statues, stairs with daylight above them, ceilings; and a guild bank that can be enlarged, with daily limits by rank; version 0.64.0, protocol v43, schema v17)
+- [x] Phase 72: Visible armour (80 pieces modelled in Blender: headgear, shoulders, gloves, belts and boots for cloth, leather, chain and plate in four grades and 32 colourings, fitted to all 19 player bodies; version 0.65.0, protocol v44)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
@@ -82,6 +83,32 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 72: Visible armour (completed 2026-12-27, version 0.65.0)
+
+Protocol v44, so clients must be updated with the server. The database is unchanged (schema v17).
+
+**Done**
+- **What you wear is what everyone sees**: headgear, shoulders, gloves, belt and boots are drawn over the outfit that the chest piece picks. 80 pieces modelled in Blender: cloth, leather, chain and
+  plate, five slots, four grades of shape, from a dented cap to a horned helm. Each of the eight tiers has colours of its own, so all 32 kinds of set look different.
+- **They fit every body**: `tools/armor_fit.py` measures the 19 player models, and the client bends each piece to the body that wears it. The model's own garment underneath is put away.
+- **Hired companions too**: the server already gave them real gear, and now sends its head, shoulders, hands, waist and feet. The chest of some kinds stays the one they are meant to be seen in (`seen_in`).
+
+**Frame rate** (Intel Iris Xe, vsync off; 100 walking players in one view, `--lineup DIR --crowd`): 18.6 to 18.8 ms a frame without the pieces, 19.5 to 20.0 ms with a full set on everyone (about 54 and
+50 frames a second). A set is one mesh and one draw, and replaces several of the model's own. Its shadow was most of the cost, so other characters cast it only within 14 m of the camera. A set takes up to 14 ms to
+make the first time it is seen; after that a character in it is built in about 1 ms.
+
+**Checks**: server tests of the messages for players and companions; client tests that every armour item has shapes and colours and that every body wears a full set; broken copies in the
+validator's self-test; CI checks that the fit is up to date; every body looked at in every kind of armour, from ahead and behind.
+
+**Stubbed / left out**
+- The character select screen shows characters in their class's outfit, without the gear they wear: the server does not send it there.
+- There is no way to hide a helmet.
+- Cloaks, bracers, leggings and masks (back, arms, wrists, legs, face) do not show.
+- The chest is still an outfit with a tint, not a piece of its own.
+- Hair under any headgear, and a beard under a closed helmet, is put away whole.
+
+**Next**: the gear on the character select screen and a choice to hide the helmet; cloaks; the things named under Phase 71.
 
 ### Phase 71: Dungeons with pieces of their own (completed 2026-12-27, version 0.64.0)
 

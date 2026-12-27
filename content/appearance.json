@@ -134,6 +134,68 @@
     ],
     "epic": "#d6b0f2"
   },
+  "armor_looks": {
+    "_comment": "Phase 72: how worn headgear, shoulders, gloves, belts and boots look (data/armor_pieces.json, docs/MODELS.md). For each armour type, one look per tier: the last whose min_level is at or below the item's req_level is worn. grade picks the shapes (1-4, tools/blender/build_armor.py); each slot of the palette has a colour and a finish: cloth, leather, steel, polished, gem, or glow, which shines (only for gem).",
+    "cloth": [
+      {"min_level": 1, "grade": 1, "main": ["#8d7f68", "cloth"], "second": ["#6f634f", "cloth"], "trim": ["#a3957a", "cloth"], "strap": ["#5a4a36", "leather"], "gem": ["#8a8a8a", "gem"], "dark": ["#2a241c", "cloth"], "soft": ["#a59a86", "cloth"]},
+      {"min_level": 8, "grade": 1, "main": ["#c3b89c", "cloth"], "second": ["#4f6b7d", "cloth"], "trim": ["#7d5a3a", "leather"], "strap": ["#5f4a34", "leather"], "gem": ["#7fa7b5", "gem"], "dark": ["#2c2a26", "cloth"], "soft": ["#d8d0bb", "cloth"]},
+      {"min_level": 15, "grade": 2, "main": ["#6b3a34", "cloth"], "second": ["#3f3a38", "cloth"], "trim": ["#b08a4a", "cloth"], "strap": ["#4d3423", "leather"], "gem": ["#c9843a", "gem"], "dark": ["#201a18", "cloth"], "soft": ["#b6a78c", "cloth"]},
+      {"min_level": 22, "grade": 2, "main": ["#2f5c73", "cloth"], "second": ["#d2d3cc", "cloth"], "trim": ["#c7cdd2", "polished"], "strap": ["#3a4650", "leather"], "gem": ["#59b6d9", "gem"], "dark": ["#17242c", "cloth"], "soft": ["#dfe6e6", "cloth"]},
+      {"min_level": 30, "grade": 3, "main": ["#4a2d6e", "cloth"], "second": ["#7a5aa6", "cloth"], "trim": ["#d1a648", "polished"], "strap": ["#3a2650", "leather"], "gem": ["#b36bff", "glow"], "dark": ["#1b1228", "cloth"], "soft": ["#c9b8e6", "cloth"]},
+      {"min_level": 38, "grade": 3, "main": ["#8fa3bf", "cloth"], "second": ["#3d4f78", "cloth"], "trim": ["#dfe6ee", "polished"], "strap": ["#46546e", "leather"], "gem": ["#9fd0ff", "glow"], "dark": ["#1c2436", "cloth"], "soft": ["#eef3fa", "cloth"]},
+      {"min_level": 46, "grade": 4, "main": ["#1c2350", "cloth"], "second": ["#39458c", "cloth"], "trim": ["#e6d9a8", "polished"], "strap": ["#262c52", "leather"], "gem": ["#fff0a8", "glow"], "dark": ["#0d1026", "cloth"], "soft": ["#b9c3f0", "cloth"]},
+      {"min_level": 54, "grade": 4, "main": ["#5e1712", "cloth"], "second": ["#2a1614", "cloth"], "trim": ["#e0a13a", "polished"], "strap": ["#3a1f18", "leather"], "gem": ["#ff7a24", "glow"], "dark": ["#170a08", "cloth"], "soft": ["#e88a3a", "cloth"]}
+    ],
+    "leather": [
+      {"min_level": 1, "grade": 1, "main": ["#9b7a54", "leather"], "second": ["#7d5f3f", "leather"], "trim": ["#6d655a", "steel"], "strap": ["#5b4229", "leather"], "gem": ["#8a8a8a", "gem"], "dark": ["#2a2018", "leather"], "soft": ["#b79d78", "cloth"]},
+      {"min_level": 8, "grade": 1, "main": ["#7a4a28", "leather"], "second": ["#94663a", "leather"], "trim": ["#8c8371", "steel"], "strap": ["#4a2f1b", "leather"], "gem": ["#b06f3a", "gem"], "dark": ["#23170f", "leather"], "soft": ["#c9b48f", "cloth"]},
+      {"min_level": 15, "grade": 2, "main": ["#4f3a28", "leather"], "second": ["#6e5236", "leather"], "trim": ["#a9adb0", "steel"], "strap": ["#33241a", "leather"], "gem": ["#8fa0a8", "gem"], "dark": ["#1c140e", "leather"], "soft": ["#a5937a", "cloth"]},
+      {"min_level": 22, "grade": 2, "main": ["#3f5a3a", "leather"], "second": ["#5a7a48", "leather"], "trim": ["#b59a5a", "steel"], "strap": ["#3a2f20", "leather"], "gem": ["#8fd06a", "gem"], "dark": ["#18200f", "leather"], "soft": ["#8f9a6a", "cloth"]},
+      {"min_level": 30, "grade": 3, "main": ["#2c2a33", "leather"], "second": ["#45404f", "leather"], "trim": ["#8a8f9c", "steel"], "strap": ["#1e1c24", "leather"], "gem": ["#8a6bd0", "glow"], "dark": ["#111016", "leather"], "soft": ["#5a5566", "cloth"]},
+      {"min_level": 38, "grade": 3, "main": ["#6b2320", "leather"], "second": ["#8f3a2a", "leather"], "trim": ["#d8c9a4", "steel"], "strap": ["#331512", "leather"], "gem": ["#ffb03a", "glow"], "dark": ["#1d0c0a", "leather"], "soft": ["#b7a48a", "cloth"]},
+      {"min_level": 46, "grade": 4, "main": ["#2f4a2a", "leather"], "second": ["#5a3f26", "leather"], "trim": ["#d6c79a", "leather"], "strap": ["#2a2014", "leather"], "gem": ["#7dff6a", "glow"], "dark": ["#10180c", "leather"], "soft": ["#6f8a4a", "cloth"]},
+      {"min_level": 54, "grade": 4, "main": ["#2b1c18", "leather"], "second": ["#7a2a16", "leather"], "trim": ["#e39a3c", "polished"], "strap": ["#1a100d", "leather"], "gem": ["#ff6a1c", "glow"], "dark": ["#0f0806", "leather"], "soft": ["#c65a26", "cloth"]}
+    ],
+    "chain": [
+      {"min_level": 1, "grade": 1, "main": ["#7d5f4a", "steel"], "second": ["#6e6258", "steel"], "trim": ["#8a7a68", "steel"], "strap": ["#5a3f2a", "leather"], "gem": ["#8a8a8a", "gem"], "dark": ["#221b16", "leather"], "soft": ["#a08a6c", "cloth"]},
+      {"min_level": 8, "grade": 1, "main": ["#8b8f93", "steel"], "second": ["#73777c", "steel"], "trim": ["#6f5a3f", "leather"], "strap": ["#4d3726", "leather"], "gem": ["#9aa6ad", "gem"], "dark": ["#1e1f21", "leather"], "soft": ["#8a2f2a", "cloth"]},
+      {"min_level": 15, "grade": 2, "main": ["#9ba1a6", "steel"], "second": ["#83898f", "steel"], "trim": ["#b48a4a", "polished"], "strap": ["#3f2d20", "leather"], "gem": ["#c25a3a", "gem"], "dark": ["#1c1d1f", "leather"], "soft": ["#31507a", "cloth"]},
+      {"min_level": 22, "grade": 2, "main": ["#5f8076", "steel"], "second": ["#8a979a", "steel"], "trim": ["#c9b36a", "polished"], "strap": ["#33413a", "leather"], "gem": ["#58c9a0", "gem"], "dark": ["#14201c", "leather"], "soft": ["#2f6a58", "cloth"]},
+      {"min_level": 30, "grade": 3, "main": ["#a87a42", "steel"], "second": ["#8a5a2c", "steel"], "trim": ["#e2c680", "polished"], "strap": ["#3d2616", "leather"], "gem": ["#ffcf5a", "glow"], "dark": ["#20130a", "leather"], "soft": ["#7a1f1c", "cloth"]},
+      {"min_level": 38, "grade": 3, "main": ["#8d9bb0", "steel"], "second": ["#5c6b86", "steel"], "trim": ["#d5dce6", "polished"], "strap": ["#2c3446", "leather"], "gem": ["#6ab4ff", "glow"], "dark": ["#141a26", "leather"], "soft": ["#2a4a8a", "cloth"]},
+      {"min_level": 46, "grade": 4, "main": ["#b9c8cf", "polished"], "second": ["#7fa0ad", "steel"], "trim": ["#f0f4f2", "polished"], "strap": ["#3a4a52", "leather"], "gem": ["#8affea", "glow"], "dark": ["#16252a", "leather"], "soft": ["#d5eef0", "cloth"]},
+      {"min_level": 54, "grade": 4, "main": ["#4a3a36", "steel"], "second": ["#2f2422", "steel"], "trim": ["#e8a040", "polished"], "strap": ["#231512", "leather"], "gem": ["#ff7420", "glow"], "dark": ["#120a08", "leather"], "soft": ["#d2541e", "cloth"]}
+    ],
+    "plate": [
+      {"min_level": 1, "grade": 1, "main": ["#8f8a82", "steel"], "second": ["#6f6a62", "steel"], "trim": ["#7a6a52", "steel"], "strap": ["#5a412b", "leather"], "gem": ["#8a8a8a", "gem"], "dark": ["#1f1c19", "leather"], "soft": ["#8a7a5f", "cloth"]},
+      {"min_level": 8, "grade": 1, "main": ["#7c8086", "steel"], "second": ["#5f6369", "steel"], "trim": ["#94989d", "steel"], "strap": ["#4a3323", "leather"], "gem": ["#9aa6ad", "gem"], "dark": ["#17181a", "leather"], "soft": ["#6b2320", "cloth"]},
+      {"min_level": 15, "grade": 2, "main": ["#9aa0a6", "steel"], "second": ["#6a625a", "steel"], "trim": ["#b98a48", "polished"], "strap": ["#432e1f", "leather"], "gem": ["#c25a3a", "gem"], "dark": ["#16171a", "leather"], "soft": ["#7a2a22", "cloth"]},
+      {"min_level": 22, "grade": 2, "main": ["#b4bcc4", "polished"], "second": ["#8d959d", "steel"], "trim": ["#c7a457", "polished"], "strap": ["#3a2a1e", "leather"], "gem": ["#4f8fd0", "gem"], "dark": ["#15171a", "leather"], "soft": ["#2a4a86", "cloth"]},
+      {"min_level": 30, "grade": 3, "main": ["#7f93b0", "polished"], "second": ["#4d5f7d", "steel"], "trim": ["#dcc27a", "polished"], "strap": ["#2a2f3c", "leather"], "gem": ["#6ab0ff", "glow"], "dark": ["#0f131b", "leather"], "soft": ["#b3282a", "cloth"]},
+      {"min_level": 38, "grade": 3, "main": ["#5a6b68", "steel"], "second": ["#37433f", "steel"], "trim": ["#b9d8cf", "polished"], "strap": ["#22302c", "leather"], "gem": ["#5affc8", "glow"], "dark": ["#0c1412", "leather"], "soft": ["#e6eee8", "cloth"]},
+      {"min_level": 46, "grade": 4, "main": ["#2a2730", "polished"], "second": ["#45404f", "steel"], "trim": ["#a58ad0", "polished"], "strap": ["#1b1920", "leather"], "gem": ["#c070ff", "glow"], "dark": ["#0b0a0e", "leather"], "soft": ["#6a3fa0", "cloth"]},
+      {"min_level": 54, "grade": 4, "main": ["#5a2a22", "polished"], "second": ["#2a1a18", "steel"], "trim": ["#f0b04a", "polished"], "strap": ["#1f110d", "leather"], "gem": ["#ff7a1c", "glow"], "dark": ["#120805", "leather"], "soft": ["#e8641e", "cloth"]}
+    ]
+  },
+  "worn_as": {
+    "_comment": "Phase 72: the look of what is worn on the head, shoulders, hands, waist or feet without being armour of a type (anyone may wear it): one of armor_looks, as type_tier. The validator asks for every such item.",
+    "muster_plaited_sash": "cloth_3",
+    "muster_drovers_belt": "leather_2",
+    "muster_tidewoven_sash": "cloth_4",
+    "muster_hobnailed_belt": "leather_3",
+    "muster_starless_sash": "cloth_7",
+    "muster_marshals_belt": "plate_5",
+    "muster_stormlit_sash": "cloth_6",
+    "muster_thunderhide_belt": "leather_5",
+    "delve_cobweb_mantle": "cloth_2",
+    "delve_prop_shouldered_yoke": "leather_2",
+    "delve_damp_silk_mantle": "cloth_4",
+    "delve_shoring_pauldrons": "plate_3",
+    "delve_choirless_stole": "cloth_5",
+    "delve_ram_shoulders": "leather_6",
+    "delve_mantle_of_the_under_dark": "cloth_7",
+    "delve_castellans_shoulders": "plate_4"
+  },
   "classes": [
     {"class": "warrior", "tints": {"Cloth": "#7a2a20", "Pants": "#3b2f27", "Trim": "#9c9ea3"}, "parts": {"shoulders": "Pauldrons"}, "held": {"main_hand": "training_sword", "off_hand": "training_shield"}},
     {"class": "paladin", "tints": {"Cloth": "#d9d3c2", "Pants": "#5c5547", "Trim": "#d6a640"}, "parts": {"shoulders": "Pauldrons", "chest": "Tabard", "back": "Cape"}, "held": {"main_hand": "training_mace", "off_hand": "training_shield"}},

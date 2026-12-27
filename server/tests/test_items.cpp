@@ -601,6 +601,10 @@ TEST_CASE("equipping through the zone updates stats, the character sheet and wha
   i.items.push_back({general_code(0), {"plate_t3_chest", 1, 0}});
   i.items.push_back({general_code(1), {"longsword_t5", 1, 0}});
   i.items.push_back({general_code(2), {"wizard_robe_nonexistent", 1, 0}});  // unknown items are dropped on load
+  i.items.push_back({general_code(3), {"plate_t3_shoulders", 1, 0}});
+  i.items.push_back({general_code(4), {"plate_t3_hands", 1, 0}});
+  i.items.push_back({general_code(5), {"plate_t3_waist", 1, 0}});
+  i.items.push_back({general_code(6), {"plate_t3_feet", 1, 0}});
   const auto p = zone.add_player(i);
   const auto watcher = zone.add_player(at(3, 0, "Watcher", 20));
   zone.tick(++t, sink);
@@ -620,11 +624,22 @@ TEST_CASE("equipping through the zone updates stats, the character sheet and wha
   CHECK(held->main_hand == "longsword_t5");
   CHECK(held->chest == "plate_t3_chest");  // the chest piece picks the outfit others see (v14)
   CHECK(held->head.empty());
+  CHECK(held->shoulders.empty());
+  // Phase 72: the shoulders, gloves, belt and boots show too, each as it is put on.
+  for (std::size_t bag = 3; bag <= 6; ++bag) zone.use_item(p, general_code(bag), 0, sink);
+  zone.tick(++t, sink);
+  held = sink.last<proto::EntityEquipment>(watcher);
+  REQUIRE(held);
+  CHECK(held->shoulders == "plate_t3_shoulders");
+  CHECK(held->hands == "plate_t3_hands");
+  CHECK(held->waist == "plate_t3_waist");
+  CHECK(held->feet == "plate_t3_feet");
   const auto late = zone.add_player(at(2, 2, "Latecomer", 20));  // a new watcher learns it from the spawn
   zone.tick(++t, sink);
   bool seen = false;
   for (const auto& sp : sink.all<proto::EntitySpawn>(late))
-    if (sp.entity_id == p) seen = sp.chest == "plate_t3_chest" && sp.main_hand == "longsword_t5";
+    if (sp.entity_id == p) seen = sp.chest == "plate_t3_chest" && sp.main_hand == "longsword_t5" && sp.shoulders == "plate_t3_shoulders" &&
+                                sp.hands == "plate_t3_hands" && sp.waist == "plate_t3_waist" && sp.feet == "plate_t3_feet";
   CHECK(seen);
   CHECK(sink.last<proto::Inventory>(p));
   CHECK(zone.find(p)->save_dirty);

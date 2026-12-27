@@ -1,3 +1,22 @@
+# Realms of Emberfall 0.65.0
+
+Armour you can see. The protocol is now v44: **update the server and the clients together**. The database is unchanged.
+
+## Downloads
+
+- `EmberfallSetup-0.65.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.65.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Your armour shows**: helmets and hoods, shoulders, gloves, belts and boots are drawn on every character, yours and everyone else's.
+- **Better armour looks better**: cloth, leather, chain and plate each come in eight tiers from level 1 to 54, every tier in colours of its own and with four grades of shape between them.
+- **Every race wears them**, each piece fitted to the body. Hired companions wear theirs too.
+
 # Realms of Emberfall 0.64.0
 
 Dungeons with carved pieces of their own. The protocol is now v43: **update the server and the clients together**. The database schema moves to v17 by itself at the first start.

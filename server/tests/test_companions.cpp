@@ -257,6 +257,8 @@ TEST_CASE("companions: hired from the recruiter of a city", "[companions][zone]"
   CHECK(it->owner_id == me);
   CHECK(it->guild == "Hirer's companion");
   CHECK_FALSE(it->main_hand.empty());
+  for (const std::string* worn : {&it->head, &it->shoulders, &it->hands, &it->waist, &it->feet})  // Phase 72: what it wears shows
+    CHECK(content().find_item(*worn));
   const auto state = sink.last<proto::CompanionState>(me);
   REQUIRE(state);
   REQUIRE(state->companions.size() == 1);
