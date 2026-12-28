@@ -1435,6 +1435,8 @@ func _test_credits() -> void:
 	check((d.get("assets", []) as Array).size() >= 20, "the asset list loads (%d rows)" % (d.get("assets", []) as Array).size())
 	check((d.get("model_credits", []) as Array).size() >= 190, "every Polyfork model has a credit line (%d)" % (d.get("model_credits", []) as Array).size())
 	var lic: Dictionary = d.get("licenses", {}) as Dictionary
+	for pack: String in ["polyfork", "polyfork_animals", "folk", "env"]:
+		check(str(lic.get("Notice: " + pack, "")).contains("CC BY 4.0"), "the notice of the models in %s is there" % pack)
 	check(lic.has("CC-BY-4.0") and lic.has("CC0-1.0") and lic.has("Godot-LICENSE") and str(lic["CC-BY-4.0"]).contains("Attribution 4.0"), "the licence texts are bundled")
 	var w: CreditsWindow = CreditsWindow.new()
 	root.add_child(w)

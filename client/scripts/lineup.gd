@@ -1182,7 +1182,8 @@ func _folk() -> void:
 			look["held"] = {}
 			outfits.append(["%s %s" % [VisualLibrary.gender_name(g), kind], look])
 			for t: int in range(2):
-				var dressed: Dictionary = look.duplicate(true)
+				var dressed: Dictionary = VisualLibrary.player_look(race, g, str(by_kind[kind]), {"chest": "%s_t%d_chest" % [kind, [2, 8][t]]})  # (its tier tints the outfit)
+				dressed["held"] = {}
 				dressed["worn"] = _in_armor("polyfork_human_warrior", kind, [2, 8][t])["worn"]
 				(armor[t] as Array).append([kind, dressed])
 	await _grid([outfits, outfits], "folk_%s_outfits.png" % race)
