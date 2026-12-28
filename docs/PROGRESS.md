@@ -44,6 +44,7 @@ the gaps recorded below.
 - [x] Phase 71: Dungeons with pieces of their own (seven kits modelled in Blender: carved doors, columns, wall carvings, fourteen statues, stairs with daylight above them, ceilings; and a guild bank that can be enlarged, with daily limits by rank; version 0.64.0, protocol v43, schema v17)
 - [x] Phase 72: Visible armour (80 pieces modelled in Blender: headgear, shoulders, gloves, belts and boots for cloth, leather, chain and plate in four grades and 32 colourings, fitted to all 19 player bodies; version 0.65.0, protocol v44)
 - [x] Phase 73: A full set of armour (72 more pieces modelled in Blender: chests, sleeves, bracers, leggings, and cloaks and shawls that swing; your gear on the character select screen; a choice to hide your helmet; version 0.66.0, protocol v45)
+- [x] Phase 74: Player bodies (40 bodies made from the pack's: the women of the orcs, dwarves, gnomes and halflings, the Frostmane and Duskborn as peoples of their own, and every outfit another race used to lend; client only; version 0.67.0, protocol v45)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
@@ -84,6 +85,32 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 74: Player bodies (completed 2026-12-27, version 0.67.0)
+
+Client only. The protocol stays v45 and the database v17: clients of 0.66.0 can still log in, and see the old bodies.
+
+**Done**
+- **The women of the Morrok, Deepkin, Tinkerling and Hollowfolk have bodies of their own**: until now an orc man, a dwarf priest in every armour, and an elf and a human made small.
+- **Frostmane and Duskborn are peoples of their own**, women and men: their own build, faces, hair and clothes. They were humans and elves in another skin colour and size.
+- **No people borrows another's body any more**: elf women in leather, chain and plate, robes for a human woman, an elf man and a dwarf man, leather and plate for a human man, plate for a halfling man.
+- 40 bodies in all, made by `tools/gen_folk.py` from the Polyfork characters: outfits are carried from one skeleton to another and reshaped, most heads are recut, and ears, tusks, hair, plaits, goggles, face paint and fur are
+  modelled for them. All armour is fitted to them.
+
+**Frame rate** (Intel Iris Xe, vsync off; 100 walking players in one view, `--lineup DIR --crowd`): 17.2 to 18.2 ms a frame without armour and 19.8 to 20.6 ms with all of it, no slower than in Phase 73. The bodies add about
+16 MB to the client.
+
+**Checks**: client tests that every body wears a full set of armour, that no two peoples share a body and that every new body runs; CI checks that the bodies are up to date with the tool and what it takes from
+(`gen_folk.py --check`); every race photographed in every outfit and in worn armour of two tiers (`--lineup DIR --folk RACE`), and moving: walking, running, fighting, casting, sitting, riding and dead.
+
+**Stubbed / left out**
+- Masks (the face slot) do not show.
+- One face and one head of hair for each people and gender; players cannot choose them.
+- Some men of the pack still change their face with the kind of armour (elf and human men, halflings, gnomes, dwarves), as does the human woman in leather.
+- Male Morrok and Tinkerling have no outfit of their own for every kind of armour: some of their models serve for two.
+- Long hair and fur collars are stiff: they follow the head and the shoulders.
+
+**Next**: choosing a face, hair and colours when making a character; masks; the things named under Phase 71.
 
 ### Phase 73: A full set of armour (completed 2026-12-27, version 0.66.0)
 

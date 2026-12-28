@@ -274,9 +274,8 @@ func _test_player_look() -> void:
 	VisualLibrary.override_data(null)
 	# Outfit models (Phase 9): with nothing worn, the class's armour type picks the outfit.
 	var l: Dictionary = VisualLibrary.player_look("highlander", 1, "warrior")
-	check(str((l["model"] as Dictionary).get("id")) == "polyfork_human_warrior", "a highlander warrior wears the plate outfit")
+	check(str((l["model"] as Dictionary).get("id")) == "folk_human_man_plate", "a highlander warrior wears the plate outfit")
 	check(not (l["tints"] as Dictionary).has("Cloth") and not (l["parts"] as Dictionary).has("shoulders"), "outfit models skip class tints and parts")
-	check(str(l["parts"].get("held")) == "", "the model's own weapons are hidden")
 	check(str((l["held"]["main_hand"] as Dictionary).get("id")) == "sword_basic", "warriors hold a sword")
 	check(str((l["held"]["off_hand"] as Dictionary).get("id")) == "shield_round", "and a shield")
 	var wiz: Dictionary = VisualLibrary.player_look("highlander", 1, "wizard")
@@ -284,6 +283,8 @@ func _test_player_look() -> void:
 	var none: Dictionary = {"main_hand": "", "off_hand": "", "ranged": "", "chest": "", "head": ""}
 	var robed: Dictionary = none.duplicate()
 	robed["chest"] = "cloth_t1_chest"
+	var ml: Dictionary = VisualLibrary.player_look("highlander", 1, "warrior", {"main_hand": "", "off_hand": "", "ranged": "", "chest": "chain_t1_chest", "head": ""})
+	check(str((ml["model"] as Dictionary).get("id")) == "polyfork_human_warrior" and str(ml["parts"].get("held")) == "", "the chain outfit's own weapons are hidden")
 	var rl: Dictionary = VisualLibrary.player_look("highlander", 1, "warrior", robed)
 	check(str((rl["model"] as Dictionary).get("id")) == "polyfork_human_priest", "a worn cloth chest piece puts on the cloth outfit")
 	check(not rl.has("outfit_tint"), "first-tier armour is untinted")
@@ -304,7 +305,7 @@ func _test_player_look() -> void:
 	var d: Dictionary = VisualLibrary.player_look("deepkin", 1, "cleric")
 	check(float((d["model"] as Dictionary).get("nameplate_height")) < 1.8, "deepkin are short")
 	var dusk: Dictionary = VisualLibrary.player_look("duskborn", 1, "necromancer")
-	check((dusk["tints"] as Dictionary).has("body"), "duskborn skin is tinted")
+	check(str((dusk["model"] as Dictionary).get("id")).begins_with("folk_duskborn_man"), "duskborn have a body of their own")
 	# The class-styled path (models dressed by class tints and parts) still works for such models.
 	VisualLibrary.override_data(_classic_data())
 	var c: Dictionary = VisualLibrary.player_look("highlander", 1, "warrior")
@@ -352,7 +353,8 @@ func _test_worn_armor(none: Dictionary) -> void:
 			for spec: Variant in [race.get(g)] + ((race.get(g, {}) as Dictionary).get("outfits", {}) as Dictionary).values():
 				if spec is Dictionary and (spec as Dictionary).has("model"):
 					bodies[str((spec as Dictionary)["model"])] = true
-	check(bodies.size() >= 19, "the bodies players can have were found (%d)" % bodies.size())
+	check(bodies.size() >= 57, "the bodies players can have were found (%d)" % bodies.size())
+	_test_peoples()
 	var bare: Array[String] = []
 	var loose: Array[String] = []
 	var unbound: Array[String] = []
@@ -433,6 +435,42 @@ func _test_worn_armor(none: Dictionary) -> void:
 	_test_cloak(worn)
 
 
+## Phase 74: no people borrows another's body, and the bodies made here (tools/gen_folk.py) move as the others do.
+func _test_peoples() -> void:
+	var owner: Dictionary = {}
+	var shared: Array[String] = []
+	var broken: Array[String] = []
+	for race: String in (VisualLibrary.data().get("races", {}) as Dictionary):
+		var by_gender: Dictionary = (VisualLibrary.data()["races"] as Dictionary)[race]
+		for g: String in ["female", "male"]:
+			var kinds: Dictionary = (by_gender[g] as Dictionary).get("outfits", {})
+			check(kinds.size() == 4, "%s %s have an outfit for each kind of armour" % [race, g])
+			for kind: String in kinds:
+				var id: String = str((kinds[kind] as Dictionary)["model"])
+				var who: String = "%s %s" % [race, g]
+				if str(owner.get(id, who)) != who:
+					shared.append("%s: %s and %s" % [id, owner[id], who])
+				owner[id] = who
+	for id: String in owner:
+		if not id.begins_with("folk_"):
+			continue
+		var cv: CharacterVisual = _add(VisualLibrary.mob_look(id))
+		var sk: Skeleton3D = cv.get("_skeleton") as Skeleton3D
+		if sk == null or sk.get_bone_count() != 22:
+			broken.append("%s: no skeleton" % id)
+			continue
+		var feet: Array[float] = []
+		for f: int in range(40):
+			cv.step(1.0 / 30.0, 5.0, false, 0.0)
+			feet.append(sk.get_bone_global_pose(sk.find_bone("LeftFoot")).origin.z)
+		var tall: float = sk.get_bone_global_rest(sk.find_bone("Head")).origin.y
+		if feet.max() - feet.min() < 0.25 * tall:
+			broken.append("%s does not run (%.2f)" % [id, feet.max() - feet.min()])
+		cv.queue_free()
+	check(shared.is_empty(), "no two peoples share a body %s" % [shared])
+	check(broken.is_empty(), "every body made here runs %s" % [broken])
+
+
 ## Phase 73: a cloak hangs behind its wearer, clear of the legs and off the ground, whatever they do.
 func _test_cloak(worn: Dictionary) -> void:
 	for id: String in ["polyfork_human_warrior", "polyfork_halfling_monk", "polyfork_orc_berserker"]:
@@ -490,7 +528,8 @@ func _add(look: Dictionary, scale: float = 1.0) -> CharacterVisual:
 func _test_model_loads_and_animates() -> void:
 	section("outfit model")
 	VisualLibrary.override_data(null)
-	var pf: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior"))
+	var mail: Dictionary = {"main_hand": "longsword_t1", "off_hand": "", "ranged": "", "chest": "chain_t1_chest", "head": ""}
+	var pf: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior", mail))
 	await process_frame
 	check(not pf.is_placeholder and pf.skeleton() != null, "the outfit GLB loads with a skeleton")
 	for s: String in ["idle", "combat_idle", "walk", "run", "attack1", "attack2", "cast", "hit", "death", "sit"]:
@@ -508,7 +547,7 @@ func _test_model_loads_and_animates() -> void:
 		vc = vc or (o != null and o.vertex_color_use_as_albedo)
 	check(vc, "vertex colours are its albedo")
 	pf.queue_free()
-	var plate: Dictionary = {"main_hand": "", "off_hand": "", "ranged": "", "chest": "plate_t5_chest", "head": ""}
+	var plate: Dictionary = {"main_hand": "", "off_hand": "", "ranged": "", "chest": "chain_t5_chest", "head": ""}
 	var tinted_pf: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior", plate))
 	await process_frame
 	var tl: Color = tinted_pf.look["outfit_tint"]
@@ -610,7 +649,7 @@ func _test_missing_model_uses_placeholder() -> void:
 	section("missing model")
 	VisualLibrary.override_data(null)
 	var data: Dictionary = (VisualLibrary.data() as Dictionary).duplicate(true)
-	(data["models"]["polyfork_human_warrior"] as Dictionary)["scene"] = "res://assets/models/missing/nope.glb"
+	(data["models"]["folk_human_man_plate"] as Dictionary)["scene"] = "res://assets/models/missing/nope.glb"
 	VisualLibrary.override_data(data)
 	var cv: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior"))
 	await process_frame
@@ -1396,6 +1435,8 @@ func _test_credits() -> void:
 	check((d.get("assets", []) as Array).size() >= 20, "the asset list loads (%d rows)" % (d.get("assets", []) as Array).size())
 	check((d.get("model_credits", []) as Array).size() >= 190, "every Polyfork model has a credit line (%d)" % (d.get("model_credits", []) as Array).size())
 	var lic: Dictionary = d.get("licenses", {}) as Dictionary
+	for pack: String in ["polyfork", "polyfork_animals", "folk", "env"]:
+		check(str(lic.get("Notice: " + pack, "")).contains("CC BY 4.0"), "the notice of the models in %s is there" % pack)
 	check(lic.has("CC-BY-4.0") and lic.has("CC0-1.0") and lic.has("Godot-LICENSE") and str(lic["CC-BY-4.0"]).contains("Attribution 4.0"), "the licence texts are bundled")
 	var w: CreditsWindow = CreditsWindow.new()
 	root.add_child(w)
@@ -1462,7 +1503,7 @@ func _test_every_race_has_a_look() -> void:
 	var small: Dictionary = VisualLibrary.player_look("tinkerling", 0, "wizard")
 	var big: Dictionary = VisualLibrary.player_look("morrok", 1, "warrior")
 	var height: Callable = func(lk: Dictionary) -> float: return float((lk["model"] as Dictionary).get("nameplate_height")) * (lk["scale"] as Vector3).y
-	check(float(height.call(small)) < 1.0 and float(height.call(big)) > 2.0, "tinkerlings are tiny and morrok huge (%.2f, %.2f)" % [height.call(small), height.call(big)])
+	check(float(height.call(small)) < 1.1 and float(height.call(big)) > 2.0, "tinkerlings are tiny and morrok huge (%.2f, %.2f)" % [height.call(small), height.call(big)])
 
 
 func _test_class_ui() -> void:
@@ -2159,7 +2200,7 @@ func _test_entity_flags2() -> void:
 	var deep: Dictionary = spawn.duplicate()
 	deep["race"] = "deepkin"
 	r.refresh(deep)
-	check(str((r.look()["model"] as Dictionary).get("id")).begins_with("polyfork_dwarf"), "a race illusion looks like that race")
+	check(str((r.look()["model"] as Dictionary).get("id")).contains("_dwarf_"), "a race illusion looks like that race")
 	# Phase 15: a raid mark shows above the name, in the mark's colour, and comes off again.
 	var tag: Label3D = r.get("_tag") as Label3D
 	r.set_raid_mark(2)

@@ -66,31 +66,18 @@ The old procedural models (skeleton, giant, imp, treant, wraith, rat, wolf, boar
 are no longer used by any mob, NPC or illusion; only the generic humanoid stays in use, for restored
 player corpses. The Quaternius RPG Characters and mannequin were removed from the build.
 
-## Player characters (Phase 9)
+## Player characters (Phase 9, 74)
 
-Every race, gender and armour type has a Polyfork model (CC BY 4.0), but several combinations borrow
-another race's or gender's model. `content/appearance.json` lists each race's `outfits`.
+Since Phase 74 every race and gender has bodies of its own, for each kind of armour: Polyfork characters, and 40 made from them by
+`tools/gen_folk.py`. `content/appearance.json` lists each race's `outfits`. What is still thin:
 
 | Missing | Stand-in today |
 |---|---|
-| Female Morrok (orc), all armour types | The male orc models (Warrior, Hunter, Berserker) |
-| Female Tinkerling (gnome), all armour types | Elf Mage (cloth, leather) and Human Knight (chain, plate), scaled to gnome height |
-| Female Hollowfolk (halfling), all armour types | Human Assassin (cloth, leather) and Human Knight (chain, plate), scaled to halfling height |
-| Female Deepkin (dwarf) leather, chain and plate | The Dwarf Priest in every armour type |
-| Female Highlander and Frostmane cloth | Elf Mage (Highlander) and Human Assassin (Frostmane) |
-| Female Vaelith and Duskborn leather, chain and plate | Human Assassin and Human Knight, slightly slimmed |
-| Male Vaelith and Duskborn cloth | Human Mage, slightly slimmed (the hood hides the ears) |
-| Male Highlander leather | Human Mage (coat and hood) |
-| Male Hollowfolk plate | Gnome Warrior scaled up |
-| Male Deepkin cloth | Dwarf Berserker |
-| Frostmane (both genders) | Human models scaled up 12% with pale skin; no race of its own |
-| Duskborn (both genders) | Elf and human models with a grey skin tint |
-| Male human plate | Human Warrior (chainmail); no plate-armoured man |
+| Male Morrok cloth; male Tinkerling leather and chain | The outfit of another kind of armour, on the same people |
+| Male Vaelith plate, male Deepkin chain, female Highlander chain | The outfit of another kind of armour, on the same person |
+| One face in every outfit for the pack's own men, and for the female Highlander in leather | Each Polyfork character has its own face |
+| Faces, hair and beards to choose from | One for each people and gender |
 | Gnome and Dwarf Knight heads | The Dwarf Knight has no scalp under its helmet, so its helmet always shows |
-
-Polyfork's creator can make these as variations (a gender swap, other outfits), but downloading
-variations needs a paid Polyfork plan. Any CC0 or CC-BY rigged humanoid with a Mixamo-named skeleton
-retargets the same way (`tools/retarget_to_glb.sh`).
 
 All worn armour shows as pieces of its own since Phase 73, except masks (the face slot). The skirts of the
 models' own outfits stay under it, tinted by the chest's tier (`appearance.json` → `armor_tiers`).

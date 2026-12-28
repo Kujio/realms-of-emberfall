@@ -464,6 +464,806 @@
       }
     },
     {
+      "id": "folk_orc_woman_cloth",
+      "scene": "res://assets/models/folk/orc_woman_cloth.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.05,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 1.05,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.065, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.05},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.1, 0.055, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.05},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.05},
+        "back": {"bone": "Spine2", "position": [0.0, 0.06, -0.18], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.05},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.05}
+      }
+    },
+    {
+      "id": "folk_orc_woman_leather",
+      "scene": "res://assets/models/folk/orc_woman_leather.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.05,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 1.05,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.065, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.05},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.1, 0.055, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.05},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.05},
+        "back": {"bone": "Spine2", "position": [0.0, 0.06, -0.18], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.05},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.05}
+      }
+    },
+    {
+      "id": "folk_orc_woman_chain",
+      "scene": "res://assets/models/folk/orc_woman_chain.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.05,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 1.05,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.065, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.05},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.1, 0.055, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.05},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.05},
+        "back": {"bone": "Spine2", "position": [0.0, 0.06, -0.18], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.05},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.05}
+      }
+    },
+    {
+      "id": "folk_orc_woman_plate",
+      "scene": "res://assets/models/folk/orc_woman_plate.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.05,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 1.05,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.065, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.05},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.1, 0.055, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.05},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.05},
+        "back": {"bone": "Spine2", "position": [0.0, 0.06, -0.18], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.05},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.05}
+      }
+    },
+    {
+      "id": "folk_dwarf_woman_cloth",
+      "scene": "res://assets/models/folk/dwarf_woman_cloth.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.46,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.67,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.04, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.69},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.07, 0.03, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.69},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.04, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.69},
+        "back": {"bone": "Spine2", "position": [0.0, 0.03, -0.11], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.69},
+        "head": {"bone": "Head", "position": [0.0, 0.10, 0.0], "scale": 0.69}
+      }
+    },
+    {
+      "id": "folk_dwarf_woman_leather",
+      "scene": "res://assets/models/folk/dwarf_woman_leather.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.46,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.67,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.04, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.69},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.07, 0.03, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.69},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.04, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.69},
+        "back": {"bone": "Spine2", "position": [0.0, 0.03, -0.11], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.69},
+        "head": {"bone": "Head", "position": [0.0, 0.10, 0.0], "scale": 0.69}
+      }
+    },
+    {
+      "id": "folk_dwarf_woman_plate",
+      "scene": "res://assets/models/folk/dwarf_woman_plate.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.46,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.67,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.04, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.69},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.07, 0.03, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.69},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.04, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.69},
+        "back": {"bone": "Spine2", "position": [0.0, 0.03, -0.11], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.69},
+        "head": {"bone": "Head", "position": [0.0, 0.10, 0.0], "scale": 0.69}
+      }
+    },
+    {
+      "id": "folk_gnome_woman_cloth",
+      "scene": "res://assets/models/folk/gnome_woman_cloth.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.03,
+      "collision_radius": 0.32,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.41,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.45},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.04, 0.02, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.45},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.45},
+        "back": {"bone": "Spine2", "position": [0.0, 0.02, -0.07], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.45},
+        "head": {"bone": "Head", "position": [0.0, 0.06, 0.0], "scale": 0.45}
+      }
+    },
+    {
+      "id": "folk_gnome_woman_leather",
+      "scene": "res://assets/models/folk/gnome_woman_leather.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.03,
+      "collision_radius": 0.32,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.41,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.45},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.04, 0.02, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.45},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.45},
+        "back": {"bone": "Spine2", "position": [0.0, 0.02, -0.07], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.45},
+        "head": {"bone": "Head", "position": [0.0, 0.06, 0.0], "scale": 0.45}
+      }
+    },
+    {
+      "id": "folk_gnome_woman_chain",
+      "scene": "res://assets/models/folk/gnome_woman_chain.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.03,
+      "collision_radius": 0.32,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.41,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.45},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.04, 0.02, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.45},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.45},
+        "back": {"bone": "Spine2", "position": [0.0, 0.02, -0.07], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.45},
+        "head": {"bone": "Head", "position": [0.0, 0.06, 0.0], "scale": 0.45}
+      }
+    },
+    {
+      "id": "folk_gnome_woman_plate",
+      "scene": "res://assets/models/folk/gnome_woman_plate.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.03,
+      "collision_radius": 0.32,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.41,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.45},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.04, 0.02, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.45},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.45},
+        "back": {"bone": "Spine2", "position": [0.0, 0.02, -0.07], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.45},
+        "head": {"bone": "Head", "position": [0.0, 0.06, 0.0], "scale": 0.45}
+      }
+    },
+    {
+      "id": "folk_halfling_woman_cloth",
+      "scene": "res://assets/models/folk/halfling_woman_cloth.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.17,
+      "collision_radius": 0.35,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.53,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.54},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.05, 0.03, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.54},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.54},
+        "back": {"bone": "Spine2", "position": [0.0, 0.03, -0.09], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.54},
+        "head": {"bone": "Head", "position": [0.0, 0.08, 0.0], "scale": 0.54}
+      }
+    },
+    {
+      "id": "folk_halfling_woman_leather",
+      "scene": "res://assets/models/folk/halfling_woman_leather.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.17,
+      "collision_radius": 0.35,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.53,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.54},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.05, 0.03, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.54},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.54},
+        "back": {"bone": "Spine2", "position": [0.0, 0.03, -0.09], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.54},
+        "head": {"bone": "Head", "position": [0.0, 0.08, 0.0], "scale": 0.54}
+      }
+    },
+    {
+      "id": "folk_halfling_woman_chain",
+      "scene": "res://assets/models/folk/halfling_woman_chain.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.17,
+      "collision_radius": 0.35,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.53,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.54},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.05, 0.03, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.54},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.54},
+        "back": {"bone": "Spine2", "position": [0.0, 0.03, -0.09], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.54},
+        "head": {"bone": "Head", "position": [0.0, 0.08, 0.0], "scale": 0.54}
+      }
+    },
+    {
+      "id": "folk_halfling_woman_plate",
+      "scene": "res://assets/models/folk/halfling_woman_plate.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.17,
+      "collision_radius": 0.35,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.53,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.54},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.05, 0.03, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.54},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.54},
+        "back": {"bone": "Spine2", "position": [0.0, 0.03, -0.09], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.54},
+        "head": {"bone": "Head", "position": [0.0, 0.08, 0.0], "scale": 0.54}
+      }
+    },
+    {
+      "id": "folk_frostmane_woman_cloth",
+      "scene": "res://assets/models/folk/frostmane_woman_cloth.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.06,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 1.08,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.09},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.11, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.09},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.09},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.17], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.09},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.09}
+      }
+    },
+    {
+      "id": "folk_frostmane_woman_leather",
+      "scene": "res://assets/models/folk/frostmane_woman_leather.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.06,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 1.08,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.09},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.11, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.09},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.09},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.17], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.09},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.09}
+      }
+    },
+    {
+      "id": "folk_frostmane_woman_chain",
+      "scene": "res://assets/models/folk/frostmane_woman_chain.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.06,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 1.08,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.09},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.11, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.09},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.09},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.17], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.09},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.09}
+      }
+    },
+    {
+      "id": "folk_frostmane_woman_plate",
+      "scene": "res://assets/models/folk/frostmane_woman_plate.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.06,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 1.08,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.09},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.11, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.09},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.09},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.17], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.09},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.09}
+      }
+    },
+    {
+      "id": "folk_frostmane_man_cloth",
+      "scene": "res://assets/models/folk/frostmane_man_cloth.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.14,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 1.11,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.15},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.12, 0.06, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.15},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.15},
+        "back": {"bone": "Spine2", "position": [0.0, 0.06, -0.18], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.15},
+        "head": {"bone": "Head", "position": [0.0, 0.16, 0.0], "scale": 1.15}
+      }
+    },
+    {
+      "id": "folk_frostmane_man_leather",
+      "scene": "res://assets/models/folk/frostmane_man_leather.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.14,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 1.11,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.15},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.12, 0.06, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.15},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.15},
+        "back": {"bone": "Spine2", "position": [0.0, 0.06, -0.18], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.15},
+        "head": {"bone": "Head", "position": [0.0, 0.16, 0.0], "scale": 1.15}
+      }
+    },
+    {
+      "id": "folk_frostmane_man_chain",
+      "scene": "res://assets/models/folk/frostmane_man_chain.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.14,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 1.11,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.15},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.12, 0.06, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.15},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.15},
+        "back": {"bone": "Spine2", "position": [0.0, 0.06, -0.18], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.15},
+        "head": {"bone": "Head", "position": [0.0, 0.16, 0.0], "scale": 1.15}
+      }
+    },
+    {
+      "id": "folk_frostmane_man_plate",
+      "scene": "res://assets/models/folk/frostmane_man_plate.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.14,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 1.11,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.15},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.12, 0.06, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.15},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.07, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.15},
+        "back": {"bone": "Spine2", "position": [0.0, 0.06, -0.18], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.15},
+        "head": {"bone": "Head", "position": [0.0, 0.16, 0.0], "scale": 1.15}
+      }
+    },
+    {
+      "id": "folk_duskborn_woman_cloth",
+      "scene": "res://assets/models/folk/duskborn_woman_cloth.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.92,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.98,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.0},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.10, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.16], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.0},
+        "head": {"bone": "Head", "position": [0.0, 0.14, 0.0], "scale": 1.0}
+      }
+    },
+    {
+      "id": "folk_duskborn_woman_leather",
+      "scene": "res://assets/models/folk/duskborn_woman_leather.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.92,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.98,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.0},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.10, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.16], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.0},
+        "head": {"bone": "Head", "position": [0.0, 0.14, 0.0], "scale": 1.0}
+      }
+    },
+    {
+      "id": "folk_duskborn_woman_chain",
+      "scene": "res://assets/models/folk/duskborn_woman_chain.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.92,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.98,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.0},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.10, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.16], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.0},
+        "head": {"bone": "Head", "position": [0.0, 0.14, 0.0], "scale": 1.0}
+      }
+    },
+    {
+      "id": "folk_duskborn_woman_plate",
+      "scene": "res://assets/models/folk/duskborn_woman_plate.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.92,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.98,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.0},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.10, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.16], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.0},
+        "head": {"bone": "Head", "position": [0.0, 0.14, 0.0], "scale": 1.0}
+      }
+    },
+    {
+      "id": "folk_duskborn_man_cloth",
+      "scene": "res://assets/models/folk/duskborn_man_cloth.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.98,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.99,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.04},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.10, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.04},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.04},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.17], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.04},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.04}
+      }
+    },
+    {
+      "id": "folk_duskborn_man_leather",
+      "scene": "res://assets/models/folk/duskborn_man_leather.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.98,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.99,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.04},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.10, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.04},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.04},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.17], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.04},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.04}
+      }
+    },
+    {
+      "id": "folk_duskborn_man_chain",
+      "scene": "res://assets/models/folk/duskborn_man_chain.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.98,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.99,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.04},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.10, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.04},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.04},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.17], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.04},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.04}
+      }
+    },
+    {
+      "id": "folk_duskborn_man_plate",
+      "scene": "res://assets/models/folk/duskborn_man_plate.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.98,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.99,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.04},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.10, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.04},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.04},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.17], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.04},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.04}
+      }
+    },
+    {
+      "id": "folk_elf_woman_leather",
+      "scene": "res://assets/models/folk/elf_woman_leather.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.84,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.86,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.95},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.09, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.95},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.95},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.15], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.95},
+        "head": {"bone": "Head", "position": [0.0, 0.13, 0.0], "scale": 0.95}
+      }
+    },
+    {
+      "id": "folk_elf_woman_chain",
+      "scene": "res://assets/models/folk/elf_woman_chain.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.84,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.86,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.95},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.09, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.95},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.95},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.15], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.95},
+        "head": {"bone": "Head", "position": [0.0, 0.13, 0.0], "scale": 0.95}
+      }
+    },
+    {
+      "id": "folk_elf_woman_plate",
+      "scene": "res://assets/models/folk/elf_woman_plate.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.84,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.86,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.95},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.09, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.95},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.95},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.15], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.95},
+        "head": {"bone": "Head", "position": [0.0, 0.13, 0.0], "scale": 0.95}
+      }
+    },
+    {
+      "id": "folk_elf_man_cloth",
+      "scene": "res://assets/models/folk/elf_man_cloth.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.95,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 1.0,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.02},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.10, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.02},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.02},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.16], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.02},
+        "head": {"bone": "Head", "position": [0.0, 0.14, 0.0], "scale": 1.02}
+      }
+    },
+    {
+      "id": "folk_human_woman_cloth",
+      "scene": "res://assets/models/folk/human_woman_cloth.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.93,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.95,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.0},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.10, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.16], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.0},
+        "head": {"bone": "Head", "position": [0.0, 0.14, 0.0], "scale": 1.0}
+      }
+    },
+    {
+      "id": "folk_human_man_leather",
+      "scene": "res://assets/models/folk/human_man_leather.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.92,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.96,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.0},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.10, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.16], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.0},
+        "head": {"bone": "Head", "position": [0.0, 0.14, 0.0], "scale": 1.0}
+      }
+    },
+    {
+      "id": "folk_human_man_plate",
+      "scene": "res://assets/models/folk/human_man_plate.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.92,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.96,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 1.0},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.10, 0.05, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.06, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 1.0},
+        "back": {"bone": "Spine2", "position": [0.0, 0.05, -0.16], "rotation_deg": [0.0, 0.0, 35.0], "scale": 1.0},
+        "head": {"bone": "Head", "position": [0.0, 0.14, 0.0], "scale": 1.0}
+      }
+    },
+    {
+      "id": "folk_dwarf_man_cloth",
+      "scene": "res://assets/models/folk/dwarf_man_cloth.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.49,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.63,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.04, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.71},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.07, 0.04, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.71},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.04, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.71},
+        "back": {"bone": "Spine2", "position": [0.0, 0.04, -0.11], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.71},
+        "head": {"bone": "Head", "position": [0.0, 0.10, 0.0], "scale": 0.71}
+      }
+    },
+    {
+      "id": "folk_halfling_man_plate",
+      "scene": "res://assets/models/folk/halfling_man_plate.glb",
+      "scale": 1.0,
+      "nameplate_height": 1.21,
+      "collision_radius": 0.35,
+      "yaw_offset_deg": 180,
+      "animations": "polyfork_humanoid",
+      "stride": 0.54,
+      "class_style": false,
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#b08a6a"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [-0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, -90.0], "scale": 0.57},
+        "off_hand": {"bone": "LeftForeArm", "position": [0.06, 0.03, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.57},
+        "off_hand_held": {"bone": "LeftHand", "position": [0.03, 0.0, 0.0], "rotation_deg": [0.0, 0.0, 90.0], "scale": 0.57},
+        "back": {"bone": "Spine2", "position": [0.0, 0.03, -0.09], "rotation_deg": [0.0, 0.0, 35.0], "scale": 0.57},
+        "head": {"bone": "Head", "position": [0.0, 0.08, 0.0], "scale": 0.57}
+      }
+    },
+    {
       "id": "polyfork_orc_warrior",
       "scene": "res://assets/models/polyfork/orc_warrior.glb",
       "scale": 1.0,

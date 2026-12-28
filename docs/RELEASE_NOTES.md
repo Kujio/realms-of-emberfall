@@ -1,3 +1,23 @@
+# Realms of Emberfall 0.67.0
+
+Every people in its own body. The protocol is still v45 and the database is unchanged: servers and clients of 0.66.0 and 0.67.0 work together.
+
+## Downloads
+
+- `EmberfallSetup-0.67.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.67.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **The women of the Morrok, Deepkin, Tinkerling and Hollowfolk** have bodies, faces and hair of their own.
+- **Frostmane and Duskborn look like peoples of their own**: tall, fair clansfolk with plaits, beards and war paint; grey exiles with long ears and white hair.
+- **Every race has its own clothes** for cloth, leather, chain and plate, and all the armour and cloaks fit.
+- Your characters keep everything they have; only how they look changes.
+
 # Realms of Emberfall 0.66.0
 
 A full set of armour, and cloaks. The protocol is now v45: **update the server and the clients together**. The database is unchanged.
