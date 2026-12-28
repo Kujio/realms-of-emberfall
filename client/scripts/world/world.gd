@@ -212,7 +212,7 @@ func _ready() -> void:
 	local_player = LocalPlayer.new()
 	local_player.name = "LocalPlayer"
 	local_player.setup(info, str(me.get("name", Session.username)), str(me.get("class_id", "")), str(me.get("race", "")),
-		int(me.get("gender", 0)))
+		int(me.get("gender", 0)), int(me.get("look", 0)))
 	local_player.geom = zone.geom
 	local_player.roads = Routes.walk_roads(zone)  # Phase 33: faster on them, as the server steps
 	# Across a zone line the input counter continues ZONE_CHANGE_SEQ_GAP above the old world's (the server
@@ -816,6 +816,9 @@ func interact() -> void:
 		"recruiter":
 			hud.companions.set("wanted", true)
 			Net.send(Proto.encode_recruiter_open({"npc_id": target_id}))
+		"barber":  # Phase 75
+			hud.barber.set("wanted", true)
+			Net.send(Proto.encode_barber_open({"npc_id": target_id}))
 		"delver":  # Phase 66
 			hud.delves.set("wanted", true)
 			Net.send(Proto.encode_delve_open({"npc_id": target_id, "depth": 0}))
@@ -1076,6 +1079,24 @@ func _on_equipment(msg: Dictionary) -> void:
 			r.set_carry(str(msg.get("carry", "")), msg.get("wares", []) as Array)  # Phase 43: a camp member bringing something home
 		else:
 			r.set_equipment(held)
+
+
+## Phase 75: somebody, or we, have been to a barber.
+func _on_look(eid: int, look: int) -> void:
+	if eid == my_id:
+		local_player.set_chosen_look(look)
+		_my_character()["look"] = look
+	elif remotes.has(eid):
+		(remotes[eid] as RemoteEntity).set_chosen_look(look)
+
+
+## Phase 75: how the barber's window shows us.
+func _in_the_chair() -> Dictionary:
+	return {"race": local_player.race, "gender": local_player.gender, "class_id": local_player.class_id, "equipment": local_player.equipment}
+
+
+func restyle(npc_id: int, look: int, cost: int) -> void:
+	Net.send(Proto.encode_barber_restyle({"npc_id": npc_id, "look": look, "cost": cost}))
 
 
 func trainer_buy(npc_id: int, item_id: String) -> void:
@@ -1582,6 +1603,14 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.EVENT_STATE:
 			hud.events.call("set_state", msg)
 			event_marks.apply(msg)
+		Proto.BARBER_WINDOW:
+			if bool(hud.barber.call("window_wanted")):
+				if not bool(hud.barber.call("any_window_open")):
+					_close_other_npc_windows()
+					hud.crafts.call("close_windows")
+				hud.barber.call("show_window", msg)
+		Proto.ENTITY_LOOK:
+			_on_look(int(msg["entity_id"]), int(msg["look"]))
 		Proto.DELVE_OFFERS:
 			if bool(hud.delves.call("offers_wanted")):
 				if not bool(hud.delves.call("any_window_open")):
@@ -2061,6 +2090,8 @@ func _build_hud() -> void:
 	hud.spells.connect("rez_answer", rez_answer)
 	hud.class_ui.connect("pet_command", send_pet_command)
 	hud.class_ui.connect("hotbar_command", run_hotbar_command)
+	hud.barber.connect("restyle_chosen", restyle)
+	hud.barber.set("self_source", _in_the_chair)
 	hud.companions.connect("hire_chosen", hire_companion)
 	hud.companions.connect("ordered", order_companions)
 	hud.companions.connect("gift_chosen", give_keepsake)  # Phase 63
@@ -2191,6 +2222,7 @@ func _close_offers() -> void:
 	hud.crafts.call("close_windows")
 	hud.companions.call("close_windows")
 	hud.delves.call("close_windows")
+	hud.barber.call("close_windows")
 
 
 ## Opening a station closes every other NPC window: the vendor, bank and auction (items), the trainer,
@@ -2202,6 +2234,7 @@ func _close_other_npc_windows() -> void:
 	hud.world_ui.call("close_dialog")
 	hud.companions.call("close_windows")
 	hud.delves.call("close_windows")
+	hud.barber.call("close_windows")
 
 
 func _overlay_open() -> bool:

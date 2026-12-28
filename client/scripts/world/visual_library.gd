@@ -6,7 +6,8 @@
 extends RefCounted
 
 const ArmorMesh := preload("res://scripts/world/armor_mesh.gd")
-const GEAR_SLOTS: Array[String] = ["main_hand", "off_hand", "ranged", "chest", "head", "shoulders", "hands", "waist", "feet", "legs", "arms", "wrist1", "wrist2", "back"]
+const HeadMesh := preload("res://scripts/world/head_mesh.gd")
+const GEAR_SLOTS: Array[String] = ["main_hand", "off_hand", "ranged", "chest", "head", "shoulders", "hands", "waist", "feet", "legs", "arms", "wrist1", "wrist2", "back", "face"]
 const DATA_PATH: String = "res://data/visuals.json"
 const GENDERS: Array[String] = ["female", "male"]
 const FALLBACK_MODEL: Dictionary = {
@@ -109,7 +110,8 @@ static func gender_name(gender: int) -> String:
 ## `equipment` (GEAR_SLOTS: item ids) replaces the class's default held items
 ## with what the character actually wears, picks the outfit from the chest piece and shows a helmet while a
 ## head item is worn; null keeps the class defaults (character select previews).
-static func player_look(race_id: String, gender: int, class_id: String, equipment: Variant = null) -> Dictionary:
+## `chosen` (Phase 75): the face, hair and colours they chose, as the server sends them (HeadMesh); 0 = the first of each.
+static func player_look(race_id: String, gender: int, class_id: String, equipment: Variant = null, chosen: int = 0) -> Dictionary:
 	var race: Dictionary = _section("races").get(race_id, {}) as Dictionary
 	var g: Dictionary = race.get(gender_name(gender), {}) as Dictionary
 	var outfit: Dictionary = outfit_for(class_id, equipment)
@@ -141,6 +143,9 @@ static func player_look(race_id: String, gender: int, class_id: String, equipmen
 	var tint: String = str(outfit.get("tint", ""))
 	if tint.is_valid_html_color() and Color.html(tint) != Color.WHITE:
 		look["outfit_tint"] = Color.html(tint)
+	var people: String = HeadMesh.people_of(race_id, gender)
+	if HeadMesh.has_heads(people):
+		look["head"] = {"people": people, "look": chosen}
 	# Phase 72, 73: what is worn is drawn as pieces of their own, over the outfit.
 	var fits: bool = ArmorMesh.fits(model_id)
 	if fits and equipment is Dictionary:

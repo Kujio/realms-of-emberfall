@@ -47,6 +47,9 @@ struct CharacterRecord {
   std::string class_id;
   std::string city;
   int gender = 0;  // 0 = female, 1 = male (fixed at creation)
+  // Phase 75 (schema v18): how it looks (game/looks.hpp), and how many visits to a barber cost it nothing.
+  std::uint32_t look = 0;
+  int free_restyles = 0;
   int level = 1;
   std::string zone;
   float x = 0.0f;

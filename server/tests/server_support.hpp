@@ -230,7 +230,7 @@ struct Client {
   // Full happy path up to standing in the world.
   proto::EnterWorldResult login_and_enter(const std::string& user, const std::string& name, const std::string& class_id = "warrior") {
     login(user);
-    send(proto::CharCreate{name, "highlander", class_id, "emberhold", 0});
+    send(proto::CharCreate{name, "highlander", class_id, "emberhold", 0, 0});
     h.tick();
     auto created = h.last<proto::CharCreateResult>(peer);
     REQUIRE(created);

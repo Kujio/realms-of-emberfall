@@ -69,15 +69,14 @@ player corpses. The Quaternius RPG Characters and mannequin were removed from th
 ## Player characters (Phase 9, 74)
 
 Since Phase 74 every race and gender has bodies of its own, for each kind of armour: Polyfork characters, and 40 made from them by
-`tools/gen_folk.py`. `content/appearance.json` lists each race's `outfits`. What is still thin:
+`tools/gen_folk.py`. Since Phase 75 their heads are chosen by the player (`content/looks.json`, `tools/gen_looks.py`). `content/appearance.json` lists each race's `outfits`. What is still thin:
 
 | Missing | Stand-in today |
 |---|---|
 | Male Morrok cloth; male Tinkerling leather and chain | The outfit of another kind of armour, on the same people |
 | Male Vaelith plate, male Deepkin chain, female Highlander chain | The outfit of another kind of armour, on the same person |
-| One face in every outfit for the pack's own men, and for the female Highlander in leather | Each Polyfork character has its own face |
-| Faces, hair and beards to choose from | One for each people and gender |
-| Gnome and Dwarf Knight heads | The Dwarf Knight has no scalp under its helmet, so its helmet always shows |
+| Hair that shows under circlets and open hoods | All hair is hidden under any headgear |
+| Hair that moves | Hair is stiff: it follows the head |
 
-All worn armour shows as pieces of its own since Phase 73, except masks (the face slot). The skirts of the
+All worn armour shows as pieces of its own since Phase 73, and masks since Phase 75. The skirts of the
 models' own outfits stay under it, tinted by the chest's tier (`appearance.json` → `armor_tiers`).

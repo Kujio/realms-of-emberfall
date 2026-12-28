@@ -76,7 +76,7 @@ const NpcEntity* Zone::npc_in_reach(const PlayerEntity& p, EntityId npc, const c
 }
 
 std::string Zone::held_item(const PlayerEntity& p, EquipSlot slot) const {
-  if (slot == EquipSlot::Head && p.hide_helmet) return {};  // Phase 73: worn all the same, but nobody sees it
+  if ((slot == EquipSlot::Head || slot == EquipSlot::Face) && p.hide_helmet) return {};  // Phase 73: worn all the same, but nobody sees it (Phase 75: nor a mask)
   const auto& s = p.inv.equip[static_cast<std::size_t>(slot)];
   return s.empty() ? std::string() : s.item_id;
 }
@@ -94,7 +94,7 @@ std::string Zone::equipment_sig(const PlayerEntity& p) const {
   std::string sig;
   for (EquipSlot s : {EquipSlot::Primary, EquipSlot::Secondary, EquipSlot::Ranged, EquipSlot::Chest, EquipSlot::Head,
                       EquipSlot::Shoulders, EquipSlot::Hands, EquipSlot::Waist, EquipSlot::Feet, EquipSlot::Legs, EquipSlot::Arms,
-                      EquipSlot::Wrist1, EquipSlot::Wrist2, EquipSlot::Back}) {
+                      EquipSlot::Wrist1, EquipSlot::Wrist2, EquipSlot::Back, EquipSlot::Face}) {
     sig += held_item(p, s);
     sig += '|';
   }
@@ -124,7 +124,7 @@ void Zone::broadcast_equipment(PlayerEntity& p, ZoneSink& sink) {
   const proto::EntityEquipment msg{p.id, main, off, ranged, chest, head, "", {}, held_item(p, EquipSlot::Shoulders),
                                    held_item(p, EquipSlot::Hands), held_item(p, EquipSlot::Waist), held_item(p, EquipSlot::Feet),
                                    held_item(p, EquipSlot::Legs), held_item(p, EquipSlot::Arms), held_item(p, EquipSlot::Wrist1),
-                                   held_item(p, EquipSlot::Wrist2), held_item(p, EquipSlot::Back)};
+                                   held_item(p, EquipSlot::Wrist2), held_item(p, EquipSlot::Back), held_item(p, EquipSlot::Face)};
   proto::encode_packet_into(msg, send_buf_);
   for (auto& [oid, o] : players_)
     if (oid == p.id || std::binary_search(o.known.begin(), o.known.end(), p.id)) sink.zone_send(o, proto::EntityEquipment::kChannel, send_buf_);

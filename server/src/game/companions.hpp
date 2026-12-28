@@ -77,6 +77,7 @@ struct CompanionDef {
   std::string kind;
   std::string race;
   std::uint8_t gender = 0;  // 0 = female, 1 = male
+  std::uint32_t look = 0;   // Phase 75: as a player's (game/looks.hpp)
   std::string zone;         // whose recruiter offers them
   std::string text;
   std::string greeting;
@@ -155,7 +156,7 @@ struct CompanionBody {
   float damage_mult = 1.0f;    // of its abilities: its kind's share, and what a keepsake adds
   float heal_mult = 1.0f;
   std::array<int, 6> resists{};
-  std::array<std::string, 14> held;  // item ids, in EntityEquipment's order: main hand, off hand, ranged, chest, head, shoulders, hands, waist, feet, legs, arms, wrists, back
+  std::array<std::string, 15> held;  // item ids, in EntityEquipment's order: main hand, off hand, ranged, chest, head, shoulders, hands, waist, feet, legs, arms, wrists, back, face
 };
 // `keepsake`: what it was given to carry (nullptr = nothing); one above its level does nothing yet.
 CompanionBody companion_body(const Content& c, const CompanionDef& who, const CompanionKindDef& kind, int level, const ItemDef* keepsake = nullptr);

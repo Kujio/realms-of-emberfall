@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 45;
+inline constexpr std::uint16_t kProtocolVersion = 46;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -182,6 +182,10 @@ enum class MsgId : std::uint16_t {
   GuildBankRoom = 191,
   GuildBankLimit = 192,
   HelmetShow = 193,
+  BarberOpen = 194,
+  BarberWindow = 195,
+  BarberRestyle = 196,
+  EntityLook = 197,
 };
 
 struct CharSummary {
@@ -207,6 +211,8 @@ struct CharSummary {
   std::string wrist1;
   std::string wrist2;
   std::string back;
+  std::string face;
+  std::uint32_t look{};
   void encode(Writer& w) const {
     w.u64(id);
     w.str(name, 15);
@@ -230,6 +236,8 @@ struct CharSummary {
     w.str(wrist1, 32);
     w.str(wrist2, 32);
     w.str(back, 32);
+    w.str(face, 32);
+    w.u32(look);
   }
   bool decode(Reader& r) {
     if (!r.u64(id)) return false;
@@ -254,6 +262,8 @@ struct CharSummary {
     if (!r.str(wrist1, 32)) return false;
     if (!r.str(wrist2, 32)) return false;
     if (!r.str(back, 32)) return false;
+    if (!r.str(face, 32)) return false;
+    if (!r.u32(look)) return false;
     return true;
   }
 };
@@ -1818,12 +1828,14 @@ struct CharCreate {
   std::string class_id;
   std::string city;
   std::uint8_t gender{};
+  std::uint32_t look{};
   void encode(Writer& w) const {
     w.str(name, 32);
     w.str(race, 32);
     w.str(class_id, 32);
     w.str(city, 32);
     w.u8(gender);
+    w.u32(look);
   }
   bool decode(Reader& r) {
     if (!r.str(name, 32)) return false;
@@ -1831,6 +1843,7 @@ struct CharCreate {
     if (!r.str(class_id, 32)) return false;
     if (!r.str(city, 32)) return false;
     if (!r.u8(gender)) return false;
+    if (!r.u32(look)) return false;
     return true;
   }
 };
@@ -2063,6 +2076,8 @@ struct EntitySpawn {
   std::string wrist1;
   std::string wrist2;
   std::string back;
+  std::string face;
+  std::uint32_t look{};
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.u8(kind);
@@ -2106,6 +2121,8 @@ struct EntitySpawn {
     w.str(wrist1, 32);
     w.str(wrist2, 32);
     w.str(back, 32);
+    w.str(face, 32);
+    w.u32(look);
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -2154,6 +2171,8 @@ struct EntitySpawn {
     if (!r.str(wrist1, 32)) return false;
     if (!r.str(wrist2, 32)) return false;
     if (!r.str(back, 32)) return false;
+    if (!r.str(face, 32)) return false;
+    if (!r.u32(look)) return false;
     return true;
   }
 };
@@ -3369,6 +3388,7 @@ struct EntityEquipment {
   std::string wrist1;
   std::string wrist2;
   std::string back;
+  std::string face;
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.str(main_hand, 32);
@@ -3392,6 +3412,7 @@ struct EntityEquipment {
     w.str(wrist1, 32);
     w.str(wrist2, 32);
     w.str(back, 32);
+    w.str(face, 32);
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -3420,6 +3441,7 @@ struct EntityEquipment {
     if (!r.str(wrist1, 32)) return false;
     if (!r.str(wrist2, 32)) return false;
     if (!r.str(back, 32)) return false;
+    if (!r.str(face, 32)) return false;
     return true;
   }
 };
@@ -6002,6 +6024,90 @@ struct HelmetShow {
   }
 };
 
+struct BarberOpen {
+  static constexpr MsgId kId = MsgId::BarberOpen;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "BarberOpen";
+  std::uint32_t npc_id{};
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    return true;
+  }
+};
+
+struct BarberWindow {
+  static constexpr MsgId kId = MsgId::BarberWindow;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "BarberWindow";
+  std::uint32_t npc_id{};
+  std::string name;
+  std::string text;
+  std::uint8_t free{};
+  std::uint64_t cost{};
+  std::uint32_t look{};
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+    w.str(name, 64);
+    w.str(text, 256);
+    w.u8(free);
+    w.u64(cost);
+    w.u32(look);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    if (!r.str(name, 64)) return false;
+    if (!r.str(text, 256)) return false;
+    if (!r.u8(free)) return false;
+    if (!r.u64(cost)) return false;
+    if (!r.u32(look)) return false;
+    return true;
+  }
+};
+
+struct BarberRestyle {
+  static constexpr MsgId kId = MsgId::BarberRestyle;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "BarberRestyle";
+  std::uint32_t npc_id{};
+  std::uint32_t look{};
+  std::uint64_t cost{};
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+    w.u32(look);
+    w.u64(cost);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    if (!r.u32(look)) return false;
+    if (!r.u64(cost)) return false;
+    return true;
+  }
+};
+
+struct EntityLook {
+  static constexpr MsgId kId = MsgId::EntityLook;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "EntityLook";
+  std::uint32_t entity_id{};
+  std::uint32_t look{};
+  void encode(Writer& w) const {
+    w.u32(entity_id);
+    w.u32(look);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(entity_id)) return false;
+    if (!r.u32(look)) return false;
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -6159,6 +6265,10 @@ inline const char* msg_name(std::uint16_t id) {
     case 191: return "GuildBankRoom";
     case 192: return "GuildBankLimit";
     case 193: return "HelmetShow";
+    case 194: return "BarberOpen";
+    case 195: return "BarberWindow";
+    case 196: return "BarberRestyle";
+    case 197: return "EntityLook";
     default: return "Unknown";
   }
 }
@@ -6321,6 +6431,10 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 191: dir = Direction::ClientToServer; channel = 0; return true;
     case 192: dir = Direction::ClientToServer; channel = 0; return true;
     case 193: dir = Direction::ClientToServer; channel = 0; return true;
+    case 194: dir = Direction::ClientToServer; channel = 0; return true;
+    case 195: dir = Direction::ServerToClient; channel = 0; return true;
+    case 196: dir = Direction::ClientToServer; channel = 0; return true;
+    case 197: dir = Direction::ServerToClient; channel = 0; return true;
     default: return false;
   }
 }
@@ -6522,6 +6636,10 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 191: { GuildBankRoom m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 192: { GuildBankLimit m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 193: { HelmetShow m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 194: { BarberOpen m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 195: { BarberWindow m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 196: { BarberRestyle m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 197: { EntityLook m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

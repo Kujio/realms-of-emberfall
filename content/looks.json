@@ -1,0 +1,150 @@
+{
+ "_comment": "Phase 75: what a player may choose of a character's looks, by race and gender. The first of each list is what characters had before Phase 75. A look is stored as numbers (places in these lists): add to the end of a list, never take out or reorder. Every list holds 16 at most. Colours are written as the models' are, which the client shows a good shade deeper. The heads themselves are made by tools/gen_looks.py; hair, beards and marks are named by its ids (docs/MODELS.md).",
+ "restyle": {"coin_per_level": 50, "coin_least": 100},
+ "peoples": {
+  "deepkin_female": {
+   "faces": 5,
+   "hair": [["own", "Braided mane"], ["long", "Long and straight"], ["waves", "Long waves"], ["bob", "Bob"], ["curls", "Curls"], ["bun", "Bun"], ["tail", "Horsetail"], ["plaits", "Two plaits"], ["crown_braid", "Crown braid"], ["crest", "Crest"], ["shorn", "Shorn"]],
+   "beards": [],
+   "marks": [["none", "None"], ["freckles", "Freckles"], ["chin", "Chin marks"], ["stroke", "Long stripes"], ["scar", "Scar over the eye"]],
+   "skin": [["As born", "#e0ad93"], ["Pale", "#f4d8c8"], ["Ruddy", "#eec7b5"], ["Clay", "#ddbca6"], ["Bronze", "#caad94"], ["Umber", "#b09381"], ["Stone", "#d1cdc9"]],
+   "hair_colours": [["As born", "#a74b27"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"], ["Iron", "#a4a7ab"]],
+   "eyes": [["As born", "#5a321c"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"], ["Gold", "#e9cd7d"]]
+  },
+  "deepkin_male": {
+   "faces": 5,
+   "hair": [["own", "Clan strip"], ["cropped", "Cropped"], ["swept", "Swept back"], ["combed", "Combed up"], ["loose", "Loose"], ["tail", "Horsetail"], ["tousled", "Tight curls"], ["crest", "Crest"], ["shorn", "Shorn"], ["bald", "Bald"]],
+   "beards": [["own", "Clan braids"], ["none", "Clean-shaven"], ["stubble", "Stubble"], ["short", "Short beard"], ["moustache", "Moustache"], ["goatee", "Goatee"], ["full", "Full beard"], ["long", "Long beard"], ["braided", "Braided beard"]],
+   "marks": [["none", "None"], ["scar", "Scar over the eye"], ["brow", "Brow marks"], ["stroke", "Long stripes"], ["scar_cheek", "Scarred cheek"]],
+   "skin": [["As born", "#d6a282"], ["Pale", "#f4d8c8"], ["Ruddy", "#eec7b5"], ["Clay", "#ddbca6"], ["Bronze", "#caad94"], ["Umber", "#b09381"], ["Stone", "#d1cdc9"]],
+   "hair_colours": [["As born", "#af4923"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"], ["Iron", "#a4a7ab"]],
+   "eyes": [["As born", "#1c1616"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"], ["Gold", "#e9cd7d"]]
+  },
+  "duskborn_female": {
+   "faces": 5,
+   "hair": [["own", "Circlet and long hair"], ["long", "Long and straight"], ["waves", "Long waves"], ["bob", "Bob"], ["curls", "Curls"], ["bun", "Bun"], ["tail", "Horsetail"], ["plaits", "Two plaits"], ["crown_braid", "Crown braid"], ["crest", "Crest"], ["shorn", "Shorn"]],
+   "beards": [],
+   "marks": [["none", "None"], ["tears", "Tear marks"], ["brow", "Brow marks"], ["stroke", "Long stripes"], ["mask", "Eye band"]],
+   "skin": [["As born", "#aaa8b8"], ["Pale ash", "#d7d7de"], ["Slate", "#bec0d0"], ["Indigo", "#adadc6"], ["Violet", "#c5b9d1"], ["Steel", "#b9c8d3"], ["Charcoal", "#a2a1ac"]],
+   "hair_colours": [["As born", "#eeecf2"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"], ["Violet", "#af99c2"], ["Midnight blue", "#8693b2"], ["Ash rose", "#d4b6c2"]],
+   "eyes": [["As born", "#c23a4c"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"], ["Violet", "#c29cdd"], ["White", "#f0f2f7"]]
+  },
+  "duskborn_male": {
+   "faces": 5,
+   "hair": [["own", "Long and swept"], ["fringe", "Long with a fringe"], ["cropped", "Cropped"], ["swept", "Swept back"], ["combed", "Combed up"], ["loose", "Loose"], ["tail", "Horsetail"], ["tousled", "Tight curls"], ["crest", "Crest"], ["shorn", "Shorn"], ["bald", "Bald"]],
+   "beards": [["none", "Clean-shaven"], ["stubble", "Stubble"], ["moustache", "Moustache"], ["goatee", "Goatee"], ["short", "Short beard"]],
+   "marks": [["none", "None"], ["tears", "Tear marks"], ["brow", "Brow marks"], ["stroke", "Long stripes"], ["mask", "Eye band"]],
+   "skin": [["As born", "#aaa8b8"], ["Pale ash", "#d7d7de"], ["Slate", "#bec0d0"], ["Indigo", "#adadc6"], ["Violet", "#c5b9d1"], ["Steel", "#b9c8d3"], ["Charcoal", "#a2a1ac"]],
+   "hair_colours": [["As born", "#eeecf2"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"], ["Violet", "#af99c2"], ["Midnight blue", "#8693b2"], ["Ash rose", "#d4b6c2"]],
+   "eyes": [["As born", "#c23a4c"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"], ["Violet", "#c29cdd"], ["White", "#f0f2f7"]]
+  },
+  "frostmane_female": {
+   "faces": 5,
+   "hair": [["own", "War plaits"], ["long", "Long and straight"], ["waves", "Long waves"], ["bob", "Bob"], ["curls", "Curls"], ["bun", "Bun"], ["tail", "Horsetail"], ["plaits", "Two plaits"], ["crown_braid", "Crown braid"], ["crest", "Crest"], ["shorn", "Shorn"]],
+   "beards": [],
+   "marks": [["strokes", "Cheek stripes"], ["none", "None"], ["mask", "Eye band"], ["stroke", "Long stripes"], ["freckles", "Freckles"], ["scar", "Scar over the eye"]],
+   "skin": [["As born", "#f0dccf"], ["Snow", "#faf2ec"], ["Rosy", "#f2d5c8"], ["Weathered", "#ebd4c4"], ["Tan", "#dec3af"], ["Brown", "#c5a792"], ["Rime", "#d7e0e6"]],
+   "hair_colours": [["As born", "#dccb9c"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"], ["Ice blue", "#d5e3ea"]],
+   "eyes": [["As born", "#5b9cc4"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"], ["Ice", "#d4e9f3"]]
+  },
+  "frostmane_male": {
+   "faces": 5,
+   "hair": [["own", "Wild mane"], ["cropped", "Cropped"], ["swept", "Swept back"], ["combed", "Combed up"], ["loose", "Loose"], ["tail", "Horsetail"], ["tousled", "Tight curls"], ["crest", "Crest"], ["shorn", "Shorn"], ["bald", "Bald"]],
+   "beards": [["own", "Great beard"], ["none", "Clean-shaven"], ["stubble", "Stubble"], ["short", "Short beard"], ["moustache", "Moustache"], ["goatee", "Goatee"], ["full", "Full beard"], ["long", "Long beard"], ["braided", "Braided beard"], ["elder", "Elder's beard"]],
+   "marks": [["none", "None"], ["strokes", "Cheek stripes"], ["mask", "Eye band"], ["stroke", "Long stripes"], ["scar", "Scar over the eye"]],
+   "skin": [["As born", "#f0dccf"], ["Snow", "#faf2ec"], ["Rosy", "#f2d5c8"], ["Weathered", "#ebd4c4"], ["Tan", "#dec3af"], ["Brown", "#c5a792"], ["Rime", "#d7e0e6"]],
+   "hair_colours": [["As born", "#dccb9c"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"], ["Ice blue", "#d5e3ea"]],
+   "eyes": [["As born", "#4b83a8"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"], ["Ice", "#d4e9f3"]]
+  },
+  "highlander_female": {
+   "faces": 5,
+   "hair": [["own", "Side braid"], ["long", "Long and straight"], ["waves", "Long waves"], ["bob", "Bob"], ["curls", "Curls"], ["bun", "Bun"], ["tail", "Horsetail"], ["plaits", "Two plaits"], ["crown_braid", "Crown braid"], ["crest", "Crest"], ["shorn", "Shorn"]],
+   "beards": [],
+   "marks": [["none", "None"], ["freckles", "Freckles"], ["scar", "Scar over the eye"], ["scar_cheek", "Scarred cheek"], ["chin", "Chin marks"]],
+   "skin": [["As born", "#eccab6"], ["Porcelain", "#f7e6db"], ["Fair", "#f1d4be"], ["Tan", "#e9cfb9"], ["Olive", "#dfc8ae"], ["Bronze", "#d2b497"], ["Brown", "#bf9e84"], ["Umber", "#ac8c78"], ["Ebony", "#957a6d"]],
+   "hair_colours": [["As born", "#d8c286"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"]],
+   "eyes": [["As born", "#492e22"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"]]
+  },
+  "highlander_male": {
+   "faces": 5,
+   "hair": [["own", "Short and full"], ["cropped", "Cropped"], ["swept", "Swept back"], ["combed", "Combed up"], ["loose", "Loose"], ["tail", "Horsetail"], ["tousled", "Tight curls"], ["crest", "Crest"], ["shorn", "Shorn"], ["bald", "Bald"]],
+   "beards": [["short", "Short beard"], ["none", "Clean-shaven"], ["stubble", "Stubble"], ["moustache", "Moustache"], ["goatee", "Goatee"], ["full", "Full beard"], ["long", "Long beard"], ["braided", "Braided beard"]],
+   "marks": [["none", "None"], ["scar", "Scar over the eye"], ["scar_cheek", "Scarred cheek"], ["freckles", "Freckles"], ["brow", "Brow marks"]],
+   "skin": [["As born", "#deb69b"], ["Porcelain", "#f7e6db"], ["Fair", "#f1d4be"], ["Tan", "#e9cfb9"], ["Olive", "#dfc8ae"], ["Bronze", "#d2b497"], ["Brown", "#bf9e84"], ["Umber", "#ac8c78"], ["Ebony", "#957a6d"]],
+   "hair_colours": [["As born", "#8b7055"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"]],
+   "eyes": [["As born", "#261c16"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"]]
+  },
+  "hollowfolk_female": {
+   "faces": 5,
+   "hair": [["own", "Kerchief"], ["long", "Long and straight"], ["waves", "Long waves"], ["bob", "Bob"], ["curls", "Curls"], ["bun", "Bun"], ["tail", "Horsetail"], ["plaits", "Two plaits"], ["crown_braid", "Crown braid"], ["crest", "Crest"], ["shorn", "Shorn"]],
+   "beards": [],
+   "marks": [["none", "None"], ["freckles", "Freckles"], ["scar_cheek", "Scarred cheek"], ["tears", "Tear marks"], ["stroke", "Long stripes"]],
+   "skin": [["As born", "#e6bd9f"], ["Fair", "#f5e1d2"], ["Rosy", "#efc5b0"], ["Tan", "#e8cdb5"], ["Olive", "#dec7ab"], ["Brown", "#c4a48b"], ["Umber", "#ac8e79"]],
+   "hair_colours": [["As born", "#7c4a2a"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"]],
+   "eyes": [["As born", "#6a7d34"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"]]
+  },
+  "hollowfolk_male": {
+   "faces": 5,
+   "hair": [["own", "Thin braid"], ["cropped", "Cropped"], ["swept", "Swept back"], ["combed", "Combed up"], ["loose", "Loose"], ["tail", "Horsetail"], ["tousled", "Tight curls"], ["crest", "Crest"], ["shorn", "Shorn"], ["bald", "Bald"]],
+   "beards": [["none", "Clean-shaven"], ["stubble", "Stubble"], ["short", "Short beard"], ["moustache", "Moustache"], ["goatee", "Goatee"], ["full", "Full beard"]],
+   "marks": [["none", "None"], ["freckles", "Freckles"], ["scar", "Scar over the eye"], ["scar_cheek", "Scarred cheek"], ["stroke", "Long stripes"]],
+   "skin": [["As born", "#e4bd9f"], ["Fair", "#f5e1d2"], ["Rosy", "#efc5b0"], ["Tan", "#e8cdb5"], ["Olive", "#dec7ab"], ["Brown", "#c4a48b"], ["Umber", "#ac8e79"]],
+   "hair_colours": [["As born", "#b67155"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"]],
+   "eyes": [["As born", "#32221c"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"]]
+  },
+  "morrok_female": {
+   "faces": 5,
+   "hair": [["own", "Rider's braids"], ["long", "Long and straight"], ["waves", "Long waves"], ["bob", "Bob"], ["curls", "Curls"], ["bun", "Bun"], ["tail", "Horsetail"], ["plaits", "Two plaits"], ["crown_braid", "Crown braid"], ["crest", "Crest"], ["shorn", "Shorn"]],
+   "beards": [],
+   "marks": [["none", "None"], ["strokes", "Cheek stripes"], ["stroke", "Long stripes"], ["mask", "Eye band"], ["chin", "Chin marks"], ["scar", "Scar over the eye"]],
+   "skin": [["As born", "#80945c"], ["Deep green", "#a0b189"], ["Pale green", "#d1d8b9"], ["Olive", "#c4c398"], ["Grey green", "#b9c2b6"], ["Slate", "#afb9bd"], ["Umber", "#c0ab93"], ["Black green", "#8f9a83"]],
+   "hair_colours": [["As born", "#2b2420"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"], ["Bone", "#e9e4d4"], ["Blood red", "#ba6c63"]],
+   "eyes": [["As born", "#dba63a"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"], ["Red", "#da836c"], ["Yellow", "#f2e385"]]
+  },
+  "morrok_male": {
+   "faces": 5,
+   "hair": [["own", "Long with a knot"], ["topknot", "Topknot"], ["cropped", "Cropped"], ["swept", "Swept back"], ["combed", "Combed up"], ["loose", "Loose"], ["tail", "Horsetail"], ["tousled", "Tight curls"], ["crest", "Crest"], ["shorn", "Shorn"], ["bald", "Bald"]],
+   "beards": [["none", "Clean-shaven"], ["stubble", "Stubble"], ["goatee", "Goatee"], ["forked", "Chin braid"]],
+   "marks": [["none", "None"], ["strokes", "Cheek stripes"], ["stroke", "Long stripes"], ["mask", "Eye band"], ["scar", "Scar over the eye"]],
+   "skin": [["As born", "#697a49"], ["Deep green", "#a0b189"], ["Pale green", "#d1d8b9"], ["Olive", "#c4c398"], ["Grey green", "#b9c2b6"], ["Slate", "#afb9bd"], ["Umber", "#c0ab93"], ["Black green", "#8f9a83"]],
+   "hair_colours": [["As born", "#322e2a"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"], ["Bone", "#e9e4d4"], ["Blood red", "#ba6c63"]],
+   "eyes": [["As born", "#4d2e22"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"], ["Red", "#da836c"], ["Yellow", "#f2e385"]]
+  },
+  "tinkerling_female": {
+   "faces": 5,
+   "hair": [["own", "Buns and goggles"], ["long", "Long and straight"], ["waves", "Long waves"], ["bob", "Bob"], ["curls", "Curls"], ["bun", "Bun"], ["tail", "Horsetail"], ["plaits", "Two plaits"], ["crown_braid", "Crown braid"], ["crest", "Crest"], ["shorn", "Shorn"]],
+   "beards": [],
+   "marks": [["none", "None"], ["freckles", "Freckles"], ["tears", "Tear marks"], ["brow", "Brow marks"], ["scar_cheek", "Scarred cheek"]],
+   "skin": [["As born", "#e3b394"], ["Fair", "#f7e3d4"], ["Rosy", "#f1c2ae"], ["Tan", "#e9ceb6"], ["Bronze", "#d4b697"], ["Brown", "#c0a087"], ["Umber", "#aa8c78"]],
+   "hair_colours": [["As born", "#c5692f"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"], ["Pink", "#e7aec7"], ["Teal", "#88ccc6"], ["Sky blue", "#a1c5e2"]],
+   "eyes": [["As born", "#3f9a86"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"], ["Violet", "#c2a4d8"]]
+  },
+  "tinkerling_male": {
+   "faces": 5,
+   "hair": [["shorn", "Shorn"], ["swept", "Swept back"], ["tousled", "Tight curls"], ["combed", "Combed up"], ["cropped", "Cropped"], ["tail", "Horsetail"], ["crest", "Crest"], ["loose", "Loose"], ["bald", "Bald"]],
+   "beards": [["none", "Clean-shaven"], ["stubble", "Stubble"], ["short", "Short beard"], ["moustache", "Moustache"], ["goatee", "Goatee"], ["full", "Full beard"], ["long", "Long beard"], ["elder", "Elder's beard"]],
+   "marks": [["none", "None"], ["freckles", "Freckles"], ["scar", "Scar over the eye"], ["scar_cheek", "Scarred cheek"], ["brow", "Brow marks"]],
+   "skin": [["As born", "#dab49b"], ["Fair", "#f7e3d4"], ["Rosy", "#f1c2ae"], ["Tan", "#e9ceb6"], ["Bronze", "#d4b697"], ["Brown", "#c0a087"], ["Umber", "#aa8c78"]],
+   "hair_colours": [["As born", "#c87a40"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"], ["Pink", "#e7aec7"], ["Teal", "#88ccc6"], ["Sky blue", "#a1c5e2"]],
+   "eyes": [["As born", "#2a221d"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"], ["Violet", "#c2a4d8"]]
+  },
+  "vaelith_female": {
+   "faces": 5,
+   "hair": [["own", "Flowing"], ["long", "Long and straight"], ["waves", "Long waves"], ["bob", "Bob"], ["curls", "Curls"], ["bun", "Bun"], ["tail", "Horsetail"], ["plaits", "Two plaits"], ["crown_braid", "Crown braid"], ["crest", "Crest"], ["shorn", "Shorn"]],
+   "beards": [],
+   "marks": [["none", "None"], ["tears", "Tear marks"], ["brow", "Brow marks"], ["stroke", "Long stripes"], ["freckles", "Freckles"]],
+   "skin": [["As born", "#e0bba3"], ["Pale", "#f2e4da"], ["Birch", "#e6ddcc"], ["Golden", "#eed8be"], ["Copper", "#dfc1a7"], ["Chestnut", "#c8aa93"], ["Walnut", "#af937f"]],
+   "hair_colours": [["As born", "#e2d8c0"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"], ["Silver", "#e4e7eb"], ["Moss", "#b4c296"]],
+   "eyes": [["As born", "#3b261d"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"], ["Violet", "#bca6d6"], ["Gold", "#ecd685"]]
+  },
+  "vaelith_male": {
+   "faces": 5,
+   "hair": [["own", "Braided temples"], ["fringe", "Long with a fringe"], ["cropped", "Cropped"], ["swept", "Swept back"], ["combed", "Combed up"], ["loose", "Loose"], ["tail", "Horsetail"], ["tousled", "Tight curls"], ["crest", "Crest"], ["shorn", "Shorn"], ["bald", "Bald"]],
+   "beards": [["none", "Clean-shaven"], ["stubble", "Stubble"], ["moustache", "Moustache"], ["goatee", "Goatee"]],
+   "marks": [["none", "None"], ["tears", "Tear marks"], ["brow", "Brow marks"], ["stroke", "Long stripes"], ["scar", "Scar over the eye"]],
+   "skin": [["As born", "#e0b99b"], ["Pale", "#f2e4da"], ["Birch", "#e6ddcc"], ["Golden", "#eed8be"], ["Copper", "#dfc1a7"], ["Chestnut", "#c8aa93"], ["Walnut", "#af937f"]],
+   "hair_colours": [["As born", "#e3c465"], ["Black", "#726a66"], ["Dark brown", "#937e6c"], ["Chestnut", "#af8a6e"], ["Auburn", "#c38866"], ["Red", "#db9871"], ["Copper", "#e5b483"], ["Honey", "#ddc291"], ["Blonde", "#efe5c4"], ["Grey", "#c5c4c2"], ["White", "#f0efec"], ["Silver", "#e4e7eb"], ["Moss", "#b4c296"]],
+   "eyes": [["As born", "#32221d"], ["Brown", "#a0836c"], ["Hazel", "#beaa77"], ["Green", "#97bb87"], ["Blue", "#93c0db"], ["Grey", "#bbc4c8"], ["Amber", "#e3c273"], ["Black", "#5d5653"], ["Violet", "#bca6d6"], ["Gold", "#ecd685"]]
+  }
+ }
+}

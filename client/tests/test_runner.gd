@@ -4,6 +4,9 @@
 extends SceneTree
 
 const AnimState := preload("res://scripts/world/anim_state.gd")
+const HeadMesh := preload("res://scripts/world/head_mesh.gd")
+const LookChooser := preload("res://scripts/ui/look_chooser.gd")
+const BarberUi := preload("res://scripts/ui/barber_ui.gd")
 const ArmorMesh := preload("res://scripts/world/armor_mesh.gd")
 const VisualLibrary := preload("res://scripts/world/visual_library.gd")
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
@@ -71,6 +74,9 @@ func _run() -> void:
 	await _test_credits()
 	await _test_facing()
 	await _test_preview()
+	_test_looks()
+	await _test_chosen_heads()
+	await _test_look_windows()
 	_test_every_race_has_a_look()
 	await _test_class_ui()
 	await _test_companion_ui()
@@ -1461,6 +1467,177 @@ func _test_facing() -> void:
 		cv.step(0.016, 4.0, false, 0.0, PI / 2.0)
 	check(near(cv.rotation.y, 0.0, 0.02), "moving faces the way it moves, not the target")
 	cv.queue_free()
+
+
+## Phase 75: what may be chosen, and that a head is there for every choice.
+func _test_looks() -> void:
+	section("looks")
+	var parts: Array[int] = [4, 2, 0, 1, 3, 11, 7]
+	check(HeadMesh.pack(parts) == 0x7B31024 and HeadMesh.unpack(0x7B31024) == parts, "a look is packed as the server packs it")
+	check(HeadMesh.unpack(0).max() == 0, "nothing chosen is the first of everything")
+	var missing: Array[String] = []
+	for race: String in (VisualLibrary.data()["races"] as Dictionary):
+		for g: int in range(2):
+			var people: String = HeadMesh.people_of(race, g)
+			if not HeadMesh.has_heads(people):
+				missing.append(people)
+				continue
+			for f: int in range(HeadMesh.many(people, HeadMesh.FACE)):
+				if HeadMesh._part(people, "face:%d" % f).is_empty() or HeadMesh.socket(people, "mask:%d" % f, Vector3(0, 1.6, 0)).is_empty():
+					missing.append("%s face %d" % [people, f])
+			for i: int in range(HeadMesh.many(people, HeadMesh.HAIR)):
+				if HeadMesh.mesh_for(people, i << 4, true, true) == null:
+					missing.append("%s hair %d" % [people, i])
+			check(HeadMesh.colours(people, 0).size() <= HeadMesh.STRIP, "%s: the colours fit their strip" % people)
+			check(HeadMesh.many(people, HeadMesh.BEARD) == 0 or g == 1, "%s: beards are for men" % people)
+	check(missing.is_empty(), "every people has its heads (missing: %s)" % ", ".join(missing))
+	check(not HeadMesh.has_heads("nobody_male"), "an unknown people has none")
+	check(HeadMesh.mesh_for("highlander_male", 0xFFFFFFF, true, true) != null, "a look beyond the lists still has a head")
+	var plain: ArrayMesh = HeadMesh.mesh_for("highlander_male", 0x500000, true, true)
+	check(plain == HeadMesh.mesh_for("highlander_male", 0x300000, true, true), "another colour of hair is the same mesh")
+	check(HeadMesh.material_for("highlander_male", 0x500000) != HeadMesh.material_for("highlander_male", 0x300000), "in other paint")
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 75
+	var fine: bool = true
+	for i: int in range(200):
+		var c: Array[int] = HeadMesh.unpack(HeadMesh.random_look("deepkin_male", rng))
+		for part: int in range(HeadMesh.PARTS):
+			fine = fine and c[part] < maxi(1, HeadMesh.many("deepkin_male", part))
+	check(fine, "a surprise is always something one may choose")
+
+
+## The mesh nodes of a visual that show, by name.
+func _seen(cv: CharacterVisual) -> Array[String]:
+	var out: Array[String] = []
+	for n: Node in cv.find_children("*", "MeshInstance3D", true, false):
+		if (n as MeshInstance3D).is_visible_in_tree():
+			out.append(str(n.name))
+	return out
+
+
+func _corners(cv: CharacterVisual, mesh_name: String) -> int:
+	var mi: MeshInstance3D = cv.find_child(mesh_name, true, false) as MeshInstance3D
+	return (mi.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() if mi != null and mi.mesh != null else 0
+
+
+func _test_chosen_heads() -> void:
+	section("chosen heads")
+	var built: Dictionary = {}
+	for race: String in (VisualLibrary.data()["races"] as Dictionary):
+		for g: int in range(2):
+			for cls: String in ["warrior", "ranger", "rogue", "wizard"]:
+				var look: Dictionary = VisualLibrary.player_look(race, g, cls, {}, 0x0010011)
+				var id: String = str((look["model"] as Dictionary)["id"])
+				if built.has(id):
+					continue
+				built[id] = true
+				var cv: CharacterVisual = _add(look)
+				await process_frame
+				var seen: Array[String] = _seen(cv)
+				check(seen.has("ChosenHead"), "%s: the chosen head is on" % id)
+				var left: Array = ArmorMesh.head_garments(id).filter(func(n: String) -> bool: return seen.has(n))
+				check(left.is_empty() and not seen.has("garment-hair") and not seen.has("garment-beard"), "%s: and nothing of the old one %s" % [id, left])
+				var head: MeshInstance3D = cv.find_child("ChosenHead", true, false) as MeshInstance3D
+				var sk: Skeleton3D = cv.skeleton()
+				check(head != null and head.skin != null and head.get_node_or_null(head.skeleton) == sk, "%s: it moves with the body" % id)
+				cv.queue_free()
+	check(built.size() >= 30, "on every body (%d)" % built.size())
+
+	var bare: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior", {}, 0x0000660))
+	var capped: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior", {"head": "leather_t1_head"}, 0x0000660))
+	var veiled: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior", {"face": "mystic_face_t1"}, 0x0000660))
+	var masked: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior", {"face": "martial_face_t1"}, 0x0000660))
+	var closed: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior", {"head": "plate_t8_head", "face": "martial_face_t1"}, 0x0000660))
+	var helmed: CharacterVisual = _add(VisualLibrary.player_look("highlander", 1, "warrior", {"head": "plate_t8_head"}, 0x0000660))
+	await process_frame
+	var whole: int = _corners(bare, "ChosenHead")
+	check(_corners(capped, "ChosenHead") < whole, "the hair goes under a cap")
+	check(_corners(veiled, "ChosenHead") < whole and _corners(veiled, "ChosenHead") > _corners(closed, "ChosenHead"), "a beard under a veil, but not the hair")
+	check(_corners(masked, "ChosenHead") == whole, "a half-mask hides neither")
+	check(_corners(masked, "WornArmor") > 0 and _corners(veiled, "WornArmor") > 0, "and both show")
+	check(_corners(closed, "WornArmor") == _corners(helmed, "WornArmor"), "no mask is drawn in a closed helmet")
+	for cv: CharacterVisual in [bare, capped, veiled, masked, closed, helmed]:
+		cv.queue_free()
+
+	# The body takes the colour of the face, with what bare skin its garments had.
+	var dark: CharacterVisual = _add(VisualLibrary.player_look("vaelith", 1, "warrior", {}, 0x0050000))
+	await process_frame
+	var skin: Color = HeadMesh.choice_colour("vaelith_male", HeadMesh.SKIN, 5).srgb_to_linear()
+	var body: MeshInstance3D = dark.find_child("body", true, false) as MeshInstance3D
+	var same: int = 0
+	for s: int in range(body.mesh.get_surface_count()):
+		for c: Color in (body.mesh.surface_get_arrays(s)[Mesh.ARRAY_COLOR] as PackedColorArray):
+			if absf(c.r - skin.r) < 0.02 and absf(c.g - skin.g) < 0.02 and absf(c.b - skin.b) < 0.02:
+				same += 1
+	check(same > 100, "the hands are the colour of the face")
+	dark.queue_free()
+
+	# Creatures and townsfolk keep the heads they were made with.
+	var npc: CharacterVisual = _add(VisualLibrary.mob_look("folk_human_woman_cloth"))
+	await process_frame
+	check(not _seen(npc).has("ChosenHead"), "a townswoman has her own head")
+	npc.queue_free()
+
+	# Someone who has been to the barber.
+	var spawn: Dictionary = {"entity_id": 9, "kind": 0, "name": "Oda", "race": "highlander", "class_id": "warrior", "level": 5, "x": 0.0, "y": 0.0, "z": 0.0,
+		"yaw": 0.0, "hp_pct": 100, "flags": 0, "scale": 1.0, "gender": 0, "flags2": 0, "model": "", "owner_id": 0, "look": 0x10}
+	for slot: String in VisualLibrary.GEAR_SLOTS:
+		spawn[slot] = ""
+	var r: RemoteEntity = RemoteEntity.new()
+	r.setup(spawn, 0.0)
+	root.add_child(r)
+	await process_frame
+	var before: Node = r.visual
+	r.set_chosen_look(0x10)
+	check(r.visual == before, "the same look builds nothing anew")
+	r.set_chosen_look(0x31)
+	check(r.visual != before and r.chosen_look == 0x31, "another look shows at once")
+	r.queue_free()
+
+
+func _test_look_windows() -> void:
+	section("look windows")
+	var chooser: LookChooser = LookChooser.new()
+	root.add_child(chooser)
+	await process_frame
+	var told: Array[int] = []
+	chooser.changed.connect(func(l: int) -> void: told.append(l))
+	chooser.set_people("highlander", 1)
+	chooser.turn(HeadMesh.FACE, -1)
+	check(HeadMesh.unpack(chooser.look)[HeadMesh.FACE] == HeadMesh.many("highlander_male", HeadMesh.FACE) - 1, "before the first face comes the last")
+	chooser.turn(HeadMesh.FACE, 1)
+	check(chooser.look == 0, "and round again")
+	chooser.choose(HeadMesh.EYES, 3)
+	check(HeadMesh.unpack(chooser.look)[HeadMesh.EYES] == 3 and told.size() >= 3 and told[-1] == chooser.look, "each choice is told")
+	chooser.set_people("highlander", 0)
+	check(chooser.look == 0, "another people begins with the first of each")
+	chooser.queue_free()
+
+	var barber: BarberUi = BarberUi.new()
+	root.add_child(barber)
+	await process_frame
+	barber.self_source = func() -> Dictionary: return {"race": "deepkin", "gender": 1, "class_id": "cleric", "equipment": {}}
+	var asked: Array = []
+	barber.restyle_chosen.connect(func(npc: int, l: int, cost: int) -> void: asked.append([npc, l, cost]))
+	check(not barber.window_wanted(), "no barber's window comes unasked")
+	barber.wanted = true
+	check(barber.window_wanted(), "but the one asked for does")
+	var msg: Dictionary = {"npc_id": 7, "name": "Hulda", "text": "Sit.", "free": 1, "cost": 700, "look": 0x20}
+	barber.show_window(msg)
+	check(barber.any_window_open() and barber.chooser.look == 0x20, "it opens on how we look now")
+	check(barber._pay.disabled, "with nothing to pay for")
+	barber.chooser.choose(HeadMesh.HAIR, 4)
+	check(not barber._pay.disabled, "until something is chosen")
+	barber._pay.pressed.emit()
+	check(asked == [[7, 0x40, 0]], "a free visit is asked for at no cost")
+	msg["free"] = 0
+	barber.show_window(msg)
+	check(barber.chooser.look == 0x40, "a new price keeps what was chosen")
+	barber._pay.pressed.emit()
+	check(asked[-1] == [7, 0x40, 700], "and is agreed to")
+	barber.close_windows()
+	check(not barber.any_window_open() and barber.preview.visual == null, "closed, nothing turns behind it")
+	barber.queue_free()
 
 
 func _test_preview() -> void:

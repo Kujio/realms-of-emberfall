@@ -3500,3 +3500,20 @@ is another game's race name, and it was replaced.
 - **Halflings go barefoot**, as the pack's do. Boots show when they are worn.
 - **The marks of the bodies are kept, not the bodies made again, in CI** (`tools/folk_made.json`), as for the armour's fit: two machines may differ in the last digit.
 - **Everyone keeps their character**: only the look of a race changed, nothing in the database.
+
+## Phase 75: Make your own character
+
+- **A look is one number of 32 bits**, four for each of seven choices, kept as places in the lists of `content/looks.json`. It is small enough to go out with every player, and the server checks it against the lists. So a list may only grow at its end.
+- **Nothing chosen (0) is the first of everything, and that is the look characters had**: the upgrade of the database has nothing to work out.
+- **A head of its own on every body, put together by the client**, not a model for each combination (more than a million for each people). The outfit's own head is cut away as the model is loaded, by a list the tool makes.
+- **Colours are a strip of 64 that the head points into**: the same mesh serves every colouring.
+- **Heads are written by a script from the pack's heads** (`tools/folk_looks.py`), as the bodies were: a face taken from another people is resized and moved so that its mouth and eyes are where masks and helmets expect them.
+- **Heads are data, not models in the project** (`client/data/looks/`), as the armour pieces are.
+- **Colours in `looks.json` are written as the models' colours are**, which the renderer shows a good shade deeper. The windows show them as they will look.
+- **Hair is hidden whole under any headgear**: parts of it would come through a helmet, and cutting each style for each helmet would multiply the work.
+- **A barber changes the face and skin as well as the hair.** Players who made their characters before there was a choice would otherwise have to begin again.
+- **The first visit is free only for characters from before.** Others have just chosen.
+- **The price is agreed to by the client's message**: a customer who gained a level with the window open is asked again and never pays more than they saw.
+- **No barber works on an illusion**: the customer could not see what they pay for.
+- **One slot, two cuts of mask**: what the healers' and casters' items are called reads as a veil, what the fighters' are called as a mask (`appearance.json` → `worn_as`).
+- **Fewer triangles for far heads were tried and dropped**: they saved nothing measurable and took 2 ms a head to make.

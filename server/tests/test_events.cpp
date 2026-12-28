@@ -1104,7 +1104,7 @@ void make_admin(Harness& h, const std::string& user) {
 
 void enter(Harness& h, Client& c, const std::string& user, const std::string& name) {
   c.login(user, "password123", false);
-  c.send(proto::CharCreate{name, "highlander", "warrior", "emberhold", 0});
+  c.send(proto::CharCreate{name, "highlander", "warrior", "emberhold", 0, 0});
   h.tick();
   c.send(proto::EnterWorld{h.last<proto::CharCreateResult>(c.peer)->character.id});
   h.tick(2);

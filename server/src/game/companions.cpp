@@ -121,7 +121,7 @@ CompanionBody companion_body(const Content& c, const CompanionDef& who, const Co
   b.resists = d.resists;
   b.held = {equipped(EquipSlot::Primary), equipped(EquipSlot::Secondary), equipped(EquipSlot::Ranged), kind.seen_in.empty() ? equipped(EquipSlot::Chest) : kind.seen_in, equipped(EquipSlot::Head),
             equipped(EquipSlot::Shoulders), equipped(EquipSlot::Hands), equipped(EquipSlot::Waist), equipped(EquipSlot::Feet), equipped(EquipSlot::Legs), equipped(EquipSlot::Arms),
-            equipped(EquipSlot::Wrist1), equipped(EquipSlot::Wrist2), equipped(EquipSlot::Back)};
+            equipped(EquipSlot::Wrist1), equipped(EquipSlot::Wrist2), equipped(EquipSlot::Back), equipped(EquipSlot::Face)};
   return b;
 }
 
@@ -362,6 +362,17 @@ void parse_companions(Parser& p, const ContentDocs& docs, Content& c) {
       const std::string g = p.str(j, "gender", w);
       if (g != "female" && g != "male") errors.push_back(w + ": gender must be female or male");
       d.gender = g == "male" ? 1 : 0;
+      if (j.is_object() && j.contains("look")) {  // Phase 75: a number for each part, in LookPart's order
+        const json& l = j.at("look");
+        Look look{};
+        bool ok = l.is_array() && l.size() == kLookParts;
+        for (std::size_t k = 0; ok && k < kLookParts; ++k) {
+          ok = l[k].is_number_integer() && l[k].get<std::int64_t>() >= 0 && l[k].get<std::int64_t>() < kMostLooks;
+          if (ok) look[k] = l[k].get<std::uint8_t>();
+        }
+        if (!ok) errors.push_back(w + ": look must be 7 numbers from 0 to 15");
+        else d.look = pack_look(look);
+      }
       d.zone = p.str(j, "zone", w);
       d.text = p.str(j, "text", w);
       d.greeting = p.str(j, "greeting", w);

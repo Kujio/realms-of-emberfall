@@ -20,6 +20,7 @@
 #include "game/quests.hpp"
 #include "game/strikes.hpp"
 #include "game/companions.hpp"
+#include "game/looks.hpp"
 #include "game/delves.hpp"
 #include "game/events.hpp"
 #include "game/craft_types.hpp"
@@ -672,7 +673,7 @@ struct TravelOptionDef {
 struct NpcDef {
   std::string id;
   std::string name;
-  std::string role;  // trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, recruiter, herald
+  std::string role;  // trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, recruiter, herald, delver, barber
   std::string model = "humanoid";
   int level = 50;
   std::string zone;
@@ -966,6 +967,7 @@ struct Content {
   std::vector<DeedDef> deeds;                 // Phase 63: and its "deeds"
   std::vector<DeedMark> deed_marks;           // Phase 69: and its "deed_marks", by rising points
   CompanionContent companions;                // content/companions.json (Phase 62)
+  LooksContent looks;                         // content/looks.json (Phase 75)
   EventContent events;                        // content/events.json (Phase 65)
   DelveContent delves;                        // content/delves.json (Phase 66)
 
@@ -1037,6 +1039,7 @@ struct ContentDocs {
   nlohmann::json social;       // content/social.json
   nlohmann::json crafts;       // content/crafts.json (Phase 13)
   nlohmann::json companions;   // content/companions.json (Phase 62)
+  nlohmann::json looks;        // content/looks.json (Phase 75)
   nlohmann::json events;       // content/events.json (Phase 65)
   nlohmann::json delves;       // content/delves.json (Phase 66)
 };

@@ -4,7 +4,7 @@
 ##        [--screenshot PATH] [--result PATH] [--timeout SECONDS] [--linger SECONDS]
 ##        [--reset-pins] [--expect-error TEXT]
 ##        [--fight N] [--camp X,Z] [--die-at X,Z] [--death-screenshot PATH] [--show-windows]
-##        [--caster N] [--pet N] [--bard N] [--gender 0|1] [--expect-anims a,b,c] [--expect-models] [--preview-screenshot PATH]
+##        [--caster N] [--pet N] [--bard N] [--gender 0|1] [--look N] [--expect-peer-look N] [--expect-anims a,b,c] [--expect-models] [--preview-screenshot PATH]
 ##        [--expect-voices]
 ## --fight N: target, chase, and kill N level-appropriate mobs near --camp (auto-attack plus
 ## hotbar slot 2), looting every corpse. --die-at: then walk there, pick a fight far above our
@@ -32,6 +32,8 @@
 ## --craft: Phase 13 tradeskills through the real UI: buy a sack of flour from the city's supplier (a new
 ## character's coin covers one; the starting kit has water), walk to the oven, open it (T), choose bread dough and
 ## combine; passes when the result comes back.
+## --barber: Phase 75: walk to the city's barber, open their window (T), choose another hair and another colour of eyes and
+## have it done; passes when we look so. The character needs a free visit or the coin.
 ## --walkers: Phase 46 through the real UI: find the city's hawker on their rounds, talk (T) and see the tray in the
 ## merchant window; then the porter, and see their errand in the dialogue window. With --screenshot PATH each window is
 ## also saved (PATH_hawker.png, PATH_porter.png). At night both are indoors: the run says so and passes.
@@ -96,6 +98,7 @@ const RailManners := preload("res://scripts/world/rail_manners.gd")
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
 const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
 const RemoteEntity := preload("res://scripts/world/remote_entity.gd")
+const HeadMesh := preload("res://scripts/world/head_mesh.gd")
 
 var opts: Dictionary = {}
 var _state: String = "start"
@@ -185,8 +188,8 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"race": "highlander", "class": "warrior", "city": "emberhold", "walk": "8", "say": "",
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
-		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "event": "", "delve": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
+		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "look": "0", "expect-peer-look": "", "expect-anims": "",
+		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "barber": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "event": "", "delve": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
 		"social": "", "board": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -341,6 +344,11 @@ func _goto(state: String) -> void:
 				_phase = "ride_still"
 				_items_goto("settle")
 				return
+			if str(opts["barber"]) == "true":
+				_phase = "barber"
+				_items_goto("settle")
+				_log("autotest: barber run: another hair and other eyes")
+				return
 			if str(opts["craft"]) == "true":
 				_phase = "craft"
 				_items_goto("settle")
@@ -444,7 +452,7 @@ func _process(delta: float) -> void:
 			if not _create_submitted and screen.name == "CharCreateScreen" and _state_time > 0.2:
 				_create_submitted = true
 				screen.call("autotest_create", str(opts["char"]), str(opts["race"]), str(opts["class"]), str(opts["city"]),
-					int(opts["gender"]))
+					int(opts["gender"]), int(opts["look"]))
 				_note_preview("create_preview", screen)
 				if str(opts["preview-screenshot"]) != "":
 					_screenshot_now(str(opts["preview-screenshot"]))
@@ -574,6 +582,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "fight_stages":
 		_fight_stages_run(world, lp)
+		return
+	if _phase == "barber":
+		_barber_run(world, lp)
 		return
 	if _phase == "craft":
 		_craft_run(world, lp)
@@ -2654,6 +2665,41 @@ func _craft_supplier(world: Node) -> String:
 	return str(CRAFT_SUPPLIERS.get(zone_id, CRAFT_SUPPLIERS["emberhold"]))
 
 
+func _barber_run(world: Node, lp: Node3D) -> void:
+	var barber: Node = (world.get("hud") as Node).get("barber") as Node
+	var since: float = _state_time - _items_t
+	if since > 40.0 and _items_step != "done":
+		_finish(false, "barber run stuck at step '%s'" % _items_step)
+		return
+	match _items_step:
+		"settle":
+			if since > 1.5:
+				_items_goto("to_barber")
+		"to_barber":
+			_walk_to_npc(world, lp, "barber", "", "await_window")
+		"await_window":
+			if bool(barber.call("any_window_open")):
+				var chooser: Node = barber.get("chooser") as Node
+				chooser.call("turn", HeadMesh.HAIR, 1)
+				chooser.call("turn", HeadMesh.EYES, -1)
+				_items_mark = {"was": int(lp.get("chosen_look")), "look": int(chooser.get("look"))}
+				if str(opts["screenshot"]) != "":
+					_screenshot_soon(str(opts["screenshot"]).get_basename() + "_barber.png", 0.8)
+				_items_goto("choose")
+		"choose":
+			if since > 1.5:
+				(barber.get("_pay") as Button).pressed.emit()
+				_items_goto("await_look")
+		"await_look":
+			if int(lp.get("chosen_look")) == int(_items_mark["look"]):
+				_result["restyled"] = _items_mark
+				_log("autotest: the barber changed our look from %x to %x" % [int(_items_mark["was"]), int(_items_mark["look"])])
+				barber.call("close_windows")
+				_items_goto("done")
+				_phase = "report"
+				_capture_and_report()
+
+
 func _craft_run(world: Node, lp: Node3D) -> void:
 	var ui: Node = _items_ui(world)
 	var crafts: Node = (world.get("hud") as Node).get("crafts") as Node
@@ -2921,6 +2967,8 @@ func _capture_and_report() -> void:
 		ok = ok and _result.has("tray_buy")
 	if str(opts["town-talk"]) != "":
 		ok = ok and _result.has("town_talk")
+	if str(opts["barber"]) == "true":
+		ok = ok and _result.has("restyled")
 	if str(opts["craft"]) == "true":
 		ok = ok and _result.has("supplier") and _result.has("bought") and str(_result.get("station", "")) == "cooking" \
 			and int(_result.get("combines", 0)) >= 1
@@ -2995,12 +3043,16 @@ func _note_preview(key: String, screen: Node) -> void:
 ## Every mob model seen during the run -> whether it loaded a real model (a camp emptied by earlier
 ## runs must not make the report look as if mobs never had models).
 var _mob_models_seen: Dictionary = {}
+var _peer_looks: Array[int] = []  # Phase 75: the looks of the players we met, as their heads show them
 var _next_model_note: float = 0.0
 
 
 func _note_mob_models(world: Node) -> void:
 	for r: Node in (world.get("remotes") as Dictionary).values():
 		var rv: Node = r.get("visual") as Node
+		if rv != null and int(r.get("kind")) == RemoteEntity.KIND_PLAYER and rv.find_child("ChosenHead", true, false) != null:
+			if not _peer_looks.has(int(r.get("chosen_look"))):
+				_peer_looks.append(int(r.get("chosen_look")))
 		if rv != null and int(r.get("kind")) == 1:
 			_mob_models_seen[str(r.get("model"))] = bool(_mob_models_seen.get(str(r.get("model")), false)) or not bool(rv.get("is_placeholder"))
 
@@ -3014,9 +3066,10 @@ func _visual_report() -> Dictionary:
 		var v: Node = lp.get("visual") as Node if lp != null else null
 		if v != null:
 			report["me"] = {"model": str((v.get("model_def") as Dictionary).get("id", "")), "placeholder": bool(v.get("is_placeholder")),
-				"held": (v.get("attached") as Dictionary).keys(), "playing": str(v.get("playing"))}
+				"look": int(lp.get("chosen_look")), "held": (v.get("attached") as Dictionary).keys(), "playing": str(v.get("playing"))}
 		_note_mob_models(world)
 		report["mob_models"] = _mob_models_seen
+		report["peer_looks"] = _peer_looks
 	return report
 
 
@@ -3029,6 +3082,12 @@ func _visual_problems() -> String:
 			missing.append(s.strip_edges())
 	if not missing.is_empty():
 		return "animation states never played: " + ", ".join(missing)
+	# Phase 75: the face we made is on us, and on whoever we met is the one they made.
+	var ours: int = int((_result["restyled"] as Dictionary)["look"]) if _result.has("restyled") else int(opts["look"])
+	if ours != 0 and v.has("me") and int((v["me"] as Dictionary)["look"]) != ours:
+		return "we do not look as we chose to"
+	if str(opts["expect-peer-look"]) != "" and not (v.get("peer_looks", []) as Array).has(int(opts["expect-peer-look"])):
+		return "nobody we met has the look %s (seen: %s)" % [opts["expect-peer-look"], v.get("peer_looks", [])]
 	if str(opts["expect-models"]) == "true":
 		if int((v.get("stats", {}) as Dictionary).get("models", 0)) == 0:
 			return "no character loaded a real model"

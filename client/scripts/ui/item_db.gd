@@ -26,7 +26,7 @@ const SECONDARY: int = 16
 const RANGED: int = 17
 ## Phase 72: the worn slots everyone sees, by the name the server and VisualLibrary.GEAR_SLOTS give them.
 const SHOWN: Dictionary = {PRIMARY: "main_hand", SECONDARY: "off_hand", RANGED: "ranged", CHEST: "chest", HEAD: "head",
-	3: "shoulders", 9: "hands", 12: "waist", 14: "feet", 13: "legs", 6: "arms", 7: "wrist1", 8: "wrist2", 4: "back"}
+	3: "shoulders", 9: "hands", 12: "waist", 14: "feet", 13: "legs", 6: "arms", 7: "wrist1", 8: "wrist2", 4: "back", 1: "face"}
 const RARITY_COLORS: Dictionary = {
 	"common": Color(0.9, 0.9, 0.9), "uncommon": Color(0.35, 0.9, 0.4), "rare": Color(0.4, 0.6, 1.0), "epic": Color(0.75, 0.45, 1.0),
 }

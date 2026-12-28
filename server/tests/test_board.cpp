@@ -679,7 +679,7 @@ TEST_CASE("a notice stays up as its owner goes to another zone, whose windows st
   h.db.post([](db::Repository& repo, db::DbWorker&) { REQUIRE(repo.set_account_admin("alice", true) == db::DbStatus::Ok); });
   Client a(h), b(h);
   a.login("alice", "password123", false);
-  a.send(proto::CharCreate{"Aldric", "highlander", "warrior", "emberhold", 0});
+  a.send(proto::CharCreate{"Aldric", "highlander", "warrior", "emberhold", 0, 0});
   h.tick();
   a.send(proto::EnterWorld{h.last<proto::CharCreateResult>(a.peer)->character.id});
   b.login_and_enter("bobby", "Brenna");

@@ -265,7 +265,7 @@ DUNGEONS = [
 
 # ------------------------------------------------------------------------------------------- world NPCs
 # Roles this generator owns in content/npcs.json (it keeps every other row).
-WORLD_ROLES = ("binder", "teleporter", "ferry", "station", "recruiter", "herald", "delver")
+WORLD_ROLES = ("binder", "teleporter", "ferry", "station", "recruiter", "herald", "delver", "barber")
 WORLD_TAG = "world"  # hub clones of trainers/vendors carry "origin": "world" so they can be told apart
 
 # Hub services: (template id in npcs.json, new name). Templates are the test zone's NPCs; the clones
@@ -334,6 +334,13 @@ HERALDS = {
 }
 
 # Phase 66: who opens the ways down, beside the recruiter: tools/delves.py WARDENS (name, x, z, side, greeting).
+
+# Phase 75: the barber, on the recruiter's other side, facing the road. name, x, z, yaw, greeting.
+BARBERS = {
+    "emberhold": ("Barber Wystan Combe", -6.5, 43.5, E, "Sit, sit! A new face for the season, or only the ends? I have cut captains and chimney sweeps, and nobody has asked for the hair back."),
+    "thornwood": ("Lockweaver Aelis", -6.5, 47.5, E, "Hair remembers every wind it has been in. Shall I comb some of them out, or put in something new?"),
+    "cragmouth": ("Beardwright Hulda Flint", -6.5, 42.5, E, "Beards braided, beards shorn, beards begun. I do the tops too, if you must. Mind the shears, they bite."),
+}
 
 # Ferries: (npc id, zone, name, x, z, yaw, destinations). Hub ferries stand at their scene's dock marker.
 FERRIES = [
@@ -1028,6 +1035,9 @@ def hub_npcs(spec: dict) -> list[dict]:
     dname, dx, dz, dside, dtext = WARDENS[hid]
     out.append({"id": f"{hid}_delver", "name": dname, "role": "delver", "model": "humanoid", "level": 50, "zone": hid,
                 "x": dx, "z": dz, "yaw": E if dside == "E" else W, "greeting": dtext, "faction": HUB_FACTION[hid]})
+    bname, bx2, bz2, byaw2, btext = BARBERS[hid]
+    out.append({"id": f"{hid}_barber", "name": bname, "role": "barber", "model": "humanoid", "level": 40, "zone": hid,
+                "x": bx2, "z": bz2, "yaw": byaw2, "greeting": btext, "faction": HUB_FACTION[hid]})
     # Phase 46: the city's hawker, out on their rounds by day (the NPC is the townsperson it `walks`; its place here is
     # their door), with a tray of goods no shop has, new every day.
     hx, hz = HUB_TOWNSFOLK[hid]["hawker"][0]

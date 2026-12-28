@@ -188,7 +188,7 @@ void Zone::send_carry(MobEntity& m, ZoneSink& sink) {
   m.eating_sent = m.eating;  // Phase 55
   m.bought_sent = m.bought;  // Phase 51
   if (m.service.def && m.service.def->tray_lines > 0) vendor_state(m.service).tray_changed = false;  // Phase 49
-  const proto::EntityEquipment msg{m.id, "", "", "", "", "", carry_visual(m), tray_wares(m), "", "", "", "", "", "", "", "", ""};
+  const proto::EntityEquipment msg{m.id, "", "", "", "", "", carry_visual(m), tray_wares(m), "", "", "", "", "", "", "", "", "", ""};
   proto::encode_packet_into(msg, send_buf_);
   for (auto& [oid, o] : players_)
     if (std::binary_search(o.known.begin(), o.known.end(), m.id)) sink.zone_send(o, proto::EntityEquipment::kChannel, send_buf_);

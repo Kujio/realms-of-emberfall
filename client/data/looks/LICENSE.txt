@@ -1,0 +1,30 @@
+Faces, hair and beards made from Polyfork characters
+====================================================
+
+The heads in this folder's files are adapted from characters by Polyfork (https://polyfork.dev), used under the Creative Commons
+Attribution 4.0 International license (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+The adapted heads are offered under the same license.
+
+Made from (one line per model, as Polyfork asks):
+  Dwarf Berserker by Polyfork, CC BY 4.0       https://polyfork.dev/asset/dwarf-berserker-base
+  Dwarf Priest by Polyfork, CC BY 4.0          https://polyfork.dev/asset/dwarf-priest-base
+  Elf Assassin by Polyfork, CC BY 4.0          https://polyfork.dev/asset/elf-assassin-base
+  Elf Hunter by Polyfork, CC BY 4.0            https://polyfork.dev/asset/elf-hunter-base
+  Elf Mage by Polyfork, CC BY 4.0              https://polyfork.dev/asset/elf-mage-base
+  Gnome Mage by Polyfork, CC BY 4.0            https://polyfork.dev/asset/gnome-mage-base
+  Gnome Warrior by Polyfork, CC BY 4.0         https://polyfork.dev/asset/gnome-warrior-base
+  Halfling Assassin by Polyfork, CC BY 4.0     https://polyfork.dev/asset/halfling-assassin-base
+  Halfling Hunter by Polyfork, CC BY 4.0       https://polyfork.dev/asset/halfling-hunter-base
+  Halfling Monk by Polyfork, CC BY 4.0         https://polyfork.dev/asset/halfling-monk-base
+  Human Knight by Polyfork, CC BY 4.0          https://polyfork.dev/asset/human-knight-base
+  Human Mage by Polyfork, CC BY 4.0            https://polyfork.dev/asset/human-mage-base
+  Human Priest by Polyfork, CC BY 4.0          https://polyfork.dev/asset/human-priest-base
+  Human Warrior by Polyfork, CC BY 4.0         https://polyfork.dev/asset/human-warrior-base
+  Orc Berserker by Polyfork, CC BY 4.0         https://polyfork.dev/asset/orc-berserker-base
+  Orc Hunter by Polyfork, CC BY 4.0            https://polyfork.dev/asset/orc-hunter-base
+  Orc Warrior by Polyfork, CC BY 4.0           https://polyfork.dev/asset/orc-warrior-base
+
+Changes made (as CC BY 4.0 requires us to say), all by tools/folk_looks.py and tools/gen_looks.py: heads, hair and beards were
+taken off these characters, cut free of their bodies, resized and moved to fit other peoples, partly recut (jaw, chin, cheeks,
+brow, nose, eyes), and split into parts whose colours can be chosen. Most of the hairstyles and beards, the markings, many ears
+and the tusks were modelled for this project.

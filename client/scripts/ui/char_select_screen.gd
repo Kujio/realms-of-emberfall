@@ -93,7 +93,7 @@ func _update_preview() -> void:
 	var id: int = _selected_id()
 	for c: Dictionary in Session.characters:
 		if int(c["id"]) == id:
-			preview.show_character(str(c["race"]), int(c.get("gender", 0)), str(c["class_id"]), VisualLibrary.gear_shown(c))
+			preview.show_character(str(c["race"]), int(c.get("gender", 0)), str(c["class_id"]), VisualLibrary.gear_shown(c), int(c.get("look", 0)))
 			return
 	preview.clear()
 
