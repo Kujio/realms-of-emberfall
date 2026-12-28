@@ -1486,7 +1486,8 @@ func _test_looks() -> void:
 				if HeadMesh._part(people, "face:%d" % f).is_empty() or HeadMesh.socket(people, "mask:%d" % f, Vector3(0, 1.6, 0)).is_empty():
 					missing.append("%s face %d" % [people, f])
 			for i: int in range(HeadMesh.many(people, HeadMesh.HAIR)):
-				if HeadMesh.mesh_for(people, i << 4, true, true) == null:
+				var style: String = str(((HeadMesh._choices[people] as Dictionary)["hair"] as Array)[i][0])
+				if not style in ["shorn", "bald"] and HeadMesh._part(people, "hair:" + style).is_empty():
 					missing.append("%s hair %d" % [people, i])
 			check(HeadMesh.colours(people, 0).size() <= HeadMesh.STRIP, "%s: the colours fit their strip" % people)
 			check(HeadMesh.many(people, HeadMesh.BEARD) == 0 or g == 1, "%s: beards are for men" % people)
@@ -1635,6 +1636,15 @@ func _test_look_windows() -> void:
 	check(barber.chooser.look == 0x40, "a new price keeps what was chosen")
 	barber._pay.pressed.emit()
 	check(asked[-1] == [7, 0x40, 700], "and is agreed to")
+	var off: float = 0.0
+	for race: String in (VisualLibrary.data()["races"] as Dictionary):  # (some bodies are drawn larger or smaller than they are made)
+		for g: int in range(2):
+			for cls: String in ["warrior", "ranger", "cleric", "wizard"]:
+				barber.preview.show_character(race, g, cls, {}, 0x1)
+				var sk: Skeleton3D = barber.preview.visual.skeleton()
+				var head: Vector3 = barber.preview.visual.global_transform.affine_inverse() * sk.global_transform * sk.get_bone_global_rest(sk.find_bone("Head")).origin
+				off = maxf(off, absf(barber.preview._face_height() - 0.09 - head.y))
+	check(off < 0.03, "a close-up is aimed at the face of every body (%.3f m off)" % off)
 	barber.close_windows()
 	check(not barber.any_window_open() and barber.preview.visual == null, "closed, nothing turns behind it")
 	barber.queue_free()
@@ -2531,6 +2541,8 @@ func _test_item_ui() -> void:
 	ui.set_sheet({})
 	check(ItemDb.gear_shown([{"slot": 0, "item_id": "plate_t5_head"}])["head"] == "plate_t5_head" and
 		ItemDb.gear_shown([{"slot": 0, "item_id": "plate_t5_head"}], true)["head"] == "", "a hidden helmet is left out of our own look")
+	var masked: Array = [{"slot": 1, "item_id": "mystic_face_t1"}]
+	check(ItemDb.gear_shown(masked)["face"] == "mystic_face_t1" and ItemDb.gear_shown(masked, true)["face"] == "", "and so is a mask")
 	check(ui.free_pack_slot("rat_whisker") == 0x0102, "the first empty pack slot")
 	check(ui.free_pack_slot("cloth_pouch") == 0x0102, "bags only go in pack slots")
 	var bag_rows: int = (ui.get("_bags") as Node).get_child_count()

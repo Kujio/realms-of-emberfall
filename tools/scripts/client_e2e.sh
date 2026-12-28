@@ -116,11 +116,11 @@ timeout 120 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:
 kill -TERM $SP
 wait $SP || fail=1
 SP=""
-python3 - "$W/t3.db" <<'PY' || { echo "FAIL: the new look was not saved"; fail=1; }
-import sqlite3, sys
+python3 - "$W/t3.db" "$W/bb.json" <<'PY' || { echo "FAIL: the new look was not saved"; fail=1; }
+import json, sqlite3, sys
 look, free = sqlite3.connect(sys.argv[1]).execute("SELECT look, free_restyles FROM characters WHERE name = 'Questra'").fetchone()
 print(f"the barber's customer: look {look:#x}, {free} free visits left")
-sys.exit(look == 0 or free != 0)
+sys.exit(look != int(json.load(open(sys.argv[2]))["restyled"]["look"]) or free != 0)
 PY
 
 # Same address, new certificate: a client that pinned the old one must refuse to send its password.

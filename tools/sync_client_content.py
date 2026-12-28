@@ -79,7 +79,7 @@ def armor_worn(items: list, looks: dict, worn_as: dict) -> dict:
         if look in named:
             out[it["id"]] = {"piece": f"{cut or look.rpartition('_')[0]}_{slot}_{named[look]['grade']}", "look": look}
             continue
-        if it.get("kind") != "armor" or it.get("armor") not in looks:
+        if it.get("kind") != "armor" or it.get("armor") not in looks or slot in ("back", "face"):  # (those have cuts of their own)
             continue
         at = 0
         for i, tier in enumerate(looks[it["armor"]]):

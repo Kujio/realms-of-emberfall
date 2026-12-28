@@ -1279,7 +1279,13 @@ func _busts(rows: Array, file: String) -> void:
 			var cv: CharacterVisual = CharacterVisual.new()
 			cv.build(looks[k] as Dictionary, 1.0)
 			var sk: Skeleton3D = cv.skeleton()
-			var head: Vector3 = sk.get_bone_global_rest(sk.find_bone("Head")).origin
+			var bone: int = sk.find_bone("Head") if sk != null else -1
+			if bone < 0:
+				print("lineup: %s has no head to show" % str(cv.model_def.get("id", "?")))
+				_failed += 1
+				cv.free()
+				continue
+			var head: Vector3 = sk.get_bone_global_rest(bone).origin
 			var frame: SubViewport = SubViewport.new()  # (a window of its own: heads are of every height)
 			frame.size = Vector2i(320, 400)
 			frame.own_world_3d = true

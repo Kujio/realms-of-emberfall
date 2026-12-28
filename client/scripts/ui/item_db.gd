@@ -46,6 +46,7 @@ static func gear_shown(items: Array, helmet_hidden: bool = false) -> Dictionary:
 			out[SHOWN[int(it["slot"])]] = str(it["item_id"])
 	if helmet_hidden:
 		out["head"] = ""
+		out["face"] = ""  # (nor a mask: Phase 75)
 	return out
 
 

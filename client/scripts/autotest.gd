@@ -188,7 +188,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"race": "highlander", "class": "warrior", "city": "emberhold", "walk": "8", "say": "",
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
-		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "look": "0", "expect-peer-look": "", "expect-anims": "",
+		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "look": "", "expect-peer-look": "", "expect-anims": "",
 		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "barber": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "event": "", "delve": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
 		"social": "", "board": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
@@ -2691,7 +2691,7 @@ func _barber_run(world: Node, lp: Node3D) -> void:
 				(barber.get("_pay") as Button).pressed.emit()
 				_items_goto("await_look")
 		"await_look":
-			if int(lp.get("chosen_look")) == int(_items_mark["look"]):
+			if _look_shown(lp.get("visual")) == int(_items_mark["look"]):
 				_result["restyled"] = _items_mark
 				_log("autotest: the barber changed our look from %x to %x" % [int(_items_mark["was"]), int(_items_mark["look"])])
 				barber.call("close_windows")
@@ -3047,12 +3047,18 @@ var _peer_looks: Array[int] = []  # Phase 75: the looks of the players we met, a
 var _next_model_note: float = 0.0
 
 
+## The look a character's head was made to (not only the one it was told of); -1 when it wears the head of its model.
+func _look_shown(visual: Variant) -> int:
+	if visual == null or (visual as Node).find_child("ChosenHead", true, false) == null:
+		return -1
+	return int(((visual as Node).get("_on_head") as Dictionary).get("look", -1))
+
+
 func _note_mob_models(world: Node) -> void:
 	for r: Node in (world.get("remotes") as Dictionary).values():
 		var rv: Node = r.get("visual") as Node
-		if rv != null and int(r.get("kind")) == RemoteEntity.KIND_PLAYER and rv.find_child("ChosenHead", true, false) != null:
-			if not _peer_looks.has(int(r.get("chosen_look"))):
-				_peer_looks.append(int(r.get("chosen_look")))
+		if rv != null and int(r.get("kind")) == RemoteEntity.KIND_PLAYER and _look_shown(rv) >= 0 and not _peer_looks.has(_look_shown(rv)):
+			_peer_looks.append(_look_shown(rv))
 		if rv != null and int(r.get("kind")) == 1:
 			_mob_models_seen[str(r.get("model"))] = bool(_mob_models_seen.get(str(r.get("model")), false)) or not bool(rv.get("is_placeholder"))
 
@@ -3066,7 +3072,7 @@ func _visual_report() -> Dictionary:
 		var v: Node = lp.get("visual") as Node if lp != null else null
 		if v != null:
 			report["me"] = {"model": str((v.get("model_def") as Dictionary).get("id", "")), "placeholder": bool(v.get("is_placeholder")),
-				"look": int(lp.get("chosen_look")), "held": (v.get("attached") as Dictionary).keys(), "playing": str(v.get("playing"))}
+				"look": _look_shown(v), "held": (v.get("attached") as Dictionary).keys(), "playing": str(v.get("playing"))}
 		_note_mob_models(world)
 		report["mob_models"] = _mob_models_seen
 		report["peer_looks"] = _peer_looks
@@ -3083,8 +3089,8 @@ func _visual_problems() -> String:
 	if not missing.is_empty():
 		return "animation states never played: " + ", ".join(missing)
 	# Phase 75: the face we made is on us, and on whoever we met is the one they made.
-	var ours: int = int((_result["restyled"] as Dictionary)["look"]) if _result.has("restyled") else int(opts["look"])
-	if ours != 0 and v.has("me") and int((v["me"] as Dictionary)["look"]) != ours:
+	var ours: int = int((_result["restyled"] as Dictionary)["look"]) if _result.has("restyled") else int(opts["look"]) if str(opts["look"]) != "" else -1
+	if ours >= 0 and v.has("me") and int((v["me"] as Dictionary)["look"]) != ours:
 		return "we do not look as we chose to"
 	if str(opts["expect-peer-look"]) != "" and not (v.get("peer_looks", []) as Array).has(int(opts["expect-peer-look"])):
 		return "nobody we met has the look %s (seen: %s)" % [opts["expect-peer-look"], v.get("peer_looks", [])]

@@ -48,11 +48,12 @@ void Zone::barber_restyle(EntityId player, EntityId npc, std::uint32_t look, std
     return send_barber(p, *n, sink);
   }
   if (p.coin < asks) return say("That costs " + format_coin(asks) + ", which you do not have.");
-  if (asks == 0) --p.free_restyles;
+  const bool gift = p.free_restyles > 0;
+  if (gift) --p.free_restyles;
   p.coin -= asks;
   p.look = look;
   p.save_dirty = p.inv_dirty = true;
-  say(asks == 0 ? "There you are. The next time costs coin." : "You pay " + format_coin(asks) + ". There you are.");
+  say(gift ? "There you are. The next time is not free." : asks == 0 ? "There you are." : "You pay " + format_coin(asks) + ". There you are.");
   proto::encode_packet_into(proto::EntityLook{p.id, p.look}, send_buf_);
   for (auto& [oid, o] : players_)
     if (oid == p.id || std::binary_search(o.known.begin(), o.known.end(), p.id)) sink.zone_send(o, proto::EntityLook::kChannel, send_buf_);

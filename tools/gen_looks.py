@@ -184,11 +184,12 @@ def made_from():
     for p in files:
         h.update(p.read_bytes().replace(b"\r\n", b"\n"))
     v = json.loads((CLIENT / "data" / "visuals.json").read_text(encoding="utf-8"))
-    scenes = set()
+    on = {}  # model -> its file
     for race in v["races"].values():
         for g in ("male", "female"):
-            scenes |= {v["models"][o["model"]]["scene"] for o in [*race[g]["outfits"].values(), race[g]]}
-    h.update(json.dumps(v["races"], sort_keys=True).encode())
+            on |= {o["model"]: v["models"][o["model"]]["scene"] for o in [*race[g]["outfits"].values(), race[g]]}
+    scenes = set(on.values())
+    h.update(json.dumps([v["races"], on], sort_keys=True).encode())
     for p in sorted({CLIENT / s.removeprefix("res://") for s in scenes} | set((MODELS / "polyfork").glob("*.glb"))):
         h.update(p.name.encode() + p.read_bytes())
     return h.hexdigest()

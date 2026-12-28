@@ -20,7 +20,7 @@ namespace ef::game {
 
 namespace {
 
-proto::CharSummary to_summary(const db::CharacterRecord& r) {
+proto::CharSummary to_summary(const db::CharacterRecord& r, const LooksContent& looks) {
   proto::CharSummary s;
   s.id = static_cast<std::uint64_t>(r.id);
   s.name = r.name;
@@ -30,7 +30,7 @@ proto::CharSummary to_summary(const db::CharacterRecord& r) {
   s.level = static_cast<std::uint8_t>(std::clamp(r.level, 1, 255));
   s.zone = r.zone;
   s.gender = static_cast<std::uint8_t>(std::clamp(r.gender, 0, 1));
-  s.look = r.look;
+  s.look = look_allowed(looks, r.race, r.gender, r.look) ? r.look : 0;  // (as it will be on entering the world)
   // Phase 73: what it wears, so that it is seen in it before entering the world.
   const bool bare = SocialLists::from_json(r.social, 0, 0).hide_helmet;
   const std::pair<EquipSlot, std::string proto::CharSummary::*> shown[] = {
@@ -591,7 +591,7 @@ void GameServer::request_char_list(Session& s) {
     proto::CharList list;
     list.max_characters = max_chars;
     if (rows)
-      for (const auto& r : *rows) list.characters.push_back(to_summary(r));
+      for (const auto& r : *rows) list.characters.push_back(to_summary(r, content_.looks));
     w.complete([this, peer, list, ok = rows.has_value()] {
       Session* sp = find_session(peer);
       if (!sp) return;
@@ -700,7 +700,7 @@ void GameServer::handle(Session& s, const proto::CharCreate& m) {
       switch (st) {
         case db::DbStatus::Ok:
           r.message = rec.name + " has entered the realm.";
-          r.character = to_summary(rec);
+          r.character = to_summary(rec, content_.looks);
           sp->listed_chars.push_back(rec.id);  // deletable at once, before the new list arrives
           spdlog::info("account '{}' created character '{}' ({} {})", sp->username, rec.name, rec.race, rec.class_id);
           break;

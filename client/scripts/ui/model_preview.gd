@@ -114,7 +114,7 @@ func _face_height() -> float:
 	var b: int = sk.find_bone("Head")
 	if b < 0:
 		return 1.6
-	return sk.get_bone_global_rest(b).origin.y * float(visual.scale.y) + 0.09
+	return sk.get_bone_global_rest(b).origin.y * float(visual.get("_size")) + 0.09
 
 
 func _aim() -> void:
