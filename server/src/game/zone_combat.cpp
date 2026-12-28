@@ -851,6 +851,7 @@ void Zone::kill_player(PlayerEntity& p, EntityId killer, const std::string& kill
   c.model = p.race;
   c.class_id = p.class_id;
   c.gender = p.gender;
+  c.look = p.look;
   c.level = p.level;
   c.pos = p.pos;
   c.yaw = p.yaw;

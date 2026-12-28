@@ -525,7 +525,7 @@ TEST_CASE("game masters: refused without the flag, every tool audited, bans enfo
   h.db.post([](db::Repository& repo, db::DbWorker&) { REQUIRE(repo.set_account_admin("keeper", true) == db::DbStatus::Ok); });
   Client gm(h);
   gm.login("keeper", "password123", false);
-  gm.send(proto::CharCreate{"Keeper", "highlander", "warrior", "emberhold", 0});
+  gm.send(proto::CharCreate{"Keeper", "highlander", "warrior", "emberhold", 0, 0});
   h.tick();
   gm.send(proto::EnterWorld{h.last<proto::CharCreateResult>(gm.peer)->character.id});
   h.tick();

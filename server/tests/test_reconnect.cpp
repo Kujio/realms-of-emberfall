@@ -143,7 +143,7 @@ TEST_CASE("another character waits until the lingering one has left", "[server][
   h.server->on_disconnect(a.peer);
   Client b(h);
   b.login("twochars", "password123", false);
-  b.send(proto::CharCreate{"Secondone", "highlander", "warrior", "emberhold", 0});
+  b.send(proto::CharCreate{"Secondone", "highlander", "warrior", "emberhold", 0, 0});
   h.tick();
   auto created = h.last<proto::CharCreateResult>(b.peer);
   REQUIRE(created);

@@ -17,7 +17,7 @@ const KIND_CORPSE: int = 2
 const KIND_NPC: int = 3
 ## NPC role -> the title under its name.
 const ROLE_TITLES: Dictionary = {"binder": "Soulbinder", "teleporter": "Waystone Keeper", "ferry": "Ferry Master", "auctioneer": "Trade Board",
-	"station": "Crafting Station", "mount": "For Sale", "recruiter": "Companions for Hire", "herald": "Group Board", "delver": "Delves"}
+	"station": "Crafting Station", "mount": "For Sale", "recruiter": "Companions for Hire", "herald": "Group Board", "delver": "Delves", "barber": "Barber"}
 ## Phase 46: a townsperson who trades does so from a tray, out on their rounds.
 const WALKER_TITLES: Dictionary = {"vendor": "Hawker"}
 const NPC_COLOR := Color(0.6, 1.0, 0.7)
@@ -57,6 +57,7 @@ var raid_mark: int = 0  # Phase 15: the raid's mark on this mob (1..3), 0 = none
 var model: String = ""
 var class_id: String = ""
 var gender: int = 0
+var chosen_look: int = 0  # Phase 75: face, hair and colours (HeadMesh)
 var level: int = 1
 var hp_pct: int = 100
 var flags: int = 0
@@ -103,6 +104,7 @@ func _apply_spawn(spawn: Dictionary) -> void:
 	model = str(spawn["race"])
 	class_id = str(spawn["class_id"])
 	gender = int(spawn.get("gender", 0))
+	chosen_look = int(spawn.get("look", 0))
 	level = int(spawn["level"])
 	hp_pct = int(spawn["hp_pct"])
 	flags = int(spawn["flags"])
@@ -134,6 +136,15 @@ func refresh(spawn: Dictionary) -> void:
 	_sync_flags(false)
 
 
+## Phase 75: they have been to a barber (EntityLook).
+func set_chosen_look(to: int) -> void:
+	if to == chosen_look:
+		return
+	chosen_look = to
+	if visual != null:
+		_rebuild_visual()
+
+
 func _rebuild_visual() -> void:
 	var old: CharacterVisual = visual
 	if old != null:
@@ -158,7 +169,7 @@ func look() -> Dictionary:
 	if kind == KIND_PLAYER and illusion_model != "":
 		return VisualLibrary.with_mount(VisualLibrary.mob_look(illusion_model), mount_model)
 	if is_player_look:
-		return VisualLibrary.with_mount(VisualLibrary.player_look(model, gender, class_id, equipment if kind != KIND_CORPSE else null),
+		return VisualLibrary.with_mount(VisualLibrary.player_look(model, gender, class_id, equipment if kind != KIND_CORPSE else null, chosen_look),
 			mount_model)
 	if kind == KIND_NPC and class_id == "mount":
 		return VisualLibrary.rail_look(model)  # Phase 50

@@ -24,6 +24,7 @@ extends Node3D
 const RailManners := preload("res://scripts/world/rail_manners.gd")
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
 const ArmorMesh := preload("res://scripts/world/armor_mesh.gd")
+const HeadMesh := preload("res://scripts/world/head_mesh.gd")
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const Surfaces := preload("res://scripts/world/surfaces.gd")
 const WorldUi := preload("res://scripts/ui/world_ui.gd")
@@ -118,6 +119,9 @@ func _run() -> void:
 		return
 	if OS.get_cmdline_user_args().has("--cloaks"):
 		await _cloaks()
+		return
+	if OS.get_cmdline_user_args().has("--looks"):
+		await _looks()
 		return
 	if OS.get_cmdline_user_args().has("--folk"):
 		await _folk()
@@ -1033,8 +1037,10 @@ func _crowd() -> void:
 	var races: Array = (VisualLibrary.data().get("races", {}) as Dictionary).keys()
 	var classes: Array = (VisualLibrary.data().get("class_armor", {}) as Dictionary).keys()
 	var found: Dictionary = {false: [], true: []}
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	for turn: int in range(6):  # by turns, so that a machine that warms up slows both alike
 		var dressed: bool = turn % 2 == 1
+		rng.seed = 75  # (Phase 75: each with a head of their own, the same every turn)
 		if _row != null:
 			_row.queue_free()
 		_row = Node3D.new()
@@ -1050,9 +1056,11 @@ func _crowd() -> void:
 			if dressed:
 				for slot: String in ArmorMesh.SLOTS:
 					gear[slot] = "%s_t%d_%s" % [kind, tier, slot.trim_suffix("1").trim_suffix("2")] if slot != "back" else "martial_back_t%d" % tier
+				gear["face"] = "%s_face_t%d" % ["mystic" if k % 2 == 0 else "martial", tier] if k % 3 == 0 else ""
 			var one: int = Time.get_ticks_usec()
 			var cv: CharacterVisual = CharacterVisual.new()
-			var look: Dictionary = VisualLibrary.player_look(str(races[k % races.size()]), (k / 3) % 2, cls, gear)
+			var race: String = str(races[k % races.size()])
+			var look: Dictionary = VisualLibrary.player_look(race, (k / 3) % 2, cls, gear, HeadMesh.random_look(HeadMesh.people_of(race, (k / 3) % 2), rng))
 			if not dressed:  # (its chest gives the outfit its colour, but is no piece here)
 				look["worn"] = {}
 			cv.build(look, 1.0)
@@ -1194,6 +1202,129 @@ func _folk() -> void:
 			await _moves(armed[g * 4 + k] as Dictionary, "folk_%s_moves_%s_%s.png" % [race, VisualLibrary.gender_name(g), ["cloth", "leather", "chain", "plate"][k]])
 	await _faces([outfits[1][1], outfits[3][1], outfits[7][1]], "folk_%s_faces.png" % race)
 	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## Phase 75 `--looks RACE_GENDER`: that people's faces and markings (looks_PEOPLE_faces.png), hair (_hair) and beards
+## (_beards), each in other colours, and three looks in the outfits and headgear of the four kinds of armour (_worn).
+func _looks() -> void:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	var at: int = args.find("--looks") + 1
+	var people: String = args[at] if at < args.size() else ""
+	if not HeadMesh.has_heads(people):
+		push_error("lineup: --looks needs a people such as highlander_female")
+		get_tree().quit(1)
+		return
+	var race: String = people.get_slice("_", 0)
+	var g: int = 1 if people.ends_with("_male") else 0
+	var lamp: DirectionalLight3D = DirectionalLight3D.new()
+	lamp.rotation_degrees = Vector3(-28.0, 155.0, 0.0)
+	lamp.light_energy = 0.7
+	add_child(lamp)
+	var pick: Callable = func(parts: Dictionary) -> int:
+		var c: Array[int] = [0, 0, 0, 0, 0, 0, 0]
+		for part: int in parts:
+			c[part] = posmod(int(parts[part]), maxi(1, HeadMesh.many(people, part)))
+		return HeadMesh.pack(c)
+	var bare: Callable = func(look: int) -> Dictionary:
+		var l: Dictionary = VisualLibrary.player_look(race, g, "rogue", {}, look)
+		l["held"] = {}
+		return l
+	var rows: Array = [[], [], [], [], []]
+	for i: int in range(maxi(HeadMesh.many(people, HeadMesh.FACE), HeadMesh.many(people, HeadMesh.MARK))):
+		(rows[0] as Array).append(bare.call(pick.call({HeadMesh.FACE: i})))
+		(rows[1] as Array).append(bare.call(pick.call({HeadMesh.FACE: i, HeadMesh.MARK: i, HeadMesh.SKIN: i + 1, HeadMesh.HAIR_COLOUR: i * 2 + 1, HeadMesh.EYES: i + 1, HeadMesh.HAIR: i + 1})))
+	await _busts([rows[0], rows[1]], "looks_%s_faces.png" % people)
+	for i: int in range(HeadMesh.many(people, HeadMesh.HAIR)):
+		(rows[2] as Array).append(bare.call(pick.call({HeadMesh.HAIR: i, HeadMesh.HAIR_COLOUR: i, HeadMesh.FACE: i})))
+	await _busts([rows[2], rows[2]], "looks_%s_hair.png" % people)
+	if g == 1:
+		for i: int in range(HeadMesh.many(people, HeadMesh.BEARD)):
+			(rows[3] as Array).append(bare.call(pick.call({HeadMesh.BEARD: i, HeadMesh.HAIR_COLOUR: i + 2, HeadMesh.FACE: i})))
+		await _busts([rows[3], rows[3]], "looks_%s_beards.png" % people)
+	var masked: Array = []
+	for i: int in range(8):
+		var l: Dictionary = VisualLibrary.player_look(race, g, "rogue", {"face": "%s_face_t%d" % ["mystic" if i % 2 == 0 else "martial", (i / 2) * 2 + 1]},
+			pick.call({HeadMesh.FACE: i / 2 + 1, HeadMesh.HAIR: i + 1, HeadMesh.SKIN: i, HeadMesh.HAIR_COLOUR: i + 1, HeadMesh.EYES: i, HeadMesh.BEARD: 4 if i % 2 else 0}))
+		l["held"] = {}
+		masked.append(l)
+	await _busts([masked, masked], "looks_%s_masks.png" % people)
+	var worn: Array = [[], []]
+	var by_kind: Dictionary = {}
+	for cls: String in (VisualLibrary.data()["class_armor"] as Dictionary):
+		by_kind[str((VisualLibrary.data()["class_armor"] as Dictionary)[cls])] = cls
+	for i: int in range(3):
+		var look: int = pick.call({HeadMesh.FACE: i * 2, HeadMesh.HAIR: i * 3 + 1, HeadMesh.BEARD: i * 3 + 1, HeadMesh.SKIN: i * 2, HeadMesh.HAIR_COLOUR: i * 3 + 1, HeadMesh.EYES: i * 2, HeadMesh.MARK: i})
+		for kind: String in ["cloth", "leather", "chain", "plate"]:
+			var one: Dictionary = VisualLibrary.player_look(race, g, str(by_kind[kind]), {}, look)
+			one["held"] = {}
+			(worn[0] as Array).append(one)
+			var mask: String = "%s_face_t%d" % ["mystic" if kind == "cloth" else "martial", i * 3 + 1]
+			one = VisualLibrary.player_look(race, g, str(by_kind[kind]), {"chest": "%s_t%d_chest" % [kind, i * 3 + 1], "head": "%s_t%d_head" % [kind, i * 3 + 1] if i != 1 else "", "face": mask}, look)
+			one["held"] = {}
+			(worn[1] as Array).append(one)
+	await _busts(worn, "looks_%s_worn.png" % people)
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## Heads and shoulders in rows, the upper from ahead and the lower half turned away.
+func _busts(rows: Array, file: String) -> void:
+	if _row != null:
+		_row.queue_free()
+	_row = Node3D.new()
+	add_child(_row)
+	var visuals: Array[CharacterVisual] = []
+	for y: int in range(rows.size()):
+		var looks: Array = rows[y] as Array
+		for k: int in range(looks.size()):
+			var cv: CharacterVisual = CharacterVisual.new()
+			cv.build(looks[k] as Dictionary, 1.0)
+			var sk: Skeleton3D = cv.skeleton()
+			var bone: int = sk.find_bone("Head") if sk != null else -1
+			if bone < 0:
+				print("lineup: %s has no head to show" % str(cv.model_def.get("id", "?")))
+				_failed += 1
+				cv.free()
+				continue
+			var head: Vector3 = sk.get_bone_global_rest(bone).origin
+			var frame: SubViewport = SubViewport.new()  # (a window of its own: heads are of every height)
+			frame.size = Vector2i(320, 400)
+			frame.own_world_3d = true
+			frame.msaa_3d = Viewport.MSAA_4X
+			frame.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+			_row.add_child(frame)
+			var env: WorldEnvironment = WorldEnvironment.new()
+			env.environment = Environment.new()
+			env.environment.background_mode = Environment.BG_COLOR
+			env.environment.background_color = Color(0.36, 0.38, 0.42)
+			env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+			env.environment.ambient_light_color = Color(0.75, 0.75, 0.8)
+			env.environment.ambient_light_energy = 0.55
+			frame.add_child(env)
+			var sun: DirectionalLight3D = DirectionalLight3D.new()
+			sun.rotation_degrees = Vector3(-35.0, 25.0, 0.0)
+			frame.add_child(sun)
+			frame.add_child(cv)
+			var cam: Camera3D = Camera3D.new()
+			cam.fov = 24.0
+			frame.add_child(cam)
+			cam.look_at_from_position(head + Vector3(0.0, 0.12, 1.45), head + Vector3(0.0, 0.04, 0.0))
+			cam.current = true
+			cv.set_meta("turn", PI + (0.35 if y == 0 else -0.95 if rows[0] == rows[1] else -0.35))
+			visuals.append(cv)
+			var sheet: Sprite2D = Sprite2D.new()
+			sheet.texture = frame.get_texture()
+			sheet.centered = false
+			var across: int = looks.size()
+			var wide: float = minf(1280.0 / across, 288.0)
+			sheet.scale = Vector2.ONE * wide / 320.0
+			sheet.position = Vector2(k * wide, y * wide * 1.25)
+			_row.add_child(sheet)
+	for f: int in range(20):
+		for cv: CharacterVisual in visuals:
+			cv.step(1.0 / 30.0, 0.0, false, float(cv.get_meta("turn")))
+			cv.rotation.y = float(cv.get_meta("turn"))
+		await get_tree().process_frame
+	await _save(file)
 
 
 ## One look in every way a player moves, from the side and, below, from ahead.

@@ -244,19 +244,11 @@ def shell(body, meshes, bones, out_by, keep, also=lambda name, middle: True):
     return {"pos": pack(p, "<f4"), "tri": pack(t, "<i4"), "bones": pack(j, "<i4"), "weights": pack(w, "<f4")}, len(t)
 
 
-def measure(body):
-    at, k = body.at, body.tall / 1.8
-    X, Y, Z = np.eye(3)
-    on = [m for m in body.meshes]
-    out = {"joints": body.joints, "hides": {s: ["garment-" + m for m in v] for s, v in body.hides.items()}, "size": r4(k)}
-    sockets = {}
-
-    # ---- head: the bare skull, from the chin (-1) to the crown (+1). Many models have only a face under their hair, so
-    # what is missing follows from the face: a skull is about 1.28 times as long, and 1.32 as high, as it is wide.
-    skin = body.points([m for m in ("body", "mask") if m in on], ["Head"], 0.6)
+def head_box(skin, head_y, k):
+    """The bare skull in points of its skin: chin and crown (heights), half its width, brow and nape (depths)."""
     line = skin[np.abs(skin[:, 0]) < 0.03 * k]
     top = skin[:, 1].max()
-    nose = line[line[:, 1] > at["Head"][1] - 0.02 * k]
+    nose = line[line[:, 1] > head_y - 0.02 * k]
     brow = float(np.percentile(nose[nose[:, 1] > top - 0.35 * (top - nose[:, 1].min())][:, 2], 97))
     chin = float(line[line[:, 2] > brow - 0.035 * k][:, 1].min())
     half = 0.09 * k
@@ -267,6 +259,21 @@ def measure(body):
     bald = line[(line[:, 1] > top - 0.5 * half) & (line[:, 2] < brow - 1.2 * half)]
     crown = float(top) if len(bald) else max(float(top), chin + 2.64 * half)
     nape = min(brow - 2.56 * half, float(np.percentile(skin[np.abs(skin[:, 0]) < 0.05 * k][:, 2], 1)))
+    return chin, crown, half, brow, nape
+
+
+def measure(body):
+    at, k = body.at, body.tall / 1.8
+    X, Y, Z = np.eye(3)
+    on = [m for m in body.meshes]
+    out = {"joints": body.joints, "hides": {s: ["garment-" + m for m in v] for s, v in body.hides.items()}, "size": r4(k)}
+    out["head_at"] = r4(at["Head"])  # Phase 75: a head that was chosen brings its own socket, and hangs from here
+    sockets = {}
+
+    # ---- head: the bare skull, from the chin (-1) to the crown (+1). Many models have only a face under their hair, so
+    # what is missing follows from the face: a skull is about 1.28 times as long, and 1.32 as high, as it is wide.
+    skin = body.points([m for m in ("body", "mask") if m in on], ["Head"], 0.6)
+    chin, crown, half, brow, nape = head_box(skin, at["Head"][1], k)
     mid_y, mid_z = (chin + crown) / 2, brow - half
     sockets["head"] = {"kind": "box", "bone": "Head", "mid": r4([0, mid_y, mid_z]),
                        "reach": r4([half, half, mid_y - chin, crown - mid_y, mid_z - nape, half])}

@@ -410,18 +410,34 @@ python tools/sync_client_content.py
 - **To see them**: `--lineup DIR --folk duskborn` saves a race's outfits, its worn armour, its faces, and every body moving.
 - CI runs `gen_folk.py --check`, which compares marks. Making only some leaves the marks out of date: make all before committing. New files need importing once (`godot --headless --path client --import`) and their `.import` files committed.
 
+### Chosen heads (Phase 75)
+
+What a player may choose is `content/looks.json`; the heads are `client/data/looks/<race>_<gender>.json`, made by `tools/gen_looks.py` (about three minutes for all) with `tools/folk_looks.py`. They need numpy, not Blender.
+
+```sh
+python tools/gen_looks.py                # all of them (or name some: python tools/gen_looks.py deepkin)
+python tools/sync_client_content.py      # the lists, for the client
+python tools/validate_content.py         # every name in the lists has a head
+```
+
+- **To add a colour**, add it to the end of a list in `looks.json` (never take out or reorder; 16 at most). Write it as the models' colours are written: it shows a good shade deeper. No heads need making.
+- **To add a hairstyle, beard or marking**, make it in `folk_looks.py`, name it in that people's row at the end of the file and at the end of its list in `looks.json`, and make the heads again.
+- **After changing a body** (`gen_folk.py`), make the heads again too: they hold where each body's own head is cut away and which of its corners are bare skin.
+- **To see them**: `--lineup DIR --looks morrok_male` saves every face, hairstyle, beard and mask of a people, and them in armour.
+- CI runs `gen_looks.py --check`, which compares marks (`tools/looks_made.json`).
+
 ### Worn armour (Phase 72, 73)
 
 Headgear, shoulders, gloves, belts, boots, chests, sleeves, bracers, leggings, cloaks and shawls are drawn over the outfit. Three things make a piece:
 
-- **Its shapes**: `tools/blender/build_armor.py` (with `armor_parts.py` and `armor_body.py`) models 152 pieces, `<kind>_<slot>_<grade>`, around unit-sized sockets, and writes `client/data/armor_pieces.json`.
+- **Its shapes**: `tools/blender/build_armor.py` (with `armor_parts.py`, `armor_body.py` and `armor_masks.py`) models 160 pieces, `<kind>_<slot>_<grade>`, around unit-sized sockets, and writes `client/data/armor_pieces.json`.
   Rims, studs and cords are marked as they are made and left out of what is drawn past 14 m (`Part.fine`).
 - **Its fit**: `python3 tools/armor_fit.py` measures each player model's head, shoulders, trunk, arms, hands, waist, legs and feet, says how the trunk bends and where a cloak hangs, cuts gloves, shoes, sleeves and leggings from the body, and lists the garments a piece replaces, in
   `client/data/armor_fit.json`. Run it after adding or changing a player model (`--show` prints the sizes; CI runs `--check`, which compares marks of the tool, the models and the file, since machines round what they measure differently).
 - **Its colours**: `armor_looks` in `content/appearance.json`, for each kind of armour a list of tiers. An item wears the last whose `min_level` its `req_level` reaches; `grade` (1-4) picks the shapes,
   and the seven slots `main`, `second`, `trim`, `strap`, `gem`, `dark` and `soft` each have a colour and a finish (`cloth`, `leather`, `steel`, `polished`, `gem`, or `glow` for the gem alone).
 
-What shows but is no armour of a type (the reward belts, shoulders and bracers that anyone may wear) has its look named in `worn_as`, as `plate_5`. What is worn on the back names its cut too: `cloak:cloth_5` or `shawl:cloth_5`.
+What shows but is no armour of a type (the reward belts, shoulders and bracers that anyone may wear) has its look named in `worn_as`, as `plate_5`. What is worn on the back names its cut too: `cloak:cloth_5` or `shawl:cloth_5`, and what is worn on the face `veil:cloth_4` or `mask:plate_2` (Phase 75; the face itself is measured by `gen_looks.py`).
 A cloak has two bones of its own (`cloak_1`, `cloak_2`), which the client adds to the skeleton and `CharacterVisual` swings.
 
 ```sh

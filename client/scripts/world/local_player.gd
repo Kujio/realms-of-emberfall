@@ -32,6 +32,7 @@ var display_name: String = ""
 var class_id: String = ""
 var race: String = ""
 var gender: int = 0
+var chosen_look: int = 0  # Phase 75: face, hair and colours (HeadMesh)
 ## An illusion's race or model (empty = our own look).
 var illusion_race: String = ""
 var illusion_model: String = ""
@@ -90,11 +91,12 @@ func wear_mark(mark: int) -> void:
 		DeedMark.show_on(_tag, deed_mark)
 
 
-func setup(info: Dictionary, char_name: String, char_class: String, char_race: String = "", char_gender: int = 0) -> void:
+func setup(info: Dictionary, char_name: String, char_class: String, char_race: String = "", char_gender: int = 0, char_look: int = 0) -> void:
 	display_name = char_name
 	class_id = char_class
 	race = char_race
 	gender = char_gender
+	chosen_look = char_look
 	run_speed = float(info["run_speed"])
 	road_pct = float(info.get("road_speed_pct", 0.0))
 	tick_dt = 1.0 / float(maxi(1, int(info["tick_rate"])))
@@ -112,8 +114,18 @@ func setup(info: Dictionary, char_name: String, char_class: String, char_race: S
 func _look() -> Dictionary:
 	if illusion_model != "":
 		return VisualLibrary.with_mount(VisualLibrary.mob_look(illusion_model), mount_model)
-	return VisualLibrary.with_mount(VisualLibrary.player_look(illusion_race if illusion_race != "" else race, gender, class_id, equipment),
+	return VisualLibrary.with_mount(VisualLibrary.player_look(illusion_race if illusion_race != "" else race, gender, class_id, equipment,
+		chosen_look if illusion_race == "" or illusion_race == race else 0),
 		mount_model)
+
+
+## Phase 75: a barber has seen to us (EntityLook).
+func set_chosen_look(to: int) -> void:
+	if to == chosen_look:
+		return
+	chosen_look = to
+	if visual != null:
+		_rebuild_body()
 
 
 ## What we hold follows what we wear (from our Inventory and EntityEquipment).

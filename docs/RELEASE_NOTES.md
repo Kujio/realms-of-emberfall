@@ -1,3 +1,23 @@
+# Realms of Emberfall 0.68.0
+
+Make your own character. The protocol is now v46: **update the server and the clients together**. The database is upgraded to schema v18 at the server's first start: **back it up before**.
+
+## Downloads
+
+- `EmberfallSetup-0.68.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.68.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Choose your face**: five faces for every race and gender, with hairstyles, beards, markings, and the colours of skin, hair and eyes. Try them on as you make a character, or press "Surprise me".
+- **Everybody sees the look you chose**, whatever you wear.
+- **Barbers** have opened in Emberhold, Thornwood and Cragmouth. Characters you already have keep their look, and their first visit is free.
+- **Masks and veils show** on your face.
+
 # Realms of Emberfall 0.67.0
 
 Every people in its own body. The protocol is still v45 and the database is unchanged: servers and clients of 0.66.0 and 0.67.0 work together.

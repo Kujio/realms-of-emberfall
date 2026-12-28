@@ -184,22 +184,22 @@ TEST_CASE("character rules are enforced server-side", "[server]") {
   Client a(h);
   a.login("eve_1");
 
-  a.send(proto::CharCreate{"Gorm", "deepkin", "wizard", "cragmouth", 0});  // class not allowed for race
+  a.send(proto::CharCreate{"Gorm", "deepkin", "wizard", "cragmouth", 0, 0});  // class not allowed for race
   h.tick();
   CHECK_FALSE(h.last<proto::CharCreateResult>(a.peer)->ok);
-  a.send(proto::CharCreate{"Gorm", "deepkin", "warrior", "emberhold", 0});  // city not allowed for race
+  a.send(proto::CharCreate{"Gorm", "deepkin", "warrior", "emberhold", 0, 0});  // city not allowed for race
   h.tick();
   CHECK_FALSE(h.last<proto::CharCreateResult>(a.peer)->ok);
-  a.send(proto::CharCreate{"X1", "deepkin", "warrior", "cragmouth", 0});  // bad name
+  a.send(proto::CharCreate{"X1", "deepkin", "warrior", "cragmouth", 0, 0});  // bad name
   h.tick();
   CHECK_FALSE(h.last<proto::CharCreateResult>(a.peer)->ok);
-  a.send(proto::CharCreate{"clear", "deepkin", "warrior", "cragmouth", 0});  // a command keyword
+  a.send(proto::CharCreate{"clear", "deepkin", "warrior", "cragmouth", 0, 0});  // a command keyword
   h.tick();
   CHECK(h.last<proto::CharCreateResult>(a.peer)->message == "That name is reserved.");
 
   const char* names[] = {"Aone", "Atwo", "Athree", "Afour", "Afive"};
   for (const char* n : names) {
-    a.send(proto::CharCreate{n, "highlander", "monk", "emberhold", 0});
+    a.send(proto::CharCreate{n, "highlander", "monk", "emberhold", 0, 0});
     h.tick();
   }
   auto last = h.last<proto::CharCreateResult>(a.peer);
@@ -287,7 +287,7 @@ TEST_CASE("max_players caps how many characters are in the world", "[server]") {
   a.login_and_enter("first", "Firstin");
   Client b(h);
   b.login("second");
-  b.send(proto::CharCreate{"Secondin", "highlander", "warrior", "emberhold", 0});
+  b.send(proto::CharCreate{"Secondin", "highlander", "warrior", "emberhold", 0, 0});
   h.tick();
   b.send(proto::EnterWorld{h.last<proto::CharCreateResult>(b.peer)->character.id});
   h.tick();
@@ -583,10 +583,10 @@ TEST_CASE("gender is validated, stored, and shown to other players", "[server][m
   Harness h;
   Client a(h);
   a.login("gwen_g");
-  a.send(proto::CharCreate{"Gwenna", "highlander", "warrior", "emberhold", 2});  // no such gender
+  a.send(proto::CharCreate{"Gwenna", "highlander", "warrior", "emberhold", 2, 0});  // no such gender
   h.tick();
   CHECK_FALSE(h.last<proto::CharCreateResult>(a.peer)->ok);
-  a.send(proto::CharCreate{"Gorrik", "deepkin", "warrior", "cragmouth", 1});
+  a.send(proto::CharCreate{"Gorrik", "deepkin", "warrior", "cragmouth", 1, 0});
   h.tick();
   auto created = h.last<proto::CharCreateResult>(a.peer);
   REQUIRE(created->ok);

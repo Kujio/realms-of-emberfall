@@ -177,8 +177,13 @@ FINISHES = ("cloth", "leather", "steel", "polished", "gem", "glow")
 ARMOR_GRADES = 4
 
 
-WORN_SLOTS = ("head", "shoulders", "hands", "waist", "feet", "chest", "arms", "wrist", "legs", "back")
-BACK_CUTS = ("cloak", "shawl")  # Phase 73
+WORN_SLOTS = ("head", "shoulders", "hands", "waist", "feet", "chest", "arms", "wrist", "legs", "back", "face")
+CUTS = {"back": ("cloak", "shawl"), "face": ("veil", "mask")}  # Phase 73, 75: slots whose pieces have a shape of their own, not an armour type's
+
+
+def worn_slot(it: dict) -> str:
+    """Where an item shows: the first of its slots that does (as armor_worn in sync_client_content.py has it)."""
+    return next((s for s in it.get("slots") or [] if s in WORN_SLOTS), "")
 
 
 def worn_as_ok(c: Any, adoc: Any, items: list) -> None:
@@ -197,12 +202,13 @@ def worn_as_ok(c: Any, adoc: Any, items: list) -> None:
         if item not in shown:
             c.err(f"{w}: '{item}' is no item worn on the {', '.join(WORN_SLOTS)}")
         cut, colon, look = look.rpartition(":") if isinstance(look, str) else ("", "", look)
-        if ("back" in shown.get(item, {}).get("slots", [])) != (cut in BACK_CUTS) or (colon and cut not in BACK_CUTS):
-            c.err(f"{w}: '{item}' must name a cut ({' or '.join(BACK_CUTS)}) before its look if it is worn on the back, and only then")
+        cuts = CUTS.get(worn_slot(shown.get(item, {})), ())
+        if (cut not in cuts) if cuts else colon:
+            c.err(f"{w}: '{item}' must name a cut ({' or '.join(cuts) or 'none'}) before its look: on the back cloak or shawl, on the face veil or mask, else none")
         if not isinstance(look, str) or look not in known:
             c.err(f"{w}: '{item}' has the unknown look '{look}'")
     for item, it in shown.items():
-        if it.get("kind") != "armor" and item not in named:
+        if (it.get("kind") != "armor" or worn_slot(it) in CUTS) and item not in named:
             c.err(f"{w}: '{item}' is worn where it shows, but has no look")
 
 

@@ -21,15 +21,16 @@ EMBERFALL_START_ZONE=proving_flats EMBERFALL_DB_PATH="$W/t.db" EMBERFALL_LOG_DIR
   EMBERFALL_CONTENT_PATH=content "$BUILD/server/emberfall-server" > "$W/server.out" 2>&1 &
 SP=$!
 sleep 1
-run_client() {  # user char race class city say result gender
+run_client() {  # user char race class city say result gender look the-other's-look
   timeout 90 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user "$1" \
-    --pass password123 --char "$2" --race "$3" --class "$4" --city "$5" --gender "$8" --walk 6 --say "$6" \
+    --pass password123 --char "$2" --race "$3" --class "$4" --city "$5" --gender "$8" --look "$9" --expect-peer-look "${10}" --walk 6 --say "$6" \
     --expect-peers 1 --expect-models --expect-anims idle,run --reset-pins --result "$7" > "$7.log" 2>&1
 }
-# Both walk (the run animation), see each other, and load real models (one female, one male).
-run_client e2ealice Ysolde highlander warrior emberhold "hello from A" "$W/a.json" 0 &
+# Both walk (the run animation), see each other, and load real models (one female, one male). Phase 75: each with a face,
+# hair and colours of their own, which the other sees.
+run_client e2ealice Ysolde highlander warrior emberhold "hello from A" "$W/a.json" 0 54661170 35918611 &
 A=$!
-run_client e2ebob Torvik deepkin shaman cragmouth "hello from B" "$W/b.json" 1 &
+run_client e2ebob Torvik deepkin shaman cragmouth "hello from B" "$W/b.json" 1 35918611 54661170 &
 B=$!
 # Phase 2 through the real UI code: kill and loot three rats, then die to a thornback boar,
 # press Respawn, walk back, and recover the corpse with its pack.
@@ -97,6 +98,31 @@ kill -TERM $SP
 wait $SP || fail=1
 SP=""
 
+# Phase 75 through the real UI: a character from before there were looks to choose has one free visit to a barber (as the
+# upgrade of the database leaves them); what is chosen there is kept, and the visit used up.
+python3 - "$W/t3.db" <<'PY' || { echo "FAIL: no Questra in the database"; fail=1; }
+import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+n = db.execute("UPDATE characters SET free_restyles = 1 WHERE name = 'Questra' AND look = 0").rowcount
+db.commit()
+sys.exit(n != 1)
+PY
+EMBERFALL_DB_PATH="$W/t3.db" EMBERFALL_LOG_DIR="" EMBERFALL_PORT=$PORT EMBERFALL_HEALTH_PORT=0 \
+  EMBERFALL_LOGIN_PORT=$((PORT + 2)) EMBERFALL_TLS_CERT="$W/tls/server.crt" EMBERFALL_TLS_KEY="$W/tls/server.key" \
+  EMBERFALL_CONTENT_PATH=content "$BUILD/server/emberfall-server" > "$W/server4.out" 2>&1 &
+SP=$!
+sleep 1
+timeout 120 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2equester --pass password123 --char Questra --class paladin --barber --timeout 100 --reset-pins --result "$W/bb.json" > "$W/bb.json.log" 2>&1 || { echo "FAIL: barber client"; fail=1; }
+kill -TERM $SP
+wait $SP || fail=1
+SP=""
+python3 - "$W/t3.db" "$W/bb.json" <<'PY' || { echo "FAIL: the new look was not saved"; fail=1; }
+import json, sqlite3, sys
+look, free = sqlite3.connect(sys.argv[1]).execute("SELECT look, free_restyles FROM characters WHERE name = 'Questra'").fetchone()
+print(f"the barber's customer: look {look:#x}, {free} free visits left")
+sys.exit(look != int(json.load(open(sys.argv[2]))["restyled"]["look"]) or free != 0)
+PY
+
 # Same address, new certificate: a client that pinned the old one must refuse to send its password.
 EMBERFALL_DB_PATH="$W/t2.db" EMBERFALL_LOG_DIR="" EMBERFALL_PORT=$PORT EMBERFALL_HEALTH_PORT=0 \
   EMBERFALL_LOGIN_PORT=$((PORT + 2)) EMBERFALL_TLS_CERT="$W/tls2/server.crt" EMBERFALL_TLS_KEY="$W/tls2/server.key" \
@@ -112,7 +138,7 @@ kill -TERM $SP
 wait $SP || fail=1
 SP=""
 
-for f in "$W/a.json" "$W/b.json" "$W/c.json" "$W/w.json" "$W/cl.json" "$W/mg.json" "$W/bd.json" "$W/it.json" "$W/iw.json" "$W/zw.json" "$W/qs.json" "$W/wk.json" "$W/sl.json" "$W/sj.json" "$W/bl.json" "$W/bj.json" "$W/pin.json" "$W/rd.json"; do
+for f in "$W/a.json" "$W/b.json" "$W/c.json" "$W/w.json" "$W/cl.json" "$W/mg.json" "$W/bd.json" "$W/it.json" "$W/iw.json" "$W/zw.json" "$W/qs.json" "$W/wk.json" "$W/sl.json" "$W/sj.json" "$W/bl.json" "$W/bj.json" "$W/bb.json" "$W/pin.json" "$W/rd.json"; do
   echo "== $f"; cat "$f" 2>/dev/null || { echo "(missing)"; fail=1; }; echo
 done
 grep -h "SCRIPT ERROR" "$W"/*.log && fail=1

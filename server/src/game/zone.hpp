@@ -212,6 +212,8 @@ struct PlayerEntity {
   std::string race;
   std::string class_id;
   std::uint8_t gender = 0;  // 0 = female, 1 = male: picks the model
+  std::uint32_t look = 0;   // Phase 75: face, hair, beard, marking and colours (game/looks.hpp)
+  int free_restyles = 0;    // Phase 75: visits to a barber that cost nothing
   const RaceDef* race_def = nullptr;
   const ClassDef* class_def = nullptr;
   int level = 1;
@@ -692,6 +694,7 @@ struct CorpseEntity {
   std::string model;
   std::string class_id;     // live player corpses: the owner's class, so clients draw the right appearance
   std::uint8_t gender = 0;  // live player corpses: the owner's gender
+  std::uint32_t look = 0;   // and look (Phase 75)
   float scale = 1.0f;
   int level = 1;
   Vec3 pos;
@@ -718,6 +721,8 @@ struct ZonePlayerInit {
   std::string race;
   std::string class_id;
   int gender = 0;  // 0 = female, 1 = male
+  std::uint32_t look = 0;  // Phase 75
+  int free_restyles = 0;
   int level = 1;
   Vec3 pos;
   float yaw = 0.0f;
@@ -901,6 +906,9 @@ class Zone {
   // Travel NPCs (zone_travel.cpp): teleporters, ferries and binders.
   void travel_open(EntityId player, EntityId npc, ZoneSink& sink);
   void travel_choose(EntityId player, EntityId npc, std::string_view dest, ZoneSink& sink);
+  // Barbers (zone_barber.cpp, Phase 75).
+  void barber_open(EntityId player, EntityId npc, ZoneSink& sink);
+  void barber_restyle(EntityId player, EntityId npc, std::uint32_t look, std::uint64_t cost, ZoneSink& sink);
   // Hired companions (zone_companions.cpp, Phase 62).
   void recruiter_open(EntityId player, EntityId npc, ZoneSink& sink);
   void companion_hire(EntityId player, EntityId npc, std::string_view person, ZoneSink& sink);
@@ -1629,6 +1637,7 @@ class Zone {
   void faction_hits(PlayerEntity& p, const FactionDef& f, ZoneSink& sink);
   // A service NPC of a faction that thinks too little of the player says so and refuses.
   bool npc_refuses(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
+  void send_barber(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);  // Phase 75
   void send_factions(PlayerEntity& p, ZoneSink& sink);
 
   // --- mob specials (zone_specials.cpp)

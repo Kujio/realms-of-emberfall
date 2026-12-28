@@ -37,6 +37,7 @@ add_library(ef_server_core STATIC
   src/game/zone_specials.cpp
   src/game/strikes.cpp
   src/game/companions.cpp
+  src/game/looks.cpp
   src/game/events.cpp
   src/game/delves.cpp
   src/game/zone_events.cpp
@@ -47,6 +48,7 @@ add_library(ef_server_core STATIC
   src/game/zone_bonds.cpp
   src/game/zone_deeds.cpp
   src/game/zone_companions.cpp
+  src/game/zone_barber.cpp
   src/game/factions.cpp
   src/game/zone_factions.cpp
   src/game/zone_quests.cpp

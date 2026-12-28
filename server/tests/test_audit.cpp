@@ -533,7 +533,7 @@ TEST_CASE("a character stays deletable when a list read comes back short", "[aud
   Client a(h);
   a.login("shortlist", "password123", true);
   h.flaky->empty_lists = 1;  // the list sent after the creation is short
-  a.send(proto::CharCreate{"Fleeting", "highlander", "warrior", "emberhold", 0});
+  a.send(proto::CharCreate{"Fleeting", "highlander", "warrior", "emberhold", 0, 0});
   h.tick();
   const auto made = h.last<proto::CharCreateResult>(a.peer);
   REQUIRE(made);
@@ -644,7 +644,7 @@ TEST_CASE("a failed character-list read is retried, not sent short", "[audit][se
   Harness h(200, true);
   Client a(h);
   a.login("retried", "password123", true);
-  a.send(proto::CharCreate{"Kept", "highlander", "warrior", "emberhold", 0});
+  a.send(proto::CharCreate{"Kept", "highlander", "warrior", "emberhold", 0, 0});
   h.tick();
   REQUIRE(h.last<proto::CharCreateResult>(a.peer)->ok);
   const auto lists_before = h.received<proto::CharList>(a.peer).size();
@@ -754,7 +754,7 @@ TEST_CASE("a failed corpse load keeps the world closed until the retry", "[audit
   h.server = std::make_unique<GameServer>(h.cfg, h.content, h.transport, h.db, h.tickets, 7779, "test-cert");
   Client a(h);
   a.login("patient");
-  a.send(proto::CharCreate{"Waiter", "highlander", "warrior", "emberhold", 0});
+  a.send(proto::CharCreate{"Waiter", "highlander", "warrior", "emberhold", 0, 0});
   h.tick();
   const auto created = h.last<proto::CharCreateResult>(a.peer);
   REQUIRE(created);

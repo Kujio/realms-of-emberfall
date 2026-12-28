@@ -7,6 +7,7 @@ extends Node3D
 
 const VisualLibrary := preload("res://scripts/world/visual_library.gd")
 const ArmorMesh := preload("res://scripts/world/armor_mesh.gd")
+const HeadMesh := preload("res://scripts/world/head_mesh.gd")
 const AnimState := preload("res://scripts/world/anim_state.gd")
 
 const TURN_RATE: float = 12.0  # exponential turn smoothing (1/s)
@@ -68,6 +69,8 @@ var lod_step: int = 1
 var _lod_frame: int = 0
 var _lod_acc: float = 0.0
 var _armor: MeshInstance3D = null  # Phase 72: the worn pieces, one mesh
+var _head: MeshInstance3D = null  # Phase 75: the head that was chosen
+var _on_head: Dictionary = {}  # and whose it is, for what is worn on it
 var _armor_plain: bool = false
 var _cloak: Array[int] = []  # Phase 73: the two bones a cloak hangs from (none: no cloak)
 var _cloak_at: Array[float] = [0.0, 0.0]  # how far back each leans, radians
@@ -427,10 +430,14 @@ func _setup_model() -> void:
 		if _talk_head < 0:
 			_talk_head = _skeleton.find_bone("Head")
 	_apply_parts()
+	var head: Dictionary = look.get("head", {}) as Dictionary
+	var chosen: bool = not head.is_empty() and HeadMesh.behead(str(model_def.get("id", "")), _instance, str(head["people"]), int(head["look"]))
 	if bool(model_def.get("vertex_colors", false)):
 		_use_vertex_colors()
 	_apply_tints()
-	_wear_armor()
+	_wear_armor(head if chosen else {})
+	if chosen:
+		_wear_head(head)
 	var map: Dictionary = VisualLibrary.anim_map(str(model_def.get("animations", "")))
 	_blend = clampf(float(map.get("blend", 0.15)), 0.0, 2.0)
 	anim.walk_run_threshold = float(map.get("walk_run_threshold", 3.2))
@@ -517,14 +524,25 @@ func _apply_tints() -> void:
 
 
 ## Phase 72, 73: what is worn, over the outfit and in place of the garments it covers.
-func _wear_armor() -> void:
+func _wear_armor(head: Dictionary) -> void:
+	_on_head = head
 	var worn: Variant = look.get("worn")
 	if worn is Dictionary and not (worn as Dictionary).is_empty():
-		_armor = ArmorMesh.dress(str(model_def.get("id", "")), _instance, worn as Dictionary, VisualLibrary.armor_looks())
+		_armor = ArmorMesh.dress(str(model_def.get("id", "")), _instance, worn as Dictionary, VisualLibrary.armor_looks(), head)
 		if _armor != null and (worn as Dictionary).has("back"):
 			_hang_cloak()
 		if _armor != null:
 			_armor.set_meta(MountTack.NO_SHADOW, true)  # (set_distance sees to its shadow itself)
+
+
+## Phase 75: the head they chose, in place of the one the outfit came with and all that was on it.
+func _wear_head(head: Dictionary) -> void:
+	for n: String in ArmorMesh.head_garments(str(model_def.get("id", ""))):
+		var old: Node3D = _instance.find_child(n, true, false) as Node3D
+		if old != null:
+			old.visible = false
+	var worn: Dictionary = look.get("worn", {}) as Dictionary
+	_head = HeadMesh.wear(_instance, str(head["people"]), int(head["look"]), not ArmorMesh.covers_hair(worn), not ArmorMesh.covers_beard(worn))
 
 
 ## Phase 73: the bones a cloak hangs from, with where they rest.
@@ -871,7 +889,7 @@ func set_distance(d: float) -> bool:
 		# Phase 73: and its rims and studs are too small to see from there.
 		var plain: bool = d > (ARMOR_PLAIN if not _armor_plain else ARMOR_PLAIN - 1.5)
 		if plain != _armor_plain:
-			var mesh: ArrayMesh = ArmorMesh.mesh_for(str(model_def.get("id", "")), look["worn"] as Dictionary, VisualLibrary.armor_looks(), plain)
+			var mesh: ArrayMesh = ArmorMesh.mesh_for(str(model_def.get("id", "")), look["worn"] as Dictionary, VisualLibrary.armor_looks(), plain, _on_head)
 			if mesh != null:
 				_armor.mesh = mesh
 				_armor_plain = plain

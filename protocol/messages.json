@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 45,
+  "version": 46,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -31,7 +31,9 @@
       {"name": "arms", "type": "string", "max": 32},
       {"name": "wrist1", "type": "string", "max": 32},
       {"name": "wrist2", "type": "string", "max": 32},
-      {"name": "back", "type": "string", "max": 32}
+      {"name": "back", "type": "string", "max": 32},
+      {"name": "face", "type": "string", "max": 32, "_comment": "players: the item id worn on the face: a veil or a mask (v46)"},
+      {"name": "look", "type": "u32", "_comment": "players: face, hair, beard, marking, skin, hair colour and eyes, four bits each from the lowest: places in the lists of content/looks.json (v46)"}
     ],
     "OptionEntry": [
       {"name": "id", "type": "string", "max": 32},
@@ -466,7 +468,8 @@
       {"name": "race", "type": "string", "max": 32},
       {"name": "class_id", "type": "string", "max": 32},
       {"name": "city", "type": "string", "max": 32},
-      {"name": "gender", "type": "u8", "_comment": "0 = female, 1 = male"}
+      {"name": "gender", "type": "u8", "_comment": "0 = female, 1 = male"},
+      {"name": "look", "type": "u32", "_comment": "as in CharSummary; refused when a part of it is not on offer (v46)"}
     ]},
     {"id": 24, "name": "CharCreateResult", "dir": "s2c", "channel": 0, "fields": [
       {"name": "ok", "type": "bool"},
@@ -553,7 +556,9 @@
       {"name": "arms", "type": "string", "max": 32},
       {"name": "wrist1", "type": "string", "max": 32},
       {"name": "wrist2", "type": "string", "max": 32},
-      {"name": "back", "type": "string", "max": 32}
+      {"name": "back", "type": "string", "max": 32},
+      {"name": "face", "type": "string", "max": 32, "_comment": "players: the item id worn on the face: a veil or a mask (v46)"},
+      {"name": "look", "type": "u32", "_comment": "players, their corpses and companions: face, hair, beard, marking, skin, hair colour and eyes, four bits each from the lowest: places in the lists of content/looks.json (v46)"}
     ]},
     {"id": 41, "name": "EntityDespawn", "dir": "s2c", "channel": 0, "fields": [
       {"name": "entity_id", "type": "u32"}
@@ -827,7 +832,8 @@
       {"name": "arms", "type": "string", "max": 32},
       {"name": "wrist1", "type": "string", "max": 32},
       {"name": "wrist2", "type": "string", "max": 32},
-      {"name": "back", "type": "string", "max": 32}
+      {"name": "back", "type": "string", "max": 32},
+      {"name": "face", "type": "string", "max": 32, "_comment": "players: the item id worn on the face: a veil or a mask (v46)"}
     ]},
     {"id": 105, "name": "VendorOpen", "dir": "c2s", "channel": 0, "fields": [
       {"name": "npc_id", "type": "u32"}
@@ -1317,6 +1323,26 @@
     ]},
     {"id": 193, "name": "HelmetShow", "dir": "c2s", "channel": 0, "_comment": "Phase 73: whether others (and you) see your helmet from now on.", "fields": [
       {"name": "show", "type": "bool"}
+    ]},
+    {"id": 194, "name": "BarberOpen", "dir": "c2s", "channel": 0, "_comment": "Phase 75: asks a barber what they would take. Answered with BarberWindow.", "fields": [
+      {"name": "npc_id", "type": "u32"}
+    ]},
+    {"id": 195, "name": "BarberWindow", "dir": "s2c", "channel": 0, "fields": [
+      {"name": "npc_id", "type": "u32"},
+      {"name": "name", "type": "string", "max": 64},
+      {"name": "text", "type": "string", "max": 256},
+      {"name": "free", "type": "u8", "_comment": "how many visits cost nothing (a character from before Phase 75 has one)"},
+      {"name": "cost", "type": "u64", "_comment": "copper, for any other"},
+      {"name": "look", "type": "u32", "_comment": "how you look now"}
+    ]},
+    {"id": 196, "name": "BarberRestyle", "dir": "c2s", "channel": 0, "_comment": "Phase 75: be made to look so, and pay for it. A change is told with EntityLook.", "fields": [
+      {"name": "npc_id", "type": "u32"},
+      {"name": "look", "type": "u32"},
+      {"name": "cost", "type": "u64", "_comment": "what the player was told (0 = a free visit): nothing is done if it is no longer so"}
+    ]},
+    {"id": 197, "name": "EntityLook", "dir": "s2c", "channel": 0, "_comment": "Phase 75: someone near you, or you, looks different from now on.", "fields": [
+      {"name": "entity_id", "type": "u32"},
+      {"name": "look", "type": "u32"}
     ]}
   ]
 }

@@ -1,0 +1,21 @@
+{
+ "made_from": "dc2e6534893eccb9ae25f7d8fbdfb5e61b7c26635b2860b3cff398dca17289b4",
+ "looks": {
+  "deepkin_female": "ccbe68b73be66d86fa1d21cb22c4eb3f8f1937b9dde5d8d237c4b7544a58648d",
+  "deepkin_male": "85cc07fb6c17dd4be10646bd68bc2c1988d0cfd8809f8891be1ab8d7043018e0",
+  "duskborn_female": "c7c605032382ef68f5a8fb14fb81d036f3566e0db6161958af231f34a21b3d96",
+  "duskborn_male": "8ad681246068fd034c961765a11489d648acbbc5ad8186d2e5093e7f437dd023",
+  "frostmane_female": "8f25ea6a2688fb5d7ca3e8c6ead2930e91ad6024243b5aa960e282bb9fa943a5",
+  "frostmane_male": "85099c88be31eeb7c0310c9e64103430020693bcbcfac21f91ff642c3f2f12b0",
+  "highlander_female": "49e2e2343dceae0ca4d8409d741360b439d121e7dc30e2a24682be2c67217820",
+  "highlander_male": "513dba54163c5df57dfd0db1188e7536b74651cb5906215e5852b481301f4af0",
+  "hollowfolk_female": "bfcd207805d328bfbb9644c9a5f74d9169a1c893fd49e3315a6f8f3e3d079fde",
+  "hollowfolk_male": "b67cc1bf7c12005061ab6a30e71c176dd380bcee4732d774a7d9923d8d65519c",
+  "morrok_female": "3b52db25da99b264d9b8bb0a73c3e39ee6fc73ef3ec7afff237820574754cae9",
+  "morrok_male": "e055c0d8e3edaf19b4e56e546298310d3c9ef866252cd95bca3e3190e7b1b2dc",
+  "tinkerling_female": "5dd13961eac3030759e583ee30735805fc6cd963cba3f71e99438e9f31f0985a",
+  "tinkerling_male": "e214b60159bfef32445bf70557c41a50ffdb164c7a7687f1f744247eaf437f53",
+  "vaelith_female": "a726bf31adbb6d7c59db51c498b223f9374dbbf952db433e230ee3298b3508b1",
+  "vaelith_male": "c351b312bbd2fb346b78862d41679e7a2e37cd1cf7fd9b83b23c94740b3ce09b"
+ }
+}

@@ -8,7 +8,8 @@ A part is modelled round one socket of unit size (tools/armor_fit.py says where 
 - "cuff", "shin", "waist": round a tube of radius 1, y 0..1 along it. An angle goes from +x to +z. The cuff runs from the
   forearm to the wrist with +x the back of the arm; the shin from the ankle up, +x outward, +z ahead; the waist from its
   lower edge to its upper, +z ahead;
-- "chest", "cloak", "upper", "fore", "thigh": tubes too (Phase 73: armor_body.py says how each runs). Past 0..1 a tube goes straight on.
+- "chest", "cloak", "upper", "fore", "thigh": tubes too (Phase 73: armor_body.py says how each runs). Past 0..1 a tube goes straight on;
+- "mask": a tube round the face (Phase 75: armor_masks.py).
 A face has a palette slot (SLOTS) instead of a colour: the game paints it by the item's tier. How dark each corner lies
 (how little of the open air it sees, the body underneath counted in) is worked out here."""
 import math

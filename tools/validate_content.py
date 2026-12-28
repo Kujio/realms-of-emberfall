@@ -17,6 +17,7 @@ from progression_check import utf8_len  # noqa: E402
 import social_check  # noqa: E402
 import craft_check  # noqa: E402
 import companion_check  # noqa: E402
+import look_check  # noqa: E402
 import delve_check  # noqa: E402
 import event_check  # noqa: E402
 import route_check  # noqa: E402
@@ -260,6 +261,8 @@ def validate(content_dir: Path) -> list[str]:
                                      c.list_of(load(content_dir / "classes.json", c), "classes", "classes.json"), races,
                                      list(placed_npcs(npcs, zones).values()), known, max_level,
                                      items, mobs, zones)
+    # Phase 75: what characters may look like.
+    look_check.check_looks(c, load(content_dir / "looks.json", c), races, c.list_of(load(content_dir / "companions.json", c), "people", "companions.json"))
     # Phase 13: tradeskills, recipes and stations.
     craft_check.validate_crafts(c, content_dir, load, items, npcs, zones)
     return c.errors
@@ -319,7 +322,7 @@ ITEM_SLOTS = {"head", "face", "neck", "shoulders", "back", "chest", "arms", "wri
 RARITIES = {"common", "uncommon", "rare", "epic"}
 ARMOR_TYPES = ("cloth", "leather", "chain", "plate")
 STAT_KEYS = {"str", "sta", "agi", "dex", "wis", "int", "cha"}
-NPC_ROLES = {"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver", "station", "mount", "recruiter", "herald", "delver"}
+NPC_ROLES = {"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver", "station", "mount", "recruiter", "herald", "delver", "barber"}
 
 
 def check_ability(c: "Checker", a: dict, w: str, spell: bool, class_skills: dict, skill_ids: set, max_level: int,
@@ -1104,7 +1107,7 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
     for n in npcs:
         w = f"npc '{n.get('id')}'"
         if n.get("role") not in NPC_ROLES:
-            c.err(f"{w}: role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, recruiter, herald, delver, questgiver, station, or mount")
+            c.err(f"{w}: role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, recruiter, herald, delver, barber, questgiver, station, or mount")
         z = zone_by_id.get(n.get("zone"))
         if n.get("role") != "mount" and ("offers" in n or "keeper" in n):
             c.err(f"{w}: only a mount for sale names what it offers and its keeper")
@@ -1123,7 +1126,7 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
             if n.get("classes") or n.get("sells") or n.get("stock"):
                 c.err(f"{w}: travel NPCs teach and sell nothing")
             continue
-        if n.get("role") in ("vendor", "banker", "auctioneer", "recruiter", "herald"):
+        if n.get("role") in ("vendor", "banker", "auctioneer", "recruiter", "herald", "barber"):
             at = standing.get(n["id"], n) if isinstance(n.get("id"), str) else n  # (a scene's marker goes before npcs.json)
             z = zone_by_id.get(at.get("zone"))
             if z is None:
@@ -1132,7 +1135,7 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
                 if not inside(z, at):
                     c.err(f"{w}: position is outside the zone")
             if n.get("classes") or n.get("sells"):
-                c.err(f"{w}: vendors list their goods in 'stock'; bankers, auctioneers, recruiters and heralds sell nothing")
+                c.err(f"{w}: vendors list their goods in 'stock'; bankers, auctioneers, recruiters, heralds and barbers sell nothing")
             continue
         if n.get("role") == "lockbox":
             ll = n.get("lock_level")
@@ -1907,8 +1910,10 @@ SELF_TESTS = [
     ("appearance.json", lambda d: d["worn_as"].__setitem__("muster_marshals_belt", "plate_9"), "unknown look 'plate_9'"),
     ("appearance.json", lambda d: d["worn_as"].__setitem__("longsword_t3", "plate_1"), "'longsword_t3' is no item worn on the"),
     ("appearance.json", lambda d: d["worn_as"].__setitem__("martial_back_t3", "cloth_3"), "'martial_back_t3' must name a cut (cloak or shawl)"),
-    ("appearance.json", lambda d: d["worn_as"].__setitem__("muster_marshals_belt", "cloak:plate_5"), "'muster_marshals_belt' must name a cut (cloak or shawl)"),
-    ("appearance.json", lambda d: d["worn_as"].__setitem__("muster_marshals_belt", ":plate_5"), "'muster_marshals_belt' must name a cut (cloak or shawl)"),
+    ("appearance.json", lambda d: d["worn_as"].__setitem__("martial_face_t3", "cloak:plate_3"), "'martial_face_t3' must name a cut (veil or mask)"),
+    ("appearance.json", lambda d: d["worn_as"].pop("mystic_face_t2"), "'mystic_face_t2' is worn where it shows, but has no look"),
+    ("appearance.json", lambda d: d["worn_as"].__setitem__("muster_marshals_belt", "cloak:plate_5"), "'muster_marshals_belt' must name a cut (none)"),
+    ("appearance.json", lambda d: d["worn_as"].__setitem__("muster_marshals_belt", ":plate_5"), "'muster_marshals_belt' must name a cut (none)"),
     # Phase 66: delves.
     ("loot.json", lambda d: d["loot_tables"][-1].__setitem__("pools", d["loot_tables"][-1]["pools"] * 9), "at most 8 pools"),
     ("quests.json", lambda d: _in(d, "titles", "deepwalker").__setitem__("tally", "delves"), "nothing counts 'delves'"),
@@ -1958,6 +1963,20 @@ SELF_TESTS = [
     ("delves.json", lambda d: d["places"][0]["keepers"].__setitem__(0, "field_rat"), "must be named"),
     ("delves.json", lambda d: d["places"][0].__setitem__("keepers", d["places"][1]["keepers"]), "keeps another place already"),
     ("delves.json", lambda d: d["places"][0].__setitem__("keepers", d["places"][0]["keepers"][:2]), "no keeper within"),
+    # Phase 75: looks and barbers.
+    ("looks.json", lambda d: d.pop("restyle"), "coin_per_level must be 0..1000000"),
+    ("looks.json", lambda d: d["peoples"].pop("vaelith_male"), "nothing for 'vaelith_male'"),
+    ("looks.json", lambda d: d["peoples"].__setitem__("vaelith_child", {}), "no race and gender is called 'vaelith_child'"),
+    ("looks.json", lambda d: d["peoples"]["morrok_male"].__setitem__("faces", 6), "there are not 6 faces"),
+    ("looks.json", lambda d: d["peoples"]["morrok_male"].__setitem__("faces", 17), "'faces' must be 1..16"),
+    ("looks.json", lambda d: d["peoples"]["morrok_male"]["hair"].append(["wig", "Wig"]), "no 'wig' in client/data/looks"),
+    ("looks.json", lambda d: d["peoples"]["morrok_male"]["marks"].append(["stroke", "Again"]), "'marks' has one twice"),
+    ("looks.json", lambda d: d["peoples"]["morrok_male"]["eyes"].extend([[f"E{i}", "#112233"] for i in range(16)]), "'eyes' must hold 1..16"),
+    ("looks.json", lambda d: d["peoples"]["morrok_male"]["skin"].append(["Mauve", "mauve"]), "'mauve' is not a colour"),
+    ("looks.json", lambda d: d["peoples"]["morrok_male"]["skin"].append("Mauve"), "each of 'skin' must be two texts"),
+    ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("look", [9, 0, 0, 0, 0, 0, 0]), "its look is not one of its people's"),
+    ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("look", [1, 0]), "look must be 7 numbers"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_barber").__setitem__("classes", ["warrior"]), "heralds and barbers sell nothing"),
     # Phase 62: hired companions.
     ("companions.json", lambda d: d.pop("rules"), "companions.rules: must be an object"),
     ("companions.json", lambda d: d["rules"].__setitem__("max_hired", 6), "max_hired must be 1..5"),
@@ -1982,7 +2001,7 @@ SELF_TESTS = [
     ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("greeting", ""), "text and greeting must be 1..160"),
     ("companions.json", lambda d: _in(d, "people", "saelith").__setitem__("id", "caladrin"), "duplicate companion id 'caladrin'"),
     ("companions.json", lambda d: [p.__setitem__("zone", "emberhold") for p in d["people"]], "a recruiter offers 1..16 people"),
-    ("npcs.json", lambda d: _npc(d, "emberhold_recruiter").__setitem__("classes", ["warrior"]), "recruiters and heralds sell nothing"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_recruiter").__setitem__("classes", ["warrior"]), "recruiters, heralds and barbers sell nothing"),
     ("social.json", lambda d: d["group"].__setitem__("max_members", 7), "max_members must be 2..6"),
     ("social.json", lambda d: d["group"].__setitem__("max_members", 5), "group must be 1..5"),
     ("social.json", lambda d: d["guild"]["ranks"][1]["permissions"].append("disband"), "only the leader may disband"),
@@ -2018,7 +2037,7 @@ SELF_TESTS = [
     ("social.json", lambda d: d["board"]["roles"]["tank"].append("squire"), "roles.tank: unknown class 'squire'"),
     ("social.json", lambda d: d["board"]["roles"]["support"].remove("bard"), "class 'bard' has no part to take"),
     ("social.json", lambda d: d["board"]["roles"].__setitem__("cook", ["bard"]), "roles: unknown role 'cook'"),
-    ("npcs.json", lambda d: _npc(d, "emberhold_herald").__setitem__("sells", ["bandage"]), "heralds sell nothing"),
+    ("npcs.json", lambda d: _npc(d, "emberhold_herald").__setitem__("sells", ["bandage"]), "heralds and barbers sell nothing"),
     ("social.json", lambda d: d.pop("town"), "social.town: must be an object"),
     ("social.json", lambda d: d["town"].__setitem__("fear_radius", 0), "social.town.fear_radius must be 1..100"),
     ("social.json", lambda d: d["town"].__setitem__("hide_seconds", [60, 30]), "hide_seconds must be [min, max] with 1 <= min <= max"),

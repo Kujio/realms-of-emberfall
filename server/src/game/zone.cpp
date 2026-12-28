@@ -127,6 +127,8 @@ EntityId Zone::add_player(const ZonePlayerInit& init) {
   p.race = p.race_def->id;
   p.class_id = p.class_def->id;
   p.gender = static_cast<std::uint8_t>(std::clamp(init.gender, 0, 1));
+  p.look = init.look;
+  p.free_restyles = init.free_restyles;
   p.xp = std::min(init.xp, total_xp_for_level(rules_.max_level, rules_.xp));
   // The stored level is advisory; XP decides (it can only differ after a rules change).
   p.level = level_for_xp(p.xp, rules_.max_level, rules_.xp);
@@ -588,7 +590,8 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
                            held_item(o, EquipSlot::Chest), held_item(o, EquipSlot::Head), mount_name(o.buffs), "", {}, title_of(o),
                            static_cast<std::uint8_t>(o.deed_mark), held_item(o, EquipSlot::Shoulders), held_item(o, EquipSlot::Hands),
                            held_item(o, EquipSlot::Waist), held_item(o, EquipSlot::Feet), held_item(o, EquipSlot::Legs), held_item(o, EquipSlot::Arms),
-                           held_item(o, EquipSlot::Wrist1), held_item(o, EquipSlot::Wrist2), held_item(o, EquipSlot::Back)};
+                           held_item(o, EquipSlot::Wrist1), held_item(o, EquipSlot::Wrist2), held_item(o, EquipSlot::Back), held_item(o, EquipSlot::Face),
+                           race == o.race ? o.look : 0u};  // (a look is chosen from a people's own lists)
     return true;
   }
   if (auto it = mobs_.find(id); it != mobs_.end() && it->second.alive()) {
@@ -601,21 +604,21 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
                              static_cast<std::uint8_t>(m.def->level), m.pos.x, m.pos.y, m.pos.z, m.yaw,
                              pct(m.hp, m.stats.max_hp), m.sitting ? kFlagSitting : std::uint8_t{0}, 1.0f, d.gender, mob_flags2(m), "", m.owner,
                              held[0], held[1], held[2], owner == players_.end() ? "" : owner->second.name + "'s companion", held[3], held[4], "", "", {}, "", 0,
-                             held[5], held[6], held[7], held[8], held[9], held[10], held[11], held[12], held[13]};
+                             held[5], held[6], held[7], held[8], held[9], held[10], held[11], held[12], held[13], held[14], d.look};
       return true;
     }
     // Phase 46: class_id carries the role of a townsperson who trades or gives quests, as an NPC's does.
     s = proto::EntitySpawn{m.id, static_cast<std::uint8_t>(EntityKind::Mob), m.def->name, m.def->model, m.service.def ? m.service.def->role : "",
                            static_cast<std::uint8_t>(m.def->level), m.pos.x, m.pos.y, m.pos.z, m.yaw,
                            pct(m.hp, m.stats.max_hp), m.sitting ? kFlagSitting : std::uint8_t{0}, m.def->scale, 0, mob_flags2(m), "", m.owner,
-                           "", "", "", "", "", "", "", carry_visual(m), tray_wares(m), "", 0, "", "", "", "", "", "", "", "", ""};
+                           "", "", "", "", "", "", "", carry_visual(m), tray_wares(m), "", 0, "", "", "", "", "", "", "", "", "", "", 0u};
     return true;
   }
   if (auto it = corpses_.find(id); it != corpses_.end()) {
     const CorpseEntity& c = it->second;
     s = proto::EntitySpawn{c.id, static_cast<std::uint8_t>(EntityKind::Corpse), c.name, c.model, c.class_id,
                            static_cast<std::uint8_t>(std::clamp(c.level, 1, 255)), c.pos.x, c.pos.y, c.pos.z, c.yaw, 0,
-                           kFlagDead, c.scale, c.gender, 0, "", 0, "", "", "", "", "", "", "", "", {}, "", 0, "", "", "", "", "", "", "", "", ""};
+                           kFlagDead, c.scale, c.gender, 0, "", 0, "", "", "", "", "", "", "", "", {}, "", 0, "", "", "", "", "", "", "", "", "", "", c.look};
     return true;
   }
   if (auto it = npcs_.find(id); it != npcs_.end()) {
@@ -623,7 +626,7 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
     // race carries the model, class_id the role (the client shows "trainer").
     s = proto::EntitySpawn{n.id, static_cast<std::uint8_t>(EntityKind::Npc), n.def->name, n.def->model, n.def->role,
                            static_cast<std::uint8_t>(std::clamp(n.def->level, 1, 255)), n.pos.x, n.pos.y, n.pos.z, n.yaw, 100,
-                           0, 1.0f, 0, 0, "", 0, "", "", "", "", "", "", "", "", {}, "", 0, "", "", "", "", "", "", "", "", ""};
+                           0, 1.0f, 0, 0, "", 0, "", "", "", "", "", "", "", "", {}, "", 0, "", "", "", "", "", "", "", "", "", "", 0u};
     return true;
   }
   return false;

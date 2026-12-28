@@ -30,12 +30,13 @@ build/release/tools/balance_sim/emberfall-balance-sim --progression --step 3   #
 | `items.json`, `item_effects.json`, `loot.json` | items, their procs and clicks, loot tables | `gen_items.py` (scrolls and summoned items: `gen_classes.py`) |
 | `mobs.json`, `mob_spells.json` | mob types and the spells their specials cast | `gen_mobs.py` (the 25 test-zone mobs are kept as they are) |
 | `zones/*.json`, `travel.json` | zones (format in [ZONES.md](ZONES.md)), ferries, portals and teleport stones | `gen_world.py` (hubs: Godot scenes, see ZONES.md) |
-| `npcs.json` | vendors, trainers, bankers, quest givers, guards | several generators, each owning its own NPCs |
+| `npcs.json` | vendors, trainers, bankers, barbers (Phase 75), quest givers, guards | several generators, each owning its own NPCs |
 | `quests.json` | quests, the class epic chains, titles (Phase 61) and deeds (Phase 63) | `gen_quests.py` |
 | `crafts.json` | tradeskills, their rules and every recipe (Phase 13) | `gen_crafts.py` (its materials, drops and supplier stock go into items.json, loot.json and npcs.json through `gen_items.py`; its stations through `gen_world.py`) |
 | `events.json` | world events: raids, rifts, giants and attacks on the cities, where they are, who comes and what is said (Phases 65 and 69) | `gen_events.py` from `tools/world_events.py` |
 | `delves.json` | delves: the kinds of place, who lives there and their keepers, the twists, and what a floor pays (Phase 66) | `gen_delves.py` from `tools/delves.py` |
 | `companions.json` | who can be hired in each city, how each kind fights, what they ask and say (Phase 62) | hand (the recruiters: `gen_world.py`) |
+| `looks.json` | what a player may choose of a character's looks, and what a barber asks (Phase 75; see [MODELS.md](MODELS.md)) | hand |
 | `factions.json`, `social.json`, `skills.json`, `models.json`, `appearance.json` | factions; chat, groups, raids and guilds; skills; models (see [MODELS.md](MODELS.md)) | hand |
 
 The sky through the day and each weather's look are client-only and live in `environments.json`:

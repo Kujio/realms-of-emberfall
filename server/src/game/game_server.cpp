@@ -20,7 +20,7 @@ namespace ef::game {
 
 namespace {
 
-proto::CharSummary to_summary(const db::CharacterRecord& r) {
+proto::CharSummary to_summary(const db::CharacterRecord& r, const LooksContent& looks) {
   proto::CharSummary s;
   s.id = static_cast<std::uint64_t>(r.id);
   s.name = r.name;
@@ -30,6 +30,7 @@ proto::CharSummary to_summary(const db::CharacterRecord& r) {
   s.level = static_cast<std::uint8_t>(std::clamp(r.level, 1, 255));
   s.zone = r.zone;
   s.gender = static_cast<std::uint8_t>(std::clamp(r.gender, 0, 1));
+  s.look = look_allowed(looks, r.race, r.gender, r.look) ? r.look : 0;  // (as it will be on entering the world)
   // Phase 73: what it wears, so that it is seen in it before entering the world.
   const bool bare = SocialLists::from_json(r.social, 0, 0).hide_helmet;
   const std::pair<EquipSlot, std::string proto::CharSummary::*> shown[] = {
@@ -39,10 +40,11 @@ proto::CharSummary to_summary(const db::CharacterRecord& r) {
       {EquipSlot::Hands, &proto::CharSummary::hands},       {EquipSlot::Waist, &proto::CharSummary::waist},
       {EquipSlot::Feet, &proto::CharSummary::feet},         {EquipSlot::Legs, &proto::CharSummary::legs},
       {EquipSlot::Arms, &proto::CharSummary::arms},         {EquipSlot::Wrist1, &proto::CharSummary::wrist1},
-      {EquipSlot::Wrist2, &proto::CharSummary::wrist2},     {EquipSlot::Back, &proto::CharSummary::back}};
+      {EquipSlot::Wrist2, &proto::CharSummary::wrist2},     {EquipSlot::Back, &proto::CharSummary::back},
+      {EquipSlot::Face, &proto::CharSummary::face}};
   for (const auto& it : r.items)
     for (const auto& [slot, field] : shown)
-      if (it.slot == static_cast<int>(equip_code(slot)) && it.item_id.size() <= 32 && !(bare && slot == EquipSlot::Head)) s.*field = it.item_id;
+      if (it.slot == static_cast<int>(equip_code(slot)) && it.item_id.size() <= 32 && !(bare && (slot == EquipSlot::Head || slot == EquipSlot::Face))) s.*field = it.item_id;
   return s;
 }
 
@@ -302,6 +304,8 @@ db::CharacterRecord GameServer::snapshot(const Session& s, const PlayerEntity& p
   r.race = p.race;
   r.class_id = p.class_id;
   r.gender = p.gender;
+  r.look = p.look;
+  r.free_restyles = p.free_restyles;
   r.city = s.city;
   r.level = p.level;
   r.zone = s.zone_id;
@@ -587,7 +591,7 @@ void GameServer::request_char_list(Session& s) {
     proto::CharList list;
     list.max_characters = max_chars;
     if (rows)
-      for (const auto& r : *rows) list.characters.push_back(to_summary(r));
+      for (const auto& r : *rows) list.characters.push_back(to_summary(r, content_.looks));
     w.complete([this, peer, list, ok = rows.has_value()] {
       Session* sp = find_session(peer);
       if (!sp) return;
@@ -628,6 +632,7 @@ void GameServer::handle(Session& s, const proto::CharCreate& m) {
   const CityDef* city = content_.find_city(m.city);
   if (!city) return fail("Unknown starting city.");
   if (m.gender > 1) return fail("Unknown gender.");
+  if (!look_allowed(content_.looks, race->id, m.gender, m.look)) return fail("Nobody of that people looks so. Please choose again.");
 
   db::CharacterRecord rec;
   rec.account_id = s.account_id;
@@ -636,6 +641,7 @@ void GameServer::handle(Session& s, const proto::CharCreate& m) {
   rec.class_id = cls->id;
   rec.city = city->id;
   rec.gender = m.gender;
+  rec.look = m.look;
   rec.level = 1;
   // New characters start, and are bound, at their starting city (or the configured test zone).
   std::string start_zone = city->zone;
@@ -694,7 +700,7 @@ void GameServer::handle(Session& s, const proto::CharCreate& m) {
       switch (st) {
         case db::DbStatus::Ok:
           r.message = rec.name + " has entered the realm.";
-          r.character = to_summary(rec);
+          r.character = to_summary(rec, content_.looks);
           sp->listed_chars.push_back(rec.id);  // deletable at once, before the new list arrives
           spdlog::info("account '{}' created character '{}' ({} {})", sp->username, rec.name, rec.race, rec.class_id);
           break;
@@ -858,6 +864,9 @@ ZonePlayerInit GameServer::init_from_record(net::PeerId peer, const db::Characte
   init.race = rec.race;
   init.class_id = rec.class_id;
   init.gender = rec.gender;
+  // (One that is not on offer any more, or never was, reads as the first of everything.)
+  init.look = look_allowed(content_.looks, rec.race, rec.gender, rec.look) ? rec.look : 0;
+  init.free_restyles = rec.free_restyles;
   init.level = std::clamp(rec.level, 1, content_.rules.max_level);
   init.pos = {rec.x, rec.y, rec.z};
   init.yaw = rec.yaw;
@@ -1384,7 +1393,7 @@ void GameServer::show_helmet(Session& s, bool show) {
   if (!z || s.social.hide_helmet == !show) return;
   s.social.hide_helmet = !show;
   z->show_helmet(s.entity, show, *this);
-  system_to(s, show ? "Your helmet is seen again." : "Your helmet is hidden. It protects you all the same.");
+  system_to(s, show ? "Your helmet and mask are seen again." : "Your helmet and mask are hidden. They protect you all the same.");
 }
 
 void GameServer::handle(Session& s, const proto::DeedsOpen&) {
@@ -1393,6 +1402,14 @@ void GameServer::handle(Session& s, const proto::DeedsOpen&) {
 
 void GameServer::handle(Session& s, const proto::CompanionGift& m) {
   if (Zone* z = world_action(s, "gift in wrong state")) z->companion_gift(s.entity, m.person, m.item, *this);
+}
+
+void GameServer::handle(Session& s, const proto::BarberOpen& m) {
+  if (Zone* z = world_action(s, "barber in wrong state")) z->barber_open(s.entity, m.npc_id, *this);
+}
+
+void GameServer::handle(Session& s, const proto::BarberRestyle& m) {
+  if (Zone* z = world_action(s, "restyle in wrong state")) z->barber_restyle(s.entity, m.npc_id, m.look, m.cost, *this);
 }
 
 void GameServer::handle(Session& s, const proto::RecruiterOpen& m) {

@@ -45,6 +45,7 @@ the gaps recorded below.
 - [x] Phase 72: Visible armour (80 pieces modelled in Blender: headgear, shoulders, gloves, belts and boots for cloth, leather, chain and plate in four grades and 32 colourings, fitted to all 19 player bodies; version 0.65.0, protocol v44)
 - [x] Phase 73: A full set of armour (72 more pieces modelled in Blender: chests, sleeves, bracers, leggings, and cloaks and shawls that swing; your gear on the character select screen; a choice to hide your helmet; version 0.66.0, protocol v45)
 - [x] Phase 74: Player bodies (40 bodies made from the pack's: the women of the orcs, dwarves, gnomes and halflings, the Frostmane and Duskborn as peoples of their own, and every outfit another race used to lend; client only; version 0.67.0, protocol v45)
+- [x] Phase 75: Make your own character (five faces, up to a dozen hairstyles, beards, markings, and skin, hair and eye colours for every race and gender, chosen when a character is made and shown to everybody; barbers in the three cities; masks and veils that show; version 0.68.0, protocol v46, schema v18)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
@@ -85,6 +86,36 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 75: Make your own character (completed 2026-12-28, version 0.68.0)
+
+Protocol v46, so clients must be updated with the server. The database goes to schema v18 (two columns for each character), which the server does by itself at its first start: back it up before.
+
+**Done**
+- **Choices when a character is made**, for each of the 16 peoples (race and gender): five faces, 10 to 12 hairstyles, beards for the men, markings (war paint, scars, freckles), and colours of skin, hair and eyes, with a live
+  preview, a close-up and "Surprise me". Everybody else sees them, and so does the character select screen.
+- **The same face in every outfit.** Players and hired companions now wear a head of their own in place of the one their outfit's model came with. The bare skin of the body takes the colour of the face.
+- **Characters from before keep the look they had**, with one visit to a barber free. After that a visit costs coin by level (50 copper a level, at least 1 silver).
+- **Barbers in the three cities**: a window with the same choices and the customer in their own gear, or without helmet and mask. The server checks reach, price, coin, the people's own lists, and turns away whoever wears an illusion.
+- **Masks show**: a veil that covers the mouth and a half-mask round the eyes, each in four grades and eight colourings, on all 22 items of the face slot. Eight cuts modelled in Blender (`tools/blender/armor_masks.py`), fitted to
+  every face. Not drawn inside a closed helmet; a veil hides the beard.
+- The 24 hired companions each have a look of their own (`content/companions.json`).
+
+**Frame rate** (Intel Iris Xe, vsync off; 100 walking players in one view, `--lineup DIR --crowd`, all of them with other looks): 19.3 to 20.3 ms a frame without armour and 22.6 to 23.8 ms with all of it, measured the same
+hour as 17.2 to 17.9 and 19.9 to 20.3 ms with the old heads. The cost is one more moving mesh for each player; fewer triangles for far heads did not help. The first player of a people takes up to 0.1 s to show (their heads are
+unpacked then), later ones 5 ms at most, or 35 ms in full armour. The looks add 5 MB to the client.
+
+**Checks**: server tests for what may be chosen, the barber's refusals and prices, the upgrade of the database and what neighbours are sent; client tests that every people has a head for every choice, that it fits every body,
+that hair, beards and masks give way to headgear, and for both windows; `validate_content.py` checks the lists against the heads there are; CI checks that the heads are up to date (`gen_looks.py --check`). In the live client test two
+players see the looks the other chose, and an old character visits the barber. Every people photographed with every choice (`--lineup DIR --looks highlander_female`).
+
+**Stubbed / left out**
+- Townsfolk keep the heads of their models.
+- Hair is stiff, and is hidden whole under any headgear.
+- Colours are chosen from lists, not mixed; there are no sliders for the shape of a face or for height.
+- Old faces of the pack's own men that changed with the outfit are gone: they keep the first one.
+
+**Next**: the things named under Phase 71; hair that shows under a circlet or an open hood.
 
 ### Phase 74: Player bodies (completed 2026-12-27, version 0.67.0)
 

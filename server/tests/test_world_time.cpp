@@ -244,7 +244,7 @@ TEST_CASE("game masters hold the weather and move the clock, audited", "[world_t
   h.db.post([](db::Repository& repo, db::DbWorker&) { REQUIRE(repo.set_account_admin("weatherman", true) == db::DbStatus::Ok); });
   Client gm(h);
   gm.login("weatherman", "password123", false);
-  gm.send(proto::CharCreate{"Stormcaller", "highlander", "warrior", "emberhold", 0});
+  gm.send(proto::CharCreate{"Stormcaller", "highlander", "warrior", "emberhold", 0, 0});
   h.tick();
   gm.send(proto::EnterWorld{h.last<proto::CharCreateResult>(gm.peer)->character.id});
   h.tick();

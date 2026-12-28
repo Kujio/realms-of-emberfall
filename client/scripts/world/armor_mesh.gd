@@ -9,7 +9,8 @@ extends RefCounted
 const FIT_PATH: String = "res://data/armor_fit.json"
 const PIECES_PATH: String = "res://data/armor_pieces.json"
 ## The order pieces are joined in, and the equipment each is worn as.
-const SLOTS: Array[String] = ["head", "shoulders", "hands", "waist", "feet", "chest", "arms", "wrist1", "wrist2", "legs", "back"]
+const HeadMesh := preload("res://scripts/world/head_mesh.gd")
+const SLOTS: Array[String] = ["head", "face", "shoulders", "hands", "waist", "feet", "chest", "arms", "wrist1", "wrist2", "legs", "back"]
 ## Phase 73: what is cut from the body itself for a slot, and the one side a slot is worn on (else both).
 const SHELLS: Dictionary = {"hands": "glove", "feet": "sole", "arms": "sleeve", "legs": "hose"}
 const SIDES: Dictionary = {"wrist1": "_l", "wrist2": "_r"}
@@ -75,14 +76,50 @@ static func hidden_by(model_id: String, worn: Dictionary) -> Array[String]:
 		var gone: Array = (hides.get(slot, []) as Array).duplicate()
 		if bool((_pieces[piece] as Dictionary).get("closed", false)):
 			gone.append_array(hides.get("face", []) as Array)
+		if slot == "face":
+			gone.clear()  # (the garments of that name go only under a closed helmet)
 		for n: Variant in gone:
 			out.append(str(n))
 	return out
 
 
+## Phase 75: what a body wears on its head and face (hair, a beard, a hood, glasses): all of it goes with the head.
+static func head_garments(model_id: String) -> Array[String]:
+	_load()
+	var out: Array[String] = []
+	var hides: Dictionary = (_fit.get(model_id, {}) as Dictionary).get("hides", {}) as Dictionary
+	for slot: String in ["head", "face"]:
+		for n: Variant in (hides.get(slot, []) as Array):
+			out.append(str(n))
+	return out
+
+
+## Phase 75: whether a closed helmet or a veil covers the beard, and whether headgear covers the hair.
+static func covers_beard(worn: Dictionary) -> bool:
+	_load()
+	for slot: String in ["head", "face"]:
+		if worn.has(slot) and bool((_pieces.get(str((worn[slot] as Dictionary).get("piece", "")), {}) as Dictionary).get("closed", false)):
+			return true
+	return false
+
+
+static func covers_hair(worn: Dictionary) -> bool:
+	_load()
+	return worn.has("head") and _pieces.has(str((worn["head"] as Dictionary).get("piece", "")))
+
+
+## What of it is drawn: no mask under a closed helmet, nor on a head that was not chosen (Phase 75: it is fitted to the face).
+static func _drawn(slot: String, worn: Dictionary, head: Dictionary) -> bool:
+	if not worn.has(slot):
+		return false
+	if slot != "face":
+		return true
+	return not head.is_empty() and not (worn.has("head") and bool((_pieces.get(str((worn["head"] as Dictionary).get("piece", "")), {}) as Dictionary).get("closed", false)))
+
+
 ## Puts what is worn on a body: a mesh beside its own, and the garments it covers out of sight. Returns the new mesh
 ## instance, or null when there is nothing to draw or the body has no fit.
-static func dress(model_id: String, instance: Node3D, worn: Dictionary, looks: Dictionary) -> MeshInstance3D:
+static func dress(model_id: String, instance: Node3D, worn: Dictionary, looks: Dictionary, head: Dictionary = {}) -> MeshInstance3D:
 	if worn.is_empty() or not fits(model_id):
 		return null
 	var like: MeshInstance3D = null
@@ -93,7 +130,7 @@ static func dress(model_id: String, instance: Node3D, worn: Dictionary, looks: D
 			break
 	if like == null:
 		return null
-	var mesh: ArrayMesh = mesh_for(model_id, worn, looks)
+	var mesh: ArrayMesh = mesh_for(model_id, worn, looks, false, head)
 	if mesh == null:
 		return null
 	for n: String in hidden_by(model_id, worn):
@@ -161,12 +198,13 @@ static func _with_cloak(model_id: String, like: MeshInstance3D, skin: Skin) -> S
 
 ## The mesh of what is worn. `far`: as it is drawn from some way off, without its rims, studs and cords. One of those is
 ## built in a frame at most (null: ask again), so that a crowd walking away costs no frame its time.
-static func mesh_for(model_id: String, worn: Dictionary, looks: Dictionary, far: bool = false) -> ArrayMesh:
+## `head` ({"people", "look"}, Phase 75): the head that was chosen, which headgear and masks are fitted to.
+static func mesh_for(model_id: String, worn: Dictionary, looks: Dictionary, far: bool = false, head: Dictionary = {}) -> ArrayMesh:
 	_load()
 	var key: String = model_id + ("~" if far else "")
 	for slot: String in SLOTS:
-		if worn.has(slot):
-			key += "|%s%s:%s" % [SIDES.get(slot, ""), (worn[slot] as Dictionary).get("piece", ""), (worn[slot] as Dictionary).get("look", "")]
+		if _drawn(slot, worn, head):
+			key += "|%s%s%s:%s" % [SIDES.get(slot, ""), _head_key(slot, head), (worn[slot] as Dictionary).get("piece", ""), (worn[slot] as Dictionary).get("look", "")]
 	if _meshes.has(key):
 		return _meshes[key] as ArrayMesh
 	if far:
@@ -180,9 +218,9 @@ static func mesh_for(model_id: String, worn: Dictionary, looks: Dictionary, far:
 	var b: PackedInt32Array = PackedInt32Array()
 	var w: PackedFloat32Array = PackedFloat32Array()
 	for slot: String in SLOTS:
-		if not worn.has(slot):
+		if not _drawn(slot, worn, head):
 			continue
-		var p: Dictionary = _part(model_id, slot, str((worn[slot] as Dictionary).get("piece", "")), str((worn[slot] as Dictionary).get("look", "")), looks, far)
+		var p: Dictionary = _part(model_id, slot, str((worn[slot] as Dictionary).get("piece", "")), str((worn[slot] as Dictionary).get("look", "")), looks, far, head)
 		if p.is_empty():
 			continue
 		v.append_array(p["v"] as PackedVector3Array)
@@ -210,16 +248,31 @@ static func mesh_for(model_id: String, worn: Dictionary, looks: Dictionary, far:
 	return mesh
 
 
+## What of a chosen head a slot's fit hangs on: the people for headgear, the face too for a mask.
+static func _head_key(slot: String, head: Dictionary) -> String:
+	if head.is_empty() or (slot != "head" and slot != "face"):
+		return ""
+	return str(head["people"]) + (str(HeadMesh.unpack(int(head["look"]))[HeadMesh.FACE]) if slot == "face" else "") + "/"
+
+
 ## One worn piece on one body in one tier's colours, as flat triangles ready to be joined.
-static func _part(model_id: String, slot: String, piece_id: String, look_id: String, looks: Dictionary, far: bool = false) -> Dictionary:
+static func _part(model_id: String, slot: String, piece_id: String, look_id: String, looks: Dictionary, far: bool = false, head: Dictionary = {}) -> Dictionary:
 	if not _pieces.has(piece_id) or not looks.has(look_id):
 		return {}
-	var key: String = "%s|%s%s|%s%s" % [model_id, piece_id, SIDES.get(slot, ""), look_id, "~" if far else ""]
+	var key: String = "%s|%s%s%s|%s%s" % [model_id, _head_key(slot, head), piece_id, SIDES.get(slot, ""), look_id, "~" if far else ""]
 	if _parts.has(key):
 		return _parts[key] as Dictionary
 	material(looks)  # (gives each look its row)
 	var body: Dictionary = _fit[model_id] as Dictionary
 	var sockets: Dictionary = body["sockets"] as Dictionary
+	if not head.is_empty() and body.has("head_at"):
+		var people: String = str(head["people"])
+		sockets = sockets.duplicate()
+		sockets["head"] = HeadMesh.socket(people, "head", _v3(body["head_at"]))
+		sockets["mask"] = HeadMesh.socket(people, "mask:%d" % HeadMesh.unpack(int(head["look"]))[HeadMesh.FACE], _v3(body["head_at"]))
+		for n: String in ["head", "mask"]:
+			if (sockets[n] as Dictionary).is_empty():
+				sockets.erase(n)
 	var piece: Dictionary = _pieces[piece_id] as Dictionary
 	var paint: Dictionary = _paint(looks[look_id] as Dictionary, int(_look_rows.get(look_id, 0)))
 	var out: Dictionary = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "uv": PackedVector2Array(),
@@ -292,21 +345,30 @@ static func bent(socket: Dictionary, points: PackedVector3Array) -> PackedVector
 	var az: Vector3 = _v3(axes[1])
 	var along: Vector3 = _v3(socket["along"])
 	var size: float = float(socket["size"])
+	var eye: float = float(socket.get("eye", 0.0))  # Phase 75: a mask's eyes are drawn at 30 degrees, and moved to where they are
+	var many: int = (reach[0] as Array).size()
 	for i: int in range(points.size()):
 		var p: Vector3 = points[i]
 		var at: float = clampf(p.y, 0.0, 1.0) * (rings - 1)
 		var r0: int = mini(int(at), rings - 2)
 		var t: float = at - r0
-		var a: float = fposmod(atan2(p.z, p.x), TAU) / TAU * _angles
-		var a0: int = int(a) % _angles
-		var a1: int = (a0 + 1) % _angles
+		var way: float = atan2(p.z, p.x)
+		if eye > 0.0:
+			var side: float = rad_to_deg(atan2(p.x, p.z))
+			var off: float = absf(side)
+			if off < 90.0:
+				off = off * eye / 30.0 if off < 30.0 else eye + (off - 30.0) * (90.0 - eye) / 60.0
+			way = PI / 2.0 - deg_to_rad(off) * signf(side)
+		var a: float = fposmod(way, TAU) / TAU * many
+		var a0: int = int(a) % many
+		var a1: int = (a0 + 1) % many
 		var f: float = a - floorf(a)
 		var ring0: Array = reach[r0] as Array
 		var ring1: Array = reach[r0 + 1] as Array
 		var r: float = lerpf(lerpf(float(ring0[a0]), float(ring0[a1]), f), lerpf(float(ring1[a0]), float(ring1[a1]), f), t)
 		var far: float = Vector2(p.x, p.z).length()
 		r = r + (far - 1.0) * size if far >= 1.0 else r * far
-		var d: Vector3 = (ax * p.x + az * p.z).normalized() if far > 0.0001 else Vector3.ZERO
+		var d: Vector3 = (ax * cos(way) + az * sin(way)).normalized() if far > 0.0001 else Vector3.ZERO
 		out[i] = _v3(mids[r0]).lerp(_v3(mids[r0 + 1]), t) + along * (p.y - clampf(p.y, 0.0, 1.0)) + d * r
 	return out
 

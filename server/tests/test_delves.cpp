@@ -122,7 +122,7 @@ void make_admin(wire::Harness& h, const std::string& user) {
 
 std::uint64_t enter(wire::Harness& h, wire::Client& c, const std::string& user, const std::string& name, bool known = false) {
   c.login(user, "password123", !known);
-  c.send(proto::CharCreate{name, "highlander", "warrior", "emberhold", 0});
+  c.send(proto::CharCreate{name, "highlander", "warrior", "emberhold", 0, 0});
   h.tick();
   const std::uint64_t id = h.last<proto::CharCreateResult>(c.peer)->character.id;
   c.send(proto::EnterWorld{id});
