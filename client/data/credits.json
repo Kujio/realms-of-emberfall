@@ -3,9 +3,15 @@
  "intro": "An original fantasy MMORPG, built as an experiment with Claude Code. Made with Godot Engine (MIT licence; see Godot-LICENSE and Godot-COPYRIGHT below).",
  "assets": [
   {
-   "asset": "Polyfork characters (19): Human Warrior, Knight, Assassin, Mage and Priest; Elf Hunter, Assassin and Mage; Dwarf Knight, Berserker and Priest; Halfling Hunter, Assassin and Monk; Orc Warrior, Hunter and Berserker; Gnome Mage and Warrior. Their own clips replaced by retargeted Quaternius clips (see the pack's LICENSE.txt for every change). Used for every player race, gender and armour type. Credit: \"<Name> by Polyfork, CC BY 4.0\" for each.",
+   "asset": "Polyfork characters (19): Human Warrior, Knight, Assassin, Mage and Priest; Elf Hunter, Assassin and Mage; Dwarf Knight, Berserker and Priest; Halfling Hunter, Assassin and Monk; Orc Warrior, Hunter and Berserker; Gnome Mage and Warrior. Their own clips replaced by retargeted Quaternius clips (see the pack's LICENSE.txt for every change). Used for player races, townsfolk and mobs. Credit: \"<Name> by Polyfork, CC BY 4.0\" for each.",
    "author": "Polyfork",
    "source": "https://polyfork.dev/characters (each model's page is https://polyfork.dev/asset/<name>-base)",
+   "license": "CC BY 4.0"
+  },
+  {
+   "asset": "Player bodies made from Polyfork characters (40): the women of the orcs, dwarves, gnomes and halflings, the Frostmane and Duskborn of both genders, and the outfits the pack lacks for elves, humans, a dwarf and a halfling. Outfits reshaped to other builds, heads recut, with ears, tusks, hair and trimmings of our own (Phase 74); each source is credited in the folder's LICENSE.txt.",
+   "author": "Polyfork, adapted by the Realms of Emberfall project",
+   "source": "Made by tools/gen_folk.py from the characters above",
    "license": "CC BY 4.0"
   },
   {

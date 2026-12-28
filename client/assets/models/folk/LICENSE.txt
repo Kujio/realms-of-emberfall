@@ -1,0 +1,31 @@
+Player bodies made from Polyfork characters
+============================================
+
+The models in this folder are adapted from characters by Polyfork (https://polyfork.dev), used under the Creative Commons
+Attribution 4.0 International license (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+The adapted models are offered under the same license.
+
+Made from (one line per model, as Polyfork asks):
+  Dwarf Berserker by Polyfork, CC BY 4.0       https://polyfork.dev/asset/dwarf-berserker-base
+  Dwarf Knight by Polyfork, CC BY 4.0          https://polyfork.dev/asset/dwarf-knight-base
+  Dwarf Priest by Polyfork, CC BY 4.0          https://polyfork.dev/asset/dwarf-priest-base
+  Elf Assassin by Polyfork, CC BY 4.0          https://polyfork.dev/asset/elf-assassin-base
+  Elf Hunter by Polyfork, CC BY 4.0            https://polyfork.dev/asset/elf-hunter-base
+  Elf Mage by Polyfork, CC BY 4.0              https://polyfork.dev/asset/elf-mage-base
+  Gnome Mage by Polyfork, CC BY 4.0            https://polyfork.dev/asset/gnome-mage-base
+  Gnome Warrior by Polyfork, CC BY 4.0         https://polyfork.dev/asset/gnome-warrior-base
+  Halfling Assassin by Polyfork, CC BY 4.0     https://polyfork.dev/asset/halfling-assassin-base
+  Halfling Hunter by Polyfork, CC BY 4.0       https://polyfork.dev/asset/halfling-hunter-base
+  Human Assassin by Polyfork, CC BY 4.0        https://polyfork.dev/asset/human-assassin-base
+  Human Knight by Polyfork, CC BY 4.0          https://polyfork.dev/asset/human-knight-base
+  Human Mage by Polyfork, CC BY 4.0            https://polyfork.dev/asset/human-mage-base
+  Human Priest by Polyfork, CC BY 4.0          https://polyfork.dev/asset/human-priest-base
+  Human Warrior by Polyfork, CC BY 4.0         https://polyfork.dev/asset/human-warrior-base
+  Orc Hunter by Polyfork, CC BY 4.0            https://polyfork.dev/asset/orc-hunter-base
+  Orc Warrior by Polyfork, CC BY 4.0           https://polyfork.dev/asset/orc-warrior-base
+
+Changes made (as CC BY 4.0 requires us to say), all by tools/gen_folk.py: garments and limbs were taken from these characters,
+stretched, widened and reshaped to skeletons of other builds, recoloured and put together anew; the heads were resized and
+most of them recut (jaw, chin, cheeks, brow, nose, eyes) and recoloured. Ears, tusks, most of the hair, the plaits, goggles,
+kerchief, circlet, face paint and fur collars were modelled for this project.
+The movements are those of the pack's characters: Quaternius' Universal Animation Library (CC0 1.0), retargeted.

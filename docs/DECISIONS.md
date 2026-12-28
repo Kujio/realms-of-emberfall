@@ -3489,3 +3489,14 @@ is another game's race name, and it was replaced.
   needs no change to the database.
 - **From 14 m armour is drawn without its smallest parts.** The piece makers mark rims, studs and cords as they make them, so there is no second set of models to keep in step. One such mesh is built in a frame at most.
 - **Other characters' armour casts its own shadow within 10 m** (it was 14 m): with eleven pieces the shadows cost more.
+
+## Phase 74: Player bodies
+
+- **New bodies are made out of the pack's own, not modelled from nothing.** They stand beside its characters, so they have to match them in style, and all of these share one skeleton of 22 bones and one set of
+  movements. A garment can therefore be carried to another build by stretching it along the bones and widening it round them.
+- **Made by a script, not by hand in Blender**, so that a face, a colour or a build can be changed in one line and all outfits made again.
+- **A body for each kind of armour, with one head**, as the pack does it. Heads and outfits as separate parts would save about 10 MB, but the client, the armour's fit and the pack all take a body as one model.
+- **The Duskborn are grey, tall-eared and white-haired, the Frostmane tall, fair and painted**, after how the game describes them ("grey-skinned exiles of the deep caverns", "tall clansfolk of the frozen north").
+- **Halflings go barefoot**, as the pack's do. Boots show when they are worn.
+- **The marks of the bodies are kept, not the bodies made again, in CI** (`tools/folk_made.json`), as for the armour's fit: two machines may differ in the last digit.
+- **Everyone keeps their character**: only the look of a race changed, nothing in the database.

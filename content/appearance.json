@@ -4,28 +4,28 @@
     {
       "race": "highlander",
       "female": {"model": "polyfork_human_knight", "scale": 1.0, "outfits": {
-          "cloth": {"model": "polyfork_elf_mage", "scale": [1.0, 1.06, 1.0]},
+          "cloth": {"model": "folk_human_woman_cloth"},
           "leather": {"model": "polyfork_human_assassin"},
           "chain": {"model": "polyfork_human_knight"},
           "plate": {"model": "polyfork_human_knight"}
       }},
       "male": {"model": "polyfork_human_warrior", "scale": 1.0, "outfits": {
           "cloth": {"model": "polyfork_human_priest"},
-          "leather": {"model": "polyfork_human_mage"},
+          "leather": {"model": "folk_human_man_leather"},
           "chain": {"model": "polyfork_human_warrior"},
-          "plate": {"model": "polyfork_human_warrior"}
+          "plate": {"model": "folk_human_man_plate"}
       }}
     },
     {
       "race": "vaelith",
       "female": {"model": "polyfork_elf_mage", "scale": 1.0, "outfits": {
           "cloth": {"model": "polyfork_elf_mage"},
-          "leather": {"model": "polyfork_human_assassin", "scale": [0.95, 1.02, 0.95]},
-          "chain": {"model": "polyfork_human_knight", "scale": [0.95, 1.02, 0.95]},
-          "plate": {"model": "polyfork_human_knight", "scale": [0.95, 1.02, 0.95]}
+          "leather": {"model": "folk_elf_woman_leather"},
+          "chain": {"model": "folk_elf_woman_chain"},
+          "plate": {"model": "folk_elf_woman_plate"}
       }},
       "male": {"model": "polyfork_elf_hunter", "scale": 1.0, "outfits": {
-          "cloth": {"model": "polyfork_human_mage", "scale": [0.95, 1.03, 0.95]},
+          "cloth": {"model": "folk_elf_man_cloth"},
           "leather": {"model": "polyfork_elf_assassin"},
           "chain": {"model": "polyfork_elf_hunter"},
           "plate": {"model": "polyfork_elf_hunter"}
@@ -33,14 +33,14 @@
     },
     {
       "race": "deepkin",
-      "female": {"model": "polyfork_dwarf_priest", "scale": 1.0, "outfits": {
-          "cloth": {"model": "polyfork_dwarf_priest"},
-          "leather": {"model": "polyfork_dwarf_priest"},
+      "female": {"model": "folk_dwarf_woman_plate", "scale": 1.0, "outfits": {
+          "cloth": {"model": "folk_dwarf_woman_cloth"},
+          "leather": {"model": "folk_dwarf_woman_leather"},
           "chain": {"model": "polyfork_dwarf_priest"},
-          "plate": {"model": "polyfork_dwarf_priest"}
+          "plate": {"model": "folk_dwarf_woman_plate"}
       }},
       "male": {"model": "polyfork_dwarf_knight", "scale": 1.0, "outfits": {
-          "cloth": {"model": "polyfork_dwarf_berserker"},
+          "cloth": {"model": "folk_dwarf_man_cloth"},
           "leather": {"model": "polyfork_dwarf_berserker"},
           "chain": {"model": "polyfork_dwarf_knight"},
           "plate": {"model": "polyfork_dwarf_knight"}
@@ -48,56 +48,56 @@
     },
     {
       "race": "duskborn",
-      "female": {"model": "polyfork_elf_mage", "scale": 1.0, "tints": {"body": "#a7a3b8"}, "outfits": {
-          "cloth": {"model": "polyfork_elf_mage", "tints": {"body": "#a7a3b8"}},
-          "leather": {"model": "polyfork_human_assassin", "scale": [0.95, 1.02, 0.95], "tints": {"body": "#a7a3b8"}},
-          "chain": {"model": "polyfork_human_knight", "scale": [0.95, 1.02, 0.95], "tints": {"body": "#a7a3b8"}},
-          "plate": {"model": "polyfork_human_knight", "scale": [0.95, 1.02, 0.95], "tints": {"body": "#a7a3b8"}}
+      "female": {"model": "folk_duskborn_woman_plate", "scale": 1.0, "outfits": {
+          "cloth": {"model": "folk_duskborn_woman_cloth"},
+          "leather": {"model": "folk_duskborn_woman_leather"},
+          "chain": {"model": "folk_duskborn_woman_chain"},
+          "plate": {"model": "folk_duskborn_woman_plate"}
       }},
-      "male": {"model": "polyfork_elf_assassin", "scale": 1.0, "tints": {"body": "#a7a3b8"}, "outfits": {
-          "cloth": {"model": "polyfork_human_mage", "scale": [0.95, 1.03, 0.95], "tints": {"body": "#a7a3b8"}},
-          "leather": {"model": "polyfork_elf_assassin", "tints": {"body": "#a7a3b8"}},
-          "chain": {"model": "polyfork_elf_hunter", "tints": {"body": "#a7a3b8"}},
-          "plate": {"model": "polyfork_elf_hunter", "tints": {"body": "#a7a3b8"}}
+      "male": {"model": "folk_duskborn_man_plate", "scale": 1.0, "outfits": {
+          "cloth": {"model": "folk_duskborn_man_cloth"},
+          "leather": {"model": "folk_duskborn_man_leather"},
+          "chain": {"model": "folk_duskborn_man_chain"},
+          "plate": {"model": "folk_duskborn_man_plate"}
       }}
     },
     {
       "race": "hollowfolk",
-      "female": {"model": "polyfork_human_assassin", "scale": 0.57, "outfits": {
-          "cloth": {"model": "polyfork_human_assassin", "scale": 0.57},
-          "leather": {"model": "polyfork_human_assassin", "scale": 0.57},
-          "chain": {"model": "polyfork_human_knight", "scale": 0.57},
-          "plate": {"model": "polyfork_human_knight", "scale": 0.57}
+      "female": {"model": "folk_halfling_woman_plate", "scale": 1.0, "outfits": {
+          "cloth": {"model": "folk_halfling_woman_cloth"},
+          "leather": {"model": "folk_halfling_woman_leather"},
+          "chain": {"model": "folk_halfling_woman_chain"},
+          "plate": {"model": "folk_halfling_woman_plate"}
       }},
       "male": {"model": "polyfork_halfling_hunter", "scale": 1.0, "outfits": {
           "cloth": {"model": "polyfork_halfling_monk"},
           "leather": {"model": "polyfork_halfling_assassin"},
           "chain": {"model": "polyfork_halfling_hunter"},
-          "plate": {"model": "polyfork_gnome_warrior", "scale": 1.15}
+          "plate": {"model": "folk_halfling_man_plate"}
       }}
     },
     {
       "race": "frostmane",
-      "female": {"model": "polyfork_human_knight", "scale": 1.12, "tints": {"body": "#f2e6e0"}, "outfits": {
-          "cloth": {"model": "polyfork_human_assassin", "scale": 1.12, "tints": {"body": "#f2e6e0"}},
-          "leather": {"model": "polyfork_human_assassin", "scale": 1.12, "tints": {"body": "#f2e6e0"}},
-          "chain": {"model": "polyfork_human_knight", "scale": 1.12, "tints": {"body": "#f2e6e0"}},
-          "plate": {"model": "polyfork_human_knight", "scale": 1.12, "tints": {"body": "#f2e6e0"}}
+      "female": {"model": "folk_frostmane_woman_plate", "scale": 1.0, "outfits": {
+          "cloth": {"model": "folk_frostmane_woman_cloth"},
+          "leather": {"model": "folk_frostmane_woman_leather"},
+          "chain": {"model": "folk_frostmane_woman_chain"},
+          "plate": {"model": "folk_frostmane_woman_plate"}
       }},
-      "male": {"model": "polyfork_human_warrior", "scale": 1.12, "tints": {"body": "#f2e6e0"}, "outfits": {
-          "cloth": {"model": "polyfork_human_priest", "scale": 1.12, "tints": {"body": "#f2e6e0"}},
-          "leather": {"model": "polyfork_human_mage", "scale": 1.12, "tints": {"body": "#f2e6e0"}},
-          "chain": {"model": "polyfork_human_warrior", "scale": 1.12, "tints": {"body": "#f2e6e0"}},
-          "plate": {"model": "polyfork_human_warrior", "scale": 1.12, "tints": {"body": "#f2e6e0"}}
+      "male": {"model": "folk_frostmane_man_plate", "scale": 1.0, "outfits": {
+          "cloth": {"model": "folk_frostmane_man_cloth"},
+          "leather": {"model": "folk_frostmane_man_leather"},
+          "chain": {"model": "folk_frostmane_man_chain"},
+          "plate": {"model": "folk_frostmane_man_plate"}
       }}
     },
     {
       "race": "morrok",
-      "female": {"model": "polyfork_orc_warrior", "scale": [0.94, 0.97, 0.92], "outfits": {
-          "cloth": {"model": "polyfork_orc_hunter"},
-          "leather": {"model": "polyfork_orc_hunter"},
-          "chain": {"model": "polyfork_orc_berserker"},
-          "plate": {"model": "polyfork_orc_warrior"}
+      "female": {"model": "folk_orc_woman_plate", "scale": 1.0, "outfits": {
+          "cloth": {"model": "folk_orc_woman_cloth"},
+          "leather": {"model": "folk_orc_woman_leather"},
+          "chain": {"model": "folk_orc_woman_chain"},
+          "plate": {"model": "folk_orc_woman_plate"}
       }},
       "male": {"model": "polyfork_orc_warrior", "scale": 1.0, "outfits": {
           "cloth": {"model": "polyfork_orc_hunter"},
@@ -108,11 +108,11 @@
     },
     {
       "race": "tinkerling",
-      "female": {"model": "polyfork_elf_mage", "scale": 0.5, "outfits": {
-          "cloth": {"model": "polyfork_elf_mage", "scale": 0.5},
-          "leather": {"model": "polyfork_elf_mage", "scale": 0.5},
-          "chain": {"model": "polyfork_human_knight", "scale": 0.48},
-          "plate": {"model": "polyfork_human_knight", "scale": 0.48}
+      "female": {"model": "folk_gnome_woman_plate", "scale": 1.0, "outfits": {
+          "cloth": {"model": "folk_gnome_woman_cloth"},
+          "leather": {"model": "folk_gnome_woman_leather"},
+          "chain": {"model": "folk_gnome_woman_chain"},
+          "plate": {"model": "folk_gnome_woman_plate"}
       }},
       "male": {"model": "polyfork_gnome_warrior", "scale": 1.0, "outfits": {
           "cloth": {"model": "polyfork_gnome_mage"},

@@ -393,6 +393,23 @@ The `eb_*` models and the riftling are made by us in two steps, so that a moveme
 model, animation map and voice (`models.json`, `audio.json`) and pick it in `model_picks.py`. **To see them all** in the
 client: `--lineup DIR --beasts` saves pictures of each at rest, striking, casting and dead.
 
+### Player bodies (Phase 74)
+
+`tools/gen_folk.py` makes the bodies the Polyfork pack has no model of, in `client/assets/models/folk/` (`<people>_<gender>_<kind of armour>.glb`), out of the pack's characters. It needs Python with numpy, not Blender.
+
+```sh
+python tools/gen_folk.py                 # all of them (or name some: python tools/gen_folk.py gnome_woman)
+python tools/armor_fit.py                # the armour's fit follows the bodies
+python tools/sync_client_content.py
+```
+
+- **`folk_mesh.py` has the tools**: `Source` reads a character, `Mesh.dye` changes its colours one for one, `carry` moves a garment from one skeleton to another, `Shape` builds new geometry (tubes, grids, faces) that follows bones.
+- **`folk_people.py` has the peoples**, and `gen_folk.py` the orc woman, who came first. A `Folk` is a build (where the bones are) and a girth; `wear` puts garments of a source on it, `bare` its hands and feet;
+  `woman_face` recuts a face by named amounts (`jaw`, `cheek`, `eye`, ...), and `ears`, `locks`, `braid` and `swept` do the rest. `GIRTH` says how thick each source is under its clothes.
+- **To add one**, write its look and outfits, name them in the table at the end of `folk_people.py`, run the three commands, and add the models to `models.json` (copy one of about its height) and `appearance.json`.
+- **To see them**: `--lineup DIR --folk duskborn` saves a race's outfits, its worn armour, its faces, and every body moving.
+- CI runs `gen_folk.py --check`, which compares marks. Making only some leaves the marks out of date: make all before committing. New files need importing once (`godot --headless --path client --import`) and their `.import` files committed.
+
 ### Worn armour (Phase 72, 73)
 
 Headgear, shoulders, gloves, belts, boots, chests, sleeves, bracers, leggings, cloaks and shawls are drawn over the outfit. Three things make a piece:

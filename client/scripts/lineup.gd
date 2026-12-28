@@ -119,6 +119,9 @@ func _run() -> void:
 	if OS.get_cmdline_user_args().has("--cloaks"):
 		await _cloaks()
 		return
+	if OS.get_cmdline_user_args().has("--folk"):
+		await _folk()
+		return
 	if OS.get_cmdline_user_args().has("--armor"):
 		await _armors()
 		return
@@ -1147,6 +1150,114 @@ func _cloaks() -> void:
 			await get_tree().process_frame
 		await _save("cloaks_moving_%s.png" % who.trim_prefix("polyfork_"))
 	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## Phase 74 `--folk RACE`: the women and men of a race, in the outfits of the four kinds of armour (folk_RACE_outfits.png,
+## from behind below), side by side at their true size (_beside), their faces (_faces), in worn armour of a low and a high
+## tier (_armor) and moving (_moves_GENDER_KIND).
+func _folk() -> void:
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	var at: int = args.find("--folk") + 1
+	var race: String = args[at] if at < args.size() else ""
+	if not (VisualLibrary.data()["races"] as Dictionary).has(race):
+		push_error("lineup: --folk needs one of %s" % [(VisualLibrary.data()["races"] as Dictionary).keys()])
+		get_tree().quit(1)
+		return
+	var by_kind: Dictionary = {}
+	for cls: String in (VisualLibrary.data()["class_armor"] as Dictionary):
+		by_kind[str((VisualLibrary.data()["class_armor"] as Dictionary)[cls])] = cls
+	var lamp: DirectionalLight3D = DirectionalLight3D.new()
+	lamp.rotation_degrees = Vector3(-28.0, 155.0, 0.0)
+	lamp.light_energy = 0.9
+	add_child(lamp)
+	var outfits: Array = []
+	var armed: Array = []
+	var armor: Array = [[], []]
+	for g: int in range(2):
+		for kind: String in ["cloth", "leather", "chain", "plate"]:
+			var look: Dictionary = VisualLibrary.player_look(race, g, str(by_kind[kind]), {})
+			look["held"] = VisualLibrary.equipment_held({"cloth": {"main_hand": "staff_t5"}, "leather": {"main_hand": "shortsword_t5", "off_hand": "dagger_t5", "ranged": "shortbow_t5"},
+				"chain": {"main_hand": "longsword_t5", "off_hand": "round_shield_t5"}, "plate": {"main_hand": "longsword_t5", "off_hand": "kite_shield_t5"}}[kind] as Dictionary)
+			armed.append(look.duplicate(true))
+			look["held"] = {}
+			outfits.append(["%s %s" % [VisualLibrary.gender_name(g), kind], look])
+			for t: int in range(2):
+				var dressed: Dictionary = look.duplicate(true)
+				dressed["worn"] = _in_armor("polyfork_human_warrior", kind, [2, 8][t])["worn"]
+				(armor[t] as Array).append([kind, dressed])
+	await _grid([outfits, outfits], "folk_%s_outfits.png" % race)
+	await _grid(armor, "folk_%s_armor.png" % race)
+	await _shot(outfits, "folk_%s_beside.png" % race, 1.25, Vector3(0.0, 1.3, -8.2), false, 0.0, 0.95)
+	for g: int in range(2):
+		for k: int in range(4):
+			await _moves(armed[g * 4 + k] as Dictionary, "folk_%s_moves_%s_%s.png" % [race, VisualLibrary.gender_name(g), ["cloth", "leather", "chain", "plate"][k]])
+	await _faces([outfits[1][1], outfits[3][1], outfits[7][1]], "folk_%s_faces.png" % race)
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## One look in every way a player moves, from the side and, below, from ahead.
+func _moves(look: Dictionary, file: String) -> void:
+	if _row != null:
+		_row.queue_free()
+	_row = Node3D.new()
+	add_child(_row)
+	var names: Array[String] = ["stands", "walks", "runs", "runs", "swings", "casts", "sits", "rides", "dead"]
+	var visuals: Array[CharacterVisual] = []
+	for y: int in range(2):
+		for k: int in range(names.size()):
+			var cv: CharacterVisual = CharacterVisual.new()
+			cv.build(VisualLibrary.with_mount(look.duplicate(true), "pf_wolf") if names[k] == "rides" else look, 1.0)
+			cv.position = Vector3(1.75 * (4.0 - k), 2.7 * (1 - y), 0.0)
+			cv.set_meta("turn", PI / 2.0 if y == 0 else 0.4)
+			_row.add_child(cv)
+			visuals.append(cv)
+	_camera.position = Vector3(0.0, 2.5, -11.0)
+	_camera.look_at(Vector3(0.0, 2.35, 0.0))
+	_camera.fov = 45.0
+	for f: int in range(100):
+		for i: int in range(visuals.size()):
+			var cv: CharacterVisual = visuals[i]
+			var k: int = i % names.size()
+			if f == 5:
+				cv.anim.sitting = names[k] == "sits"
+				cv.anim.casting = names[k] == "casts"
+				cv.anim.in_combat = names[k] == "swings"
+				if names[k] == "dead":
+					cv.anim.set_dead(true, false)
+			if f == 88 and names[k] == "swings":
+				cv.anim.trigger_attack()
+			if f >= (k - 2) * 5:  # (the runners out of step)
+				cv.step(1.0 / 30.0, {"walks": 1.8, "runs": 6.0}.get(names[k], 0.0), false, float(cv.get_meta("turn")))
+			cv.rotation.y = float(cv.get_meta("turn"))
+		await get_tree().process_frame
+	await _save(file)
+
+
+## Faces, each from ahead and from the side.
+func _faces(looks: Array, file: String) -> void:
+	if _row != null:
+		_row.queue_free()
+	_row = Node3D.new()
+	add_child(_row)
+	var visuals: Array[CharacterVisual] = []
+	var tall: float = 0.0
+	for k: int in range(looks.size() * 2):
+		var cv: CharacterVisual = CharacterVisual.new()
+		cv.build(looks[k / 2] as Dictionary, 1.0)
+		tall = maxf(tall, float(cv.model_def.get("nameplate_height", 1.95)))
+		cv.position = Vector3(0.85 * (float(looks.size()) - 0.5 - k), 0.0, 0.0)
+		cv.set_meta("turn", 0.3 if k % 2 == 0 else PI / 2.0)
+		_row.add_child(cv)
+		visuals.append(cv)
+	_camera.position = Vector3(0.0, tall - 0.6, -7.2)
+	_camera.look_at(Vector3(0.0, tall - 0.62, 0.0))
+	_camera.fov = 23.0
+	for f: int in range(20):
+		for cv: CharacterVisual in visuals:
+			cv.step(1.0 / 30.0, 0.0, false, float(cv.get_meta("turn")))
+			cv.rotation.y = float(cv.get_meta("turn"))
+		await get_tree().process_frame
+	await _save(file)
 
 
 func _fitted_models() -> Array:
