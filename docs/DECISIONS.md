@@ -3564,7 +3564,7 @@ is another game's race name, and it was replaced.
 
 - **The lesson is a quest.** The server keeps quests already: where one is, what comes next and what it pays. A tutorial of its own would have been a second one of those, and a place apart would have hidden the city from new players.
 - **It is learned in the city itself, not in a closed-off place.** Others walk by, and the last step ends where the game begins.
-- **A new kind of step, `act`**: something the player does themselves (use an ability, sit, wear, target, loot, go somewhere, hire, finish a delve floor). What had been done already when the step comes up counts at once, where that can be seen (what one wears, where one is, who is with one).
+- **A new kind of step, `act`**: something the player does themselves (use an ability, sit, wear, size up, loot, go somewhere, hire, finish a delve floor). What had been done already when the step comes up counts at once, where that can be seen (what one wears, where one is, who is with one).
 - **Begun unasked, and left with two clicks.** Nobody is asked whether they want it before they know what it is. Whoever skips is told who still has it, and it is not begun for them again.
 - **Straw dummies are creatures that do nothing**: no blows, no experience, no loot, no part in any count but the lesson's. So every class's abilities work on them with no rule of their own.
 - **The words for keys are the client's.** Content says `{interact}`; the client puts in the key the player has set. The check refuses a name that is not one of its actions.

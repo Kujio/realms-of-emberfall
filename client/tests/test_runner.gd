@@ -7315,6 +7315,10 @@ func _test_first_hour() -> void:
 	ui.set("where_source", func() -> Vector3: return Vector3.ZERO)
 	var gone: Array = []
 	ui.connect("quest_abandoned", func(id: String) -> void: gone.append(id))
+	var settings: Node = root.get_node("Settings")
+	var kept: Array = [settings.get("suggestions"), settings.get("tips"), (settings.get("tips_seen") as Dictionary).duplicate(), settings.get("binds")]
+	settings.set("suggestions", true)
+	settings.set("binds", KeybindsLib.defaults())
 	var first: Dictionary = {"id": "emberhold_first", "name": "First Steps", "level": 1, "zone": "emberhold", "step": 0, "steps": 4, "text": "Go to Drill-Sergeant Osgar Penn and talk", "have": 0, "need": 0,
 		"ready": false, "epic": false, "turn_in": "Drill-Sergeant Osgar Penn", "group": 1, "first_steps": true,
 		"how": "Walk with {move_forward}, {move_back}, {turn_left} and {turn_right}. Hold the right mouse button to look about. Click the guide, step close and press {interact}."}
@@ -7352,8 +7356,6 @@ func _test_first_hour() -> void:
 	check((load("res://scripts/ui/world_ui.gd") as GDScript).next_text(vermin, "emberhold").ends_with("Talk to Captain Brack"), "(here it needs no place)")
 	var on_map: Array = ui.call("shown_goals")
 	check(on_map.size() == 2 and str(on_map[0]["quest"]) == "Your body" and str(on_map[1]["quest"]) == "Vermin in the Glade", "both are on the maps: %s" % [on_map])
-	var settings: Node = root.get_node("Settings")
-	var kept: Array = [settings.get("suggestions"), settings.get("tips"), (settings.get("tips_seen") as Dictionary).duplicate()]
 	settings.set("suggestions", false)
 	settings.emit_signal("changed")
 	for i: int in 2:
@@ -7398,6 +7400,7 @@ func _test_first_hour() -> void:
 	var cfg: ConfigFile = settings.call("to_config")
 	check(cfg.get_value("interface", "tips") == true and str(cfg.get_value("interface", "tips_seen")) == "", "it is saved")
 	settings.set("tips", kept[1])
+	settings.set("binds", kept[3])
 	(settings.get("tips_seen") as Dictionary).clear()
 	(settings.get("tips_seen") as Dictionary).merge(kept[2] as Dictionary)
 

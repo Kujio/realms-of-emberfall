@@ -251,7 +251,7 @@ bool Zone::resolve_target(PlayerEntity& p, const AbilityDef& a, EntityId request
   return false;
 }
 
-void Zone::pay_and_lock(PlayerEntity& p, const AbilityDef& a, ZoneSink& sink) {
+void Zone::pay_and_lock(PlayerEntity& p, const AbilityDef& a, EntityId target, ZoneSink& sink) {
   interrupt_work(p, sink);  // Phase 16: any ability, spell or item effect, even an instant friendly one
   if (a.resource == Resource::Endurance) p.endurance = std::max(0, p.endurance - a.cost);
   if (a.resource == Resource::Mana) p.mana = std::max(0, p.mana - a.cost);
@@ -259,7 +259,7 @@ void Zone::pay_and_lock(PlayerEntity& p, const AbilityDef& a, ZoneSink& sink) {
   if (a.gcd) p.gcd_until = tick_ + ticks(rules_.combat.gcd_seconds);
   stand(p);
   p.changed_tick = tick_;
-  if (!a.skill.empty()) try_skill_up(p, a.skill, sink);
+  if (!a.skill.empty()) try_skill_up(p, a.skill, sink, target);
   if (!content_.find_item_effect(a.id)) quest_on_act(p, act::kAbility, sink);  // Phase 78
 }
 
@@ -298,13 +298,13 @@ void Zone::cast_spell(EntityId player, int gem, EntityId target, ZoneSink& sink)
   if (p.feigned && !a->has(EffectType::FeignDeath)) stand_from_feign(p, sink);
   break_stealth(p, !a->beneficial(), sink);
   if (a->song) {
-    pay_and_lock(p, *a, sink);
+    pay_and_lock(p, *a, tid, sink);
     start_song(p, *a, gem, tid, sink);
     send(sink, p, proto::AbilityResult{true, a->id, "", ms_of(ticks(a->cooldown), dt_), a->gcd ? ms_of(ticks(rules_.combat.gcd_seconds), dt_) : 0});
     return;
   }
   if (a->cast_time <= 0.0f) {
-    pay_and_lock(p, *a, sink);
+    pay_and_lock(p, *a, tid, sink);
     if (!a->beneficial()) mark_combat(p);
     resolve_ability(p, *a, tid, sink);
     send(sink, p, proto::AbilityResult{true, a->id, "", ms_of(ticks(a->cooldown), dt_), a->gcd ? ms_of(ticks(rules_.combat.gcd_seconds), dt_) : 0});
@@ -367,7 +367,7 @@ void Zone::finish_cast(PlayerEntity& p, ZoneSink& sink) {
   if (!resolve_target(p, a, c.target, tid, why, true)) return fail(why);
   if (std::string w = weapon_problem(p, a); !w.empty()) return fail(w);  // the bow or arrows went mid-cast
   if (grants_mount(a) && in_combat(p)) return fail(mount_refusal(a));  // a fight began mid-call
-  pay_and_lock(p, a, sink);
+  pay_and_lock(p, a, tid, sink);
   loose_ammo(p, a, sink);
   std::uint32_t cd = ticks(a.cooldown);
   if (item) {

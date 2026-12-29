@@ -226,7 +226,7 @@ the same file, and so are the crafting chains (`CRAFT_CHAINS`).
 (`cities.json`) is begun for every new character who starts there. A quest with `"first_steps": true` is shown on the guide card, and every
 step of it needs a `how` that says how it is done; `{name}` in it stands for the key the player has for that action
 (`client/scripts/keybinds.gd`). Such quests use steps of type `act`, which any other quest may too: `act` is one of `ability`, `sit`, `wear`
-(`what`: a slot), `target`, `loot`, `visit` (`what`: a zone), `hire` (a companion) and `delve` (a floor finished). `min_level` and
+(`what`: a slot), `consider`, `loot`, `visit` (`what`: a zone), `hire` (a companion) and `delve` (a floor finished). `min_level` and
 `max_level` bound who is offered a quest. `rewards.kit` lists pieces by tier and slot (`t1_feet`): each class gets the kind it wears.
 A mob with `"practice": true` is a dummy: it needs no loot table, never fights back and is worth nothing.
 

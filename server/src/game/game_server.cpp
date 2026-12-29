@@ -1225,6 +1225,10 @@ void GameServer::handle(Session& s, const proto::SetTarget& m) {
   if (Zone* z = world_action(s, "target in wrong state")) z->set_target(s.entity, m.entity_id, *this);
 }
 
+void GameServer::handle(Session& s, const proto::Consider&) {
+  if (Zone* z = world_action(s, "consider in wrong state")) z->consider(s.entity, *this);
+}
+
 void GameServer::handle(Session& s, const proto::AutoAttack& m) {
   if (Zone* z = world_action(s, "attack in wrong state")) z->set_auto_attack(s.entity, m.enabled, *this, m.ranged);
 }
@@ -1886,6 +1890,17 @@ void GameServer::zone_corpse_removed(const CorpseEntity& corpse) {
   if (!corpse.player_corpse || corpse.db_id == 0) return;
   spdlog::info("corpse of '{}' decayed", corpse.owner_name);
   flush_item_saves(false, {}, {corpse.db_id});
+}
+
+std::vector<std::string> GameServer::zone_bodies_of(std::int64_t char_id) const {
+  std::vector<std::string> out;
+  for (const auto& [id, z] : zones_) {
+    bool here = false;
+    std::as_const(*z).for_each_corpse([&](const CorpseEntity& c) { here = here || (c.player_corpse && c.owner_char_id == char_id && !c.empty()); });
+    if (here) out.push_back(id);
+  }
+  std::sort(out.begin(), out.end());
+  return out;
 }
 
 void GameServer::zone_character_changed(const PlayerEntity& p) { save_soon(p); }

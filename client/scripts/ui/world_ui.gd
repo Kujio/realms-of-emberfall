@@ -10,6 +10,7 @@ signal quest_abandoned(quest_id: String)
 signal quest_shared(quest_id: String)
 signal deeds_wanted  # Phase 63: the deeds page is looked at
 signal title_chosen(title_id: String)  # Phase 61: "" = none
+signal tracking_changed  # Phase 78: so that the light on the ground goes and comes with it
 
 ## QuestGoal.kind (protocol/messages.json).
 const GOAL_PERSON: int = 1
@@ -481,6 +482,7 @@ func track_quest(quest_id: String, on: bool) -> void:
 		hidden_quests[quest_id] = true
 	_refresh_tracker()
 	_refresh_world_goals()
+	tracking_changed.emit()
 
 
 ## We joined or left a group: quests can be shared, or no longer.

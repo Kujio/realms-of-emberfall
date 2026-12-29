@@ -42,12 +42,12 @@ namespace act {
 inline constexpr std::string_view kAbility = "ability";  // use an ability, or finish casting a spell
 inline constexpr std::string_view kSit = "sit";
 inline constexpr std::string_view kWear = "wear";        // something in slot `what`
-inline constexpr std::string_view kTarget = "target";    // have a creature that can fight as one's target
+inline constexpr std::string_view kConsider = "consider";  // size up a creature that can fight
 inline constexpr std::string_view kLoot = "loot";        // open the corpse of a creature
 inline constexpr std::string_view kVisit = "visit";      // be in zone `what`
 inline constexpr std::string_view kHire = "hire";        // have a companion join
 inline constexpr std::string_view kDelve = "delve";      // see a delve's floor to its end
-inline constexpr std::string_view kAll[] = {kAbility, kSit, kWear, kTarget, kLoot, kVisit, kHire, kDelve};
+inline constexpr std::string_view kAll[] = {kAbility, kSit, kWear, kConsider, kLoot, kVisit, kHire, kDelve};
 }  // namespace act
 
 // Phase 46: the NPC roles a talk or delivery step may name (speaking to one opens its window as ever).

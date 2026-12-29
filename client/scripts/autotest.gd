@@ -167,6 +167,7 @@ func _ready() -> void:
 	Settings.run_only = true
 	Settings.tips = str(opts["first-steps"]) == "true"
 	Settings.tips_seen = {}
+	Settings.suggestions = true
 	# --window WxH: test the UI at another size (it scales with the window: 1080p, 1440p, 4K).
 	var wsize: PackedStringArray = str(opts.get("window", "")).split("x")
 	if wsize.size() == 2 and wsize[0].is_valid_int() and wsize[1].is_valid_int():
@@ -1098,6 +1099,15 @@ func _press(action: String) -> void:
 		Input.parse_input_event(k)
 
 
+## Presses the key of the first thing on the hotbar, past the attack, that is not greyed out.
+func _press_ability(hud: Node) -> void:
+	var slots: Array = hud.get("slots")
+	for i: int in range(1, slots.size()):
+		if bool(slots[i].get("usable")):
+			_press("hotbar_%d" % (i + 1))
+			return
+
+
 ## --first-steps: a new character begins the first steps of their city unasked, and follows nothing but the guide card and its
 ## arrow, with the keys it names: to the guide, through the drill yard, into what was given, out of the gate, and to a first
 ## fight and what it leaves. With --screenshot PATH each step is saved (PATH_1_1.png ...).
@@ -1117,7 +1127,7 @@ func _first_steps_run(world: Node, lp: Node3D) -> void:
 			tips.call("dismiss")
 			_tip_since = 0.0
 	if since > 70.0:
-		_finish(false, "first steps stuck at %s, target %s, after %s at '%s' (goal %s)" % [lp.position, world.get("target_id"), _steps_seen, str((card.get("_step") as Label).text) if card != null else "no card", str(card.get("goal")) if card != null else ""])
+		_finish(false, "first steps stuck at %s (%s hp), target %s, after %s at '%s' (goal %s)" % [lp.position, (world.get("stats") as Dictionary).get("hp"), world.get("target_id"), _steps_seen, str((card.get("_step") as Label).text) if card != null else "no card", str(card.get("goal")) if card != null else ""])
 		return
 	if _items_step == "skipped":  # the card is gone, and the list says where to go next instead
 		var next: Array = ui.call("suggested")
@@ -1192,12 +1202,15 @@ func _first_steps_run(world: Node, lp: Node3D) -> void:
 		return
 	match step:
 		"first:1", "gate:3", "gate:5":
-			if beside.call(RemoteEntity.KIND_MOB, 2.6) and ready and not bool((world.get("stats") as Dictionary).get("auto_attack", false)):
-				_press("auto_attack")
-				_next_key = _state_time + 1.0
+			if beside.call(RemoteEntity.KIND_MOB, 2.6) and ready:
+				if not bool((world.get("stats") as Dictionary).get("auto_attack", false)):
+					_press("auto_attack")
+				else:  # (a staff alone takes a wizard minutes)
+					_press_ability(hud)
+				_next_key = _state_time + 2.5
 		"first:2":
 			if beside.call(RemoteEntity.KIND_MOB, 2.6) and ready:
-				_press("hotbar_2")
+				_press_ability(hud)
 				_next_key = _state_time + 2.0
 		"first:3":
 			lp.set("goto_active", false)
@@ -1217,7 +1230,9 @@ func _first_steps_run(world: Node, lp: Node3D) -> void:
 		"gate:1":
 			_go(lp, at, 0.3)
 		"gate:2":
-			beside.call(RemoteEntity.KIND_MOB, 6.0)
+			if beside.call(RemoteEntity.KIND_MOB, 6.0) and ready:
+				_press("consider")
+				_next_key = _state_time + 2.0
 		"gate:4":
 			if beside.call(RemoteEntity.KIND_CORPSE, 2.6) and ready:
 				if int(hud.get("loot_corpse")) == 0:

@@ -821,7 +821,7 @@ func interact() -> void:
 	# Phase 78: with nobody to talk to as our target, whoever is right beside us will do.
 	var t: RemoteEntity = remotes.get(target_id) as RemoteEntity
 	if t == null or t.kind == RemoteEntity.KIND_CORPSE or (t.is_prey() and not t.can_hail()):
-		var near: int = nearest(RemoteEntity.KIND_NPC, func(_r: RemoteEntity) -> bool: return true, REACH)
+		var near: int = _beside(func(r: RemoteEntity) -> bool: return r.kind == RemoteEntity.KIND_NPC or (r.can_hail() and r.is_alive() and (r.is_civilian() or r.is_guard())))
 		if near != 0:
 			set_target(near)
 	if target_id == 0 or not remotes.has(target_id):
@@ -1161,9 +1161,22 @@ func rez_answer(offer_id: int, accept: bool) -> void:
 	Net.send(Proto.encode_rez_response({"offer_id": offer_id, "accept": accept}))
 
 
+## Phase 78: the nearest of those `accept` takes who is right beside us, 0 without one.
+func _beside(accept: Callable) -> int:
+	var best: int = 0
+	var best_d: float = REACH
+	for r: RemoteEntity in remotes.values():
+		var d: float = r.position.distance_to(local_player.position)
+		if d < best_d and accept.call(r):
+			best_d = d
+			best = r.entity_id
+	return best
+
+
 func loot_target() -> void:
 	if target_id == 0 or not remotes.has(target_id) or (remotes[target_id] as RemoteEntity).kind != RemoteEntity.KIND_CORPSE:
-		var near: int = nearest(RemoteEntity.KIND_CORPSE, func(_r: RemoteEntity) -> bool: return true, REACH)  # Phase 78: as for talking
+		# Phase 78: as for talking. Another player's body (it has a class) is theirs alone.
+		var near: int = _beside(func(r: RemoteEntity) -> bool: return r.kind == RemoteEntity.KIND_CORPSE and (r.class_id == "" or r.display_name == hud.my_name + "'s corpse"))
 		if near != 0:
 			set_target(near)
 	if target_id != 0 and remotes.has(target_id) and (remotes[target_id] as RemoteEntity).kind == RemoteEntity.KIND_CORPSE:
@@ -1210,6 +1223,7 @@ func consider() -> void:
 		chat.add_system("%s %s -- %s (level %d)" % [_cap(r.display_name), REGARDS[target_regard], verdicts[clampi(target_con, 0, 5)], r.level])
 	else:
 		chat.add_system("%s (level %d) %s" % [_cap(r.display_name), r.level, verdicts[clampi(target_con, 0, 5)]])
+	Net.send(Proto.encode_consider({}))  # Phase 78
 
 
 func _on_command(cmd: String, args: String) -> void:
@@ -2214,6 +2228,7 @@ func _build_hud() -> void:
 	hud.world_ui.connect("travel_chosen", travel_choose)
 	hud.world_ui.connect("dialog_chosen", dialog_choose)
 	hud.world_ui.connect("quest_abandoned", quest_abandon)
+	hud.world_ui.connect("tracking_changed", func() -> void: guide_light.point_at(hud.world_ui.call("guided_goal") as Dictionary))
 	hud.world_ui.connect("quest_shared", quest_share)
 	hud.world_ui.connect("title_chosen", choose_title)
 	hud.world_ui.set("hidden_quests", Session.hidden_quests)

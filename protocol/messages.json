@@ -1435,6 +1435,7 @@
     {"id": 203, "name": "EntityCrest", "dir": "s2c", "channel": 0, "_comment": "Phase 77: the guild of someone near you, or yours, has another crest.", "fields": [
       {"name": "entity_id", "type": "u32"},
       {"name": "crest", "type": "u32"}
-    ]}
+    ]},
+    {"id": 204, "name": "Consider", "dir": "c2s", "channel": 0, "_comment": "Phase 78: they sized up their target (what they read of it is the client's: TargetInfo has told it). For the quests that ask for it.", "fields": []}
   ]
 }

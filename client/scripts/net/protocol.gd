@@ -173,6 +173,7 @@ const HALL_WINDOW: int = 200
 const HALL_ACT: int = 201
 const HALL_STATE: int = 202
 const ENTITY_CREST: int = 203
+const CONSIDER: int = 204
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -340,6 +341,7 @@ const NAMES: Dictionary = {
 	201: "HallAct",
 	202: "HallState",
 	203: "EntityCrest",
+	204: "Consider",
 }
 
 const CHANNELS: Dictionary = {
@@ -508,6 +510,7 @@ const CHANNELS: Dictionary = {
 	201: 0,
 	202: 0,
 	203: 0,
+	204: 0,
 }
 
 
@@ -5258,6 +5261,15 @@ static func _dec_msg_203(r: Reader) -> Dictionary:
 	m["crest"] = r.u32()
 	return m
 
+static func encode_consider(_m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(204)
+	return w.data()
+
+static func _dec_msg_204(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	return m
+
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
 ## fields plus "_id" (int) and "_name" (String).
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -5597,6 +5609,8 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_202(r)
 		203:
 			m = _dec_msg_203(r)
+		204:
+			m = _dec_msg_204(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

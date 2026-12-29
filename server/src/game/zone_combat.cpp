@@ -116,6 +116,7 @@ void Zone::engage_id(MobEntity& m, EntityId id, double threat) {
   if (!m.alive() || m.state == AiState::Leash || m.is_pet() || m.def->civilian) return;  // Phase 36: townsfolk never fight
   const bool was_calm = m.state == AiState::Idle || m.state == AiState::Wander;
   m.threat.add(id, std::max(threat, 0.01));
+  if (m.def->practice) m.changed_tick = tick_;  // Phase 78: a miss, too, is somebody still at it (practice_rest)
   if (m.inert()) return;  // Phase 65: known to be fought (companions and pets go by that), it does nothing
   m.forgot = false;
   if (was_calm) {
@@ -185,13 +186,13 @@ void Zone::send_skills(PlayerEntity& p, ZoneSink& sink) {
   send(sink, p, msg);
 }
 
-void Zone::try_skill_up(PlayerEntity& p, std::string_view skill, ZoneSink& sink, bool on_target) {
+void Zone::try_skill_up(PlayerEntity& p, std::string_view skill, ZoneSink& sink, EntityId at) {
   const SkillCap* cap = p.class_def->skill(skill);
   if (!cap) return;
   const int c = skill_cap(*cap, p.level);
   // Phase 78: straw teaches the first of it and no more, however long one stands there.
   constexpr int kPracticeCap = 15;
-  const MobEntity* t = on_target && p.target != 0 ? find_mob(p.target) : nullptr;
+  const MobEntity* t = at != 0 ? find_mob(at) : nullptr;
   const int teaches = t && t->def->practice ? std::min(c, kPracticeCap) : c;
   if (teaches <= 0) return;
   for (auto& s : p.skills) {
@@ -279,7 +280,12 @@ void Zone::set_target(EntityId player, EntityId target, ZoneSink& sink) {
   p->target = visible ? target : 0;
   send_target_info(*p, sink);
   if (p->target != 0 && (find(p->target) || find_mob(p->target))) send_buff_list(*p, p->target, sink);
-  if (const MobEntity* m = hostile_mob(p->target); m && !m->inert()) quest_on_act(*p, act::kTarget, sink);  // Phase 78
+}
+
+void Zone::consider(EntityId player, ZoneSink& sink) {
+  PlayerEntity* p = find(player);
+  if (!p) return;
+  if (const MobEntity* m = hostile_mob(p->target); m && !m->inert()) quest_on_act(*p, act::kConsider, sink);
 }
 
 void Zone::set_auto_attack(EntityId player, bool enabled, ZoneSink& sink, bool ranged) {
@@ -397,7 +403,7 @@ void Zone::use_ability(EntityId player, std::string_view ability_id, EntityId ta
     broadcast(p.pos, proto::CastStart{p.id, tid, a->id, a->name, ms(cast_ticks, dt_), static_cast<std::uint8_t>(a->resist)}, sink);
     return;
   }
-  pay_and_lock(p, *a, sink);
+  pay_and_lock(p, *a, tid, sink);
   if (!a->beneficial()) mark_combat(p);
   loose_ammo(p, *a, sink);
   resolve_ability(p, *a, tid, sink);
@@ -502,13 +508,13 @@ void Zone::player_combat(PlayerEntity& p, ZoneSink& sink) {
   player_swing(p, *m, sink, false, 1.0f, main_weapon);
   const int da = p.skill("double_attack");
   if (da > 0 && hostile_mob(mid) && !p.dead) {
-    try_skill_up(p, "double_attack", sink);
+    try_skill_up(p, "double_attack", sink, mid);
     if (rng_.chance(double_attack_chance(da, rules_.combat))) player_swing(p, *m, sink, false, 1.0f, main_weapon);
   }
   // Dual wield: the off-hand weapon (or a second fist) swings too, for its share of a main-hand hit.
   const int dw = p.skill("dual_wield");
   if (dw > 0 && p.stats.offhand_damage > 0.0f && hostile_mob(mid) && !p.dead) {
-    try_skill_up(p, "dual_wield", sink);
+    try_skill_up(p, "dual_wield", sink, mid);
     if (rng_.chance(dual_wield_chance(dw, rules_.combat))) {
       const float share = rules_.combat.offhand_damage_mult * p.stats.offhand_damage / std::max(1.0f, p.stats.weapon_damage);
       player_swing(p, *m, sink, false, share, worn(p, EquipSlot::Secondary));
@@ -554,7 +560,7 @@ void Zone::player_fire(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
     combat_event(m.pos, p.id, m.id, CombatKind::Evade, 0, "", sink);
     return;
   }
-  try_skill_up(p, skill, sink);
+  try_skill_up(p, skill, sink, m.id);
   const AttackerView a{p.level, p.skill(skill), ranged_hit_range(w.damage, dex, p.level),
                        crit + p.buff_total(BuffStat::CritChancePct) / 100.0f,
                        std::max(0.05f, 1.0f + p.buff_total(BuffStat::MeleeDamagePct) / 100.0f)};
@@ -579,14 +585,14 @@ void Zone::player_swing(PlayerEntity& p, MobEntity& m, ZoneSink& sink, bool coun
     return;
   }
   const int ed = p.skill("enhanced_damage");
-  if (ed > 0) try_skill_up(p, "enhanced_damage", sink);
+  if (ed > 0) try_skill_up(p, "enhanced_damage", sink, m.id);
   const AttackerView a{p.level, p.skill("offense"), player_hit_range(p.stats, p.level),
                        p.stats.crit_chance + p.buff_total(BuffStat::CritChancePct) / 100.0f,
                        std::max(0.05f, (1.0f + p.buff_total(BuffStat::MeleeDamagePct) / 100.0f) * enhanced_damage_mult(ed, rules_.combat) * weapon_mult)};
   const int avoid = m.avoid_skill();
   // A counter-swing can be dodged or parried but not riposted again.
   const DefenderView d{m.def->level, m.stats.defense, mob_ac(m), avoid, avoid, counter ? 0 : avoid / 2, 1.0f};
-  try_skill_up(p, "offense", sink);
+  try_skill_up(p, "offense", sink, m.id);
   const SwingOutcome out = resolve_swing(a, d, rules_.combat, rng_);
   combat_event(m.pos, p.id, m.id, swing_kind(out.result), static_cast<std::uint32_t>(out.damage), "", sink);
   if (out.damage > 0) {
@@ -609,9 +615,9 @@ void Zone::mob_swing(MobEntity& m, PlayerEntity& p, ZoneSink& sink, bool counter
                        std::max(0.1f, 1.0f + stat_total(m.buffs, BuffStat::MeleeDamagePct) / 100.0f) * (1.0f + m.enrage_pct / 100.0f)};
   const DefenderView d{p.level, p.skill("defense"), p.stats.ac, p.skill("dodge"), p.skill("parry"), counter ? 0 : p.skill("riposte"),
                        std::max(0.0f, 1.0f + p.buff_total(BuffStat::DamageTakenPct) / 100.0f)};
-  try_skill_up(p, "defense", sink, false);
+  try_skill_up(p, "defense", sink);
   for (const char* s : {"dodge", "parry", "riposte"})
-    if (p.skill(s) > 0) try_skill_up(p, s, sink, false);
+    if (p.skill(s) > 0) try_skill_up(p, s, sink);
   const SwingOutcome out = resolve_swing(a, d, rules_.combat, rng_);
   mark_combat(p);
   stand(p);
@@ -679,7 +685,7 @@ void Zone::damage_player(PlayerEntity& p, int damage, EntityId source, const std
   }
   // A hit while casting needs a concentration check (channeling improves it).
   if (p.cast.casting()) {
-    try_skill_up(p, "channeling", sink, false);
+    try_skill_up(p, "channeling", sink);
     if (rng_.chance(concentration_chance(p.skill("channeling"), damage, p.stats.max_hp, rules_.spells)))
       combat_text(p, "You keep your concentration.", sink);
     else

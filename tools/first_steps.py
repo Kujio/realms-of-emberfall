@@ -117,13 +117,13 @@ def quests(coin_for) -> list[dict]:
              "how": "Walk with {move_forward}, {move_back}, {turn_left} and {turn_right}. Hold the right mouse button to look about. Click the guide, step close and press {interact}."},
             {"type": "kill", "mobs": [DUMMY], "count": 1, "text": "Knock down a straw dummy",
              "how": "Click a straw dummy, or press {target_next}, to make it your target. Step up to it and press {auto_attack}: you go on swinging until it falls."},
-            act("ability", "Use an ability or a spell", "The bar at the bottom holds what you can do. Pick a dummy as your target, then press {hotbar_2} or click a picture on the bar. Rest the mouse on one to read what it does."),
+            act("ability", "Use an ability or a spell", "The bar at the bottom holds what you can do; what is grey comes with later levels. Pick a dummy as your target, then click a picture that is lit, or press its number. Rest the mouse on one to read what it does."),
             act("sit", "Sit down and catch your breath", "Press {sit}. Sitting, you mend and get your strength and mana back much faster, but not in a fight. Press it again, or walk, to stand up."),
         ], 0.45, zone=city, rewards={"kit": ["t1_chest"]})
         row("gate", 1, [
             act("wear", "Put on what you were given", "Press {inventory} to open your pack, then right-click the armour to put it on. Whatever you win later goes on the same way.", what="chest"),
             act("visit", f"Go out of the gate to {place}", "Follow the light on the ground or the arrow here. {map} opens the map. Walk into the glow at the gate to pass through.", what=zone),
-            act("target", "Size up a creature", "Click a creature, or press {target_next}, then {consider}. Green and blue are easy, white is your match, yellow and red are too much for you alone."),
+            act("consider", "Size up a creature", "Click a creature, or press {target_next}, then press {consider} and read the chat. Green and blue are easy, white is your match, yellow and red are too much for you alone."),
             {"type": "kill", "mobs": prey, "count": 1, "text": f"Win a fight against one of the {prey_name}",
              "how": "Press {auto_attack} to fight, and use your abilities too. If it goes badly, run back towards the gate: the guards there will help you."},
             act("loot", "See what it left behind", "Click what is left of it, or stand by it, and press {loot}. Take it all: what you cannot use, a merchant will buy."),

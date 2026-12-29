@@ -146,6 +146,11 @@ proto::QuestGuide Zone::quest_guide(const PlayerEntity& p) {
   // Phase 78: first of all, where they left what they carried.
   for (const GuideFallen& f : guide_fallen_)
     if (f.owner == p.char_id && out.goals.size() < 8) out.goals.push_back({"", kGoalCorpse, f.pos.x, f.pos.z, 0.0f, f.id, def_.id, "Your body"});
+  for (const std::string& zone : p.bodies)  // (and the way to it from where they woke)
+    if (const WayOut* w = zone != def_.id ? way_out(zone) : nullptr; w && out.goals.size() < 8) {
+      const ZoneLineDef& l = def_.zone_lines[w->line];
+      out.goals.push_back({"", kGoalCorpse, l.x, l.z, std::max(l.hx, l.hz), 0, zone, "Your body"});
+    }
 
   for (const auto& a : p.quests.active()) {
     const QuestDef* q = content_.find_quest(a.id);
@@ -163,10 +168,12 @@ proto::QuestGuide Zone::quest_guide(const PlayerEntity& p) {
     if (s.type == QuestStepType::Act) {  // Phase 78: to a place, to somebody, or (sizing up, picking up) among what is hunted next
       if (s.act == act::kVisit) towards(*q, s.what);
       else if (!s.npc.empty()) see(*q, s.npc);
-      else if (s.act == act::kTarget || s.act == act::kLoot)
+      else if (s.act == act::kConsider || s.act == act::kLoot)
         for (std::size_t i = static_cast<std::size_t>(a.step) + 1; i < q->steps.size(); ++i)
           if (q->steps[i].type == QuestStepType::Kill) {
-            for (const auto& spot : hunt_for(*q, q->steps[i]).spots)
+            const Hunt& hunt = hunt_for(*q, q->steps[i]);
+            if (hunt.spots.empty() && !hunt.elsewhere.empty()) towards(*q, hunt.elsewhere);
+            for (const auto& spot : hunt.spots)
               if (out.goals.size() < kMaxGoals) out.goals.push_back({q->id, kGoalHunt, spot.x, spot.z, spot.radius, 0, def_.id, ""});
             break;
           }
@@ -251,6 +258,7 @@ void Zone::send_quest_guide(PlayerEntity& p, ZoneSink& sink) {
   refresh_guide_people();
   if (p.guide_dirty || tick_ >= p.next_quest_tick) {  // Phase 78: (it reads every quest there is, so not each second)
     p.next_quest = find_next_quest(p);
+    p.bodies = sink.zone_bodies_of(p.char_id);
     p.next_quest_tick = tick_ + ticks(10.0f);
   }
   p.guide_dirty = false;

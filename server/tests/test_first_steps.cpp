@@ -211,7 +211,11 @@ TEST_CASE("a new character is taken through the first steps of their city", "[fi
       CHECK(field.step(out, gate.id) == 2);  // being there will do
       const EntityId prey = field.zone.spawn_mob(mob(gate.steps[3].mobs.front().c_str()), {1.5f, 0, 0});
       field.tick(3);
+      field.zone.consider(out, field.sink);
+      CHECK(field.step(out, gate.id) == 2);  // nobody to size up
       field.zone.set_target(out, prey, field.sink);
+      CHECK(field.step(out, gate.id) == 2);
+      field.zone.consider(out, field.sink);
       CHECK(field.step(out, gate.id) == 3);
       field.fell(out, prey);
       CHECK(field.step(out, gate.id) == 4);
@@ -374,4 +378,21 @@ TEST_CASE("the guide shows one where they fell", "[first][guide][zone]") {
   CHECK(std::hypot(body->x, body->z) < 3.0f);
   const EntityId other = field.enter(at(2, 0, "Passerby", 3));
   for (const auto& x : field.guide(other).goals) CHECK(x.kind != 4);  // nobody else's business
+
+  // From the city they woke in, the way back to it.
+  struct Knows : RecordingSink {
+    std::vector<std::string> zone_bodies_of(std::int64_t) const override { return {"emberglade"}; }
+  };
+  Zone town(*content().find_zone("emberhold"), content(), kDt, 7);
+  Knows sink;
+  const EntityId back = town.add_player(at(0, 0, "Fallen", 3));
+  town.send_initial_state(back, sink);
+  std::uint32_t t = 0;
+  for (int i = 0; i < 60; ++i) town.tick(++t, sink);
+  const auto guide = sink.last<proto::QuestGuide>(back);
+  REQUIRE(guide);
+  const auto way = std::find_if(guide->goals.begin(), guide->goals.end(), [](const auto& x) { return x.kind == 4; });
+  REQUIRE(way != guide->goals.end());
+  CHECK(way->zone == "emberglade");
+  CHECK(way->npc_id == 0);
 }

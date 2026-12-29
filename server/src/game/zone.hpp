@@ -320,6 +320,7 @@ struct PlayerEntity {
   std::vector<std::uint8_t> guide_sent;  // the QuestGuide packet last sent
   const QuestDef* next_quest = nullptr;  // Phase 78: what would suit them, with nothing on hand (looked for again now and then)
   std::uint32_t next_quest_tick = 0;
+  std::vector<std::string> bodies;  // Phase 78: the zones their bodies lie in, as last looked up
   struct SharedQuest {             // Phase 60: a quest a group mate has offered (quest nullptr = none)
     const QuestDef* quest = nullptr;
     std::int64_t from_char = 0;
@@ -813,6 +814,8 @@ class ZoneSink {
   virtual void zone_player_died(const PlayerEntity& /*p*/, const CorpseEntity& /*corpse*/) {}
   virtual void zone_corpse_looted(const CorpseEntity& /*corpse*/, const PlayerEntity& /*looter*/) {}
   virtual void zone_corpse_removed(const CorpseEntity& /*corpse*/) {}
+  // Phase 78: the zones (their ids) in which a character's bodies lie, with something still on them.
+  virtual std::vector<std::string> zone_bodies_of(std::int64_t /*char_id*/) const { return {}; }
   virtual void zone_character_changed(const PlayerEntity& /*p*/) {}
   // A resurrection was accepted: the corpse (no XP left to restore) and the owner together.
   virtual void zone_corpse_resurrected(const CorpseEntity& /*corpse*/, const PlayerEntity& /*owner*/) {}
@@ -892,6 +895,7 @@ class Zone {
 
   // Player intents (validated here; failures answer the client, they are not violations).
   void set_target(EntityId player, EntityId target, ZoneSink& sink);
+  void consider(EntityId player, ZoneSink& sink);  // Phase 78
   // Phase 17: `ranged` names the ranged auto-attack (auto fire); turning one on turns the other off, and
   // turning one off leaves the other as it is.
   void set_auto_attack(EntityId player, bool enabled, ZoneSink& sink, bool ranged = false);
@@ -1406,7 +1410,7 @@ class Zone {
   // `save` = false inside a death, whose corpse write saves the character atomically.
   void recompute_level(PlayerEntity& p, ZoneSink& sink, bool announce, bool save = true);
   void regen(PlayerEntity& p);
-  void try_skill_up(PlayerEntity& p, std::string_view skill, ZoneSink& sink, bool on_target = true);  // on_target: used at the target (Phase 78: a dummy teaches little)
+  void try_skill_up(PlayerEntity& p, std::string_view skill, ZoneSink& sink, EntityId at = 0);  // at: what it was used on (Phase 78: a dummy teaches little)
   void unlock_skills(PlayerEntity& p);
   void send_skills(PlayerEntity& p, ZoneSink& sink);
   void send_inventory(PlayerEntity& p, ZoneSink& sink);
@@ -1455,7 +1459,7 @@ class Zone {
   bool can_act(PlayerEntity& p, const AbilityDef& a, ZoneSink& sink);
   // Resolves and validates the target; returns the entity the ability will land on (0 = none needed).
   bool resolve_target(PlayerEntity& p, const AbilityDef& a, EntityId requested, EntityId& out, std::string& why, bool landing);
-  void pay_and_lock(PlayerEntity& p, const AbilityDef& a, ZoneSink& sink);
+  void pay_and_lock(PlayerEntity& p, const AbilityDef& a, EntityId target, ZoneSink& sink);
   // Phase 16: an ability needing a weapon (archery) can be used: the bow is worn and arrows fit it ("" = yes).
   std::string weapon_problem(const PlayerEntity& p, const AbilityDef& a) const;
   // Phase 16: a shot fired: one arrow from the ammo slot is used up (saying so when it was the last).

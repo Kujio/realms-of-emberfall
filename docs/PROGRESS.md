@@ -102,7 +102,7 @@ Protocol v49, so clients must be updated with the server. The database stays at 
 - **Tips**: fifteen, each shown once for a computer, over the chat window. Only what cannot wait (badly hurt, too strong, moved while casting) is said in a fight. None above level 15.
 - **What next?**: with no quest in hand, the list names the best one to ask for, whom, and where.
 - **Quests** for every level from 1 to 10 in each city; "Better Company" leads to a first companion (the first hire is free) and "The Stairs Below" into a first delve.
-- **Your body** is marked on the minimap and the map until it is empty or gone.
+- **Your body** is marked on the minimap and the map until it is empty or gone, and from another zone the way to it.
 - T and L take who or what is beside you if your target is no use for it.
 - The gentlest creatures now camp nearest the gates; townsfolk going indoors now end their errand first (a bug a new test found).
 
@@ -111,7 +111,7 @@ Protocol v49, so clients must be updated with the server. The database stays at 
 **Stubbed / left out**
 - The steps are the same for all classes: none has lessons of its own (a pet, a song, a backstab).
 - Tips are remembered for the computer, not the account.
-- Characters who were made before this version may ask a guide for the first steps up to level 6; nobody begins them on their own.
+- Characters made before this version who are still at level 1 and have never had a quest begin the first steps when they next come in, in their own city. All others up to level 6 may ask a guide for them.
 
 **Next**: homes for players; lessons for each class; furniture to choose for halls.
 

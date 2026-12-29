@@ -192,6 +192,7 @@ enum class MsgId : std::uint16_t {
   HallAct = 201,
   HallState = 202,
   EntityCrest = 203,
+  Consider = 204,
 };
 
 struct CharSummary {
@@ -6548,6 +6549,15 @@ struct EntityCrest {
   }
 };
 
+struct Consider {
+  static constexpr MsgId kId = MsgId::Consider;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "Consider";
+  void encode(Writer& /*w*/) const {}
+  bool decode(Reader& /*r*/) { return true; }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -6715,6 +6725,7 @@ inline const char* msg_name(std::uint16_t id) {
     case 201: return "HallAct";
     case 202: return "HallState";
     case 203: return "EntityCrest";
+    case 204: return "Consider";
     default: return "Unknown";
   }
 }
@@ -6887,6 +6898,7 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 201: dir = Direction::ClientToServer; channel = 0; return true;
     case 202: dir = Direction::ServerToClient; channel = 0; return true;
     case 203: dir = Direction::ServerToClient; channel = 0; return true;
+    case 204: dir = Direction::ClientToServer; channel = 0; return true;
     default: return false;
   }
 }
@@ -7098,6 +7110,7 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 201: { HallAct m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 202: { HallState m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 203: { EntityCrest m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 204: { Consider m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

@@ -13,11 +13,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ACTS = ("ability", "sit", "wear", "target", "loot", "visit", "hire", "delve")  # quests.hpp act::kAll
+ACTS = ("ability", "sit", "wear", "consider", "loot", "visit", "hire", "delve")  # quests.hpp act::kAll
 SLOTS = ("head", "face", "neck", "shoulders", "back", "chest", "arms", "wrist1", "wrist2", "hands", "finger1", "finger2", "waist", "legs", "feet",
          "primary", "secondary", "ranged", "ammo", "ear1", "ear2")
 # When a tip may be shown (client/scripts/ui/tips_ui.gd): each once.
 TIP_TIMES = ("death", "full_pack", "scroll", "level", "too_strong", "hurt", "tired", "moved_casting", "invited", "dungeon", "better_gear", "company", "delve", "coin", "dark")
+ARMORS = ["cloth", "leather", "chain", "plate"]  # each class wears its own and what is lighter (items.cpp)
 LADDER = 10       # levels each city has a quest for
 BELOW = 3         # levels under the quest's that some of its quarry must reach
 FAR = 2           # zones off that a quest's quarry may be, for the ladder
@@ -44,6 +45,8 @@ def check_words(c, w: str, text, most: int, known: set[str]) -> None:
 def check_step(c, w: str, s: dict, npcs: dict, zones: dict, known: set[str]) -> None:
     if "how" in s:
         check_words(c, f"{w}: how", s["how"], 240, known)
+        if isinstance(s["how"], str) and len(s["how"].encode("utf-8")) > 240 >= len(s["how"]):
+            c.err(f"{w}: how is over 240 bytes, which is how the server counts")
     if s.get("type") != "act":
         if s.get("act") or s.get("what"):
             c.err(f"{w}: only an act step has 'act' and 'what'")
@@ -59,7 +62,9 @@ def check_step(c, w: str, s: dict, npcs: dict, zones: dict, known: set[str]) -> 
             c.err(f"{w}: wear names '{what}', which is no slot")
     elif what:
         c.err(f"{w}: act '{kind}' has no 'what'")
-    if s.get("npc") and s["npc"] not in npcs:
+    if "npc" in s and not isinstance(s["npc"], str):
+        c.err(f"{w}: act step npc must be a name")
+    elif s.get("npc") and s["npc"] not in npcs:
         c.err(f"{w}: act step npc '{s['npc']}' is not an NPC")
 
 
@@ -81,8 +86,11 @@ def check_quest(c, q: dict, npcs: dict, items: dict, zones: dict, classes: list[
             it = items.get(f"{armor}_{piece}")
             if it is None:
                 c.err(f"{w}: kit names '{piece}', and there is no '{armor}_{piece}'")
-            elif it.get("req_level", 1) > q.get("min_level", max(1, lvl - 5)) or it.get("lore") or it.get("classes") or it.get("races"):
+            elif it.get("req_level", 1) > q.get("min_level", max(1, lvl - 5)) or it.get("lore") or it.get("races"):
                 c.err(f"{w}: kit piece '{it['id']}' must be for anybody the quest is for, and one may have several")
+            elif any(cl.get("armor", "plate") == armor and it.get("classes") and cl.get("id") not in it["classes"] for cl in classes) \
+                    or (it.get("kind") == "armor" and (it.get("armor") not in ARMORS or ARMORS.index(it["armor"]) > ARMORS.index(armor))):
+                c.err(f"{w}: kit piece '{it['id']}' cannot be worn by all who wear {armor}")
     for s in q.get("steps", []):
         if isinstance(s, dict):
             check_step(c, w, s, npcs, zones, known)
@@ -109,6 +117,14 @@ def steps_away(zones: dict, start: str) -> dict[str, int]:
     return out
 
 
+def open_to(qid: str, lvl: int, quests: list[dict], seen: set[str]) -> bool:
+    """Whether anybody of `lvl` can have done quest `qid`, alone, with all that comes before it."""
+    q = next((x for x in quests if x.get("id") == qid), None)
+    if q is None or qid in seen or q.get("level", 1) > lvl or q.get("classes") or q.get("group", 1) > 1 or q.get("repeatable"):
+        return False
+    return all(open_to(p, lvl, quests, seen | {qid}) for p in q.get("prereqs", []))
+
+
 def ladder(city: dict, quests: list[dict], npcs: dict, mobs: dict, zones: dict) -> dict[int, list[dict]]:
     """The quests somebody from this city can do alone at each level to LADDER, their givers in it or one zone out."""
     off = steps_away(zones, city.get("zone"))
@@ -118,7 +134,7 @@ def ladder(city: dict, quests: list[dict], npcs: dict, mobs: dict, zones: dict) 
         giver = npcs.get(q.get("giver")) or {}
         if lvl not in out or q.get("repeatable") or q.get("daily") or q.get("weekly") or q.get("classes") or q.get("group", 1) > 1 or off.get(giver.get("zone"), 9) > (0 if lvl < 9 else 2):
             continue
-        good = True
+        good = all(open_to(p, lvl, quests, set()) for p in q.get("prereqs", []))
         for s in q.get("steps", []):
             if s.get("type") == "craft":
                 good = False

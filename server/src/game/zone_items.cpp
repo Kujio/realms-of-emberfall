@@ -294,7 +294,7 @@ void Zone::use_item_effect(PlayerEntity& p, const ItemDef& item, SlotCode slot, 
     broadcast(p.pos, proto::CastStart{p.id, tid, a->id, item.name, ms_of(cast_ticks, dt_), static_cast<std::uint8_t>(a->resist)}, sink);
     return;
   }
-  pay_and_lock(p, *a, sink);
+  pay_and_lock(p, *a, tid, sink);
   if (item.click.recast > a->cooldown) set_cooldown(p, a->id, tick_ + ticks(item.click.recast));
   if (!a->beneficial()) mark_combat(p);
   if (item.kind == "consumable") {

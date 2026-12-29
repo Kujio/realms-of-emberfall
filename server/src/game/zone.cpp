@@ -887,7 +887,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
   const std::uint32_t meditate_every = std::max<std::uint32_t>(1, ticks(3.0f));
   for (auto& [id, p] : players_) {
     regen(p);
-    if (p.sitting && p.stats.max_mana > 0 && p.mana < p.stats.max_mana && tick_ % meditate_every == 0) try_skill_up(p, "meditate", sink, false);
+    if (p.sitting && p.stats.max_mana > 0 && p.mana < p.stats.max_mana && tick_ % meditate_every == 0) try_skill_up(p, "meditate", sink);
     if (tick_ % 20 == 0) expire_items(p, sink);
     // Walking away closes the loot window.
     if (p.looting != 0) {
