@@ -17,7 +17,7 @@ std::string lower(std::string_view s) {
   return out;
 }
 
-constexpr std::uint16_t kAllPerms = 511;
+constexpr std::uint16_t kAllPerms = 1023;
 
 // The channels players speak on, as social.json's chat.channels names them (each needs a rate).
 constexpr const char* kRateChannels[] = {"say", "shout", "ooc", "tell", "group", "guild", "emote", "raid"};
@@ -141,6 +141,7 @@ std::optional<GuildPerm> guild_perm_by_name(std::string_view name) {
   if (name == "disband") return GuildPerm::Disband;
   if (name == "bank_deposit") return GuildPerm::BankDeposit;
   if (name == "bank_withdraw") return GuildPerm::BankWithdraw;
+  if (name == "hall") return GuildPerm::Hall;
   return std::nullopt;
 }
 

@@ -83,11 +83,14 @@ Zone::Zone(const ZoneDef& def, const Content& content, float dt, std::uint64_t s
   }
   for (std::size_t g = 0; g < groups_.size(); ++g)
     for (int i = 0; i < groups_[g].spawn.count; ++i) spawn_group_member(g);
-  for (const auto& n : content_.npcs) {
-    if (n.zone != def_.id || !n.walks.empty()) continue;  // (Phase 46: a walker comes with its townsperson)
+  std::vector<const NpcDef*> people = def_.residents;  // (Phase 77: a guild hall's)
+  for (const auto& n : content_.npcs)
+    if (n.zone == def_.id && n.walks.empty()) people.push_back(&n);  // (Phase 46: a walker comes with its townsperson)
+  for (const NpcDef* np : people) {
+    const NpcDef& n = *np;
     NpcEntity e;
     e.id = new_id();
-    e.def = &n;
+    e.def = np;
     const Bounds b = bounds();
     e.pos = {std::clamp(n.x, b.min_x, b.max_x), 0.0f, std::clamp(n.z, b.min_z, b.max_z)};
     e.pos.y = def_.ground_at(e.pos.x, e.pos.z);
@@ -192,11 +195,12 @@ EntityId Zone::add_player(const ZonePlayerInit& init) {
     if (at == p.books.end() || *at != b) p.books.insert(at, b);
   }
   p.guild_tag = init.guild_tag;
+  p.guild_crest = init.guild_crest;
   p.gm = init.gm;
   p.deeds = deeds_done(p);  // Phase 63 (before this zone is counted: a deed done by coming here is news)
   p.deed_mark = mark_of(p);  // Phase 69
   p.mark_shown = p.deed_mark;
-  if (def_.kind != "test" && !delve_ && p.quests.deeds().visit(def_.id)) p.save_dirty = true;
+  if (def_.kind != "test" && def_.kind != "hall" && !delve_ && p.quests.deeds().visit(def_.id)) p.save_dirty = true;
   p.deeds_dirty = true;
   restore_companions(p, init.companions);  // Phase 62 (they appear beside them within a second)
   // Vitals again, against the buffed maximums (a saved HP buff keeps its extra health).
@@ -522,6 +526,7 @@ void Zone::check_zone_lines(PlayerEntity& p, ZoneSink& sink) {
     if (l->id == kDelveExit) move_player_to(p, delve_->setup.door, sink, "delve exit");
     return;
   }
+  if (def_.kind == "hall") return sink.zone_hall_exit(p);  // Phase 77
   const ZoneDef* to = content_.find_zone(l->to);
   const ZoneEntryDef* e = to ? to->find_entry(l->entry) : nullptr;
   if (!e) return;  // content validation guarantees both
@@ -591,7 +596,8 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
                            static_cast<std::uint8_t>(o.deed_mark), held_item(o, EquipSlot::Shoulders), held_item(o, EquipSlot::Hands),
                            held_item(o, EquipSlot::Waist), held_item(o, EquipSlot::Feet), held_item(o, EquipSlot::Legs), held_item(o, EquipSlot::Arms),
                            held_item(o, EquipSlot::Wrist1), held_item(o, EquipSlot::Wrist2), held_item(o, EquipSlot::Back), held_item(o, EquipSlot::Face),
-                           race == o.race ? o.look : 0u};  // (a look is chosen from a people's own lists)
+                           race == o.race ? o.look : 0u,  // (a look is chosen from a people's own lists)
+                           o.guild_crest};
     return true;
   }
   if (auto it = mobs_.find(id); it != mobs_.end() && it->second.alive()) {
@@ -604,21 +610,22 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
                              static_cast<std::uint8_t>(m.def->level), m.pos.x, m.pos.y, m.pos.z, m.yaw,
                              pct(m.hp, m.stats.max_hp), m.sitting ? kFlagSitting : std::uint8_t{0}, 1.0f, d.gender, mob_flags2(m), "", m.owner,
                              held[0], held[1], held[2], owner == players_.end() ? "" : owner->second.name + "'s companion", held[3], held[4], "", "", {}, "", 0,
-                             held[5], held[6], held[7], held[8], held[9], held[10], held[11], held[12], held[13], held[14], d.look};
+                             held[5], held[6], held[7], held[8], held[9], held[10], held[11], held[12], held[13], held[14], d.look,
+                             owner == players_.end() ? 0u : owner->second.guild_crest};  // (they wear their paymaster's colours)
       return true;
     }
     // Phase 46: class_id carries the role of a townsperson who trades or gives quests, as an NPC's does.
     s = proto::EntitySpawn{m.id, static_cast<std::uint8_t>(EntityKind::Mob), m.def->name, m.def->model, m.service.def ? m.service.def->role : "",
                            static_cast<std::uint8_t>(m.def->level), m.pos.x, m.pos.y, m.pos.z, m.yaw,
                            pct(m.hp, m.stats.max_hp), m.sitting ? kFlagSitting : std::uint8_t{0}, m.def->scale, 0, mob_flags2(m), "", m.owner,
-                           "", "", "", "", "", "", "", carry_visual(m), tray_wares(m), "", 0, "", "", "", "", "", "", "", "", "", "", 0u};
+                           "", "", "", "", "", "", "", carry_visual(m), tray_wares(m), "", 0, "", "", "", "", "", "", "", "", "", "", 0u, 0u};
     return true;
   }
   if (auto it = corpses_.find(id); it != corpses_.end()) {
     const CorpseEntity& c = it->second;
     s = proto::EntitySpawn{c.id, static_cast<std::uint8_t>(EntityKind::Corpse), c.name, c.model, c.class_id,
                            static_cast<std::uint8_t>(std::clamp(c.level, 1, 255)), c.pos.x, c.pos.y, c.pos.z, c.yaw, 0,
-                           kFlagDead, c.scale, c.gender, 0, "", 0, "", "", "", "", "", "", "", "", {}, "", 0, "", "", "", "", "", "", "", "", "", "", c.look};
+                           kFlagDead, c.scale, c.gender, 0, "", 0, "", "", "", "", "", "", "", "", {}, "", 0, "", "", "", "", "", "", "", "", "", "", c.look, 0u};
     return true;
   }
   if (auto it = npcs_.find(id); it != npcs_.end()) {
@@ -626,7 +633,7 @@ bool Zone::spawn_message(EntityId id, proto::EntitySpawn& s) const {
     // race carries the model, class_id the role (the client shows "trainer").
     s = proto::EntitySpawn{n.id, static_cast<std::uint8_t>(EntityKind::Npc), n.def->name, n.def->model, n.def->role,
                            static_cast<std::uint8_t>(std::clamp(n.def->level, 1, 255)), n.pos.x, n.pos.y, n.pos.z, n.yaw, 100,
-                           0, 1.0f, 0, 0, "", 0, "", "", "", "", "", "", "", "", {}, "", 0, "", "", "", "", "", "", "", "", "", "", 0u};
+                           0, 1.0f, 0, 0, "", 0, "", "", "", "", "", "", "", "", {}, "", 0, "", "", "", "", "", "", "", "", "", "", 0u, 0u};
     return true;
   }
   return false;

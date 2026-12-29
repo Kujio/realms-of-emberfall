@@ -331,6 +331,7 @@ struct PlayerEntity {
   std::uint8_t companions_gone = 0;        // how many times it is still to be said that there are none any more
   // Phase 7
   std::string guild_tag;           // the guild name others see under this player ("" = none)
+  std::uint32_t guild_crest = 0;   // Phase 77: and its crest, on their cloak
   // Phase 15
   Lockouts lockouts;                  // raid bosses whose treasure this character is locked out of (persisted)
   std::vector<std::string> books;     // Phase 16: recipe books read (item ids, sorted; persisted)
@@ -771,6 +772,7 @@ struct ZonePlayerInit {
   std::vector<std::pair<std::string, int>> factions;  // earned standing
   std::string quests = "{}";
   std::string guild_tag;  // Phase 7: shown under the name
+  std::uint32_t guild_crest = 0;  // Phase 77: drawn on a cloak (halls.hpp)
   std::string lockouts = "{}";  // Phase 15: Lockouts::to_json
   std::vector<std::string> books;  // Phase 16: recipe books read
   bool hide_helmet = false;        // Phase 73
@@ -822,6 +824,10 @@ class ZoneSink {
   virtual bool zone_hears(const PlayerEntity& /*to*/, std::uint8_t /*channel*/) const { return true; }
   // Phase 60: whether the player ignores the other: then nothing the other shares reaches them.
   virtual bool zone_ignores(const PlayerEntity& /*to*/, const PlayerEntity& /*from*/) const { return false; }
+  // Phase 77: the player walked out of the guild hall this zone is; where that comes out is the game server's to say.
+  virtual void zone_hall_exit(const PlayerEntity& /*p*/) {}
+  // Phase 77: the player had their share in something a guild wins a trophy for.
+  virtual void zone_trophy_won(const PlayerEntity& /*p*/, const TrophyDef& /*trophy*/) {}
 };
 
 enum class InputResult { Queued, Stale, QueueFull, UnknownEntity };
@@ -1101,7 +1107,11 @@ class Zone {
   // when `alive_only`). `p` comes first. Solo players get just themselves.
   std::vector<PlayerEntity*> group_here(const PlayerEntity& p, const Vec3& where, float range, bool alive_only);
   // The guild name others see under the player; re-sent to everyone who can see them.
-  void set_guild_tag(EntityId player, const std::string& tag, ZoneSink& sink);
+  void set_guild_tag(EntityId player, const std::string& tag, std::uint32_t crest, ZoneSink& sink);
+  // Phase 77 (zone_social.cpp): the hall-steward `npc`, if they are within reach of the player and will have to do with them (else
+  // says why not); and out of a guild's hall by their own choice, to `door`.
+  const NpcEntity* steward_open(EntityId player, EntityId npc, ZoneSink& sink);
+  bool leave_hall(EntityId player, const Destination& door, ZoneSink& sink, std::string& why);
   // /assist: targets what `helped` (a player here) is targeting. False (and answers) when there is nothing.
   bool assist(EntityId player, EntityId helped, ZoneSink& sink);
   // GM tools: set a level (XP to the start of it), and move someone (here, or queued to another zone).
@@ -1590,7 +1600,7 @@ class Zone {
   void send_ties(PlayerEntity& p, ZoneSink& sink);
   // Phase 63 (zone_deeds.cpp)
   void count_deed(PlayerEntity& p, std::string_view what, int n = 1);
-  void deeds_on_kill(PlayerEntity& p, const MobDef& m);
+  void deeds_on_kill(PlayerEntity& p, const MobDef& m, ZoneSink& sink);
   // Phase 66 (zone_delves.cpp)
   void delve_tick(ZoneSink& sink);    // once a second
   void delve_bursts(ZoneSink& sink);  // every tick

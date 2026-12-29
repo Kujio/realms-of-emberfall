@@ -196,6 +196,13 @@ void validate_crafts(const Content& c, std::vector<std::string>& e) {
     if (!n.classes.empty() || !n.sells.empty() || !n.stock.empty() || !n.travel.empty())
       e.push_back(w + "a station teaches, sells and offers travel to nothing");
   }
+  for (const HallDef& h : c.halls.halls)  // Phase 77: those in guild halls too (which do not make up for one missing from the cities)
+    for (const NpcDef& n : h.npcs) {
+      if (n.role != "station") continue;
+      const std::string w = "npc '" + n.id + "': ";
+      if (!k.for_station(n.station)) e.push_back(w + "a station needs the station kind of a tradeskill (got '" + n.station + "')");
+      if (!n.classes.empty() || !n.sells.empty() || !n.stock.empty() || !n.travel.empty()) e.push_back(w + "a station teaches, sells and offers travel to nothing");
+    }
   for (const auto& t : k.tradeskills)
     if (used.contains(t.id) && !placed.contains(t.station)) e.push_back("tradeskill '" + t.id + "': has recipes but no '" + t.station + "' station");
 }

@@ -162,7 +162,7 @@ void parse_spawns(Parser& p, const json& j, const std::string& w, std::vector<Mo
   }
 }
 
-void parse_lines(Parser& p, const json& j, const std::string& w, std::vector<ZoneLineDef>& out) {
+void parse_lines(Parser& p, const json& j, const std::string& w, std::vector<ZoneLineDef>& out, bool lead = true) {
   if (!has(j, "zone_lines")) return;
   if (!j.at("zone_lines").is_array()) return p.error(w + ": zone_lines must be an array");
   const auto& zl = j.at("zone_lines");
@@ -176,8 +176,8 @@ void parse_lines(Parser& p, const json& j, const std::string& w, std::vector<Zon
     l.hx = p.opt(zl[k], "hx", wl, 4.0f);
     l.hz = p.opt(zl[k], "hz", wl, 4.0f);
     l.yaw = p.opt(zl[k], "yaw", wl, 0.0f);
-    l.to = p.str(zl[k], "to", wl);
-    l.entry = p.str(zl[k], "entry", wl);
+    l.to = p.str(zl[k], "to", wl, lead);  // (Phase 77: a guild hall's leads nowhere by itself)
+    l.entry = p.str(zl[k], "entry", wl, lead);
     out.push_back(std::move(l));
   }
 }
@@ -490,6 +490,37 @@ const TravelPointDef* Content::find_travel_point(std::string_view id) const {
 }
 
 namespace content_detail {
+
+void parse_room(Parser& p, const json& j, const std::string& w, ZoneDef& z) {
+  z.kind = "hall";
+  if (!has(j, "bounds")) p.error(w + ": missing 'bounds'");
+  else {
+    const auto& b = j.at("bounds");
+    z.min_x = p.num(b, "min_x", w + ".bounds", 0.0f);
+    z.min_z = p.num(b, "min_z", w + ".bounds", 0.0f);
+    z.max_x = p.num(b, "max_x", w + ".bounds", 0.0f);
+    z.max_z = p.num(b, "max_z", w + ".bounds", 0.0f);
+    if (!(z.min_x < z.max_x && z.min_z < z.max_z) || z.max_x - z.min_x > 200.0f || z.max_z - z.min_z > 200.0f) p.error(w + ".bounds: must be 0..200 metres each way");
+  }
+  z.safe_spawn = p.spawn(j, "safe_spawn", w);
+  z.nav_cell = 1.0f;
+  if (has(j, "dais")) {
+    const auto& d = j.at("dais");
+    Dais dais;
+    dais.x = p.num(d, "x", w + ".dais", 0.0f);
+    dais.z = p.num(d, "z", w + ".dais", 0.0f);
+    dais.radius = p.num(d, "radius", w + ".dais", dais.radius);
+    dais.rim = p.num(d, "rim", w + ".dais", dais.rim);
+    dais.rise = p.num(d, "rise", w + ".dais", dais.rise);
+    if (!(dais.rim >= 0.1f && dais.rim < dais.radius && dais.rise >= 0.0f && dais.rise <= 2.0f)) p.error(w + ".dais: rim must be 0.1 up to its radius, rise 0..2");
+    else z.terrain.daises.push_back(dais);
+  }
+  parse_obstacles(p, j, w, z.obstacles);
+  parse_walls(p, j, w, z.walls);
+  parse_lines(p, j, w, z.zone_lines, false);
+  parse_entries(p, j, w, z.entries);
+  hash_zone(z);
+}
 
 void parse_zones(Parser& p, const ContentDocs& docs, Content& c) {
   // Scene exports first, keyed by zone, merged after the zone's own lists.

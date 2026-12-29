@@ -40,10 +40,12 @@ add_library(ef_server_core STATIC
   src/game/looks.cpp
   src/game/events.cpp
   src/game/delves.cpp
+  src/game/halls.cpp
   src/game/zone_events.cpp
   src/game/zone_delves.cpp
   src/game/game_server_events.cpp
   src/game/game_server_delves.cpp
+  src/game/game_server_halls.cpp
   src/game/deeds.cpp
   src/game/zone_bonds.cpp
   src/game/zone_deeds.cpp

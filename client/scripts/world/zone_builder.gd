@@ -24,6 +24,7 @@ const ZoneData := preload("res://scripts/world/zone_data.gd")
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const DelveDoors := preload("res://scripts/world/delve_doors.gd")
+const HallView := preload("res://scripts/world/hall_view.gd")
 const EnvironmentArt := preload("res://scripts/world/environment_art.gd")
 const Surfaces := preload("res://scripts/world/surfaces.gd")
 const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
@@ -52,6 +53,9 @@ static func build(parent: Node3D, z: ZoneData) -> void:
 			_scene(parent, z)
 			_props(parent, z)
 			EnvironmentArt.scatter(parent, z)
+		"hall":  # Phase 77
+			HallView.build(parent, z)
+			_way_out(parent, z)
 		"test":
 			_test_ground(parent, z)
 		_:
@@ -71,8 +75,8 @@ static func build(parent: Node3D, z: ZoneData) -> void:
 
 
 static func _environment(parent: Node3D, z: ZoneData) -> void:
-	var dungeon: bool = z.kind == "dungeon"
-	var look: Dictionary = EnvironmentArt.settings(z)
+	var dungeon: bool = z.kind == "dungeon" or z.kind == "hall"  # (no sky is seen from either)
+	var look: Dictionary = EnvironmentArt.settings(z) if z.kind != "hall" else HallView.LIGHT
 	var horizon: Color = z.color("horizon", EnvironmentArt.color_of(look.get("horizon"), Color(0.78, 0.63, 0.52)))
 	var env: Environment = Environment.new()
 	if dungeon:
@@ -401,7 +405,7 @@ static func _multimesh(parent: Node3D, label: String, mesh: Mesh, mat: Material,
 
 
 static func _zone_lines(parent: Node3D, z: ZoneData) -> void:
-	for l: Variant in z.zone_lines():
+	for l: Variant in z.zone_lines() if z.kind != "hall" else []:  # (a hall's door has its own words: _way_out)
 		var ld: Dictionary = l as Dictionary
 		var hx: float = float(ld.get("hx", 4.0))
 		var hz: float = float(ld.get("hz", 4.0))
@@ -435,6 +439,23 @@ static func _zone_lines(parent: Node3D, z: ZoneData) -> void:
 			parent.add_child(back)
 		if ld.get("gate") is Dictionary:
 			_gate(parent, z, ld["gate"] as Dictionary, str(ld.get("to", "")))
+
+
+## Phase 77: what a hall's door says.
+static func _way_out(parent: Node3D, z: ZoneData) -> void:
+	for l: Dictionary in z.zone_lines():
+		var words: Label3D = Label3D.new()
+		words.name = "WayOut"
+		words.text = "The way out"
+		words.font_size = 56
+		words.outline_size = 14
+		words.pixel_size = 0.005
+		words.modulate = Color(1.0, 0.95, 0.85)
+		words.position = Vector3(float(l["x"]), 2.6, float(l["z"]))
+		words.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+		words.visibility_range_begin = 5.0  # (coming in, the camera stands right under it)
+		words.visibility_range_end = 22.0
+		parent.add_child(words)
 
 
 ## Phase 25: the gateway where a road leaves an outdoor zone (its zone line's "gate": the two pillars

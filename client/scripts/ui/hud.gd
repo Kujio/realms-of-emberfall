@@ -30,6 +30,7 @@ const ItemUi := preload("res://scripts/ui/item_ui.gd")
 const SocialUi := preload("res://scripts/ui/social_ui.gd")
 const CompanionUi := preload("res://scripts/ui/companion_ui.gd")
 const BarberUi := preload("res://scripts/ui/barber_ui.gd")
+const HallUi := preload("res://scripts/ui/hall_ui.gd")
 const BoardUi := preload("res://scripts/ui/board_ui.gd")
 const EventUi := preload("res://scripts/ui/event_ui.gd")
 const DelveUi := preload("res://scripts/ui/delve_ui.gd")
@@ -77,6 +78,7 @@ var spells: Control  # SpellUi
 var class_ui: Control  # ClassUi
 var companions: Control  # CompanionUi (Phase 62)
 var barber: Control  # BarberUi (Phase 75)
+var halls: Control  # HallUi (Phase 77)
 var board: Control  # BoardUi (Phase 64)
 var events: Control  # EventUi (Phase 65)
 var delves: Control  # DelveUi (Phase 66)
@@ -139,6 +141,8 @@ func _ready() -> void:
 	delves.connect("height_changed", Callable(world_ui, "set_tracker_top"))
 	barber = BarberUi.new()
 	add_child(barber)
+	halls = HallUi.new()
+	add_child(halls)
 	companions = CompanionUi.new()
 	companions.set("above_source", _left_side)
 	add_child(companions)
@@ -711,7 +715,7 @@ func any_window_open() -> bool:
 	return _abilities_win.visible or bool(items.call("any_window_open")) or bool(spells.call("any_window_open")) \
 		or bool(class_ui.call("any_window_open")) or bool(world_ui.call("any_window_open")) or bool(social.call("any_window_open")) \
 		or bool(crafts.call("any_window_open")) or bool(companions.call("any_window_open")) or bool(board.call("any_window_open"))\
-		or bool(delves.call("any_window_open")) or bool(barber.call("any_window_open"))
+		or bool(delves.call("any_window_open")) or bool(barber.call("any_window_open")) or bool(halls.call("any_window_open"))
 
 
 func close_windows() -> void:
@@ -725,4 +729,5 @@ func close_windows() -> void:
 	companions.call("close_windows")
 	delves.call("close_windows")
 	barber.call("close_windows")
+	halls.call("close_windows")
 	board.call("close_windows")

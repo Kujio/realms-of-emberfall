@@ -17,7 +17,7 @@ struct GuildBankStack {
   bool operator==(const GuildBankStack&) const = default;
 };
 
-enum class GuildBankKind : std::uint8_t { ItemIn = 0, ItemOut = 1, CoinIn = 2, CoinOut = 3, Room = 4 };  // Room (Phase 71): coin spent on more places
+enum class GuildBankKind : std::uint8_t { ItemIn = 0, ItemOut = 1, CoinIn = 2, CoinOut = 3, Room = 4, Hall = 5 };  // Room (Phase 71): coin spent on more places; Hall (Phase 77): on a hall
 
 struct GuildBankEntry {
   std::int64_t seq = 0;  // counts up within the guild

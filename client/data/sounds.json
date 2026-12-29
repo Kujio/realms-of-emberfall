@@ -10,8 +10,10 @@
    "crypt": "amb_dungeon",
    "forest": "amb_forest",
    "grove": "amb_forest",
+   "hall": "amb_town",
    "hills": "amb_forest",
    "lair": "amb_cavern",
+   "lodge": "amb_town",
    "marsh": "amb_forest",
    "meadow": "amb_forest",
    "mine": "amb_cavern",
@@ -670,8 +672,10 @@
    "crypt": "stone",
    "forest": "leaves",
    "grove": "leaves",
+   "hall": "stone",
    "hills": "leaves",
    "lair": "gravel",
+   "lodge": "wood",
    "marsh": "mud",
    "meadow": "leaves",
    "mine": "gravel",
@@ -720,11 +724,13 @@
     "music_meadow"
    ],
    "grove": "music_treasure",
+   "hall": "music_inn",
    "hills": [
     "music_meadow",
     "music_unexplored"
    ],
    "lair": "music_choir",
+   "lodge": "music_inn",
    "marsh": "music_serpents",
    "meadow": [
     "music_meadow",

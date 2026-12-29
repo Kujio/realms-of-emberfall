@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 47
+const PROTOCOL_VERSION: int = 48
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -168,6 +168,11 @@ const BARBER_WINDOW: int = 195
 const BARBER_RESTYLE: int = 196
 const ENTITY_LOOK: int = 197
 const DELVE_HOARD: int = 198
+const HALL_OPEN: int = 199
+const HALL_WINDOW: int = 200
+const HALL_ACT: int = 201
+const HALL_STATE: int = 202
+const ENTITY_CREST: int = 203
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -330,6 +335,11 @@ const NAMES: Dictionary = {
 	196: "BarberRestyle",
 	197: "EntityLook",
 	198: "DelveHoard",
+	199: "HallOpen",
+	200: "HallWindow",
+	201: "HallAct",
+	202: "HallState",
+	203: "EntityCrest",
 }
 
 const CHANNELS: Dictionary = {
@@ -493,6 +503,11 @@ const CHANNELS: Dictionary = {
 	196: 0,
 	197: 0,
 	198: 0,
+	199: 0,
+	200: 0,
+	201: 0,
+	202: 0,
+	203: 0,
 }
 
 
@@ -866,6 +881,32 @@ static func _dec_DelveGoalMark(r: Reader) -> Dictionary:
 	m["x"] = r.f32()
 	m["z"] = r.f32()
 	m["done"] = r.boolean()
+	return m
+
+static func _enc_HallGuest(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("guild", "")), 32)
+	w.text(str(m.get("hall", "")), 32)
+	w.u8(int(m.get("inside", 0)))
+
+static func _dec_HallGuest(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["guild"] = r.text(32)
+	m["hall"] = r.text(32)
+	m["inside"] = r.u8()
+	return m
+
+static func _enc_HallTrophy(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("id", "")), 32)
+	w.text(str(m.get("who", "")), 32)
+	w.u32(int(m.get("at", 0)))
+	w.u8(int(m.get("place", 0)))
+
+static func _dec_HallTrophy(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["id"] = r.text(32)
+	m["who"] = r.text(32)
+	m["at"] = r.u32()
+	m["place"] = r.u8()
 	return m
 
 static func _enc_DelveHoardItem(w: Writer, m: Dictionary) -> void:
@@ -1892,6 +1933,7 @@ static func encode_enter_world_result(m: Dictionary = {}) -> PackedByteArray:
 	w.u8(int(m.get("rooms", 0)))
 	w.boolean(bool(m.get("dark", false)))
 	w.boolean(bool(m.get("vault", false)))
+	w.text(str(m.get("hall", "")), 32)
 	return w.data()
 
 static func _dec_msg_28(r: Reader) -> Dictionary:
@@ -1923,6 +1965,7 @@ static func _dec_msg_28(r: Reader) -> Dictionary:
 	m["rooms"] = r.u8()
 	m["dark"] = r.boolean()
 	m["vault"] = r.boolean()
+	m["hall"] = r.text(32)
 	return m
 
 static func encode_logout(_m: Dictionary = {}) -> PackedByteArray:
@@ -1991,6 +2034,7 @@ static func encode_entity_spawn(m: Dictionary = {}) -> PackedByteArray:
 	w.text(str(m.get("back", "")), 32)
 	w.text(str(m.get("face", "")), 32)
 	w.u32(int(m.get("look", 0)))
+	w.u32(int(m.get("crest", 0)))
 	return w.data()
 
 static func _dec_msg_40(r: Reader) -> Dictionary:
@@ -2042,6 +2086,7 @@ static func _dec_msg_40(r: Reader) -> Dictionary:
 	m["back"] = r.text(32)
 	m["face"] = r.text(32)
 	m["look"] = r.u32()
+	m["crest"] = r.u32()
 	return m
 
 static func encode_entity_despawn(m: Dictionary = {}) -> PackedByteArray:
@@ -3672,6 +3717,8 @@ static func encode_guild_info(m: Dictionary = {}) -> PackedByteArray:
 	w.u16(cnt_members)
 	for i in range(cnt_members):
 		_enc_GuildMemberInfo(w, arr_members[i])
+	w.u32(int(m.get("crest", 0)))
+	w.text(str(m.get("hall", "")), 32)
 	return w.data()
 
 static func _dec_msg_144(r: Reader) -> Dictionary:
@@ -3698,6 +3745,8 @@ static func _dec_msg_144(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["members"] = arr_members
+	m["crest"] = r.u32()
+	m["hall"] = r.text(32)
 	return m
 
 static func encode_friends_list(m: Dictionary = {}) -> PackedByteArray:
@@ -4822,7 +4871,7 @@ static func encode_guild_bank_window(m: Dictionary = {}) -> PackedByteArray:
 	w.boolean(bool(m.get("may_deposit", false)))
 	w.boolean(bool(m.get("may_withdraw", false)))
 	var arr_items: Array = m.get("items", [])
-	var cnt_items: int = mini(arr_items.size(), 128)
+	var cnt_items: int = mini(arr_items.size(), 240)
 	w.u16(cnt_items)
 	for i in range(cnt_items):
 		_enc_GuildBankStack(w, arr_items[i])
@@ -4842,6 +4891,7 @@ static func encode_guild_bank_window(m: Dictionary = {}) -> PackedByteArray:
 	w.u16(cnt_limits)
 	for i in range(cnt_limits):
 		_enc_GuildBankRankLimit(w, arr_limits[i])
+	w.u8(int(m.get("hall_slots", 0)))
 	return w.data()
 
 static func _dec_msg_188(r: Reader) -> Dictionary:
@@ -4852,7 +4902,7 @@ static func _dec_msg_188(r: Reader) -> Dictionary:
 	m["may_deposit"] = r.boolean()
 	m["may_withdraw"] = r.boolean()
 	var cnt_items: int = r.u16()
-	if cnt_items > 128:
+	if cnt_items > 240:
 		r.ok = false
 	var arr_items: Array = []
 	for _i in range(cnt_items if r.ok else 0):
@@ -4884,6 +4934,7 @@ static func _dec_msg_188(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["limits"] = arr_limits
+	m["hall_slots"] = r.u8()
 	return m
 
 static func encode_guild_bank_move(m: Dictionary = {}) -> PackedByteArray:
@@ -5034,6 +5085,135 @@ static func _dec_msg_198(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["items"] = arr_items
+	return m
+
+static func encode_hall_open(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(199)
+	w.u32(int(m.get("npc_id", 0)))
+	return w.data()
+
+static func _dec_msg_199(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["npc_id"] = r.u32()
+	return m
+
+static func encode_hall_window(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(200)
+	w.u32(int(m.get("npc_id", 0)))
+	w.text(str(m.get("name", "")), 64)
+	w.text(str(m.get("text", "")), 256)
+	w.text(str(m.get("guild", "")), 32)
+	w.text(str(m.get("hall", "")), 32)
+	w.text(str(m.get("next", "")), 32)
+	w.u64(int(m.get("coin", 0)))
+	w.boolean(bool(m.get("leads", false)))
+	w.boolean(bool(m.get("keeps", false)))
+	w.boolean(bool(m.get("open", false)))
+	w.boolean(bool(m.get("inside", false)))
+	w.u32(int(m.get("crest", 0)))
+	var arr_trophies: Array = m.get("trophies", [])
+	var cnt_trophies: int = mini(arr_trophies.size(), 64)
+	w.u16(cnt_trophies)
+	for i in range(cnt_trophies):
+		_enc_HallTrophy(w, arr_trophies[i])
+	var arr_guests: Array = m.get("guests", [])
+	var cnt_guests: int = mini(arr_guests.size(), 32)
+	w.u16(cnt_guests)
+	for i in range(cnt_guests):
+		_enc_HallGuest(w, arr_guests[i])
+	return w.data()
+
+static func _dec_msg_200(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["npc_id"] = r.u32()
+	m["name"] = r.text(64)
+	m["text"] = r.text(256)
+	m["guild"] = r.text(32)
+	m["hall"] = r.text(32)
+	m["next"] = r.text(32)
+	m["coin"] = r.u64()
+	m["leads"] = r.boolean()
+	m["keeps"] = r.boolean()
+	m["open"] = r.boolean()
+	m["inside"] = r.boolean()
+	m["crest"] = r.u32()
+	var cnt_trophies: int = r.u16()
+	if cnt_trophies > 64:
+		r.ok = false
+	var arr_trophies: Array = []
+	for _i in range(cnt_trophies if r.ok else 0):
+		arr_trophies.append(_dec_HallTrophy(r))
+		if not r.ok:
+			break
+	m["trophies"] = arr_trophies
+	var cnt_guests: int = r.u16()
+	if cnt_guests > 32:
+		r.ok = false
+	var arr_guests: Array = []
+	for _i in range(cnt_guests if r.ok else 0):
+		arr_guests.append(_dec_HallGuest(r))
+		if not r.ok:
+			break
+	m["guests"] = arr_guests
+	return m
+
+static func encode_hall_act(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(201)
+	w.u8(int(m.get("act", 0)))
+	w.u32(int(m.get("npc_id", 0)))
+	w.text(str(m.get("what", "")), 32)
+	w.u32(int(m.get("value", 0)))
+	return w.data()
+
+static func _dec_msg_201(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["act"] = r.u8()
+	m["npc_id"] = r.u32()
+	m["what"] = r.text(32)
+	m["value"] = r.u32()
+	return m
+
+static func encode_hall_state(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(202)
+	w.text(str(m.get("guild", "")), 32)
+	w.u32(int(m.get("crest", 0)))
+	var arr_trophies: Array = m.get("trophies", [])
+	var cnt_trophies: int = mini(arr_trophies.size(), 64)
+	w.u16(cnt_trophies)
+	for i in range(cnt_trophies):
+		_enc_HallTrophy(w, arr_trophies[i])
+	return w.data()
+
+static func _dec_msg_202(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["guild"] = r.text(32)
+	m["crest"] = r.u32()
+	var cnt_trophies: int = r.u16()
+	if cnt_trophies > 64:
+		r.ok = false
+	var arr_trophies: Array = []
+	for _i in range(cnt_trophies if r.ok else 0):
+		arr_trophies.append(_dec_HallTrophy(r))
+		if not r.ok:
+			break
+	m["trophies"] = arr_trophies
+	return m
+
+static func encode_entity_crest(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(203)
+	w.u32(int(m.get("entity_id", 0)))
+	w.u32(int(m.get("crest", 0)))
+	return w.data()
+
+static func _dec_msg_203(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["entity_id"] = r.u32()
+	m["crest"] = r.u32()
 	return m
 
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
@@ -5365,6 +5545,16 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_197(r)
 		198:
 			m = _dec_msg_198(r)
+		199:
+			m = _dec_msg_199(r)
+		200:
+			m = _dec_msg_200(r)
+		201:
+			m = _dec_msg_201(r)
+		202:
+			m = _dec_msg_202(r)
+		203:
+			m = _dec_msg_203(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

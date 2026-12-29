@@ -22,6 +22,7 @@
 #include "game/companions.hpp"
 #include "game/looks.hpp"
 #include "game/delves.hpp"
+#include "game/halls.hpp"
 #include "game/events.hpp"
 #include "game/craft_types.hpp"
 #include "game/social_types.hpp"
@@ -238,9 +239,11 @@ struct ZoneDef {
   DungeonParams dungeon;
   std::shared_ptr<const DungeonLayout> layout;  // generated from `dungeon` at load
   std::uint32_t layout_hash = 0;                // the client checks its own copy against this
+  std::vector<const NpcDef*> residents;         // Phase 77: a guild hall's people (the content's halls); a zone of the map has its NPCs by their `zone`
   float ground_at(float x, float z) const { return terrain.height(x, z); }
   const ZoneEntryDef* find_entry(std::string_view entry_id) const;
   bool is_dungeon() const { return has_dungeon || kind == "dungeon"; }  // a walled one may have no layout
+  bool indoors() const { return is_dungeon() || kind == "hall"; }       // Phase 77: under a roof: no mounts, no sky
 };
 
 // A faction (content/factions.json): what killing its members does to your standings, and where a
@@ -673,7 +676,7 @@ struct TravelOptionDef {
 struct NpcDef {
   std::string id;
   std::string name;
-  std::string role;  // trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, recruiter, herald, delver, barber
+  std::string role;  // trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, recruiter, herald, delver, barber, steward
   std::string model = "humanoid";
   int level = 50;
   std::string zone;
@@ -970,6 +973,7 @@ struct Content {
   LooksContent looks;                         // content/looks.json (Phase 75)
   EventContent events;                        // content/events.json (Phase 65)
   DelveContent delves;                        // content/delves.json (Phase 66)
+  HallContent halls;                          // content/halls.json (Phase 77)
 
   const RaceDef* find_race(std::string_view id) const;
   const ClassDef* find_class(std::string_view id) const;
@@ -1042,6 +1046,7 @@ struct ContentDocs {
   nlohmann::json looks;        // content/looks.json (Phase 75)
   nlohmann::json events;       // content/events.json (Phase 65)
   nlohmann::json delves;       // content/delves.json (Phase 66)
+  nlohmann::json halls;        // content/halls.json (Phase 77)
 };
 
 const char* resist_name(ResistType r);

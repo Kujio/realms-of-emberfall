@@ -7,6 +7,10 @@ const AnimState := preload("res://scripts/world/anim_state.gd")
 const HeadMesh := preload("res://scripts/world/head_mesh.gd")
 const LookChooser := preload("res://scripts/ui/look_chooser.gd")
 const BarberUi := preload("res://scripts/ui/barber_ui.gd")
+const HallUi := preload("res://scripts/ui/hall_ui.gd")
+const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
+const HallView := preload("res://scripts/world/hall_view.gd")
+const Crest := preload("res://scripts/ui/crest.gd")
 const ArmorMesh := preload("res://scripts/world/armor_mesh.gd")
 const VisualLibrary := preload("res://scripts/world/visual_library.gd")
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
@@ -122,6 +126,7 @@ func _run() -> void:
 	await _test_board_ui()
 	await _test_events()
 	await _test_delves()
+	await _test_halls()
 	_test_keybinds()
 	_test_server_probe()
 	_test_sound_events()
@@ -1648,6 +1653,152 @@ func _test_look_windows() -> void:
 	barber.close_windows()
 	check(not barber.any_window_open() and barber.preview.visual == null, "closed, nothing turns behind it")
 	barber.queue_free()
+
+
+## Phase 77: guild halls and crests.
+func _test_halls() -> void:
+	section("crests")
+	var parts: Dictionary = {"pattern": 4, "symbol": 7, "field": 9, "second": 1, "mark": 2}
+	var crest: int = Crest.pack(parts)
+	check(crest == (1 << 31) + 4 + (7 << 4) + (9 << 10) + (1 << 14) + (2 << 18) and Crest.unpack(crest) == parts, "a crest is packed as the server reads it")
+	check(Crest.known(crest) and not Crest.known(0) and not Crest.known(crest & ~(1 << 31)), "and is there or not")
+	check(not Crest.known(Crest.pack({"symbol": Crest.list("symbols").size()})) and Crest.texture(Crest.pack({"pattern": 15})) == null, "one of parts we do not know is not drawn")
+	var img: Image = Crest.texture(crest).get_image()
+	check(img.get_pixel(2, 2).a == 0.0 and img.get_pixel(64, 8).a == 1.0, "a shield is cut out of it")
+	check(img.get_pixel(64, 8).is_equal_approx(Crest.colour(9)), "in the colour of its cloth")
+	check(Crest.texture(crest) == Crest.texture(crest) and Crest.texture(crest, Crest.BANNER, 2).get_height() == 2 * Crest.CELL, "drawn once, and again as a banner")
+	var seen: Dictionary = {}
+	for i: int in range(Crest.list("patterns").size()):
+		seen[Crest.texture(Crest.pack({"pattern": i, "field": 1, "second": 5, "mark": 2})).get_image().get_data().hex_encode().hash()] = true
+	for i: int in range(1, Crest.list("symbols").size()):
+		seen[Crest.texture(Crest.pack({"symbol": i, "field": 1, "second": 5, "mark": 2})).get_image().get_data().hex_encode().hash()] = true
+	check(seen.size() == Crest.list("patterns").size() + Crest.list("symbols").size() - 1, "every pattern and every symbol looks like itself")
+	section("a crest on a cloak")
+	var v: CharacterVisual = CharacterVisual.new()
+	var worn: Dictionary = {"main_hand": "", "off_hand": "", "ranged": "", "chest": "", "head": "", "back": "martial_back_t5"}
+	v.set_crest(crest)
+	v.build(VisualLibrary.player_look("highlander", 1, "paladin", worn))
+	root.add_child(v)
+	v.set_crest(crest)
+	var patch: MeshInstance3D = v.find_child("Crest", true, false) as MeshInstance3D
+	check(patch != null and patch.mesh != null, "it is sewn on")
+	if patch != null:
+		var box: AABB = patch.mesh.get_aabb()
+		check(box.get_center().z < -0.1 and box.size.x > 0.15 and box.size.y > 0.15 and box.size.y < 0.6, "behind the wearer, as large as a back (%s)" % box)
+		check(patch.skin == (v.find_child("WornArmor", true, false) as MeshInstance3D).skin, "and swings with the cloak")
+	v.set_crest(0)
+	check(v.find_child("Crest", true, false) == null, "and comes off again")
+	v.set_crest(crest)
+	var other: CharacterVisual = CharacterVisual.new()
+	worn["back"] = ""
+	other.build(VisualLibrary.player_look("highlander", 1, "paladin", worn))
+	root.add_child(other)
+	other.carry_state_from(v)
+	check(other.crest == crest and other.find_child("Crest", true, false) == null, "without a cloak there is nothing to sew it on, but it is not forgotten")
+	v.queue_free()
+	other.queue_free()
+	section("guild halls")
+	var rows: Array = Crest.doc()["halls"]
+	check(rows.size() == 3, "every hall is bundled")
+	for h: Dictionary in rows:
+		var id: String = str(h["id"])
+		var z: ZoneData = ZoneData.new()
+		check(z.load_hall(id, "hall:7:1", "The Ashen Company's hall") and z.loaded and z.kind == "hall" and z.id == "hall:7:1", "%s is laid out" % id)
+		check(z.layout_hash() == int(PINNED_HALLS[id]), "%s lays out as the server does (got %d)" % [id, z.layout_hash()])
+		var place: Node3D = Node3D.new()
+		root.add_child(place)
+		ZoneBuilder.build(place, z)
+		var view: Node3D = place.get_node("HallView") as Node3D
+		var plinths: Array = view.get("plinths")
+		check(view.get_node_or_null("Room") != null and plinths.size() == (h["plinths"] as Array).size() and not (view.get("banners") as Array).is_empty(), "with its room, plinths and banners")
+		check(place.get_node_or_null("SkyCycle") == null and place.get_node_or_null("WayOut") != null, "no sky, and a way out")
+		view.call("show_state", {"guild": "Ash", "crest": crest, "trophies": [{"id": "rattle_crown", "who": "Aldric", "at": 1, "place": 2}, {"id": "no_such_thing", "who": "B", "at": 1, "place": 3}, {"id": "mirefang_jaw", "who": "C", "at": 1, "place": 99}]})
+		check((plinths[1] as Node3D).get_node_or_null("Trophy") != null and (plinths[0] as Node3D).get_node_or_null("Trophy") == null, "a trophy stands where it was put")
+		check((plinths[2] as Node3D).get_node_or_null("Trophy") == null and (plinths[2] as Node3D).get_node_or_null("Words") != null, "one we have no model of has its words")
+		view.call("show_state", {"guild": "Ash", "crest": 0, "trophies": []})
+		check((plinths[1] as Node3D).get_node_or_null("Trophy") == null and ((view.get("banners") as Array)[0] as MeshInstance3D).material_override != null, "put away, it is gone; and there are banners without a crest")
+		# The camera stays between the walls and under the roof, whichever way it looks.
+		var spawn: Dictionary = (h["zone"] as Dictionary)["safe_spawn"]
+		var head: Vector3 = Vector3(float(spawn["x"]), 1.6, float(spawn["z"]))
+		var inside: bool = true
+		for a: int in range(24):
+			for up: float in [-0.5, 0.0, 0.5, 1.2]:
+				var back: Vector3 = Vector3(sin(a * TAU / 24.0) * cos(up), sin(up), cos(a * TAU / 24.0) * cos(up))
+				var to: Vector3 = head + back * CameraRig.clear_in_room(z.bounds, head, back, 12.0, float(h["height"]))
+				inside = inside and z.bounds.has_point(Vector2(to.x, to.z)) and to.y > 0.0 and to.y < float(h["height"])
+		check(inside, "the camera never leaves the room")
+		check(is_equal_approx(CameraRig.clear_in_room(Rect2(0, 0, 10, 10), Vector3(1.7, 1.7, 5.0), Vector3.LEFT, 7.0), 1.7 - CameraRig.WALL_CLEARANCE), "a wall is a wall at head height too")
+		place.queue_free()
+	var kinds: Dictionary = HallView.trophy_meshes()
+	for t: Dictionary in Crest.doc()["trophies"]:
+		check(kinds.has(str(t["id"])), "there is a model of the trophy '%s'" % t["id"])
+	var none: ZoneData = ZoneData.new()
+	check(not none.load_hall("palace", "hall:1:9", "?") and not none.loaded, "a hall we do not know is not guessed at")
+	check(LoadingScreen.subtitle({"hall": "keep", "zone_kind": "hub"}) == "Guild hall", "and it is called what it is on the way in")
+	section("hall-steward")
+	var ui: HallUi = HallUi.new()
+	root.add_child(ui)
+	var asked: Array = []
+	ui.acted.connect(func(act: int, npc: int, what: String, value: int) -> void: asked.append([act, npc, what, value]))
+	check(not ui.window_wanted(), "no steward's window comes unasked")
+	var msg: Dictionary = {"npc_id": 5, "name": "Steward", "text": "Well?", "guild": "", "hall": "", "next": "lodge", "coin": 0, "leads": false, "keeps": false, "open": false, "inside": false,
+		"crest": 0, "trophies": [], "guests": [{"guild": "Lanterns", "hall": "keep", "inside": 2}]}
+	ui.show_window(msg.duplicate())
+	check(ui.any_window_open() and not ui._go.visible and not ui._buy.visible and ui._tabs.is_tab_hidden(1), "without a guild there is nothing to buy or to sew")
+	(ui._guests.get_child(0).get_child(1) as Button).pressed.emit()
+	check(asked == [[1, 5, "Lanterns", 0]], "but others may be visited")
+	msg.merge({"guild": "Ash", "hall": "lodge", "next": "great_hall", "coin": 99999999, "leads": true, "keeps": true, "crest": crest,
+		"trophies": [{"id": "rattle_crown", "who": "Aldric", "at": 1790000000, "place": 1}, {"id": "mirefang_jaw", "who": "B", "at": 1790000000, "place": 0}]}, true)
+	ui.show_window(msg.duplicate())
+	asked.clear()
+	ui._buy.pressed.emit()
+	ui._buy.pressed.emit()
+	check(asked.is_empty(), "a double click does not buy a hall")
+	ui._buy_asked_ms -= 1000
+	ui._buy.pressed.emit()
+	check(asked == [[3, 5, "great_hall", 0]], "a second thought does")
+	asked.clear()
+	check(ui.design == parts and ui._sew.disabled, "the crest page starts from the crest there is")
+	((ui._swatches["field"] as Array)[3] as Button).pressed.emit()
+	ui.show_window(msg.duplicate())
+	check(int(ui.design["field"]) == 3, "and what is being made up outlives news of something else")
+	ui._sew.pressed.emit()
+	var changed: Dictionary = parts.duplicate()
+	changed["field"] = 3
+	check(asked == [[5, 5, "", Crest.pack(changed)]], "it is asked for as one number")
+	# The answer comes: what was sent is the guild's now, and stays under one's hands; what was changed since is not lost to it.
+	((ui._swatches["field"] as Array)[7] as Button).pressed.emit()
+	msg["crest"] = Crest.pack(changed)
+	ui.show_window(msg.duplicate())
+	check(int(ui.design["field"]) == 7 and not ui._sew.disabled, "a crest being made up outlives the answer to the one before")
+	((ui._swatches["field"] as Array)[3] as Button).pressed.emit()
+	check(ui.design == changed and ui._sew.disabled, "and the guild's own cannot be sewn again")
+	msg["crest"] = crest
+	ui.show_window(msg.duplicate())
+	check(ui.design == parts, "an untouched one follows the guild's")
+	msg["crest"] = Crest.pack(changed)
+	for k: String in ui.FIRST:
+		ui._design(k, int((ui.FIRST as Dictionary)[k]))
+	ui.show_window(msg.duplicate())
+	check(ui.design == ui.FIRST, "even one that has become what a new crest starts from")
+	msg["crest"] = crest
+	for k: String in parts:
+		ui._design(k, int(parts[k]))
+	ui.show_window(msg.duplicate())
+	asked.clear()
+	var where: OptionButton = ui._trophies.get_child(1).get_child(1) as OptionButton
+	check(where.item_count == 9 and where.selected == 0 and where.get_item_text(1).contains("Rattle King"), "a trophy can go on any plinth, and one sees what stands there")
+	where.item_selected.emit(4)
+	ui._doors.pressed.emit()
+	ui._go.pressed.emit()
+	check(asked == [[6, 5, "mirefang_jaw", 4], [4, 5, "", 1], [0, 5, "", 0]], "plinths, doors and the way in are asked for by number")
+	msg.merge({"keeps": false, "leads": false}, true)
+	ui.show_window(msg.duplicate())
+	check(ui._sew.disabled and not ui._doors.visible and not ui._buy.visible and (ui._trophies.get_child(1).get_child(1) as OptionButton).disabled, "a rank without the right may look")
+	ui.close_windows()
+	check(not ui.any_window_open(), "and it shuts")
+	ui.queue_free()
+	await process_frame
 
 
 func _test_preview() -> void:
@@ -4671,6 +4822,8 @@ func _reach_below_head(m: Mesh, half_span: float, across_only: bool = false) -> 
 
 
 ## A floor of each kind of place a delve leads to (8 rooms, seed 4242), as test_delves.cpp has it from the server.
+## How the halls lie, as server/tests/test_halls.cpp has it.
+const PINNED_HALLS: Dictionary = {"lodge": 2948542986, "great_hall": 4086916673, "keep": 1536497388}
 const PINNED_DELVES: Dictionary = {
 	"bonewright_cellars": 3320540570,
 	"drowned_galleries": 584547164,

@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 47;
+inline constexpr std::uint16_t kProtocolVersion = 48;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -187,6 +187,11 @@ enum class MsgId : std::uint16_t {
   BarberRestyle = 196,
   EntityLook = 197,
   DelveHoard = 198,
+  HallOpen = 199,
+  HallWindow = 200,
+  HallAct = 201,
+  HallState = 202,
+  EntityCrest = 203,
 };
 
 struct CharSummary {
@@ -556,6 +561,43 @@ struct DelveGoalMark {
     if (!r.f32(x)) return false;
     if (!r.f32(z)) return false;
     if (!r.boolean(done)) return false;
+    return true;
+  }
+};
+
+struct HallGuest {
+  std::string guild;
+  std::string hall;
+  std::uint8_t inside{};
+  void encode(Writer& w) const {
+    w.str(guild, 32);
+    w.str(hall, 32);
+    w.u8(inside);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(guild, 32)) return false;
+    if (!r.str(hall, 32)) return false;
+    if (!r.u8(inside)) return false;
+    return true;
+  }
+};
+
+struct HallTrophy {
+  std::string id;
+  std::string who;
+  std::uint32_t at{};
+  std::uint8_t place{};
+  void encode(Writer& w) const {
+    w.str(id, 32);
+    w.str(who, 32);
+    w.u32(at);
+    w.u8(place);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(id, 32)) return false;
+    if (!r.str(who, 32)) return false;
+    if (!r.u32(at)) return false;
+    if (!r.u8(place)) return false;
     return true;
   }
 };
@@ -1996,6 +2038,7 @@ struct EnterWorldResult {
   std::uint8_t rooms{};
   bool dark{};
   bool vault{};
+  std::string hall;
   void encode(Writer& w) const {
     w.boolean(ok);
     w.str(message, 256);
@@ -2024,6 +2067,7 @@ struct EnterWorldResult {
     w.u8(rooms);
     w.boolean(dark);
     w.boolean(vault);
+    w.str(hall, 32);
   }
   bool decode(Reader& r) {
     if (!r.boolean(ok)) return false;
@@ -2053,6 +2097,7 @@ struct EnterWorldResult {
     if (!r.u8(rooms)) return false;
     if (!r.boolean(dark)) return false;
     if (!r.boolean(vault)) return false;
+    if (!r.str(hall, 32)) return false;
     return true;
   }
 };
@@ -2125,6 +2170,7 @@ struct EntitySpawn {
   std::string back;
   std::string face;
   std::uint32_t look{};
+  std::uint32_t crest{};
   void encode(Writer& w) const {
     w.u32(entity_id);
     w.u8(kind);
@@ -2170,6 +2216,7 @@ struct EntitySpawn {
     w.str(back, 32);
     w.str(face, 32);
     w.u32(look);
+    w.u32(crest);
   }
   bool decode(Reader& r) {
     if (!r.u32(entity_id)) return false;
@@ -2220,6 +2267,7 @@ struct EntitySpawn {
     if (!r.str(back, 32)) return false;
     if (!r.str(face, 32)) return false;
     if (!r.u32(look)) return false;
+    if (!r.u32(crest)) return false;
     return true;
   }
 };
@@ -4431,6 +4479,8 @@ struct GuildInfo {
   std::uint8_t my_rank{};
   std::vector<GuildRankInfo> ranks;
   std::vector<GuildMemberInfo> members;
+  std::uint32_t crest{};
+  std::string hall;
   void encode(Writer& w) const {
     w.u32(guild_id);
     w.str(name, 32);
@@ -4448,6 +4498,8 @@ struct GuildInfo {
         members[i].encode(w);
       }
     }
+    w.u32(crest);
+    w.str(hall, 32);
   }
   bool decode(Reader& r) {
     if (!r.u32(guild_id)) return false;
@@ -4474,6 +4526,8 @@ struct GuildInfo {
         members.push_back(std::move(v));
       }
     }
+    if (!r.u32(crest)) return false;
+    if (!r.str(hall, 32)) return false;
     return true;
   }
 };
@@ -5976,13 +6030,14 @@ struct GuildBankWindow {
   std::uint64_t left_coin{};
   std::uint32_t day_left{};
   std::vector<GuildBankRankLimit> limits;
+  std::uint8_t hall_slots{};
   void encode(Writer& w) const {
     w.u32(guild_id);
     w.u64(coin);
     w.u8(slots);
     w.boolean(may_deposit);
     w.boolean(may_withdraw);
-    { const std::size_t count = std::min<std::size_t>(items.size(), 128);
+    { const std::size_t count = std::min<std::size_t>(items.size(), 240);
       w.u16(static_cast<std::uint16_t>(count));
       for (std::size_t i = 0; i < count; ++i) {
         items[i].encode(w);
@@ -6006,6 +6061,7 @@ struct GuildBankWindow {
         limits[i].encode(w);
       }
     }
+    w.u8(hall_slots);
   }
   bool decode(Reader& r) {
     if (!r.u32(guild_id)) return false;
@@ -6014,7 +6070,7 @@ struct GuildBankWindow {
     if (!r.boolean(may_deposit)) return false;
     if (!r.boolean(may_withdraw)) return false;
     { std::uint16_t count = 0;
-      if (!r.u16(count) || count > 128) return r.fail();
+      if (!r.u16(count) || count > 240) return r.fail();
       items.clear();
       items.reserve(count);
       for (std::uint16_t i = 0; i < count; ++i) {
@@ -6049,6 +6105,7 @@ struct GuildBankWindow {
         limits.push_back(std::move(v));
       }
     }
+    if (!r.u8(hall_slots)) return false;
     return true;
   }
 };
@@ -6259,6 +6316,180 @@ struct DelveHoard {
   }
 };
 
+struct HallOpen {
+  static constexpr MsgId kId = MsgId::HallOpen;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "HallOpen";
+  std::uint32_t npc_id{};
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    return true;
+  }
+};
+
+struct HallWindow {
+  static constexpr MsgId kId = MsgId::HallWindow;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "HallWindow";
+  std::uint32_t npc_id{};
+  std::string name;
+  std::string text;
+  std::string guild;
+  std::string hall;
+  std::string next;
+  std::uint64_t coin{};
+  bool leads{};
+  bool keeps{};
+  bool open{};
+  bool inside{};
+  std::uint32_t crest{};
+  std::vector<HallTrophy> trophies;
+  std::vector<HallGuest> guests;
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+    w.str(name, 64);
+    w.str(text, 256);
+    w.str(guild, 32);
+    w.str(hall, 32);
+    w.str(next, 32);
+    w.u64(coin);
+    w.boolean(leads);
+    w.boolean(keeps);
+    w.boolean(open);
+    w.boolean(inside);
+    w.u32(crest);
+    { const std::size_t count = std::min<std::size_t>(trophies.size(), 64);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        trophies[i].encode(w);
+      }
+    }
+    { const std::size_t count = std::min<std::size_t>(guests.size(), 32);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        guests[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    if (!r.str(name, 64)) return false;
+    if (!r.str(text, 256)) return false;
+    if (!r.str(guild, 32)) return false;
+    if (!r.str(hall, 32)) return false;
+    if (!r.str(next, 32)) return false;
+    if (!r.u64(coin)) return false;
+    if (!r.boolean(leads)) return false;
+    if (!r.boolean(keeps)) return false;
+    if (!r.boolean(open)) return false;
+    if (!r.boolean(inside)) return false;
+    if (!r.u32(crest)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 64) return r.fail();
+      trophies.clear();
+      trophies.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        HallTrophy v;
+        if (!v.decode(r)) return false;
+        trophies.push_back(std::move(v));
+      }
+    }
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 32) return r.fail();
+      guests.clear();
+      guests.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        HallGuest v;
+        if (!v.decode(r)) return false;
+        guests.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
+struct HallAct {
+  static constexpr MsgId kId = MsgId::HallAct;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "HallAct";
+  std::uint8_t act{};
+  std::uint32_t npc_id{};
+  std::string what;
+  std::uint32_t value{};
+  void encode(Writer& w) const {
+    w.u8(act);
+    w.u32(npc_id);
+    w.str(what, 32);
+    w.u32(value);
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(act)) return false;
+    if (!r.u32(npc_id)) return false;
+    if (!r.str(what, 32)) return false;
+    if (!r.u32(value)) return false;
+    return true;
+  }
+};
+
+struct HallState {
+  static constexpr MsgId kId = MsgId::HallState;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "HallState";
+  std::string guild;
+  std::uint32_t crest{};
+  std::vector<HallTrophy> trophies;
+  void encode(Writer& w) const {
+    w.str(guild, 32);
+    w.u32(crest);
+    { const std::size_t count = std::min<std::size_t>(trophies.size(), 64);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        trophies[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.str(guild, 32)) return false;
+    if (!r.u32(crest)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 64) return r.fail();
+      trophies.clear();
+      trophies.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        HallTrophy v;
+        if (!v.decode(r)) return false;
+        trophies.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
+struct EntityCrest {
+  static constexpr MsgId kId = MsgId::EntityCrest;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "EntityCrest";
+  std::uint32_t entity_id{};
+  std::uint32_t crest{};
+  void encode(Writer& w) const {
+    w.u32(entity_id);
+    w.u32(crest);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(entity_id)) return false;
+    if (!r.u32(crest)) return false;
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -6421,6 +6652,11 @@ inline const char* msg_name(std::uint16_t id) {
     case 196: return "BarberRestyle";
     case 197: return "EntityLook";
     case 198: return "DelveHoard";
+    case 199: return "HallOpen";
+    case 200: return "HallWindow";
+    case 201: return "HallAct";
+    case 202: return "HallState";
+    case 203: return "EntityCrest";
     default: return "Unknown";
   }
 }
@@ -6588,6 +6824,11 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 196: dir = Direction::ClientToServer; channel = 0; return true;
     case 197: dir = Direction::ServerToClient; channel = 0; return true;
     case 198: dir = Direction::ServerToClient; channel = 0; return true;
+    case 199: dir = Direction::ClientToServer; channel = 0; return true;
+    case 200: dir = Direction::ServerToClient; channel = 0; return true;
+    case 201: dir = Direction::ClientToServer; channel = 0; return true;
+    case 202: dir = Direction::ServerToClient; channel = 0; return true;
+    case 203: dir = Direction::ServerToClient; channel = 0; return true;
     default: return false;
   }
 }
@@ -6794,6 +7035,11 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 196: { BarberRestyle m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 197: { EntityLook m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 198: { DelveHoard m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 199: { HallOpen m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 200: { HallWindow m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 201: { HallAct m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 202: { HallState m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 203: { EntityCrest m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

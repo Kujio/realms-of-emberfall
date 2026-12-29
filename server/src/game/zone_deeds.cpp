@@ -16,10 +16,12 @@ void Zone::count_deed(PlayerEntity& p, std::string_view what, int n) {
     if (t.tally == what && before < t.count && now >= t.count) p.titles_dirty = true;
 }
 
-void Zone::deeds_on_kill(PlayerEntity& p, const MobDef& m) {
+void Zone::deeds_on_kill(PlayerEntity& p, const MobDef& m, ZoneSink& sink) {
   count_deed(p, tally::kKill);
   count_deed(p, "kill:" + m.body);
-  if (m.named || m.boss) count_deed(p, tally::kNamed);
+  if (!m.named && !m.boss) return;
+  count_deed(p, tally::kNamed);
+  if (const TrophyDef* t = content_.halls.trophy_for_mob(m.id)) sink.zone_trophy_won(p, *t);  // Phase 77
 }
 
 std::vector<const DeedDef*> Zone::deeds_done(const PlayerEntity& p) const {

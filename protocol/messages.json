@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 47,
+  "version": 48,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -111,6 +111,17 @@
       {"name": "x", "type": "f32"},
       {"name": "z", "type": "f32"},
       {"name": "done", "type": "bool"}
+    ],
+    "HallGuest": [
+      {"name": "guild", "type": "string", "max": 32},
+      {"name": "hall", "type": "string", "max": 32, "_comment": "which kind of hall (content/halls.json)"},
+      {"name": "inside", "type": "u8", "_comment": "how many are in it now"}
+    ],
+    "HallTrophy": [
+      {"name": "id", "type": "string", "max": 32, "_comment": "content/halls.json trophies"},
+      {"name": "who", "type": "string", "max": 32, "_comment": "the member it was won by"},
+      {"name": "at", "type": "u32", "_comment": "unix seconds"},
+      {"name": "place", "type": "u8", "_comment": "the plinth it stands on, from 1; 0 = put away"}
     ],
     "DelveHoardItem": [
       {"name": "item", "type": "string", "max": 48},
@@ -518,7 +529,7 @@
       {"name": "road_speed_pct", "type": "f32", "_comment": "percent added to run speed on roads and streets out of combat (v27)"},
       {"name": "tick_rate", "type": "u8"},
       {"name": "server_tick", "type": "u32"},
-      {"name": "zone_kind", "type": "string", "max": 16, "_comment": "hub, outdoor, dungeon, test"},
+      {"name": "zone_kind", "type": "string", "max": 16, "_comment": "hub, outdoor, dungeon, hall, test"},
       {"name": "seed", "type": "u32", "_comment": "dungeons: the layout seed (the client builds the same rooms)"},
       {"name": "layout_hash", "type": "u32", "_comment": "the client checks its bundled zone data against this"},
       {"name": "zone_change", "type": "bool", "_comment": "true when moving between zones (the session stays in the world)"},
@@ -527,7 +538,8 @@
       {"name": "delve", "type": "string", "max": 32, "_comment": "Phase 66: which kind of place a floor of a delve is (content/delves.json): its rooms come from `seed` and `rooms`, and nothing of it is bundled by its id. \"\" = not one"},
       {"name": "rooms", "type": "u8", "_comment": "a delve's floor: how many rooms it has"},
       {"name": "dark", "type": "bool", "_comment": "a delve's floor: one sees hardly any way"},
-      {"name": "vault", "type": "bool", "_comment": "Phase 76: a delve's floor: it has a room behind its keeper's (DungeonParams.vault)"}
+      {"name": "vault", "type": "bool", "_comment": "Phase 76: a delve's floor: it has a room behind its keeper's (DungeonParams.vault)"},
+      {"name": "hall", "type": "string", "max": 32, "_comment": "Phase 77: which kind of guild hall this is (content/halls.json): nothing of it is bundled by its zone's id. \"\" = not one"}
     ]},
     {"id": 29, "name": "Logout", "dir": "c2s", "channel": 0, "fields": []},
     {"id": 30, "name": "LogoutResult", "dir": "s2c", "channel": 0, "fields": [
@@ -572,7 +584,8 @@
       {"name": "wrist2", "type": "string", "max": 32},
       {"name": "back", "type": "string", "max": 32},
       {"name": "face", "type": "string", "max": 32, "_comment": "players: the item id worn on the face: a veil or a mask (v46)"},
-      {"name": "look", "type": "u32", "_comment": "players, their corpses and companions: face, hair, beard, marking, skin, hair colour and eyes, four bits each from the lowest: places in the lists of content/looks.json (v46)"}
+      {"name": "look", "type": "u32", "_comment": "players, their corpses and companions: face, hair, beard, marking, skin, hair colour and eyes, four bits each from the lowest: places in the lists of content/looks.json (v46)"},
+      {"name": "crest", "type": "u32", "_comment": "players: their guild's crest, drawn on a cloak (game/halls.hpp); 0 = none (v48)"}
     ]},
     {"id": 41, "name": "EntityDespawn", "dir": "s2c", "channel": 0, "fields": [
       {"name": "entity_id", "type": "u32"}
@@ -1044,7 +1057,9 @@
       {"name": "motd", "type": "string", "max": 256},
       {"name": "my_rank", "type": "u8"},
       {"name": "ranks", "type": "array", "of": "GuildRankInfo", "max": 8},
-      {"name": "members", "type": "array", "of": "GuildMemberInfo", "max": 256}
+      {"name": "members", "type": "array", "of": "GuildMemberInfo", "max": 256},
+      {"name": "crest", "type": "u32", "_comment": "Phase 77: as in EntitySpawn"},
+      {"name": "hall", "type": "string", "max": 32, "_comment": "Phase 77: the kind of hall the guild has (\"\" = none)"}
     ]},
     {"id": 145, "name": "FriendsList", "dir": "s2c", "channel": 0, "fields": [
       {"name": "friends", "type": "array", "of": "FriendInfo", "max": 64},
@@ -1318,7 +1333,7 @@
       {"name": "slots", "type": "u8"},
       {"name": "may_deposit", "type": "bool"},
       {"name": "may_withdraw", "type": "bool"},
-      {"name": "items", "type": "array", "of": "GuildBankStack", "max": 128},
+      {"name": "items", "type": "array", "of": "GuildBankStack", "max": 240},
       {"name": "log", "type": "array", "of": "GuildBankLine", "max": 100, "_comment": "newest first"},
       {"name": "leads", "type": "bool", "_comment": "Phase 71: the viewer leads the guild: may buy room and set limits"},
       {"name": "next_slots", "type": "u8", "_comment": "places in all with the next room bought; 0 = as large as it gets"},
@@ -1326,7 +1341,8 @@
       {"name": "left_stacks", "type": "u16", "_comment": "what the viewer may still take out today, as in GuildBankRankLimit"},
       {"name": "left_coin", "type": "u64"},
       {"name": "day_left", "type": "u32", "_comment": "seconds until the allowance is whole again (midnight UTC)"},
-      {"name": "limits", "type": "array", "of": "GuildBankRankLimit", "max": 8, "_comment": "of every rank that may take things out, but for the leader's, which has none"}
+      {"name": "limits", "type": "array", "of": "GuildBankRankLimit", "max": 8, "_comment": "of every rank that may take things out, but for the leader's, which has none"},
+      {"name": "hall_slots", "type": "u8", "_comment": "Phase 77: how many of `slots` (and of next_slots) are the guild hall's vault"}
     ]},
     {"id": 189, "name": "GuildBankMove", "dir": "c2s", "channel": 0, "_comment": "Phase 70: a stack from the pack into the guild's bank, or out of it into the pack.", "fields": [
       {"name": "deposit", "type": "bool"},
@@ -1371,6 +1387,40 @@
     ]},
     {"id": 198, "name": "DelveHoard", "dir": "s2c", "channel": 0, "_comment": "Phase 76: what is in the hoard for you: one of these (DelveAct 4). None = nothing any more.", "fields": [
       {"name": "items", "type": "array", "of": "DelveHoardItem", "max": 4}
+    ]},
+    {"id": 199, "name": "HallOpen", "dir": "c2s", "channel": 0, "_comment": "Phase 77: asks a hall-steward, in a city or in a hall. Answered with HallWindow.", "fields": [
+      {"name": "npc_id", "type": "u32"}
+    ]},
+    {"id": 200, "name": "HallWindow", "dir": "s2c", "channel": 0, "fields": [
+      {"name": "npc_id", "type": "u32"},
+      {"name": "name", "type": "string", "max": 64},
+      {"name": "text", "type": "string", "max": 256},
+      {"name": "guild", "type": "string", "max": 32, "_comment": "\"\" = in none"},
+      {"name": "hall", "type": "string", "max": 32, "_comment": "the kind of hall your guild has; \"\" = none"},
+      {"name": "next", "type": "string", "max": 32, "_comment": "the kind it may buy in its place; \"\" = there is none better"},
+      {"name": "coin", "type": "u64", "_comment": "in the guild's bank"},
+      {"name": "leads", "type": "bool", "_comment": "may buy a hall"},
+      {"name": "keeps", "type": "bool", "_comment": "may set the crest, the doors and the trophies"},
+      {"name": "open", "type": "bool", "_comment": "its doors are open to anybody"},
+      {"name": "inside", "type": "bool", "_comment": "you are in a hall now"},
+      {"name": "crest", "type": "u32"},
+      {"name": "trophies", "type": "array", "of": "HallTrophy", "max": 64, "_comment": "all that your guild has won"},
+      {"name": "guests", "type": "array", "of": "HallGuest", "max": 32, "_comment": "other guilds' halls whose doors are open"}
+    ]},
+    {"id": 201, "name": "HallAct", "dir": "c2s", "channel": 0, "fields": [
+      {"name": "act", "type": "u8", "_comment": "0 go into your guild's hall, 1 into that of the guild `what`, 2 leave the hall you are in, 3 buy the kind `what`, 4 open (value 1) or shut (0) the doors, 5 have the crest `value`, 6 stand the trophy `what` on plinth `value` (0 = put it away)"},
+      {"name": "npc_id", "type": "u32", "_comment": "the steward asked (not for act 2)"},
+      {"name": "what", "type": "string", "max": 32},
+      {"name": "value", "type": "u32"}
+    ]},
+    {"id": 202, "name": "HallState", "dir": "s2c", "channel": 0, "_comment": "Phase 77: to everyone in a hall, on coming in and whenever it changes.", "fields": [
+      {"name": "guild", "type": "string", "max": 32},
+      {"name": "crest", "type": "u32"},
+      {"name": "trophies", "type": "array", "of": "HallTrophy", "max": 64, "_comment": "those that stand on a plinth"}
+    ]},
+    {"id": 203, "name": "EntityCrest", "dir": "s2c", "channel": 0, "_comment": "Phase 77: the guild of someone near you, or yours, has another crest.", "fields": [
+      {"name": "entity_id", "type": "u32"},
+      {"name": "crest", "type": "u32"}
     ]}
   ]
 }

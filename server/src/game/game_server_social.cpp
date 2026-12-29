@@ -41,6 +41,7 @@ const char* const kHelp[] = {
     "Group board: /board (or N) /lfg WORDS (post a notice) /lfg off /letin NAME /turnaway NAME (who asks to join you).",
     "World events: /events (what is on, and where) /events go (there, from a city).",
     "Delves: /delve (where you are, or how to begin) /delve join | deeper | leave.",
+    "Guild halls: /hall (into your guild's, from any city) /hall GUILD (into another's, if its doors are open) /hall leave.",
     ("Raids (whole groups): /raidinvite [NAME] (a group leader) /raidaccept /raiddecline /raidleave /raidkick NAME /raidleader NAME "
      "/raidloot master|ng /raiddisband /raid /lockouts."),
     ("Raid roles: /raidassist [NAME|clear] /maintank [1-3] [NAME|clear] /puller [NAME|clear] /tmt [1-3] (target a main tank) "
@@ -82,6 +83,7 @@ PlayerEntity* GameServer::player_of(Session& s) {
 std::string GameServer::zone_display(const std::string& zone_id) const {
   const ZoneDef* z = content_.find_zone(zone_id);
   if (const auto it = delve_defs_.find(zone_id); !z && it != delve_defs_.end()) z = it->second.get();  // Phase 66
+  if (const HallCopy* hall = z ? nullptr : hall_copy(zone_id)) z = hall->def.get();  // Phase 77
   return z ? z->name : zone_id;
 }
 
@@ -384,7 +386,7 @@ void GameServer::command(Session& s, const Command& c) {
   }
   if (is({"time"})) return time_command(s);  // Phase 24
   if (is({"gm"})) return gm_command(s, c);
-  if (raid_command(s, c) || board_command(s, c) || events_command(s, c) || delve_command(s, c)) return;
+  if (raid_command(s, c) || board_command(s, c) || events_command(s, c) || delve_command(s, c) || hall_command(s, c)) return;
   if (is({"help", "commands", "?"})) {
     for (const char* line : kHelp) system_to(s, line);
     return;
@@ -568,6 +570,10 @@ void GameServer::load_guilds() {
           g.bank.rooms = b.rooms;
           for (const auto& l : b.limits) g.bank.limits[l.rank] = {std::max(kNoLimit, l.stacks), std::max(kNoLimit, l.coin)};
           for (const auto& t : b.taken) g.bank.taken[t.char_id] = {t.day, t.stacks, std::min(t.coin, kGuildBankMaxCoin)};
+          g.hall.tier = std::clamp(b.hall, 0, static_cast<int>(content_.halls.halls.size()));  // Phase 77
+          g.hall.open = b.hall_open;
+          g.hall.crest = crest_allowed(content_.halls, b.crest) ? b.crest : 0;
+          for (const auto& t : b.trophies) g.hall.trophies.push_back({t.id, t.who, t.at, t.place});
         }
         // Left over from a cleanup that did not finish: an empty guild is deleted (freeing its name) ...
         if (g.members.empty()) {
@@ -601,7 +607,8 @@ void GameServer::load_guilds() {
 }
 
 void GameServer::set_guild_tag(Session& s, const std::string& tag) {
-  if (Zone* z = zone_for(s)) z->set_guild_tag(s.entity, tag, *this);
+  const Guild* g = tag.empty() ? nullptr : guilds_.of(s.char_id);
+  if (Zone* z = zone_for(s)) z->set_guild_tag(s.entity, tag, g ? g->hall.crest : 0, *this);
 }
 
 void GameServer::guild_dirty(std::int64_t guild_id) { dirty_guilds_.insert(guild_id); }
@@ -619,6 +626,8 @@ void GameServer::send_guild_info(Session& s) {
     info.guild_id = static_cast<std::uint32_t>(std::clamp<std::int64_t>(g->id, 0, 0xFFFFFFFFLL));
     info.name = g->name;
     info.motd = g->motd;
+    info.crest = g->hall.crest;  // Phase 77
+    if (const HallDef* h = content_.halls.hall(g->hall.tier)) info.hall = h->id;
     if (const GuildMember* me = g->member(s.char_id)) info.my_rank = static_cast<std::uint8_t>(std::clamp(me->rank, 0, 255));
     std::vector<const GuildMember*> order;
     order.reserve(g->members.size());

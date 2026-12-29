@@ -3537,3 +3537,25 @@ is another game's race name, and it was replaced.
 - **Elders were made a little milder than first drawn** (4.2 times the health and 1.15 times the damage of their people, from 4.6 and 1.25): one or two players with companions won a third of their fights on floor 10, against four in five
   with ordinary keepers. Now it is about half.
 - **The orcs are new models, not the pack's Orc Brute**: raider, hexer and warlord share a skeleton with the giants, so their movements are the ones already written.
+
+## Phase 77: Guild halls
+
+- **A hall is a private copy of a zone, one for each guild** (`hall:<guild id>:<which hall>`, so that a better one is another place and everybody inside moves over), as a delve's floor is one for each party. It is made when the first visitor comes and taken away when the last has gone.
+- **Three halls, each bought in place of the last**: lodge, great hall, keep. They are drawn by hand in a table (`tools/halls.py`), which writes the content the server walks people through and gives Blender its measures, so the
+  walls you see and the walls you bump into cannot differ.
+- **Paid for out of the guild bank, by the leader**, as more bank room is. No new kind of money, and the bank's list shows where the coin went.
+- **"More bank space" comes on top of what was bought in Phase 71.** The hall adds its vault's places to the bank; nothing already bought loses its worth.
+- **A hall is never lost and costs no rent.** A guild that stops playing for a month should find it as it was.
+- **You go in from a city and come out where you went in.** A hall has no place on the map, and must not be a way to travel or to get out of a fight.
+- **Logging out in a hall puts you at its door in the city**, as in a delve: the hall may be gone, or your guild, when you come back.
+- **Members only, unless the guild opens its doors.** Guests may look round and use what any city offers them too (their own bank, the supplier, the stations). Nothing of the host's is theirs: the guild page of
+  the banker is always the visitor's own guild's, and doors, crest and trophies ask for membership and the right each time.
+- **Trophies are for the look of it and give no power.** Otherwise a guild without raiders would be weaker everywhere, and a hall would be something one must have.
+- **A trophy is won by a member's credit for the kill, once for each guild**, with who and when. Kills from before this phase do not count: there is no record of which guild they were won for.
+- **Which trophy stands where is the officers' to say** (a right of its own, `hall`); all that were won are kept, placed or not.
+- **A crest is one number of 32 bits**: a pattern, a symbol and three colours, kept as places in lists that may only grow at their end, as looks are. No pictures from players, so nothing to police.
+- **Hall, crest and trophies are stored with the bank, in one transaction**: coin spent and hall gained are never one without the other.
+- **No fights between players**, in halls or for them.
+- **A hall's light is painted on, not lit.** Lamps enough for a keep would be too many lights for the Compatibility renderer; the painted ones cost nothing and look better.
+- **The crest is a patch of its own on the cloak**, drawn from 22 metres and nearer. Painting it into the armour's mesh would make a mesh for every guild and every set of armour.
+- **Whoever has the right `hall` can give the guild a crest before it has a hall.** A new guild should have something of its own on the first day.

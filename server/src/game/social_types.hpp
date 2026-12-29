@@ -51,6 +51,7 @@ enum class GuildPerm : std::uint16_t {
   Disband = 64,
   BankDeposit = 128,   // Phase 70: the guild bank (every member may look into it)
   BankWithdraw = 256,
+  Hall = 512,  // Phase 77: the crest, the hall's doors and where its trophies stand
 };
 std::optional<GuildPerm> guild_perm_by_name(std::string_view name);
 

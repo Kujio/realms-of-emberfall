@@ -13,6 +13,8 @@ signal board_requested  # Phase 64: the group board
 signal ask_answered(ask_id: int, accept: bool)  # and who asks to join us by it
 
 const UIArt := preload("res://scripts/ui/ui_art.gd")
+const HallUi := preload("res://scripts/ui/hall_ui.gd")
+const Crest := preload("res://scripts/ui/crest.gd")
 const LOOT_RULES: Array[String] = ["Need before greed", "Round robin"]
 ## RaidState.loot_rule values (server game/raids.hpp RaidLoot).
 const RAID_LOOT_RULES: Array[String] = ["Master loot", "Need before greed"]
@@ -53,6 +55,7 @@ var _loot_rule: OptionButton
 var _group_buttons: Dictionary = {}
 var _guild_win: PanelContainer
 var _guild_title: Label
+var _guild_crest: TextureRect  # Phase 77
 var _guild_motd: Label
 var _guild_motd_edit: LineEdit
 var _guild_motd_set: Button
@@ -540,10 +543,16 @@ func _build_guild() -> void:
 	_guild_title = w[2]
 	place(_guild_win, Control.PRESET_CENTER, -215.0, -230.0)
 	var box: VBoxContainer = w[1]
+	var top: HBoxContainer = HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	box.add_child(top)
+	_guild_crest = HallUi.picture(52.0)  # Phase 77
+	top.add_child(_guild_crest)
 	_guild_motd = Label.new()
 	_guild_motd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_guild_motd.custom_minimum_size = Vector2(410, 0)
-	box.add_child(_guild_motd)
+	_guild_motd.custom_minimum_size = Vector2(340, 0)
+	_guild_motd.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_guild_motd)
 	var motd_row: HBoxContainer = HBoxContainer.new()
 	box.add_child(motd_row)
 	_guild_motd_edit = LineEdit.new()
@@ -570,6 +579,7 @@ func _build_guild() -> void:
 	_guild_buttons["leader"] = _button(_guild_tools, "Make leader", func() -> void: _on_guildie("guildleader"))
 	var tools2: HBoxContainer = HBoxContainer.new()
 	box.add_child(tools2)
+	_guild_buttons["hall"] = _button(tools2, "Go to the hall", func() -> void: send_command("hall"))
 	_guild_buttons["leave"] = _button(tools2, "Leave guild", func() -> void: send_command("guildleave"))
 	_guild_buttons["disband"] = _button(tools2, "Disband", func() -> void: send_command("guilddisband"))
 	_guild_create = HBoxContainer.new()
@@ -616,6 +626,11 @@ func set_guild(msg: Dictionary) -> void:
 	_guild_motd_set.visible = _guild_motd_edit.visible
 	_guild_tools.visible = in_guild
 	_guild_buttons["leave"].visible = in_guild
+	_guild_crest.texture = Crest.texture(int(msg.get("crest", 0)))
+	_guild_crest.visible = _guild_crest.texture != null
+	var hall: Dictionary = HallUi.hall_row(str(msg.get("hall", "")))
+	_guild_buttons["hall"].visible = in_guild and not hall.is_empty()
+	_guild_buttons["hall"].tooltip_text = "From any city: %s." % str(hall.get("name", ""))
 	_guild_buttons["disband"].visible = in_guild and (perms & PERM_DISBAND) != 0
 	_guild_buttons["invite"].disabled = (perms & PERM_INVITE) == 0
 	_guild_buttons["promote"].disabled = (perms & PERM_PROMOTE) == 0

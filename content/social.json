@@ -44,8 +44,8 @@
     "bank_more": [{"slots": 60, "cost": 50000}, {"slots": 72, "cost": 200000}, {"slots": 84, "cost": 600000}, {"slots": 96, "cost": 1500000}],
     "bank_log": 100,
     "ranks": [
-      {"id": "leader", "name": "Leader", "permissions": ["invite", "remove", "promote", "demote", "motd", "speak", "disband", "bank_deposit", "bank_withdraw"]},
-      {"id": "officer", "name": "Officer", "permissions": ["invite", "remove", "promote", "demote", "motd", "speak", "bank_deposit", "bank_withdraw"]},
+      {"id": "leader", "name": "Leader", "permissions": ["invite", "remove", "promote", "demote", "motd", "speak", "disband", "bank_deposit", "bank_withdraw", "hall"]},
+      {"id": "officer", "name": "Officer", "permissions": ["invite", "remove", "promote", "demote", "motd", "speak", "bank_deposit", "bank_withdraw", "hall"]},
       {"id": "member", "name": "Member", "permissions": ["invite", "speak", "bank_deposit"]},
       {"id": "recruit", "name": "Recruit", "permissions": ["speak"]}
     ]

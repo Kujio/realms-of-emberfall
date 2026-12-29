@@ -192,6 +192,14 @@ void validate_events(const Content& c, std::vector<std::string>& e);
 // delves.cpp (Phase 66)
 void parse_delves(Parser& p, const ContentDocs& docs, Content& c);
 void validate_delves(const Content& c, std::vector<std::string>& e);
+
+// halls.cpp (Phase 77)
+void parse_halls(Parser& p, const ContentDocs& docs, Content& c);
+void validate_halls(const Content& c, std::vector<std::string>& e);
+// content_world.cpp: one room with a floor, walls and a roof, of kind "hall": its bounds, what blocks, the way in and out.
+void parse_room(Parser& p, const json& j, const std::string& w, ZoneDef& z);
+// content.cpp: a row of npcs.json, or of a hall's "npcs".
+NpcDef parse_npc(Parser& p, const json& j, const std::string& w);
 // content_world.cpp (Phase 66): lays out a zone that is a dungeon made just now, as those of the content are at load.
 void finish_dungeon(ZoneDef& z, std::vector<std::string>& errors);
 

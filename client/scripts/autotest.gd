@@ -34,6 +34,9 @@
 ## combine; passes when the result comes back.
 ## --barber: Phase 75: walk to the city's barber, open their window (T), choose another hair and another colour of eyes and
 ## have it done; passes when we look so. The character needs a free visit or the coin.
+## --hall: Phase 77, for a game master's account: found a guild, have a crest sewn at Emberhold's hall-steward, go into the
+## lodge, look at each better hall as it is had, the guild's bank in it, and walk out by the door. With --screenshot PATH the
+## window, the halls and the crest on our cloak are saved (PATH_steward.png, PATH_lodge.png, ...).
 ## --walkers: Phase 46 through the real UI: find the city's hawker on their rounds, talk (T) and see the tray in the
 ## merchant window; then the porter, and see their errand in the dialogue window. With --screenshot PATH each window is
 ## also saved (PATH_hawker.png, PATH_porter.png). At night both are indoors: the run says so and passes.
@@ -99,6 +102,7 @@ const CharacterVisual := preload("res://scripts/world/character_visual.gd")
 const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
 const RemoteEntity := preload("res://scripts/world/remote_entity.gd")
 const HeadMesh := preload("res://scripts/world/head_mesh.gd")
+const Crest := preload("res://scripts/ui/crest.gd")
 
 var opts: Dictionary = {}
 var _state: String = "start"
@@ -189,7 +193,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "look": "", "expect-peer-look": "", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "barber": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "event": "", "delve": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
+		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "barber": "false", "hall": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "event": "", "delve": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
 		"social": "", "board": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -210,7 +214,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 			o["timeout"] = "300"
 		elif str(o["trades"]) != "" or str(o["ride-still"]) == "true":
 			o["timeout"] = "120"
-		elif str(o["event"]) != "" or str(o["delve"]) != "":
+		elif str(o["event"]) != "" or str(o["delve"]) != "" or str(o["hall"]) == "true":
 			o["timeout"] = "200"
 	return o
 
@@ -319,6 +323,13 @@ func _goto(state: String) -> void:
 				else:
 					_items_t = _state_time  # (the clock starts anew in each world)
 				_log("autotest: delve run, level " + str(opts["delve"]))
+				return
+			if str(opts["hall"]) == "true":  # Phase 77
+				_phase = "hall"
+				if not _items_step in ["lodge", "great_hall", "keep", "outside"]:  # (where its doors, or a better hall, took us)
+					_items_goto("settle")
+				else:
+					_items_t = _state_time
 				return
 			if str(opts["bounty"]) != "":  # Phase 59
 				_phase = "bounty"
@@ -570,6 +581,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "event":
 		_event_run(world, lp)
+		return
+	if _phase == "hall":
+		_hall_run(world, lp)
 		return
 	if _phase == "delve":
 		_delve_run(world, lp)
@@ -1735,6 +1749,7 @@ func _event_run(world: Node, lp: Node3D) -> void:
 
 var _event_at: Vector2 = Vector2.ZERO
 var _delve_depth: int = 0
+var _hall_next: String = ""
 
 
 ## Phase 66: --delve LEVEL (an admin): asks Emberhold's warden for the ways down, takes the first, sees the floor and what is
@@ -2740,6 +2755,123 @@ func _craft_supplier(world: Node) -> String:
 	return str(CRAFT_SUPPLIERS.get(zone_id, CRAFT_SUPPLIERS["emberhold"]))
 
 
+func _hall_run(world: Node, lp: Node3D) -> void:
+	var hud: Node = world.get("hud") as Node
+	var ui: Node = hud.get("halls") as Node
+	var info: Dictionary = world.get("info")
+	var guild: Dictionary = world.get("guild_info")
+	var since: float = _state_time - _items_t
+	if since > 45.0 and _items_step != "done":
+		_finish(false, "hall run stuck at step '%s'" % _items_step)
+		return
+	if str(info.get("hall", "")) != "" and bool(world.get("layout_mismatch")):
+		_finish(false, "the hall is not laid out as the server has it")
+		return
+	var shot: Callable = func(what: String, after: float) -> void:
+		if str(opts["screenshot"]) != "":
+			_screenshot_soon(str(opts["screenshot"]).get_basename() + "_%s.png" % what, after)
+	var tell: Callable = func(text: String) -> void: (world.get("chat") as Node).call("say", text)
+	var crest: int = Crest.pack({"pattern": 8, "symbol": 0, "field": 4, "second": 1, "mark": 2})
+	match _items_step:
+		"settle":
+			if _p58_orders(world, ["/gm tp emberhold 3 34.5", "/gm setlevel 40", "/guildcreate Hall Testers", "/gm item martial_back_t5"], "emberhold"):
+				_items_goto("cloak")
+		"cloak":
+			if since > 1.0 and int(guild.get("guild_id", 0)) != 0:
+				if str(guild.get("name", "")).to_lower() != "hall testers":  # (nobody's real guild is to be given halls and a crest)
+					_finish(false, "the hall run's character is in a guild of its own: %s" % str(guild.get("name", "")))
+					return
+				var worn: Dictionary = lp.get("equipment") if lp.get("equipment") is Dictionary else {}
+				if str(worn.get("back", "")) == "":
+					world.call("use_item", int(_items_ui(world).call("find_item", "martial_back_t5", false)))
+				_items_goto("walk")
+		"walk":
+			_walk_to_npc(world, lp, "steward", "", "steward")
+		"steward":
+			if bool(ui.call("any_window_open")) and since > 1.0:
+				_result["next_hall"] = str((ui.get("state") as Dictionary)["next"])
+				shot.call("steward", 0.3)
+				_items_goto("sew")
+		"sew":
+			if since > 1.2:
+				(ui.get("_tabs") as TabContainer).current_tab = 1
+				for k: String in Crest.unpack(crest):
+					ui.call("_design", k, Crest.unpack(crest)[k])
+				if not (ui.get("_sew") as Button).disabled:
+					(ui.get("_sew") as Button).pressed.emit()
+				_items_goto("sewn")
+		"sewn":
+			if int(guild.get("crest", 0)) == crest and since > 1.0:
+				var visual: Node = lp.get("visual")
+				_result["crest_worn"] = int(visual.get("crest")) == crest and visual.find_child("Crest", true, false) != null
+				shot.call("crest", 0.3)
+				_items_goto("had")
+		"had":
+			if since > 1.0:
+				tell.call("/gm hall set 1")
+				tell.call("/gm hall trophy all")
+				hud.call("close_windows")
+				world.call_deferred("interact")
+				_items_goto("trophies")
+		"trophies":
+			if bool(ui.call("any_window_open")) and since > 2.0 and str((ui.get("state") as Dictionary)["hall"]) == "lodge":
+				(ui.get("_tabs") as TabContainer).current_tab = 2
+				_result["trophies"] = ((ui.get("state") as Dictionary)["trophies"] as Array).size()
+				shot.call("trophies", 0.4)
+				_items_goto("go_in")
+		"go_in":
+			if since > 1.2:
+				(ui.get("_go") as Button).pressed.emit()
+				_items_goto("lodge")
+		"lodge", "great_hall", "keep":
+			var next: Dictionary = {"lodge": "great_hall", "great_hall": "keep"}
+			if str(info.get("hall", "")) == _items_step and since > 2.0:
+				var view: Node = world.get_node("HallView")
+				var stand: Array = (view.get("state") as Dictionary).get("trophies", []) as Array
+				_result["stand_" + _items_step] = stand.size()
+				shot.call(_items_step, 0.5)
+				_hall_next = str(next.get(_items_step, ""))
+				_items_goto("seen")
+		"seen":
+			if since > 1.5:
+				if _hall_next != "":
+					tell.call("/gm hall set %d" % (2 if _hall_next == "great_hall" else 3))
+					_items_goto(_hall_next)
+				else:
+					tell.call("/gm tp here -10 -27")
+					_items_goto("banker")
+		"banker":
+			if since > 1.5:
+				_walk_to_npc(world, lp, "banker", "", "bank")
+		"bank":
+			if since > 1.0:
+				_items_ui(world).call("show_guild_page", true)
+				_items_goto("bank_seen")
+		"bank_seen":
+			var bank: Dictionary = (_items_ui(world).get("guild_page") as Node).get("state")
+			if since > 1.5 and int(bank.get("hall_slots", 0)) > 0:
+				_result["bank_places"] = [int(bank["slots"]), int(bank["hall_slots"])]
+				shot.call("bank", 0.2)
+				_items_goto("to_door")
+		"to_door":
+			if since > 1.0:
+				hud.call("close_windows")
+				tell.call("/gm tp here 0 26")
+				_items_goto("by_door")
+		"by_door":
+			if since > 1.5:
+				_items_goto("outside")
+		"outside":
+			if str(info.get("hall", "")) != "":
+				_go(lp, Vector3(0.0, 0.0, 32.6), 0.3)
+			elif str(info.get("zone_id", "")) == "emberhold" and since > 1.0:
+				lp.set("goto_active", false)
+				_result["hall_out"] = [snappedf(lp.position.x, 0.1), snappedf(lp.position.z, 0.1)]
+				_items_goto("done")
+				_phase = "report"
+				_capture_and_report()
+
+
 func _barber_run(world: Node, lp: Node3D) -> void:
 	var barber: Node = (world.get("hud") as Node).get("barber") as Node
 	var since: float = _state_time - _items_t
@@ -3057,6 +3189,10 @@ func _capture_and_report() -> void:
 		ok = ok and _result.has("over")
 	if str(opts["delve"]) != "":
 		ok = ok and _result.has("delved")
+	if str(opts["hall"]) == "true":
+		ok = ok and _result.has("hall_out") and bool(_result.get("crest_worn", false)) and int(_result.get("trophies", 0)) == (Crest.doc()["trophies"] as Array).size()
+		for h: Dictionary in Crest.doc()["halls"]:  # (more are won than any hall but the last has plinths for)
+			ok = ok and int(_result.get("stand_" + str(h["id"]), 0)) == mini((h["plinths"] as Array).size(), int(_result.get("trophies", 0)))
 	if str(opts["board"]) != "":
 		ok = ok and bool(_result.get("board_grouped", false)) and bool(_result.get("board_seen", false)) and bool(_result.get("board_on_screen", false))
 	if str(opts["raid"]) != "":

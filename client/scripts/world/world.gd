@@ -188,6 +188,8 @@ func _ready() -> void:
 	zone = ZoneData.new()
 	if str(info.get("delve", "")) != "":  # Phase 66
 		zone.load_delve(str(info["delve"]), str(info["zone_id"]), str(info["zone_name"]), int(info["rooms"]), int(info["seed"]), bool(info["dark"]), bool(info["vault"]))
+	elif str(info.get("hall", "")) != "":  # Phase 77
+		zone.load_hall(str(info["hall"]), str(info["zone_id"]), str(info["zone_name"]))
 	else:
 		zone.load_file(str(info["zone_id"]), int(info.get("seed", 0)))
 	_start_zone_audio()
@@ -256,6 +258,9 @@ func _ready() -> void:
 		_camera_rig.dungeon = zone.dungeon
 		# Phase 32: and below the ceiling.
 		_camera_rig.ceiling = DungeonArch.ceiling_low(DungeonArch.settings(zone))
+	elif not zone.hall.is_empty():  # Phase 77
+		_camera_rig.room = zone.bounds.grow(-1.25)  # (its walls are a metre thick, and the door's frame stands out)
+		_camera_rig.ceiling = float(zone.hall["height"])
 	add_child(_camera_rig)
 
 	_build_hud()
@@ -818,6 +823,9 @@ func interact() -> void:
 		"recruiter":
 			hud.companions.set("wanted", true)
 			Net.send(Proto.encode_recruiter_open({"npc_id": target_id}))
+		"steward":  # Phase 77
+			hud.halls.set("wanted", true)
+			Net.send(Proto.encode_hall_open({"npc_id": target_id}))
 		"barber":  # Phase 75
 			hud.barber.set("wanted", true)
 			Net.send(Proto.encode_barber_open({"npc_id": target_id}))
@@ -1091,6 +1099,19 @@ func _on_equipment(msg: Dictionary) -> void:
 			r.set_carry(str(msg.get("carry", "")), msg.get("wares", []) as Array)  # Phase 43: a camp member bringing something home
 		else:
 			r.set_equipment(held)
+
+
+## Phase 77: the crest on somebody's cloak, or ours.
+func _on_crest(eid: int, crest: int) -> void:
+	if eid == my_id:
+		local_player.visual.set_crest(crest)
+	elif remotes.has(eid):
+		(remotes[eid] as RemoteEntity).set_crest(crest)
+
+
+## Phase 77: what was asked of a hall-steward.
+func hall_act(act: int, npc_id: int, what: String, value: int) -> void:
+	Net.send(Proto.encode_hall_act({"act": act, "npc_id": npc_id, "what": what, "value": value}))
 
 
 ## Phase 75: somebody, or we, have been to a barber.
@@ -1621,6 +1642,18 @@ func _on_world_message(msg: Dictionary) -> void:
 					_close_other_npc_windows()
 					hud.crafts.call("close_windows")
 				hud.barber.call("show_window", msg)
+		Proto.HALL_WINDOW:
+			if bool(hud.halls.call("window_wanted")):
+				if not bool(hud.halls.call("any_window_open")):
+					_close_other_npc_windows()
+					hud.crafts.call("close_windows")
+				hud.halls.call("show_window", msg)
+		Proto.HALL_STATE:
+			var hall: Node = get_node_or_null("HallView")
+			if hall != null:
+				hall.call("show_state", msg)
+		Proto.ENTITY_CREST:
+			_on_crest(int(msg["entity_id"]), int(msg["crest"]))
 		Proto.ENTITY_LOOK:
 			_on_look(int(msg["entity_id"]), int(msg["look"]))
 		Proto.DELVE_OFFERS:
@@ -1652,6 +1685,7 @@ func _on_world_message(msg: Dictionary) -> void:
 				hud.social.call("show_invite", msg)
 		Proto.GUILD_INFO:
 			guild_info = msg
+			_on_crest(my_id, int(msg["crest"]))
 			hud.social.call("set_guild", msg)
 		Proto.FRIENDS_LIST:
 			friends_list = msg
@@ -2109,6 +2143,7 @@ func _build_hud() -> void:
 	hud.class_ui.connect("pet_command", send_pet_command)
 	hud.class_ui.connect("hotbar_command", run_hotbar_command)
 	hud.barber.connect("restyle_chosen", restyle)
+	hud.halls.connect("acted", hall_act)
 	hud.barber.set("self_source", _in_the_chair)
 	hud.companions.connect("hire_chosen", hire_companion)
 	hud.companions.connect("ordered", order_companions)
@@ -2243,6 +2278,7 @@ func _close_offers() -> void:
 	hud.companions.call("close_windows")
 	hud.delves.call("close_windows")
 	hud.barber.call("close_windows")
+	hud.halls.call("close_windows")
 
 
 ## Opening a station closes every other NPC window: the vendor, bank and auction (items), the trainer,
@@ -2255,6 +2291,7 @@ func _close_other_npc_windows() -> void:
 	hud.companions.call("close_windows")
 	hud.delves.call("close_windows")
 	hud.barber.call("close_windows")
+	hud.halls.call("close_windows")
 
 
 func _overlay_open() -> bool:

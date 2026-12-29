@@ -8,6 +8,7 @@ const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 
 const DATA_DIR: String = "res://data/zones"
 const DELVES: String = "res://data/delves.json"
+const HALLS: String = "res://data/halls.json"
 
 var id: String = ""
 var name: String = ""
@@ -22,6 +23,7 @@ var loaded: bool = false
 var route_mask: Image = null
 var route_mask_built: bool = false
 var doors_shut: int = 0  # Phase 76 (shut_doors)
+var hall: Dictionary = {}  # Phase 77: the guild hall it is (a row of client/data/halls.json)
 var _door_walls: int = 0
 
 
@@ -57,6 +59,22 @@ func load_delve(place: String, zone_id: String, zone_name: String, rooms: int, s
 	return true
 
 
+## Phase 77: a guild's copy of a hall. The same zone as hall_zone in server/src/game/halls.cpp.
+func load_hall(hall_id: String, zone_id: String, zone_name: String) -> bool:
+	id = zone_id
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(HALLS))
+	for h: Variant in ((parsed as Dictionary).get("halls", []) as Array if parsed is Dictionary else []):
+		if str((h as Dictionary)["id"]) != hall_id:
+			continue
+		var d: Dictionary = ((h as Dictionary)["zone"] as Dictionary).duplicate()
+		d.merge({"id": zone_id, "name": zone_name, "kind": "hall", "theme": {"biome": "lodge" if str((h as Dictionary)["style"]) == "timber" else "hall", "fog": "#1c1512"}})
+		from_doc(d)
+		hall = h as Dictionary
+		return true
+	push_warning("no bundled data for a hall '%s'" % hall_id)
+	return false
+
+
 func from_doc(d: Dictionary, server_seed: int = 0) -> void:
 	doc = d
 	id = str(d.get("id", id))
@@ -89,6 +107,9 @@ func from_doc(d: Dictionary, server_seed: int = 0) -> void:
 	for w: Variant in d.get("walls", []):
 		var wd: Dictionary = w as Dictionary
 		geom.boxes.append(PackedFloat32Array([float(wd["x"]), float(wd["z"]), float(wd["hx"]), float(wd["hz"]), float(wd.get("yaw", 0.0))]))
+	if d.get("dais") is Dictionary:  # Phase 77: a hall's
+		var up: Dictionary = d["dais"] as Dictionary
+		geom.daises.append(PackedFloat32Array([float(up["x"]), float(up["z"]), float(up["radius"]), float(up["rim"]), float(up["rise"])]))
 	if d.has("dungeon"):
 		var dd: Dictionary = d["dungeon"] as Dictionary
 		dungeon = DungeonGen.new()
