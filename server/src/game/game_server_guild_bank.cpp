@@ -60,7 +60,10 @@ void GameServer::send_guild_bank(Session& s) {
   }
   w.guild_id = static_cast<std::uint32_t>(std::clamp<std::int64_t>(g->id, 0, 0xFFFFFFFFLL));
   w.coin = g->bank.coin;
-  w.slots = static_cast<std::uint8_t>(std::clamp(content_.social.guild_bank_places(g->bank.rooms), 1, 128));
+  w.slots = static_cast<std::uint8_t>(guild_places(*g));
+  const HallDef* hall = content_.halls.hall(g->hall.tier);  // Phase 77
+  const int vault = hall ? hall->places : 0;
+  w.hall_slots = static_cast<std::uint8_t>(std::clamp(vault, 0, 255));
   const std::int64_t now = unix_now();
   w.day_left = static_cast<std::uint32_t>(86400 - now % 86400);
   w.left_stacks = kUnlimitedStacks;
@@ -74,7 +77,7 @@ void GameServer::send_guild_bank(Session& s) {
     w.left_coin = wire_coin(left.coin);
   }
   if (const auto* next = content_.social.guild_bank_next(g->bank.rooms)) {
-    w.next_slots = static_cast<std::uint8_t>(std::clamp(next->slots, 1, 128));
+    w.next_slots = static_cast<std::uint8_t>(std::clamp(next->slots + vault, 1, kGuildBankMostPlaces));
     w.next_cost = next->cost;
   }
   for (int rank = 1; rank < static_cast<int>(content_.social.guild_ranks.size()); ++rank) {
@@ -84,7 +87,7 @@ void GameServer::send_guild_bank(Session& s) {
     w.limits.push_back({static_cast<std::uint8_t>(rank), rank_name(content_.social, rank), wire_stacks(l.stacks), wire_coin(l.coin)});
   }
   for (const auto& [slot, it] : g->bank.items) {
-    if (w.items.size() >= 128) break;  // what the message carries
+    if (w.items.size() >= static_cast<std::size_t>(kGuildBankMostPlaces)) break;  // what the message carries
     w.items.push_back({static_cast<std::uint8_t>(std::clamp(slot, 0, 255)), it.item_id, static_cast<std::uint16_t>(std::clamp(it.count, 1, 65535))});
   }
   constexpr std::size_t kShown = 100;  // all that is kept (social.guild.bank_log)
@@ -132,7 +135,7 @@ void GameServer::handle(Session& s, const proto::GuildBankMove& m) {
     const int have = z->can_bank_for_guild(s.entity, m.slot, m.item_id, *this);
     if (have <= 0) return;  // told why
     moved = {d->id, m.count == 0 ? have : std::min<int>(m.count, have)};
-    if (!next.put(moved.item_id, moved.count, d->stack, content_.social.guild_bank_places(g->bank.rooms))) return system_to(s, "The guild bank has no room for that.");
+    if (!next.put(moved.item_id, moved.count, d->stack, guild_places(*g))) return system_to(s, "The guild bank has no room for that.");
     if (!z->take_for_guild(s.entity, m.slot, moved.count)) return;
     g->bank = std::move(next);
   } else {
@@ -191,11 +194,12 @@ void GameServer::handle(Session& s, const proto::GuildBankRoom& m) {
   const auto* next = content_.social.guild_bank_next(g->bank.rooms);
   if (!next) return system_to(s, "The guild bank is as large as it can be.");
   // What they saw offered: a second click, or an old page, does not buy the next size too.
-  if (next->slots != m.slots) return send_guild_bank(s);
+  const int places = guild_places(*g) - content_.social.guild_bank_places(g->bank.rooms) + next->slots;  // (with the hall's)
+  if (places != m.slots) return send_guild_bank(s);
   if (!g->bank.take_coin(next->cost)) return system_to(s, "The guild bank does not hold the " + format_coin(next->cost) + " that more room costs.");
   ++g->bank.rooms;
   g->bank.note(unix_now(), s.char_name, GuildBankKind::Room, "", next->cost, content_.social.guild_bank_log);
-  guild_broadcast(*g, s.char_name + " has bought more room for the guild bank: it now has " + std::to_string(next->slots) + " places.");
+  guild_broadcast(*g, s.char_name + " has bought more room for the guild bank: it now has " + std::to_string(places) + " places.");
   guild_bank_changed(s, *g);
 }
 

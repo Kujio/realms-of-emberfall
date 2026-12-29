@@ -391,7 +391,7 @@ void Zone::companions_talk(PlayerEntity& p, float seconds, ZoneSink& sink) {
     }
     const auto a = static_cast<std::size_t>(rng_.range(0, static_cast<int>(here.size()) - 1));
     const auto b = (a + 1 + static_cast<std::size_t>(rng_.range(0, static_cast<int>(here.size()) - 2))) % here.size();
-    const TalkPlace place = def_.kind == "dungeon" ? TalkPlace::Dungeon : def_.kind == "hub" ? TalkPlace::Town : TalkPlace::Wild;
+    const TalkPlace place = def_.kind == "dungeon" ? TalkPlace::Dungeon : def_.kind == "hub" || def_.kind == "hall" ? TalkPlace::Town : TalkPlace::Wild;
     const auto may = companion_exchanges(cc, *here[a]->def, *here[b]->def, place, night_, t.said);
     if (may.empty()) return rest();
     t.now = may[static_cast<std::size_t>(rng_.range(0, static_cast<int>(may.size()) - 1))];

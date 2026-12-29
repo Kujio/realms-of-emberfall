@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 CHANNELS = ("say", "shout", "ooc", "tell", "group", "guild", "emote", "raid")
-PERMISSIONS = {"invite", "remove", "promote", "demote", "motd", "speak", "disband", "bank_deposit", "bank_withdraw"}
+PERMISSIONS = {"invite", "remove", "promote", "demote", "motd", "speak", "disband", "bank_deposit", "bank_withdraw", "hall"}
 BARK_LISTS = ("day", "homeward", "night", "hail", "alarm", "warn", "errand", "hawk", "set_down", "stoke", "wake", "startle", "buy", "sell",
               "greet", "gossip", "answer", "part")  # Phase 37 (warn: 40; errand: 41; hawk: 46; set_down: 47; stoke: 50; buy, sell: 51; greet..part: 52; wake: 57)
 PLACEHOLDERS = {"hail": "player", "warn": "player", "hawk": "ware", "buy": "ware", "sell": "ware"}  # the one placeholder a list's lines may hold (the rest: none)

@@ -110,6 +110,7 @@ void GameServer::gm_command(Session& s, const Command& c) {
   if (sub == "weather") return gm_weather(s, c);  // Phase 24
   if (sub == "event") return gm_event(s, c);      // Phase 65
   if (sub == "delve") return gm_delve(s, c);      // Phase 66
+  if (sub == "hall") return gm_hall(s, c);        // Phase 77
 
   if (sub == "setlevel" || sub == "level") {
     const auto level = read_int(c.arg(1));

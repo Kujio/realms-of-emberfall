@@ -20,7 +20,7 @@ inline const Content& content() {
 }
 
 // Decodes everything the zone sends and keeps it per recipient entity.
-struct RecordingSink final : ZoneSink {
+struct RecordingSink : ZoneSink {
   std::multimap<EntityId, EntityId> spawns;    // to -> who
   std::multimap<EntityId, EntityId> despawns;  // to -> who
   std::map<EntityId, proto::Snapshot> last_snapshot;

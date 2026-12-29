@@ -1016,6 +1016,69 @@ void validate_visuals(const Content& c, std::vector<std::string>& e) {
 
 }  // namespace
 
+namespace content_detail {
+
+NpcDef parse_npc(Parser& p, const json& j, const std::string& w) {
+  NpcDef n;
+  n.id = p.str(j, "id", w);
+  n.name = p.str(j, "name", w);
+  n.role = p.str(j, "role", w);
+  n.model = p.str(j, "model", w, false, "humanoid");
+  n.level = p.integer(j, "level", w, 50, false);
+  n.zone = p.str(j, "zone", w);
+  n.x = p.num(j, "x", w, 0.0f);
+  n.z = p.num(j, "z", w, 0.0f);
+  n.yaw = p.opt(j, "yaw", w, 0.0f);
+  if (j.is_object() && j.contains("classes")) n.classes = p.str_list(j, "classes", w);
+  if (j.is_object() && j.contains("sells")) n.sells = p.str_list(j, "sells", w);
+  n.greeting = p.str(j, "greeting", w, false);
+  n.lock_level = p.integer(j, "lock_level", w, 0, false);
+  n.band_min = p.integer(j, "band_min", w, 0, false);
+  n.band_max = p.integer(j, "band_max", w, 0, false);
+  n.faction = p.str(j, "faction", w, false);
+  n.station = p.str(j, "station", w, false);
+  if (j.is_object() && j.contains("travel")) {
+    const auto& tr = j.at("travel");
+    if (!tr.is_array()) p.error(w + ": travel must be an array");
+    for (std::size_t k = 0; tr.is_array() && k < tr.size(); ++k) {
+      const std::string wt = w + ".travel[" + std::to_string(k) + "]";
+      TravelOptionDef t;
+      t.dest = p.str(tr[k], "dest", wt);
+      t.fee = p.integer(tr[k], "fee", wt, 0, false);
+      t.delay = p.opt(tr[k], "delay", wt, 0.0f);
+      n.travel.push_back(std::move(t));
+    }
+  }
+  auto goods = [&](const json& lines, const std::string& wl, std::vector<VendorStock>& out) {
+    if (!lines.is_array()) p.error(wl + " must be an array");
+    for (std::size_t k = 0; lines.is_array() && k < lines.size(); ++k) {
+      const std::string ws = wl + "[" + std::to_string(k) + "]";
+      VendorStock v;
+      v.item = p.str(lines[k], "item", ws);
+      v.count = p.integer(lines[k], "count", ws, -1, false);
+      v.restock = p.opt(lines[k], "restock", ws, 0.0f);
+      v.shows = p.str(lines[k], "shows", ws, false);
+      out.push_back(std::move(v));
+    }
+  };
+  if (j.is_object() && j.contains("stock")) goods(j.at("stock"), w + ".stock", n.stock);
+  n.walks = p.str(j, "walks", w, false);  // Phase 46
+  n.offers = p.str(j, "offers", w, false);  // Phase 50
+  n.keeper = p.str(j, "keeper", w, false);
+  if (j.is_object() && j.contains("tray")) {
+    const auto& tray = j.at("tray");
+    if (!tray.is_object() || !tray.contains("wares")) {
+      p.error(w + ".tray must be an object with 'lines' and 'wares'");
+    } else {
+      n.tray_lines = p.integer(tray, "lines", w + ".tray", 0);
+      goods(tray.at("wares"), w + ".tray.wares", n.wares);
+    }
+  }
+  return n;
+}
+
+}  // namespace content_detail
+
 Content parse_content(const ContentDocs& docs) {
   std::vector<std::string> errors;
   Parser p(errors);
@@ -1136,6 +1199,7 @@ Content parse_content(const ContentDocs& docs) {
   content_detail::parse_looks(p, docs, c);
   content_detail::parse_events(p, docs, c);
   content_detail::parse_delves(p, docs, c);
+  content_detail::parse_halls(p, docs, c);
   if (const auto* list = p.list(docs.abilities, "abilities", "abilities.json")) {
     for (std::size_t i = 0; i < list->size(); ++i) c.abilities.push_back(parse_ability(p, (*list)[i], "abilities[" + std::to_string(i) + "]", false, true));
   }
@@ -1340,66 +1404,7 @@ Content parse_content(const ContentDocs& docs) {
   }
 
   if (const auto* list = p.list(docs.npcs, "npcs", "npcs.json")) {
-    for (std::size_t i = 0; i < list->size(); ++i) {
-      const auto& j = (*list)[i];
-      const std::string w = "npcs[" + std::to_string(i) + "]";
-      NpcDef n;
-      n.id = p.str(j, "id", w);
-      n.name = p.str(j, "name", w);
-      n.role = p.str(j, "role", w);
-      n.model = p.str(j, "model", w, false, "humanoid");
-      n.level = p.integer(j, "level", w, 50, false);
-      n.zone = p.str(j, "zone", w);
-      n.x = p.num(j, "x", w, 0.0f);
-      n.z = p.num(j, "z", w, 0.0f);
-      n.yaw = p.opt(j, "yaw", w, 0.0f);
-      if (j.is_object() && j.contains("classes")) n.classes = p.str_list(j, "classes", w);
-      if (j.is_object() && j.contains("sells")) n.sells = p.str_list(j, "sells", w);
-      n.greeting = p.str(j, "greeting", w, false);
-      n.lock_level = p.integer(j, "lock_level", w, 0, false);
-      n.band_min = p.integer(j, "band_min", w, 0, false);
-      n.band_max = p.integer(j, "band_max", w, 0, false);
-      n.faction = p.str(j, "faction", w, false);
-      n.station = p.str(j, "station", w, false);
-      if (j.is_object() && j.contains("travel")) {
-        const auto& tr = j.at("travel");
-        if (!tr.is_array()) errors.push_back(w + ": travel must be an array");
-        for (std::size_t k = 0; tr.is_array() && k < tr.size(); ++k) {
-          const std::string wt = w + ".travel[" + std::to_string(k) + "]";
-          TravelOptionDef t;
-          t.dest = p.str(tr[k], "dest", wt);
-          t.fee = p.integer(tr[k], "fee", wt, 0, false);
-          t.delay = p.opt(tr[k], "delay", wt, 0.0f);
-          n.travel.push_back(std::move(t));
-        }
-      }
-      auto goods = [&](const json& lines, const std::string& wl, std::vector<VendorStock>& out) {
-        if (!lines.is_array()) errors.push_back(wl + " must be an array");
-        for (std::size_t k = 0; lines.is_array() && k < lines.size(); ++k) {
-          const std::string ws = wl + "[" + std::to_string(k) + "]";
-          VendorStock v;
-          v.item = p.str(lines[k], "item", ws);
-          v.count = p.integer(lines[k], "count", ws, -1, false);
-          v.restock = p.opt(lines[k], "restock", ws, 0.0f);
-          v.shows = p.str(lines[k], "shows", ws, false);
-          out.push_back(std::move(v));
-        }
-      };
-      if (j.is_object() && j.contains("stock")) goods(j.at("stock"), w + ".stock", n.stock);
-      n.walks = p.str(j, "walks", w, false);  // Phase 46
-      n.offers = p.str(j, "offers", w, false);  // Phase 50
-      n.keeper = p.str(j, "keeper", w, false);
-      if (j.is_object() && j.contains("tray")) {
-        const auto& tray = j.at("tray");
-        if (!tray.is_object() || !tray.contains("wares")) {
-          errors.push_back(w + ".tray must be an object with 'lines' and 'wares'");
-        } else {
-          n.tray_lines = p.integer(tray, "lines", w + ".tray", 0);
-          goods(tray.at("wares"), w + ".tray.wares", n.wares);
-        }
-      }
-      c.npcs.push_back(std::move(n));
-    }
+    for (std::size_t i = 0; i < list->size(); ++i) c.npcs.push_back(content_detail::parse_npc(p, (*list)[i], "npcs[" + std::to_string(i) + "]"));
   }
 
   if (const auto* list = p.list(docs.pets, "pets", "pets.json")) {
@@ -1631,15 +1636,19 @@ void validate_loot(const Content& c, std::vector<std::string>& e) {
 
 void validate_npcs(const Content& c, std::vector<std::string>& e) {
   static const std::set<std::string, std::less<>> kRoles{"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver",
-                                                         "station", "mount", "recruiter", "herald", "delver", "barber"};
-  for (const auto& n : c.npcs) {
+                                                         "station", "mount", "recruiter", "herald", "delver", "barber", "steward"};
+  std::vector<std::pair<const NpcDef*, const ZoneDef*>> rows;
+  for (const auto& n : c.npcs) rows.emplace_back(&n, c.find_zone(n.zone));
+  for (const auto& h : c.halls.halls)  // Phase 77: those who stand in a guild hall
+    for (const auto& n : h.npcs) rows.emplace_back(&n, h.room && n.zone == h.room->id ? h.room.get() : nullptr);
+  for (const auto& [row, z] : rows) {
+    const NpcDef& n = *row;
     const std::string w = "npc '" + n.id + "': ";
     if (!kRoles.contains(n.role))
-      e.push_back(w + "role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, recruiter, herald, delver, or barber");
+      e.push_back(w + "role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, recruiter, herald, delver, barber, or steward");
     if (n.role != "station" && !n.station.empty()) e.push_back(w + "only stations name a station kind");
     if (n.level < 1 || n.level > 255) e.push_back(w + "level must be 1..255");
     if (n.greeting.size() > 256) e.push_back(w + "greeting must be at most 256 chars");
-    const ZoneDef* z = c.find_zone(n.zone);
     if (!z) e.push_back(w + "unknown zone '" + n.zone + "'");
     else if (n.x < z->min_x || n.x > z->max_x || n.z < z->min_z || n.z > z->max_z) e.push_back(w + "position is outside the zone");
     // Phase 46: one out on a townsperson's rounds is that townsperson, of whom its zone has exactly one.
@@ -1703,8 +1712,8 @@ void validate_npcs(const Content& c, std::vector<std::string>& e) {
       if (!n.classes.empty() || !n.sells.empty()) e.push_back(w + "a lockbox teaches and sells nothing");
       continue;
     }
-    if (n.role == "banker" || n.role == "auctioneer" || n.role == "recruiter" || n.role == "herald" || n.role == "barber") {
-      if (!n.classes.empty() || !n.sells.empty()) e.push_back(w + "bankers, auctioneers, recruiters, heralds and barbers teach and sell nothing");
+    if (n.role == "banker" || n.role == "auctioneer" || n.role == "recruiter" || n.role == "herald" || n.role == "barber" || n.role == "steward") {
+      if (!n.classes.empty() || !n.sells.empty()) e.push_back(w + "bankers, auctioneers, recruiters, heralds, barbers and stewards teach and sell nothing");
       continue;
     }
     if (n.role == "vendor") {
@@ -1929,6 +1938,7 @@ std::vector<std::string> validate_content(const Content& c) {
   content_detail::validate_looks(c, e);
   content_detail::validate_events(c, e);
   content_detail::validate_delves(c, e);
+  content_detail::validate_halls(c, e);
   for (const auto& city : c.cities) {
     const auto* z = c.find_zone(city.zone);
     if (!z) {
@@ -2230,6 +2240,7 @@ ContentDocs read_content_docs(const std::filesystem::path& dir) {
   d.looks = read_json(dir / "looks.json", errors);
   d.events = read_json(dir / "events.json", errors);
   d.delves = read_json(dir / "delves.json", errors);
+  d.halls = read_json(dir / "halls.json", errors);
   d.skills = read_json(dir / "skills.json", errors);
   d.abilities = read_json(dir / "abilities.json", errors);
   d.items = read_json(dir / "items.json", errors);
@@ -2245,7 +2256,7 @@ ContentDocs read_content_docs(const std::filesystem::path& dir) {
   // an object with its list.
   const std::pair<const char*, const nlohmann::json*> files[] = {
       {"rules.json", &d.rules}, {"races.json", &d.races},         {"classes.json", &d.classes}, {"cities.json", &d.cities},
-      {"zones/", &d.zones}, {"zones/scenes/", &d.zone_scenes}, {"travel.json", &d.travel}, {"mob_spells.json", &d.mob_spells}, {"factions.json", &d.factions}, {"quests.json", &d.quests}, {"social.json", &d.social}, {"crafts.json", &d.crafts}, {"companions.json", &d.companions}, {"looks.json", &d.looks}, {"events.json", &d.events}, {"delves.json", &d.delves}, {"skills.json", &d.skills},       {"abilities.json", &d.abilities}, {"items.json", &d.items},
+      {"zones/", &d.zones}, {"zones/scenes/", &d.zone_scenes}, {"travel.json", &d.travel}, {"mob_spells.json", &d.mob_spells}, {"factions.json", &d.factions}, {"quests.json", &d.quests}, {"social.json", &d.social}, {"crafts.json", &d.crafts}, {"companions.json", &d.companions}, {"looks.json", &d.looks}, {"events.json", &d.events}, {"delves.json", &d.delves}, {"halls.json", &d.halls}, {"skills.json", &d.skills},       {"abilities.json", &d.abilities}, {"items.json", &d.items},
       {"loot.json", &d.loot},   {"mobs.json", &d.mobs},             {"spells.json", &d.spells},   {"npcs.json", &d.npcs},
       {"pets.json", &d.pets},
       {"models.json", &d.models}, {"appearance.json", &d.appearance}, {"item_effects.json", &d.item_effects}};

@@ -1,3 +1,24 @@
+# Realms of Emberfall 0.70.0
+
+Guild halls. The protocol is now v48: **update the server and the clients together**. The database is upgraded to schema v20 at the server's first start: **back it up before**.
+
+## Downloads
+
+- `EmberfallSetup-0.70.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.70.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Guild halls**: a lodge, a great hall and a keep, bought one after the other out of the guild bank. Talk to a hall-steward in Emberhold, Thornwood or Cragmouth, or type `/hall`.
+- **More room in the guild bank**: each hall has a vault, up to 200 places in all, and a banker of its own. The larger halls have a supplier, crafting stations and an auctioneer too.
+- **Trophies**: 22 things that bosses, named creatures and world events leave to the guild that beats them, to stand in the hall with the winner's name.
+- **Crests**: make one from patterns, signs and colours. Every member wears it on their cloak, and it hangs in the hall.
+- **Guests**: open the hall's doors, and anybody may come and look.
+
 # Realms of Emberfall 0.69.0
 
 Deeper delves. The protocol is now v47: **update the server and the clients together**. The database is upgraded to schema v19 at the server's first start: **back it up before**.

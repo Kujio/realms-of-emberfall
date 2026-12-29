@@ -19,6 +19,9 @@ uniform float roughness = 0.9;
 // and where UV.y is 1 it lights itself (a lantern's glass, an eye).
 uniform float grain = 0.35;
 uniform float own_light = 1.15;
+#ifdef HALL_BAKED
+uniform float baked = 1.5;
+#endif
 #endif
 #ifdef DUNGEON_CEILING
 // The ceiling's underside in the world (DungeonArch.CEILING).
@@ -62,6 +65,9 @@ void fragment() {
 	ALBEDO = c * COLOR.rgb;
 #ifdef DUNGEON_KIT
 	EMISSION = COLOR.rgb * UV.y * 0.8;
+#ifdef HALL_BAKED
+	EMISSION += c * COLOR.rgb * baked * (1.0 - UV.y);
+#endif
 #endif
 	ROUGHNESS = roughness;
 	SPECULAR = 0.2;

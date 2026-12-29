@@ -405,6 +405,20 @@ blender --background --factory-startup --python-exit-code 1 --python tools/blend
 - `client/scripts/world/delve_doors.gd` hangs the doors and swings their leaves. The opening is as wide as a dungeon's doorway, and a shut door stops what the server says it stops, whatever it looks like.
 - **To see them**: `--lineup DIR --delves [PLACE]` saves the doors shut and open, the hoard, and the floor's people beside a wardstone and a lamp, in every kind of place.
 
+### Guild halls (Phase 77)
+
+`tools/blender/build_halls.py` builds the three halls (`client/assets/halls/lodge.glb`, `great_hall.glb`, `keep.glb`) from the measures in `tools/halls.py`, and the trophies with their plinths (`trophies.py`, into `trophies.glb`):
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python tools/blender/build_halls.py -- lodge trophies
+```
+
+- A hall is in its own world coordinates, painted by vertex colour. `hall_room.py` works out the light of its fires, candles and windows and the shade in its corners and paints them in too, so the client needs few lights (`client/shaders/hall.gdshader`).
+- Empty nodes say what the game adds: `Flame*` (flames), `Light*` (a light), `Banner<n>_<width>_<length>` (the guild's banner, in centimetres).
+- `client/scripts/world/hall_view.gd` puts it all together, with the trophies on their plinths.
+- `client/scripts/world/crest_patch.gd` sews a guild's crest on the back of a cloak: it lies just off whatever of the cloak is furthest out, whichever body and cloak it is.
+- **To see them**: `--lineup DIR --halls [KIND]` saves each hall, crests on every cut of cloak, and the steward's window. `--autotest --hall` (a game master's account) goes through all of it on a server.
+
 ### Player bodies (Phase 74)
 
 `tools/gen_folk.py` makes the bodies the Polyfork pack has no model of, in `client/assets/models/folk/` (`<people>_<gender>_<kind of armour>.glb`), out of the pack's characters. It needs Python with numpy, not Blender.

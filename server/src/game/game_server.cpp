@@ -101,6 +101,10 @@ db::GuildBankRecord bank_record(const Guild& g) {
   r.rooms = g.bank.rooms;
   for (const auto& [rank, l] : g.bank.limits) r.limits.push_back({rank, l.stacks, l.coin});
   for (const auto& [who, t] : g.bank.taken) r.taken.push_back({who, t.day, t.stacks, t.coin});
+  r.hall = g.hall.tier;  // Phase 77
+  r.hall_open = g.hall.open;
+  r.crest = g.hall.crest;
+  for (const auto& t : g.hall.trophies) r.trophies.push_back({t.id, t.who, t.at, t.place});
   return r;
 }
 
@@ -214,7 +218,7 @@ void GameServer::unload_idle_zones() {
     Zone& z = *it->second;
     // Player corpses keep a zone loaded (they are saved, but a loaded zone is simplest to rez in).
     // Phase 65: so does a world event, whether or not anybody has come yet.
-    if (z.def().persistent || z.player_count() > 0 || z.has_player_corpses() || z.event() || z.delve()) {  // (Phase 66: delves_tick sees to a delve)
+    if (z.def().persistent || z.player_count() > 0 || z.has_player_corpses() || z.event() || z.delve() || hall_copies_.contains(it->first)) {  // (Phase 66: delves_tick sees to a delve; Phase 77: halls_tick to a hall)
       zone_empty_since_[it->first] = tick_;
       ++it;
       continue;
@@ -349,6 +353,14 @@ db::CharacterRecord GameServer::snapshot(const Session& s, const PlayerEntity& p
     r.z = door->pos.z;
     r.yaw = door->yaw;
   }
+  if (hall_copy(s.zone_id)) {  // Phase 77: likewise a guild hall
+    const Destination door = hall_door(s.char_id);
+    r.zone = door.zone;
+    r.x = door.pos.x;
+    r.y = door.pos.y;
+    r.z = door.pos.z;
+    r.yaw = door.yaw;
+  }
   r.last_saved = unix_now() + wall_offset_;  // the timers above are as of now
   return r;
 }
@@ -369,6 +381,13 @@ db::CorpseRecord GameServer::corpse_record(const std::string& zone_id, const Cor
     r.x = door->pos.x;
     r.y = door->pos.y;
     r.z = door->pos.z;
+  }
+  if (hall_copy(zone_id)) {  // Phase 77
+    const Destination door = hall_door(c.owner_char_id);
+    r.zone = door.zone;
+    r.x = door.pos.x;
+    r.y = door.pos.y;
+    r.z = door.pos.z;
   }
   r.coin = c.coin;
   r.xp_lost = c.xp_lost;
@@ -900,7 +919,10 @@ ZonePlayerInit GameServer::init_from_record(net::PeerId peer, const db::Characte
   init.hide_helmet = SocialLists::from_json(rec.social, 0, 0).hide_helmet;
   init.companions = rec.companions;
   if (const auto it = sessions_.find(peer); it != sessions_.end()) init.gm = it->second.is_admin;  // Phase 17
-  if (const Guild* g = guilds_.of(rec.id)) init.guild_tag = g->name;
+  if (const Guild* g = guilds_.of(rec.id)) {
+    init.guild_tag = g->name;
+    init.guild_crest = g->hall.crest;
+  }
   // From before binds, a removed zone, or (Phase 15) a raid dungeon, which only a raid may enter.
   const ZoneDef* bound = init.bind_zone.empty() ? nullptr : content_.find_zone(init.bind_zone);
   if (!bound || bound->raid) {
@@ -947,9 +969,13 @@ void GameServer::send_enter_result(Session& s, Zone& zone, const PlayerEntity& p
     r.dark = f->twist.dark;
     r.vault = zd.dungeon.vault;
   }
+  const HallCopy* hall = hall_copy(zd.id);  // Phase 77: likewise
+  if (const HallDef* h = hall ? content_.halls.hall(hall->tier) : nullptr) r.hall = h->id;
   send(s.peer, r);
   send_world_time(s, zd, game_now(), false);  // Phase 24: the clock and this zone's weather
   zone.send_initial_state(p.id, *this);
+  if (hall) send_hall_state(s);
+  if (p.guild_crest != 0) send(s.peer, proto::EntityCrest{p.id, p.guild_crest});  // (their own cloak: nothing else says it before the guild's news)
   send(s.peer, proto::ChatMessage{kChatSystem, "", "You have entered " + zd.name + "."});
 }
 
@@ -1712,6 +1738,7 @@ void GameServer::tick() {
     world_time_tick();  // Phase 24
     events_tick();      // Phase 65
     delves_tick();      // Phase 66
+    halls_tick();       // Phase 77
     // Phase 19: character lists whose read failed are asked for again (never sent partial).
     for (const net::PeerId peer : std::exchange(char_list_retry_, {}))
       if (Session* sp = find_session(peer); sp && !sp->closing && sp->state == State::CharSelect) request_char_list(*sp);

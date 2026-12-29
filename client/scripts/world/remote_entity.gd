@@ -17,7 +17,7 @@ const KIND_CORPSE: int = 2
 const KIND_NPC: int = 3
 ## NPC role -> the title under its name.
 const ROLE_TITLES: Dictionary = {"binder": "Soulbinder", "teleporter": "Waystone Keeper", "ferry": "Ferry Master", "auctioneer": "Trade Board",
-	"station": "Crafting Station", "mount": "For Sale", "recruiter": "Companions for Hire", "herald": "Group Board", "delver": "Delves", "barber": "Barber"}
+	"station": "Crafting Station", "mount": "For Sale", "recruiter": "Companions for Hire", "herald": "Group Board", "steward": "Guild Halls", "delver": "Delves", "barber": "Barber"}
 ## Phase 46: a townsperson who trades does so from a tray, out on their rounds.
 const WALKER_TITLES: Dictionary = {"vendor": "Hawker"}
 const NPC_COLOR := Color(0.6, 1.0, 0.7)
@@ -77,6 +77,7 @@ var visual: CharacterVisual
 var _buffer: Array[Dictionary] = []
 var _tag: Label3D
 var guild: String = ""  # players: their guild, shown under the name
+var crest: int = 0  # Phase 77: and its crest, on their cloak
 var title: String = ""  # players: the title they go by, after the name (Phase 61)
 var deed_mark: int = 0  # players: what their deeds have earned (Phase 69, deed_mark.gd)
 var _last_pos: Vector3 = Vector3.ZERO
@@ -116,6 +117,7 @@ func _apply_spawn(spawn: Dictionary) -> void:
 	owner_id = int(spawn.get("owner_id", 0))
 	scale_factor = clampf(float(spawn["scale"]), 0.1, 10.0)
 	guild = str(spawn.get("guild", ""))
+	crest = int(spawn.get("crest", 0))
 	title = str(spawn.get("title", "")) if kind == KIND_PLAYER else ""
 	deed_mark = int(spawn.get("mark", 0)) if kind == KIND_PLAYER else 0
 	if (kind == KIND_PLAYER or is_companion()) and spawn.has("main_hand"):
@@ -129,11 +131,19 @@ func refresh(spawn: Dictionary) -> void:
 	_apply_spawn(spawn)
 	if visual != null and look() != before:
 		_rebuild_visual()
+	set_crest(crest)
 	if _tag != null:
 		_tag.text = _tag_text()
 		_tag.modulate = _tag_color()
 		DeedMark.show_on(_tag, deed_mark)
 	_sync_flags(false)
+
+
+## Phase 77: their guild has another crest (EntityCrest).
+func set_crest(to: int) -> void:
+	crest = to
+	if visual != null:
+		visual.set_crest(to)
 
 
 ## Phase 75: they have been to a barber (EntityLook).
@@ -202,6 +212,7 @@ func _ready() -> void:
 	visual.name = "Visual"
 	visual.build(look(), scale_factor)
 	add_child(visual)
+	visual.set_crest(crest)
 	_tag = Label3D.new()
 	_tag.text = _tag_text()
 	_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED

@@ -109,7 +109,8 @@ func may(deposit: bool) -> bool:
 func show_state(w: Dictionary) -> void:
 	state = w
 	var here: bool = in_guild()
-	_note.text = _note_text()
+	var vault: int = int(w.get("hall_slots", 0)) if here else 0
+	_note.text = _note_text() + ("" if vault == 0 else " The hall's vault holds %d of its %d places." % [vault, int(w["slots"])])
 	_put.disabled = not may(true)
 	_take.disabled = not may(false)
 	for n: Control in [_grid_scroll, _amount.get_parent() as Control, _log.get_parent() as Control]:
@@ -261,6 +262,8 @@ static func line_text(line: Dictionary) -> String:
 	var kind: int = int(line["kind"])
 	var amount: int = int(line["amount"])
 	var what: String = ItemDb.format_coin(amount)
+	if kind == 5:
+		return "%s: %s bought the guild a hall for %s" % [ago_text(int(line["ago"])), str(line["who"]), what]
 	if kind == 4:
 		return "%s: %s bought more room for %s" % [ago_text(int(line["ago"])), str(line["who"]), what]
 	if kind < 2:

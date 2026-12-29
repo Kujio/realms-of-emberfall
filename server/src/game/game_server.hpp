@@ -218,6 +218,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void handle(Session& s, const proto::DelveOpen& m);
   void handle(Session& s, const proto::DelveBegin& m);
   void handle(Session& s, const proto::DelveAct& m);
+  void handle(Session& s, const proto::HallOpen& m);
+  void handle(Session& s, const proto::HallAct& m);
   void handle(Session& s, const proto::BoardJoin& m);
   void handle(Session& s, const proto::BoardAnswer& m);
   void handle(Session& s, const proto::ChatSend& m);
@@ -319,6 +321,31 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   const Destination* delve_door(const std::string& zone_id) const;  // nullptr: that zone is no delve
   bool delve_command(Session& s, const Command& c);
   void gm_delve(Session& s, const Command& c);
+  // Guild halls (Phase 77, game_server_halls.cpp).
+  struct HallCopy {                 // a guild's hall, while somebody is in it (and a little longer)
+    std::int64_t guild = 0;
+    int tier = 0;
+    std::unique_ptr<ZoneDef> def;   // (its zone lives in here)
+    double empty_since = -1.0;      // nobody is in it since (below 0: somebody is)
+  };
+  int guild_places(const Guild& g) const;  // in its bank: what was bought there, and the hall's vault
+  const HallCopy* hall_copy(const std::string& zone_id) const;  // nullptr: that zone is no guild's hall
+  Destination hall_door(std::int64_t char_id) const;  // where they come out of the hall they are in
+  Zone* open_hall(const Guild& g);
+  void close_hall(const std::string& zone_id);  // (nobody is in it)
+  void hall_enter(Session& s, const Guild& g);
+  void hall_move(Session& s, const Zone& to);
+  void hall_leave(Session& s);
+  void halls_tick();  // once a second
+  void hall_changed(const Guild& g);
+  void hall_buy(Session& s, Guild& g, const std::string& what);
+  void hall_doors(Session& s, Guild& g, bool open);
+  void hall_crest(Session& s, Guild& g, std::uint32_t crest);
+  void hall_trophy(Session& s, Guild& g, const std::string& what, std::uint32_t place);
+  void send_hall_window(Session& s, const NpcEntity& steward);
+  void send_hall_state(Session& s);
+  bool hall_command(Session& s, const Command& c);
+  void gm_hall(Session& s, const Command& c);
   Zone* add_zone(const ZoneDef& def, std::uint64_t seed);
   static std::uint64_t bytes_hash(const std::vector<std::uint8_t>& b);  // never 0 (0 = nothing sent yet)
   // Raids (Phase 14, game_server_raids.cpp).
@@ -503,6 +530,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void zone_trade_completed(const PlayerEntity& a, const PlayerEntity& b) override;
   void zone_items_awarded(const PlayerEntity& p) override;
   void zone_mob_died(const std::string& zone, EntityId mob) override;
+  void zone_hall_exit(const PlayerEntity& p) override;
+  void zone_trophy_won(const PlayerEntity& p, const TrophyDef& t) override;
 
   const Config& cfg_;
   const Content& content_;
@@ -528,6 +557,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   std::unordered_map<net::PeerId, Session> sessions_;
   std::unordered_map<std::int64_t, net::PeerId> online_accounts_;
   std::unordered_map<std::string, std::unique_ptr<ZoneDef>> delve_defs_;  // Phase 66: a floor's zone lives in here (before zones_: it outlives them)
+  std::unordered_map<std::string, HallCopy> hall_copies_;  // Phase 77: likewise, by its zone's id
+  std::unordered_map<std::int64_t, Destination> hall_from_;  // where each character went into a hall
   std::unordered_map<std::string, std::unique_ptr<Zone>> zones_;
   std::unordered_map<std::string, std::uint32_t> zone_empty_since_;  // zone id -> tick it was last seen busy
   std::unordered_map<std::string, std::vector<CorpseInit>> parked_corpses_;  // corpses in zones not loaded

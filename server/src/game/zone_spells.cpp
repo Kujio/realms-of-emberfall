@@ -112,7 +112,7 @@ bool Zone::can_act(PlayerEntity& p, const AbilityDef& a, ZoneSink& sink) {
   if ((ctl & kControlFear) != 0) return ability_fail(p, a, "You are too frightened to act!", sink), false;
   if (p.cast.casting()) return ability_fail(p, a, "You are already casting a spell.", sink), false;
   // Phase 33: mounts (and anything else marked outdoors) are for the open world, out of a fight.
-  if (a.outdoors && def_.is_dungeon()) return ability_fail(p, a, "You can only use " + a.name + " outdoors.", sink), false;
+  if (a.outdoors && def_.indoors()) return ability_fail(p, a, "You can only use " + a.name + " outdoors.", sink), false;
   if (grants_mount(a) && in_combat(p)) return ability_fail(p, a, mount_refusal(a), sink), false;
   if (p.level < a.level)
     return ability_fail(p, a, "You must be level " + std::to_string(a.level) + " to " + what + a.name + ".", sink), false;
@@ -922,7 +922,7 @@ void Zone::dismount(PlayerEntity& p, ZoneSink& sink) {
 }
 
 void Zone::tick_player_effects(PlayerEntity& p, ZoneSink& sink) {
-  if (mount_of(p.buffs) && (p.sitting || p.dead || def_.is_dungeon() || in_combat(p))) dismount(p, sink);
+  if (mount_of(p.buffs) && (p.sitting || p.dead || def_.indoors() || in_combat(p))) dismount(p, sink);
   std::vector<PendingTick> ticks_due;
   bool changed = false;
   const std::string* look_before = illusion_of(p);
@@ -1276,7 +1276,7 @@ void Zone::restore_saved(PlayerEntity& p, const ZonePlayerInit& init) {
     // Phase 35: a mount or travel form never comes into a dungeon, not even for the first tick (it would lend
     // its run speed and show the rider before the dungeon's dismount check ran). The character is saved soon
     // without it, so a crash before the next autosave cannot bring it back.
-    if (!b.mount.empty() && def_.is_dungeon()) {
+    if (!b.mount.empty() && def_.indoors()) {
       p.save_dirty = true;
       continue;
     }

@@ -207,11 +207,47 @@ void Zone::award_kill_xp(const MobEntity& m, PlayerEntity& winner, ZoneSink& sin
   }
 }
 
-void Zone::set_guild_tag(EntityId player, const std::string& tag, ZoneSink& sink) {
+void Zone::set_guild_tag(EntityId player, const std::string& tag, std::uint32_t crest, ZoneSink& sink) {
   PlayerEntity* p = find(player);
-  if (!p || p->guild_tag == tag) return;
+  if (!p || (p->guild_tag == tag && p->guild_crest == crest)) return;
+  const bool named = p->guild_tag != tag;
   p->guild_tag = tag;
-  respawn_spot_watchers(p->id, sink);
+  p->guild_crest = crest;
+  if (named) respawn_spot_watchers(p->id, sink);
+  // Phase 77: the crest by itself, to them and to all who see them (whoever has just been told of them anew hears nothing new). Their
+  // companions wear it too.
+  std::vector<EntityId> wearers{p->id};
+  for (const auto& c : p->companions)
+    if (c.entity != 0) wearers.push_back(c.entity);
+  for (const EntityId id : wearers) {
+    proto::encode_packet_into(proto::EntityCrest{id, crest}, send_buf_);
+    for (auto& [oid, o] : players_)
+      if (oid == id || std::binary_search(o.known.begin(), o.known.end(), id)) sink.zone_send(o, proto::EntityCrest::kChannel, send_buf_);
+  }
+}
+
+const NpcEntity* Zone::steward_open(EntityId player, EntityId npc, ZoneSink& sink) {
+  PlayerEntity* p = find(player);
+  if (!p) return nullptr;
+  const auto no = [&](const char* text) -> const NpcEntity* {
+    send(sink, *p, proto::ChatMessage{kChatSystem, "", text});
+    return nullptr;
+  };
+  if (p->dead) return no("You are dead.");
+  const NpcEntity* n = npc_in_reach(*p, npc, "steward");
+  if (!n) return no("There is no hall-steward within reach.");
+  if (npc_refuses(*p, *n, sink)) return nullptr;
+  advance_at_npc(*p, *n, sink);
+  return n;
+}
+
+bool Zone::leave_hall(EntityId player, const Destination& door, ZoneSink& sink, std::string& why) {
+  PlayerEntity* p = find(player);
+  if (!p || def_.kind != "hall") return why = "You are not in a guild hall.", false;
+  if (p->dead) return why = "You are dead.", false;
+  if (p->transferring) return why = "You are on your way already.", false;
+  move_player_to(*p, door, sink, "hall left");
+  return true;
 }
 
 bool Zone::assist(EntityId player, EntityId helped, ZoneSink& sink) {

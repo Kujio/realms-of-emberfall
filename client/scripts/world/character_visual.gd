@@ -8,6 +8,7 @@ extends Node3D
 const VisualLibrary := preload("res://scripts/world/visual_library.gd")
 const ArmorMesh := preload("res://scripts/world/armor_mesh.gd")
 const HeadMesh := preload("res://scripts/world/head_mesh.gd")
+const CrestPatch := preload("res://scripts/world/crest_patch.gd")
 const AnimState := preload("res://scripts/world/anim_state.gd")
 
 const TURN_RATE: float = 12.0  # exponential turn smoothing (1/s)
@@ -72,6 +73,8 @@ var _armor: MeshInstance3D = null  # Phase 72: the worn pieces, one mesh
 var _head: MeshInstance3D = null  # Phase 75: the head that was chosen
 var _on_head: Dictionary = {}  # and whose it is, for what is worn on it
 var _armor_plain: bool = false
+var crest: int = 0  # Phase 77: their guild's, on the back of the cloak
+var _patch: MeshInstance3D = null
 var _cloak: Array[int] = []  # Phase 73: the two bones a cloak hangs from (none: no cloak)
 var _cloak_at: Array[float] = [0.0, 0.0]  # how far back each leans, radians
 var _cloak_long: float = 1.0  # from the lower bone to the ground, standing
@@ -348,6 +351,8 @@ func _tacked() -> Node3D:
 ## Takes over what `old` was doing (casting, sitting, dead, stunned, in combat) and how faint it was
 ## drawn (hidden), so swapping the body (a new outfit, an illusion) does not interrupt the entity.
 func carry_state_from(old: Node3D) -> void:
+	if old != null and old.get("crest") is int:
+		set_crest(int(old.get("crest")))  # (before how faint they are is handed on)
 	var oa: Variant = old.get("anim") if old != null else null
 	if not oa is RefCounted:
 		return
@@ -533,6 +538,23 @@ func _wear_armor(head: Dictionary) -> void:
 			_hang_cloak()
 		if _armor != null:
 			_armor.set_meta(MountTack.NO_SHADOW, true)  # (set_distance sees to its shadow itself)
+
+
+## Phase 77: the crest of their guild (0: none), sewn on whatever hangs down their back.
+func set_crest(to: int) -> void:
+	if crest == to and (_patch != null or to == 0):
+		return
+	crest = to
+	if _patch != null:
+		_patch.get_parent().remove_child(_patch)
+		_patch.queue_free()
+		_patch = null
+	if to != 0 and _armor != null and not _cloak.is_empty():
+		var back: Dictionary = (look["worn"] as Dictionary)["back"] as Dictionary
+		_patch = CrestPatch.sew(str(model_def.get("id", "")), str(back.get("piece", "")), to, _armor)
+		if _patch != null:
+			_patch.set_meta(MountTack.NO_SHADOW, true)
+			_patch.transparency = _armor.transparency
 
 
 ## Phase 75: the head they chose, in place of the one the outfit came with and all that was on it.

@@ -103,7 +103,7 @@
       "marsh": "music_serpents", "bog": "music_serpents", "badlands": ["music_legend", "music_serpents"], "wastes": "music_serpents",
       "ashland": ["music_serpents", "music_tombs"], "tundra": "music_legend", "peaks": "music_legend",
       "crypt": ["music_tombs", "music_choir"], "mine": "music_tombs", "cave": "music_tombs", "ruin": ["music_tombs", "music_choir"],
-      "temple": "music_choir", "citadel": "music_choir", "lair": "music_choir"
+      "temple": "music_choir", "citadel": "music_choir", "lair": "music_choir", "lodge": "music_inn", "hall": "music_inn"
     },
     "default": "music_meadow"
   },
@@ -113,7 +113,7 @@
       "hills": "amb_forest", "steppe": "amb_plains", "shore": "amb_shore", "marsh": "amb_forest", "bog": "amb_dark", "badlands": "amb_highland",
       "wastes": "amb_cavern", "ashland": "amb_cavern", "tundra": "amb_highland", "peaks": "amb_highland",
       "crypt": "amb_dungeon", "mine": "amb_cavern", "cave": "amb_cavern", "ruin": "amb_dungeon", "temple": "amb_dark", "citadel": "amb_dark",
-      "lair": "amb_cavern"
+      "lair": "amb_cavern", "lodge": "amb_town", "hall": "amb_town"
     },
     "default": "ambience"
   },
@@ -135,7 +135,7 @@
       "town": "stone", "mountain": "stone", "grove": "leaves", "meadow": "leaves", "forest": "leaves", "pinewood": "leaves", "hills": "leaves",
       "steppe": "leaves", "shore": "gravel", "marsh": "mud", "bog": "mud", "badlands": "gravel", "wastes": "gravel", "ashland": "gravel",
       "tundra": "snow", "peaks": "snow", "crypt": "stone", "mine": "gravel", "cave": "gravel", "ruin": "stone", "temple": "stone",
-      "citadel": "stone", "lair": "gravel"
+      "citadel": "stone", "lair": "gravel", "lodge": "wood", "hall": "stone"
     },
     "default": "stone"
   },

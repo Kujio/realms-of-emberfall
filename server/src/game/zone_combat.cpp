@@ -751,7 +751,7 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
   for (std::int64_t cid : party)
     if (PlayerEntity* pp = find_by_char(cid)) {
       quest_on_kill(*pp, *m.def, there, sink);
-      deeds_on_kill(*pp, *m.def);  // Phase 63
+      deeds_on_kill(*pp, *m.def, sink);  // Phase 63
       errands_on_kill(*pp, *m.def, m.pos, sink);
       if (m.def->boss && pp->quests.slay(m.def->id)) pp->titles_dirty = pp->save_dirty = true;  // Phase 61: titles ask for them
     }

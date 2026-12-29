@@ -25,6 +25,8 @@ var pitch: float = -0.35
 var dungeon: DungeonGen = null
 ## Phase 32: the height the camera keeps WALL_CLEARANCE below (DungeonArch.ceiling_low); INF for none.
 var ceiling: float = INF
+## Phase 77: in a guild hall, the room between its walls (x, z); no size: none.
+var room: Rect2 = Rect2()
 ## The distance the camera stands at now (at most `distance`).
 var reach: float = 7.0
 var _camera: Camera3D
@@ -71,10 +73,13 @@ func _process(delta: float) -> void:
 	var want: float = distance
 	if dungeon != null:
 		want = clear_distance(dungeon, global_position, global_basis.z, distance, ceiling)
+	elif room.has_area():
+		want = clear_in_room(room, global_position, global_basis.z, distance, ceiling)
+	var fades: bool = dungeon != null or room.has_area()
 	reach = ease_reach(reach, want, delta)
 	_camera.position = Vector3(0.0, 0.0, reach)
-	RenderingServer.global_shader_parameter_set("occlude_on", 1.0 if dungeon != null else 0.0)
-	if dungeon != null:
+	RenderingServer.global_shader_parameter_set("occlude_on", 1.0 if fades else 0.0)
+	if fades:
 		RenderingServer.global_shader_parameter_set("occlude_eye", _camera.global_position)
 		RenderingServer.global_shader_parameter_set("occlude_at", global_position)
 
@@ -99,6 +104,17 @@ static func clear_distance(d: DungeonGen, head: Vector3, back: Vector3, want: fl
 			return t
 		t = n
 	return want
+
+
+## Phase 77: the same between four walls and under a flat ceiling.
+static func clear_in_room(r: Rect2, head: Vector3, back: Vector3, want: float, top: float = INF) -> float:
+	var out: float = want
+	for way: Array in [[head.x, back.x, r.position.x + WALL_CLEARANCE, r.end.x], [head.z, back.z, r.position.y + WALL_CLEARANCE, r.end.y], [head.y, back.y, 0.15, top]]:
+		var go: float = float(way[1])
+		if absf(go) > 0.0001:
+			var limit: float = float(way[3]) - WALL_CLEARANCE if go > 0.0 else float(way[2])
+			out = minf(out, (limit - float(way[0])) / go)
+	return maxf(out, 0.0)
 
 
 static func _blocked(d: DungeonGen, p: Vector3, ceiling: float = INF) -> bool:

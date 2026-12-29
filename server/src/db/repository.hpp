@@ -173,6 +173,12 @@ struct GuildBankTakenRecord {
   int stacks = 0;
   std::uint64_t coin = 0;
 };
+struct GuildTrophyRecord {
+  std::string id;
+  std::string who;
+  std::int64_t at = 0;
+  int place = 0;
+};
 struct GuildBankRecord {
   std::int64_t guild_id = 0;
   std::uint64_t coin = 0;
@@ -181,6 +187,11 @@ struct GuildBankRecord {
   int rooms = 0;
   std::vector<GuildBankLimitRecord> limits;
   std::vector<GuildBankTakenRecord> taken;
+  // Phase 77: the guild's hall is paid for out of this, so it is stored along with it.
+  int hall = 0;  // 0 = none, 1 = the first of content/halls.json, ...
+  bool hall_open = false;
+  std::uint32_t crest = 0;
+  std::vector<GuildTrophyRecord> trophies;
 };
 
 // A group (Phase 12): its leader, loot rule and members in joining order. Name, level and class come

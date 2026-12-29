@@ -18,6 +18,7 @@
 ## each zone's frame rate over three seconds with vsync off, and how long the zone took to build;
 ## --stations draws each city's crafting stations on its yard ring, as the server places them (Phase 13).
 ## --delves [PLACE] (Phase 76) photographs an elder's floor of each kind of delve: its two doors shut and open, and the hoard.
+## --halls [KIND] (Phase 77) photographs the guild halls with their trophies and a crest, crests on cloaks, and the steward's window.
 ## --sky H1,H2,... (with --zones) photographs each zone at those hours of the day instead, and --weather
 ## K1,K2,... in each of those weathers at strength 85 (Phase 24): zone_<id>_<hour>_<weather>.png.
 extends Node3D
@@ -36,6 +37,8 @@ const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
 const CameraRig := preload("res://scripts/world/camera_rig.gd")
 const CampStock := preload("res://scripts/world/camp_stock.gd")
+const Crest := preload("res://scripts/ui/crest.gd")
+const HallUi := preload("res://scripts/ui/hall_ui.gd")
 const TIMEOUT_S: float = 120.0
 const ZONES_TIMEOUT_S: float = 900.0
 const OUTFITS: Array = [["cloth", "wizard"], ["leather", "druid"], ["chain", "ranger"], ["plate", "warrior"]]
@@ -63,14 +66,14 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	# Never hang: quit even if something below stalls.
-	get_tree().create_timer(ZONES_TIMEOUT_S if ["--zones", "--delves"].any(func(a: String) -> bool: return OS.get_cmdline_user_args().has(a)) else TIMEOUT_S).timeout.connect(func() -> void:
+	get_tree().create_timer(ZONES_TIMEOUT_S if ["--zones", "--delves", "--halls"].any(func(a: String) -> bool: return OS.get_cmdline_user_args().has(a)) else TIMEOUT_S).timeout.connect(func() -> void:
 		push_error("lineup: timed out")
 		get_tree().quit(1))
 	get_window().size = Vector2i(1920, 1080)
 	_camera = Camera3D.new()
 	_camera.fov = 40.0
 	add_child(_camera)
-	if ["--zones", "--stock", "--rail", "--manners", "--delves"].any(func(a: String) -> bool: return OS.get_cmdline_user_args().has(a)):
+	if ["--zones", "--stock", "--rail", "--manners", "--delves", "--halls"].any(func(a: String) -> bool: return OS.get_cmdline_user_args().has(a)):
 		_run.call_deferred()  # each zone brings its own sky, light and ground (--stock and --rail build some too)
 		return
 	var env: WorldEnvironment = WorldEnvironment.new()
@@ -104,6 +107,12 @@ func _run() -> void:
 	if delves >= 0:  # Phase 76
 		var place: String = OS.get_cmdline_user_args()[delves + 1] if delves + 1 < OS.get_cmdline_user_args().size() else ""
 		await _delve_views("" if place.begins_with("--") else place)
+		get_tree().quit(1 if _failed > 0 else 0)
+		return
+	var halls: int = OS.get_cmdline_user_args().find("--halls")
+	if halls >= 0:  # Phase 77
+		var kind: String = OS.get_cmdline_user_args()[halls + 1] if halls + 1 < OS.get_cmdline_user_args().size() else ""
+		await _hall_views("" if kind.begins_with("--") else kind)
 		get_tree().quit(1 if _failed > 0 else 0)
 		return
 	if OS.get_cmdline_user_args().has("--effects"):
@@ -1513,6 +1522,114 @@ func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool 
 
 ## Phase 76: an elder's floor of each kind of delve (or of one): the keeper's door from the corridor, shut and open, the hoard's
 ## from the keeper's room, the hoard, and a wardstone and a lamp before orcs.
+func _hall_views(only: String) -> void:
+	var crest: int = Crest.pack({"pattern": 4, "symbol": 7, "field": 9, "second": 1, "mark": 2})
+	var all: Array = Crest.doc()["trophies"] as Array
+	if only != "" and not (Crest.doc()["halls"] as Array).any(func(h: Dictionary) -> bool: return str(h["id"]) == only):
+		push_error("lineup: no such hall: " + only)
+		_failed += 1
+		return
+	for h: Dictionary in Crest.doc()["halls"]:
+		var kind: String = str(h["id"])
+		if only != "" and kind != only:
+			continue
+		var z: ZoneData = ZoneData.new()
+		z.load_hall(kind, "hall:1:1", str(h["name"]))
+		var root: Node3D = Node3D.new()
+		add_child(root)
+		ZoneBuilder.build(root, z)
+		var stand: Array = []
+		var plinths: Array = h["plinths"] as Array
+		for i: int in range(mini(plinths.size() - 1, all.size())):  # (one is left empty)
+			stand.append({"id": str((all[i] as Dictionary)["id"]), "who": "Aldric", "at": 1790000000, "place": i + 1})
+		var view: Node3D = root.get_node("HallView") as Node3D
+		view.call("show_state", {"guild": "The Ashen Company", "crest": crest, "trophies": stand})
+		var spawn: Dictionary = (h["zone"] as Dictionary)["safe_spawn"] as Dictionary
+		var at: Vector2 = Vector2(float(spawn["x"]), float(spawn["z"]))
+		var shown: int = 0
+		for who: Array in [["highlander", 1, "paladin", "martial_back_t5", Vector2(0.0, -2.2)], ["vaelith", 0, "wizard", "mystic_back_t4", Vector2(1.6, -2.6)]]:
+			var v: CharacterVisual = CharacterVisual.new()
+			v.build(VisualLibrary.player_look(str(who[0]), int(who[1]), str(who[2]), {"main_hand": "", "off_hand": "", "ranged": "", "chest": "plate_t5_chest" if shown == 0 else "cloth_t4_chest", "head": "", "back": str(who[3])}))
+			v.set_crest(crest)
+			var stands: Node3D = Node3D.new()
+			stands.add_child(v)
+			var p: Vector2 = at + (who[4] as Vector2)
+			stands.position = Vector3(p.x, z.geom.height(p.x, p.y), p.y)
+			root.add_child(stands)
+			shown += 1
+		var box: Rect2 = z.bounds
+		var high: float = float(h["height"])
+		if h == (Crest.doc()["halls"] as Array)[0]:
+			await _crests(crest)
+		_camera.fov = 65.0
+		_camera.far = 300.0
+		var first: Dictionary = plinths[0] as Dictionary
+		var front: Vector2 = Vector2(float(first["x"]), float(first["z"]))
+		var away: Vector2 = -Vector2(sin(float(first["yaw"])), cos(float(first["yaw"])))
+		var views: Array = [
+			["in", Vector3(at.x, 2.6, minf(at.y + 4.5, box.end.y - 0.5)), Vector3(0.0, 1.6, box.position.y)],
+			["back", Vector3(box.position.x * 0.55, high * 0.55, box.position.y + 1.5), Vector3(0.0, 1.2, box.end.y)],
+			["trophy", Vector3(front.x - away.x * -3.2, 1.9, front.y + away.y * 3.2 + 0.8), Vector3(front.x, 1.5, front.y)],
+			["cloak", Vector3(at.x + 0.7, 1.7, at.y + 0.4), Vector3(at.x + 0.7, 1.1, at.y - 2.4)]]
+		for w: Array in views:
+			_camera.position = w[1] as Vector3
+			_camera.look_at(w[2] as Vector3)
+			await _settle(45)
+			await _save("hall_%s_%s.png" % [kind, str(w[0])])
+		if OS.get_cmdline_user_args().has("--fps"):
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+			_camera.position = (views[0] as Array)[1]
+			_camera.look_at((views[0] as Array)[2])
+			await _settle(30)
+			var began: int = Time.get_ticks_msec()
+			await _settle(200)
+			print("lineup: hall %s fps %.1f" % [kind, 200000.0 / maxi(1, Time.get_ticks_msec() - began)])
+		root.queue_free()
+		await get_tree().process_frame
+	var layer: CanvasLayer = CanvasLayer.new()
+	add_child(layer)
+	var ui: Control = HallUi.new()
+	layer.add_child(ui)
+	var won: Array = []
+	for i: int in range(6):
+		won.append({"id": str((all[i * 3] as Dictionary)["id"]), "who": "Aldric", "at": 1790000000 + i * 90000, "place": i})
+	ui.call("show_window", {"npc_id": 1, "name": "Hall-steward Orwen", "text": "Four walls, a roof, and your own sign over the door. Shall I show you what there is?", "guild": "The Ashen Company",
+		"hall": "lodge", "next": "great_hall", "coin": 912500, "leads": true, "keeps": true, "open": true, "inside": true, "crest": crest, "trophies": won,
+		"guests": [{"guild": "Lanternbearers", "hall": "keep", "inside": 4}, {"guild": "Saltmarsh Irregulars", "hall": "lodge", "inside": 0}]})
+	var tabs: TabContainer = ui.get("_tabs") as TabContainer
+	for t: int in range(3):
+		tabs.current_tab = t
+		await _settle(15)
+		await _save("hall_window_%d.png" % (t + 1))
+
+
+## Every cloak and shawl with a crest on it, on a tall body and a short one.
+func _crests(crest: int) -> void:
+	var row: Array = []
+	for cut: String in ["cloak", "shawl"]:
+		for t: int in range(1, 5):
+			row.append([cut, t * 2])
+	var bodies: Array = _fitted_models()
+	var rows: Array[Node3D] = []
+	for y: int in range(2):
+		for k: int in range(row.size()):
+			var v: CharacterVisual = CharacterVisual.new()
+			v.build(_cloaked(str(bodies[(k * 5 + y * 3) % bodies.size()]), "leather", str((row[k] as Array)[0]), int((row[k] as Array)[1])))
+			v.set_crest(crest)
+			var stands: Node3D = Node3D.new()
+			stands.add_child(v)
+			stands.position = Vector3(1.5 * (k - 3.5), 500.0 - 2.4 * y, 0.0)
+			add_child(stands)
+			rows.append(stands)
+	_camera.fov = 40.0
+	_camera.position = Vector3(0.0, 500.0, 10.0)
+	_camera.look_at(Vector3(0.0, 499.6, 0.0))
+	await _settle(20)
+	await _save("hall_crests.png")
+	for n: Node3D in rows:
+		n.queue_free()
+
+
 func _delve_views(only: String) -> void:
 	var places: Dictionary = (JSON.parse_string(FileAccess.get_file_as_string("res://data/delves.json")) as Dictionary)["places"]
 	if only != "" and not places.has(only):

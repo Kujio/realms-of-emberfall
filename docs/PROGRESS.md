@@ -47,6 +47,7 @@ the gaps recorded below.
 - [x] Phase 74: Player bodies (40 bodies made from the pack's: the women of the orcs, dwarves, gnomes and halflings, the Frostmane and Duskborn as peoples of their own, and every outfit another race used to lend; client only; version 0.67.0, protocol v45)
 - [x] Phase 75: Make your own character (five faces, up to a dozen hairstyles, beards, markings, and skin, hair and eye colours for every race and gender, chosen when a character is made and shown to everybody; barbers in the three cities; masks and veils that show; version 0.68.0, protocol v46, schema v18)
 - [x] Phase 76: Deeper delves (an elder keeper on every fifth floor, with a hoard behind it to choose from; doors that shut; floors that ask for something: wards to break, a captive to free, a lamp to hold; orcs of our own, and an eighth kind of place; a list for those who went alone; version 0.69.0, protocol v47, schema v19)
+- [x] Phase 77: Guild halls (three halls modelled in Blender for a guild to buy, with a vault, a banker and crafting stations in them; 22 trophies for what its members have slain; a crest of the guild's own on cloaks and banners; version 0.70.0, protocol v48, schema v20)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
@@ -87,6 +88,36 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 77: Guild halls (completed 2026-12-29, version 0.70.0)
+
+Protocol v48, so clients must be updated with the server. The database goes to schema v20 (three columns for each guild and one new table), which the server does by itself at its first start: back it up before. No zone's layout has changed.
+
+**Done**
+- **Three halls**, each bought in place of the last by the guild's leader, out of the guild bank. They are modelled in Blender with their own light painted on:
+
+| | cost | bank places | plinths | who and what is in it |
+|---|---|---|---|---|
+| The Lodge | 250p | +24 | 8 | steward, banker |
+| The Great Hall | 1200p | +56 | 14 | and a supplier, forge, loom and oven |
+| The Keep | 4000p | +104 | 22 | and an auctioneer and all six crafting stations |
+
+- **Hall-stewards** in the three cities sell the halls and show people in; `/hall` does it from anywhere in a city. One comes out where one went in. When a better hall is bought, everybody inside is moved over to it.
+- **Open doors**: a guild may let in anybody. The steward lists the halls that are open; `/hall GUILD` goes there. When the doors shut, guests are shown out.
+- **Trophies**: 22 things that named creatures, bosses and the four kinds of world event leave to the guild of whoever has a share in beating them. They stand on plinths with the winner's name; those with the right to may move them.
+- **Crests**: ten patterns, sixteen signs and sixteen colours. The crest is on every member's cloak and their companions', on the hall's banners and in the guild window. No hall is needed for one.
+- **More bank space**: a hall's places come on top of the 96 that could be bought before, to 200 in all.
+- `/gm hall set N` and `/gm hall trophy ID`.
+
+**Checks**: server tests for buying, going in and out, guests, a full hall, a better hall with people in it, a guild that ends, corpses, crests, trophies, a restart and nonsense from a client; client tests for the same layouts, the camera, the
+window, crests and trophies; the validator's self-test breaks the new tables too. The live test goes through all three halls on a real server (`--autotest --hall`).
+
+**Stubbed / left out**
+- Kills from before this version win no trophies: nobody wrote down which guild they were for.
+- Halls cannot be furnished: what may be chosen is the crest and what stands on the plinths.
+- No fights between guilds or players.
+
+**Next**: furniture to choose; the things named under Phase 76.
 
 ### Phase 76: Deeper delves (completed 2026-12-28, version 0.69.0)
 

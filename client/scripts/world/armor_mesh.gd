@@ -391,7 +391,7 @@ static func _add_fitted(socket: Dictionary, bone: int, part: Dictionary, paint: 
 	b.resize(many * 4)  # (zeros)
 	w.resize(many * 4)
 	if socket.has("rig"):  # Phase 73: it bends with more than one bone
-		var of: Array = _rigged(socket, part["points"] as PackedVector3Array)
+		var of: Array = rigged(socket, part["points"] as PackedVector3Array)
 		var flip: bool = turned(socket)
 		for i: int in range(many):
 			var from: int = corners[i if flip else i - i % 3 + (3 - i % 3) % 3]  # (as _add winds them)
@@ -411,7 +411,7 @@ static func _add_fitted(socket: Dictionary, bone: int, part: Dictionary, paint: 
 
 
 ## How much of each bone every point of a part follows, from the rings it lies between: [{joint: share}, ...], four at most.
-static func _rigged(socket: Dictionary, points: PackedVector3Array) -> Array:
+static func rigged(socket: Dictionary, points: PackedVector3Array) -> Array:
 	var rings: Array = socket["rig"] as Array
 	var out: Array = []
 	for p: Vector3 in points:
@@ -577,6 +577,24 @@ static func material(looks: Dictionary) -> StandardMaterial3D:
 
 static func _v3(a: Variant) -> Vector3:
 	return Vector3(float((a as Array)[0]), float((a as Array)[1]), float((a as Array)[2]))
+
+
+## Phase 77: where a body wears something ({} = nowhere), and a piece's triangles round that place, three points each.
+static func socket_of(model_id: String, socket: String) -> Dictionary:
+	_load()
+	return ((_fit.get(model_id, {}) as Dictionary).get("sockets", {}) as Dictionary).get(socket, {}) as Dictionary
+
+
+static func triangles_of(piece_id: String, socket: String) -> PackedVector3Array:
+	_load()
+	var out: PackedVector3Array = PackedVector3Array()
+	if not _pieces.has(piece_id):
+		return out
+	for part: Dictionary in _unpacked(piece_id):
+		if str(part["socket"]) == socket:
+			for c: int in part["corners"] as PackedInt32Array:
+				out.append((part["points"] as PackedVector3Array)[c])
+	return out
 
 
 ## For the tests: forget everything built so far.
