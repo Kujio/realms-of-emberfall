@@ -599,10 +599,11 @@ void Zone::delve_hoard_go(EntityId player, ZoneSink& sink) {
   if (!p || !delve_) return;
   const auto it = delve_->hoard.find(p->char_id);
   if (it == delve_->hoard.end() || it->second.empty()) return;
-  const DelveOffer last = it->second.back();
   it->second.clear();
+  const DelveTally* t = content_.delves.tally_for(delve_->setup.level);
+  const DelveOffer last{t ? t->item : std::string(), content_.delves.rules.hoard_tallies};
   const ItemDef* d = content_.find_item(last.item);
-  if (!d) return;
+  if (!d || last.count <= 0) return;  // (a hoard may be without)
   Inventory trial = p->inv;
   ItemStackState st{d->id, last.count, 0};
   if (!lore_conflict(p->inv, *d) && game::give_item(trial, content_, st)) {

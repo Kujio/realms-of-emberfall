@@ -570,7 +570,7 @@ def keeper_rows(fams: dict[str, dict]) -> list[dict]:
     for mid, lvl in delves.wards():
         ward = row(mid, delves.WARD[1], fams["golem"], lvl, model=delves.WARD[2], scale=1.0, biomes=[], faction="elementals", hp_mult=2.4, damage_mult=0.1,
                    aggro_radius=0, assist=False, assist_radius=0, wander_radius=0, charm_immune=True, stun_immune=True, specials=[])
-        rows.append({k: v for k, v in ward.items() if k not in ("trade", "specials")})
+        rows.append({k: v for k, v in ward.items() if k not in ("trade", "specials")} | {"family": "delve"})  # (nobody's people)
     for mid, name, model in [*delves.CAPTIVES, delves.LAMP, delves.HOARD]:
         rows.append({"id": mid, "name": name, "level": 5, "model": model, "scale": 1.0, "hp_mult": 1.0, "damage_mult": 0.5, "attack_delay": 3.0, "run_speed": 5.0,
                      "aggro_radius": 0, "assist": False, "assist_radius": 0, "faction": "emberhold_watch", "flee_hp_pct": 0.0, "wander_radius": 0, "leash_radius": 60,

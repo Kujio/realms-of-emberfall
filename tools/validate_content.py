@@ -1955,6 +1955,7 @@ SELF_TESTS = [
     ("delves.json", lambda d: d["places"][0].__setitem__("dais", "yes"), "'dais' must be true or false"),
     ("delves.json", lambda d: d["places"][0]["folk"].append("no_such_mob"), "folk names unknown mob 'no_such_mob'"),
     ("delves.json", lambda d: d["places"][0]["folk"].append("the_rattle_king"), "which is not one of many"),
+    ("delves.json", lambda d: d["places"][0]["folk"].append("delve_ward_8"), "'delve_ward_8', which is not one of many"),
     ("delves.json", lambda d: d["places"][0]["folk"].append(d["places"][0]["folk"][0]), "folk names one twice"),
     ("delves.json", lambda d: d["places"][0].__setitem__("folk", ["field_rat"]), "at least 3 kinds of folk"),
     ("delves.json", lambda d: d["places"][0].__setitem__("folk", d["places"][0]["folk"][:6]), "fewer than 3 kinds of folk within"),

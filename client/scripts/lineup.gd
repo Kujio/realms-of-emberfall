@@ -1532,12 +1532,16 @@ func _delve_views(only: String) -> void:
 			_failed += 1
 			root.queue_free()
 			continue
+		var stood: Array[CharacterVisual] = []
 		var stand: Callable = func(model: String, at: Vector2, face: Vector2) -> void:
 			var v: CharacterVisual = CharacterVisual.new()
 			v.build(VisualLibrary.mob_look(model))
-			v.position = Vector3(at.x, z.geom.height(at.x, at.y), at.y)
-			v.rotation.y = atan2(at.x - face.x, at.y - face.y)
-			root.add_child(v)
+			stood.append(v)
+			var place_of: Node3D = Node3D.new()  # (a visual turns itself against its parent's heading)
+			place_of.add_child(v)
+			place_of.position = Vector3(at.x, z.geom.height(at.x, at.y), at.y)
+			place_of.rotation.y = atan2(at.x - face.x, at.y - face.y)
+			root.add_child(place_of)
 		var hoard: Vector2 = d.room_center(d.vault_room)
 		var mid: Vector2 = d.room_center(d.boss)
 		stand.call("delve_hoard", hoard, hoard + (mid - hoard).normalized())
@@ -1570,6 +1574,8 @@ func _delve_views(only: String) -> void:
 		_camera.position = Vector3(hall.x, 2.0, hall.y + 7.2)
 		_camera.look_at(Vector3(hall.x, 1.3, hall.y))
 		for f: int in range(16):
+			for v: CharacterVisual in stood:
+				v.step(0.05, 0.0, false, (v.get_parent() as Node3D).rotation.y)
 			await get_tree().process_frame
 		await _save("delve_%s_folk.png" % place)
 		root.queue_free()

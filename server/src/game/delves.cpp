@@ -552,7 +552,7 @@ void validate_delves(const Content& c, std::vector<std::string>& e) {
         continue;
       }
       if (!folk.insert(id).second) e.push_back(w + "folk names '" + id + "' twice");
-      if (m->guard || m->civilian || m->boss || m->named) e.push_back(w + "folk names '" + id + "', which is not one of many");
+      if (m->guard || m->civilian || m->boss || m->named || std::find(dc.wards.begin(), dc.wards.end(), id) != dc.wards.end()) e.push_back(w + "folk names '" + id + "', which is not one of many");
       looks.insert(m->model);
     }
     if (looks.size() < 3) e.push_back(w + "needs at least 3 kinds of folk that do not look the same");

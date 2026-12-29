@@ -91,7 +91,7 @@ def check_twist(c, t: dict) -> None:
         c.err(f"{w}: changes nothing")
 
 
-def check_place(c, p: dict, mobs: dict, zone_ids: set, kept: set, levels: range) -> None:
+def check_place(c, p: dict, mobs: dict, zone_ids: set, kept: set, levels: range, has_elders: bool, wards: set) -> None:
     w = f"delve place '{p.get('id')}'"
     check_words(c, w, p)
     if isinstance(p.get("id"), str) and p["id"] in zone_ids:
@@ -121,7 +121,7 @@ def check_place(c, p: dict, mobs: dict, zone_ids: set, kept: set, levels: range)
         m = mobs.get(mid)
         if m is None:
             c.err(f"{w}: folk names unknown mob '{mid}'")
-        elif m.get("guard") or m.get("civilian") or m.get("boss") or m.get("named"):
+        elif m.get("guard") or m.get("civilian") or m.get("boss") or m.get("named") or mid in wards:
             c.err(f"{w}: folk names '{mid}', which is not one of many")
         else:
             folk.append(m)
@@ -129,7 +129,7 @@ def check_place(c, p: dict, mobs: dict, zone_ids: set, kept: set, levels: range)
         c.err(f"{w}: needs at least 3 kinds of folk that do not look the same")
     if not lists["keepers"]:
         c.err(f"{w}: needs a keeper")
-    if not lists["elders"]:
+    if has_elders and not lists["elders"]:
         c.err(f"{w}: needs an elder keeper")
     for mid in lists["keepers"] + lists["elders"]:
         m = mobs.get(mid)
@@ -241,8 +241,10 @@ def check_delves(c, doc, items: dict, mobs: dict, zones: list[dict], npcs: list[
         c.err(f"delves.places: at least {WAYS + 1} are needed")
     low = min(max(1, rules["min_level"]), max_level)
     kept: set = set()
+    props = doc.get("props")
+    wards = {x for x in (props.get("wards") if isinstance(props, dict) and isinstance(props.get("wards"), list) else []) if isinstance(x, str)}
     for p in places:
-        check_place(c, p, mobs, {z.get("id") for z in zones}, kept, range(low, max_level + min(max(0, rules["most_levels"]), 10) + 1))
+        check_place(c, p, mobs, {z.get("id") for z in zones}, kept, range(low, max_level + min(max(0, rules["most_levels"]), 10) + 1), rules["elder_every"] > 0, wards)
     # Somebody opens them in every city.
     at = {n.get("zone") for n in npcs if n.get("role") == "delver"}
     for z in zones:

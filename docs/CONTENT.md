@@ -308,8 +308,8 @@ A delve is a dungeon made for one party, floor by floor. `delves.json` is genera
 - `PLACES`: a kind of place: its look (`theme`, as a zone's), how it is furnished (`columns`, `alcoves`, `dais`, as a dungeon's), the mob families
   whose creatures live there (and more of them by id), and its keeper. A floor picks three kinds of creature near its level, and moves
   them to it. `gen_mobs.py` makes each keeper at the levels of `KEEPER_LEVELS`; a floor takes the nearest.
-- `ELDERS` (Phase 76): the elder keeper of each place, met on every `elder_every`th floor. Like the keepers, and larger (`ELDER_SIZE`), with two stages, each with
-  a marked attack of its own.
+- `ELDERS` (Phase 76): the elder keeper of each place, met on every `elder_every`th floor. Like the keepers, with `ELDER_SIZE` for their health and
+  damage (how large one looks is the scale in its own row), and a fight in three parts: the beginning and two stages, each with a marked attack more.
 - `GOALS`: what a floor may ask for before the keeper's door opens. The four ids are the server's; the words are free. From floor `goals_from` on, `goal_share` of the ways ask for something other than the hunt,
   and the elders' floors always for the hunt. `WARD`, `CAPTIVES`, `LAMP` and `HOARD` are what stands about for them.
 - `HOARD_GEAR`: what lies behind an elder, by the tier of the floor: found nowhere else. Each who was there is shown two pieces they have not got yet, of their class's kind
