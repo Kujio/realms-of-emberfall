@@ -140,6 +140,18 @@ def mob_spell(kind: str, level: int) -> str:
         "sweeping_blade": ("Sweeping Blade", "nuke", "none", [{"type": "damage", "base": max(3, round(mh * 1.3))}], "A long, slow, heavy swing."),
         "glass_shards": ("Glass Shards", "nuke", "none", [{"type": "damage", "base": max(3, round(mh * 1.3))}], "A spray of black splinters."),
         "scorching_breath": ("Scorching Breath", "nuke", "fire", [{"type": "damage", "base": max(3, round(mh * 1.4))}], "A short breath of flame."),
+        # Phase 76: what the elder keepers of the delves have for themselves.
+        "many_hands": ("Many Hands", "nuke", "disease", [{"type": "damage", "base": max(4, round(mh * 1.5))}, {"type": "snare", "value": 40, "duration": 6}],
+                       "Hands come up through the floor, and take hold."),
+        "false_lamps": ("False Lamps", "nuke", "magic", [{"type": "damage", "base": max(4, round(mh * 1.7))}], "Little lights drift down, and burst."),
+        "open_furnace": ("Open Furnace", "nuke", "fire", [{"type": "damage", "base": max(4, round(mh * 1.9))}], "A furnace door swings wide."),
+        "hundred_legs": ("A Hundred Legs", "nuke", "poison", [{"type": "damage", "base": max(4, round(mh * 1.6))},
+                                                             {"type": "dot", "base": max(1, round(mh * 0.15)), "duration": 9, "tick": 3}], "It runs, and runs, and is still running over you."),
+        "blank_blessing": ("Blank Blessing", "nuke", "magic", [{"type": "damage", "base": max(4, round(mh * 1.7))}], "For a moment, you are nobody in particular."),
+        "victory_lap": ("Victory Lap", "nuke", "none", [{"type": "damage", "base": max(4, round(mh * 1.7))}, {"type": "stun", "duration": 1.5}], "It takes the whole length of the pit at a run."),
+        "royal_decree": ("Royal Decree", "nuke", "none", [{"type": "damage", "base": max(4, round(mh * 1.8))}], "A word runs out along the floor in a cross of black iron."),
+        "war_drums": ("Drums of War", "nuke", "none", [{"type": "damage", "base": max(4, round(mh * 1.7))}], "The floor itself is beaten like a drum."),
+        "red_volley": ("Red Volley", "nuke", "none", [{"type": "damage", "base": max(4, round(mh * 1.6))}], "Red-fletched arrows come down out of the dark."),
         # Support (cast on the caster's allies, Phase 15).
         "mend": ("Dark Mending", "heal", "none", [{"type": "heal", "base": max(5, round(hp * 0.25))}], "Shadow knits torn flesh."),
         "renewal": ("Tidal Renewal", "hot", "none", [{"type": "hot", "base": max(2, round(hp * 0.06)), "duration": 12, "tick": 3}],
@@ -165,6 +177,14 @@ BEHAVIOUR = {
     "social": (16, 20, 0.1, 8, 100, 120), "undead": (18, 16, 0.0, 6, 100, 120), "brute": (18, 0, 0.0, 10, 110, 180),
     "construct": (14, 0, 0.0, 4, 100, 180), "guardian": (20, 20, 0.0, 4, 120, 240),
 }
+
+# Phase 76: (id, name, level, kind) of the Ashtusk.
+ORCS = [("ashtusk_digger", "an Ashtusk digger", 5, "raider"), ("ashtusk_bonesinger", "an Ashtusk bonesinger", 8, "hexer"), ("ashtusk_hauler", "an Ashtusk hauler", 12, "brute"),
+        ("ashtusk_raider", "an Ashtusk raider", 16, "raider"), ("ashtusk_hexer", "an Ashtusk hexer", 20, "hexer"), ("ashtusk_gatebreaker", "an Ashtusk gatebreaker", 24, "brute"),
+        ("ashtusk_reaver", "an Ashtusk reaver", 28, "raider"), ("ashtusk_emberseer", "an Ashtusk emberseer", 32, "hexer"), ("ashtusk_ironback", "an Ashtusk ironback", 36, "brute"),
+        ("ashtusk_warblade", "an Ashtusk warblade", 40, "raider"), ("ashtusk_deathsinger", "an Ashtusk deathsinger", 44, "hexer"), ("ashtusk_wallbreaker", "an Ashtusk wallbreaker", 48, "brute"),
+        ("ashtusk_bannerguard", "an Ashtusk bannerguard", 52, "raider"), ("ashtusk_farseer", "an Ashtusk farseer", 55, "hexer"), ("ashtusk_mountain", "an Ashtusk mountain", 58, "brute")]
+ORC_MODELS = {"raider": "eb_orc_raider", "hexer": "eb_orc_hexer", "brute": "pf_orc_brute"}
 
 # Each family: model, body, biomes, faction, behaviour, scale, hp, damage, delay, speed, resists, trade item, tiers,
 # specials(level) -> list. Tiers: (id, name, level).
@@ -275,6 +295,14 @@ FAMILIES = [
      "scale": 1.1, "hp": 1.15, "dmg": 1.05, "delay": 2.8, "speed": 5.5, "trade": "horror_ichor", "resists": {"disease": 40},
      "tiers": [("fen_lurker", "a fen lurker", 24), ("mire_horror", "a mire horror", 29)],
      "specials": lambda L: [{"type": "proc", "effect": mob_spell("plague", L), "chance": 0.12}]},
+    # Phase 76: the Ashtusk, morrok who went below long ago: only the delves have them.
+    {"key": "orc", "model": "eb_orc_raider", "body": "humanoid", "biomes": [], "faction": "ashtusk", "beh": "social",
+     "scale": 1.0, "hp": 1.1, "dmg": 1.05, "delay": 2.8, "speed": 6.5, "trade": "ashtusk_warknot",
+     "tiers": [(mid, name, lvl) for mid, name, lvl, _ in ORCS],
+     "specials": lambda L: {"raider": [{"type": "enrage", "below": 0.25, "value": 35}],
+                            "hexer": [{"type": "cast", "effect": mob_spell("firebolt", L), "every": 13, "range": 32},
+                                      {"type": "support", "effect": mob_spell("war_chant", L), "every": 22, "range": 20, "message": "shakes the bones, and sings of the war to come."}],
+                            "brute": [{"type": "rampage", "chance": 0.1}]}[next((k for _, _, lvl, k in ORCS if lvl == L), "brute")]},
 ]
 
 # ------------------------------------------------------------------------------------------- factions
@@ -302,6 +330,7 @@ FACTIONS = [
     ("giants", "The Giant Clans", -1000, {}, {"cragmouth_guard": 3}, "Ogres, trolls and giants."),
     ("dragonkin", "Dragonkin", -1000, {}, {"emberhold_watch": 2, "thornwood_wardens": 2, "cragmouth_guard": 2}, "Drakes and the Emberwyrm's brood."),
     ("abominations", "Abominations", -1000, {}, {}, "Horrors of the bogs."),
+    ("ashtusk", "The Ashtusk", -1000, {}, {"cragmouth_guard": 2, "emberhold_watch": 1, "thornwood_wardens": 1}, "Morrok who went below to wait for a war, and are waiting still."),
 ]
 # City guards: (id, name, faction, model level) - placed in the hubs by tools/gen_world.py.
 GUARDS = [("emberhold_watchman", "an Emberhold watchman", "emberhold_watch"), ("thornwood_warden", "a Thornwood warden", "thornwood_wardens"),
@@ -533,11 +562,20 @@ def resolve_specials(specials: list[dict], level: int) -> list[dict]:
 def keeper_rows(fams: dict[str, dict]) -> list[dict]:
     """Phase 66: the keepers of the delves (tools/delves.py), one for every kind of place, each made for several levels."""
     rows = []
-    hp, dmg = delves.KEEPER_SIZE
-    for mid, (_, name, fk, model, scale, specials), lvl in delves.keepers():
+    for mid, (_, name, fk, model, scale, specials), lvl, (hp, dmg) in [(*k, delves.KEEPER_SIZE) for k in delves.keepers()] + [(*k, delves.ELDER_SIZE) for k in delves.elders()]:
         rows.append(row(mid, name, fams[fk], lvl, model=model, scale=scale, biomes=[], named=True, charm_immune=True, stun_immune=True,
                         hp_mult=round(fams[fk]["hp"] * hp, 2), damage_mult=round(fams[fk]["dmg"] * dmg, 2), aggro_radius=20, flee_hp_pct=0.0,
                         wander_radius=0, leash_radius=150, specials=resolve_specials(specials, lvl)))
+    # Phase 76: what stands about on a floor that asks for something: wards to break, and what nobody can fight.
+    for mid, lvl in delves.wards():
+        ward = row(mid, delves.WARD[1], fams["golem"], lvl, model=delves.WARD[2], scale=1.0, biomes=[], faction="elementals", hp_mult=2.4, damage_mult=0.1,
+                   aggro_radius=0, assist=False, assist_radius=0, wander_radius=0, charm_immune=True, stun_immune=True, specials=[])
+        rows.append({k: v for k, v in ward.items() if k not in ("trade", "specials")} | {"family": "delve"})  # (nobody's people)
+    for mid, name, model in [*delves.CAPTIVES, delves.LAMP, delves.HOARD]:
+        rows.append({"id": mid, "name": name, "level": 5, "model": model, "scale": 1.0, "hp_mult": 1.0, "damage_mult": 0.5, "attack_delay": 3.0, "run_speed": 5.0,
+                     "aggro_radius": 0, "assist": False, "assist_radius": 0, "faction": "emberhold_watch", "flee_hp_pct": 0.0, "wander_radius": 0, "leash_radius": 60,
+                     "respawn_seconds": 120, "stun_immune": True, "charm_immune": True, "body": "humanoid" if model.startswith("pf_") else "construct",
+                     "biomes": [], "family": "delve", "civilian": True})
     return rows
 
 
@@ -579,7 +617,8 @@ def main() -> int:
     rows: list[dict] = []
     for f in FAMILIES:
         for mid, name, lvl in f["tiers"]:
-            rows.append(row(mid, name, f, lvl, **({"barks": CAMP_BARKS[f["key"]]} if f["key"] in CAMP_BARKS else {})))
+            rows.append(row(mid, name, f, lvl, **({"barks": CAMP_BARKS[f["key"]]} if f["key"] in CAMP_BARKS else {}),
+                            **({"model": ORC_MODELS[next(k for i, _, _, k in ORCS if i == mid)]} if f["key"] == "orc" else {})))
     for d in DUNGEONS:
         did = d["id"]
         raid = d.get("raid", False)

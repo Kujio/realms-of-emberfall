@@ -16,6 +16,7 @@
     {"id": "fire", "name": "Spawn of the Cinderspire", "default": -1000, "description": "Imps and other creatures of fire."},
     {"id": "giants", "name": "The Giant Clans", "default": -1000, "hits": {"cragmouth_guard": 3}, "description": "Ogres, trolls and giants."},
     {"id": "dragonkin", "name": "Dragonkin", "default": -1000, "hits": {"emberhold_watch": 2, "thornwood_wardens": 2, "cragmouth_guard": 2}, "description": "Drakes and the Emberwyrm's brood."},
-    {"id": "abominations", "name": "Abominations", "default": -1000, "description": "Horrors of the bogs."}
+    {"id": "abominations", "name": "Abominations", "default": -1000, "description": "Horrors of the bogs."},
+    {"id": "ashtusk", "name": "The Ashtusk", "default": -1000, "hits": {"cragmouth_guard": 2, "emberhold_watch": 1, "thornwood_wardens": 1}, "description": "Morrok who went below to wait for a war, and are waiting still."}
   ]
 }

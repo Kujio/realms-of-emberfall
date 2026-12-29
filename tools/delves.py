@@ -13,7 +13,24 @@ RULES = {
     "xp": 8, "xp_per_depth": 0.8, "xp_most": 24, "coin": 0.8, "coin_per_depth": 0.08,
     "tallies": 2, "depths_per_tally": 3, "most_tallies": 6,
     "most_open": 24, "empty_seconds": 300, "list_size": 10,
+    "goals_from": 2, "goal_share": 0.6, "wards": 3, "hold_waves": 3, "hold_seconds": 40,
+    "elder_every": 5, "elder_xp": 1.5, "elder_tallies": 2, "hoard_tallies": 8,
 }
+
+# Phase 76: what a floor may ask for before the door to its keeper opens (the ids are the server's: DelveGoalKind). The first
+# is the usual.
+GOALS = [
+    ("hunt", "Cull", "Put down enough of what lives here, and the keeper's door opens."),
+    ("wards", "Broken Seals", "Wardstones hold the keeper's door shut. Break every one. What is bound in them will not thank you."),
+    ("captive", "Somebody's Down There", "They hold a captive in the furthest room. Deal with the jailers: the captive knows the door."),
+    ("hold", "Keep It Lit", "There is a lamp in the furthest room. Stand by it, and keep off all who come to put it out."),
+]
+# What is about on such a floor. Wards are made for as many levels as keepers are; the rest nobody can fight.
+WARD = ("delve_ward", "a wardstone", "delve_ward")
+CAPTIVES = [("captive_prospector", "a lost prospector", "pf_farmer"), ("captive_scholar", "a stolen scholar", "pf_townswoman"),
+            ("captive_apprentice", "a warden's apprentice", "pf_villager")]
+LAMP = ("delve_lamp", "the old lamp", "delve_lamp")
+HOARD = ("delve_hoard", "the hoard", "delve_hoard")
 
 # (id, name, words, what it does): what it changes multiplies ("health", "damage", "speed" of foot, "pace" of blows,
 # "sight": from how far they come, "rest": how well one recovers, "coin"), or adds ("crowd" to a pack); "pay" is what the
@@ -87,10 +104,80 @@ PLACES = [
          {"type": "stage", "below": 0.5, "name": "Last Orders", "message": "The gate is shut. It has always been shut. Man the wall!"},
          {"type": "aoe", "effect": "glass_lances", "every": 18, "from": 0.5, "range": 22, "warn": 2.4, "shape": "line", "width": 4, "arms": 4,
           "message": "drives his sword into the flagstones!"}])),
+    # Phase 76
+    ("red_muster", "The Red Muster", "The Ashtusk went below to wait for a war. Nobody ever told them that it was over.",
+     {"biome": "lair", "ground": "#43302a", "wall": "#5c3a30", "fog": "#22100d"}, 35, 25, True, ["orc", "wolf"],
+     ["mangy_cur", "ash_wolf"],
+     ("drillmaster_ughrada", "Drillmaster Ughrada", "orc", "eb_orc_raider", 1.3, [
+         {"type": "aoe", "effect": "sweeping_blade", "every": 14, "range": 9, "warn": 2.4, "shape": "cone", "width": 100, "message": "By the numbers! One!"},
+         {"type": "stage", "below": 0.5, "name": "Live Drill", "message": "Sloppy! Again! And this time, bleed for it!"},
+         {"type": "aoe", "effect": "red_volley", "every": 17, "from": 0.5, "range": 4.5, "warn": 2.2, "spots": 4, "message": "Loose!"}])),
 ]
+
+# Phase 76: every few floors, instead of the keeper: place -> as a keeper, in three stages.
+ELDERS = {
+    "bonewright_cellars": ("the_masterwork", "The Masterwork", "skeleton", "pf_ghoul", 2.1, [
+        {"type": "aoe", "effect": "bone_gnash", "every": 13, "range": 7, "center": "self", "warn": 2.4, "message": "opens every mouth it was given!"},
+        {"type": "stage", "below": 0.7, "name": "Many Hands", "message": "It has everybody's hands. It has started to use them all."},
+        {"type": "aoe", "effect": "many_hands", "every": 17, "from": 0.7, "range": 4.5, "warn": 2.2, "spots": 4, "message": "reaches down, and the hands come up!"},
+        {"type": "stage", "below": 0.35, "name": "Unstitched", "message": "comes apart at the seams, and does not stop."},
+        {"type": "aoe", "effect": "bone_storm", "every": 21, "from": 0.35, "range": 16, "center": "self", "warn": 3.0, "shape": "ring", "width": 5,
+         "message": "throws out everything it can spare!"},
+        {"type": "enrage", "below": 0.35, "value": 20}]),
+    "drowned_galleries": ("what_the_lamps_were_for", "What the Lamps Were For", "horror", "pf_angler", 2.4, [
+        {"type": "aoe", "effect": "tidal_surge", "every": 13, "range": 24, "warn": 2.2, "shape": "line", "width": 6, "message": "swallows, and the hall begins to pour towards it!"},
+        {"type": "stage", "below": 0.7, "name": "Lights Out", "message": "One by one, the lamps go out. One of them was never a lamp."},
+        {"type": "aoe", "effect": "false_lamps", "every": 17, "from": 0.7, "range": 4.5, "warn": 2.2, "spots": 4, "message": "sets its little lights adrift!"},
+        {"type": "stage", "below": 0.35, "name": "The Whole Mouth", "message": "opens the rest of its mouth."},
+        {"type": "aoe", "effect": "tidal_crash", "every": 21, "from": 0.35, "range": 14, "warn": 2.8, "shape": "cone", "width": 100, "message": "breathes out, and here comes the sea!"},
+        {"type": "enrage", "below": 0.35, "value": 20}]),
+    "old_slagworks": ("last_of_the_stokers", "The Last of the Stokers", "giant", "pf_ashen_troll", 1.7, [
+        {"type": "aoe", "effect": "ground_slam", "every": 13, "range": 8, "center": "self", "warn": 2.6, "message": "brings the great shovel down!"},
+        {"type": "stage", "below": 0.7, "name": "Open the Doors", "message": "Too cold in here. Always too cold. Open the doors!"},
+        {"type": "aoe", "effect": "open_furnace", "every": 17, "from": 0.7, "range": 15, "warn": 2.6, "shape": "cone", "width": 70, "message": "kicks a furnace door wide!"},
+        {"type": "stage", "below": 0.35, "name": "White Heat", "message": "Now it is warm. Now we can work!"},
+        {"type": "aoe", "effect": "cinder_rain", "every": 21, "from": 0.35, "range": 4.5, "warn": 2.4, "spots": 5, "message": "heaves a shovelful of fire at the roof!"},
+        {"type": "enrage", "below": 0.35, "value": 20}]),
+    "hungry_roots": ("the_thousandth_leg", "The Thousandth Leg", "spider", "pf_centipede", 2.2, [
+        {"type": "aoe", "effect": "venom_spray", "every": 13, "range": 14, "warn": 2.4, "shape": "cone", "width": 70, "message": "rears up, dripping!"},
+        {"type": "stage", "below": 0.7, "name": "All the Others", "message": "You had counted the legs you could see."},
+        {"type": "aoe", "effect": "hundred_legs", "every": 17, "from": 0.7, "range": 24, "warn": 2.2, "shape": "line", "width": 6, "charge": True, "message": "pours itself forward!"},
+        {"type": "stage", "below": 0.35, "name": "Coil", "message": "winds itself round the room. All of the room."},
+        {"type": "aoe", "effect": "thrashing_tail", "every": 21, "from": 0.35, "range": 16, "center": "self", "warn": 3.0, "shape": "ring", "width": 5, "message": "draws the coil tight!"},
+        {"type": "enrage", "below": 0.35, "value": 20}]),
+    "whispering_chapel": ("bishop_of_nothing", "The Bishop of Nothing", "cultist", "pf_staff_acolyte", 1.7, [
+        {"type": "aoe", "effect": "ashen_litany", "every": 13, "range": 20, "warn": 2.4, "shape": "line", "width": 5, "arms": 2, "message": "Let us not pray."},
+        {"type": "stage", "below": 0.7, "name": "The Collection", "message": "And now the plate goes round. Give generously!"},
+        {"type": "aoe", "effect": "blank_blessing", "every": 17, "from": 0.7, "range": 4.5, "warn": 2.2, "spots": 4, "message": "Be nothing, my children. Be nothing!"},
+        {"type": "stage", "below": 0.35, "name": "The Point", "message": "And so we come, at last, to the point."},
+        {"type": "aoe", "effect": "swinging_censer", "every": 21, "from": 0.35, "range": 16, "center": "self", "warn": 3.0, "shape": "ring", "width": 5, "message": "lifts both arms, and the whole chapel leans in!"},
+        {"type": "enrage", "below": 0.35, "value": 20}]),
+    "beast_pits": ("the_crowds_favourite", "The Crowd's Favourite", "snake", "pf_crocodile", 2.4, [
+        {"type": "aoe", "effect": "thrashing_tail", "every": 13, "range": 8, "center": "self", "warn": 2.6, "message": "drags its tail back through the sand!"},
+        {"type": "stage", "below": 0.7, "name": "Play to the Stands", "message": "turns its head to the empty stands, and waits for the cheer."},
+        {"type": "aoe", "effect": "victory_lap", "every": 17, "from": 0.7, "range": 24, "warn": 2.2, "shape": "line", "width": 6, "charge": True, "message": "opens wide, and comes!"},
+        {"type": "stage", "below": 0.35, "name": "No Survivors", "message": "It knows how this ends. It has always ended the same way."},
+        {"type": "aoe", "effect": "bone_gnash", "every": 21, "from": 0.35, "range": 12, "warn": 2.6, "shape": "cone", "width": 120, "message": "begins to roll!"},
+        {"type": "enrage", "below": 0.35, "value": 20}]),
+    "black_stockade": ("the_king_he_waits_for", "The King He Waits For", "knight", "pf_dark_knight", 1.8, [
+        {"type": "aoe", "effect": "sweeping_blade", "every": 13, "range": 11, "warn": 2.6, "shape": "cone", "width": 110, "message": "Kneel."},
+        {"type": "stage", "below": 0.7, "name": "Audience", "message": "You may approach. You will not leave."},
+        {"type": "aoe", "effect": "royal_decree", "every": 17, "from": 0.7, "range": 22, "warn": 2.4, "shape": "line", "width": 4, "arms": 4, "message": "By my hand, and in my name!"},
+        {"type": "stage", "below": 0.35, "name": "Abdication", "message": "Then there shall be no king, and no gate, and nobody to keep it!"},
+        {"type": "aoe", "effect": "obsidian_shatter", "every": 21, "from": 0.35, "range": 16, "center": "self", "warn": 3.0, "shape": "ring", "width": 5, "message": "takes off the crown, and breaks it!"},
+        {"type": "enrage", "below": 0.35, "value": 20}]),
+    "red_muster": ("warlord_morgha", "Warlord Morgha Last-Banner", "orc", "eb_orc_warlord", 1.35, [
+        {"type": "aoe", "effect": "ground_slam", "every": 13, "range": 8, "center": "self", "warn": 2.6, "message": "Is this the war? Is it here at last?"},
+        {"type": "stage", "below": 0.7, "name": "Sound the Drums", "message": "Sound the drums! They have come, they have come!"},
+        {"type": "aoe", "effect": "war_drums", "every": 17, "from": 0.7, "range": 16, "center": "self", "warn": 3.0, "shape": "ring", "width": 5, "message": "beats her axe on her shield, and the floor beats back!"},
+        {"type": "stage", "below": 0.35, "name": "The Last Banner", "message": "Then this is how it ends. Good. GOOD!"},
+        {"type": "aoe", "effect": "red_volley", "every": 21, "from": 0.35, "range": 4.5, "warn": 2.2, "spots": 5, "message": "raises the banner, and every bow in the dark answers!"},
+        {"type": "enrage", "below": 0.35, "value": 20}]),
+}
 # The levels a keeper is made for; a floor takes the nearest, and moves it to its own.
 KEEPER_LEVELS = [8, 20, 32, 44, 56]
 KEEPER_SIZE = (3.2, 1.2)  # times its family's health and damage, for one player (emberfall-balance-sim --delve)
+ELDER_SIZE = (4.2, 1.15)
 
 # ---------------------------------------------------------------- what they pay
 
@@ -135,6 +222,47 @@ DELVE_GEAR = {
          ("delve_deepest_stone", "The Deepest Stone", "Whoever brought it up went back down to look for the next one."))],
 }
 
+# Phase 76: what lies in the hoards behind the elder keepers, by the tier of the floor: found nowhere else, and a little
+# better than what tallies buy. As DELVE_GEAR.
+HOARD_GEAR = {
+    "slate": [
+        ("face", ("hoard_veil_of_settled_dust", "Veil of Settled Dust", "Breathe out slowly, and it stays where it is."),
+         ("hoard_gravediggers_muffler", "Gravedigger's Muffler", "It keeps out the smell. It has had practice.")),
+        ("ear", ("hoard_drip_stone", "Drip-Stone Earring", "One drop falls from it every hour, and never lands."),
+         ("hoard_rivet_stud", "Rivet Stud", "It held a door shut once. Now it holds an ear.")),
+        ("wrist", ("hoard_knotted_shadow", "Knotted Shadow", "Somebody tied a shadow in a bow, and could not undo it."),
+         ("hoard_bonewrights_splint", "Bonewright's Splint", "For an arm of any size, from anybody.")),
+        ("back", ("hoard_dust_sheet", "Shawl of Dust Sheets", "It covered something for a hundred years. Do not ask what."),
+         ("hoard_tunnellers_oilcloth", "Tunneller's Oilcloth", "Waterproof, dustproof, and very nearly toothproof."))],
+    "copper": [
+        ("face", ("hoard_drowned_brides_veil", "Drowned Bride's Veil", "It floats a little, even in dry air."),
+         ("hoard_stokers_mask", "Stoker's Mask", "The eyeholes are still warm.")),
+        ("ear", ("hoard_humming_shell", "Shell That Hums", "It is not the sea you hear. It is somebody remembering the sea."),
+         ("hoard_tusk_plug", "Tusk Plug", "Cut from the losing side.")),
+        ("wrist", ("hoard_lamplighters_cuff", "Lamplighter's Cuff", "Singed all along one side, and proud of it."),
+         ("hoard_anchor_link", "Link of the Anchor Chain", "It is one link. The ship went down all the same.")),
+        ("back", ("hoard_shawl_of_still_water", "Shawl of Still Water", "Throw a pebble at it. Watch the rings."),
+         ("hoard_ashtusk_raiding_cloak", "Ashtusk Raiding Cloak", "Red, so that it need not be washed."))],
+    "silver": [
+        ("face", ("hoard_veil_of_the_last_sermon", "Veil of the Last Sermon", "Words you never learned come to your lips, and go away again."),
+         ("hoard_pit_fighters_visor", "Pit-Fighter's Visor", "The crowd never saw who was behind it. The crowd never asked.")),
+        ("ear", ("hoard_whisper_cuff", "Cuff of Whispers", "It repeats what was said in the next room, a day late."),
+         ("hoard_beasts_ear_ring", "Ring From the Beast's Ear", "Its number is stamped inside. It was the last number.")),
+        ("wrist", ("hoard_rosary_of_small_doubts", "Rosary of Small Doubts", "One bead for each. You are fairly sure that you have counted them."),
+         ("hoard_broken_manacle", "Broken Manacle", "Broken from the inside.")),
+        ("back", ("hoard_nobodys_vestment", "Vestment of Nobody's Saint", "The halo is stitched on. The rest is blank."),
+         ("hoard_muster_cloak", "Cloak of the Red Muster", "It is on the roll. So, now, are you."))],
+    "black": [
+        ("face", ("hoard_face_underneath", "The Face Underneath", "It fits everybody. That is what is wrong with it."),
+         ("hoard_mask_of_the_waited_king", "Mask of the Waited-For King", "It looks patient. It is not patient.")),
+        ("ear", ("hoard_echo_without_a_voice", "Echo Without a Voice", "It answers before you have said anything."),
+         ("hoard_splinter_of_the_first_door", "Splinter of the First Door", "Somewhere, a door does not quite close.")),
+        ("wrist", ("hoard_thread_from_the_bottom", "Thread From the Bottom", "Pull on it, and a long way down something pulls back."),
+         ("hoard_kings_shackle", "The King's Own Shackle", "He put it on himself, and gave the key away.")),
+        ("back", ("hoard_cut_of_the_dark", "Shawl Cut From the Dark", "There is a hole in the dark now, exactly this shape."),
+         ("hoard_last_banner", "The Last Banner", "Nobody is left to carry it but you."))],
+}
+
 # ---------------------------------------------------------------- who opens the ways, in each city, by the road from the waystone
 
 WARDENS = {
@@ -150,3 +278,12 @@ WARDENS = {
 def keepers() -> list[tuple]:
     """(mob id, keeper, level) of each made."""
     return [(f"{p[9][0]}_{lvl}", p[9], lvl) for p in PLACES for lvl in KEEPER_LEVELS]
+
+
+def elders() -> list[tuple]:
+    """Phase 76: likewise."""
+    return [(f"{ELDERS[p[0]][0]}_{lvl}", ELDERS[p[0]], lvl) for p in PLACES for lvl in KEEPER_LEVELS]
+
+
+def wards() -> list[tuple[str, int]]:
+    return [(f"{WARD[0]}_{lvl}", lvl) for lvl in KEEPER_LEVELS]

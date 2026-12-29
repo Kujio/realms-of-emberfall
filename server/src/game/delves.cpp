@@ -28,6 +28,22 @@ const DelveTally* DelveContent::tally_for(int level) const {
   return best;
 }
 
+bool DelveContent::stands_about(std::string_view mob) const {
+  return mob == lamp || mob == chest || std::find(captives.begin(), captives.end(), mob) != captives.end();
+}
+
+const DelveGoal* DelveContent::goal(std::string_view id) const {
+  const auto it = std::find_if(goals.begin(), goals.end(), [&](const DelveGoal& g) { return g.id == id; });
+  return it == goals.end() ? nullptr : &*it;
+}
+
+const DelveHoard* DelveContent::hoard_for(int level) const {
+  const DelveHoard* best = nullptr;
+  for (const DelveHoard& h : hoards)
+    if (h.level <= level) best = &h;
+  return best;
+}
+
 // ---------------------------------------------------------------- the ways down
 
 namespace {
@@ -42,6 +58,8 @@ T draw(std::vector<T>& from, Rng& rng) {
 }
 
 }  // namespace
+
+bool delve_elder(const DelveRules& r, int depth) { return r.elder_every > 0 && depth > 0 && depth % r.elder_every == 0; }
 
 int delve_twist_count(const DelveRules& r, int depth) {
   return static_cast<int>(std::count_if(r.twists_at.begin(), r.twists_at.end(), [&](int at) { return depth >= at; }));
@@ -67,6 +85,13 @@ std::vector<DelveWay> delve_ways(const DelveContent& c, int depth, std::uint64_t
       w.twists.push_back(t);
     }
     w.seed = static_cast<std::uint32_t>(rng.next() >> 33) + 1;  // (never 0; it fits the client's signed numbers)
+    // Phase 76: what it asks for, from the way's own seed. (An elder keeper is enough to ask.)
+    w.elder = delve_elder(c.rules, depth);
+    if (!c.goals.empty()) {
+      Rng own(w.seed);
+      w.goal = &c.goals.front();
+      if (!w.elder && c.goals.size() > 1 && depth >= c.rules.goals_from && own.chance(c.rules.goal_share)) w.goal = &c.goals[static_cast<std::size_t>(own.range(1, static_cast<int>(c.goals.size()) - 1))];
+    }
     out.push_back(std::move(w));
   }
   return out;
@@ -152,16 +177,18 @@ std::vector<const MobDef*> delve_folk(const Content& c, const DelvePlace& p, int
   return out;
 }
 
-const MobDef* delve_keeper(const Content& c, const DelvePlace& p, int level) {
+const MobDef* delve_keeper(const Content& c, const DelvePlace& p, int level, bool elder) { return delve_nearest(c, elder && !p.elders.empty() ? p.elders : p.keepers, level); }
+
+const MobDef* delve_nearest(const Content& c, const std::vector<std::string>& mobs, int level) {
   const MobDef* best = nullptr;
-  for (const std::string& id : p.keepers) {
+  for (const std::string& id : mobs) {
     const MobDef* m = c.find_mob(id);
     if (m && (!best || std::abs(m->level - level) < std::abs(best->level - level))) best = m;
   }
   return best;
 }
 
-std::unique_ptr<ZoneDef> delve_zone(const DelvePlace& p, std::string id, std::string name, int rooms, std::uint32_t seed, int level) {
+std::unique_ptr<ZoneDef> delve_zone(const DelvePlace& p, std::string id, std::string name, int rooms, std::uint32_t seed, int level, bool vault) {
   auto z = std::make_unique<ZoneDef>();
   z->id = std::move(id);
   z->name = std::move(name);
@@ -170,6 +197,10 @@ std::unique_ptr<ZoneDef> delve_zone(const DelvePlace& p, std::string id, std::st
   z->level_min = z->level_max = level;
   z->has_dungeon = true;
   z->dungeon = delve_layout(p, rooms, seed);
+  if (vault) {
+    z->dungeon.vault = true;
+    for (int i = 0; i < 32 && generate_dungeon(z->dungeon).vault < 0; ++i) z->dungeon.seed = z->dungeon.seed % 0x7fffffffu + 1;
+  }
   ZoneEntryDef in;
   in.id = "in";
   in.room = "entrance";
@@ -205,14 +236,36 @@ MobDef delve_mob(const MobDef& base, int level, const DelveTwist& t, const Delve
 
 std::uint32_t delve_coin(int level) { return static_cast<std::uint32_t>(std::lround(10.0 + static_cast<double>(level) * static_cast<double>(level))); }
 
-DelvePay delve_pay(const DelveRules& r, int level, int depth, const DelveTwist& t, bool champion) {
+DelvePay delve_pay(const DelveRules& r, int level, int depth, const DelveTwist& t, bool champion, bool elder) {
   const int down = std::max(1, depth) - 1;
   DelvePay p;
   p.kills = static_cast<double>(std::min(r.xp_most, r.xp + r.xp_per_depth * static_cast<float>(down)) * t.pay);
   const double coin = static_cast<double>(delve_coin(level)) * static_cast<double>((r.coin + r.coin_per_depth * static_cast<float>(down)) * t.pay * t.coin);
   p.coin = static_cast<std::uint32_t>(std::clamp(coin, 0.0, 1e9));
   p.tallies = std::min(r.most_tallies, r.tallies + down / std::max(1, r.depths_per_tally)) + (champion ? 1 : 0);
+  if (elder) {  // Phase 76
+    p.kills *= static_cast<double>(r.elder_xp);
+    p.tallies += r.elder_tallies;
+  }
   return p;
+}
+
+bool delve_mystic(const ClassDef& c) { return c.archetype == "caster" || c.archetype == "healer"; }
+
+std::vector<DelveOffer> delve_hoard(const Content& c, int level, const ClassDef& cls, const std::function<bool(const ItemDef&)>& has, Rng& rng) {
+  std::vector<DelveOffer> out;
+  if (const DelveHoard* h = c.delves.hoard_for(level)) {
+    const bool mystic = delve_mystic(cls);
+    // Their own kind of gear first; once they have all of it, there is still the other.
+    for (const auto* list : {mystic ? &h->mystic : &h->martial, mystic ? &h->martial : &h->mystic}) {
+      std::vector<const ItemDef*> left;
+      for (const std::string& id : *list)
+        if (const ItemDef* it = c.find_item(id); it && !has(*it)) left.push_back(it);
+      while (out.size() < 2 && !left.empty()) out.push_back({draw(left, rng)->id, 1});
+    }
+  }
+  if (const DelveTally* t = c.delves.tally_for(level); t && c.delves.rules.hoard_tallies > 0) out.push_back({t->item, c.delves.rules.hoard_tallies});
+  return out;
 }
 
 // ---------------------------------------------------------------- the week's list
@@ -302,8 +355,11 @@ DelvePlace parse_place(Parser& p, const json& j, const std::string& w) {
   d.dais = flag(p, j, "dais", w);
   d.folk = p.str_list(j, "folk", w);
   d.keepers = p.str_list(j, "keepers", w);
+  d.elders = p.str_list(j, "elders", w);
   return d;
 }
+
+constexpr std::pair<const char*, DelveGoalKind> kGoalKinds[] = {{"hunt", DelveGoalKind::Hunt}, {"wards", DelveGoalKind::Wards}, {"captive", DelveGoalKind::Captive}, {"hold", DelveGoalKind::Hold}};
 
 }  // namespace
 
@@ -316,12 +372,14 @@ void parse_delves(Parser& p, const ContentDocs& docs, Content& c) {
   const std::pair<const char*, float*> numbers[] = {
       {"health_per_depth", &R.health_per_depth}, {"damage_per_depth", &R.damage_per_depth}, {"health_per_extra", &R.health_per_extra}, {"keeper_per_extra", &R.keeper_per_extra},
       {"damage_per_extra", &R.damage_per_extra}, {"need_share", &R.need_share}, {"linger_seconds", &R.linger_seconds}, {"xp", &R.xp}, {"xp_per_depth", &R.xp_per_depth},
-      {"xp_most", &R.xp_most}, {"coin", &R.coin}, {"coin_per_depth", &R.coin_per_depth}, {"empty_seconds", &R.empty_seconds}};
+      {"xp_most", &R.xp_most}, {"coin", &R.coin}, {"coin_per_depth", &R.coin_per_depth}, {"empty_seconds", &R.empty_seconds},
+      {"goal_share", &R.goal_share}, {"hold_seconds", &R.hold_seconds}, {"elder_xp", &R.elder_xp}};
   for (const auto& [key, at] : numbers) *at = p.opt(r, key, wr, *at);
   const std::pair<const char*, int*> counts[] = {
       {"min_level", &R.min_level}, {"depths_per_level", &R.depths_per_level}, {"most_levels", &R.most_levels}, {"rooms", &R.rooms}, {"depths_per_room", &R.depths_per_room},
       {"most_rooms", &R.most_rooms}, {"pack", &R.pack}, {"falls", &R.falls}, {"tallies", &R.tallies}, {"depths_per_tally", &R.depths_per_tally},
-      {"most_tallies", &R.most_tallies}, {"most_open", &R.most_open}, {"list_size", &R.list_size}};
+      {"most_tallies", &R.most_tallies}, {"most_open", &R.most_open}, {"list_size", &R.list_size},
+      {"goals_from", &R.goals_from}, {"wards", &R.wards}, {"hold_waves", &R.hold_waves}, {"elder_every", &R.elder_every}, {"elder_tallies", &R.elder_tallies}, {"hoard_tallies", &R.hoard_tallies}};
   for (const auto& [key, at] : counts) *at = p.integer(r, key, wr, *at, false);
   if (r.contains("twists_at")) {
     const json& at = r.at("twists_at");
@@ -339,6 +397,28 @@ void parse_delves(Parser& p, const ContentDocs& docs, Content& c) {
     for (std::size_t i = 0; i < list->size(); ++i) c.delves.twists.push_back(parse_twist(p, (*list)[i], "delves.twists[" + std::to_string(i) + "]"));
   if (const auto* list = p.list(docs.delves, "places", "delves.json"))
     for (std::size_t i = 0; i < list->size(); ++i) c.delves.places.push_back(parse_place(p, (*list)[i], "delves.places[" + std::to_string(i) + "]"));
+  // Phase 76
+  if (const auto* list = p.list(docs.delves, "goals", "delves.json"))
+    for (std::size_t i = 0; i < list->size(); ++i) {
+      const std::string w = "delves.goals[" + std::to_string(i) + "]";
+      const json& j = (*list)[i];
+      DelveGoal g{DelveGoalKind::Hunt, p.str(j, "id", w), p.str(j, "name", w), p.str(j, "text", w)};
+      const auto* kind = std::find_if(std::begin(kGoalKinds), std::end(kGoalKinds), [&](const auto& k) { return g.id == k.first; });
+      if (kind == std::end(kGoalKinds)) p.error(w + ": id must be hunt, wards, captive or hold");
+      else g.kind = kind->second;
+      c.delves.goals.push_back(std::move(g));
+    }
+  if (!docs.delves.contains("props") || !docs.delves.at("props").is_object()) return p.error("delves.json: a 'props' object is required");
+  const json& props = docs.delves.at("props");
+  c.delves.wards = p.str_list(props, "wards", "delves.props");
+  c.delves.captives = p.str_list(props, "captives", "delves.props");
+  c.delves.lamp = p.str(props, "lamp", "delves.props");
+  c.delves.chest = p.str(props, "chest", "delves.props");
+  if (const auto* list = p.list(docs.delves, "hoards", "delves.json"))
+    for (std::size_t i = 0; i < list->size(); ++i) {
+      const std::string w = "delves.hoards[" + std::to_string(i) + "]";
+      c.delves.hoards.push_back({p.integer((*list)[i], "level", w, 1), p.str_list((*list)[i], "mystic", w), p.str_list((*list)[i], "martial", w)});
+    }
 }
 
 void validate_delves(const Content& c, std::vector<std::string>& e) {
@@ -379,6 +459,15 @@ void validate_delves(const Content& c, std::vector<std::string>& e) {
   within(wr, "most_open", R.most_open, 1, 200);
   within(wr, "empty_seconds", R.empty_seconds, 10, 3600);
   within(wr, "list_size", R.list_size, 1, 20);
+  within(wr, "goals_from", R.goals_from, 1, kDelveDeepest);
+  within(wr, "goal_share", R.goal_share, 0, 1);
+  within(wr, "wards", R.wards, 1, kDelveMostMarks);
+  within(wr, "hold_waves", R.hold_waves, 1, 10);
+  within(wr, "hold_seconds", R.hold_seconds, 5, 300);
+  within(wr, "elder_every", R.elder_every, 0, kDelveDeepest);
+  within(wr, "elder_xp", R.elder_xp, 1, 5);
+  within(wr, "elder_tallies", R.elder_tallies, 0, 20);
+  within(wr, "hoard_tallies", R.hoard_tallies, 0, 50);
   if (!std::is_sorted(R.twists_at.begin(), R.twists_at.end())) e.push_back(wr + "twists_at must rise");
   if (R.twists_at.size() > dc.twists.size()) e.push_back(wr + "twists_at asks for more twists than there are");
 
@@ -411,6 +500,41 @@ void validate_delves(const Content& c, std::vector<std::string>& e) {
       e.push_back(w + "changes nothing but what a floor pays");
   }
 
+  // Phase 76: what a floor may ask for, and what stands about on it that is nobody's foe.
+  if (dc.goals.empty() || dc.goals.front().kind != DelveGoalKind::Hunt) e.emplace_back("delves.goals: the first must be the hunt");
+  std::set<std::string> goal_ids;
+  for (const DelveGoal& g : dc.goals) words("delve goal '" + g.id + "': ", g.id, g.name, g.text, goal_ids);
+  if (dc.wards.empty()) e.emplace_back("delves.props: there must be a ward");
+  for (const std::string& id : dc.wards) {
+    const MobDef* m = c.find_mob(id);
+    if (!m) e.push_back("delves.props: unknown ward '" + id + "'");
+    else if (m->civilian || m->guard || m->aggro_radius > 0.0f || !m->charm_immune) e.push_back("delves.props: ward '" + id + "' must be there to be broken, and come at nobody");
+  }
+  if (dc.captives.empty()) e.emplace_back("delves.props: there must be a captive");
+  std::vector<std::string> still = dc.captives;
+  still.push_back(dc.lamp);
+  still.push_back(dc.chest);
+  for (const std::string& id : still) {
+    const MobDef* m = c.find_mob(id);
+    if (!m || !m->civilian) e.push_back("delves.props: '" + id + "' must be a mob nobody can fight (civilian)");
+  }
+  last = 0;
+  std::set<std::string_view> lies;
+  for (const DelveHoard& h : dc.hoards) {
+    if (h.level <= last || h.level > c.rules.max_level) e.emplace_back("delves.hoards: levels must rise, from 1 to max_level");
+    last = h.level;
+    for (const auto* list : {&h.mystic, &h.martial}) {
+      if (list->size() < 2) e.emplace_back("delves.hoards: at least two pieces are needed for those who cast, and for those who fight");
+      for (const std::string& id : *list) {
+        const ItemDef* it = c.find_item(id);
+        if (!it) e.push_back("delves.hoards: unknown item '" + id + "'");
+        else if (!it->equippable() || !it->lore || !it->classes.empty()) e.push_back("delves.hoards: '" + id + "' must be a piece of gear for any class, of which one has but one");
+        if (!lies.insert(id).second) e.push_back("delves.hoards: '" + id + "' lies in two places");
+      }
+    }
+  }
+  if (R.elder_every > 0 && (dc.hoards.empty() || dc.hoards.front().level > R.min_level)) e.emplace_back("delves.hoards: there must be one for every floor with an elder keeper");
+
   if (static_cast<int>(dc.places.size()) <= kDelveWays) e.push_back("delves.places: at least " + std::to_string(kDelveWays + 1) + " are needed");  // (never the same twice running)
   std::set<std::string> place_ids;
   std::set<std::string> kept;
@@ -428,12 +552,15 @@ void validate_delves(const Content& c, std::vector<std::string>& e) {
         continue;
       }
       if (!folk.insert(id).second) e.push_back(w + "folk names '" + id + "' twice");
-      if (m->guard || m->civilian || m->boss || m->named) e.push_back(w + "folk names '" + id + "', which is not one of many");
+      if (m->guard || m->civilian || m->boss || m->named || std::find(dc.wards.begin(), dc.wards.end(), id) != dc.wards.end()) e.push_back(w + "folk names '" + id + "', which is not one of many");
       looks.insert(m->model);
     }
     if (looks.size() < 3) e.push_back(w + "needs at least 3 kinds of folk that do not look the same");
     if (p.keepers.empty()) e.push_back(w + "needs a keeper");
-    for (const std::string& id : p.keepers) {
+    if (R.elder_every > 0 && p.elders.empty()) e.push_back(w + "needs an elder keeper");
+    std::vector<std::string> all = p.keepers;
+    all.insert(all.end(), p.elders.begin(), p.elders.end());
+    for (const std::string& id : all) {
       const MobDef* m = c.find_mob(id);
       if (!m) e.push_back(w + "names unknown keeper '" + id + "'");
       else if (!m->named || m->boss) e.push_back(w + "keeper '" + id + "' must be named, and no dungeon's boss");

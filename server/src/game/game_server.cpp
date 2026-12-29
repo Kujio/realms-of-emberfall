@@ -775,6 +775,7 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
         guild_after_character_deleted(char_id);
         if (promote) guild_promote_if_leaderless(guild_id);
         delve_list_.forget(char_id);  // Phase 66
+        delve_solo_.forget(char_id);
         delve_choices_.erase(char_id);  // Phase 68
         raid_evict_due_.erase(char_id);
         for (const auto& run : delves_) {
@@ -944,6 +945,7 @@ void GameServer::send_enter_result(Session& s, Zone& zone, const PlayerEntity& p
     r.delve = f->setup.place->id;
     r.rooms = static_cast<std::uint8_t>(std::clamp(zd.dungeon.rooms, 0, 255));
     r.dark = f->twist.dark;
+    r.vault = zd.dungeon.vault;
   }
   send(s.peer, r);
   send_world_time(s, zd, game_now(), false);  // Phase 24: the clock and this zone's weather
@@ -1018,7 +1020,10 @@ void GameServer::on_enter_world(net::PeerId peer, const std::optional<db::Charac
   }
 
   for (const auto& run : delves_) run->away.erase(rec->id);
-  if (delve_back) delve_back->on_floor[rec->id] = p->level;
+  if (delve_back) {
+    delve_back->on_floor[rec->id] = p->level;
+    delve_back->shared = delve_back->shared || delve_back->on_floor.size() > 1;
+  }
   s->state = State::InWorld;
   s->entity = eid;
   s->char_id = rec->id;
@@ -1121,6 +1126,7 @@ void GameServer::leave_world(Session& s) {
       if (!zone) return;
     }
     zone->trade_cancel(s.entity, s.char_name + " is no longer here; the trade is cancelled.", *this);
+    zone->delve_hoard_go(s.entity, *this);  // Phase 76: the floor may be gone before they are back
     mark_dirty(s);
     flush_item_saves();  // with everyone else's pending changes, in one transaction
     zone->remove_player(s.entity, *this);

@@ -1,3 +1,25 @@
+# Realms of Emberfall 0.69.0
+
+Deeper delves. The protocol is now v47: **update the server and the clients together**. The database is upgraded to schema v19 at the server's first start: **back it up before**.
+
+## Downloads
+
+- `EmberfallSetup-0.69.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.69.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Elder keepers** wait on every fifth floor of a delve: eight of them, larger and harder than the rest.
+- **Hoards**: behind each elder is a chest, and you choose what you take. There are 32 pieces of gear in them that are found nowhere else.
+- **Doors** keep you out of the keeper's room until the floor's task is done.
+- **New tasks**: break the wards, free a captive, or hold a lamp against all who come to put it out.
+- **The Red Muster**: a new kind of place, held by orcs who are still waiting for their war.
+- **A list for those who go alone**, with or without hired companions, beside the week's list.
+
 # Realms of Emberfall 0.68.0
 
 Make your own character. The protocol is now v46: **update the server and the clients together**. The database is upgraded to schema v18 at the server's first start: **back it up before**.

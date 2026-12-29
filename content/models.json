@@ -148,6 +148,9 @@
     {"id": "bird", "scene": "", "scale": 1.0, "nameplate_height": 2.4, "collision_radius": 0.45, "placeholder": {"shape": "upright", "color": "#4d66a6"}},
     {"id": "horror", "scene": "", "scale": 1.0, "nameplate_height": 2.4, "collision_radius": 0.55, "placeholder": {"shape": "upright", "color": "#335940"}},
     {"id": "strongbox", "scene": "", "scale": 1.0, "nameplate_height": 1.1, "collision_radius": 0.5, "placeholder": {"shape": "low", "color": "#7a5a34"}},
+    {"id": "delve_ward", "static": true, "scene": "res://zones/props/delve_ward.tscn", "scale": 1.0, "nameplate_height": 2.9, "collision_radius": 0.7, "placeholder": {"shape": "upright", "color": "#5fd0c4"}},
+    {"id": "delve_lamp", "static": true, "scene": "res://zones/props/delve_lamp.tscn", "scale": 1.0, "nameplate_height": 2.6, "collision_radius": 0.5, "placeholder": {"shape": "upright", "color": "#f2b04a"}},
+    {"id": "delve_hoard", "static": true, "scene": "res://zones/props/delve_hoard.tscn", "scale": 1.0, "nameplate_height": 1.7, "collision_radius": 0.9, "placeholder": {"shape": "low", "color": "#c9993a"}},
     {"id": "rift_shard", "static": true, "scene": "res://zones/props/rift_shard.tscn", "scale": 1.0, "nameplate_height": 3.5, "collision_radius": 0.8, "placeholder": {"shape": "upright", "color": "#b83df2"}},
     {"id": "station_forge", "static": true, "scene": "res://zones/props/station_forge.tscn", "scale": 1.0, "nameplate_height": 2.0, "collision_radius": 1.0, "placeholder": {"shape": "low", "color": "#3a3633"}},
     {"id": "station_loom", "static": true, "scene": "res://zones/props/station_loom.tscn", "scale": 1.0, "nameplate_height": 2.6, "collision_radius": 1.0, "placeholder": {"shape": "low", "color": "#7a5a34"}},
@@ -2856,6 +2859,57 @@
       }
     },
     {
+      "id": "eb_orc_raider",
+      "scene": "res://assets/models/emberfall_beasts/orc_raider.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.05,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_orc_raider",
+      "vertex_colors": true,
+      "wields": ["Weapon"],
+      "placeholder": {"shape": "upright", "color": "#6f7a4c"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [0.0, -0.09, 0.012], "scale": 1.1},
+        "carry": {"bone": "Chest", "position": [0.0, -0.05, 0.5], "scale": 1.1},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.1}
+      }
+    },
+    {
+      "id": "eb_orc_hexer",
+      "scene": "res://assets/models/emberfall_beasts/orc_hexer.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.0,
+      "collision_radius": 0.45,
+      "yaw_offset_deg": 180,
+      "animations": "eb_orc_hexer",
+      "vertex_colors": true,
+      "wields": ["Weapon"],
+      "placeholder": {"shape": "upright", "color": "#5f6b57"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [0.0, -0.08, 0.012], "scale": 1.1},
+        "carry": {"bone": "Chest", "position": [0.0, -0.05, 0.45], "scale": 1.1},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.1}
+      }
+    },
+    {
+      "id": "eb_orc_warlord",
+      "scene": "res://assets/models/emberfall_beasts/orc_warlord.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.3,
+      "collision_radius": 0.55,
+      "yaw_offset_deg": 180,
+      "animations": "eb_orc_warlord",
+      "vertex_colors": true,
+      "wields": ["Weapon"],
+      "placeholder": {"shape": "upright", "color": "#7a6a48"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [0.0, -0.1, 0.012], "scale": 1.1},
+        "carry": {"bone": "Chest", "position": [0.0, -0.05, 0.55], "scale": 1.1},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.1}
+      }
+    },
+    {
       "id": "eb_moss_golem",
       "scene": "res://assets/models/emberfall_beasts/moss_golem.glb",
       "scale": 0.95,
@@ -3162,6 +3216,24 @@
     {
       "id": "eb_ogre",
       "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.67}, "run": {"clip": "Run", "ground_speed": 2.59}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack", "from": 0.36}, "sit": {"clip": "Sit"}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_orc_raider",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 1.05}, "run": {"clip": "Run", "ground_speed": 3.9}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack", "from": 0.36}, "sit": {"clip": "Sit"}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_orc_hexer",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 1.05}, "run": {"clip": "Run", "ground_speed": 3.9}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack2", "from": 0.36}, "sit": {"clip": "Sit"}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_orc_warlord",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.83}, "run": {"clip": "Run", "ground_speed": 3.2}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack", "from": 0.36}, "sit": {"clip": "Sit"}},
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },

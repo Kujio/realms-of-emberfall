@@ -210,7 +210,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 			o["timeout"] = "300"
 		elif str(o["trades"]) != "" or str(o["ride-still"]) == "true":
 			o["timeout"] = "120"
-		elif str(o["event"]) != "":
+		elif str(o["event"]) != "" or str(o["delve"]) != "":
 			o["timeout"] = "200"
 	return o
 
@@ -314,7 +314,7 @@ func _goto(state: String) -> void:
 				return
 			if str(opts["delve"]) != "":  # Phase 66
 				_phase = "delve"
-				if not _items_step in ["down", "second", "out", "dark", "end"]:  # (where one of its stairs took us)
+				if not _items_step in ["down", "second", "out", "dark", "wards", "ward", "elder", "elder_door", "end"]:  # (where one of its stairs took us)
 					_items_goto("settle")
 				else:
 					_items_t = _state_time  # (the clock starts anew in each world)
@@ -1738,7 +1738,8 @@ var _delve_depth: int = 0
 
 
 ## Phase 66: --delve LEVEL (an admin): asks Emberhold's warden for the ways down, takes the first, sees the floor and what is
-## wanted there, has it won and goes a floor deeper, leaves it, and has a look at one without lights.
+## wanted there, has it won and goes a floor deeper, leaves it, and has a look at one without lights. Phase 76: then one whose
+## wards are to be broken, and an elder's: its door, and something out of its hoard.
 func _delve_run(world: Node, lp: Node3D) -> void:
 	var ui: Node = (world.get("hud") as Node).get("delves") as Node
 	var st: Dictionary = ui.get("state")
@@ -1815,6 +1816,71 @@ func _delve_run(world: Node, lp: Node3D) -> void:
 		"up":
 			if since > 4.5:
 				(ui.get("_leave") as Button).pressed.emit()
+				_items_goto("wards")
+		"wards":
+			if str(info.get("zone_id", "")) == "emberhold" and since > 1.0:
+				tell.call("/gm delve open 3 whispering_chapel wards")
+				_items_goto("ward")
+		"ward":
+			if int(st.get("goal", 0)) == 1 and int(st.get("phase", 0)) == 1 and since > 2.0:
+				var w: Dictionary = (st["marks"] as Array)[0]
+				_result["wards"] = str(ui.call("shown_text"))
+				tell.call("/gm tp here %.1f %.1f" % [float(w["x"]), float(w["z"]) + 5.0])
+				shot.call("ward", 2.0)
+				_items_goto("ward_out")
+		"ward_out":
+			if since > 3.0:
+				tell.call("/gm delve win")  # (they are about us: not in the middle of a fight)
+				_items_goto("ward_up")
+		"ward_up":
+			if int(st.get("phase", 0)) == 3 and since > 8.0:
+				(ui.get("_leave") as Button).pressed.emit()
+				_items_goto("elder")
+		"elder":
+			if str(info.get("zone_id", "")) == "emberhold" and since > 1.0:
+				tell.call("/gm delve open 5 red_muster")
+				_items_goto("elder_door")
+		"elder_door":
+			if bool(st.get("elder", false)) and int(st.get("phase", 0)) == 1 and since > 2.0:
+				if int(st["doors"]) != 3:
+					_finish(false, "the doors of an elder's floor are not shut")
+					return
+				var shut: PackedFloat32Array = _elder_door(world)
+				tell.call("/gm tp here %.1f %.1f" % [shut[0], shut[1]])
+				_result["elder_doors"] = int(st["doors"])
+				_items_goto("elder_seen")
+		"elder_seen":
+			if since > 1.0:
+				lp.set("yaw", _elder_door(world)[2])
+				shot.call("elder_door", 1.0)
+				_items_goto("elder_win")
+		"elder_win":
+			if since > 2.5:
+				tell.call("/gm delve win")
+				_items_goto("hoard")
+		"hoard":
+			if int(st.get("hoard", 0)) == 1 and since > 4.0:
+				if int(st["doors"]) != 0:
+					_finish(false, "the doors did not open")
+					return
+				tell.call("/gm tp here %.1f %.1f" % [float(st["hoard_x"]) + 2.0, float(st["hoard_z"])])
+				_items_goto("hoard_look")
+		"hoard_look":
+			if since > 2.0:
+				(ui.get("_look") as Button).pressed.emit()
+				_items_goto("hoard_take")
+		"hoard_take":
+			if (ui.get("_hoard_win") as Control).visible and since > 1.0:
+				shot.call("hoard", 0.3)
+				_result["hoard"] = (ui.get("_hoard_box") as Control).get_child_count()
+				_items_goto("hoard_had")
+		"hoard_had":
+			if since > 1.0 and (ui.get("_hoard_win") as Control).visible:
+				(((ui.get("_hoard_box") as Control).get_child(0) as Control).find_children("*", "Button", true, false)[0] as Button).pressed.emit()
+				_items_goto("hoard_gone")
+		"hoard_gone":
+			if int(st.get("hoard", 0)) == 2 and since > 1.0:
+				(ui.get("_leave") as Button).pressed.emit()
 				_items_goto("end")
 		"end":
 			if str(info.get("zone_id", "")) == "emberhold" and since > 1.0:
@@ -1822,6 +1888,15 @@ func _delve_run(world: Node, lp: Node3D) -> void:
 				_items_goto("done")
 				_phase = "report"
 				_capture_and_report()
+
+
+## Phase 76: where to stand to see the keeper's door from the corridor, and which way to face: [x, z, yaw].
+func _elder_door(world: Node) -> PackedFloat32Array:
+	var d: RefCounted = (world.get("zone") as RefCounted).get("dungeon")
+	var door: Dictionary = (d.call("doors") as Array)[0]
+	var box: PackedFloat32Array = d.call("door_box", door)
+	var out: Vector2 = [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)][int(door["side"])]
+	return PackedFloat32Array([box[0] + out.x * 6.0, box[1] + out.y * 6.0, atan2(out.x, out.y)])
 
 
 ## Phase 60: a creature's strikes: the first is walked out of, the second stood in.

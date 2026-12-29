@@ -21,6 +21,8 @@ var loaded: bool = false
 ## Phase 25: the roads-and-rivers mask, built on first use by Routes.mask (null when there is none).
 var route_mask: Image = null
 var route_mask_built: bool = false
+var doors_shut: int = 0  # Phase 76 (shut_doors)
+var _door_walls: int = 0
 
 
 ## Loads client/data/zones/<zone_id>.json; false (and `loaded` stays false) if it is missing or broken.
@@ -40,7 +42,7 @@ func load_file(zone_id: String, server_seed: int = 0) -> bool:
 
 ## Phase 66: a floor of a delve: nothing of it is bundled but how its kind of place looks (client/data/delves.json); its
 ## size and seed come from the server. The same zone as delve_zone in server/src/game/delves.cpp.
-func load_delve(place: String, zone_id: String, zone_name: String, rooms: int, server_seed: int, dark: bool = false) -> bool:
+func load_delve(place: String, zone_id: String, zone_name: String, rooms: int, server_seed: int, dark: bool = false, vault: bool = false) -> bool:
 	id = zone_id
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(DELVES))
 	var places: Dictionary = (parsed as Dictionary).get("places", {}) as Dictionary if parsed is Dictionary else {}
@@ -49,7 +51,7 @@ func load_delve(place: String, zone_id: String, zone_name: String, rooms: int, s
 		return false
 	var p: Dictionary = places[place] as Dictionary
 	from_doc({"id": zone_id, "name": zone_name, "kind": "dungeon", "theme": p["theme"], "dark": dark,
-		"dungeon": {"rooms": rooms, "columns": p.get("columns", 0), "alcoves": p.get("alcoves", 0), "dais": p.get("dais", false)},
+		"dungeon": {"rooms": rooms, "columns": p.get("columns", 0), "alcoves": p.get("alcoves", 0), "dais": p.get("dais", false), "vault": vault, "hung": true},
 		"entries": [{"id": "in", "room": "entrance"}],
 		"zone_lines": [{"id": "delve_exit", "room": "entrance", "to": "the way back up"}]}, server_seed)
 	return true
@@ -100,6 +102,8 @@ func from_doc(d: Dictionary, server_seed: int = 0) -> void:
 		dungeon.columns = int(dd.get("columns", 0))
 		dungeon.alcoves = int(dd.get("alcoves", 0))
 		dungeon.dais = dd.get("dais", false) == true
+		dungeon.vault = dd.get("vault", false) == true  # Phase 76
+		dungeon.hung = dd.get("hung", false) == true
 		dungeon.generate()
 		geom.tiles = dungeon.solid
 		geom.tile_w = dungeon.w
@@ -121,6 +125,20 @@ func from_doc(d: Dictionary, server_seed: int = 0) -> void:
 		var z0: float = float(b.get("min_z", -100.0))
 		bounds = Rect2(x0, z0, float(b.get("max_x", 100.0)) - x0, float(b.get("max_z", 100.0)) - z0)
 	loaded = true
+
+
+## Phase 76: which of a delve's doors are shut: 1 the keeper's, 2 the hoard's (DelveState "doors"). A shut one is a wall, as in
+## Zone::delve_doors on the server.
+func shut_doors(mask: int) -> void:
+	if dungeon == null or not dungeon.hung or mask == doors_shut:
+		return
+	doors_shut = mask
+	geom.boxes.resize(geom.boxes.size() - _door_walls)
+	_door_walls = 0
+	for door: Dictionary in dungeon.doors():
+		if (mask & (2 if bool(door["vault"]) else 1)) != 0:
+			geom.boxes.append(dungeon.door_box(door))
+			_door_walls += 1
 
 
 ## Mirrors the server's hash_zone (server/src/game/content_world.cpp).

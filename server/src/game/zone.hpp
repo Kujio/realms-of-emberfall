@@ -423,7 +423,8 @@ struct ZoneEvent {
 };
 
 // Phase 66: what a creature is to the delve's floor (delves.hpp).
-enum class DelveRole : std::uint8_t { None, Folk, Champion, Keeper };
+// Phase 76: a Ward is to be broken and does nothing; Prop is what nobody fights: a captive, the lamp, the hoard's chest.
+enum class DelveRole : std::uint8_t { None, Folk, Champion, Keeper, Ward, Prop };
 // Wire values (DelveState.phase). Folk: its people are to be slain; Keeper: it is awake; Won and Lost: over.
 enum class DelvePhase : std::uint8_t { None = 0, Folk = 1, Keeper = 2, Won = 3, Lost = 4 };
 
@@ -436,6 +437,8 @@ struct DelveSetup {
   int company = 1;    // how many it is made for: event_company()
   std::int64_t leader = 0;  // who opened it, by character id
   Destination door;   // where the way back up comes out
+  const DelveGoal* goal = nullptr;  // Phase 76 (nullptr: the hunt)
+  bool elder = false;               // an elder keeper, with its hoard
 };
 
 // A floor of a delve, in the zone that is it.
@@ -476,6 +479,27 @@ struct DelveFloor {
   std::vector<std::pair<std::int64_t, std::string>> cleared_by;  // once won: who was there (but for those it was beneath)
   int party = 0;                  // ... and how many players in all
   std::string note;
+  // Phase 76
+  struct Door {
+    DungeonDoor at;
+    bool shut = true;
+  };
+  std::vector<Door> doors;        // into the keeper's room, and out of it into the hoard's
+  int done = 0;                   // of the goal, where it is not the hunt (as `need`)
+  struct Mark {                   // a place it is about
+    Vec3 at;
+    EntityId id = 0;              // the ward, the captive or the lamp
+    bool done = false;
+  };
+  std::vector<Mark> marks;
+  std::vector<const MobDef*> folk;  // the kinds of creature there are here
+  std::vector<EntityId> about;    // those who hold the captive, or the wave that came for the lamp
+  int waves = 0;                  // so many have come
+  std::uint32_t next_tick = 0;    // when the next wave comes, or the captive has gone
+  EntityId chest = 0;             // the hoard, once it is open
+  Vec3 hoard_at;
+  std::map<std::int64_t, std::vector<DelveOffer>> hoard;  // what there is in it for each who won it (none: they have had theirs)
+  DelveGoalKind goal() const { return setup.goal ? setup.goal->kind : DelveGoalKind::Hunt; }
 };
 
 struct NpcEntity {
@@ -670,6 +694,8 @@ struct MobEntity {
   bool npc_kill = false;
   bool alive() const { return state != AiState::Dead && state != AiState::Respawn; }
   bool is_pet() const { return owner != 0; }
+  bool inert() const { return event_role == EventRole::Shard || delve_role == DelveRole::Ward; }  // there to be broken: it does nothing itself
+  int avoid_skill() const { return inert() ? 0 : stats.avoid_skill; }  // (nor does it dodge, or strike back)
 };
 
 // One stack on a corpse. Player corpses remember where each item was (looting it back re-equips);
@@ -1014,6 +1040,12 @@ class Zone {
   bool leave_delve(EntityId player, ZoneSink& sink, std::string& why);
   // Whether all here may go on to the next floor: it is won, nobody lies dead, and nobody's things are left behind.
   bool delve_done(std::string& why) const;
+  // Phase 76: the hoard of an elder keeper, once it is open: what there is in it for a player who stands by it, and taking one of
+  // those. Whoever goes without looking takes the tallies (delve_hoard_go).
+  void hoard_open(EntityId player, ZoneSink& sink);
+  void hoard_take(EntityId player, std::string_view item, ZoneSink& sink);
+  void delve_hoard_go(EntityId player, ZoneSink& sink);
+  bool delve_door_shut(bool vault) const;
   std::int64_t delve_speaker() const;  // the character who says when they go deeper (0 = anybody)
   void finish_delve(bool won, ZoneSink& sink);  // (it does so by itself; /gm delve)
   // The delve-warden `npc`, if they are within reach of the player and will have to do with them (else says why not).
@@ -1570,6 +1602,11 @@ class Zone {
   void delve_say(const std::string& text, ZoneSink& sink);
   void send_delve(const PlayerEntity& p, ZoneSink& sink);
   Vec3 delve_entrance() const;
+  // Phase 76
+  void delve_doors(bool keeper_shut, bool vault_shut);  // hangs them so, for bodies, paths and sight alike
+  void delve_goal_tick(ZoneSink& sink);
+  EntityId delve_prop(const std::string& mob, const Vec3& at);
+  void delve_wave(const Vec3& from, int count, EntityId at_whom, ZoneSink& sink);
   // Phase 65 (zone_events.cpp)
   void event_tick(ZoneSink& sink);  // once a second
   MobEntity* event_spawn(const std::string& mob, EventRole role, const Vec3& at, ZoneSink& sink);

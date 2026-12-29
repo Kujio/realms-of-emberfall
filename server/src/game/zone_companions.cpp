@@ -649,7 +649,7 @@ void Zone::companion_land(MobEntity& m, const AbilityDef& a, EntityId target, Zo
       for (const EntityId id : near) {
         MobEntity* o = hostile_mob(id);
         // Phase 68: what fights its own side, in sight, and awake (nor does it draw a rift's shard, which goes nowhere).
-        if (!o || o->state == AiState::Leash || o->event_role == EventRole::Shard || !fights_any_of(*o, party) || (control_bits(o->buffs) & kControlMez) != 0 ||
+        if (!o || o->state == AiState::Leash || o->inert() || !fights_any_of(*o, party) || (control_bits(o->buffs) & kControlMez) != 0 ||
             !collision_.segment_clear(m.pos, o->pos))
           continue;
         engage_id(*o, m.id, static_cast<double>(e.base + e.per_level * static_cast<float>(L)) * pet_threat_mult(m));
@@ -734,7 +734,7 @@ MobEntity* Zone::companion_foe(MobEntity& m, const PlayerEntity& owner, const st
     float rank = 100.0f - horizontal_distance(m.pos, o->pos);
     if (id == owner.target) rank += 200.0f;
     if (id == m.pet_target) rank += 50.0f;
-    if (tank && o->event_role != EventRole::Shard) {  // (a shard goes for nobody)
+    if (tank && !o->inert()) {  // (a shard goes for nobody)
       const MobEntity* on = find_mob(o->threat.top());
       const bool held = on && on->companion && on->companion->kind->role == CompanionRole::Tank;
       if (!held && ours(o->threat.top())) rank += 300.0f;

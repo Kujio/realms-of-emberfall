@@ -374,7 +374,7 @@ The `eb_*` models and the riftling are made by us in two steps, so that a moveme
 1. `tools/blender/build_beasts.py` builds the body, the skeleton and the colours, and writes
    `client/assets/models/emberfall_beasts/<name>.glb` with no movement in it. `tools/blender/workshop.py` has the
    building blocks (bones, tubes, balls, spikes, blades, sheets, eyes, rocks, rods). Every bone rests with no rotation of its own.
-   The giants, ogres and golems are in `big_folk.py`, the drakes in `drakes.py` (Phase 70). What is made while `c.holding` is set becomes a mesh
+   The giants, ogres and golems are in `big_folk.py`, the drakes in `drakes.py` (Phase 70), the orcs in `orcs.py` (Phase 76). What is made while `c.holding` is set becomes a mesh
    of its own, `Weapon`, that the model names in `wields`.
 
    ```sh
@@ -392,6 +392,18 @@ The `eb_*` models and the riftling are made by us in two steps, so that a moveme
 **To add one**, write its body in `build_beasts.py` and name it in `CREATURES` there, add a row to `BEASTS` in `gen_beast_clips.py`, run both, then add its
 model, animation map and voice (`models.json`, `audio.json`) and pick it in `model_picks.py`. **To see them all** in the
 client: `--lineup DIR --beasts` saves pictures of each at rest, striking, casting and dead.
+
+### Things of the delves (Phase 76)
+
+`tools/blender/build_delve_props.py` models the wardstone, the lamp, the hoard's chest and the pair of doors (`delve_*.glb`, beside the beasts):
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python tools/blender/build_delve_props.py -- delve_door delve_hoard
+```
+
+- The first three are props that a creature stands as (`tools/world_props.py` puts them in `client/zones/props/`, `tools/world_skins.py` makes the models that name them).
+- `client/scripts/world/delve_doors.gd` hangs the doors and swings their leaves. The opening is as wide as a dungeon's doorway, and a shut door stops what the server says it stops, whatever it looks like.
+- **To see them**: `--lineup DIR --delves [PLACE]` saves the doors shut and open, the hoard, and the floor's people beside a wardstone and a lamp, in every kind of place.
 
 ### Player bodies (Phase 74)
 

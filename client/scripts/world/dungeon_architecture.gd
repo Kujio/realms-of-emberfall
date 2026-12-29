@@ -351,7 +351,7 @@ static func _on_face(d: DungeonGen, x: int, z: int, s: int, along: float = 0.0) 
 
 ## A doorway's transform: centred on the gap in the room's wall line, local x across it, local +z into the room
 ## (so a door piece built at z <= 0 stands in the corridor's mouth, flush with the room's wall).
-static func _across(d: DungeonGen, door: Dictionary) -> Transform3D:
+static func across(d: DungeonGen, door: Dictionary) -> Transform3D:
 	var s: int = int(door["side"])
 	var r: Dictionary = d.rooms[int(door["room"])]
 	var mid: float = float(door["start"]) + float(door["cells"]) * 0.5
@@ -405,7 +405,7 @@ static func _masonry(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Dictio
 	for door: Dictionary in p["doors"] as Array[Dictionary]:
 		var cells: int = int(door["cells"])
 		_put(groups, a, mats, d.cell, "Arch%s%d" % ["P" if pointed else "R", cells], "arch%d" % cells, "arch_%s_%d_%s" % [pointed, cells, d.cell],
-			func() -> Mesh: return _arch_mesh(float(cells) * d.cell, pointed, 0.56), trim, _across(d, door))
+			func() -> Mesh: return _arch_mesh(float(cells) * d.cell, pointed, 0.56), trim, across(d, door))
 	var ribs: int = clampi(int(a.get("rib_every", 3)), 0, 16)
 	for c: Dictionary in p["crossings"] as Array[Dictionary]:
 		if _every(c, ribs):
@@ -420,7 +420,7 @@ static func _timber(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Diction
 	for door: Dictionary in p["doors"] as Array[Dictionary]:
 		var cells: int = int(door["cells"])
 		_put(groups, a, mats, d.cell, "Frame%d" % cells, "arch%d" % cells, "frame_%d_%s" % [cells, d.cell], func() -> Mesh: return _frame_mesh(float(cells) * d.cell),
-			wood, _across(d, door).translated_local(Vector3(0, 0, -0.23)))
+			wood, across(d, door).translated_local(Vector3(0, 0, -0.23)))
 	var every: int = clampi(int(a.get("rib_every", 3)), 0, 16)
 	for c: Dictionary in p["crossings"] as Array[Dictionary]:
 		if _every(c, every):
@@ -449,7 +449,7 @@ static func _rock(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Dictionar
 	for door: Dictionary in p["doors"] as Array[Dictionary]:
 		var cells: int = int(door["cells"])
 		_put(groups, a, mats, d.cell, "Lintel%d" % cells, "arch%d" % cells, "lintel_%d_%s" % [cells, d.cell], func() -> Mesh: return _lintel_mesh(float(cells) * d.cell),
-			rock, _across(d, door))
+			rock, across(d, door))
 	_rubble(groups, d, p, a, mats)
 
 
@@ -495,6 +495,7 @@ static func _lights(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Diction
 	var every: int = clampi(int(a.get("light_every", 3)), 1, 16)
 	var room_of: PackedInt32Array = p["room_of"]
 	var behind: Dictionary = leaf_faces(d, p, a)  # Phase 71: no light behind an open door
+	behind.merge(hung_faces(d))
 	for f: Vector3i in p["faces"] as Array[Vector3i]:
 		var in_room: bool = room_of[f.y * d.w + f.x] >= 0
 		if not _lit_face(f, in_room, every) or behind.has(f):
@@ -541,23 +542,42 @@ static func leaf_faces(d: DungeonGen, p: Dictionary, a: Dictionary) -> Dictionar
 		return out
 	var ruined: float = clampf(float(a.get("ruined", 0.0)), 0.0, 0.9)
 	for door: Dictionary in p["doors"] as Array[Dictionary]:
-		var cells: int = int(door["cells"])
-		if cells < 2:
+		if int(door["cells"]) < 2:
 			continue
-		var s: int = int(door["side"])
-		var r: Dictionary = d.rooms[int(door["room"])]
-		var line: int = [int(r["z"]) - 1, int(r["x"]) + int(r["w"]), int(r["z"]) + int(r["h"]), int(r["x"]) - 1][s]
-		for high: bool in [false, true]:
-			var t: int = int(door["start"]) + (cells - 1 if high else 0)
-			var f: Vector3i = Vector3i(t, line, 1 if high else 3) if s % 2 == 0 else Vector3i(line, t, 2 if high else 0)
+		for f: Vector3i in _beside(d, door):
 			if not out.has(f) and _h(f.x, f.y, f.z + 83) >= ruined:
-				out[f] = s
+				out[f] = int(door["side"])
+	return out
+
+
+## The two wall faces of a corridor's first cells on either hand of a doorway: where its leaves fold back.
+static func _beside(d: DungeonGen, door: Dictionary) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	var s: int = int(door["side"])
+	var r: Dictionary = d.rooms[int(door["room"])]
+	var line: int = [int(r["z"]) - 1, int(r["x"]) + int(r["w"]), int(r["z"]) + int(r["h"]), int(r["x"]) - 1][s]
+	for high: bool in [false, true]:
+		var t: int = int(door["start"]) + (int(door["cells"]) - 1 if high else 0)
+		out.append(Vector3i(t, line, 1 if high else 3) if s % 2 == 0 else Vector3i(line, t, 2 if high else 0))
+	return out
+
+
+## Phase 76: the faces the doors that shut fold back on (delve_doors.gd draws those): no other leaf, and no light, belongs there.
+static func hung_faces(d: DungeonGen) -> Dictionary:
+	var out: Dictionary = {}
+	if d.hung:
+		for door: Dictionary in d.doors():
+			for f: Vector3i in _beside(d, door):
+				out[f] = int(door["side"])
 	return out
 
 
 static func _leaves(groups: Dictionary, d: DungeonGen, p: Dictionary, a: Dictionary, mats: Dictionary) -> void:
 	var faces: Dictionary = leaf_faces(d, p, a)
+	var hung: Dictionary = hung_faces(d)
 	for f: Vector3i in faces.keys():
+		if hung.has(f):
+			continue
 		var s: int = int(faces[f])
 		var away: Vector3 = Vector3(DX[s], 0.0, DZ[s])  # out of the room, along the corridor
 		var xf: Transform3D = _on_face(d, f.x, f.y, f.z)

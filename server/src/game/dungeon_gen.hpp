@@ -6,6 +6,9 @@
 // cell deep into room walls, each holding a statue; free-standing columns in the larger rooms; and a
 // raised dais in the boss room. Columns and statues are round blockers (movement, mob paths and line
 // of sight), the dais lifts the ground. All of it is off unless the zone asks for it.
+//
+// Phase 76: a layout may have a vault, a small room behind the boss room and reached only through it; and
+// dungeon_doors() says where the ways into the boss room and the vault are, for doors to be hung there.
 #pragma once
 
 #include <cstdint>
@@ -29,6 +32,7 @@ struct DungeonParams {
   int columns = 0;      // percent of the rooms large enough for columns that get them (the boss room always)
   int alcoves = 0;      // percent of room walls with room for one that get an alcove
   bool dais = false;    // a raised dais in the middle of the boss room
+  bool vault = false;   // Phase 76: one more room, behind the boss room (a layout without room for it has none)
 };
 
 // The validator and the server reject parameters outside these.
@@ -66,7 +70,8 @@ struct DungeonDais {
 struct DungeonLayout {
   TileGrid tiles;
   std::vector<DungeonRoom> rooms;  // [0] is the entrance
-  int boss = 0;                    // the deepest room (it is also made the largest)
+  int boss = 0;                    // the deepest room (it is also made the largest); with a vault, the deepest that has room behind it
+  int vault = -1;                  // Phase 76: the room behind it (-1 = none)
   std::vector<DungeonPillar> pillars;  // Phase 30: alcove statues, then columns
   bool has_dais = false;
   DungeonDais dais;
@@ -99,6 +104,17 @@ class XorShift32 {
  private:
   std::uint32_t s_;
 };
+
+// Phase 76: a way into the boss room, `cells` wide from `start` (x for a north or south wall, z for east or west) along that
+// room's wall `side` (0 -z, 1 +x, 2 +z, 3 -x). There is one from the rooms before it and, with a vault, one on to that.
+struct DungeonDoor {
+  int side = 0;
+  int start = 0;
+  int cells = 0;
+  bool vault = false;
+};
+std::vector<DungeonDoor> dungeon_doors(const DungeonLayout& d);
+WallBox dungeon_door_box(const DungeonLayout& d, const DungeonDoor& door);  // what a door blocks while it is shut
 
 DungeonLayout generate_dungeon(const DungeonParams& p);
 std::uint32_t dungeon_hash(const DungeonLayout& d);

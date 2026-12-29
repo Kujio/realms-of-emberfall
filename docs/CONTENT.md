@@ -308,6 +308,12 @@ A delve is a dungeon made for one party, floor by floor. `delves.json` is genera
 - `PLACES`: a kind of place: its look (`theme`, as a zone's), how it is furnished (`columns`, `alcoves`, `dais`, as a dungeon's), the mob families
   whose creatures live there (and more of them by id), and its keeper. A floor picks three kinds of creature near its level, and moves
   them to it. `gen_mobs.py` makes each keeper at the levels of `KEEPER_LEVELS`; a floor takes the nearest.
+- `ELDERS` (Phase 76): the elder keeper of each place, met on every `elder_every`th floor. Like the keepers, with `ELDER_SIZE` for their health and
+  damage (how large one looks is the scale in its own row), and a fight in three parts: the beginning and two stages, each with a marked attack more.
+- `GOALS`: what a floor may ask for before the keeper's door opens. The four ids are the server's; the words are free. From floor `goals_from` on, `goal_share` of the ways ask for something other than the hunt,
+  and the elders' floors always for the hunt. `WARD`, `CAPTIVES`, `LAMP` and `HOARD` are what stands about for them.
+- `HOARD_GEAR`: what lies behind an elder, by the tier of the floor: found nowhere else. Each who was there is shown two pieces they have not got yet, of their class's kind
+  first (`mystic` or `martial`), and `hoard_tallies` tallies, and takes one of the three.
 - `TWISTS`: what is odd about a floor. The numbers multiply (`crowd` adds); `pay` is what the trouble is worth.
 - `RULES`: how fast it gets harder with depth and company, when the keeper wakes, what a floor pays. `server/src/game/delves.hpp` says what each
   one means. `xp` counts creatures: 8 is what eight of the floor's level give someone alone.
@@ -319,7 +325,9 @@ any creature as a pack, as it is on floor 10; `--twists stonehide,crowded` adds
 twists, as far as they change its creatures: not poor rest, the clock, the dark or the bursts). An admin can go straight to one with `/gm delve open DEPTH PLACE TWIST...`
 (`/gm delve list` names them) and have it over with `/gm delve win`.
 
-**To add a place**, add a row to `PLACES`, then run `gen_mobs.py`, `gen_items.py`, `gen_delves.py` and `sync_client_content.py`.
+Phase 76: `--delve` with a floor of an elder's lists the elders by itself. `/gm delve open DEPTH PLACE wards` (or `captive`, `hold`, `hunt`) asks for that goal.
+
+**To add a place**, add a row to `PLACES` and one to `ELDERS`, then run `gen_mobs.py`, `gen_items.py`, `gen_delves.py` and `sync_client_content.py`.
 
 ## Mounts for sale (Phase 50)
 

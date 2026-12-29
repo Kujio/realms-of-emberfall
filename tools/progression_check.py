@@ -417,7 +417,7 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
 
 
 TALLIES = ("kill", "named", "craft", "bounty", "hire", "errand", "event", "event:raid", "event:rift", "event:giant", "event:siege", "event_foremost", "delve",
-           "delve_depth")  # deeds.hpp
+           "delve_depth", "delve_elder")  # deeds.hpp
 
 
 def check_marks(c, marks, deeds) -> None:

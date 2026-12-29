@@ -46,6 +46,7 @@ the gaps recorded below.
 - [x] Phase 73: A full set of armour (72 more pieces modelled in Blender: chests, sleeves, bracers, leggings, and cloaks and shawls that swing; your gear on the character select screen; a choice to hide your helmet; version 0.66.0, protocol v45)
 - [x] Phase 74: Player bodies (40 bodies made from the pack's: the women of the orcs, dwarves, gnomes and halflings, the Frostmane and Duskborn as peoples of their own, and every outfit another race used to lend; client only; version 0.67.0, protocol v45)
 - [x] Phase 75: Make your own character (five faces, up to a dozen hairstyles, beards, markings, and skin, hair and eye colours for every race and gender, chosen when a character is made and shown to everybody; barbers in the three cities; masks and veils that show; version 0.68.0, protocol v46, schema v18)
+- [x] Phase 76: Deeper delves (an elder keeper on every fifth floor, with a hoard behind it to choose from; doors that shut; floors that ask for something: wards to break, a captive to free, a lamp to hold; orcs of our own, and an eighth kind of place; a list for those who went alone; version 0.69.0, protocol v47, schema v19)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
@@ -86,6 +87,44 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 76: Deeper delves (completed 2026-12-28, version 0.69.0)
+
+Protocol v47, so clients must be updated with the server. The database goes to schema v19 (one new table), which the server does by itself at its first start: back it up before. No zone's layout has changed.
+
+**Done**
+- **An elder keeper on every fifth floor**: one for each kind of place, larger than the keepers, in three parts of a fight with a marked attack more in each. It pays more experience and two tallies more.
+- **A hoard behind it**: a room of its own with a chest. Each who was there when the elder fell chooses one of three things: two pieces of gear they have not got (32 new ones for the face, ears, wrists and back, found
+  nowhere else), or eight tallies. Who leaves without choosing is given the tallies.
+- **Doors that shut**: the keeper's room is closed until the floor's goal is met, the hoard until the elder is dead. They stop bodies, eyes, spells and creatures looking for a way, and both open for everyone at once.
+- **Floors with a goal**, from the second on: break three wardstones, whose guests come out at whoever breaks them; reach the furthest room and free a captive from their jailers; or stand by a lamp while three waves come to put it out.
+  The warden says which before you go down, the panel says how far along it is, and the places are marked on the maps.
+- **The Red Muster**, an eighth kind of place, and its people: a raider, a hexer and a warlord of the Ashtusk orcs, modelled in Blender and animated by our own scripts. So are the doors, the wardstone, the lamp and the chest.
+- **A list for those who went alone**, beside the week's list: a floor counts if its player was the only one on it from beginning to end. Hired companions may come.
+- Wardstones neither dodge nor strike back, and since this version nor do the shards of a rift (Phase 65).
+- Two deeds for the elders; `/gm delve open DEPTH PLACE GOAL`, `/gm tp here X Z`.
+
+**Balance** (`emberfall-balance-sim --bosses --delve`, 12 fights for each of the eight elders at five levels, parties of the floor's level in the usual gear):
+
+| | floor 5 | floor 10 | an ordinary keeper on floor 10 (level 20) |
+|---|---|---|---|
+| Six players | 100% | 93 to 100% | 100% |
+| Two players, four companions | 98 to 100% | 21 to 52% | 81% |
+| One player, three companions | 80 to 98% | 37 to 74% | 83% |
+| A warrior quite alone (his floor is easier) | 47 to 100% | 0 to 71% | not measured |
+
+Floor 15 is where most turn back: before the elders were made milder, six players of its level won less than a third there.
+
+**Checks**: server tests for the doors, every goal, every elder at every level, the hoard for every class, the list for those alone and its table, and the layout of all eight places against the client's; client tests for the same layouts, the doors,
+the panel, the maps and both windows; the validator's self-test breaks the new tables too. The live client test now goes down into a delve in CI (`client_e2e.sh`): deeper, past the wards, to an elder's door and into its hoard.
+
+**Stubbed / left out**
+- The simulator fights the elders and keepers, not a whole floor with its goal.
+- Most elders wear larger, tinted bodies that others have too; only the warlord has her own.
+- A freed captive makes for the stairs and is gone; there is no walking them out past what is left of the floor.
+- Nothing is recorded for those who cleared a floor alone before this version.
+
+**Next**: a captive to lead out alive; bodies of their own for the other elders; the things named under Phase 75.
 
 ### Phase 75: Make your own character (completed 2026-12-28, version 0.68.0)
 

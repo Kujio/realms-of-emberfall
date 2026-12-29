@@ -23,6 +23,7 @@ extends RefCounted
 const ZoneData := preload("res://scripts/world/zone_data.gd")
 const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 const DungeonArch := preload("res://scripts/world/dungeon_architecture.gd")
+const DelveDoors := preload("res://scripts/world/delve_doors.gd")
 const EnvironmentArt := preload("res://scripts/world/environment_art.gd")
 const Surfaces := preload("res://scripts/world/surfaces.gd")
 const SkyCycle := preload("res://scripts/world/sky_cycle.gd")
@@ -342,6 +343,11 @@ static func _dungeon(parent: Node3D, z: ZoneData) -> void:
 			b.scale = Vector3(1.8, 1.8, 1.8)
 			b.position = Vector3(rc.x, 0.0, rc.y - d.room_radius(i) * 0.8)
 		parent.add_child(b)
+	if d.hung:  # Phase 76
+		var doors: Node3D = DelveDoors.new()
+		doors.name = "DelveDoors"
+		parent.add_child(doors)
+		doors.call("setup", d)
 	EnvironmentArt.dungeon_decor(parent, z)
 
 

@@ -30,7 +30,7 @@ Type these in the chat box. Game masters see their usage with `/gm help`. NAME i
 | `/gm setlevel N [NAME]` | Sets the level (experience goes to the start of that level). |
 | `/gm spawn MOB_ID [COUNT]` | Places up to 20 copies of a mob next to you. They never respawn. |
 | `/gm item ITEM_ID [COUNT] [NAME]` | Puts items in a pack. |
-| `/gm tp ZONE_ID [X Z]` | Takes you to a zone's safe spot, or to a point in it. |
+| `/gm tp ZONE_ID [X Z]` | Takes you to a zone's safe spot, or to a point in it. `/gm tp here X Z`: to a point where you are, a delve's floor too. |
 | `/gm goto NAME`, `/gm summon NAME` | Takes you to a player, or brings them to you, across zones. |
 | `/gm kick NAME [REASON]` | Disconnects a player. |
 | `/gm ban NAME DURATION [REASON]` | Bans the character's account; online sessions are kicked at once. |

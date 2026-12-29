@@ -35,9 +35,10 @@ inline constexpr std::string_view kEventForemost = "event_foremost";  // ... and
 // Phase 66: floors of the delves seen to their end, and (never lowered) the deepest of them.
 inline constexpr std::string_view kDelve = "delve";
 inline constexpr std::string_view kDelveDepth = "delve_depth";
+inline constexpr std::string_view kDelveElder = "delve_elder";  // Phase 76: elder keepers brought down
 // Every tally there is but kills by body: what a deed or a title may ask for.
 inline constexpr std::string_view kAll[] = {kKill, kNamed, kCraft, kBounty, kHire, kErrand, kEvent, kEventRaid, kEventRift, kEventGiant, kEventSiege, kEventForemost,
-                                          kDelve, kDelveDepth};
+                                          kDelve, kDelveDepth, kDelveElder};
 }  // namespace tally
 
 class DeedRecord {

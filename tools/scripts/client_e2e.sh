@@ -104,6 +104,7 @@ python3 - "$W/t3.db" <<'PY' || { echo "FAIL: no Questra in the database"; fail=1
 import sqlite3, sys
 db = sqlite3.connect(sys.argv[1])
 n = db.execute("UPDATE characters SET free_restyles = 1 WHERE name = 'Questra' AND look = 0").rowcount
+db.execute("UPDATE accounts SET is_admin = 1 WHERE username = 'e2equester'")
 db.commit()
 sys.exit(n != 1)
 PY
@@ -113,6 +114,9 @@ EMBERFALL_DB_PATH="$W/t3.db" EMBERFALL_LOG_DIR="" EMBERFALL_PORT=$PORT EMBERFALL
 SP=$!
 sleep 1
 timeout 120 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2equester --pass password123 --char Questra --class paladin --barber --timeout 100 --reset-pins --result "$W/bb.json" > "$W/bb.json.log" 2>&1 || { echo "FAIL: barber client"; fail=1; }
+# Phase 76 through the real UI: down into a delve and deeper, a floor held shut by wards, then an elder's floor: its doors,
+# and one thing taken out of the hoard behind it. (With admin commands, which Questra may give since just now.)
+timeout 240 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2equester --pass password123 --char Questra --class paladin --delve 20 --timeout 220 --reset-pins --result "$W/dv.json" > "$W/dv.json.log" 2>&1 || { echo "FAIL: delve client"; fail=1; }
 kill -TERM $SP
 wait $SP || fail=1
 SP=""

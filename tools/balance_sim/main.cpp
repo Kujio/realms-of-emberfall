@@ -62,7 +62,10 @@ constexpr double kPairWins = 0.5;
 
 int run_bosses(const ef::game::Content& content, std::vector<std::string> mobs, const std::vector<std::string>& party, const ef::sim::BossOptions& opt, bool strict) {
   if (mobs.empty() && opt.delve > 0) {  // Phase 66: every delve's keepers
-    for (const auto& p : content.delves.places) mobs.insert(mobs.end(), p.keepers.begin(), p.keepers.end());
+    for (const auto& p : content.delves.places) {  // (on an elder's floor, the elders)
+      const auto& who = delve_elder(content.delves.rules, opt.delve) ? p.elders : p.keepers;
+      mobs.insert(mobs.end(), who.begin(), who.end());
+    }
   } else if (mobs.empty()) {
     for (const auto& m : content.mobs) {
       if (!m.boss) continue;

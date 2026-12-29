@@ -17,6 +17,7 @@
 ## with --fps times the follow views with and without the ceiling; Phase 71: and of a door's leaf and the stair out); --fps prints
 ## each zone's frame rate over three seconds with vsync off, and how long the zone took to build;
 ## --stations draws each city's crafting stations on its yard ring, as the server places them (Phase 13).
+## --delves [PLACE] (Phase 76) photographs an elder's floor of each kind of delve: its two doors shut and open, and the hoard.
 ## --sky H1,H2,... (with --zones) photographs each zone at those hours of the day instead, and --weather
 ## K1,K2,... in each of those weathers at strength 85 (Phase 24): zone_<id>_<hour>_<weather>.png.
 extends Node3D
@@ -62,14 +63,14 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	# Never hang: quit even if something below stalls.
-	get_tree().create_timer(ZONES_TIMEOUT_S if OS.get_cmdline_user_args().has("--zones") else TIMEOUT_S).timeout.connect(func() -> void:
+	get_tree().create_timer(ZONES_TIMEOUT_S if ["--zones", "--delves"].any(func(a: String) -> bool: return OS.get_cmdline_user_args().has(a)) else TIMEOUT_S).timeout.connect(func() -> void:
 		push_error("lineup: timed out")
 		get_tree().quit(1))
 	get_window().size = Vector2i(1920, 1080)
 	_camera = Camera3D.new()
 	_camera.fov = 40.0
 	add_child(_camera)
-	if ["--zones", "--stock", "--rail", "--manners"].any(func(a: String) -> bool: return OS.get_cmdline_user_args().has(a)):
+	if ["--zones", "--stock", "--rail", "--manners", "--delves"].any(func(a: String) -> bool: return OS.get_cmdline_user_args().has(a)):
 		_run.call_deferred()  # each zone brings its own sky, light and ground (--stock and --rail build some too)
 		return
 	var env: WorldEnvironment = WorldEnvironment.new()
@@ -98,6 +99,12 @@ func _ready() -> void:
 func _run() -> void:
 	if OS.get_cmdline_user_args().has("--zones"):
 		await _zones()
+		return
+	var delves: int = OS.get_cmdline_user_args().find("--delves")
+	if delves >= 0:  # Phase 76
+		var place: String = OS.get_cmdline_user_args()[delves + 1] if delves + 1 < OS.get_cmdline_user_args().size() else ""
+		await _delve_views("" if place.begins_with("--") else place)
+		get_tree().quit(1 if _failed > 0 else 0)
 		return
 	if OS.get_cmdline_user_args().has("--effects"):
 		await _effects()
@@ -1502,6 +1509,77 @@ func _shot(looks: Array, file: String, spacing: float, cam: Vector3, side: bool 
 	print("lineup: %s (%s)" % [path, error_string(err)])
 	if err != OK:
 		_failed += 1
+
+
+## Phase 76: an elder's floor of each kind of delve (or of one): the keeper's door from the corridor, shut and open, the hoard's
+## from the keeper's room, the hoard, and a wardstone and a lamp before orcs.
+func _delve_views(only: String) -> void:
+	var places: Dictionary = (JSON.parse_string(FileAccess.get_file_as_string("res://data/delves.json")) as Dictionary)["places"]
+	if only != "" and not places.has(only):
+		printerr("lineup: no kind of delve is called '%s'" % only)
+		_failed += 1
+	for place: String in places:
+		if only != "" and place != only:
+			continue
+		var z: ZoneData = ZoneData.new()
+		z.load_delve(place, "delve:1:5", place, 8, 4242, false, true)
+		var root: Node3D = Node3D.new()
+		add_child(root)
+		ZoneBuilder.build(root, z)
+		var d: DungeonGen = z.dungeon
+		if d.vault_room < 0:
+			printerr("lineup: this seed has no vault in %s" % place)
+			_failed += 1
+			root.queue_free()
+			continue
+		var stood: Array[CharacterVisual] = []
+		var stand: Callable = func(model: String, at: Vector2, face: Vector2) -> void:
+			var v: CharacterVisual = CharacterVisual.new()
+			v.build(VisualLibrary.mob_look(model))
+			stood.append(v)
+			var place_of: Node3D = Node3D.new()  # (a visual turns itself against its parent's heading)
+			place_of.add_child(v)
+			place_of.position = Vector3(at.x, z.geom.height(at.x, at.y), at.y)
+			place_of.rotation.y = atan2(at.x - face.x, at.y - face.y)
+			root.add_child(place_of)
+		var hoard: Vector2 = d.room_center(d.vault_room)
+		var mid: Vector2 = d.room_center(d.boss)
+		stand.call("delve_hoard", hoard, hoard + (mid - hoard).normalized())
+		_camera.fov = 65.0
+		_camera.far = 300.0
+		var doors: Node3D = root.get_node("DelveDoors") as Node3D
+		var look: Callable = func(door: Dictionary, inside: float, side: float) -> void:
+			var xf: Transform3D = DungeonArch.across(d, door)
+			_camera.position = xf * Vector3(side, 2.4, inside)
+			_camera.look_at(xf * Vector3(0.0, 2.4, 0.0))
+		var both: Array[Dictionary] = d.doors()
+		for shut: int in [3, 0]:
+			doors.call("set_shut", shut, true)
+			for i: int in both.size():
+				look.call(both[i], 9.0 if i == 1 else -9.0, 1.5)
+				for f: int in range(16):
+					await get_tree().process_frame
+				await _save("delve_%s_%s_%s.png" % [place, "hoard" if i == 1 else "keeper", "shut" if shut != 0 else "open"])
+		var back: Vector2 = (mid - hoard).normalized()
+		_camera.position = Vector3(hoard.x + back.x * 4.4 + back.y * 1.6, 2.4, hoard.y + back.y * 4.4 - back.x * 1.6)
+		_camera.look_at(Vector3(hoard.x, 0.7, hoard.y))
+		for f: int in range(12):
+			await get_tree().process_frame
+		await _save("delve_%s_chest.png" % place)
+		var hall: Vector2 = d.room_center(0)
+		var row: Array = ["delve_ward", "eb_orc_raider", "eb_orc_warlord", "eb_orc_hexer", "delve_lamp"]
+		for k: int in row.size():
+			var at: Vector2 = hall + Vector2((float(k) - 2.0) * 1.9, 0.0)
+			stand.call(row[k], at, at + Vector2(0.0, 5.0))
+		_camera.position = Vector3(hall.x, 2.0, hall.y + 7.2)
+		_camera.look_at(Vector3(hall.x, 1.3, hall.y))
+		for f: int in range(16):
+			for v: CharacterVisual in stood:
+				v.step(0.05, 0.0, false, (v.get_parent() as Node3D).rotation.y)
+			await get_tree().process_frame
+		await _save("delve_%s_folk.png" % place)
+		root.queue_free()
+		await get_tree().process_frame
 
 
 ## Phase 29: eye-level shots of a dungeon's architecture: the largest room's doorway from inside the room

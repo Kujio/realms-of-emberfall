@@ -1751,7 +1751,8 @@ func _board_notice(id: int, who: String, over: Dictionary = {}) -> Dictionary:
 
 func _delve_state(over: Dictionary = {}) -> Dictionary:
 	var st: Dictionary = {"phase": 1, "name": "The Beast Pits", "depth": 3, "level": 21, "keeper": "Old Three-Tusk", "keeper_pct": 100, "keeper_x": 40.0, "keeper_z": -12.0,
-		"slain": 2, "need": 6, "champion": 1, "seconds": 0, "falls": 4, "may_lead": false, "note": "", "twists": [{"name": "Quickened", "text": "They are fast."}]}
+		"slain": 2, "need": 6, "champion": 1, "seconds": 0, "falls": 4, "may_lead": false, "note": "", "twists": [{"name": "Quickened", "text": "They are fast."}],
+		"goal": 0, "elder": false, "doors": 1, "marks": [], "hoard": 0, "hoard_x": 0.0, "hoard_z": 0.0}
 	st.merge(over, true)
 	return st
 
@@ -1759,10 +1760,12 @@ func _delve_state(over: Dictionary = {}) -> Dictionary:
 func _delve_offers(over: Dictionary = {}) -> Dictionary:
 	var ways: Array = []
 	for n: String in ["The Beast Pits", "The Hungry Roots", "The Black Stockade"]:
-		ways.append({"place": n.to_snake_case(), "name": n, "text": "Deep, and not empty.", "twists": [{"name": "Quickened", "text": "They are fast."}]})
+		ways.append({"place": n.to_snake_case(), "name": n, "text": "Deep, and not empty.", "twists": [{"name": "Quickened", "text": "They are fast."}],
+			"goal": 0, "goal_name": "Cull", "goal_text": "Put them down.", "elder": ""})
 	var o: Dictionary = {"npc_id": 7, "title": "Delve-Warden", "text": "Three ways down today.", "depth": 3, "most": 5, "level": 21, "party": 2, "tally": "delve_tally_copper", "tallies": 2,
 		"ways": ways, "open": "", "week": [{"name": "Aldric", "depth": 9, "seconds": 250, "party": 3}, {"name": "Brenna", "depth": 4, "seconds": 61, "party": 1}], "last_week": [],
-		"run": 0, "list_ready": true, "place": 2, "own": [{"name": "Brenna", "depth": 4, "seconds": 61, "party": 1}], "week_left": 200000}
+		"run": 0, "list_ready": true, "place": 2, "own": [{"name": "Brenna", "depth": 4, "seconds": 61, "party": 1}], "week_left": 200000,
+		"solo": [{"name": "Brenna", "depth": 4, "seconds": 61, "party": 1}], "solo_place": 1, "solo_own": [{"name": "Brenna", "depth": 4, "seconds": 61, "party": 1}]}
 	o.merge(over, true)
 	return o
 
@@ -1847,7 +1850,8 @@ func _test_delves() -> void:
 	var full: Array = []
 	for i: int in 3:
 		var long: Dictionary = {"name": "Falling Roof", "text": "This place will not stand for long. See it to its end before it comes down, or be buried with it."}
-		full.append({"place": "beast_pits", "name": "The Beast Pits", "text": "There were gates once, and keepers, and people who paid to watch. The beasts are still here.", "twists": [long, long, long]})
+		full.append({"place": "beast_pits", "name": "The Beast Pits", "text": "There were gates once, and keepers, and people who paid to watch. The beasts are still here.", "twists": [long, long, long],
+			"goal": 1, "goal_name": "Broken Seals", "goal_text": str(long["text"]), "elder": "Old Three-Tusk's Mother"})
 	ui.call("show_offers", _delve_offers({"ways": full, "open": "The Bonewright's Cellars, floor 12", "run": 41}))
 	for i: int in 3:
 		await process_frame
@@ -1906,9 +1910,85 @@ func _test_delves() -> void:
 	check(asked == [["act", 1], ["act", 2]], "on, and out")
 	ui.call("set_state", _delve_state({"phase": 4, "note": "Too many have fallen here."}))
 	check(told[2][1] == "Lost" and not (ui.get("_deeper") as Button).visible and str(ui.call("shown_text")).contains("Too many"), "lost")
+	# Phase 76: what a floor asks for, its marks, the hoard and the list of those who go alone.
+	section("delve goals and hoards")
+	var marks: Array = [{"x": 1.0, "z": 2.0, "done": true}, {"x": 3.0, "z": 4.0, "done": false}, {"x": 5.0, "z": 6.0, "done": false}]
+	ui.call("set_state", _delve_state({"goal": 1, "slain": 1, "need": 3, "marks": marks}))
+	text = str(ui.call("shown_text"))
+	check(text.contains("Break the wards") and text.contains("1 of 3 broken"), "wards: %s" % text)
+	check((ui.call("marks") as Array) == [{"x": 3.0, "z": 4.0, "what": 3}, {"x": 5.0, "z": 6.0, "what": 3}], "the map shows those still whole")
+	ui.call("set_state", _delve_state({"goal": 2, "slain": 0, "need": 3, "marks": [marks[1]]}))
+	check(str(ui.call("shown_text")).contains("0 of 2 jailers"), "a captive's jailers: %s" % ui.call("shown_text"))
+	ui.call("set_state", _delve_state({"goal": 2, "slain": 2, "need": 3, "marks": [marks[1]]}))
+	check(str(ui.call("shown_text")).contains("Go to the captive"), "and then to the captive")
+	ui.call("set_state", _delve_state({"goal": 3, "slain": 1, "need": 3, "marks": [marks[1]]}))
+	check(str(ui.call("shown_text")).contains("1 of 3 waves") and str(ui.call("shown_text")).contains("Stay by the lamp"), "a lamp")
+	ui.call("set_state", _delve_state({"phase": 3, "may_lead": true, "note": "It is slain.", "elder": true, "hoard": 1, "hoard_x": 9.0, "hoard_z": 8.0, "doors": 0}))
+	check((ui.get("_look") as Button).visible and (ui.call("marks") as Array) == [{"x": 9.0, "z": 8.0, "what": 3}], "a hoard to look into, and where it is")
+	asked.clear()
+	(ui.get("_look") as Button).pressed.emit()
+	ui.connect("taken", func(item: String) -> void: asked.append(["take", item]))
+	var gear: Array = (load("res://scripts/ui/item_db.gd").call("data")["items"] as Dictionary).keys().filter(func(id: String) -> bool: return id.begins_with("hoard_"))
+	check(gear.size() >= 16, "the hoards' gear is bundled: %d" % gear.size())
+	ui.call("show_hoard", {"items": [{"item": gear[0], "count": 1}, {"item": gear[1], "count": 1}, {"item": "delve_tally_copper", "count": 8}]})
+	for i: int in 3:
+		await process_frame
+	var hoard: Control = ui.get("_hoard_win") as Control
+	check(hoard.visible and bool(ui.call("any_window_open")) and Rect2(Vector2.ZERO, screen.size).encloses(hoard.get_global_rect()), "the hoard's window fits: %s" % hoard.get_global_rect())
+	var things: Control = ui.get("_hoard_box") as Control
+	check(things.get_child_count() == 3, "three things in it")
+	var about: String = str(ui.call("about_item", "hoard_stokers_mask", 1))
+	check(about.contains("AC +1, HP +8, STR +2, STA +3, Resist Fire +11") and about.contains("Requires level 26") and about.contains("still warm") and not about.contains("Compared"), "everything about a thing in it: %s" % about)
+	((things.get_child(1) as Control).find_children("*", "Button", true, false)[0] as Button).pressed.emit()
+	check(asked == [["act", 3], ["take", gear[1]]], "looked into, and one taken: %s" % [asked])
+	ui.call("set_state", _delve_state({"phase": 3, "may_lead": true, "note": "It is slain.", "elder": true, "hoard": 2}))
+	check(not hoard.visible and not (ui.get("_look") as Button).visible and (ui.call("marks") as Array).is_empty(), "had, and shut")
+	ui.call("show_offers", _delve_offers())
+	(ui.get("_solo_button") as Button).pressed.emit()
+	check((ui.get("_week") as Control).get_child_count() == 2 and ((ui.get("_week") as Control).get_child(0) as Label).text.contains("Brenna"), "the list of those who went alone")
+	(ui.get("_all_button") as Button).pressed.emit()
+	check(((ui.get("_week") as Control).get_child(0) as Label).text.contains("Aldric"), "and everybody's again")
+	ui.call("set_state", _delve_state({"phase": 0}))
+	check(not bool(ui.call("in_delve")), "out again")
 	screen.queue_free()
 	for i: int in 2:
 		await process_frame
+	_test_delve_doors(places)
+	await process_frame
+
+
+## Phase 76: a delve's doors: hung where the server hangs them, walls while they are shut, and drawn so.
+func _test_delve_doors(places: Dictionary) -> void:
+	section("delve doors")
+	for id: String in places:
+		var z: ZoneData = ZoneData.new()
+		check(z.load_delve(id, "delve:1:5", "Somewhere, floor 5", 8, 4242, false, true) and z.dungeon.vault_room == 8, "%s has a vault" % id)
+		check(z.layout_hash() == int(PINNED_VAULTS.get(id, 0)), "%s with a vault lays out as the server does (got %d)" % [id, z.layout_hash()])
+		var doors: Array[Dictionary] = z.dungeon.doors()
+		if doors.size() != 2:
+			check(false, "%s has two doors: %d" % [id, doors.size()])
+			continue
+		var before: int = z.geom.boxes.size()
+		z.shut_doors(3)
+		check(z.geom.boxes.size() == before + 2, "both shut")
+		var box: PackedFloat32Array = z.dungeon.door_box(doors[0])
+		check(z.geom.overlaps(box[0], box[1], 0.4), "a shut door stops a body")
+		z.shut_doors(2)
+		check(z.geom.boxes.size() == before + 1 and not z.geom.overlaps(box[0], box[1], 0.4), "an open one does not")
+		z.shut_doors(0)
+		check(z.geom.boxes.size() == before, "both open")
+		var holder: Node3D = Node3D.new()
+		root.add_child(holder)
+		ZoneBuilder.build(holder, z)
+		var hung: Node3D = holder.get_node_or_null("DelveDoors") as Node3D
+		check(hung != null and (hung.get("doors") as Array).size() == 2, "both are drawn")
+		if hung != null:
+			hung.call("set_shut", 3, true)
+			var leaf: Node3D = (hung.get("doors") as Array)[0]["leaves"][0] as Node3D
+			check(is_zero_approx(leaf.rotation.y) and bool(hung.call("set_shut", 2)), "one begins to open")
+			hung.call("_process", 9.0)
+			check(is_equal_approx(leaf.rotation.y, PI * 0.5) and not bool(hung.call("set_shut", 2)), "and stands open")
+		holder.queue_free()
 
 
 func _event_state(over: Dictionary = {}) -> Dictionary:
@@ -4599,6 +4679,20 @@ const PINNED_DELVES: Dictionary = {
 	"whispering_chapel": 3152517957,
 	"beast_pits": 132779189,
 	"black_stockade": 1033598846,
+	"red_muster": 2926111130,
+}
+
+
+## Phase 76: the same with a vault behind the keeper's room: the same seed, as test_delves.cpp has it from the server.
+const PINNED_VAULTS: Dictionary = {
+	"bonewright_cellars": 3950314361,
+	"drowned_galleries": 935926848,
+	"old_slagworks": 1513130527,
+	"hungry_roots": 1513130527,
+	"whispering_chapel": 2121340869,
+	"beast_pits": 1513130527,
+	"black_stockade": 3773934041,
+	"red_muster": 2339864033,
 }
 
 

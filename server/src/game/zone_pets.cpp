@@ -310,7 +310,7 @@ void Zone::pet_swing(MobEntity& pet, MobEntity& target, ZoneSink& sink) {
   }
   const AttackerView a{pet.def->level, pet.stats.offense, pet.stats.hit, pet.companion ? pet.companion->body.crit : 0.0f,
                        std::max(0.1f, 1.0f + stat_total(pet.buffs, BuffStat::MeleeDamagePct) / 100.0f)};
-  const int avoid = target.stats.avoid_skill;
+  const int avoid = target.avoid_skill();
   const DefenderView d{target.def->level, target.stats.defense, mob_ac(target), avoid, avoid, 0, 1.0f};
   const SwingOutcome out = resolve_swing(a, d, rules_.combat, rng_);
   combat_event(target.pos, pet.id, target.id, swing_kind(out.result), static_cast<std::uint32_t>(out.damage), "", sink);
@@ -383,7 +383,7 @@ void Zone::mob_swing_mob(MobEntity& m, MobEntity& target, ZoneSink& sink) {
   }
   const AttackerView a{m.def->level, m.stats.offense, m.stats.hit, 0.0f,
                        std::max(0.1f, 1.0f + stat_total(m.buffs, BuffStat::MeleeDamagePct) / 100.0f) * (1.0f + m.enrage_pct / 100.0f)};  // Phase 18: enraged at pets too
-  const int avoid = target.stats.avoid_skill;
+  const int avoid = target.avoid_skill();
   const DefenderView d{target.def->level, target.stats.defense, mob_ac(target), avoid, avoid, 0,
                        std::max(0.0f, 1.0f + stat_total(target.buffs, BuffStat::DamageTakenPct) / 100.0f)};
   const SwingOutcome out = resolve_swing(a, d, rules_.combat, rng_);

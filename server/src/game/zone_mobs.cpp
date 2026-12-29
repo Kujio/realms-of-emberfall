@@ -354,7 +354,7 @@ void Zone::mob_move_toward(MobEntity& m, const Vec3& to, float speed, float stop
 }
 
 void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
-  if (m.event_role == EventRole::Shard) return;  // Phase 65: a rift's shard only stands there
+  if (m.inert()) return;  // Phase 65: a rift's shard only stands there (Phase 76: so does a delve's ward)
   const auto& sc = rules_.mob_scaling;
   const std::uint8_t ctl = control_bits(m.buffs);
   // Stunned and mesmerized mobs do nothing at all (and notice nothing).

@@ -128,6 +128,7 @@ struct DelveMarkRecord {
   int seconds = 0;
   int party = 1;
   std::int64_t cleared_at = 0;
+  bool solo = false;  // Phase 76: on the list of those who go alone
 };
 
 // A guild and its roster (Phase 7). Member name, level and class come from the characters table.

@@ -641,7 +641,7 @@ TEST_CASE("Phase 36: city life: the watch walks rounds, townsfolk run errands by
 TEST_CASE("Phase 37: townsfolk and guards have things to say, and broken barks are refused", "[content][town]") {
   const Content c = load_content(EF_CONTENT_DIR);
   for (const auto& m : c.mobs) {
-    if (!m.civilian && !m.guard) continue;
+    if ((!m.civilian && !m.guard) || c.delves.stands_about(m.id)) continue;
     INFO(m.id);
     REQUIRE(m.bark_set >= 0);  // every townsperson and guard talks
     const BarkSet& b = c.social.barks[static_cast<std::size_t>(m.bark_set)];

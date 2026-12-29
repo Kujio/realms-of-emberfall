@@ -3517,3 +3517,23 @@ is another game's race name, and it was replaced.
 - **No barber works on an illusion**: the customer could not see what they pay for.
 - **One slot, two cuts of mask**: what the healers' and casters' items are called reads as a veil, what the fighters' are called as a mask (`appearance.json` → `worn_as`).
 - **Fewer triangles for far heads were tried and dropped**: they saved nothing measurable and took 2 ms a head to make.
+
+## Phase 76: Deeper delves
+
+- **Doors are part of the layout, and only shut or not is sent.** Server and client work out where they hang from the seed, as they do the rooms. A bit for each of two kinds (the keeper's, the hoard's) is all the network carries.
+- **A shut door is a wall on both sides**: bodies, sight and the creatures' way-finding all ask the same collision map. A keeper cannot be shot at from outside, nor drawn out before its time.
+- **Doors never shut again.** Closing them behind a party would lock out whoever fell and came back.
+- **The hoard's room is laid out last**, from the numbers left over, so floors without one are exactly as they were, and no other dungeon moved.
+- **If there is no room for it, the next seed is tried**: an elder without a hoard would be a broken promise.
+- **Elders ask for the hunt, never for a goal**: the elder is the floor's task, and two at once would only make it longer.
+- **The first floor has no goal**, so that a newcomer meets one new thing at a time.
+- **Wardstones, the captive, the lamp and the chest are creatures** that cannot be fought (the wards: only broken). They have a place, a name and a model already, and the client can point at them.
+- **You choose what you take, and it is something you have not got.** A chance at the right piece would make people run the same floor for weeks; the tallies are there for whoever has it all.
+- **The hoard is each player's own.** Nobody rolls for it or can take another's.
+- **Leaving without choosing gives the tallies**, whatever the way: deeper, by the stair, by a spell, or out of the world. A lost connection costs nobody their reward.
+- **"Alone" means the only player.** Hired companions count as part of the player who pays them: without them, half the classes could not enter the list at all. The floor must have had one player from first to last, so
+  nobody is carried in.
+- **The list for those alone is a table of its own**: one character may be on both lists with different floors.
+- **Elders were made a little milder than first drawn** (4.2 times the health and 1.15 times the damage of their people, from 4.6 and 1.25): one or two players with companions won a third of their fights on floor 10, against four in five
+  with ordinary keepers. Now it is about half.
+- **The orcs are new models, not the pack's Orc Brute**: raider, hexer and warlord share a skeleton with the giants, so their movements are the ones already written.

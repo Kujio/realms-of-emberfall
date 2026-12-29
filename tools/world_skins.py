@@ -105,6 +105,9 @@ SKINS: dict[str, list] = {
     # Thornwood "grove", Cragmouth "mountain")
     "well": [one("village_well", 1.4)],
     "waystone": [one("basic:waystone", 1.0)],
+    "delve_ward": [one("beasts:delve_ward", 1.0)],  # Phase 76
+    "delve_lamp": [one("beasts:delve_lamp", 1.0)],
+    "delve_hoard": [[("beasts:delve_hoard", 1.0, (0, 0, 0), 180)]],
     "lamp_post": [one("lamp_post", 1.8)],
     "lamp_post__grove": [one("lantern_post", 1.7)],
     "crates": [[("wooden_crate", 1.6, (0, 0, 0), 0), ("cargo_crate", 1.0, (0.2, 0.98, 0.1), 20)], one("wooden_barrel", 1.6)],

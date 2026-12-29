@@ -1,0 +1,19 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/prop_variants.gd" id="script"]
+
+[ext_resource type="PackedScene" path="res://assets/models/emberfall_beasts/delve_hoard.glb" id="m_beasts_delve_hoard"]
+
+[node name="delve_hoard" type="Node3D"]
+script = ExtResource("script")
+
+[node name="V0" type="Node3D" parent="."]
+
+[node name="P0" parent="V0" instance=ExtResource("m_beasts_delve_hoard")]
+transform = Transform3D(-1, 0, 1.22465e-16, 0, 1, 0, -1.22465e-16, 0, -1, 0, 0, 0)
+
+[node name="Light" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 1.7, -0.9)
+light_color = Color(0.8, 0.64, 0.25, 1)
+light_energy = 3.0
+omni_range = 9.0

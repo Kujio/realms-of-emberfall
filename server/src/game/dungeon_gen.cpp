@@ -168,6 +168,30 @@ DungeonLayout generate_dungeon(const DungeonParams& p) {
   // The boss room: the deepest (first on ties), and it fills its sector.
   for (int i = 1; i < static_cast<int>(d.rooms.size()); ++i)
     if (d.rooms[static_cast<std::size_t>(i)].depth > d.rooms[static_cast<std::size_t>(d.boss)].depth) d.boss = i;
+  if (p.vault) {
+    // Phase 76: a room behind the boss room: that is the deepest dead end with a free sector beside it, then.
+    const int rooms = static_cast<int>(d.rooms.size());
+    std::vector<Cand> best;
+    for (int i = 1; i < rooms; ++i) {
+      const bool dead_end = std::none_of(d.rooms.begin(), d.rooms.end(), [&](const DungeonRoom& r) { return r.parent == i; });
+      if (!dead_end || (!best.empty() && d.rooms[static_cast<std::size_t>(i)].depth <= d.rooms[static_cast<std::size_t>(best.front().from)].depth)) continue;
+      cands.clear();
+      for (int k = 0; k < 4; ++k) {
+        const int nx = placed[static_cast<std::size_t>(i)].sx + kDx[k];
+        const int nz = placed[static_cast<std::size_t>(i)].sz + kDz[k];
+        if (nx < 0 || nz < 0 || nx >= g || nz >= g) continue;
+        if (owner[static_cast<std::size_t>(nz) * static_cast<std::size_t>(g) + static_cast<std::size_t>(nx)] < 0) cands.push_back({i, nx, nz});
+      }
+      if (!cands.empty()) best = cands;
+    }
+    if (!best.empty()) {
+      const Cand c = best[static_cast<std::size_t>(rng.below(static_cast<int>(best.size())))];
+      d.boss = c.from;
+      d.vault = rooms;
+      placed.push_back({c.sx, c.sz});
+      d.rooms.push_back({0, 0, 1, 1, d.rooms[static_cast<std::size_t>(c.from)].depth + 1, c.from});
+    }
+  }
   const int span = p.max_room - p.min_room + 1;
   for (int i = 0; i < static_cast<int>(d.rooms.size()); ++i) {
     auto& r = d.rooms[static_cast<std::size_t>(i)];
@@ -180,8 +204,8 @@ DungeonLayout generate_dungeon(const DungeonParams& p) {
       r.z = oz + 1;
       continue;
     }
-    r.w = p.min_room + rng.below(span);
-    r.h = p.min_room + rng.below(span);
+    r.w = i == d.vault ? std::min(p.max_room, p.min_room + 1) : p.min_room + rng.below(span);
+    r.h = i == d.vault ? r.w : p.min_room + rng.below(span);
     r.x = ox + 1 + rng.below(S - 2 - r.w + 1);
     r.z = oz + 1 + rng.below(S - 2 - r.h + 1);
   }
@@ -227,6 +251,61 @@ DungeonLayout generate_dungeon(const DungeonParams& p) {
   return d;
 }
 
+std::vector<DungeonDoor> dungeon_doors(const DungeonLayout& d) {
+  std::vector<DungeonDoor> out;
+  if (d.rooms.empty()) return out;
+  const DungeonRoom& boss = d.rooms[static_cast<std::size_t>(d.boss)];
+  // A corridor leaves by the wall its other room lies beyond (rooms joined to it are in the sectors beside its own).
+  const auto way = [&](int other, bool vault) {
+    if (other < 0 || other >= static_cast<int>(d.rooms.size())) return;
+    const DungeonRoom& r = d.rooms[static_cast<std::size_t>(other)];
+    const int side = r.x >= boss.x + boss.w ? 1 : r.x + r.w <= boss.x ? 3 : r.z >= boss.z + boss.h ? 2 : 0;
+    const int len = side % 2 == 0 ? boss.w : boss.h;
+    int k = 0;
+    while (k < len) {
+      int n = 0;
+      int x = 0;
+      int z = 0;
+      for (; k + n < len; ++n) {
+        wall_tile(boss, side, k + n, x, z);
+        if (d.tiles.solid_cell(x, z)) break;
+      }
+      // (An alcove is an opening too, a cell wide with a statue in it.)
+      wall_tile(boss, side, k, x, z);
+      const bool alcove = n == 1 && std::any_of(d.pillars.begin(), d.pillars.end(), [&](const DungeonPillar& p) { return p.kind == DungeonPillar::kStatue && p.u / 8 == x && p.v / 8 == z; });
+      if (n > 0 && !alcove) {
+        out.push_back({side, (side % 2 == 0 ? boss.x : boss.z) + k, n, vault});
+        return;
+      }
+      k += n + 1;
+    }
+  };
+  way(boss.parent, false);
+  way(d.vault, true);
+  return out;
+}
+
+WallBox dungeon_door_box(const DungeonLayout& d, const DungeonDoor& door) {
+  const DungeonRoom& r = d.rooms[static_cast<std::size_t>(d.boss)];
+  const float cell = d.tiles.cell;
+  const float mid = static_cast<float>(door.start) + static_cast<float>(door.cells) * 0.5f;
+  const float half = static_cast<float>(door.cells) * 0.5f * cell;
+  const float thick = cell * 0.0625f;  // half of it: a quarter of a metre at 4 m cells, all of it in the corridor's mouth
+  WallBox b;
+  if (door.side % 2 == 0) {
+    b.x = d.tiles.origin_x + mid * cell;
+    b.z = d.tiles.origin_z + static_cast<float>(door.side == 0 ? r.z : r.z + r.h) * cell + (door.side == 0 ? -thick : thick);
+    b.hx = half;
+    b.hz = thick;
+  } else {
+    b.x = d.tiles.origin_x + static_cast<float>(door.side == 3 ? r.x : r.x + r.w) * cell + (door.side == 3 ? -thick : thick);
+    b.z = d.tiles.origin_z + mid * cell;
+    b.hx = thick;
+    b.hz = half;
+  }
+  return b;
+}
+
 std::uint32_t dungeon_hash(const DungeonLayout& d) {
   LayoutHash h;
   h.add(d.tiles.w);
@@ -242,6 +321,7 @@ std::uint32_t dungeon_hash(const DungeonLayout& d) {
     h.add(r.parent);
   }
   h.add(d.boss);
+  if (d.vault >= 0) h.add(d.vault);  // Phase 76 (likewise only where there is one)
   // Phase 30: only a furnished layout hashes its furnishing, so the plain layouts keep their hashes.
   if (!d.pillars.empty() || d.has_dais) {
     h.add(static_cast<std::int64_t>(d.pillars.size()));
