@@ -12,6 +12,8 @@ E, W, N, S = -math.pi / 2, math.pi / 2, 0.0, math.pi  # yaw facing east (+x), we
 RULES = {"visitors": 60, "empty_seconds": 60, "most_guests_listed": 24}
 WALL = 1.0  # how thick the walls round a hall are
 PLINTH = 0.75  # how far from the middle of a plinth one is stopped
+BARREL = 0.35
+BENCH = 0.28  # how far the benches stand out beyond their table
 
 # ---------------------------------------------------------------- the halls
 
@@ -31,6 +33,8 @@ def _rows(xs, zs):
     return [(x, z) for z in zs for x in xs]
 
 
+# chests: (x, z, (width, height, depth), degrees turned). barrels: (x, z). shelves: (which wall, from x, to x, height, depth, what is on
+# them), against the north or south wall. All of them stop people, as posts and tables do.
 # posts: (x, z, radius). plinths: (x, z, yaw), numbered as the guild sees them: up the west wall from the door, then up the east.
 # tables: (x, z, half width, half length). fires: (x, z, radius). lamps: (x, y, z, strength), the light painted into the model.
 HALLS = [
@@ -39,12 +43,18 @@ HALLS = [
      "posts": [(x, z, 0.4) for x, z in _rows((-5.4, 5.4), (-7.0, 0.0, 7.0))],
      "plinths": [(-8.4, z, E) for z in (9.0, 3.5, -3.5, -9.0)] + [(8.4, z, W) for z in (9.0, 3.5, -3.5, -9.0)],
      "tables": [(-3.4, 6.2, 0.55, 1.9), (3.4, 6.2, 0.55, 1.9)], "fires": [(0.0, 0.0, 1.5)], "dais": None, "seat": (0.0, -11.6, 0.8),
+     "chests": [(-6.3, -12.6, (1.0, 0.7, 0.6), 12), (-3.2, -12.9, (0.8, 0.55, 0.5), -8)],
+     "barrels": [(-9.2, 12.9), (-8.4, 13.2), (9.2, 12.9), (9.3, -12.9), (-9.3, -12.9)],
+     "shelves": [("north", -6.7, -2.7, 2.1, 0.42, "coffers"), ("north", 2.9, 6.9, 2.1, 0.42, "books")],
      "steward": (2.6, -9.4, S), "banker": (-4.6, -11.8, S), "supplier": None, "clerk": None, "stations": []},
     {"id": "great_hall", "name": "The Great Hall", "style": "stone", "cost": 1_200_000, "places": 56, "size": (30.0, 46.0), "height": 8.0,
      "text": "Dressed stone, two rows of pillars and a seat that people lower their voices in front of. Fourteen trophies, a supplier, and a forge, a loom and an oven.",
      "posts": [(x, z, 0.8) for x, z in _rows((-8.4, 8.4), (-14.0, -7.0, 0.0, 7.0, 14.0))],
      "plinths": [(-13.2, z, E) for z in (15.0, 10.5, 3.5, -3.5, -10.5, -15.5, -20.0)] + [(13.2, z, W) for z in (15.0, 10.5, 3.5, -3.5, -10.5, -15.5, -20.0)],
      "tables": [(-4.6, 4.0, 0.6, 4.2), (4.6, 4.0, 0.6, 4.2)], "fires": [(0.0, 4.0, 1.7)], "dais": (0.0, -18.0, 5.0, 1.2, 0.45), "seat": (0.0, -20.4, 0.95),
+     "chests": [(-10.6, -21.4, (1.1, 0.8, 0.65), 6), (-6.4, -21.5, (1.1, 0.8, 0.65), -7)],
+     "barrels": [(6.0, -22.0), (10.9, -22.0), (11.6, -21.6), (13.9, 21.8), (13.2, 22.0)],
+     "shelves": [("north", -10.9, -6.3, 2.5, 0.45, "coffers"), ("north", 6.3, 10.9, 2.5, 0.45, "jars"), ("south", 12.4, 13.6, 2.2, 0.4, "books")],
      "steward": (5.8, -14.4, S), "banker": (-8.4, -20.8, S), "supplier": (8.4, -20.8, S), "clerk": None,
      "stations": [("forge", -11.0, 20.9), ("loom", -6.5, 20.9), ("oven", 6.5, 20.9)]},
     {"id": "keep", "name": "The Keep", "style": "marble", "cost": 4_000_000, "places": 104, "size": (40.0, 66.0), "height": 10.0,
@@ -53,6 +63,9 @@ HALLS = [
      "plinths": [(-18.1, z, E) for z in (25.0, 20.0, 15.0, 10.0, 5.0, 0.0, -5.0, -10.0, -15.0, -20.0, -25.0)]
      + [(18.1, z, W) for z in (25.0, 20.0, 15.0, 10.0, 5.0, 0.0, -5.0, -10.0, -15.0, -20.0, -25.0)],
      "tables": [(-6.0, 8.0, 0.6, 5.5), (6.0, 8.0, 0.6, 5.5)], "fires": [(0.0, 14.0, 1.8), (0.0, 2.0, 1.8)], "dais": (0.0, -25.0, 7.0, 1.6, 0.6), "seat": (0.0, -28.6, 1.1),
+     "chests": [(-12.3, -31.2, (1.2, 0.85, 0.7), 5), (-7.6, -31.2, (1.2, 0.85, 0.7), -6)], "barrels": [(6.9, -31.9), (12.6, -31.9)],
+     "shelves": [("north", -12.6, -7.4, 3.0, 0.5, "coffers"), ("north", 7.4, 12.0, 3.0, 0.5, "jars"), ("north", 13.2, 17.4, 3.0, 0.5, "books"),
+                 ("north", -17.4, -13.4, 3.0, 0.5, "books")],
      "steward": (7.6, -20.4, S), "banker": (-10.0, -30.6, S), "supplier": (10.0, -30.6, S), "clerk": (15.0, -30.6, S),
      "stations": [("forge", -16.0, 30.9), ("loom", -11.0, 30.9), ("oven", -6.0, 30.9), ("brewing_vat", 6.0, 30.9), ("fletching_bench", 11.0, 30.9), ("jewelers_bench", 16.0, 30.9)]},
 ]

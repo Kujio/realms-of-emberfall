@@ -1638,6 +1638,7 @@ void validate_npcs(const Content& c, std::vector<std::string>& e) {
   static const std::set<std::string, std::less<>> kRoles{"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver",
                                                          "station", "mount", "recruiter", "herald", "delver", "barber", "steward"};
   std::vector<std::pair<const NpcDef*, const ZoneDef*>> rows;
+  rows.reserve(c.npcs.size() + 16);
   for (const auto& n : c.npcs) rows.emplace_back(&n, c.find_zone(n.zone));
   for (const auto& h : c.halls.halls)  // Phase 77: those who stand in a guild hall
     for (const auto& n : h.npcs) rows.emplace_back(&n, h.room && n.zone == h.room->id ? h.room.get() : nullptr);

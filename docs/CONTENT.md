@@ -345,7 +345,7 @@ A hall is a room of its own for each guild that has bought one. `halls.json` is 
 the right `hall` in `social.json`. The client bundles `client/data/halls.json`. If a hall's room changes, its layout hash does: `PINNED_HALLS` in `client/tests/test_runner.gd` and the list in
 `server/tests/test_halls.cpp` must say the new one.
 
-**To add a trophy**, add a row to `TROPHIES` and a function to `trophies.py`, then run `gen_halls.py`, `sync_client_content.py` and `build_halls.py -- trophies`.
+**To add a trophy**, add a row to `TROPHIES` and a function of the same name to `trophies.py`, under `@trophy` (which enters it in the list of models), then run `gen_halls.py`, `sync_client_content.py` and `build_halls.py -- trophies`.
 
 ## Mounts for sale (Phase 50)
 

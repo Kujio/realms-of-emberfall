@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from halls import (BANKER_WORDS, CLERK_WORDS, COLOURS, HALLS, PATTERNS, PEOPLE, PLINTH, RULES, S, N, STATIONS, STEWARD_WORDS, SUPPLIER_WORDS, SUPPLIES, SYMBOLS,  # noqa: E402
+from halls import (BANKER_WORDS, BARREL, BENCH, CLERK_WORDS, COLOURS, HALLS, PATTERNS, PEOPLE, PLINTH, RULES, S, N, STATIONS, STEWARD_WORDS, SUPPLIER_WORDS, SUPPLIES, SYMBOLS,  # noqa: E402
                    TROPHIES, WALL)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,8 +56,13 @@ def zone(h: dict) -> dict:
     """The hall as a zone: what stops people, and where they come in and go out."""
     w, d = h["size"]
     x, z, t = w / 2, d / 2, WALL / 2
-    walls = [(0, -z - t, x + WALL, t), (0, z + t, x + WALL, t), (-x - t, 0, t, z), (x + t, 0, t, z)] + list(h["tables"])
-    rounds = list(h["posts"]) + [(px, pz, PLINTH) for px, pz, _ in h["plinths"]] + list(h["fires"]) + [h["seat"]]
+    walls = [(0, -z - t, x + WALL, t), (0, z + t, x + WALL, t), (-x - t, 0, t, z), (x + t, 0, t, z)]
+    walls += [(a, b, hx + BENCH, hz) for a, b, hx, hz in h["tables"]]
+    for a, b, (wide, _high, deep), yaw in h["chests"]:  # (turned a little: the square round it)
+        c, s = abs(math.cos(math.radians(yaw))), abs(math.sin(math.radians(yaw)))
+        walls.append((a, b, (wide * c + deep * s) / 2, (wide * s + deep * c) / 2))
+    walls += [((a + b) / 2, (-1 if side == "north" else 1) * (z - deep / 2), (b - a) / 2, deep / 2) for side, a, b, _high, deep, _what in h["shelves"]]
+    rounds = list(h["posts"]) + [(px, pz, PLINTH) for px, pz, _ in h["plinths"]] + [(a, b, BARREL) for a, b in h["barrels"]] + list(h["fires"]) + [h["seat"]]
     out = {"bounds": {"min_x": r(-x - WALL), "min_z": r(-z - WALL), "max_x": r(x + WALL), "max_z": r(z + WALL)},
            "safe_spawn": {"x": 0.0, "y": 0.0, "z": r(z - 4.5), "yaw": N},
            "obstacles": [{"x": r(a), "z": r(b), "radius": r(c)} for a, b, c in rounds],

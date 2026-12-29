@@ -13,8 +13,8 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 
 ## What is new
 
-- **Guild halls**: a lodge, a great hall and a keep, bought one after the other out of the guild bank. Talk to a hall-steward in Emberhold, Thornwood or Cragmouth, or type `/hall`.
-- **More room in the guild bank**: each hall has a vault, up to 200 places in all, and a banker of its own. The larger halls have a supplier, crafting stations and an auctioneer too.
+- **Guild halls**: a lodge, a great hall and a keep, bought one after the other out of the guild bank. Hall-stewards in Emberhold, Thornwood and Cragmouth sell them. Once your guild has one, a steward shows you in, or type `/hall` in a city.
+- **More room in the guild bank**: each hall has a vault, up to 200 places in all, and a banker of its own. The great hall has a supplier and three crafting stations too, the keep all six and an auctioneer.
 - **Trophies**: 22 things that bosses, named creatures and world events leave to the guild that beats them, to stand in the hall with the winner's name.
 - **Crests**: make one from patterns, signs and colours. Every member wears it on their cloak, and it hangs in the hall.
 - **Guests**: open the hall's doors, and anybody may come and look.

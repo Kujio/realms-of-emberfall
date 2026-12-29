@@ -35,14 +35,17 @@ def _spots(c, z: dict, key: str, w: str, keys: tuple) -> list[tuple]:
 
 
 def walkable(c, w: str, z: dict, h: dict, npcs: list[dict]) -> None:
-    b = z["bounds"]
-    rounds, boxes = _spots(c, z, "obstacles", w, ("x", "z", "radius")), _spots(c, z, "walls", w, ("x", "z", "hx", "hz"))
+    b = {k: c.number(z["bounds"], k, w) for k in ("min_x", "max_x", "min_z", "max_z")}
+    rounds = _spots(c, z, "obstacles", w, ("x", "z", "radius"))
+    turns = [c.number(r, "yaw", f"{w}.walls") if "yaw" in r else 0.0 for r in _rows(c, z, "walls", w)]
+    boxes = [(*box, math.cos(t), math.sin(t)) for box, t in zip(_spots(c, z, "walls", w, ("x", "z", "hx", "hz")), turns)]
     x0, z0 = b["min_x"], b["min_z"]
     step = 0.5
     nx, nz = int((b["max_x"] - x0) / step) + 1, int((b["max_z"] - z0) / step) + 1
 
     def free(x, y):
-        return all(math.hypot(x - a, y - q) >= r + BODY for a, q, r in rounds) and all(abs(x - a) >= hx + BODY or abs(y - q) >= hz + BODY for a, q, hx, hz in boxes)
+        return all(math.hypot(x - a, y - q) >= r + BODY for a, q, r in rounds) and all(
+            abs((x - a) * co - (y - q) * si) >= hx + BODY or abs((x - a) * si + (y - q) * co) >= hz + BODY for a, q, hx, hz, co, si in boxes)
 
     entry = next((e for e in _rows(c, z, "entries", w) if e.get("id") == "in"), None)
     if entry is None:
@@ -102,15 +105,15 @@ def check_hall(c, h: dict, items: dict, stations: set, taken: set) -> None:
             c.err(f"{w}: a {role} has no business in a hall")
         if n.get("zone") != f"hall_{h.get('id')}":
             c.err(f"npc '{nid}': unknown zone '{n.get('zone')}'")
-        if role == "station" and n.get("station") not in stations:
+        if role == "station" and (not isinstance(n.get("station"), str) or n["station"] not in stations):
             c.err(f"npc '{nid}': '{n.get('station')}' is no tradeskill's station")
         stock = n.get("stock", [])
         if role == "vendor" and not stock:
             c.err(f"npc '{nid}': a vendor needs 1..128 stock lines")
-        for s in stock if isinstance(stock, list) else []:
-            if s.get("item") not in items:
+        for s in _rows(c, n, "stock", w) if stock else []:
+            if not isinstance(s.get("item"), str) or s["item"] not in items:
                 c.err(f"npc '{nid}': stocks unknown item '{s.get('item')}'")
-            if s.get("count", -1) >= 0:
+            if s.get("count", -1) != -1:
                 c.err(f"{w}: '{nid}' may sell nothing that runs out")
     if not {"steward", "banker"} <= {n.get("role") for n in npcs}:
         c.err(f"{w}: needs a steward and a banker")
@@ -124,7 +127,9 @@ def check_hall(c, h: dict, items: dict, stations: set, taken: set) -> None:
     if not (0 < hi_x - lo_x <= 200 and 0 < hi_z - lo_z <= 200):
         return c.err(f"{w}: bounds must be 0..200 metres each way")
     dais = z.get("dais")
-    if dais is not None:
+    if dais is not None and not isinstance(dais, dict):
+        c.err(f"{w}.dais: must be an object")
+    elif dais is not None:
         radius, rim, rise = (c.number(dais, k, f"{w}.dais") for k in ("radius", "rim", "rise"))
         if not (0.1 <= rim < radius and 0 <= rise <= 2):
             c.err(f"{w}.dais: rim must be 0.1 up to its radius, rise 0..2")

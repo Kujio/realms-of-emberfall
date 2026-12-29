@@ -3548,7 +3548,8 @@ is another game's race name, and it was replaced.
 - **A hall is never lost and costs no rent.** A guild that stops playing for a month should find it as it was.
 - **You go in from a city and come out where you went in.** A hall has no place on the map, and must not be a way to travel or to get out of a fight.
 - **Logging out in a hall puts you at its door in the city**, as in a delve: the hall may be gone, or your guild, when you come back.
-- **Members only, unless the guild opens its doors.** Guests may look, and nothing else: bank and trophies ask for membership each time.
+- **Members only, unless the guild opens its doors.** Guests may look round and use what any city offers them too (their own bank, the supplier, the stations). Nothing of the host's is theirs: the guild page of
+  the banker is always the visitor's own guild's, and doors, crest and trophies ask for membership and the right each time.
 - **Trophies are for the look of it and give no power.** Otherwise a guild without raiders would be weaker everywhere, and a hall would be something one must have.
 - **A trophy is won by a member's credit for the kill, once for each guild**, with who and when. Kills from before this phase do not count: there is no record of which guild they were won for.
 - **Which trophy stands where is the officers' to say** (a right of its own, `hall`); all that were won are kept, placed or not.

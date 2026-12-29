@@ -69,6 +69,14 @@ class Hall:
         self.banners += 1
         self.marks.append(marker(f"Banner{self.banners}_{round(wide * 100)}_{round(long * 100)}", tuple(q), turn))
 
+    def shelves(self, side, rows=4):
+        """Those of the north or the south wall, onto it (the caller has pushed where that wall is)."""
+        p = self.walls()[side][0]
+        for wall, a, b, high, deep, stuff in self.h["shelves"]:
+            if wall == side:
+                x0, x1 = (a + self.w, b + self.w) if side == "north" else (self.w - b, self.w - a)
+                p.shelves(x0, x1, high, deep, stuff, rows=rows)
+
     def fires(self, colours):
         for i, (x, z, r) in enumerate(self.h["fires"]):
             self.part("things").hearth(x, z, r, colours)
@@ -127,8 +135,7 @@ def lodge(h):
             else:
                 p.window(a, b, lo, hi, OAK2, ("#8a4a1c", "#f0b45a", "#e59a3c", "#f7c97c", "#d98a34"), 0.3, False)
         if side == "north":
-            p.shelves(w - 6.7, w - 2.7, 2.1, 0.42, "coffers")
-            p.shelves(w + 2.9, w + 6.9, 2.1, 0.42, "books")
+            r.shelves(side)
             horns(p, w, 4.4, 1.0)
         p.pop()
     for side in ("west", "east"):
@@ -187,9 +194,9 @@ def lodge(h):
     for t in h["tables"]:
         things.table(*t)
     seat_oak(things, *h["seat"][:2])
-    things.chest((-6.3, 0, -12.6), (1.0, 0.7, 0.6), 12)
-    things.chest((-3.2, 0, -12.9), (0.8, 0.55, 0.5), -8, OAK3)
-    for x, z in ((-9.2, 12.9), (-8.4, 13.2), (9.2, 12.9), (9.3, -12.9), (-9.3, -12.9)):
+    for (x, z, size, yaw), wood in zip(h["chests"], (OAK2, OAK3)):
+        things.chest((x, 0, z), size, yaw, wood)
+    for x, z in h["barrels"]:
         things.barrel(x, z, things.rng.uniform(0.9, 1.05))
     return r.finish()
 
@@ -263,10 +270,9 @@ def great_hall(h):
                 if min(abs(x - (a + b) / 2) for a, b, _lo, _hi in holes) > 1.15:
                     p.box((x - 0.3, 3.16, 0), (x + 0.3, high - 0.3, 0.26), "#98938a", 0.05)
         if side == "north":
-            p.shelves(w - 10.9, w - 6.3, 2.5, 0.45, "coffers", rows=5)
-            p.shelves(w + 6.3, w + 10.9, 2.5, 0.45, "jars", rows=5)
+            r.shelves(side, 5)
         if side == "south":
-            p.shelves(w - 13.6, w - 13.0 + 0.6, 2.2, 0.4, "books")
+            r.shelves(side)
         p.pop()
     for side in ("west", "east"):
         for z in r.between(side):
@@ -315,9 +321,9 @@ def great_hall(h):
         things.table(*t)
     dais(things, h["dais"], ("#98938a", "#a09a8e", "#8a857b"))
     seat_stone(things, *h["seat"][:2], h["dais"][4])
-    things.chest((-10.6, 0, -21.4), (1.1, 0.8, 0.65), 6)
-    things.chest((-6.4, 0, -21.5), (1.1, 0.8, 0.65), -7, OAK3)
-    for x, z in ((6.0, -22.0), (10.9, -22.0), (11.6, -21.6), (13.9, 21.8), (13.2, 22.0)):
+    for (x, z, size, yaw), wood in zip(h["chests"], (OAK2, OAK3)):
+        things.chest((x, 0, z), size, yaw, wood)
+    for x, z in h["barrels"]:
         things.barrel(x, z, things.rng.uniform(0.95, 1.1))
     return r.finish()
 
@@ -440,10 +446,7 @@ def keep(h):
                 p.box((x - 0.4, 1.02, 0), (x + 0.4, 8.7, 0.2), "#d6cdbc", 0.05)
                 p.box((x - 0.52, 8.7, 0), (x + 0.52, 9.38, 0.32), GOLD, 0.08)
         if side == "north":
-            p.shelves(w - 12.6, w - 7.4, 3.0, 0.5, "coffers", rows=6)
-            p.shelves(w + 7.4, w + 12.0, 3.0, 0.5, "jars", rows=6)
-            p.shelves(w + 13.2, w + 17.4, 3.0, 0.5, "books", rows=6)
-            p.shelves(w - 17.4, w - 13.4, 3.0, 0.5, "books", rows=6)
+            r.shelves(side, 6)
         p.pop()
     for side in ("west", "east"):
         for z in r.between(side):
@@ -502,10 +505,10 @@ def keep(h):
         things.table(*t, "#6b4528", "#4f3420")
     dais(things, h["dais"], ("#cfc6b4", "#ddd5c5", "#c2b8a5"), GOLD)
     seat_gilt(things, *h["seat"][:2], h["dais"][4])
-    for x, k in ((-12.3, 5), (-7.6, -6)):
-        things.chest((x, 0, -31.2), (1.2, 0.85, 0.7), k, OAK3, BRASS)
-    for x in (6.9, 12.6):
-        things.barrel(x, -31.9, 1.1)
+    for x, z, size, yaw in h["chests"]:
+        things.chest((x, 0, z), size, yaw, OAK3, BRASS)
+    for x, z in h["barrels"]:
+        things.barrel(x, z, 1.1)
     return r.finish()
 
 

@@ -1776,6 +1776,15 @@ func _test_halls() -> void:
 	msg["crest"] = crest
 	ui.show_window(msg.duplicate())
 	check(ui.design == parts, "an untouched one follows the guild's")
+	msg["crest"] = Crest.pack(changed)
+	for k: String in ui.FIRST:
+		ui._design(k, int((ui.FIRST as Dictionary)[k]))
+	ui.show_window(msg.duplicate())
+	check(ui.design == ui.FIRST, "even one that has become what a new crest starts from")
+	msg["crest"] = crest
+	for k: String in parts:
+		ui._design(k, int(parts[k]))
+	ui.show_window(msg.duplicate())
 	asked.clear()
 	var where: OptionButton = ui._trophies.get_child(1).get_child(1) as OptionButton
 	check(where.item_count == 9 and where.selected == 0 and where.get_item_text(1).contains("Rattle King"), "a trophy can go on any plinth, and one sees what stands there")
@@ -4814,7 +4823,7 @@ func _reach_below_head(m: Mesh, half_span: float, across_only: bool = false) -> 
 
 ## A floor of each kind of place a delve leads to (8 rooms, seed 4242), as test_delves.cpp has it from the server.
 ## How the halls lie, as server/tests/test_halls.cpp has it.
-const PINNED_HALLS: Dictionary = {"lodge": 3557225758, "great_hall": 2011039939, "keep": 4268199583}
+const PINNED_HALLS: Dictionary = {"lodge": 2948542986, "great_hall": 4086916673, "keep": 1536497388}
 const PINNED_DELVES: Dictionary = {
 	"bonewright_cellars": 3320540570,
 	"drowned_galleries": 584547164,

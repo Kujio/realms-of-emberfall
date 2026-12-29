@@ -254,8 +254,7 @@ func show_window(msg: Dictionary) -> void:
 	_show_halls()
 	_show_trophies()
 	# A crest being made up here is not undone by news of another: only what nobody has touched turns to the guild's new one.
-	var touched: bool = Crest.pack(design) != had and Crest.pack(design) != Crest.pack(FIRST) if not design.is_empty() else false
-	if afresh or (had != int(msg["crest"]) and not touched):
+	if design.is_empty() or afresh or (had != int(msg["crest"]) and Crest.pack(design) == (had if Crest.known(had) else Crest.pack(FIRST))):
 		design = Crest.unpack(int(msg["crest"])) if Crest.known(int(msg["crest"])) else FIRST.duplicate()
 	_tabs.set_tab_hidden(1, not in_guild)
 	_tabs.set_tab_hidden(2, not in_guild)

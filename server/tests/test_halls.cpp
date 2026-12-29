@@ -173,7 +173,7 @@ TEST_CASE("The halls in the content: each better than the last, with room for th
   CHECK(hc().hall(4) == nullptr);
   CHECK(hc().hall(1)->id == "lodge");
   // The client lays them out the same (client/tests/test_runner.gd PINNED_HALLS). Move a wall, and both change.
-  const std::map<std::string, std::uint32_t> pinned = {{"lodge", 3557225758U}, {"great_hall", 2011039939U}, {"keep", 4268199583U}};
+  const std::map<std::string, std::uint32_t> pinned = {{"lodge", 2948542986U}, {"great_hall", 4086916673U}, {"keep", 1536497388U}};
   int most = content().social.guild_bank_slots;
   for (const auto& r : content().social.guild_bank_more) most = std::max(most, r.slots);
   for (const HallDef& h : hc().halls) {
@@ -189,6 +189,19 @@ TEST_CASE("The halls in the content: each better than the last, with room for th
     CHECK(z->residents.size() == h.npcs.size());
     CHECK(z->find_entry("in"));
   }
+  // What one sees one bumps into: a chest, a barrel, a bench and the shelves of the keep and the lodge.
+  const auto solid = [](int tier, float x, float zz) {
+    const HallDef* h = hc().hall(tier);
+    REQUIRE(h);
+    const ZoneDef* d = h->room.get();
+    REQUIRE(d);
+    return CollisionMap(d->obstacles, d->walls, {}).overlaps(x, zz, 0.1f);
+  };
+  CHECK(solid(3, -12.3f, -31.2f));
+  CHECK(solid(3, 6.9f, -31.9f));
+  CHECK(solid(3, 15.0f, -32.7f));
+  CHECK(solid(1, -3.4f + 0.8f, 6.2f));
+  CHECK_FALSE(solid(1, 0.0f, 9.5f));
   CHECK(hc().trophy_for_mob("nobody") == nullptr);
   for (const TrophyDef& t : hc().trophies) {
     if (t.by_event) CHECK(hc().trophy_for_event(t.event) == &t);
@@ -222,6 +235,7 @@ TEST_CASE("What the server refuses in halls.json", "[halls][content]") {
   has([](J& d) { d["halls"][0]["zone"]["zone_lines"] = J::array(); }, "hall_exit");
   has([](J& d) { d["halls"][0]["plinths"] = J::array(); }, "plinths");
   has([](J& d) { d["halls"][1]["npcs"][2]["stock"][0]["count"] = 3; }, "runs out");
+  has([](J& d) { d["halls"][1]["npcs"][3]["station"] = "kiln"; }, "got 'kiln'");
   has([](J& d) { d["trophies"][0]["mobs"] = J::array({"nobody"}); }, "unknown mob");
   has([](J& d) { d["trophies"][0]["mobs"] = J::array({"field_rat"}); }, "field_rat");
   has([](J& d) { d["trophies"][1]["id"] = d["trophies"][0]["id"]; }, "duplicate");
@@ -340,6 +354,7 @@ TEST_CASE("In and out of a hall: from the city and back to it, by the door, by a
 
 TEST_CASE("Guests come in while the doors are open, and are shown out when they shut", "[halls][server]") {
   Hall t;
+  t.pay(5000);
   t.a.cmd("gm hall set 1");
   t.h.tick(2);
   t.act(t.c, 0);
@@ -359,6 +374,27 @@ TEST_CASE("Guests come in while the doors are open, and are shown out when they 
   t.h.tick(10);
   REQUIRE(in(t.h, t.zone_id(1), t.ic));
   CHECK(t.window(t.a).guests.empty());  // (one's own is not among them)
+  // The banker in there shows a guest nothing of the host's, whether they are in no guild or in one of their own.
+  const std::string hall = t.zone_id(1);
+  const std::uint64_t had = guild(t.h).bank.coin;
+  const EntityId banker = beside(t.h, hall, t.ic, "banker");
+  const auto try_bank = [&] {
+    t.h.tick(2);
+    t.c.send(proto::BankOpen{banker});
+    t.c.send(proto::GuildBankOpen{true});
+    t.c.send(proto::GuildBankCoin{false, 1});
+    t.h.tick(4);
+  };
+  REQUIRE(had >= 5000);
+  try_bank();
+  if (const auto none = t.h.last<proto::GuildBankWindow>(t.c.peer)) CHECK((none->guild_id == 0 && none->coin == 0 && none->items.empty()));
+  CHECK(guild(t.h).bank.coin == had);
+  t.c.cmd("guildcreate Lantern Watch");
+  try_bank();
+  const auto own = t.h.last<proto::GuildBankWindow>(t.c.peer);
+  REQUIRE(own);
+  CHECK((own->guild_id == guild(t.h, "Lantern Watch").id && own->coin == 0 && own->hall_slots == 0));
+  CHECK(guild(t.h).bank.coin == had);
   t.act(t.a, 4, "", 0);
   t.h.tick(40);
   CHECK(told(t.h, t.c, "You are shown out") == 1);
@@ -382,6 +418,12 @@ TEST_CASE("No more people in a hall than there is room for", "[halls][server]") 
   t.act(t.b, 0);
   CHECK(told(t.h, t.b, "as many in there as there is room for") == 1);
   CHECK(in(t.h, "emberhold", t.ib));
+  // Nor by slipping into a new hall before those in the old one have been moved over.
+  t.a.cmd("gm hall set 2");
+  t.act(t.b, 0);
+  t.h.tick(60);
+  CHECK(in(t.h, "emberhold", t.ib));
+  CHECK(in(t.h, t.zone_id(2), t.ia));
 }
 
 TEST_CASE("A better hall is bought while people are in the old one: they are in the new one", "[halls][server]") {
@@ -441,25 +483,36 @@ TEST_CASE("A guild that ends takes its hall along, and whoever is in it stands o
 }
 
 TEST_CASE("What lies in a hall that is put away lies by its owner's door", "[halls][server]") {
-  Hall t;
-  t.a.cmd("gm hall set 1");
-  t.h.tick(2);
-  t.act(t.b, 0);
-  t.h.tick(10);
-  Zone* z = t.h.server->zone(t.zone_id(1));
-  REQUIRE(z);
-  CorpseInit c;
-  c.db_id = 77;
-  c.owner_char_id = t.ib;
-  c.owner_name = "Brenna";
-  c.level = 1;
-  c.coin = 5;
-  c.seconds_left = 3000.0f;
-  z->add_corpse(c);
-  t.b.cmd("hall leave");
-  t.h.tick(20 * (static_cast<int>(hc().rules.empty_seconds) + 3));
-  REQUIRE(t.h.server->zone(t.zone_id(1)) == nullptr);
-  CHECK(t.h.server->zone("emberhold")->has_player_corpses());
+  const auto path = std::filesystem::temp_directory_path() / ("emberfall_test_hall_corpse_" + std::to_string(::getpid()) + ".db");
+  std::filesystem::remove(path);
+  {
+    Hall t(path.string());
+    t.a.cmd("gm hall set 1");
+    t.h.tick(2);
+    t.act(t.b, 0);
+    t.h.tick(10);
+    Zone* z = t.h.server->zone(t.zone_id(1));
+    REQUIRE(z);
+    CorpseInit c;
+    c.db_id = 77;
+    c.owner_char_id = t.ib;
+    c.owner_name = "Brenna";
+    c.level = 1;
+    c.coin = 5;
+    c.seconds_left = 3000.0f;
+    z->add_corpse(c);
+    t.b.cmd("hall leave");
+    t.h.tick(20 * (static_cast<int>(hc().rules.empty_seconds) + 3));
+    REQUIRE(t.h.server->zone(t.zone_id(1)) == nullptr);
+    CHECK(t.h.server->zone("emberhold")->has_player_corpses());
+  }
+  // And is stored as lying there: nothing had stored this one before.
+  ef::db::SqliteRepository repo(path.string());
+  const auto stored = repo.load_corpses(0);
+  REQUIRE(stored);
+  REQUIRE(stored->size() == 1);
+  CHECK((stored->front().zone == "emberhold" && stored->front().owner_name == "Brenna" && stored->front().coin == 5));
+  std::filesystem::remove(path);
 }
 
 TEST_CASE("A crest is given by those who may, and everybody sees it", "[halls][server]") {

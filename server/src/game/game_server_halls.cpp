@@ -61,12 +61,17 @@ Zone* GameServer::open_hall(const Guild& g) {
 void GameServer::close_hall(const std::string& zone_id) {
   if (const auto it = zones_.find(zone_id); it != zones_.end()) {
     Zone* const closing = it->second.get();  // (ensure_zone() may add a zone, after which `it` is good for nothing)
+    std::vector<db::CorpseRecord> moved;
     // Whatever lies here lies by its owner's door from now on (as it is stored: corpse_record()).
     for (CorpseInit& c : closing->take_player_corpses()) {
       const Destination door = hall_door(c.owner_char_id);
       c.pos = door.pos;
-      if (Zone* to = ensure_zone(door.zone)) to->add_corpse(c);
+      Zone* const to = ensure_zone(door.zone);
+      const CorpseEntity* lies = to ? to->find_corpse(to->add_corpse(c)) : nullptr;
+      // (Stored at once: the door may be another city's than when they fell, and nothing else stores it again.)
+      if (lies && lies->db_id != 0) moved.push_back(corpse_record(door.zone, *lies, *to));
     }
+    if (!moved.empty()) flush_item_saves(false, std::move(moved));
     for (std::size_t i = 0; i < kTickPhaseCount; ++i) unloaded_phases_[i] += closing->tick_phases()[i];
     raids_.forget_zone_marks(zone_id);
     zones_.erase(zone_id);
@@ -91,7 +96,11 @@ void GameServer::hall_enter(Session& s, const Guild& g) {
   if (s.zone_id == hall_zone_id(g)) return system_to(s, "You are in it.");
   Zone* to = open_hall(g);
   if (!to) return system_to(s, "That hall cannot be opened just now.");
-  if (to->player_count() >= static_cast<std::size_t>(content_.halls.rules.visitors)) return system_to(s, "There are as many in there as there is room for.");
+  // (Those still in the hall this one takes the place of count too: they are about to be moved here.)
+  std::size_t inside = 0;
+  for (const auto& [id, copy] : hall_copies_)
+    if (const Zone* z = copy.guild == g.id ? zone(id) : nullptr) inside += z->player_count();
+  if (inside >= static_cast<std::size_t>(content_.halls.rules.visitors)) return system_to(s, "There are as many in there as there is room for.");
   if (here->def().kind == "hub") hall_from_[s.char_id] = {s.zone_id, p->pos, p->yaw};
   hall_move(s, *to);
   process_transfers();  // (at once, so that whoever asks next is counted after them)

@@ -12,7 +12,7 @@
 #   2. At the same time, each server on its own ports:
 #        unit tests (release and ASan, both in parallel, at low priority), the balance and progression simulators,
 #        the live bot test (release and ASan), the smoke test (ASan), the content, protocol and generator
-#        checks, and one Godot lane: import, zone export check, client tests, Windows export, client e2e.
+#        checks, clang-tidy, and one Godot lane: import, zone export check, client tests, Windows export, client e2e.
 #   3. The load test alone, so nothing else skews its tick times.
 # The fuzz targets are built but not run (CI runs them for two minutes each).
 #
@@ -67,6 +67,12 @@ content_checks() {
   return $rc
 }
 
+# As in CI, with whichever clang-tidy there is (a newer one may ask for more than CI's).
+tidy() {
+  command -v run-clang-tidy > /dev/null || { echo "no clang-tidy here: left to CI"; return 0; }
+  nice -n 10 run-clang-tidy -p build/fuzz -quiet -j "$third" 'server/src|tools/bot|tools/balance_sim' && echo "clang-tidy ok"
+}
+
 simulators() {
   local sim=build/release/tools/balance_sim/emberfall-balance-sim
   "$sim" --fights 8 > /dev/null || { echo "FAIL: balance simulator"; return 1; }
@@ -106,7 +112,8 @@ stage unit_asan    nice -n 10 ctest --preset asan -j "$third"
 stage simulators   simulators
 stage live_release bash tools/scripts/live_test.sh build/release 17777
 stage live_asan    bash tools/scripts/live_test.sh build/asan 17787
-stage smoke_asan   env SMOKE_SKIP_BUILD=1 bash tools/scripts/smoke_test.sh asan 37777
+stage smoke_asan   env SMOKE_SKIP_BUILD=1 bash tools/scripts/smoke_test.sh asan 27797  # (below 32768: above it the system may have lent the port to anybody)
+stage tidy         tidy
 stage content      content_checks
 stage godot        godot_lane
 wait
@@ -116,6 +123,7 @@ report simulators   'passed|FAIL'
 report live_release 'LIVE TEST|^FAIL'
 report live_asan    'LIVE TEST|^FAIL'
 report smoke_asan   'SMOKE TEST|^FAIL'
+report tidy         'warning: |error: |clang-tidy'
 report content      'content OK|every one caught|STALE|FAIL'
 report godot        'client tests|Windows export|CLIENT E2E|^FAIL'
 

@@ -47,7 +47,7 @@ std::uint32_t pack_crest(const Crest& c) {
   return kThereIsACrest | bits(c.pattern, 4, 0) | bits(c.symbol, 6, 4) | bits(c.field, 4, 10) | bits(c.second, 4, 14) | bits(c.mark, 4, 18);
 }
 
-Crest unpack_crest(std::uint32_t v) { return {part(v, 4, 0), part(v, 6, 4), part(v, 4, 10), part(v, 4, 14), part(v, 4, 18)}; }
+Crest unpack_crest(std::uint32_t crest) { return {part(crest, 4, 0), part(crest, 6, 4), part(crest, 4, 10), part(crest, 4, 14), part(crest, 4, 18)}; }
 
 bool crest_allowed(const HallContent& c, std::uint32_t crest) {
   if (crest == 0) return true;
