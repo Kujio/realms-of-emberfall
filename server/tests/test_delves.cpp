@@ -42,7 +42,7 @@ struct Floor {
   std::uint32_t t = 0;
   EntityId me = 0;
 
-  explicit Floor(std::vector<const char*> twists = {}, int depth = 1, int level = 20, int company = 1, const char* place = "beast_pits") {
+  explicit Floor(std::vector<const char*> twists = {}, int depth = 1, int level = 20, int company = 1, const char* place = "beast_pits", const char* goal = "hunt", bool elder = false) {
     const DelvePlace* where = dc().place(place);
     REQUIRE(where);
     DelveSetup s;
@@ -55,7 +55,10 @@ struct Floor {
     s.level = delve_level(dc().rules, level, depth, content().rules.max_level);
     s.company = company;
     s.door = {"emberhold", {3.0f, 0.0f, 4.0f}, 0.0f};
-    def = delve_zone(*where, "delve:1:1", "The Floor", delve_rooms(dc().rules, depth), 4242, s.level);
+    s.goal = dc().goal(goal);
+    REQUIRE(s.goal);
+    s.elder = elder;
+    def = delve_zone(*where, "delve:1:1", "The Floor", delve_rooms(dc().rules, depth), 4242, s.level, elder);
     REQUIRE(def);
     zone = std::make_unique<Zone>(*def, content(), kDt, 66);
     zone->start_delve(std::move(s));
@@ -101,6 +104,7 @@ struct Floor {
     REQUIRE(p->dead);
     zone->gm_kill_mob(killer, sink);
   }
+  void stand(const Vec3& at) { zone->find(me)->pos = {at.x, at.y, at.z}; }
   void slay_folk() {
     for (int i = 0; i < 100 && f().phase == DelvePhase::Folk; ++i) {
       const auto left = of(DelveRole::Folk);
@@ -428,11 +432,35 @@ TEST_CASE("Each kind of place is laid out as the client lays it out", "[delves]"
       {"whispering_chapel", 3152517957u},
       {"beast_pits", 132779189u},
       {"black_stockade", 1033598846u},
+      {"red_muster", 2926111130u},
   };
   CHECK(pinned.size() == dc().places.size());
   for (const DelvePlace& p : dc().places) {
     const auto z = delve_zone(p, "delve:1:3", "Somewhere, floor 3", 8, 4242, 20);
     REQUIRE(z);
+    INFO(p.id << " layout hash " << z->layout_hash);
+    REQUIRE(pinned.contains(p.id));
+    CHECK(z->layout_hash == pinned.at(p.id));
+  }
+}
+
+TEST_CASE("An elder's floor is laid out as the client lays it out", "[delves][doors]") {
+  // PINNED_VAULTS in client/tests/test_runner.gd: 8 rooms and a vault, seed 4242.
+  const std::map<std::string, std::uint32_t> pinned{
+      {"bonewright_cellars", 3950314361u},
+      {"drowned_galleries", 935926848u},
+      {"old_slagworks", 1513130527u},
+      {"hungry_roots", 1513130527u},
+      {"whispering_chapel", 2121340869u},
+      {"beast_pits", 1513130527u},
+      {"black_stockade", 3773934041u},
+      {"red_muster", 2339864033u},
+  };
+  CHECK(pinned.size() == dc().places.size());
+  for (const DelvePlace& p : dc().places) {
+    const auto z = delve_zone(p, "delve:1:5", "Somewhere, floor 5", 8, 4242, 20, true);
+    REQUIRE(z);
+    CHECK(z->dungeon.seed == 4242);  // (the first one has room for it)
     INFO(p.id << " layout hash " << z->layout_hash);
     REQUIRE(pinned.contains(p.id));
     CHECK(z->layout_hash == pinned.at(p.id));
@@ -618,10 +646,10 @@ TEST_CASE("Delves over the wire: opened with a group, gone deeper, left, joined 
   a.send(proto::DelveBegin{warden, 1, 7});
   h.tick();
   CHECK(told(h, a, "no such way") == 1);
-  a.send(proto::DelveAct{0});
-  a.send(proto::DelveAct{1});
-  a.send(proto::DelveAct{2});
-  a.send(proto::DelveAct{77});
+  a.send(proto::DelveAct{0, 0, {}});
+  a.send(proto::DelveAct{1, 0, {}});
+  a.send(proto::DelveAct{2, 0, {}});
+  a.send(proto::DelveAct{77, 0, {}});
   h.tick();
   CHECK(told(h, a, "no delve open to you") == 1);
   CHECK(told(h, a, "You are not in a delve.") == 2);
@@ -643,7 +671,7 @@ TEST_CASE("Delves over the wire: opened with a group, gone deeper, left, joined 
   CHECK(floor->player_count() == 2);
   // Nobody else gets in; those who belong to it may come back.
   by_the_warden(h, "Corin");
-  c.send(proto::DelveAct{0});
+  c.send(proto::DelveAct{0, 0, {}});
   h.tick(5);
   CHECK(told(h, c, "no delve open to you") == 1);
   c.cmd("gm delve win");
@@ -678,7 +706,7 @@ TEST_CASE("Delves over the wire: opened with a group, gone deeper, left, joined 
   CHECK(offers->own[0].depth == 1);
   CHECK(offers->own[0].party == 2);
   CHECK_FALSE(offers->open.empty());
-  b.send(proto::DelveAct{0});
+  b.send(proto::DelveAct{0, 0, {}});
   h.tick(30);
   CHECK(h.server->zone("delve:1:2")->player_count() == 2);
   // And it was stored.
@@ -775,13 +803,13 @@ TEST_CASE("A delve is open to its party, not to a group one of them joins later,
   h.tick(2);
   a.cmd("gm delve win");
   h.tick(25);
-  b.send(proto::DelveAct{1});
+  b.send(proto::DelveAct{1, 0, {}});
   h.tick(5);
   CHECK(told(h, b, "It is for Aldric to say") == 1);
   CHECK_FALSE(h.last<proto::DelveState>(b.peer)->may_lead);
   CHECK(h.last<proto::DelveState>(a.peer)->may_lead);
   CHECK(h.server->zone("delve:1:2") == nullptr);
-  a.send(proto::DelveAct{1});
+  a.send(proto::DelveAct{1, 0, {}});
   h.tick(30);
   REQUIRE(h.server->zone("delve:1:2"));
   CHECK(h.server->zone("delve:1:2")->player_count() == 2);
@@ -799,17 +827,17 @@ TEST_CASE("A delve is open to its party, not to a group one of them joins later,
   CHECK(h.last<proto::DelveOffers>(c.peer)->open.empty());
   CHECK(h.last<proto::DelveOffers>(c.peer)->run == 0);
   CHECK(h.last<proto::DelveOffers>(c.peer)->list_ready);
-  c.send(proto::DelveAct{0, 1});
+  c.send(proto::DelveAct{0, 1, {}});
   h.tick(10);
   CHECK(told(h, c, "not open to you any more") == 1);
   by_the_warden(h, "Brenna", 3.0f);
   b.send(proto::DelveOpen{warden, 0});
   h.tick();
   CHECK(h.last<proto::DelveOffers>(b.peer)->run == 1);
-  b.send(proto::DelveAct{0, 2});  // (there is no such one)
+  b.send(proto::DelveAct{0, 2, {}});  // (there is no such one)
   h.tick(10);
   CHECK(h.server->zone("delve:1:2")->player_count() == 1);
-  b.send(proto::DelveAct{0, 1});
+  b.send(proto::DelveAct{0, 1, {}});
   h.tick(10);
   CHECK(h.server->zone("delve:1:2")->player_count() == 2);
   // A new friend of the one who opened it may follow them.
@@ -834,13 +862,13 @@ TEST_CASE("A delve is open to its party, not to a group one of them joins later,
   d.cmd("delve leave");
   h.tick(30);
   REQUIRE(h.server->zone("delve:1:2")->player_count() == 1);
-  b.send(proto::DelveAct{1});
+  b.send(proto::DelveAct{1, 0, {}});
   h.tick(30);
   REQUIRE(h.server->zone("delve:1:3"));
-  c.send(proto::DelveAct{0, 1});
+  c.send(proto::DelveAct{0, 1, {}});
   h.tick(10);
   CHECK(h.server->zone("delve:1:3")->player_count() == 1);
-  e.send(proto::DelveAct{0, 1});
+  e.send(proto::DelveAct{0, 1, {}});
   h.tick(10);
   CHECK(h.server->zone("delve:1:3")->player_count() == 2);
 }
@@ -964,11 +992,373 @@ TEST_CASE("A corpse carried up to the door is no fresher than it was", "[delves]
   }
 }
 
+// ---------------------------------------------------------------- Phase 76
+
+TEST_CASE("Doors hang at the ways into a keeper's room, and a vault lies behind an elder's", "[delves][doors]") {
+  for (const DelvePlace& p : dc().places) {
+    for (std::uint32_t seed = 1; seed <= 40; ++seed) {
+      const int rooms = 7 + static_cast<int>(seed % 6);
+      for (const bool vault : {false, true}) {
+        INFO(p.id << " seed " << seed << " vault " << vault);
+        const auto z = delve_zone(p, "delve:1", p.name, rooms, seed, 20, vault);
+        REQUIRE(z);
+        const DungeonLayout& d = *z->layout;
+        CHECK(static_cast<int>(d.rooms.size()) == rooms + (vault ? 1 : 0));
+        CHECK((d.vault >= 0) == vault);
+        const auto doors = dungeon_doors(d);
+        REQUIRE(doors.size() == (vault ? 2u : 1u));
+        CHECK_FALSE(doors[0].vault);
+        // Shut, no way leads in; open, there is one. The hoard is reached through the keeper's room alone.
+        const auto way = [&](bool keeper_shut, bool vault_shut, int to) {
+          std::vector<WallBox> walls = z->walls;
+          for (const auto& door : doors)
+            if (door.vault ? vault_shut : keeper_shut) walls.push_back(dungeon_door_box(d, door));
+          const CollisionMap hit(z->obstacles, std::move(walls), d.tiles);
+          NavGrid nav;
+          nav.build({z->min_x, z->min_z, z->max_x, z->max_z}, z->nav_cell, hit, 0.6f);
+          std::vector<Vec3> path;
+          nav.find_path(d.room_center(0), d.room_center(to), path, 200000);  // (as near as it gets)
+          return !path.empty() && horizontal_distance(path.back(), d.room_center(to)) < 2.5f;
+        };
+        CHECK_FALSE(way(true, true, d.boss));
+        CHECK(way(false, true, d.boss));
+        if (!vault) continue;
+        CHECK(doors[1].vault);
+        CHECK(d.rooms[static_cast<std::size_t>(d.vault)].parent == d.boss);
+        CHECK_FALSE(way(false, true, d.vault));
+        CHECK_FALSE(way(true, false, d.vault));
+        CHECK(way(false, false, d.vault));
+      }
+    }
+  }
+}
+
+TEST_CASE("What a floor asks for: the hunt at first, then other things too, and an elder every few floors", "[delves]") {
+  const DelveRules& R = dc().rules;
+  CHECK_FALSE(delve_elder(R, 0));
+  CHECK_FALSE(delve_elder(R, 1));
+  CHECK(delve_elder(R, R.elder_every));
+  CHECK(delve_elder(R, R.elder_every * 3));
+  DelveRules never = R;
+  never.elder_every = 0;
+  CHECK_FALSE(delve_elder(never, 5));
+  std::map<DelveGoalKind, int> seen;
+  int all = 0;
+  for (std::uint64_t seed = 1; seed <= 300; ++seed) {
+    for (const int depth : {1, 2, 4, 5}) {
+      for (const DelveWay& w : delve_ways(dc(), depth, seed, "")) {
+        REQUIRE(w.goal);
+        CHECK(w.elder == (depth == 5));
+        if (depth == 1 || w.elder) CHECK(w.goal->kind == DelveGoalKind::Hunt);
+        if (depth == 2 || depth == 4) ++seen[w.goal->kind], ++all;
+      }
+    }
+  }
+  CHECK(seen.size() == 4);
+  CHECK(seen[DelveGoalKind::Hunt] == Approx(all * (1.0 - static_cast<double>(R.goal_share))).margin(all * 0.05));
+  CHECK(delve_pay(R, 20, 5, {}, false, true).tallies == delve_pay(R, 20, 5, {}, false).tallies + R.elder_tallies);
+  CHECK(delve_pay(R, 20, 5, {}, false, true).kills > delve_pay(R, 20, 5, {}, false).kills);
+}
+
+TEST_CASE("Every kind of place has an elder for every level, with more to it than its keeper", "[delves]") {
+  for (const DelvePlace& p : dc().places) {
+    for (int level = dc().rules.min_level; level <= 63; ++level) {
+      INFO(p.id << " at " << level);
+      const MobDef* k = delve_keeper(content(), p, level);
+      const MobDef* e = delve_keeper(content(), p, level, true);
+      REQUIRE(e);
+      CHECK(e != k);
+      CHECK(e->named);
+      CHECK(std::abs(e->level - level) <= 7);
+      const auto marked = [](const MobDef& m) { return std::count_if(m.specials.begin(), m.specials.end(), [](const auto& s) { return s.type == MobSpecialType::Aoe; }); };
+      CHECK(marked(*e) > marked(*k));
+      CHECK(e->hp_mult * e->damage_mult > 0.95f * k->hp_mult * k->damage_mult);  // (some keepers are of sturdier people)
+      CHECK(std::count_if(e->specials.begin(), e->specials.end(), [](const auto& s) { return s.type == MobSpecialType::Stage; }) >= 2);
+      REQUIRE(delve_nearest(content(), dc().wards, level));
+    }
+  }
+}
+
+TEST_CASE("A door that is shut stops bodies and sight until its keeper wakes", "[delves][zone][doors]") {
+  Floor f;
+  const DungeonLayout& d = *f.def->layout;
+  const DungeonDoor door = dungeon_doors(d)[0];
+  const WallBox box = dungeon_door_box(d, door);
+  const Vec3 out{door.side == 1 ? 1.0f : door.side == 3 ? -1.0f : 0.0f, 0, door.side == 2 ? 1.0f : door.side == 0 ? -1.0f : 0.0f};
+  const Vec3 before{box.x + out.x * 2.5f, 0, box.z + out.z * 2.5f};
+  const Vec3 behind{box.x - out.x * 2.5f, 0, box.z - out.z * 2.5f};
+  CHECK(f.zone->delve_door_shut(false));
+  CHECK_FALSE(f.zone->collision().segment_clear(before, behind));
+  f.run(21);
+  CHECK(f.sink.last<proto::DelveState>(f.me)->doors == 1);
+  f.slay_folk();
+  CHECK_FALSE(f.zone->delve_door_shut(false));
+  CHECK(f.zone->collision().segment_clear(before, behind));
+  f.run(21);
+  CHECK(f.sink.last<proto::DelveState>(f.me)->doors == 0);
+}
+
+TEST_CASE("A floor whose wards are to be broken", "[delves][zone][goals]") {
+  Floor f({}, 2, 20, 1, "black_stockade", "wards");
+  const auto wards = f.of(DelveRole::Ward);
+  REQUIRE(static_cast<int>(wards.size()) == dc().rules.wards);
+  f.run(21);
+  auto st = f.sink.last<proto::DelveState>(f.me);
+  REQUIRE(st);
+  CHECK(st->goal == 1);
+  CHECK(st->need == wards.size());
+  CHECK(st->slain == 0);
+  REQUIRE(st->marks.size() == wards.size());
+  // One does nothing itself, whatever is done to it; and putting its people down does not open the door.
+  f.stand(f.zone->find_mob(wards[0])->pos);
+  for (const EntityId id : f.of(DelveRole::Folk)) f.zone->gm_kill_mob(id, f.sink);
+  f.run(41);
+  CHECK(f.f().phase == DelvePhase::Folk);
+  CHECK(f.zone->find_mob(wards[0])->inert());
+  CHECK(f.zone->find_mob(wards[0])->avoid_skill() == 0);  // so it neither dodges nor strikes back
+  f.slay(wards[0]);
+  f.run(21);
+  st = f.sink.last<proto::DelveState>(f.me);
+  CHECK(st->slain == 1);
+  CHECK(std::count_if(st->marks.begin(), st->marks.end(), [](const auto& m) { return m.done; }) == 1);
+  CHECK_FALSE(f.of(DelveRole::Folk).empty());  // what was bound in it is loose
+  f.slay(wards[1]);
+  f.slay(wards[2]);
+  f.run(21);
+  CHECK(f.f().phase == DelvePhase::Keeper);
+  CHECK(f.of(DelveRole::Keeper).size() == 1);
+}
+
+TEST_CASE("A floor with somebody held captive", "[delves][zone][goals]") {
+  Floor f({}, 2, 20, 1, "old_slagworks", "captive");
+  REQUIRE(f.f().marks.size() == 1);
+  const Vec3 at = f.f().marks[0].at;
+  const auto jailers = f.f().about;
+  REQUIRE_FALSE(jailers.empty());
+  CHECK(f.f().need == static_cast<int>(jailers.size()) + 1);
+  // Not while they are watched.
+  f.stand(at);
+  f.run(21);
+  CHECK(f.f().phase == DelvePhase::Folk);
+  CHECK_FALSE(f.f().marks[0].done);
+  for (const EntityId id : jailers) f.slay(id);
+  f.stand({at.x + 60.0f, 0, at.z + 60.0f});
+  f.run(21);
+  CHECK(f.f().phase == DelvePhase::Folk);
+  CHECK(f.f().done == static_cast<int>(jailers.size()));
+  f.stand(at);
+  f.run(41);
+  CHECK(f.f().marks[0].done);
+  CHECK(f.f().phase == DelvePhase::Keeper);
+}
+
+TEST_CASE("A floor with a lamp to be kept lit", "[delves][zone][goals]") {
+  Floor f({}, 2, 20, 1, "hungry_roots", "hold");
+  REQUIRE(f.f().marks.size() == 1);
+  const Vec3 lamp = f.f().marks[0].at;
+  f.run(61);
+  CHECK(f.f().waves == 0);  // nobody is there
+  for (int wave = 1; wave <= dc().rules.hold_waves; ++wave) {
+    f.stand(lamp);
+    for (int i = 0; i < 200 && f.f().waves < wave; ++i) {
+      f.stand(lamp);
+      f.run(1);
+    }
+    REQUIRE(f.f().waves == wave);
+    CHECK_FALSE(f.f().about.empty());
+    const auto came = f.f().about;
+    for (const EntityId id : came) f.slay(id);
+    f.stand(lamp);
+    f.run(21);
+  }
+  CHECK(f.f().marks[0].done);
+  CHECK(f.f().phase == DelvePhase::Keeper);
+}
+
+TEST_CASE("An elder keeper's hoard: one thing out of it for each", "[delves][zone][hoard]") {
+  Floor f({}, 5, 20, 1, "red_muster", "hunt", true);
+  REQUIRE(f.def->layout->vault >= 0);
+  f.run(21);
+  auto st = f.sink.last<proto::DelveState>(f.me);
+  CHECK(st->elder);
+  CHECK(st->doors == 3);
+  CHECK(st->hoard == 0);
+  f.zone->hoard_open(f.me, f.sink);
+  CHECK(f.sink.chat_count(f.me, "There is no hoard here") == 1);
+  f.slay_folk();
+  CHECK(f.zone->delve_door_shut(true));
+  const std::string tally = dc().tally_for(f.f().setup.level)->item;
+  f.slay(f.of(DelveRole::Keeper)[0]);
+  f.run(21);
+  st = f.sink.last<proto::DelveState>(f.me);
+  CHECK(st->phase == 3);
+  CHECK(st->doors == 0);
+  CHECK(st->hoard == 1);
+  CHECK(horizontal_distance({st->hoard_x, 0, st->hoard_z}, f.def->layout->room_center(f.def->layout->vault)) < 4.0f);
+  PlayerEntity* p = f.zone->find(f.me);
+  CHECK(p->quests.deeds().count(tally::kDelveElder) == 1);
+  f.zone->hoard_open(f.me, f.sink);
+  CHECK_FALSE(f.sink.last<proto::DelveHoard>(f.me));  // from afar
+  f.stand({st->hoard_x + 1.5f, 0, st->hoard_z});
+  f.zone->hoard_open(f.me, f.sink);
+  auto in = f.sink.last<proto::DelveHoard>(f.me);
+  REQUIRE(in);
+  REQUIRE(in->items.size() == 3);
+  CHECK(in->items[2].item == tally);
+  CHECK(in->items[2].count == dc().rules.hoard_tallies);
+  const ItemDef* gear = content().find_item(in->items[0].item);
+  REQUIRE(gear);
+  f.zone->hoard_take(f.me, "field_rat", f.sink);
+  f.zone->hoard_take(f.me, "", f.sink);
+  CHECK(f.sink.chat_count(f.me, "That is not in it.") == 2);
+  f.zone->hoard_take(f.me, gear->id, f.sink);
+  CHECK(count_of(*p, gear->id) == 1);
+  const int had = count_of(*p, tally);
+  f.zone->hoard_take(f.me, tally, f.sink);
+  f.zone->hoard_take(f.me, gear->id, f.sink);
+  CHECK(count_of(*p, gear->id) == 1);
+  CHECK(count_of(*p, tally) == had);
+  f.run(21);
+  CHECK(f.sink.last<proto::DelveState>(f.me)->hoard == 2);
+  f.zone->delve_hoard_go(f.me, f.sink);
+  CHECK(count_of(*p, tally) == had);
+}
+
+TEST_CASE("Whoever leaves an elder's floor without choosing takes the tallies", "[delves][zone][hoard]") {
+  Floor f({}, 5, 20, 1, "red_muster", "hunt", true);
+  f.run(5);
+  f.zone->finish_delve(true, f.sink);
+  const std::string tally = dc().tally_for(f.f().setup.level)->item;
+  const PlayerEntity* p = f.zone->find(f.me);
+  const int had = count_of(*p, tally);
+  f.zone->delve_hoard_go(f.me, f.sink);
+  CHECK(count_of(*p, tally) == had + dc().rules.hoard_tallies);
+  f.zone->delve_hoard_go(f.me, f.sink);
+  CHECK(count_of(*p, tally) == had + dc().rules.hoard_tallies);
+}
+
+TEST_CASE("A hoard offers each class what it can wear, at every level", "[delves][hoard]") {
+  Rng rng(9);
+  for (const ClassDef& c : content().classes) {
+    for (int level = dc().rules.min_level; level <= 60; ++level) {
+      INFO(c.id << " at " << level);
+      const auto offers = delve_hoard(content(), level, c, [](const ItemDef&) { return false; }, rng);
+      REQUIRE(offers.size() == 3);
+      CHECK(offers[0].item != offers[1].item);
+      for (int i = 0; i < 2; ++i) {
+        const ItemDef* it = content().find_item(offers[static_cast<std::size_t>(i)].item);
+        REQUIRE(it);
+        CHECK((it->classes.empty() || std::find(it->classes.begin(), it->classes.end(), c.id) != it->classes.end()));
+        CHECK(it->req_level <= level + 6);  // (as with what tallies buy: to be grown into, soon)
+      }
+      CHECK(offers[2].count == dc().rules.hoard_tallies);
+    }
+  }
+  const ClassDef& c = content().classes.front();
+  const auto had = delve_hoard(content(), 20, c, [](const ItemDef&) { return true; }, rng);
+  CHECK(had.size() == 1);  // (all of the gear is theirs already)
+}
+
+TEST_CASE("Whoever goes alone has a list of their own", "[delves][server][solo]") {
+  wire::Harness h(200, false, "");
+  make_admin(h, "alice");
+  wire::Client a(h), b(h);
+  enter(h, a, "alice", "Aldric", true);
+  enter(h, b, "bobby", "Brenna");
+  h.tick(25);
+  const EntityId warden = by_the_warden(h, "Aldric");
+  a.send(proto::DelveOpen{warden, 0});
+  h.tick();
+  a.send(proto::DelveBegin{warden, 1, 0});
+  h.tick(40);
+  a.cmd("gm delve win");
+  h.tick(10);
+  // On the next floor somebody comes after: that one is not theirs alone, though the other has gone again by the end of it.
+  a.cmd("delve deeper");
+  h.tick(40);
+  a.cmd("invite Brenna");
+  h.tick(2);
+  b.cmd("join");
+  h.tick(2);
+  by_the_warden(h, "Brenna");
+  b.send(proto::DelveAct{0, 0, {}});
+  h.tick(30);
+  REQUIRE(h.server->zone("delve:1:2"));
+  CHECK(h.server->zone("delve:1:2")->player_count() == 2);
+  b.cmd("delve leave");
+  h.tick(30);
+  a.cmd("gm delve win");
+  h.tick(10);
+  a.cmd("delve leave");
+  h.tick(40);
+  by_the_warden(h, "Aldric");
+  a.send(proto::DelveOpen{warden, 0});
+  h.tick();
+  const auto offers = h.last<proto::DelveOffers>(a.peer);
+  REQUIRE(offers);
+  REQUIRE(offers->own.size() == 1);
+  CHECK(offers->own[0].depth == 2);
+  REQUIRE(offers->solo.size() == 1);
+  CHECK(offers->solo[0].depth == 1);
+  CHECK(offers->solo[0].name == "Aldric");
+  CHECK(offers->solo_place == 1);
+  REQUIRE(offers->solo_own.size() == 1);
+  h.db.post([](ef::db::Repository& repo, ef::db::DbWorker&) {
+    const auto rows = repo.load_delve_marks(0);
+    REQUIRE(rows);
+    CHECK(rows->size() == 2);
+    CHECK(std::count_if(rows->begin(), rows->end(), [](const auto& r) { return r.solo; }) == 1);
+  });
+  h.tick(2);
+}
+
+TEST_CASE("A hoard nobody chose from goes along, deeper or out of the world", "[delves][server][hoard]") {
+  wire::Harness h(200, false, "");
+  make_admin(h, "alice");
+  wire::Client a(h);
+  const std::uint64_t id = enter(h, a, "alice", "Aldric", true);
+  h.tick(25);
+  std::string floor;
+  const auto tallies = [&] {
+    const auto [z, p] = where_is(h, {"emberhold", "delve:1:5", "delve:1:6", "delve:2:5"}, "Aldric");
+    REQUIRE(p);
+    floor = z->def().id;
+    int n = 0;
+    for (const DelveTally& t : dc().tallies) n += count_of(*p, t.item);
+    return n;
+  };
+  const int least = dc().rules.hoard_tallies;
+  a.cmd("gm delve open 5 red_muster");
+  h.tick(40);
+  a.cmd("gm delve win");
+  h.tick(25);
+  int had = tallies();
+  CHECK(floor == "delve:1:5");
+  a.cmd("delve deeper");
+  h.tick(40);
+  CHECK(tallies() == had + least);
+  CHECK(floor == "delve:1:6");
+  a.cmd("delve leave");
+  h.tick(40);
+  a.cmd("gm delve open 5 red_muster");
+  h.tick(40);
+  a.cmd("gm delve win");
+  h.tick(25);
+  had = tallies();
+  CHECK(floor == "delve:2:5");
+  a.send(proto::Logout{});
+  h.tick(25);
+  CHECK(h.server->zone("delve:2:5")->player_count() == 0);
+  a.send(proto::EnterWorld{id});
+  h.tick(25);
+  CHECK(tallies() == had + least);
+}
+
 TEST_CASE("Hostile delve traffic never crashes the server", "[delves][server][fuzz]") {
   wire::Harness h(200, false, "");
   make_admin(h, "alice");
   wire::Client a(h), b(h), stranger(h);
-  stranger.send(proto::DelveAct{0});
+  stranger.send(proto::DelveAct{0, 0, {}});
   stranger.send(proto::DelveBegin{1, 1, 0});
   enter(h, a, "alice", "Aldric", true);
   enter(h, b, "bobby", "Brenna");
@@ -1005,7 +1395,7 @@ TEST_CASE("Hostile delve traffic never crashes the server", "[delves][server][fu
   for (int i = 0; i < 400; ++i) {
     std::vector<std::uint8_t> pkt = i % 3 == 0 ? proto::encode_packet(proto::DelveOpen{warden, 1})
                                     : i % 3 == 1 ? proto::encode_packet(proto::DelveBegin{warden, 1, 0})
-                                                 : proto::encode_packet(proto::DelveAct{static_cast<std::uint8_t>(i % 4)});
+                                                 : proto::encode_packet(proto::DelveAct{static_cast<std::uint8_t>(i % 6), 0, i % 2 == 0 ? std::string(48, 'x') : std::string()});
     pkt.resize(static_cast<std::size_t>(rng.range(1, static_cast<int>(pkt.size()))));
     for (std::size_t k = 1; k < pkt.size(); ++k)
       if (rng.chance(0.2)) pkt[k] = static_cast<std::uint8_t>(rng.range(0, 255));
@@ -1051,7 +1441,7 @@ TEST_CASE("Nobody comes down to a floor far beneath them, or in at its keeper", 
   h.tick(20 * 40);
   a.cmd("gm delve win");
   h.tick(25);
-  a.send(proto::DelveAct{1});
+  a.send(proto::DelveAct{1, 0, {}});
   h.tick(30);
   Zone* next = h.server->zone("delve:1:2");
   REQUIRE(next);

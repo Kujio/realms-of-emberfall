@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 46;
+inline constexpr std::uint16_t kProtocolVersion = 47;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -186,6 +186,7 @@ enum class MsgId : std::uint16_t {
   BarberWindow = 195,
   BarberRestyle = 196,
   EntityLook = 197,
+  DelveHoard = 198,
 };
 
 struct CharSummary {
@@ -501,6 +502,10 @@ struct DelveWay {
   std::string name;
   std::string text;
   std::vector<DelveTwistInfo> twists;
+  std::uint8_t goal{};
+  std::string goal_name;
+  std::string goal_text;
+  std::string elder;
   void encode(Writer& w) const {
     w.str(place, 32);
     w.str(name, 40);
@@ -511,6 +516,10 @@ struct DelveWay {
         twists[i].encode(w);
       }
     }
+    w.u8(goal);
+    w.str(goal_name, 40);
+    w.str(goal_text, 160);
+    w.str(elder, 48);
   }
   bool decode(Reader& r) {
     if (!r.str(place, 32)) return false;
@@ -526,6 +535,41 @@ struct DelveWay {
         twists.push_back(std::move(v));
       }
     }
+    if (!r.u8(goal)) return false;
+    if (!r.str(goal_name, 40)) return false;
+    if (!r.str(goal_text, 160)) return false;
+    if (!r.str(elder, 48)) return false;
+    return true;
+  }
+};
+
+struct DelveGoalMark {
+  float x{};
+  float z{};
+  bool done{};
+  void encode(Writer& w) const {
+    w.f32(x);
+    w.f32(z);
+    w.boolean(done);
+  }
+  bool decode(Reader& r) {
+    if (!r.f32(x)) return false;
+    if (!r.f32(z)) return false;
+    if (!r.boolean(done)) return false;
+    return true;
+  }
+};
+
+struct DelveHoardItem {
+  std::string item;
+  std::uint16_t count{};
+  void encode(Writer& w) const {
+    w.str(item, 48);
+    w.u16(count);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(item, 48)) return false;
+    if (!r.u16(count)) return false;
     return true;
   }
 };
@@ -1951,6 +1995,7 @@ struct EnterWorldResult {
   std::string delve;
   std::uint8_t rooms{};
   bool dark{};
+  bool vault{};
   void encode(Writer& w) const {
     w.boolean(ok);
     w.str(message, 256);
@@ -1978,6 +2023,7 @@ struct EnterWorldResult {
     w.str(delve, 32);
     w.u8(rooms);
     w.boolean(dark);
+    w.boolean(vault);
   }
   bool decode(Reader& r) {
     if (!r.boolean(ok)) return false;
@@ -2006,6 +2052,7 @@ struct EnterWorldResult {
     if (!r.str(delve, 32)) return false;
     if (!r.u8(rooms)) return false;
     if (!r.boolean(dark)) return false;
+    if (!r.boolean(vault)) return false;
     return true;
   }
 };
@@ -5608,6 +5655,9 @@ struct DelveOffers {
   std::uint16_t place{};
   std::vector<DelveRank> own;
   std::uint32_t week_left{};
+  std::vector<DelveRank> solo;
+  std::uint16_t solo_place{};
+  std::vector<DelveRank> solo_own;
   void encode(Writer& w) const {
     w.u32(npc_id);
     w.str(title, 48);
@@ -5647,6 +5697,19 @@ struct DelveOffers {
       }
     }
     w.u32(week_left);
+    { const std::size_t count = std::min<std::size_t>(solo.size(), 20);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        solo[i].encode(w);
+      }
+    }
+    w.u16(solo_place);
+    { const std::size_t count = std::min<std::size_t>(solo_own.size(), 1);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        solo_own[i].encode(w);
+      }
+    }
   }
   bool decode(Reader& r) {
     if (!r.u32(npc_id)) return false;
@@ -5703,6 +5766,27 @@ struct DelveOffers {
       }
     }
     if (!r.u32(week_left)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 20) return r.fail();
+      solo.clear();
+      solo.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        DelveRank v;
+        if (!v.decode(r)) return false;
+        solo.push_back(std::move(v));
+      }
+    }
+    if (!r.u16(solo_place)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 1) return r.fail();
+      solo_own.clear();
+      solo_own.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        DelveRank v;
+        if (!v.decode(r)) return false;
+        solo_own.push_back(std::move(v));
+      }
+    }
     return true;
   }
 };
@@ -5735,13 +5819,16 @@ struct DelveAct {
   static constexpr const char* kName = "DelveAct";
   std::uint8_t act{};
   std::uint32_t run{};
+  std::string item;
   void encode(Writer& w) const {
     w.u8(act);
     w.u32(run);
+    w.str(item, 48);
   }
   bool decode(Reader& r) {
     if (!r.u8(act)) return false;
     if (!r.u32(run)) return false;
+    if (!r.str(item, 48)) return false;
     return true;
   }
 };
@@ -5767,6 +5854,13 @@ struct DelveState {
   bool may_lead{};
   std::string note;
   std::vector<DelveTwistInfo> twists;
+  std::uint8_t goal{};
+  bool elder{};
+  std::uint8_t doors{};
+  std::vector<DelveGoalMark> marks;
+  std::uint8_t hoard{};
+  float hoard_x{};
+  float hoard_z{};
   void encode(Writer& w) const {
     w.u8(phase);
     w.str(name, 40);
@@ -5789,6 +5883,18 @@ struct DelveState {
         twists[i].encode(w);
       }
     }
+    w.u8(goal);
+    w.boolean(elder);
+    w.u8(doors);
+    { const std::size_t count = std::min<std::size_t>(marks.size(), 8);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        marks[i].encode(w);
+      }
+    }
+    w.u8(hoard);
+    w.f32(hoard_x);
+    w.f32(hoard_z);
   }
   bool decode(Reader& r) {
     if (!r.u8(phase)) return false;
@@ -5816,6 +5922,22 @@ struct DelveState {
         twists.push_back(std::move(v));
       }
     }
+    if (!r.u8(goal)) return false;
+    if (!r.boolean(elder)) return false;
+    if (!r.u8(doors)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 8) return r.fail();
+      marks.clear();
+      marks.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        DelveGoalMark v;
+        if (!v.decode(r)) return false;
+        marks.push_back(v);
+      }
+    }
+    if (!r.u8(hoard)) return false;
+    if (!r.f32(hoard_x)) return false;
+    if (!r.f32(hoard_z)) return false;
     return true;
   }
 };
@@ -6108,6 +6230,35 @@ struct EntityLook {
   }
 };
 
+struct DelveHoard {
+  static constexpr MsgId kId = MsgId::DelveHoard;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "DelveHoard";
+  std::vector<DelveHoardItem> items;
+  void encode(Writer& w) const {
+    { const std::size_t count = std::min<std::size_t>(items.size(), 4);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        items[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 4) return r.fail();
+      items.clear();
+      items.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        DelveHoardItem v;
+        if (!v.decode(r)) return false;
+        items.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -6269,6 +6420,7 @@ inline const char* msg_name(std::uint16_t id) {
     case 195: return "BarberWindow";
     case 196: return "BarberRestyle";
     case 197: return "EntityLook";
+    case 198: return "DelveHoard";
     default: return "Unknown";
   }
 }
@@ -6435,6 +6587,7 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 195: dir = Direction::ServerToClient; channel = 0; return true;
     case 196: dir = Direction::ClientToServer; channel = 0; return true;
     case 197: dir = Direction::ServerToClient; channel = 0; return true;
+    case 198: dir = Direction::ServerToClient; channel = 0; return true;
     default: return false;
   }
 }
@@ -6640,6 +6793,7 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 195: { BarberWindow m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 196: { BarberRestyle m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 197: { EntityLook m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 198: { DelveHoard m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

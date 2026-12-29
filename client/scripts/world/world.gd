@@ -177,6 +177,7 @@ var _music_check: float = 0.0
 ## told the weather yet.
 var sky: SkyCycle = null
 var _weather_known: bool = false
+var _doors_known: bool = false  # Phase 76: a delve has told us how its doors stand
 
 
 func _ready() -> void:
@@ -186,7 +187,7 @@ func _ready() -> void:
 	_server_time = float(info["server_tick"]) / float(_tick_rate)
 	zone = ZoneData.new()
 	if str(info.get("delve", "")) != "":  # Phase 66
-		zone.load_delve(str(info["delve"]), str(info["zone_id"]), str(info["zone_name"]), int(info["rooms"]), int(info["seed"]), bool(info["dark"]))
+		zone.load_delve(str(info["delve"]), str(info["zone_id"]), str(info["zone_name"]), int(info["rooms"]), int(info["seed"]), bool(info["dark"]), bool(info["vault"]))
 	else:
 		zone.load_file(str(info["zone_id"]), int(info.get("seed", 0)))
 	_start_zone_audio()
@@ -194,6 +195,7 @@ func _ready() -> void:
 		ZoneBuilder.build(self, zone)
 		if int(info.get("layout_hash", 0)) != 0 and zone.layout_hash() != int(info["layout_hash"]):
 			layout_mismatch = true
+		zone.shut_doors(3)  # Phase 76: (a delve's, until its first word says otherwise)
 	else:
 		zone.from_doc({"id": str(info["zone_id"]), "name": str(info["zone_name"]), "kind": "test",
 			"bounds": {"min_x": info["min_x"], "min_z": info["min_z"], "max_x": info["max_x"], "max_z": info["max_z"]}})
@@ -842,6 +844,16 @@ func interact() -> void:
 			Net.send(Proto.encode_auction_open({"npc_id": target_id}))
 		_:
 			Net.send(Proto.encode_trainer_open({"npc_id": target_id}))
+
+
+## Phase 76: which of a delve's doors are shut (DelveState): to our feet, and to the eye.
+func _delve_doors(mask: int) -> void:
+	zone.shut_doors(mask)
+	var doors: Node3D = get_node_or_null("DelveDoors") as Node3D
+	if doors != null:
+		if bool(doors.call("set_shut", mask, not _doors_known)):
+			UI.sound("delve_door")
+		_doors_known = true
 
 
 ## Phase 64: lets in, or turns away, someone who asks to join us.
@@ -1622,9 +1634,15 @@ func _on_world_message(msg: Dictionary) -> void:
 			hud.events.set("out_of_the_way", on)
 			if on:  # (whichever panel is there says last how much room the tracker leaves)
 				hud.events.call("refresh")
+			if on:
+				_delve_doors(int(msg["doors"]))
 			hud.delves.call("set_state", msg)
 			if not on:
 				hud.events.call("refresh")
+		Proto.DELVE_HOARD:  # Phase 76
+			if not (msg["items"] as Array).is_empty() and not bool(hud.delves.call("any_window_open")):
+				_close_other_npc_windows()
+			hud.delves.call("show_hoard", msg)
 		Proto.SOCIAL_INVITE:
 			if int(msg["ask_id"]) != 0 and int(msg["expires_ms"]) == 0:  # an ask that was shown us no longer stands
 				hud.social.call("close_ask", int(msg["ask_id"]))
@@ -2115,7 +2133,9 @@ func _build_hud() -> void:
 		stage_banner.announce(over, title))
 	hud.delves.connect("depth_wanted", func(npc_id: int, depth: int) -> void: Net.send(Proto.encode_delve_open({"npc_id": npc_id, "depth": depth})))
 	hud.delves.connect("way_chosen", func(npc_id: int, depth: int, way: int) -> void: Net.send(Proto.encode_delve_begin({"npc_id": npc_id, "depth": depth, "way": way})))
-	hud.delves.connect("acted", func(act: int) -> void: Net.send(Proto.encode_delve_act({"act": act, "run": int(hud.delves.call("run_of", act))})))
+	hud.delves.connect("acted", func(act: int) -> void: Net.send(Proto.encode_delve_act({"act": act, "run": int(hud.delves.call("run_of", act)), "item": ""})))
+	hud.delves.connect("taken", func(item: String) -> void: Net.send(Proto.encode_delve_act({"act": 4, "run": 0, "item": item})))
+	hud.delves.set("worn_source", hud.world_ui.get("worn_source"))
 	hud.delves.connect("trades_wanted", func(npc_id: int) -> void:
 		hud.delves.call("close_windows")
 		Net.send(Proto.encode_npc_talk({"npc_id": npc_id})))

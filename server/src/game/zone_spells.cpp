@@ -150,6 +150,7 @@ void Zone::move_player_to(PlayerEntity& p, const Destination& to, ZoneSink& sink
   if (p.cast.casting()) interrupt_cast(p, CastResult::Interrupted, "Your spell is interrupted.", sink);
   if (p.looting != 0) close_loot(p, sink, "");
   drop_from_threat(p.id);
+  if (delve_) delve_hoard_go(p.id, sink);  // Phase 76: by whatever way they go
   p.transferring = true;
   transfers_.push_back({p.id, p.char_id, to, reason});
 }

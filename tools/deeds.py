@@ -197,6 +197,9 @@ def deeds(quests: list[dict], mobs: dict, zones: dict) -> list[dict]:
     for n, name, points in [(1, "Mind Your Head", 5), (10, "Down Again", 10), (50, "More Stairs", 25)]:  # Phase 66
         deed("The Ways Down", f"delves_{n}", name, f"See {n} floors of the delves to their end." if n > 1 else "See a floor of a delve to its end.", points,
              tally="delve", count=n)
+    for n, name, points in [(1, "Respect Your Elders", 10), (10, "Nothing Behind It", 25)]:  # Phase 76
+        deed("The Ways Down", f"delve_elders_{n}", name, f"See {n} elder keepers of the delves fall." if n > 1 else "See an elder keeper of the delves fall.", points,
+             tally="delve_elder", count=n)
     for n, name, points in [(4, "Out of the Daylight", 5), (8, "Below the Roots", 15), (15, "Where the Stairs Stop", 40)]:
         deed("The Ways Down", f"delve_depth_{n}", name, f"See the {ordinal(n)} floor of a delve to its end.", points, tally="delve_depth", count=n)
 

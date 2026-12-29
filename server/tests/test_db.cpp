@@ -523,7 +523,7 @@ TEST_CASE("a Phase 3 (schema v3) database upgrades to v4 in place", "[db][models
     sqlite3_stmt* st = nullptr;
     REQUIRE(sqlite3_prepare_v2(raw, "PRAGMA user_version;", -1, &st, nullptr) == SQLITE_OK);
     REQUIRE(sqlite3_step(st) == SQLITE_ROW);
-    CHECK(sqlite3_column_int(st, 0) == 18);  // migrated all the way to the current schema
+    CHECK(sqlite3_column_int(st, 0) == 19);  // migrated all the way to the current schema
     sqlite3_finalize(st);
     sqlite3_close(raw);
   }
@@ -1084,6 +1084,12 @@ TEST_CASE("the delves' weekly marks keep the best, and go with their week and th
   REQUIRE(rows);
   CHECK(rows->size() == 1);
   CHECK(repo.load_delve_marks(0)->size() == 1);  // (the older one was deleted)
+  // Phase 76 (schema v19): the list of those who go alone is a list of its own.
+  CHECK(repo.save_delve_marks({{10, cid, "", 2, 300, 1, 1000, true}}) == DbStatus::Ok);
+  CHECK(repo.save_delve_marks({{10, cid, "", 1, 30, 1, 1000, true}}) == DbStatus::Ok);  // not as deep
+  rows = repo.load_delve_marks(10);
+  REQUIRE(rows->size() == 2);
+  for (const auto& r : *rows) CHECK(r.depth == (r.solo ? 2 : 3));
   REQUIRE(repo.delete_character(acct, cid) == DbStatus::Ok);
   CHECK(repo.load_delve_marks(0)->empty());
 }

@@ -344,6 +344,8 @@
     {"id": "delves_1", "group": "The Ways Down", "name": "Mind Your Head", "text": "See a floor of a delve to its end.", "points": 5, "tally": "delve", "count": 1},
     {"id": "delves_10", "group": "The Ways Down", "name": "Down Again", "text": "See 10 floors of the delves to their end.", "points": 10, "tally": "delve", "count": 10},
     {"id": "delves_50", "group": "The Ways Down", "name": "More Stairs", "text": "See 50 floors of the delves to their end.", "points": 25, "tally": "delve", "count": 50},
+    {"id": "delve_elders_1", "group": "The Ways Down", "name": "Respect Your Elders", "text": "See an elder keeper of the delves fall.", "points": 10, "tally": "delve_elder", "count": 1},
+    {"id": "delve_elders_10", "group": "The Ways Down", "name": "Nothing Behind It", "text": "See 10 elder keepers of the delves fall.", "points": 25, "tally": "delve_elder", "count": 10},
     {"id": "delve_depth_4", "group": "The Ways Down", "name": "Out of the Daylight", "text": "See the 4th floor of a delve to its end.", "points": 5, "tally": "delve_depth", "count": 4},
     {"id": "delve_depth_8", "group": "The Ways Down", "name": "Below the Roots", "text": "See the 8th floor of a delve to its end.", "points": 15, "tally": "delve_depth", "count": 8},
     {"id": "delve_depth_15", "group": "The Ways Down", "name": "Where the Stairs Stop", "text": "See the 15th floor of a delve to its end.", "points": 40, "tally": "delve_depth", "count": 15},

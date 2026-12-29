@@ -22,6 +22,10 @@ var corridor: int = 2
 var columns: int = 0
 var alcoves: int = 0
 var dais: bool = false
+## Phase 76: one more room, behind the boss room.
+var vault: bool = false
+## Phase 76: doors that shut hang at the ways into its boss room (a delve's).
+var hung: bool = false
 
 # Output
 var w: int = 0
@@ -31,6 +35,8 @@ var origin: Vector2 = Vector2.ZERO
 ## Each room: {x, z, w, h, depth, parent}
 var rooms: Array[Dictionary] = []
 var boss: int = 0
+## Phase 76: the room behind the boss room (-1 = none).
+var vault_room: int = -1
 ## Phase 30: each {u, v, room, kind (0 column, 1 statue), side}, in eighths of a cell from the origin;
 ## alcove statues first, then columns (DungeonLayout::pillars).
 var pillars: Array[Dictionary] = []
@@ -74,6 +80,7 @@ func valid() -> bool:
 func generate() -> void:
 	rooms.clear()
 	boss = 0
+	vault_room = -1
 	pillars.clear()
 	has_dais = false
 	dais_at = {}
@@ -113,6 +120,29 @@ func generate() -> void:
 	for i: int in range(1, rooms.size()):
 		if int(rooms[i]["depth"]) > int(rooms[boss]["depth"]):
 			boss = i
+	if vault:  # Phase 76 (dungeon_gen.cpp)
+		var count: int = rooms.size()
+		var best: Array[Vector3i] = []
+		for i: int in range(1, count):
+			var dead_end: bool = not rooms.any(func(r: Dictionary) -> bool: return int(r["parent"]) == i)
+			if not dead_end or (not best.is_empty() and int(rooms[i]["depth"]) <= int(rooms[best[0].x]["depth"])):
+				continue
+			var free: Array[Vector3i] = []
+			for k: int in range(4):
+				var nx: int = placed[i].x + dx[k]
+				var nz: int = placed[i].y + dz[k]
+				if nx < 0 or nz < 0 or nx >= g or nz >= g:
+					continue
+				if owner[nz * g + nx] < 0:
+					free.append(Vector3i(i, nx, nz))
+			if not free.is_empty():
+				best = free
+		if not best.is_empty():
+			var c: Vector3i = best[_below(best.size())]
+			boss = c.x
+			vault_room = count
+			placed.append(Vector2i(c.y, c.z))
+			rooms.append({"x": 0, "z": 0, "w": 1, "h": 1, "depth": int(rooms[c.x]["depth"]) + 1, "parent": c.x})
 	var span: int = max_room - min_room + 1
 	for i: int in range(rooms.size()):
 		var r: Dictionary = rooms[i]
@@ -124,8 +154,12 @@ func generate() -> void:
 			r["x"] = ox + 1
 			r["z"] = oz + 1
 			continue
-		r["w"] = min_room + _below(span)
-		r["h"] = min_room + _below(span)
+		if i == vault_room:
+			r["w"] = mini(max_room, min_room + 1)
+			r["h"] = r["w"]
+		else:
+			r["w"] = min_room + _below(span)
+			r["h"] = min_room + _below(span)
 		r["x"] = ox + 1 + _below(s_ - 2 - int(r["w"]) + 1)
 		r["z"] = oz + 1 + _below(s_ - 2 - int(r["h"]) + 1)
 	w = g * s_
@@ -198,6 +232,8 @@ func hash_value() -> int:
 		lh.add(int(r["depth"]))
 		lh.add(int(r["parent"]))
 	lh.add(boss)
+	if vault_room >= 0:  # Phase 76
+		lh.add(vault_room)
 	# Phase 30: only a furnished layout hashes its furnishing.
 	if not pillars.is_empty() or has_dais:
 		lh.add(pillars.size())
@@ -214,6 +250,56 @@ func hash_value() -> int:
 			lh.add(int(dais_at["radius"]))
 			lh.add(int(dais_at["rim"]))
 	return lh.h
+
+
+## Phase 76: the ways into the boss room, for doors to be hung there (dungeon_doors in dungeon_gen.cpp): each {room (the boss
+## room), side, start, cells, vault}, as DungeonArchitecture.plan() describes a doorway.
+func doors() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if rooms.is_empty():
+		return out
+	for way: Array in [[int(rooms[boss]["parent"]), false], [vault_room, true]]:
+		var other: int = way[0]
+		if other < 0 or other >= rooms.size():
+			continue
+		var b: Dictionary = rooms[boss]
+		var r: Dictionary = rooms[other]
+		var side: int = 0
+		if int(r["x"]) >= int(b["x"]) + int(b["w"]):
+			side = 1
+		elif int(r["x"]) + int(r["w"]) <= int(b["x"]):
+			side = 3
+		elif int(r["z"]) >= int(b["z"]) + int(b["h"]):
+			side = 2
+		var length: int = int(b["w"]) if side % 2 == 0 else int(b["h"])
+		var k: int = 0
+		while k < length:
+			var n: int = 0
+			while k + n < length:
+				var t: Vector2i = wall_tile(b, side, k + n)
+				if solid_cell(t.x, t.y):
+					break
+				n += 1
+			var at: Vector2i = wall_tile(b, side, k)
+			var alcove: bool = n == 1 and pillars.any(func(p: Dictionary) -> bool:
+				return int(p["kind"]) == PILLAR_STATUE and int(p["u"]) >> 3 == at.x and int(p["v"]) >> 3 == at.y)
+			if n > 0 and not alcove:
+				out.append({"room": boss, "side": side, "start": (int(b["x"]) if side % 2 == 0 else int(b["z"])) + k, "cells": n, "vault": way[1]})
+				break
+			k += n + 1
+	return out
+
+
+## What a door blocks while it is shut, as ZoneGeom has boxes: x, z, half extents, yaw (dungeon_door_box).
+func door_box(door: Dictionary) -> PackedFloat32Array:
+	var r: Dictionary = rooms[boss]
+	var side: int = int(door["side"])
+	var mid: float = float(door["start"]) + float(door["cells"]) * 0.5
+	var half: float = float(door["cells"]) * 0.5 * cell
+	var thick: float = cell * 0.0625
+	if side % 2 == 0:
+		return PackedFloat32Array([origin.x + mid * cell, origin.y + float(int(r["z"]) if side == 0 else int(r["z"]) + int(r["h"])) * cell + (-thick if side == 0 else thick), half, thick, 0.0])
+	return PackedFloat32Array([origin.x + float(int(r["x"]) if side == 3 else int(r["x"]) + int(r["w"])) * cell + (-thick if side == 3 else thick), origin.y + mid * cell, thick, half, 0.0])
 
 
 ## Metres from the eighth-cell units of the furnishing (DungeonLayout::eighth_x / eighth_z).

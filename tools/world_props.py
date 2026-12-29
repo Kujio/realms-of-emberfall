@@ -32,6 +32,7 @@ C = {
     "mushroom": (0.55, 0.30, 0.45), "straw": (0.40, 0.31, 0.16),
     "linen": (0.86, 0.83, 0.74), "cord": (0.55, 0.47, 0.33),  # Phase 58
     "rift": (0.72, 0.24, 0.95), "riftstone": (0.16, 0.10, 0.22),  # Phase 65
+    "wardlight": (0.31, 0.88, 0.81),  # Phase 76
 }
 
 # Meshes: (kind, size/params, position, colour, extra). kinds: box (sx, sy, sz), cyl (r_top, r_bottom, h), sphere (r, h),
@@ -164,6 +165,13 @@ PROPS: dict[str, dict] = {
                             ("box", (0.6, 0.35, 0.5), (0.75, 0.15, -0.45), "riftstone", "", 25), ("box", (0.5, 0.3, 0.65), (-0.8, 0.12, 0.3), "riftstone", "", 60),
                             ("box", (0.4, 0.25, 0.4), (0.15, 0.1, -0.85), "riftstone", "", 10), ("box", (0.45, 0.22, 0.35), (0.3, 0.1, 0.9), "riftstone", "", 40)],
                    "collision": []},
+    # Phase 76: what stands about in the delves, drawn by models of our own (tools/blender/build_delve_props.py).
+    "delve_ward": {"mesh": [("box", (0.8, 2.7, 0.55), (0, 1.35, 0), "darkstone"), ("box", (0.84, 0.15, 0.6), (0, 1.0, 0), "rune", "glow")], "collision": [],
+                   "light": (0, 1.8, -0.9, "wardlight", 2.4, 9.0)},
+    "delve_lamp": {"mesh": [("cyl", (0.05, 0.4, 1.3), (0, 0.65, 0), "darkstone"), ("sphere", (0.25, 0.6), (0, 1.65, 0), "ember", "glow")], "collision": [],
+                   "light": (0, 1.75, 0, "ember", 3.2, 16.0)},
+    "delve_hoard": {"mesh": [("box", (1.5, 0.6, 0.9), (0, 0.3, 0), "plank"), ("sphere", (0.5, 0.5), (0, 0.6, 0), "gold")], "collision": [],
+                    "light": (0, 1.7, -0.9, "gold", 3.0, 9.0)},
     "station_forge": {"mesh": [("box", (1.4, 0.7, 0.6), (0, 0.35, 0), "darkstone"), ("box", (1.8, 0.35, 0.7), (0, 0.85, 0), "darkstone"),
                                ("cyl", (0.6, 0.45, 0.9), (1.8, 0.45, -0.6), "darkstone"), ("sphere", (0.45, 0.6), (1.8, 1.0, -0.6), "ember", "glow")],
                       "collision": [], "light": (1.8, 1.6, -0.6, "ember", 1.5, 8.0)},
@@ -243,7 +251,13 @@ ENV_DIR = "res://assets/env"
 BASIC_DIR = "res://assets/models/emberfall_basic"
 
 
+# Models of our own from Blender (Phase 76): "beasts:<name>".
+BEASTS_DIR = "res://assets/models/emberfall_beasts"
+
+
 def model_path(model: str) -> str:
+    if model.startswith("beasts:"):
+        return f"{BEASTS_DIR}/{model[7:]}.glb"
     return f"{BASIC_DIR}/{model[6:]}.glb" if model.startswith("basic:") else f"{ENV_DIR}/{model}.glb"
 
 

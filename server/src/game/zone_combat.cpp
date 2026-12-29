@@ -116,7 +116,7 @@ void Zone::engage_id(MobEntity& m, EntityId id, double threat) {
   if (!m.alive() || m.state == AiState::Leash || m.is_pet() || m.def->civilian) return;  // Phase 36: townsfolk never fight
   const bool was_calm = m.state == AiState::Idle || m.state == AiState::Wander;
   m.threat.add(id, std::max(threat, 0.01));
-  if (m.event_role == EventRole::Shard) return;  // Phase 65: known to be fought (companions and pets go by that), it does nothing
+  if (m.inert()) return;  // Phase 65: known to be fought (companions and pets go by that), it does nothing
   m.forgot = false;
   if (was_calm) {
     set_mob_state(m, AiState::Chase);
@@ -577,7 +577,7 @@ void Zone::player_swing(PlayerEntity& p, MobEntity& m, ZoneSink& sink, bool coun
   const AttackerView a{p.level, p.skill("offense"), player_hit_range(p.stats, p.level),
                        p.stats.crit_chance + p.buff_total(BuffStat::CritChancePct) / 100.0f,
                        std::max(0.05f, (1.0f + p.buff_total(BuffStat::MeleeDamagePct) / 100.0f) * enhanced_damage_mult(ed, rules_.combat) * weapon_mult)};
-  const int avoid = m.stats.avoid_skill;
+  const int avoid = m.avoid_skill();
   // A counter-swing can be dodged or parried but not riposted again.
   const DefenderView d{m.def->level, m.stats.defense, mob_ac(m), avoid, avoid, counter ? 0 : avoid / 2, 1.0f};
   try_skill_up(p, "offense", sink);

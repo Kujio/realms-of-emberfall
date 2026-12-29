@@ -153,13 +153,13 @@ void GameServer::gm_command(Session& s, const Command& c) {
     return system_to(s, (all ? "Given: " : "Some did not fit. Given: ") + def->name + " x" + std::to_string(count) + " to " + t->char_name + ".");
   }
   if (sub == "tp" || sub == "zone") {
-    const ZoneDef* zd = content_.find_zone(c.arg(1));
-    if (!zd) return system_to(s, "Usage: /gm tp ZONE_ID [X Z] (unknown zone '" + c.arg(1) + "').");
+    const ZoneDef* zd = c.arg(1) == "here" ? &z->def() : content_.find_zone(c.arg(1));  // (Phase 76: a delve's floor has no other name)
+    if (!zd) return system_to(s, "Usage: /gm tp ZONE_ID|here [X Z] (unknown zone '" + c.arg(1) + "').");
     Destination d{zd->id, {zd->safe_spawn.x, zd->safe_spawn.y, zd->safe_spawn.z}, zd->safe_spawn.yaw};
     if (c.args.size() >= 4) {
       const auto x = read_float(c.arg(2));
       const auto zz = read_float(c.arg(3));
-      if (!x || !zz) return system_to(s, "Usage: /gm tp ZONE_ID [X Z]");
+      if (!x || !zz) return system_to(s, "Usage: /gm tp ZONE_ID|here [X Z]");
       d.pos = {std::clamp(*x, zd->min_x, zd->max_x), 0.0f, std::clamp(*zz, zd->min_z, zd->max_z)};
       d.pos.y = zd->ground_at(d.pos.x, d.pos.z);
     }

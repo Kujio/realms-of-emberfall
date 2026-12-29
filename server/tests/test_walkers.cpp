@@ -678,7 +678,7 @@ TEST_CASE("Phase 47: townsfolk's loads are checked", "[content][town][loads]") {
   const Content& c = content();
   for (const auto& m : c.mobs) {
     INFO(m.id);
-    if (!m.civilian) {
+    if (!m.civilian || c.delves.stands_about(m.id)) {
       CHECK(m.loads.empty());
       continue;
     }

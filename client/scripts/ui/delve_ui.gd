@@ -9,6 +9,8 @@ signal way_chosen(npc_id: int, depth: int, way: int)
 signal acted(act: int)
 ## The warden's trades for what the floors pay in.
 signal trades_wanted(npc_id: int)
+## Phase 76: one thing out of the hoard.
+signal taken(item: String)
 ## Something to be told large: a line over a name (the world shows its banner).
 signal announced(over: String, title: String)
 ## How low on the screen the panel reaches (its top, while there is none), for what stands under it.
@@ -19,14 +21,23 @@ const UI := preload("res://scripts/ui/ui.gd")
 const ItemDb := preload("res://scripts/ui/item_db.gd")
 const WorldUi := preload("res://scripts/ui/world_ui.gd")
 const EventUi := preload("res://scripts/ui/event_ui.gd")
+const Icons := preload("res://scripts/ui/icons.gd")
 
 const JOIN: int = 0
 const DEEPER: int = 1
 const LEAVE: int = 2
+const LOOK: int = 3  # into the hoard (Phase 76)
 const FOLK: int = 1
 const KEEPER: int = 2
 const WON: int = 3
 const LOST: int = 4
+## Phase 76: what a floor asks for (DelveState "goal").
+const HUNT: int = 0
+const WARDS: int = 1
+const CAPTIVE: int = 2
+const HOLD: int = 3
+const GOAL_COLOR: Color = Color("#9fc4e8")
+const ELDER_COLOR: Color = Color("#f0c65a")
 const WIDTH: float = 280.0
 const TOP: float = 230.0  # under the minimap
 const WAYS_WIDTH: float = 400.0
@@ -57,6 +68,13 @@ var _open_row: HBoxContainer
 var _open_text: Label
 var _week_title: Label
 var _week: VBoxContainer
+var _solo_button: Button
+var _all_button: Button
+var solo_shown: bool = false  # the list of those who went alone
+var worn_source: Callable     # what we wear, to compare the hoard's things with
+var _hoard_win: PanelContainer
+var _hoard_box: VBoxContainer
+var _look: Button
 var _panel: PanelContainer
 var _name: Label
 var _time: Label
@@ -75,6 +93,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_panel()
 	_build_window()
+	_build_hoard()
 
 
 static func _line(parent: Control, width: float, size_px: int, color: Color) -> Label:
@@ -139,10 +158,19 @@ static func within(keeper: String) -> String:
 static func what_text(st: Dictionary) -> String:
 	match int(st["phase"]):
 		FOLK:
+			match int(st["goal"]):
+				WARDS:
+					return "Break the wards that hold the door to %s" % within(str(st["keeper"]))
+				CAPTIVE:
+					return "Deal with the jailers in the furthest room, and go to their captive" if int(st["slain"]) < int(st["need"]) - 1 else "Go to the captive: they know the door"
+				HOLD:
+					return "Go to the lamp in the furthest room, and hold it" if int(st["slain"]) == 0 else "Stay by the lamp, and keep off all who come"
 			return "Put down enough of them to wake %s" % within(str(st["keeper"]))
 		KEEPER:
 			return "Slay %s" % within(str(st["keeper"]))
 		WON:
+			if int(st["hoard"]) == 1:
+				return "%s Its hoard is open: one thing in it is yours, whichever you choose." % str(st["note"])
 			return "%s A stair leads further down." % str(st["note"]) if bool(st["may_lead"]) else str(st["note"])
 		_:
 			return str(st["note"]) + " You will be brought back up."
@@ -152,7 +180,14 @@ static func count_text(st: Dictionary) -> String:
 	var text: String = ""
 	match int(st["phase"]):
 		FOLK:
+			var goal: int = int(st["goal"])
 			text = "%d of %d" % [int(st["slain"]), int(st["need"])]
+			if goal == WARDS:
+				text += " broken"
+			elif goal == CAPTIVE:
+				text = "%d of %d jailers slain" % [mini(int(st["slain"]), int(st["need"]) - 1), int(st["need"]) - 1]
+			elif goal == HOLD:
+				text += " waves put down"
 		KEEPER:
 			text = "%d%% of its health left" % int(st["keeper_pct"])
 		_:
@@ -242,6 +277,10 @@ func _build_window() -> void:
 	UIArt.style_heading(_week_title, 15)
 	_week_title.text = "Deepest this week"
 	right.add_child(_week_title)
+	var lists: HBoxContainer = HBoxContainer.new()  # Phase 76
+	right.add_child(lists)
+	_all_button = _list_button(lists, "All", "Everybody who went down", false)
+	_solo_button = _list_button(lists, "Alone", "Those who were the only player there, the whole floor long (hired companions may come)", true)
 	_week = VBoxContainer.new()
 	_week.name = "Week"
 	right.add_child(_week)
@@ -253,6 +292,19 @@ func _step_button(parent: Control, text: String, by: int) -> Button:
 	b.custom_minimum_size = Vector2(34.0, 0.0)
 	b.tooltip_text = "Begin a floor %s" % ("higher" if by < 0 else "deeper")
 	b.pressed.connect(func() -> void: depth_wanted.emit(int(offers["npc_id"]), int(offers["depth"]) + by))
+	parent.add_child(b)
+	return b
+
+
+func _list_button(parent: Control, text: String, tip: String, solo: bool) -> Button:
+	var b: Button = Button.new()
+	b.text = text
+	b.tooltip_text = tip
+	b.toggle_mode = true
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.pressed.connect(func() -> void:
+		solo_shown = solo
+		_show_list(offers))
 	parent.add_child(b)
 	return b
 
@@ -281,32 +333,44 @@ func show_offers(msg: Dictionary) -> void:
 	for i: int in range(ways.size()):
 		_ways.add_child(_way_row(i, ways[i] as Dictionary))
 	# (With two twists or three to a way they would not fit the smallest screen: then they are scrolled through.)
-	var many: bool = ways.any(func(w: Dictionary) -> bool: return (w["twists"] as Array).size() > 1)
+	var many: bool = ways.any(func(w: Dictionary) -> bool: return (w["twists"] as Array).size() + (1 if str(w["elder"]) != "" else 0) + (1 if int(w["goal"]) != HUNT else 0) > 1)
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS if many else ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.custom_minimum_size = Vector2(0.0, WAYS_HEIGHT if many else 0.0)
 	_scroll.scroll_vertical = 0
+	_show_list(msg)
+	_hoard_win.visible = false
+	_win.visible = true
+	_win.reset_size()
+
+
+## The week's list: everybody's, or (Phase 76) that of those who went alone.
+func _show_list(msg: Dictionary) -> void:
+	_all_button.set_pressed_no_signal(not solo_shown)
+	_solo_button.set_pressed_no_signal(solo_shown)
 	_clear(_week)
+	if msg.is_empty():
+		return
+	var mine: int = int(msg["solo_place" if solo_shown else "place"])
 	var place: int = 0
-	for r: Dictionary in msg["week"]:
+	for r: Dictionary in msg["solo" if solo_shown else "week"]:
 		place += 1
-		var l: Label = _line(_week, LIST_WIDTH, 13, Color("#9fd08a") if place == int(msg["place"]) else Color("#efe9da"))
+		var l: Label = _line(_week, LIST_WIDTH, 13, Color("#9fd08a") if place == mine else Color("#efe9da"))
 		l.text = rank_text(place, r)
 		l.tooltip_text = "Seen to its end by %s" % party_text(int(r["party"]))
 		l.mouse_filter = Control.MOUSE_FILTER_PASS
 	if not bool(msg["list_ready"]):
 		_line(_week, LIST_WIDTH, 13, Color("#b9ab8c")).text = "The list is still being looked out. Ask again in a moment."
 	elif place == 0:
-		_line(_week, LIST_WIDTH, 13, Color("#b9ab8c")).text = "Nobody yet. The first floor would do."
-	var own: Array = msg["own"] as Array
-	if not own.is_empty() and int(msg["place"]) > place:
-		_line(_week, LIST_WIDTH, 13, Color("#9fd08a")).text = rank_text(int(msg["place"]), own[0] as Dictionary)
+		_line(_week, LIST_WIDTH, 13, Color("#b9ab8c")).text = "Nobody yet, on their own. The first floor would do." if solo_shown else "Nobody yet. The first floor would do."
+	var own: Array = msg["solo_own" if solo_shown else "own"] as Array
+	if not own.is_empty() and mine > place:
+		_line(_week, LIST_WIDTH, 13, Color("#9fd08a")).text = rank_text(mine, own[0] as Dictionary)
 	_line(_week, LIST_WIDTH, 12, Color("#b9ab8c")).text = "It begins anew in %s." % left_text(int(msg["week_left"]))
 	var last: Array = msg["last_week"] as Array
-	if not last.is_empty():
+	if not last.is_empty() and not solo_shown:
 		_line(_week, LIST_WIDTH, 13, Color("#d9c9a8")).text = "\nLast week"
 		for i: int in range(last.size()):
 			_line(_week, LIST_WIDTH, 12, Color("#b9ab8c")).text = rank_text(i + 1, last[i] as Dictionary)
-	_win.visible = true
 	_win.reset_size()
 
 
@@ -333,6 +397,10 @@ func _way_row(index: int, w: Dictionary) -> Control:
 	var inner: float = WAYS_WIDTH - 128.0  # (beside the button, and a scroll bar)
 	_line(box, inner, 15, COLOR.lightened(0.3)).text = str(w["name"])
 	_line(box, inner, 12, Color("#d9d2c0")).text = str(w["text"])
+	if str(w["elder"]) != "":  # Phase 76
+		_line(box, inner, 12, ELDER_COLOR).text = "An elder keeper: %s. There is a hoard behind it." % str(w["elder"])
+	if int(w["goal"]) != HUNT:
+		_line(box, inner, 12, GOAL_COLOR).text = "%s: %s" % [str(w["goal_name"]), str(w["goal_text"])]
 	for t: Dictionary in w["twists"]:
 		_line(box, inner, 12, TWIST_COLOR).text = "%s: %s" % [str(t["name"]), str(t["text"])]
 	var b: Button = Button.new()
@@ -359,12 +427,98 @@ func run_of(act: int) -> int:
 
 
 func any_window_open() -> bool:
-	return _win.visible
+	return _win.visible or _hoard_win.visible
 
 
 func close_windows() -> void:
 	wanted = false  # (an answer still on its way opens nothing any more)
 	_win.visible = false
+	_hoard_win.visible = false
+
+
+# ---------------------------------------------------------------- Phase 76: the hoard
+
+func _build_hoard() -> void:
+	_hoard_win = PanelContainer.new()
+	_hoard_win.name = "HoardWindow"
+	_hoard_win.visible = false
+	_hoard_win.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_hoard_win)
+	WorldUi.place(_hoard_win, Control.PRESET_CENTER, -190.0, -200.0)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	_hoard_win.add_child(box)
+	var head: HBoxContainer = HBoxContainer.new()
+	box.add_child(head)
+	var title: Label = Label.new()
+	UIArt.style_heading(title, 18)
+	title.text = "The hoard"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var close: Button = Button.new()
+	close.text = "x"
+	close.pressed.connect(close_windows)
+	head.add_child(close)
+	_line(box, 380.0, 13, Color("#efe9da")).text = "One of these is yours. Who goes without choosing takes the tallies."
+	_hoard_box = VBoxContainer.new()
+	_hoard_box.name = "Things"
+	_hoard_box.add_theme_constant_override("separation", 6)
+	box.add_child(_hoard_box)
+
+
+## A DelveHoard message: what is in it for us (nothing: we have had it).
+func show_hoard(msg: Dictionary) -> void:
+	_clear(_hoard_box)
+	var worn: Dictionary = worn_source.call() as Dictionary if worn_source.is_valid() else {}
+	for o: Dictionary in msg["items"]:
+		var id: String = str(o["item"])
+		var count: int = int(o["count"])
+		var it: Dictionary = ItemDb.item(id)
+		var row: HBoxContainer = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		_hoard_box.add_child(row)
+		var pic: Control = Control.new()
+		pic.custom_minimum_size = Vector2(44.0, 44.0)
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(pic)
+		Icons.show(Icons.make(pic, 2.0), Icons.for_item(it))
+		var text: VBoxContainer = VBoxContainer.new()
+		text.add_theme_constant_override("separation", 0)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(text)
+		_line(text, 230.0, 14, ItemDb.rarity_color(id)).text = "%s%s" % ["%d x " % count if count > 1 else "", ItemDb.name_of(id)]
+		var about: Label = _line(text, 230.0, 12, Color("#d9d2c0"))
+		about.text = about_item(id, count)
+		row.tooltip_text = ItemDb.tooltip(id, count, ItemDb.comparison_item(it, worn))
+		row.mouse_filter = Control.MOUSE_FILTER_STOP
+		var b: Button = Button.new()
+		b.text = "Take it"
+		b.custom_minimum_size = Vector2(84.0, 0.0)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b.pressed.connect(func() -> void: taken.emit(id))
+		row.add_child(b)
+	_hoard_win.visible = not (msg["items"] as Array).is_empty()
+	_win.visible = false if _hoard_win.visible else _win.visible
+	_hoard_win.reset_size()
+
+
+## All there is to know of a thing before it is chosen, its numbers in one run ("AC +1, HP +8, STR +2").
+static func about_item(id: String, count: int) -> String:
+	var out: Array[String] = []
+	var numbers: Array[String] = []
+	for line: String in ItemDb.tooltip_lines(id, count).slice(1):
+		if line.begins_with("Compared to"):
+			break
+		if line.length() < 24 and (line.contains(" +") or line.contains(" -")) and line.right(1).is_valid_int():
+			numbers.append(line)
+			continue
+		if not numbers.is_empty():
+			out.append(", ".join(numbers))
+			numbers.clear()
+		out.append(line)
+	if not numbers.is_empty():
+		out.append(", ".join(numbers))
+	return "\n".join(out)
 
 
 # ---------------------------------------------------------------- how the floor goes
@@ -412,6 +566,13 @@ func _build_panel() -> void:
 	_bar_fill = UIArt.style_bar(_bar, COLOR)
 	box.add_child(_bar)
 	_count = _outlined(box, 12, Color("#efe9da"))
+	_look = Button.new()  # Phase 76
+	_look.name = "Look"
+	_look.text = "Look into the hoard"
+	_look.focus_mode = Control.FOCUS_NONE
+	_look.tooltip_text = "From beside it. One thing in it is yours: who goes without choosing takes the tallies"
+	_look.pressed.connect(func() -> void: acted.emit(LOOK))
+	box.add_child(_look)
 	var buttons: HBoxContainer = HBoxContainer.new()
 	box.add_child(buttons)
 	_deeper = Button.new()
@@ -458,6 +619,9 @@ func set_state(msg: Dictionary) -> void:
 	var phase: int = int(msg["phase"])
 	state = msg if phase != 0 else {}
 	_panel.visible = phase != 0
+	_look.visible = phase == WON and int(msg.get("hoard", 0)) == 1
+	if not _look.visible:
+		_hoard_win.visible = false
 	if phase == 0:
 		return
 	_until = _clock + float(int(msg["seconds"]))
@@ -495,9 +659,19 @@ func shown_text() -> String:
 	return "\n".join([_name.text, _twists.text, _time.text, _what.text, _count.text])
 
 
-## For the maps: where the keeper is, or will be (an EventMark: 1 = a leader, 3 = what is made for).
+## For the maps: where the keeper is, or will be (an EventMark: 1 = a leader, 3 = what is made for); Phase 76: or first what the
+## floor's goal is about, and at the end the hoard.
 func marks() -> Array:
 	var phase: int = int(state.get("phase", 0))
+	if phase == WON and int(state["hoard"]) == 1:
+		return [{"x": float(state["hoard_x"]), "z": float(state["hoard_z"]), "what": 3}]
+	var places: Array = []
+	if phase == FOLK:
+		for m: Dictionary in state["marks"]:
+			if not bool(m["done"]):
+				places.append({"x": float(m["x"]), "z": float(m["z"]), "what": 3})
+	if not places.is_empty():
+		return places
 	if phase != FOLK and phase != KEEPER:
 		return []
 	return [{"x": float(state["keeper_x"]), "z": float(state["keeper_z"]), "what": 1 if phase == KEEPER else 3}]

@@ -106,10 +106,13 @@ def giant(walk, run, carry: str, heavy: float = 1.0):
     return lambda rig: big.Giant(rig, walk, run, carry, heavy).clips()
 
 
+ORC_WALK, ORC_RUN = big.Gait(1.05, 0.66, 0.09, 0.6, big.TWO), big.Gait(0.58, 0.95, 0.16, 0.42, big.TWO)  # Phase 76
+CHIEF_WALK, CHIEF_RUN = big.Gait(1.2, 0.62, 0.09, 0.62, big.TWO), big.Gait(0.64, 0.9, 0.15, 0.44, big.TWO)
 SPEEDS = {"serpents": (g.Serpent.speed(1.0, 40), g.Serpent.speed(0.6, 46)), "basilisk": (g.BASILISK_WALK.speed, g.BASILISK_RUN.speed),
           "heron": (g.HERON_WALK.speed, g.HERON_RUN.speed), "ghoul": (g.GHOUL_WALK.speed, g.GHOUL_RUN.speed),
           "imp, riftling": (g.IMP_WALK.speed, g.IMP_RUN.speed), "frost_giant": (big.GIANT_WALK.speed, big.GIANT_RUN.speed),
           "storm_giant": (big.STORM_WALK.speed, big.STORM_RUN.speed), "ogre": (big.OGRE_WALK.speed, big.OGRE_RUN.speed),
+          "orc_raider, orc_hexer": (ORC_WALK.speed, ORC_RUN.speed), "orc_warlord": (CHIEF_WALK.speed, CHIEF_RUN.speed),
           "moss_golem": (big.GOLEM_WALK.speed, big.GOLEM_RUN.speed), "basalt_drake": (big.BASALT_WALK.speed, big.BASALT_RUN.speed),
           "cinder_drake": (big.CINDER_WALK.speed, big.CINDER_RUN.speed)}
 
@@ -135,6 +138,9 @@ BEASTS = {
     OURS / "frost_giant.glb": giant(big.GIANT_WALK, big.GIANT_RUN, "low"),
     OURS / "storm_giant.glb": giant(big.STORM_WALK, big.STORM_RUN, "staff", 0.5),
     OURS / "ogre.glb": giant(big.OGRE_WALK, big.OGRE_RUN, "shoulder", 1.7),
+    OURS / "orc_raider.glb": giant(ORC_WALK, ORC_RUN, "low", 0.35),
+    OURS / "orc_hexer.glb": giant(ORC_WALK, ORC_RUN, "staff", 0.25),
+    OURS / "orc_warlord.glb": giant(CHIEF_WALK, CHIEF_RUN, "low", 0.8),
     OURS / "moss_golem.glb": giant(big.GOLEM_WALK, big.GOLEM_RUN, "fists", 1.9),
     OURS / "storm_golem.glb": lambda rig: big.Floater(rig).clips(),
     OURS / "basalt_drake.glb": big.basalt_drake,

@@ -18,6 +18,8 @@ std::int64_t unix_now() { return std::chrono::duration_cast<std::chrono::seconds
 
 constexpr float kTogether = 40.0f;  // metres: so near the one who opens it, the rest of the group comes along
 
+db::DelveMarkRecord row_of(const DelveMark& m, bool solo) { return {m.week, m.char_id, m.name, m.depth, m.seconds, m.party, m.cleared_at, solo}; }
+
 std::string floor_words(const std::string& place, int depth) { return place + ", floor " + std::to_string(depth); }
 
 proto::DelveRank rank_of(const DelveMark& m) {
@@ -81,7 +83,7 @@ void GameServer::send_delve_offers(Session& s, const NpcEntity& warden, int dept
   m.level = static_cast<std::uint8_t>(std::clamp(at, 1, 255));
   m.party = static_cast<std::uint8_t>(party.size());
   if (const DelveTally* t = dc.tally_for(at)) m.tally = t->item;
-  m.tallies = static_cast<std::uint8_t>(std::clamp(delve_pay(dc.rules, at, depth, {}, false).tallies, 0, 255));
+  m.tallies = static_cast<std::uint8_t>(std::clamp(delve_pay(dc.rules, at, depth, {}, false, delve_elder(dc.rules, depth)).tallies, 0, 255));
   const DelveChoice& c = delve_choice(s.char_id);
   for (const DelveWay& w : delve_ways(dc, depth, c.seed, c.last_place)) {
     proto::DelveWay out;
@@ -89,6 +91,12 @@ void GameServer::send_delve_offers(Session& s, const NpcEntity& warden, int dept
     out.name = w.place->name;
     out.text = w.place->text;
     for (const DelveTwist* t : w.twists) out.twists.push_back({t->name, t->text});
+    if (w.goal) {  // Phase 76
+      out.goal = static_cast<std::uint8_t>(w.goal->kind);
+      out.goal_name = w.goal->name;
+      out.goal_text = w.goal->text;
+    }
+    if (const MobDef* k = w.elder ? delve_keeper(content_, *w.place, at, true) : nullptr) out.elder = k->name.substr(0, 48);
     m.ways.push_back(std::move(out));
   }
   if (const DelveRun* run = delve_open_to(s)) {
@@ -101,6 +109,9 @@ void GameServer::send_delve_offers(Session& s, const NpcEntity& warden, int dept
   for (const DelveMark& r : delve_list_.top(week - 1, 3)) m.last_week.push_back(rank_of(r));
   m.place = static_cast<std::uint16_t>(std::clamp(delve_list_.place(week, s.char_id), 0, 65535));
   if (const DelveMark* own = delve_list_.find(week, s.char_id)) m.own.push_back(rank_of(*own));
+  for (const DelveMark& r : delve_solo_.top(week, dc.rules.list_size)) m.solo.push_back(rank_of(r));  // Phase 76
+  m.solo_place = static_cast<std::uint16_t>(std::clamp(delve_solo_.place(week, s.char_id), 0, 65535));
+  if (const DelveMark* own = delve_solo_.find(week, s.char_id)) m.solo_own.push_back(rank_of(*own));
   m.week_left = static_cast<std::uint32_t>(std::max<std::int64_t>(0, quest_week_left(unix_now() + wall_offset_, content_.rules.quests.daily_reset_hour)));
   send(s.peer, m);
 }
@@ -128,8 +139,10 @@ Zone* GameServer::add_delve_floor(DelveRun& run, const DelveWay& way, int depth,
   setup.company = company;
   setup.leader = run.leader;
   setup.door = run.door;
+  setup.goal = way.goal;
+  setup.elder = way.elder;
   const std::string id = "delve:" + std::to_string(run.id) + ":" + std::to_string(depth);
-  std::unique_ptr<ZoneDef> def = delve_zone(*way.place, id, floor_words(way.place->name, depth), delve_rooms(R, depth), way.seed, setup.level);
+  std::unique_ptr<ZoneDef> def = delve_zone(*way.place, id, floor_words(way.place->name, depth), delve_rooms(R, depth), way.seed, setup.level, way.elder);
   if (!def || zones_.contains(id)) {
     spdlog::error("delve floor '{}' ({}) could not be made", id, way.place->id);
     return nullptr;
@@ -141,6 +154,7 @@ Zone* GameServer::add_delve_floor(DelveRun& run, const DelveWay& way, int depth,
   run.zone = id;
   run.depth = depth;
   run.on_floor.clear();
+  run.shared = false;
   run.settled = false;
   run.empty_since = -1.0;
   spdlog::info("delve floor '{}' opened: {} (seed {}, level {}, company {}, {} mobs)", id, way.place->id, way.seed, z->delve()->setup.level, company, z->mob_count());
@@ -156,6 +170,7 @@ void GameServer::delve_enter(Session& s, DelveRun& run) {
   run.been.insert(s.char_id);
   run.away.erase(s.char_id);
   if (const PlayerEntity* p = z->find(s.entity)) run.on_floor[s.char_id] = p->level;
+  run.shared = run.shared || run.on_floor.size() > 1;
   z->gm_move(s.entity, {run.zone, {at.x, to->def().ground_at(at.x, at.z), at.z}, 0.0f}, *this, "delve");
 }
 
@@ -314,9 +329,13 @@ void GameServer::settle_delve(DelveRun& run, const Zone& z) {
   std::vector<db::DelveMarkRecord> rows;
   const std::int64_t week = delve_week();
   delve_list_.drop_before(week - 1);
+  delve_solo_.drop_before(week - 1);
+  // Phase 76: nobody but them has set foot on it (hired companions are no players): that goes on the list of those who go alone too.
+  const bool alone = !run.shared && run.on_floor.size() == 1 && f->cleared_by.size() == 1;
   for (const auto& [cid, name] : f->cleared_by) {
     const DelveMark m{week, cid, name, f->setup.depth, f->took_seconds, f->party, unix_now() + wall_offset_};
-    if (delve_list_.record(m)) rows.push_back({m.week, m.char_id, m.name, m.depth, m.seconds, m.party, m.cleared_at});
+    if (delve_list_.record(m)) rows.push_back(row_of(m, false));
+    if (alone && delve_solo_.record(m)) rows.push_back(row_of(m, true));
   }
   spdlog::info("delve floor '{}' cleared in {} s by {} player(s)", run.zone, f->took_seconds, f->cleared_by.size());
   save_delve_marks(std::move(rows));
@@ -331,7 +350,7 @@ void GameServer::save_delve_marks(std::vector<db::DelveMarkRecord> rows) {
     }
     spdlog::error("the week's list of the delves could not be saved ({} rows); it is tried again", rows.size());
     w.complete([this, rows] {
-      for (const auto& row : rows) delve_marks_failed_.emplace(row.week, row.char_id);
+      for (const auto& row : rows) delve_marks_failed_.emplace(row.week, row.char_id, row.solo);
       delve_marks_retry_tick_ = tick_ + 10 * std::max<std::uint32_t>(1, cfg_.tick_rate);
     });
   });
@@ -339,8 +358,8 @@ void GameServer::save_delve_marks(std::vector<db::DelveMarkRecord> rows) {
 
 void GameServer::retry_delve_marks() {
   std::vector<db::DelveMarkRecord> rows;
-  for (const auto& [week, cid] : std::exchange(delve_marks_failed_, {}))
-    if (const DelveMark* m = delve_list_.find(week, cid)) rows.push_back({m->week, m->char_id, m->name, m->depth, m->seconds, m->party, m->cleared_at});
+  for (const auto& [week, cid, solo] : std::exchange(delve_marks_failed_, {}))
+    if (const DelveMark* m = (solo ? delve_solo_ : delve_list_).find(week, cid)) rows.push_back(row_of(*m, solo));
   save_delve_marks(std::move(rows));
 }
 
@@ -413,7 +432,7 @@ void GameServer::load_delve_marks() {
         return;
       }
       delve_marks_loaded_ = true;
-      for (const auto& r : *rows) delve_list_.record({r.week, r.char_id, r.name, r.depth, r.seconds, r.party, r.cleared_at});  // (beside what came since)
+      for (const auto& r : *rows) (r.solo ? delve_solo_ : delve_list_).record({r.week, r.char_id, r.name, r.depth, r.seconds, r.party, r.cleared_at});  // (beside what came since)
     });
   });
 }
@@ -450,10 +469,13 @@ void GameServer::handle(Session& s, const proto::DelveAct& m) {
     return;
   }
   if (!s.command_limiter.consume(1.0, now_)) return system_to(s, "You are sending commands too quickly.");
+  Zone* z = zone_for(s);
   switch (m.act) {
     case 0: return delve_join(s, m.run);
     case 1: return delve_deeper(s);
     case 2: return delve_leave(s);
+    case 3: return z ? z->hoard_open(s.entity, *this) : void();
+    case 4: return z ? z->hoard_take(s.entity, m.item, *this) : void();
     default: return system_to(s, "There is no such thing to do in a delve.");
   }
 }
@@ -476,7 +498,7 @@ bool GameServer::delve_command(Session& s, const Command& c) {
   return true;
 }
 
-// /gm delve list | open DEPTH [PLACE] [TWIST...] | win | lose
+// /gm delve list | open DEPTH [PLACE] [TWIST or GOAL...] | win | lose
 void GameServer::gm_delve(Session& s, const Command& c) {
   const std::string& what = c.arg(1);
   const DelveContent& dc = content_.delves;
@@ -490,7 +512,7 @@ void GameServer::gm_delve(Session& s, const Command& c) {
   if (what == "open") {
     int depth = 0;
     for (const char ch : c.arg(2)) depth = ch >= '0' && ch <= '9' && depth < 1000 ? depth * 10 + (ch - '0') : 1000;
-    if (depth < 1 || depth > kDelveDeepest) return system_to(s, "Usage: /gm delve open 1-" + std::to_string(kDelveDeepest) + " [PLACE] [TWIST...] (/gm delve list)");
+    if (depth < 1 || depth > kDelveDeepest) return system_to(s, "Usage: /gm delve open 1-" + std::to_string(kDelveDeepest) + " [PLACE] [TWIST or GOAL...] (/gm delve list)");
     const Zone* z = zone_for(s);
     if (!z || z->delve()) return system_to(s, "Leave this delve first (/delve leave).");
     if (!content_.find_zone(s.zone_id)) return system_to(s, "Not from here.");
@@ -501,9 +523,14 @@ void GameServer::gm_delve(Session& s, const Command& c) {
       w.place = dc.place(c.arg(3));
       if (!w.place) return system_to(s, "Unknown place '" + c.arg(3) + "' (/gm delve list).");
       w.twists.clear();
+      if (!dc.goals.empty()) w.goal = &dc.goals.front();
       for (std::size_t i = 4; i < 10 && !c.arg(i).empty(); ++i) {
+        if (const DelveGoal* g = dc.goal(c.arg(i))) {  // Phase 76
+          w.goal = g;
+          continue;
+        }
         const DelveTwist* t = dc.twist(c.arg(i));
-        if (!t) return system_to(s, "Unknown twist '" + c.arg(i) + "' (/gm delve list).");
+        if (!t) return system_to(s, "Unknown twist or goal '" + c.arg(i) + "' (/gm delve list).");
         if (std::find(w.twists.begin(), w.twists.end(), t) == w.twists.end()) w.twists.push_back(t);
       }
     }
@@ -511,7 +538,7 @@ void GameServer::gm_delve(Session& s, const Command& c) {
     begin_delve(s, w, depth);
     return;
   }
-  if (what != "list") return system_to(s, "Usage: /gm delve list | open DEPTH [PLACE] [TWIST...] | win | lose");
+  if (what != "list") return system_to(s, "Usage: /gm delve list | open DEPTH [PLACE] [TWIST or GOAL...] | win | lose");
   const auto tell = [&](const std::string& head, const auto& rows) {
     std::string line = head;
     for (const auto& r : rows) line += (line == head ? " " : ", ") + r.id;
@@ -519,6 +546,7 @@ void GameServer::gm_delve(Session& s, const Command& c) {
   };
   tell("Places:", dc.places);
   tell("Twists:", dc.twists);
+  tell("Goals:", dc.goals);
   for (const auto& run : delves_)
     if (const Zone* z = zone(run->zone)) system_to(s, run->zone + ": " + z->def().name + ", " + std::to_string(z->player_count()) + " in it.");
 }

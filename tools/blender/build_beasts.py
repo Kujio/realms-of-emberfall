@@ -1,4 +1,4 @@
-"""Model the creatures of our own (Phases 67 and 70) in Blender: bodies, paint and skeletons, without motion.
+"""Model the creatures of our own (Phases 67, 70 and 76) in Blender: bodies, paint and skeletons, without motion.
 
 Run it headless, then give the results their clips:
   blender --background --factory-startup --python-exit-code 1 --python tools/blender/build_beasts.py -- [name...]
@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import big_folk  # noqa: E402
 import drakes  # noqa: E402
+import orcs  # noqa: E402
 from workshop import BONE_WHITE, CLAW, Creature, biped, clear, export, hexa, mix, near  # noqa: E402
 
 OUT = HERE.parent.parent / "client" / "assets" / "models" / "emberfall_beasts"
@@ -567,7 +568,7 @@ def riftling():
 
 CREATURES = {"viper": viper, "cobra": cobra, "horned_serpent": horned_serpent, "bog_serpent": bog_serpent, "basilisk": basilisk, "harpy": harpy,
              "thunderhawk": thunderhawk, "heron": heron, "ghoul": ghoul, "imp": imp, "riftling": riftling,
-             **big_folk.CREATURES, **drakes.CREATURES}
+             **big_folk.CREATURES, **drakes.CREATURES, **orcs.CREATURES}
 
 
 def main():

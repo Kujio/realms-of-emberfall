@@ -667,7 +667,9 @@ BossStats simulate_boss(const Content& content, const std::string& mob_id, const
     if (opt.delve > 0) {
       const DelveRules& R = content.delves.rules;
       const auto& places = content.delves.places;
-      const bool keeper = std::any_of(places.begin(), places.end(), [&](const DelvePlace& p) { return std::find(p.keepers.begin(), p.keepers.end(), mob_id) != p.keepers.end(); });
+      const bool keeper = std::any_of(places.begin(), places.end(), [&](const DelvePlace& p) { 
+        return std::find(p.keepers.begin(), p.keepers.end(), mob_id) != p.keepers.end() || std::find(p.elders.begin(), p.elders.end(), mob_id) != p.elders.end();
+      });
       std::vector<const DelveTwist*> odd;
       odd.reserve(opt.twists.size());
       for (const std::string& id : opt.twists) {

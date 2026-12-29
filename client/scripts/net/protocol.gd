@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 46
+const PROTOCOL_VERSION: int = 47
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -167,6 +167,7 @@ const BARBER_OPEN: int = 194
 const BARBER_WINDOW: int = 195
 const BARBER_RESTYLE: int = 196
 const ENTITY_LOOK: int = 197
+const DELVE_HOARD: int = 198
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -328,6 +329,7 @@ const NAMES: Dictionary = {
 	195: "BarberWindow",
 	196: "BarberRestyle",
 	197: "EntityLook",
+	198: "DelveHoard",
 }
 
 const CHANNELS: Dictionary = {
@@ -490,6 +492,7 @@ const CHANNELS: Dictionary = {
 	195: 0,
 	196: 0,
 	197: 0,
+	198: 0,
 }
 
 
@@ -828,6 +831,10 @@ static func _enc_DelveWay(w: Writer, m: Dictionary) -> void:
 	w.u16(cnt_twists)
 	for i in range(cnt_twists):
 		_enc_DelveTwistInfo(w, arr_twists[i])
+	w.u8(int(m.get("goal", 0)))
+	w.text(str(m.get("goal_name", "")), 40)
+	w.text(str(m.get("goal_text", "")), 160)
+	w.text(str(m.get("elder", "")), 48)
 
 static func _dec_DelveWay(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
@@ -843,6 +850,32 @@ static func _dec_DelveWay(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["twists"] = arr_twists
+	m["goal"] = r.u8()
+	m["goal_name"] = r.text(40)
+	m["goal_text"] = r.text(160)
+	m["elder"] = r.text(48)
+	return m
+
+static func _enc_DelveGoalMark(w: Writer, m: Dictionary) -> void:
+	w.f32(float(m.get("x", 0.0)))
+	w.f32(float(m.get("z", 0.0)))
+	w.boolean(bool(m.get("done", false)))
+
+static func _dec_DelveGoalMark(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["x"] = r.f32()
+	m["z"] = r.f32()
+	m["done"] = r.boolean()
+	return m
+
+static func _enc_DelveHoardItem(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("item", "")), 48)
+	w.u16(int(m.get("count", 0)))
+
+static func _dec_DelveHoardItem(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["item"] = r.text(48)
+	m["count"] = r.u16()
 	return m
 
 static func _enc_DelveRank(w: Writer, m: Dictionary) -> void:
@@ -1858,6 +1891,7 @@ static func encode_enter_world_result(m: Dictionary = {}) -> PackedByteArray:
 	w.text(str(m.get("delve", "")), 32)
 	w.u8(int(m.get("rooms", 0)))
 	w.boolean(bool(m.get("dark", false)))
+	w.boolean(bool(m.get("vault", false)))
 	return w.data()
 
 static func _dec_msg_28(r: Reader) -> Dictionary:
@@ -1888,6 +1922,7 @@ static func _dec_msg_28(r: Reader) -> Dictionary:
 	m["delve"] = r.text(32)
 	m["rooms"] = r.u8()
 	m["dark"] = r.boolean()
+	m["vault"] = r.boolean()
 	return m
 
 static func encode_logout(_m: Dictionary = {}) -> PackedByteArray:
@@ -4572,6 +4607,17 @@ static func encode_delve_offers(m: Dictionary = {}) -> PackedByteArray:
 	for i in range(cnt_own):
 		_enc_DelveRank(w, arr_own[i])
 	w.u32(int(m.get("week_left", 0)))
+	var arr_solo: Array = m.get("solo", [])
+	var cnt_solo: int = mini(arr_solo.size(), 20)
+	w.u16(cnt_solo)
+	for i in range(cnt_solo):
+		_enc_DelveRank(w, arr_solo[i])
+	w.u16(int(m.get("solo_place", 0)))
+	var arr_solo_own: Array = m.get("solo_own", [])
+	var cnt_solo_own: int = mini(arr_solo_own.size(), 1)
+	w.u16(cnt_solo_own)
+	for i in range(cnt_solo_own):
+		_enc_DelveRank(w, arr_solo_own[i])
 	return w.data()
 
 static func _dec_msg_183(r: Reader) -> Dictionary:
@@ -4626,6 +4672,25 @@ static func _dec_msg_183(r: Reader) -> Dictionary:
 			break
 	m["own"] = arr_own
 	m["week_left"] = r.u32()
+	var cnt_solo: int = r.u16()
+	if cnt_solo > 20:
+		r.ok = false
+	var arr_solo: Array = []
+	for _i in range(cnt_solo if r.ok else 0):
+		arr_solo.append(_dec_DelveRank(r))
+		if not r.ok:
+			break
+	m["solo"] = arr_solo
+	m["solo_place"] = r.u16()
+	var cnt_solo_own: int = r.u16()
+	if cnt_solo_own > 1:
+		r.ok = false
+	var arr_solo_own: Array = []
+	for _i in range(cnt_solo_own if r.ok else 0):
+		arr_solo_own.append(_dec_DelveRank(r))
+		if not r.ok:
+			break
+	m["solo_own"] = arr_solo_own
 	return m
 
 static func encode_delve_begin(m: Dictionary = {}) -> PackedByteArray:
@@ -4648,12 +4713,14 @@ static func encode_delve_act(m: Dictionary = {}) -> PackedByteArray:
 	w.u16(185)
 	w.u8(int(m.get("act", 0)))
 	w.u32(int(m.get("run", 0)))
+	w.text(str(m.get("item", "")), 48)
 	return w.data()
 
 static func _dec_msg_185(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
 	m["act"] = r.u8()
 	m["run"] = r.u32()
+	m["item"] = r.text(48)
 	return m
 
 static func encode_delve_state(m: Dictionary = {}) -> PackedByteArray:
@@ -4679,6 +4746,17 @@ static func encode_delve_state(m: Dictionary = {}) -> PackedByteArray:
 	w.u16(cnt_twists)
 	for i in range(cnt_twists):
 		_enc_DelveTwistInfo(w, arr_twists[i])
+	w.u8(int(m.get("goal", 0)))
+	w.boolean(bool(m.get("elder", false)))
+	w.u8(int(m.get("doors", 0)))
+	var arr_marks: Array = m.get("marks", [])
+	var cnt_marks: int = mini(arr_marks.size(), 8)
+	w.u16(cnt_marks)
+	for i in range(cnt_marks):
+		_enc_DelveGoalMark(w, arr_marks[i])
+	w.u8(int(m.get("hoard", 0)))
+	w.f32(float(m.get("hoard_x", 0.0)))
+	w.f32(float(m.get("hoard_z", 0.0)))
 	return w.data()
 
 static func _dec_msg_186(r: Reader) -> Dictionary:
@@ -4707,6 +4785,21 @@ static func _dec_msg_186(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["twists"] = arr_twists
+	m["goal"] = r.u8()
+	m["elder"] = r.boolean()
+	m["doors"] = r.u8()
+	var cnt_marks: int = r.u16()
+	if cnt_marks > 8:
+		r.ok = false
+	var arr_marks: Array = []
+	for _i in range(cnt_marks if r.ok else 0):
+		arr_marks.append(_dec_DelveGoalMark(r))
+		if not r.ok:
+			break
+	m["marks"] = arr_marks
+	m["hoard"] = r.u8()
+	m["hoard_x"] = r.f32()
+	m["hoard_z"] = r.f32()
 	return m
 
 static func encode_guild_bank_open(m: Dictionary = {}) -> PackedByteArray:
@@ -4918,6 +5011,29 @@ static func _dec_msg_197(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
 	m["entity_id"] = r.u32()
 	m["look"] = r.u32()
+	return m
+
+static func encode_delve_hoard(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(198)
+	var arr_items: Array = m.get("items", [])
+	var cnt_items: int = mini(arr_items.size(), 4)
+	w.u16(cnt_items)
+	for i in range(cnt_items):
+		_enc_DelveHoardItem(w, arr_items[i])
+	return w.data()
+
+static func _dec_msg_198(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	var cnt_items: int = r.u16()
+	if cnt_items > 4:
+		r.ok = false
+	var arr_items: Array = []
+	for _i in range(cnt_items if r.ok else 0):
+		arr_items.append(_dec_DelveHoardItem(r))
+		if not r.ok:
+			break
+	m["items"] = arr_items
 	return m
 
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
@@ -5247,6 +5363,8 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_196(r)
 		197:
 			m = _dec_msg_197(r)
+		198:
+			m = _dec_msg_198(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

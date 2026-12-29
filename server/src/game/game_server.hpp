@@ -283,6 +283,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     std::set<std::int64_t> been;    // everyone who has been in it (they, and their groups, may join)
     std::set<std::int64_t> away;    // those of them who left the world while in it: they come back to it
     std::map<std::int64_t, int> on_floor;  // Phase 68: who has set foot on this floor, and at what level
+    bool shared = false;            // Phase 76: more than one player has been on this floor
     bool settled = false;           // the floor's end has been put on the week's list
     double empty_since = -1.0;      // nobody is in it since (below 0: somebody is)
   };
@@ -600,7 +601,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   std::uint32_t next_delve_ = 1;
   std::unordered_map<std::int64_t, DelveChoice> delve_choices_;
   DelveList delve_list_;
-  std::set<std::pair<std::int64_t, std::int64_t>> delve_marks_failed_;  // Phase 68: week and character: not saved yet
+  DelveList delve_solo_;  // Phase 76: of those who went alone
+  std::set<std::tuple<std::int64_t, std::int64_t, bool>> delve_marks_failed_;  // Phase 68: week, character and which list: not saved yet
   bool delve_marks_loaded_ = false;
   bool delve_marks_loading_ = false;
   std::uint32_t delve_marks_retry_tick_ = 0;

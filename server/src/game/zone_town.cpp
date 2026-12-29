@@ -344,6 +344,7 @@ void Zone::guard_warn(const MobEntity& g, const PlayerEntity& p, ZoneSink& sink)
 void Zone::hail_mob(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
   if (!m.alive() || m.away || !std::binary_search(p.known.begin(), p.known.end(), m.id))
     return send(sink, p, proto::ChatMessage{kChatSystem, "", "They have nothing to say to you."});
+  if (delve_ && m.id == delve_->chest) return hoard_open(p.id, sink);  // Phase 76
   const std::string who = capitalized(m.def->name);
   const BarkSet* b = barks_of(m);
   if (!b || b->hail.empty()) return send(sink, p, proto::ChatMessage{kChatSystem, "", who + " has nothing to say to you."});

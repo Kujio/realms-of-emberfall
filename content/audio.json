@@ -7,6 +7,7 @@
     "ui_error": {"file": "res://assets/audio/ui_error.wav", "bus": "UI", "volume_db": -4.0},
     "login_ok": {"file": "res://assets/audio/sfx/interface6.wav", "bus": "UI", "volume_db": -5.0},
     "enter_world": {"file": "res://assets/audio/sfx/door.wav", "bus": "SFX", "volume_db": -6.0},
+    "delve_door": {"file": "res://assets/audio/sfx/door.wav", "bus": "SFX", "volume_db": 2.0},
     "melee_hit": {"files": ["res://assets/audio/melee_hit.wav", "res://assets/audio/sfx/metal_small1.wav"], "bus": "SFX", "volume_db": -6.0},
     "melee_miss": {"files": ["res://assets/audio/sfx/swing.wav", "res://assets/audio/sfx/swing2.wav", "res://assets/audio/sfx/swing3.wav"], "bus": "SFX", "volume_db": -9.0},
     "melee_crit": {"file": "res://assets/audio/sfx/sword_unsheathe.wav", "bus": "SFX", "volume_db": -4.0},

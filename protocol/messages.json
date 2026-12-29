@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 46,
+  "version": 47,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -101,7 +101,20 @@
       {"name": "place", "type": "string", "max": 32, "_comment": "content/delves.json places id"},
       {"name": "name", "type": "string", "max": 40},
       {"name": "text", "type": "string", "max": 160},
-      {"name": "twists", "type": "array", "of": "DelveTwistInfo", "max": 6}
+      {"name": "twists", "type": "array", "of": "DelveTwistInfo", "max": 6},
+      {"name": "goal", "type": "u8", "_comment": "Phase 76: what opens the way to its keeper: game/delves.hpp DelveGoalKind: 0 its people slain, 1 wards broken, 2 a captive freed, 3 a lamp held"},
+      {"name": "goal_name", "type": "string", "max": 40},
+      {"name": "goal_text", "type": "string", "max": 160},
+      {"name": "elder", "type": "string", "max": 48, "_comment": "the elder keeper that waits there (\"\" = none)"}
+    ],
+    "DelveGoalMark": [
+      {"name": "x", "type": "f32"},
+      {"name": "z", "type": "f32"},
+      {"name": "done", "type": "bool"}
+    ],
+    "DelveHoardItem": [
+      {"name": "item", "type": "string", "max": 48},
+      {"name": "count", "type": "u16"}
     ],
     "DelveRank": [
       {"name": "name", "type": "string", "max": 32},
@@ -513,7 +526,8 @@
       {"name": "level_max", "type": "u8"},
       {"name": "delve", "type": "string", "max": 32, "_comment": "Phase 66: which kind of place a floor of a delve is (content/delves.json): its rooms come from `seed` and `rooms`, and nothing of it is bundled by its id. \"\" = not one"},
       {"name": "rooms", "type": "u8", "_comment": "a delve's floor: how many rooms it has"},
-      {"name": "dark", "type": "bool", "_comment": "a delve's floor: one sees hardly any way"}
+      {"name": "dark", "type": "bool", "_comment": "a delve's floor: one sees hardly any way"},
+      {"name": "vault", "type": "bool", "_comment": "Phase 76: a delve's floor: it has a room behind its keeper's (DungeonParams.vault)"}
     ]},
     {"id": 29, "name": "Logout", "dir": "c2s", "channel": 0, "fields": []},
     {"id": 30, "name": "LogoutResult", "dir": "s2c", "channel": 0, "fields": [
@@ -1255,7 +1269,10 @@
       {"name": "last_week", "type": "array", "of": "DelveRank", "max": 3},
       {"name": "place", "type": "u16", "_comment": "your own place on this week's list (0 = none)"},
       {"name": "own", "type": "array", "of": "DelveRank", "max": 1, "_comment": "your own best of this week"},
-      {"name": "week_left", "type": "u32", "_comment": "seconds until the next week's list begins"}
+      {"name": "week_left", "type": "u32", "_comment": "seconds until the next week's list begins"},
+      {"name": "solo", "type": "array", "of": "DelveRank", "max": 20, "_comment": "Phase 76: this week's deepest of those who were the only player there, the whole floor long"},
+      {"name": "solo_place", "type": "u16", "_comment": "as `place`, on that list"},
+      {"name": "solo_own", "type": "array", "of": "DelveRank", "max": 1}
     ]},
     {"id": 184, "name": "DelveBegin", "dir": "c2s", "channel": 0, "_comment": "Phase 66: down one of the ways offered. Those of your group who are near come along.", "fields": [
       {"name": "npc_id", "type": "u32"},
@@ -1263,8 +1280,9 @@
       {"name": "way", "type": "u8", "_comment": "which of them, from 0"}
     ]},
     {"id": 185, "name": "DelveAct", "dir": "c2s", "channel": 0, "fields": [
-      {"name": "act", "type": "u8", "_comment": "0 join the delve that is open to you (at a delve-warden), 1 on to the next floor, 2 leave"},
-      {"name": "run", "type": "u32", "_comment": "act 0: which delve, as in DelveOffers (0 = the latest)"}
+      {"name": "act", "type": "u8", "_comment": "0 join the delve that is open to you (at a delve-warden), 1 on to the next floor, 2 leave; Phase 76: 3 look into the hoard (answered with DelveHoard), 4 take something out of it"},
+      {"name": "run", "type": "u32", "_comment": "act 0: which delve, as in DelveOffers (0 = the latest)"},
+      {"name": "item", "type": "string", "max": 48, "_comment": "act 4: which of the things in it"}
     ]},
     {"id": 186, "name": "DelveState", "dir": "s2c", "channel": 0, "_comment": "Phase 66: how it goes on the floor you are on, once a second.", "fields": [
       {"name": "phase", "type": "u8", "_comment": "1 its people are about, 2 its keeper is awake, 3 seen to its end, 4 lost"},
@@ -1282,7 +1300,14 @@
       {"name": "falls", "type": "u8", "_comment": "how many more deaths it forgives"},
       {"name": "may_lead", "type": "bool", "_comment": "DelveAct 1 is yours to choose"},
       {"name": "note", "type": "string", "max": 160},
-      {"name": "twists", "type": "array", "of": "DelveTwistInfo", "max": 6}
+      {"name": "twists", "type": "array", "of": "DelveTwistInfo", "max": 6},
+      {"name": "goal", "type": "u8", "_comment": "Phase 76: as in DelveWay; `slain` of `need` is how far along it is, whatever it is"},
+      {"name": "elder", "type": "bool"},
+      {"name": "doors", "type": "u8", "_comment": "which doors are shut: 1 the keeper's, 2 the hoard's (dungeon_doors in game/dungeon_gen.hpp says where they are)"},
+      {"name": "marks", "type": "array", "of": "DelveGoalMark", "max": 8, "_comment": "the places the goal is about: wards, the captive, the lamp"},
+      {"name": "hoard", "type": "u8", "_comment": "0 none (or not open yet), 1 there is something in it for you, 2 you have had yours"},
+      {"name": "hoard_x", "type": "f32"},
+      {"name": "hoard_z", "type": "f32"}
     ]},
     {"id": 187, "name": "GuildBankOpen", "dir": "c2s", "channel": 0, "_comment": "Phase 70: at a banker (BankOpen first): show the guild's bank and what changes in it, or stop. Answered with GuildBankWindow.", "fields": [
       {"name": "open", "type": "bool"}
@@ -1343,6 +1368,9 @@
     {"id": 197, "name": "EntityLook", "dir": "s2c", "channel": 0, "_comment": "Phase 75: someone near you, or you, looks different from now on.", "fields": [
       {"name": "entity_id", "type": "u32"},
       {"name": "look", "type": "u32"}
+    ]},
+    {"id": 198, "name": "DelveHoard", "dir": "s2c", "channel": 0, "_comment": "Phase 76: what is in the hoard for you: one of these (DelveAct 4). None = nothing any more.", "fields": [
+      {"name": "items", "type": "array", "of": "DelveHoardItem", "max": 4}
     ]}
   ]
 }
