@@ -51,6 +51,7 @@ func _ready() -> void:
 	tabs.add_child(_video_tab())
 	tabs.add_child(_audio_tab())
 	tabs.add_child(_keys_tab())
+	tabs.add_child(_help_tab())
 	var row: HBoxContainer = UI.row(box)
 	UI.button(row, "Close", close)
 
@@ -150,6 +151,33 @@ func _audio_tab() -> Control:
 		Settings.apply_audio())
 	g.add_child(_mute)
 	return g
+
+
+## Phase 78: tips and suggestions.
+func _help_tab() -> Control:
+	var box: VBoxContainer = VBoxContainer.new()
+	box.name = "Help"
+	box.add_theme_constant_override("separation", 10)
+	var tips: CheckBox = CheckBox.new()
+	tips.name = "Tips"
+	tips.text = "Tips the first time something matters"
+	tips.button_pressed = Settings.tips
+	tips.tooltip_text = "Up to level 15: each is shown once."
+	tips.toggled.connect(func(on: bool) -> void: Settings.tips = on)
+	box.add_child(tips)
+	var next: CheckBox = CheckBox.new()
+	next.name = "Suggestions"
+	next.text = "Say what to do next when I have no quest"
+	next.button_pressed = Settings.suggestions
+	next.toggled.connect(func(on: bool) -> void:
+		Settings.suggestions = on
+		Settings.changed.emit())
+	box.add_child(next)
+	var again: Button = UI.button(box, "Show all the tips again", func() -> void: Settings.tips_seen.clear())
+	again.name = "Again"
+	again.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	visibility_changed.connect(func() -> void: tips.set_pressed_no_signal(Settings.tips))  # ("No more tips" on a tip)
+	return box
 
 
 func _keys_tab() -> Control:

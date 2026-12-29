@@ -8,6 +8,7 @@
 
 #include "game/content.hpp"
 #include "game/content_parser.hpp"
+#include "game/items.hpp"
 
 namespace ef::game {
 
@@ -59,6 +60,8 @@ void parse_quests(Parser& p, const ContentDocs& docs, Content& c) {
     q.min_level = p.integer(j, "min_level", w, std::max(1, q.level - 5), false);
     if (j.is_object() && j.contains("classes")) q.classes = p.str_list(j, "classes", w);
     if (j.is_object() && j.contains("prereqs")) q.prereqs = p.str_list(j, "prereqs", w);
+    q.max_level = p.integer(j, "max_level", w, 0, false);  // Phase 78
+    q.first_steps = p.boolean(j, "first_steps", w, false, false);
     q.daily = p.boolean(j, "daily", w, false, false);
     q.weekly = p.boolean(j, "weekly", w, false, false);
     q.group = p.integer(j, "group", w, 1, false);
@@ -80,7 +83,8 @@ void parse_quests(Parser& p, const ContentDocs& docs, Content& c) {
         else if (type == "collect") s.type = QuestStepType::Collect;
         else if (type == "talk" || type == "deliver") s.type = QuestStepType::Talk;
         else if (type == "craft") s.type = QuestStepType::Craft;
-        else p.error(ws + ": type must be kill, collect, talk, deliver or craft");
+        else if (type == "act") s.type = QuestStepType::Act;
+        else p.error(ws + ": type must be kill, collect, talk, deliver, craft or act");
         if (st[k].is_object() && st[k].contains("mobs")) s.mobs = p.str_list(st[k], "mobs", ws);
         if (st[k].is_object() && st[k].contains("drops_from")) s.drops_from = p.str_list(st[k], "drops_from", ws);
         s.item = p.str(st[k], "item", ws, false);
@@ -90,6 +94,9 @@ void parse_quests(Parser& p, const ContentDocs& docs, Content& c) {
         s.chance = p.opt(st[k], "chance", ws, 0.5f);
         s.text = p.str(st[k], "text", ws);
         s.say = p.str(st[k], "say", ws, false);
+        s.act = p.str(st[k], "act", ws, false);  // Phase 78
+        s.what = p.str(st[k], "what", ws, false);
+        s.how = p.str(st[k], "how", ws, false);
         q.steps.push_back(std::move(s));
       }
     } else {
@@ -101,6 +108,7 @@ void parse_quests(Parser& p, const ContentDocs& docs, Content& c) {
       q.xp_levels = p.dbl(r, "xp", wr, 0.0);
       q.coin = p.integer(r, "coin", wr, 0, false);
       q.items = reward_items(p, r, "items", wr);
+      if (r.is_object() && r.contains("kit")) q.kit = p.str_list(r, "kit", wr);  // Phase 78
       if (r.is_object() && r.contains("choices")) q.choices = p.str_list(r, "choices", wr);
       if (r.is_object() && r.contains("faction")) {
         const auto& f = r.at("faction");
@@ -188,12 +196,23 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
       if (!pq) e.push_back(w + "unknown prerequisite '" + pre + "'");
       else if (pq->repeatable) e.push_back(w + "prerequisite '" + pre + "' is repeatable, which never counts as done");
     }
+    if (q.max_level != 0 && (q.max_level < q.level || q.max_level > c.rules.max_level)) e.push_back(w + "max_level must be 0, or from its level to the highest");  // Phase 78
+    if (q.first_steps && (q.repeatable || q.epic)) e.push_back(w + "first steps are taken once, by anybody");
+    if (q.kit.size() > 3) e.push_back(w + "at most 3 pieces of a kit");
+    for (const auto& piece : q.kit)
+      for (const auto& cl : c.classes)
+        if (const ItemDef* it = c.find_item(cl.armor + "_" + piece); !it) e.push_back(w + "kit names '" + piece + "', and there is no '" + cl.armor + "_" + piece + "'");
+        else if (it->req_level > q.min_level || it->lore) e.push_back(w + "kit piece '" + it->id + "' must be for anybody the quest is for, and one may have several");
+        else if (std::any_of(c.races.begin(), c.races.end(), [&](const RaceDef& r) { return std::find(r.allowed_classes.begin(), r.allowed_classes.end(), cl.id) != r.allowed_classes.end() && !usable_by(*it, r, cl); }))
+          e.push_back(w + "kit piece '" + it->id + "' cannot be worn by every " + cl.id);
     if (q.daily && q.weekly) e.push_back(w + "is daily or weekly, not both");  // Phase 61
     if (q.group < 1 || q.group > c.social.group_max) e.push_back(w + "group must be 1.." + std::to_string(c.social.group_max));
     if (q.steps.empty() || q.steps.size() > 12) e.push_back(w + "needs 1..12 steps");
     if (q.offer.size() > 1000 || q.complete.size() > 1000 || q.progress.size() > 1000 || q.accepted.size() > 1000) e.push_back(w + "texts are at most 1000 characters");
     for (const auto& s : q.steps) {
       if (s.text.empty() || s.text.size() > 120) e.push_back(w + "each step needs a journal text of at most 120 characters");
+      if (s.how.size() > 240) e.push_back(w + "how a step is done is told in at most 240 characters");  // Phase 78
+      if (s.type != QuestStepType::Act && (!s.act.empty() || !s.what.empty())) e.push_back(w + "only an act step has 'act' and 'what'");
       if (s.count < 1 || s.count > 100) e.push_back(w + "step counts must be 1..100");
       switch (s.type) {
         case QuestStepType::Kill:
@@ -215,6 +234,16 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
         case QuestStepType::Craft:  // Phase 16
           if (!c.crafts.find_recipe(s.recipe)) e.push_back(w + "craft step names unknown recipe '" + s.recipe + "'");
           break;
+        case QuestStepType::Act: {  // Phase 78
+          if (std::find(std::begin(act::kAll), std::end(act::kAll), s.act) == std::end(act::kAll)) e.push_back(w + "nobody can do '" + s.act + "' for an act step");
+          const ZoneDef* place = s.act == act::kVisit ? c.find_zone(s.what) : nullptr;
+          if (s.act == act::kVisit && (!place || place->kind == "test")) e.push_back(w + "visit names '" + s.what + "', which is no zone of the world");
+          EquipSlot slot{};
+          if (s.act == act::kWear && !equip_slot_from(s.what, slot)) e.push_back(w + "wear names '" + s.what + "', which is no slot");
+          if (s.act != act::kVisit && s.act != act::kWear && !s.what.empty()) e.push_back(w + "act '" + s.act + "' has no 'what'");
+          if (!s.npc.empty() && !c.find_npc(s.npc)) e.push_back(w + "act step npc '" + s.npc + "' is not an NPC");
+          break;
+        }
         case QuestStepType::Talk:
           talk_npc(s.npc, w);
           if (!s.item.empty() && !c.find_item(s.item)) e.push_back(w + "delivery names unknown item '" + s.item + "'");

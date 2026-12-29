@@ -21,6 +21,7 @@ import look_check  # noqa: E402
 import delve_check  # noqa: E402
 import hall_check  # noqa: E402
 import event_check  # noqa: E402
+import first_hour_check  # noqa: E402
 import route_check  # noqa: E402
 import json
 import math
@@ -243,6 +244,7 @@ def validate(content_dir: Path) -> list[str]:
     delves_doc = load(content_dir / "delves.json", c)
     progression_check.check_quests(c, quests, {n.get("id"): n for n in npcs}, mobs, items, {f.get("id") for f in factions},
                                    {cl.get("id") for cl in classes}, max_level, spawned, recipe_ids, group_max, event_check.token_items(events_doc) | delve_check.tally_items(delves_doc))
+    first_hour_check.check(c, cities, quests, placed_npcs(npcs, zones), mobs, items, {z.get("id"): z for z in zones}, classes, max_level, load(content_dir / "tips.json", c))  # Phase 78
     event_check.check_events(c, events_doc, items, mobs, zones, max_level)  # Phase 65
     delve_check.check_delves(c, delves_doc, items, mobs, zones, list(placed_npcs(npcs, zones).values()), max_level)  # Phase 66
     quests_doc = load(content_dir / "quests.json", c)
@@ -1754,7 +1756,7 @@ SELF_TESTS = [
                                                                "z": d["terrain"]["rivers"][0]["points"][40][1]}), "stands in a river"),
     ("zones/emberglade.json", lambda d: d["zone_lines"][0].__setitem__("gate", {"x": 0, "z": 0}), "gate must be {x, z, yaw}"),
     ("zones/rattlebone_warren.json", lambda d: d["zone_lines"][0].__setitem__("gate", {"x": 0, "z": 0, "yaw": 0}), "only an outdoor zone's lines have a gate"),
-    ("quests.json", lambda d: d["quests"][0]["steps"][0].__setitem__("mobs", ["no_such_mob"]), "kill step names unknown mob 'no_such_mob'"),
+    ("quests.json", lambda d: _quest(d, "emberglade_vermin")["steps"][0].__setitem__("mobs", ["no_such_mob"]), "kill step names unknown mob 'no_such_mob'"),
     ("quests.json", lambda d: d["quests"][0].__setitem__("prereqs", [d["quests"][1]["id"]]) or d["quests"][1].__setitem__("prereqs", [d["quests"][0]["id"]]),
      "prerequisites loop"),
     ("quests.json", lambda d: d["quests"][0].__setitem__("giver", "banker_odell"), "must have role questgiver"),
@@ -2502,6 +2504,31 @@ SELF_TESTS = [
     ("models.json", lambda d: d["animation_maps"][0].__setitem__("id", []), "animation map[0]: 'id' must be a string"),
     ("rules.json", lambda d: d["world"]["climates"].__setitem__("", {"odds": {"clear": 1}}), "a climate id must not be empty"),
     ("zones/emberglade.json", lambda d: d.__setitem__("climate", ""), "unknown climate ''"),
+    # Phase 78: the first hour.
+    ("quests.json", lambda d: _quest(d, "emberhold_first")["steps"][3].__setitem__("act", "dance"), "nobody can do 'dance'"),
+    ("quests.json", lambda d: _quest(d, "emberhold_first")["steps"][3].__setitem__("what", "chair"), "act 'sit' has no 'what'"),
+    ("quests.json", lambda d: _quest(d, "emberhold_first")["steps"][3].__setitem__("how", "Press {sit_down}."), "'{sit_down}' is no action"),
+    ("quests.json", lambda d: _quest(d, "emberhold_first")["steps"][3].__setitem__("how", "Press {sit."), "a brace that names no action"),
+    ("quests.json", lambda d: _quest(d, "emberhold_first")["steps"][3].__setitem__("how", "x" * 241), "at most 240 characters"),
+    ("quests.json", lambda d: _quest(d, "emberhold_gate")["steps"][0].__setitem__("what", "tail"), "wear names 'tail', which is no slot"),
+    ("quests.json", lambda d: _quest(d, "emberhold_gate")["steps"][1].__setitem__("what", "nowhere"), "visit names 'nowhere', which is no zone"),
+    ("quests.json", lambda d: _quest(d, "emberhold_hire")["steps"][0].__setitem__("npc", "nobody"), "act step npc 'nobody' is not an NPC"),
+    ("quests.json", lambda d: _quest(d, "emberhold_hire").__setitem__("max_level", 4), "max_level must be 0, or from its level"),
+    ("quests.json", lambda d: _quest(d, "emberhold_first").__setitem__("first_steps", 1), "first_steps must be true or false"),
+    ("quests.json", lambda d: _quest(d, "emberhold_first")["rewards"].__setitem__("kit", ["t1_hat"]), "kit names 't1_hat'"),
+    ("quests.json", lambda d: _quest(d, "emberhold_first")["rewards"].__setitem__("kit", ["t3_chest"]), "must be for anybody the quest is for"),
+    ("quests.json", lambda d: _quest(d, "emberhold_first")["rewards"].__setitem__("kit", "t1_chest"), "at most 3 pieces of a kit"),
+    ("quests.json", lambda d: d.__setitem__("quests", [q for q in d["quests"] if q["id"] != "briar_piglets"]), "city 'thornwood': nothing to do there at level 3"),
+    ("cities.json", lambda d: d["cities"][0].__setitem__("first_quest", "emberglade_vermin"), "must be a quest of first steps"),
+    ("cities.json", lambda d: d["cities"][0].__setitem__("first_quest", "cragmouth_first" if d["cities"][0]["id"] != "cragmouth" else "emberhold_first"), "is given in another place"),
+    ("mobs.json", lambda d: _in(d, "mobs", "straw_dummy").__setitem__("aggro_radius", 8), "a practice dummy has no aggro"),
+    ("mobs.json", lambda d: _in(d, "mobs", "straw_dummy").__setitem__("practice", "yes"), "'practice' must be true or false"),
+    ("zones/emberhold.json", lambda d: next(s for s in d["spawns"] if s["mob"] == "straw_dummy").__setitem__("yaw", 90), "yaw must be -7..7"),
+    ("tips.json", lambda d: d["tips"].pop(0), "nothing to say for 'death'"),
+    ("tips.json", lambda d: d["tips"].append(dict(d["tips"][0])), "there are two for one time"),
+    ("tips.json", lambda d: d["tips"][0].__setitem__("when", "birthday"), "'when' must be one of"),
+    ("tips.json", lambda d: d["tips"][0].__setitem__("text", "Press {jump}."), "'{jump}' is no action"),
+    ("tips.json", lambda d: d["tips"][0].__setitem__("title", ""), "needs a title"),
 ]
 
 

@@ -43,6 +43,7 @@ EntityId Zone::spawn_group_member(std::size_t g) {
   m.pos = m.home;
   m.dest = m.home;
   m.yaw = static_cast<float>(rng_.uniform()) * 2.0f * kPi - kPi;
+  if (grp.spawn.yaw) m.yaw = wrap_angle(*grp.spawn.yaw);  // Phase 78
   if (m.def->civilian) m.service = {m.id, content_.walking_npc(def_.id, m.def->id), m.pos, m.yaw};  // Phase 46
   if (m.service.def && m.service.def->tray_lines > 0) vendor_state(m.service).tray_changed = false;  // Phase 49: (the spawn says so)
   if (m.def->keeps_load) m.carry = m.carry_sent = 0;  // Phase 47: a hawker is never without the tray (the spawn says so)
@@ -195,6 +196,7 @@ void Zone::go_indoors(MobEntity& m, ZoneSink& sink) {
   m.bought = nullptr;  // Phase 51: taken in with it
   end_shop(m);
   end_chat(m);  // Phase 52
+  end_task(m, false);  // Phase 78: and what it was at, if its door was right there
   // Phase 37: the frightened stay in a while (if their hours run on); the rest come out when their hours begin.
   const auto& town = content_.social;
   m.return_tick = m.frightened ? tick_ + std::max<std::uint32_t>(1, ticks(town.hide_min_seconds + static_cast<float>(rng_.uniform()) * (town.hide_max_seconds - town.hide_min_seconds))) : 0;
@@ -353,7 +355,19 @@ void Zone::mob_move_toward(MobEntity& m, const Vec3& to, float speed, float stop
   m.changed_tick = tick_;
 }
 
+void Zone::practice_rest(MobEntity& m) {
+  constexpr float kForgets = 8.0f;  // seconds
+  if (!m.alive() || tick_ - m.changed_tick <= ticks(kForgets) || (m.hp == m.stats.max_hp && m.threat.empty() && m.damage_by.empty())) return;
+  m.threat.clear();
+  m.damage_by.clear();
+  m.buffs.clear();
+  m.buffs_dirty = true;
+  m.hp = m.stats.max_hp;
+  m.changed_tick = tick_;
+}
+
 void Zone::mob_think(MobEntity& m, ZoneSink& sink) {
+  if (m.def->practice) return practice_rest(m);  // Phase 78
   if (m.inert()) return;  // Phase 65: a rift's shard only stands there (Phase 76: so does a delve's ward)
   const auto& sc = rules_.mob_scaling;
   const std::uint8_t ctl = control_bits(m.buffs);

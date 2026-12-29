@@ -30,6 +30,8 @@ const SpeechBubbles := preload("res://scripts/ui/speech_bubbles.gd")
 const CampStock := preload("res://scripts/world/camp_stock.gd")
 const StrikeMarks := preload("res://scripts/world/strike_marks.gd")
 const EventMarks := preload("res://scripts/world/event_marks.gd")
+const GuideLight := preload("res://scripts/world/guide_light.gd")
+const TipsUi := preload("res://scripts/ui/tips_ui.gd")
 const EventUi := preload("res://scripts/ui/event_ui.gd")
 const StrikeAlert := preload("res://scripts/ui/strike_alert.gd")
 const RailManners := preload("res://scripts/world/rail_manners.gd")
@@ -85,6 +87,12 @@ var strike_marks: StrikeMarks  # Phase 60: the ground a creature's strike will h
 var strike_alert: StrikeAlert
 var stage_banner: StageBanner
 var event_marks: EventMarks  # Phase 65: a rift, and the line raiders must not reach
+## Phase 78: the light where the first steps lead, and the tips.
+var guide_light: GuideLight
+var tips: TipsUi
+const TIP_EVERY: float = 0.5
+var _tip_in: float = TIP_EVERY
+const REACH: float = 5.0  # metres: beside us, for talking to and looting what is not our target
 var fight_stages: Dictionary = {}  # Phase 61: entity id -> the last FightStage message about it
 ## Phase 60: who in the zone has a quest for us or waits for us (entity id -> QuestMark.kind), from QuestGuide.
 var quest_marks: Dictionary = {}
@@ -250,6 +258,9 @@ func _ready() -> void:
 	event_marks.name = "EventMarks"
 	event_marks.geom = zone.geom
 	add_child(event_marks)
+	guide_light = GuideLight.new()
+	guide_light.geom = zone.geom
+	add_child(guide_light)
 
 	_camera_rig = CameraRig.new()
 	_camera_rig.target = local_player
@@ -457,6 +468,7 @@ func _process(delta: float) -> void:
 	_last_usec = now
 	var render_time: float = _server_time - INTERP_DELAY
 	_mind_rails(delta)
+	_mind_tips(delta)
 	for r: RemoteEntity in remotes.values():
 		r.update_render(render_time)
 		r.update_visual(delta)
@@ -517,6 +529,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				hud.close_windows()
 			elif target_id != 0:
 				set_target(0)
+			elif tips.is_showing():
+				tips.dismiss()
 			else:
 				_menu.visible = not _menu.visible
 		_:
@@ -804,6 +818,12 @@ func open_trainer() -> void:
 ## Talk to the targeted NPC: trainers train, vendors trade, bankers open the bank, auctioneers the board.
 ## A targeted player is offered a trade instead; townsfolk and guards are hailed (Phase 37).
 func interact() -> void:
+	# Phase 78: with nobody to talk to as our target, whoever is right beside us will do.
+	var t: RemoteEntity = remotes.get(target_id) as RemoteEntity
+	if t == null or t.kind == RemoteEntity.KIND_CORPSE or (t.is_prey() and not t.can_hail()):
+		var near: int = nearest(RemoteEntity.KIND_NPC, func(_r: RemoteEntity) -> bool: return true, REACH)
+		if near != 0:
+			set_target(near)
 	if target_id == 0 or not remotes.has(target_id):
 		chat.add_system("Target someone to talk to them (click them, then press T).")
 		return
@@ -1142,10 +1162,14 @@ func rez_answer(offer_id: int, accept: bool) -> void:
 
 
 func loot_target() -> void:
+	if target_id == 0 or not remotes.has(target_id) or (remotes[target_id] as RemoteEntity).kind != RemoteEntity.KIND_CORPSE:
+		var near: int = nearest(RemoteEntity.KIND_CORPSE, func(_r: RemoteEntity) -> bool: return true, REACH)  # Phase 78: as for talking
+		if near != 0:
+			set_target(near)
 	if target_id != 0 and remotes.has(target_id) and (remotes[target_id] as RemoteEntity).kind == RemoteEntity.KIND_CORPSE:
 		Net.send(Proto.encode_loot_open({"corpse_id": target_id}))
 	else:
-		chat.add_system("Target a corpse to loot it.")
+		chat.add_system("There is no corpse beside you to loot.")
 
 
 func loot_take(slot: int) -> void:
@@ -1416,6 +1440,7 @@ func _on_world_message(msg: Dictionary) -> void:
 				UI.sound("level_up")
 				fx.spawn(Effects.impact_for("level_up", ""), local_player, 0)
 				cues.level_up()
+				tips.note("level")
 			hud.set_stats(msg)
 		Proto.TARGET_INFO:
 			_on_target_info(msg)
@@ -1436,6 +1461,7 @@ func _on_world_message(msg: Dictionary) -> void:
 			deaths += 1
 			last_death = msg
 			death_position = local_player.position
+			tips.note("death")
 			hud.show_death(str(msg["killer"]), int(msg["xp_lost"]))
 			set_target(0)
 		Proto.LOOT_WINDOW:
@@ -1507,6 +1533,8 @@ func _on_world_message(msg: Dictionary) -> void:
 			if caster == my_id:
 				hud.spells.call("cast_ended", msg)
 				var why: String = str(msg["message"])
+				if why.ends_with("you moved."):
+					tips.note("moved_casting")
 				if int(msg["result"]) != 0 and why != "":
 					chat.add_combat(why, Color(1.0, 0.55, 0.45))
 		Proto.BUFF_LIST:
@@ -1563,13 +1591,15 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.QUEST_JOURNAL:
 			quest_journal = msg
 			hud.world_ui.call("set_journal", msg)
+			guide_light.point_at(hud.world_ui.call("guided_goal") as Dictionary)
 		Proto.QUEST_GUIDE:
 			quest_marks.clear()
 			for q: Dictionary in msg["marks"]:
 				quest_marks[int(q["npc_id"])] = int(q["kind"])
 			for eid: int in remotes:
 				(remotes[eid] as RemoteEntity).set_quest_mark(int(quest_marks.get(eid, 0)))
-			hud.world_ui.call("set_goals", msg["goals"])
+			hud.world_ui.call("set_goals", msg["goals"], msg["next"])
+			guide_light.point_at(hud.world_ui.call("guided_goal") as Dictionary)
 		Proto.AREA_WARNING:
 			_on_strike(msg)
 		Proto.AREA_WARNING_END:
@@ -1683,6 +1713,8 @@ func _on_world_message(msg: Dictionary) -> void:
 				UI.sound("invite")
 				last_invite = msg
 				hud.social.call("show_invite", msg)
+				if int(msg["kind"]) == 0:
+					tips.note("invited")
 		Proto.GUILD_INFO:
 			guild_info = msg
 			_on_crest(my_id, int(msg["crest"]))
@@ -1743,6 +1775,33 @@ func _on_target_info(msg: Dictionary) -> void:
 	hud.set_target(_cap(str(msg["name"])), int(msg["level"]), target_con, int(msg["hp_pct"]), kind, talker, for_sale)
 	hud.set_fight_stage(fight_stages.get(eid, {}) as Dictionary)
 	reticle.set_color(TargetReticle.color_for(kind, target_con, Hud.CON_COLORS))
+	if remotes.has(eid) and TipWatch.too_strong(target_con, _is_foe(remotes[eid] as RemoteEntity)):
+		tips.note("too_strong")
+
+
+## A living creature that is nobody's pet, guard or townsperson.
+static func _is_foe(r: RemoteEntity) -> bool:
+	return r.kind == RemoteEntity.KIND_MOB and not r.is_pet() and not r.is_civilian() and not r.is_guard() and (r.flags & FLAG_DEAD) == 0
+
+
+## Phase 78: what our character's state calls for a tip about, twice a second.
+func _mind_tips(delta: float) -> void:
+	_tip_in -= delta
+	if _tip_in > 0.0:
+		return
+	_tip_in = TIP_EVERY
+	if stats.is_empty() or my_level > TipsUi.TOP_LEVEL or not Settings.tips:
+		return
+	var flags: int = int(stats["flags"])
+	var ui: Control = hud.items
+	for when: String in TipWatch.of_state({"level": my_level, "class_id": local_player.class_id, "class_armor": str((VisualLibrary.data()["class_armor"] as Dictionary).get(local_player.class_id, "")),
+			"hp": stats["hp"], "max_hp": stats["max_hp"], "mana": stats["mana"], "max_mana": stats["max_mana"],
+			"fighting": (flags & FLAG_IN_COMBAT) != 0, "dead": (flags & FLAG_DEAD) != 0, "coin": ui.get("coin"), "pack": ui.call("pack_ids"),
+			"worn": ui.call("worn_by_index"), "full": not worn_items.is_empty() and int(ui.call("free_pack_slot", "")) == ItemDb.NO_SLOT,
+			"spells": hud.spells.get("spells"), "kind": str(info.get("zone_kind", "")), "delve": str(info.get("delve", "")) != "",
+			"night": sky != null and sky.is_night, "companions": (hud.companions.call("mine") as Array).size(),
+			"guided": hud.world_ui.get("guide_card") != null}):
+		tips.note(when)
 
 
 func _name_of(eid: int, subject: bool) -> String:
@@ -2158,6 +2217,7 @@ func _build_hud() -> void:
 	hud.world_ui.connect("quest_shared", quest_share)
 	hud.world_ui.connect("title_chosen", choose_title)
 	hud.world_ui.set("hidden_quests", Session.hidden_quests)
+	hud.world_ui.set("where_source", func() -> Vector3: return local_player.position)
 	hud.world_ui.set("grouped", func() -> bool: return (group_state.get("members", []) as Array).size() > 1)
 	hud.world_ui.set("level_source", func() -> int: return my_level)
 	hud.world_ui.call("set_map_source", map_snapshot, str(info["zone_id"]))
@@ -2231,6 +2291,12 @@ func _build_hud() -> void:
 	chat.command.connect(_on_command)
 	hud.notice.connect(chat.add_system)
 	hud.world_ui.set("chat_rect", Callable(chat, "get_global_rect"))  # Phase 59
+
+	tips = TipsUi.new()  # over the HUD's windows: a tip is about what they show
+	tips.waiting = Session.tips_waiting
+	tips.level_source = func() -> int: return my_level
+	tips.busy_source = func() -> bool: return (int(stats.get("flags", 0)) & (FLAG_IN_COMBAT | FLAG_DEAD)) != 0
+	root.add_child(tips)
 
 	_menu = PanelContainer.new()
 	_menu.visible = false

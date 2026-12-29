@@ -1,5 +1,5 @@
 """Model what stands about in the delves (Phase 76) in Blender: a wardstone, the old lamp, the hoard, and the
-doors that shut. No bones. Clients draw the first three by scenes in client/zones/props (tools/world_props.py), and the doors in
+doors that shut; and the straw dummy of the practice yards (Phase 78). No bones. Clients draw all but the doors by scenes in client/zones/props (tools/world_props.py), and the doors in
 client/scripts/world/delve_doors.gd.
 
   blender --background --factory-startup --python-exit-code 1 --python tools/blender/build_delve_props.py -- [name...]
@@ -20,7 +20,7 @@ from workshop import BONE_WHITE, Creature, clear, export, hexa, mix  # noqa: E40
 
 OUT = HERE.parent.parent / "client" / "assets" / "models" / "emberfall_beasts"
 IRON, IRON2, BRONZE, GOLD, GOLD2 = "#4d4d54", "#7f8088", "#8a6a36", "#d8a63c", "#f4d67a"
-OAK, OAK2 = "#6a472c", "#51351f"
+OAK, OAK2, DARK = "#6a472c", "#51351f", "#241a14"
 
 
 class Thing(Creature):
@@ -315,7 +315,67 @@ def delve_door():
     return [leaf, frame]
 
 
-THINGS = {"delve_ward": delve_ward, "delve_lamp": delve_lamp, "delve_hoard": delve_hoard, "delve_door": delve_door}
+def straw_dummy():
+    """A man of sacking and straw on a post, much repaired, with somebody's old pot on his head. He looks along +z."""
+    c = Thing("straw_dummy", 11)
+    straw, straw2, sack, sack2, cord, red = "#d9b45c", "#b88f3e", "#a98a5c", "#8a6d45", "#5a4630", "#a5382a"
+    c.rod((0, 0, 0), (0, 1.72, 0), 0.06, OAK, "", sides=7, end=0.05)
+    for i in range(4):  # what keeps the post up
+        s, k = math.sin(math.tau * i / 4 + 0.785), math.cos(math.tau * i / 4 + 0.785)
+        c.box((-0.045, 0.0, 0.0), (0.045, 0.09, 0.62), (OAK, OAK2)[i % 2], turn=(0, 45 + 90 * i, 0), about=(0, 0.045, 0), bevel=0.012)
+        c.rod((0.42 * s, 0.07, 0.42 * k), (0.03 * s, 0.5, 0.03 * k), 0.026, OAK2, "", sides=5)
+    c.rod((-0.74, 1.33, 0), (0.74, 1.31, 0), 0.04, OAK2, "", sides=6)
+    # The trunk: three stuffed sacks one over another, tied in at the waist.
+    for y0, y1, r0, r1, col in ((0.62, 0.92, 0.2, 0.25, sack2), (0.9, 1.2, 0.225, 0.3, sack), (1.18, 1.46, 0.3, 0.17, sack)):
+        pts = [Vector((r * math.cos(math.tau * i / 9) * c.rng.uniform(0.94, 1.05), y + c.rng.uniform(-0.015, 0.015), 0.74 * r * math.sin(math.tau * i / 9) * c.rng.uniform(0.94, 1.05)))
+               for y, r in ((y0, r0 * 0.96), (y0 + 0.07, r0), (y1 - 0.08, r1), (y1, r1 * 0.88)) for i in range(9)]
+        c.lump(pts, col)
+    for y, r in ((0.91, 0.228), (1.2, 0.283), (0.66, 0.2)):
+        for i in range(12):
+            a, b = math.tau * i / 12, math.tau * (i + 1) / 12
+            c.rod((r * math.cos(a), y, 0.76 * r * math.sin(a)), (r * math.cos(b), y, 0.76 * r * math.sin(b)), 0.014, cord, "", sides=4)
+    # The mark on its chest, painted by hand: a ring, and what one is meant to hit.
+    for i in range(14):
+        a, b = math.tau * i / 14, math.tau * (i + 1) / 14
+        c.rod((0.125 * math.cos(a), 1.12 + 0.125 * math.sin(a), 0.225 - 0.02 * abs(math.cos(a))), (0.125 * math.cos(b), 1.12 + 0.125 * math.sin(b), 0.225 - 0.02 * abs(math.cos(b))), 0.017, red, "", sides=4)
+    c.bead((0, 1.12, 0.214), 0.048, red, "", squash=(1, 1, 0.5))
+    # Its arms, sleeves of sacking with straw for hands; and straw wherever a seam has gone.
+    def tuft(at, way, n, long, wide, thick=0.013):
+        at, way = Vector(at), Vector(way).normalized()
+        side = way.cross(Vector((0, 0, 1)) if abs(way.z) < 0.8 else Vector((0, 1, 0))).normalized()
+        up = way.cross(side)
+        for i in range(n):
+            t = math.tau * i / n + c.rng.uniform(-0.3, 0.3)
+            out = (side * math.cos(t) + up * math.sin(t)) * c.rng.uniform(0.25, 1.0) * wide
+            far = way * long * c.rng.uniform(0.7, 1.15)
+            c.spike([tuple(at + out * 0.3), tuple(at + out * 0.75 + far * 0.55), tuple(at + out * 1.35 + far + Vector((0, -0.02, 0)))], thick, (straw, straw2, straw)[i % 3], "", sides=4)
+    for s in (-1, 1):
+        for x0, x1, r0, r1 in ((0.2, 0.44, 0.125, 0.105), (0.42, 0.64, 0.108, 0.088)):
+            c.lump([Vector((s * x, 1.32 + r * math.cos(math.tau * i / 8), r * math.sin(math.tau * i / 8))) for x, r in ((x0, r0 * 0.85), (x0 + 0.05, r0), (x1 - 0.05, r1), (x1, r1 * 0.75)) for i in range(8)], (sack, sack2)[x0 > 0.3])
+        c.rod((s * 0.43, 1.32, 0), (s * 0.45, 1.32, 0), 0.107, cord, "", sides=9)
+        c.rod((s * 0.63, 1.32, 0), (s * 0.65, 1.32, 0), 0.084, cord, "", sides=9)
+        tuft((s * 0.62, 1.32, 0), (s, -0.12, 0), 15, 0.2, 0.085)
+    tuft((0, 0.68, 0), (0, -1, 0), 26, 0.27, 0.2, 0.016)
+    tuft((0.2, 1.0, 0.12), (0.8, 0.1, 0.8), 7, 0.1, 0.04)
+    tuft((-0.17, 1.26, -0.17), (-0.5, 0.3, -1), 7, 0.11, 0.04)
+    tuft((0, 1.47, 0), (0, -0.4, 1), 9, 0.1, 0.1)
+    tuft((0, 1.47, 0), (0, -0.4, -1), 9, 0.1, 0.1)
+    # The head: a small sack, its face sewn on; and the pot.
+    c.lump([Vector((r * math.cos(math.tau * i / 9), y, 0.95 * r * math.sin(math.tau * i / 9))) for y, r in ((1.48, 0.08), (1.54, 0.135), (1.66, 0.16), (1.78, 0.135), (1.84, 0.08)) for i in range(9)], "#bda376")
+    for s in (-1, 1):  # crossed stitches for eyes
+        for d in (-1, 1):
+            c.rod((s * 0.06 - 0.024 * d, 1.678, 0.151), (s * 0.06 + 0.024 * d, 1.722, 0.145), 0.008, DARK, "", sides=4)
+    for i in range(5):  # and a mouth that thinks little of one's swing
+        x = -0.06 + 0.03 * i
+        c.rod((x - 0.013, 1.598 - 0.01 * abs(i - 2), 0.15), (x + 0.013, 1.602 - 0.01 * abs(i - 2), 0.15), 0.007, DARK, "", sides=4)
+        c.rod((x, 1.585 - 0.01 * abs(i - 2), 0.151), (x, 1.617 - 0.01 * abs(i - 2), 0.151), 0.005, DARK, "", sides=4)
+    for y0, y1, r0, r1, col in ((1.745, 1.765, 0.235, 0.225, IRON), (1.765, 1.86, 0.17, 0.155, IRON2), (1.86, 1.93, 0.155, 0.07, IRON2), (1.93, 1.945, 0.05, 0.03, IRON)):
+        c.rod((0.012, y0, -0.01), (0.024, y1, -0.016), r0, col, "", sides=12, end=r1)
+    c.lump([Vector((x, y, z)) for x in (0.1, 0.16) for y, z in ((1.79, 0.1), (1.85, 0.11), (1.82, 0.06))], IRON)  # (its dent)
+    return c
+
+
+THINGS = {"straw_dummy": straw_dummy, "delve_ward": delve_ward, "delve_lamp": delve_lamp, "delve_hoard": delve_hoard, "delve_door": delve_door}
 
 
 def main():

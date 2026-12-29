@@ -172,6 +172,9 @@ PROPS: dict[str, dict] = {
                    "light": (0, 1.75, 0, "ember", 3.2, 16.0)},
     "delve_hoard": {"mesh": [("box", (1.5, 0.6, 0.9), (0, 0.3, 0), "plank"), ("sphere", (0.5, 0.5), (0, 0.6, 0), "gold")], "collision": [],
                     "light": (0, 1.7, -0.9, "gold", 3.0, 9.0)},
+    # Phase 78: what one learns to hit in a city's practice yard: a creature's model too.
+    "straw_dummy": {"mesh": [("cyl", (0.06, 0.06, 1.7), (0, 0.85, 0), "timber"), ("cyl", (0.28, 0.2, 0.9), (0, 1.05, 0), "canvas"), ("sphere", (0.16, 0.36), (0, 1.66, 0), "canvas"),
+                             ("box", (1.5, 0.12, 0.12), (0, 1.32, 0), "canvas")], "collision": []},
     "station_forge": {"mesh": [("box", (1.4, 0.7, 0.6), (0, 0.35, 0), "darkstone"), ("box", (1.8, 0.35, 0.7), (0, 0.85, 0), "darkstone"),
                                ("cyl", (0.6, 0.45, 0.9), (1.8, 0.45, -0.6), "darkstone"), ("sphere", (0.45, 0.6), (1.8, 1.0, -0.6), "ember", "glow")],
                       "collision": [], "light": (1.8, 1.6, -0.6, "ember", 1.5, 8.0)},

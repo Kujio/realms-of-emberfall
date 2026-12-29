@@ -227,7 +227,7 @@ EntityId Zone::fight_near(const Vec3& at, float radius, bool for_watch) {
   auto pet_at_work = [&](const MobEntity& o) {
     if (!o.is_pet() || o.pet_target == 0) return false;
     const MobEntity* f = find_mob(o.pet_target);
-    return f && f->alive() && !f->away && f->state != AiState::Leash && f->threat.contains(o.id);
+    return f && f->alive() && !f->away && !f->def->practice && f->state != AiState::Leash && f->threat.contains(o.id);
   };
   scratch_near_.clear();
   grid_.query(at.x, at.z, radius, scratch_near_);

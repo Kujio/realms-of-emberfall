@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 48,
+  "version": 49,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -189,9 +189,20 @@
       {"name": "npc_id", "type": "u32"},
       {"name": "kind", "type": "u8", "_comment": "1 has a quest for you, 2 has a bounty for you, 3 is waiting for you (to turn one in, or for its next step)"}
     ],
+    "QuestNext": [
+      {"name": "quest_id", "type": "string", "max": 48},
+      {"name": "name", "type": "string", "max": 64},
+      {"name": "level", "type": "u8"},
+      {"name": "who", "type": "string", "max": 64, "_comment": "its giver's name"},
+      {"name": "npc_id", "type": "u32", "_comment": "the giver, if they are in this zone (else 0)"},
+      {"name": "zone", "type": "string", "max": 32, "_comment": "the zone they are in"},
+      {"name": "zone_name", "type": "string", "max": 64},
+      {"name": "x", "type": "f32", "_comment": "where they are, or the way out towards their zone"},
+      {"name": "z", "type": "f32"}
+    ],
     "QuestGoal": [
       {"name": "quest_id", "type": "string", "max": 48},
-      {"name": "kind", "type": "u8", "_comment": "1 a person to see, 2 a place to hunt in, 3 the way out towards another zone"},
+      {"name": "kind", "type": "u8", "_comment": "1 a person to see, 2 a place to hunt in, 3 the way out towards another zone, 4 your own body with your things (Phase 78)"},
       {"name": "x", "type": "f32"},
       {"name": "z", "type": "f32"},
       {"name": "radius", "type": "f32", "_comment": "how far round there (hunting grounds, zone lines); 0 for a person"},
@@ -326,7 +337,9 @@
       {"name": "ready", "type": "bool"},
       {"name": "epic", "type": "bool"},
       {"name": "turn_in", "type": "string", "max": 64, "_comment": "who to see next"},
-      {"name": "group", "type": "u8", "_comment": "Phase 61: kills count only with this many of a group at them (1 = alone will do)"}
+      {"name": "group", "type": "u8", "_comment": "Phase 61: kills count only with this many of a group at them (1 = alone will do)"},
+      {"name": "how", "type": "string", "max": 256, "_comment": "Phase 78: how the step is done, for a beginner (\"\" = nothing to say). {action} in it stands for the key of that action (client keybinds.gd)"},
+      {"name": "first_steps", "type": "bool", "_comment": "Phase 78: of the chain for newcomers: abandoning it means they would rather do without"}
     ],
     "GroupMember": [
       {"name": "name", "type": "string", "max": 15},
@@ -1148,7 +1161,8 @@
     ]},
     {"id": 159, "name": "QuestGuide", "dir": "s2c", "channel": 0, "_comment": "Phase 60: who in your zone has a quest for you or is waiting for you, and where your quests take you. The whole of it each time, sent when it changes.", "fields": [
       {"name": "marks", "type": "array", "of": "QuestMark", "max": 128},
-      {"name": "goals", "type": "array", "of": "QuestGoal", "max": 96}
+      {"name": "goals", "type": "array", "of": "QuestGoal", "max": 96},
+      {"name": "next", "type": "array", "of": "QuestNext", "max": 1, "_comment": "Phase 78: to one with no quest on hand, one that would suit them"}
     ]},
     {"id": 160, "name": "QuestShare", "dir": "c2s", "channel": 0, "_comment": "Phase 60: offer a quest you are on to the rest of your group in your zone. Each who could take it gets a SocialInvite of kind 3 and answers with /questaccept or /questdecline.", "fields": [
       {"name": "quest_id", "type": "string", "max": 48}

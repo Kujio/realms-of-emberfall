@@ -88,6 +88,7 @@ void Zone::gear_changed(PlayerEntity& p, ZoneSink& sink) {
   send_character_sheet(p, sink, false);
   broadcast_equipment(p, sink);
   p.stats_hash = 0;  // max hp/mana may have changed
+  quest_settle_acts(p, sink);  // Phase 78
 }
 
 std::string Zone::equipment_sig(const PlayerEntity& p) const {

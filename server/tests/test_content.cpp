@@ -92,8 +92,8 @@ TEST_CASE("shipped combat content is consistent", "[content]") {
   for (const auto& m : c.mobs) {
     lo = std::min(lo, m.level);
     hi = std::max(hi, m.level);
-    if (m.civilian)
-      CHECK(m.loot.empty());  // Phase 36: townsfolk drop nothing
+    if (m.civilian || m.practice)
+      CHECK(m.loot.empty());  // Phase 36: townsfolk drop nothing (Phase 78: nor do straw dummies)
     else
       CHECK(c.find_loot(m.loot) != nullptr);
   }

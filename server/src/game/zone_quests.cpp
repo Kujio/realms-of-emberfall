@@ -128,7 +128,14 @@ void Zone::npc_talk(EntityId player, EntityId npc, ZoneSink& sink) {
   if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away to talk to " + who->def->name + "."});
   if (!walker_receives(p, npc, sink) || npc_refuses(p, *n, sink)) return;
   walker_attend(npc, p);
+  const auto steps_on = [&] {  // Phase 78: how far the first steps are, -1 without any under way
+    for (const QuestDef* q : active_quest_defs(p))
+      if (q->first_steps && !p.quests.ready(*q)) return p.quests.find(q->id)->step;
+    return -1;
+  };
+  const int before = steps_on();
   advance_at_npc(p, *n, sink);
+  if (const int now = steps_on(); before >= 0 && now > before) return;  // (what to do next has been said, and a window would only be in the way)
   send_dialog(p, *n, n->def->greeting, sink);
 }
 
@@ -211,6 +218,7 @@ std::string Zone::take_quest(PlayerEntity& p, const QuestDef& q, ZoneSink& sink)
   }
   if (!q.give.empty()) mark_inventory(p);
   p.quests.accept(q);
+  if (q.first_steps) p.quests.set_first_steps(QuestBook::FirstSteps::Begun);  // Phase 78 (one who skipped them has come back)
   p.journal_dirty = true;
   p.save_dirty = true;
   send(sink, p, proto::ChatMessage{kChatSystem, "", "You have accepted the quest: " + q.name + "."});
@@ -361,6 +369,7 @@ void Zone::complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q
     return send_dialog(p, n, "That one is paid for this week. Come back when the contract is up again.", sink);
   std::vector<QuestRewardItem> rewards = q.items;
   if (!choice.empty()) rewards.push_back({std::string(choice), 1});
+  for (const auto& piece : q.kit) rewards.push_back({p.class_def->armor + "_" + piece, 1});  // Phase 78
   for (const auto& r : rewards)  // Phase 19 (audit M11): a lore reward they already hold waits
     if (const ItemDef* d = content_.find_item(r.item); d && lore_conflict(p.inv, *d))
       return send_dialog(p, n, "You already hold " + d->name + ", and there can be only one. Part with it, then come back.", sink);
@@ -419,6 +428,11 @@ void Zone::quest_abandon(EntityId player, std::string_view quest_id, ZoneSink& s
     returned = true;
   }
   if (!p->quests.abandon(quest_id)) return;
+  if (q->first_steps && p->quests.first_steps() != QuestBook::FirstSteps::Skipped) {  // Phase 78
+    p->quests.set_first_steps(QuestBook::FirstSteps::Skipped);
+    const NpcDef* guide = content_.find_npc(q->giver);
+    send(sink, *p, proto::ChatMessage{kChatSystem, "", "You will find your own way. " + (guide ? guide->name : std::string("Your guide")) + " is there if you change your mind."});
+  }
   if (returned) {
     p->inv = std::move(back);
     mark_inventory(*p);
@@ -462,6 +476,41 @@ void Zone::quest_progress(PlayerEntity& p, const std::vector<std::string>& moved
     const int have = a->count == 0 ? s.count : a->count;
     send(sink, p, proto::ChatMessage{kChatSystem, "", q->name + ": " + s.text + " (" + std::to_string(have) + "/" + std::to_string(s.count) + ")"});
   }
+}
+
+// Phase 78: what a player does, for the quests that ask for it.
+void Zone::quest_on_act(PlayerEntity& p, std::string_view act, ZoneSink& sink) {
+  if (!p.quests.active().empty()) quest_progress(p, p.quests.on_act(active_quest_defs(p), act), sink);
+}
+
+void Zone::quest_settle_acts(PlayerEntity& p, ZoneSink& sink) {
+  for (bool moved = !p.quests.active().empty(); moved;) {  // (it ends: every turn takes a quest a step on)
+    moved = false;
+    for (const QuestDef* q : active_quest_defs(p)) {
+      const ActiveQuest* a = p.quests.find(q->id);
+      if (!a || a->step >= static_cast<int>(q->steps.size())) continue;
+      const QuestStepDef& s = q->steps[static_cast<std::size_t>(a->step)];
+      if (s.type != QuestStepType::Act) continue;
+      EquipSlot slot{};
+      const bool so = (s.act == act::kVisit && !delve_ && def_.id == s.what) || (s.act == act::kHire && !p.companions.empty()) ||
+                      (s.act == act::kWear && equip_slot_from(s.what, slot) && worn(p, slot) != nullptr);
+      if (!so) continue;
+      quest_progress(p, p.quests.on_act({q}, s.act, s.what), sink);
+      moved = true;
+      break;
+    }
+  }
+}
+
+bool Zone::begin_first_steps(EntityId player, std::string_view quest, ZoneSink& sink) {
+  PlayerEntity* p = find(player);
+  const QuestDef* q = p ? content_.find_quest(quest) : nullptr;
+  if (!q || p->level > 1 || !p->quests.untouched() || p->quests.first_steps() != QuestBook::FirstSteps::None || !could_take(*p, *q)) return false;
+  p->quests.set_first_steps(QuestBook::FirstSteps::Begun);
+  if (!take_quest(*p, *q, sink).empty()) return false;
+  for (const auto& [id, n] : npcs_)
+    if (n.def->id == q->giver) quest_say(*p, n, q->offer, sink);
+  return true;
 }
 
 void Zone::quest_on_craft(PlayerEntity& p, const RecipeDef& r, ZoneSink& sink) {
@@ -525,23 +574,28 @@ void Zone::send_journal(PlayerEntity& p, ZoneSink& sink) {
     e.ready = a.step >= static_cast<int>(q->steps.size());
     e.epic = q->epic;
     e.group = static_cast<std::uint8_t>(std::clamp(q->group, 1, 255));
+    e.first_steps = q->first_steps;
     const NpcDef* ti = content_.find_npc(q->turn_in_npc());
     e.turn_in = ti ? cut(ti->name, 64) : "";
     if (e.ready) {
       // Phase 46: one on a townsperson's rounds is not about at every hour.
       const SpawnHours hours = ti ? content_.npc_hours(*ti) : SpawnHours::Any;
       e.text = cut("Return to " + e.turn_in + "." + (hours == SpawnHours::Day ? " (Out and about by day.)" : hours == SpawnHours::Night ? " (Out and about by night.)" : ""), 128);
+      if (std::any_of(q->steps.begin(), q->steps.end(), [](const QuestStepDef& s) { return !s.how.empty(); }))  // Phase 78
+        e.how = "Go to them, talk ({interact}), and choose the quest to finish it. What you have earned is handed over then.";
     } else {
       const QuestStepDef& s = q->steps[static_cast<std::size_t>(a.step)];
       e.text = cut(s.text, 128);
+      e.how = cut(s.how, 256);  // Phase 78
       e.need = static_cast<std::uint16_t>(s.count);
-      if (s.type == QuestStepType::Kill || s.type == QuestStepType::Craft) e.have = static_cast<std::uint16_t>(std::min(a.count, s.count));
+      if (s.type == QuestStepType::Kill || s.type == QuestStepType::Craft || s.type == QuestStepType::Act) e.have = static_cast<std::uint16_t>(std::min(a.count, s.count));
       else if (s.type == QuestStepType::Collect) e.have = static_cast<std::uint16_t>(std::min(carried(p, s.item), s.count));
       if (s.type == QuestStepType::Talk) {
         const NpcDef* who = content_.find_npc(s.npc);
         e.turn_in = who ? cut(who->name, 64) : e.turn_in;
         e.need = 0;
       }
+      if (s.type == QuestStepType::Act && s.count == 1) e.need = 0;  // (nothing to count)
     }
     j.quests.push_back(std::move(e));
   }

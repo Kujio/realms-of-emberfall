@@ -145,6 +145,17 @@ static func from_config(saved: Dictionary) -> Dictionary:
 	return binds
 
 
+## Phase 78: `text` with every {action} in it as the key the player has for it ("Press {sit}" -> "Press X"). What is no action
+## stays as it is.
+static func fill(text: String, binds: Dictionary) -> String:
+	var out: String = text
+	for action: String in action_ids():
+		if out.contains("{" + action + "}"):
+			var keys: Array = binds.get(action, [])
+			out = out.replace("{" + action + "}", key_name(keys.slice(0, 1)))
+	return out
+
+
 static func key_name(keys: Array) -> String:
 	if keys.is_empty():
 		return "(unbound)"

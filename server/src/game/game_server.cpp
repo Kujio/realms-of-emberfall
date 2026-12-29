@@ -1060,6 +1060,8 @@ void GameServer::on_enter_world(net::PeerId peer, const std::optional<db::Charac
   s->social = SocialLists::from_json(rec->social, content_.social.max_friends, content_.social.max_ignored);
   send_enter_result(*s, zone, *p, false);
   on_world_enter_social(*s);
+  // Phase 78: somebody new, in the city they start in, is taken by the hand.
+  if (const CityDef* home = content_.find_city(rec->city); home && home->zone == zd.id && !home->first_quest.empty()) zone.begin_first_steps(eid, home->first_quest, *this);
   if (delve_full && !zone.delve()) system_to(*s, "The delve you were in is full just now. It is still open to you: /delve join, from any city.");
   else if (!delve_shut.empty() && !zone.delve()) system_to(*s, "Your party has gone on without you. " + delve_shut + " (/delve join, from any city)");
   spdlog::info("'{}' entered {} as {} (entity {}, level {})", s->username, zd.id, rec->name, eid, p->level);

@@ -277,6 +277,7 @@ void Zone::send_initial_state(EntityId id, ZoneSink& sink) {
   send_player_stats(*p, sink, true);
   send_pet_status(*p, sink, true);
   send_factions(*p, sink);
+  quest_settle_acts(*p, sink);  // Phase 78: being here may be what a step asked for
   send_journal(*p, sink);
 }
 
@@ -886,7 +887,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
   const std::uint32_t meditate_every = std::max<std::uint32_t>(1, ticks(3.0f));
   for (auto& [id, p] : players_) {
     regen(p);
-    if (p.sitting && p.stats.max_mana > 0 && p.mana < p.stats.max_mana && tick_ % meditate_every == 0) try_skill_up(p, "meditate", sink);
+    if (p.sitting && p.stats.max_mana > 0 && p.mana < p.stats.max_mana && tick_ % meditate_every == 0) try_skill_up(p, "meditate", sink, false);
     if (tick_ % 20 == 0) expire_items(p, sink);
     // Walking away closes the loot window.
     if (p.looting != 0) {
@@ -911,6 +912,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     send_character_sheet(p, sink, false);
     if (p.factions_dirty) send_factions(p, sink);
     if (p.journal_dirty) {
+      quest_settle_acts(p, sink);  // Phase 78
       send_journal(p, sink);
       p.guide_dirty = true;
     }

@@ -166,6 +166,7 @@ NPC_MODELS: dict[str, str] = {
     'cragmouth_stonewarden': 'pf_staff_acolyte', 'duskmere_alchemist': 'pf_forest_witch',
     'duskmere_ferry': 'pf_cove_trader', 'duskmere_provisioner': 'pf_cove_trader',
     'duskmere_smith': 'pf_black_smith', 'duskmere_soulbinder': 'pf_staff_acolyte',
+    'guide_emberhold': 'pf_spear_soldier', 'guide_thornwood': 'polyfork_elf_hunter', 'guide_cragmouth': 'polyfork_dwarf_berserker',  # Phase 78
     'elder_brannoch': 'pf_village_gardener', 'elder_mirrin': 'pf_mirwen',
     'emberhold_alchemist_oda': 'pf_forest_witch', 'emberhold_archmage_torvan': 'polyfork_human_mage',
     'emberhold_auctioneer_mirabel': 'pf_townswoman', 'emberhold_banker_odell': 'pf_merchant',

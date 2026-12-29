@@ -57,6 +57,7 @@ QuestRefusal QuestBook::can_accept(const QuestDef& q, int level, std::string_vie
   for (const auto& pre : q.prereqs)
     if (!is_done(pre)) return QuestRefusal::Prereq;
   if (level < q.min_level) return QuestRefusal::Level;
+  if (q.max_level > 0 && level > q.max_level) return QuestRefusal::Grown;  // Phase 78
   if (active_.size() >= kMaxActive) return QuestRefusal::Full;
   return QuestRefusal::None;
 }
@@ -81,6 +82,10 @@ std::vector<std::string> QuestBook::on_kill(const std::vector<const QuestDef*>& 
 
 std::vector<std::string> QuestBook::on_craft(const std::vector<const QuestDef*>& defs, std::string_view recipe_id) {
   return count_up(defs, [&](const QuestStepDef& s) { return s.type == QuestStepType::Craft && s.recipe == recipe_id; });
+}
+
+std::vector<std::string> QuestBook::on_act(const std::vector<const QuestDef*>& defs, std::string_view act, std::string_view what) {
+  return count_up(defs, [&](const QuestStepDef& s) { return s.type == QuestStepType::Act && s.act == act && (s.what.empty() || s.what == what); });
 }
 
 std::vector<std::string> QuestBook::count_up(const std::vector<const QuestDef*>& defs, const std::function<bool(const QuestStepDef&)>& counts) {
@@ -163,6 +168,7 @@ std::string QuestBook::to_json() const {
   if (!title_.empty()) j["title"] = title_;
   if (!deeds_.empty()) j["deeds"] = deeds_.to_json();
   if (!bonds_.empty()) j["bonds"] = bonds_.to_json();
+  if (first_steps_ != FirstSteps::None) j["first_steps"] = static_cast<int>(first_steps_);
   return j.dump();
 }
 
@@ -197,6 +203,8 @@ QuestBook QuestBook::from_json(std::string_view text) {
   if (j.contains("title") && j.at("title").is_string() && j.at("title").get_ref<const std::string&>().size() <= 32) b.title_ = j.at("title").get<std::string>();
   if (j.contains("deeds")) b.deeds_ = DeedRecord::from_json(j.at("deeds"));
   if (j.contains("bonds")) b.bonds_ = CompanionBonds::from_json(j.at("bonds"));
+  if (j.contains("first_steps") && j.at("first_steps").is_number_integer())
+    b.first_steps_ = static_cast<FirstSteps>(std::clamp<std::int64_t>(j.at("first_steps").get<std::int64_t>(), 0, 2));
   return b;
 }
 
@@ -231,6 +239,14 @@ std::vector<const QuestDef*> daily_offers(const std::vector<QuestDef>& quests, s
   out.reserve(static_cast<std::size_t>(std::max(count, 0)));
   for (std::int64_t i = 0; i < count; ++i) out.push_back(pool[static_cast<std::size_t>(floor_mod(floor_mod(day, n) * count + i, n))]);
   return out;
+}
+
+int quest_suits(const QuestDef& q, int level, int zones) {
+  if (q.level > level + 1) return kNoSuit;
+  if (q.first_steps) return zones;
+  const int below = std::max(0, level - q.level);
+  // One far below them is worth little; a zone's walk weighs as much as two levels.
+  return 100 + below * 2 + (q.level > level ? 1 : 0) + zones * 4;
 }
 
 std::uint64_t quest_xp(double xp_levels, std::uint64_t xp_for_next_level) {

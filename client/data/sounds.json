@@ -867,7 +867,8 @@
   "pf_undead_seaman": "shade",
   "pf_wolf": "wolf",
   "rift_shard": "stone",
-  "riftling": "fire"
+  "riftling": "fire",
+  "straw_dummy": "wood"
  },
  "voices": {
   "bodies": {
@@ -963,7 +964,8 @@
    "pf_skeleton_warrior": "bone",
    "pf_spirit_wolf": "wolf",
    "pf_swamp_butcher": "beast",
-   "pf_wolf": "wolf"
+   "pf_wolf": "wolf",
+   "straw_dummy": "wood"
   }
  }
 }

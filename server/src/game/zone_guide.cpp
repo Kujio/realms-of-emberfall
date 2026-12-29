@@ -18,6 +18,7 @@ constexpr std::uint8_t kMarkWaiting = 3;
 constexpr std::uint8_t kGoalPerson = 1;
 constexpr std::uint8_t kGoalHunt = 2;
 constexpr std::uint8_t kGoalWayOut = 3;
+constexpr std::uint8_t kGoalCorpse = 4;  // Phase 78
 
 constexpr std::size_t kMaxMarks = 128;        // the message's own limits
 constexpr std::size_t kMaxGoals = 96;
@@ -40,6 +41,9 @@ void Zone::refresh_guide_people() {
   for (const auto& [id, n] : npcs_) guide_people_.push_back({n.def, id, n.pos});
   for (const auto& [id, m] : mobs_)
     if (m.service.def && m.alive() && !m.away) guide_people_.push_back({m.service.def, id, m.pos});
+  guide_fallen_.clear();
+  for (const auto& [id, c] : corpses_)
+    if (c.player_corpse && !c.empty()) guide_fallen_.push_back({c.owner_char_id, id, c.pos});
   if (guide_day_ == today()) return;
   guide_day_ = today();
   guide_offers_.clear();
@@ -139,6 +143,10 @@ proto::QuestGuide Zone::quest_guide(const PlayerEntity& p) {
       }
   };
 
+  // Phase 78: first of all, where they left what they carried.
+  for (const GuideFallen& f : guide_fallen_)
+    if (f.owner == p.char_id && out.goals.size() < 8) out.goals.push_back({"", kGoalCorpse, f.pos.x, f.pos.z, 0.0f, f.id, def_.id, "Your body"});
+
   for (const auto& a : p.quests.active()) {
     const QuestDef* q = content_.find_quest(a.id);
     if (!q || a.step < 0) continue;
@@ -150,6 +158,18 @@ proto::QuestGuide Zone::quest_guide(const PlayerEntity& p) {
     const bool have = !s.item.empty() && carried(p, s.item) >= std::max(1, s.count);
     if (s.type == QuestStepType::Talk) {
       if (s.item.empty() || have) see(*q, s.npc);
+      continue;
+    }
+    if (s.type == QuestStepType::Act) {  // Phase 78: to a place, to somebody, or (sizing up, picking up) among what is hunted next
+      if (s.act == act::kVisit) towards(*q, s.what);
+      else if (!s.npc.empty()) see(*q, s.npc);
+      else if (s.act == act::kTarget || s.act == act::kLoot)
+        for (std::size_t i = static_cast<std::size_t>(a.step) + 1; i < q->steps.size(); ++i)
+          if (q->steps[i].type == QuestStepType::Kill) {
+            for (const auto& spot : hunt_for(*q, q->steps[i]).spots)
+              if (out.goals.size() < kMaxGoals) out.goals.push_back({q->id, kGoalHunt, spot.x, spot.z, spot.radius, 0, def_.id, ""});
+            break;
+          }
       continue;
     }
     if (s.type == QuestStepType::Collect && have) {
@@ -182,10 +202,57 @@ proto::QuestGuide Zone::quest_guide(const PlayerEntity& p) {
     }
     if (mark != 0) out.marks.push_back({who.id, mark});
   }
+  if (const QuestDef* q = p.next_quest) {  // Phase 78
+    const NpcDef* n = content_.find_npc(q->giver);
+    const ZoneDef* z = n ? content_.find_zone(n->zone) : nullptr;
+    const WayOut* w = z && z->id != def_.id ? way_out(z->id) : nullptr;
+    const auto here = std::find_if(guide_people_.begin(), guide_people_.end(), [&](const GuidePerson& g) { return g.def == n; });
+    proto::QuestNext next{q->id, q->name, static_cast<std::uint8_t>(std::clamp(q->level, 1, 255)), n ? n->name.substr(0, 64) : "", 0, "", "", 0.0f, 0.0f};
+    if (z) next.zone = z->id, next.zone_name = z->name.substr(0, 64);
+    if (w) next.x = def_.zone_lines[w->line].x, next.z = def_.zone_lines[w->line].z;
+    else if (here != guide_people_.end()) next.npc_id = here->id, next.x = std::round(here->pos.x / 4.0f) * 4.0f, next.z = std::round(here->pos.z / 4.0f) * 4.0f;
+    if (w || next.npc_id != 0) out.next.push_back(std::move(next));
+  }
   return out;
 }
 
+// Phase 78: what would suit a player with nothing on hand: a quest of its own (no bounty, no trade, nothing that takes
+// a craft), whose giver can be walked to and is about.
+const QuestDef* Zone::find_next_quest(const PlayerEntity& p) {
+  for (const auto& a : p.quests.active())
+    if (const QuestDef* q = content_.find_quest(a.id); q && (!q->repeatable || q->daily || q->weekly)) return nullptr;
+  if (delve_) return nullptr;
+  const QuestDef* best = nullptr;
+  int least = kNoSuit;
+  for (const QuestDef& q : content_.quests) {
+    if (q.repeatable || q.epic || q.group > 1 || (q.first_steps && p.quests.first_steps() == QuestBook::FirstSteps::Skipped)) continue;
+    if (q.first_steps && q.prereqs.empty() && !p.quests.untouched()) continue;  // (another city's: they have had theirs)
+    if (quest_suits(q, p.level, 0) >= least || p.quests.can_accept(q, p.level, p.class_id, guide_day_) != QuestRefusal::None) continue;
+    if (std::any_of(q.steps.begin(), q.steps.end(), [](const QuestStepDef& s) { return s.type == QuestStepType::Craft; })) continue;
+    const NpcDef* n = content_.find_npc(q.giver);
+    if (!n || (!n->faction.empty() && content_.find_faction(n->faction) && refuses_service(regard(p, n->faction)))) continue;
+    int zones = 0;
+    if (n->zone == def_.id) {
+      if (std::none_of(guide_people_.begin(), guide_people_.end(), [&](const GuidePerson& g) { return g.def == n; })) continue;
+    } else if (const WayOut* w = way_out(n->zone)) {
+      zones = w->steps;
+    } else {
+      continue;
+    }
+    if (const int suits = quest_suits(q, p.level, zones); suits < least) {
+      least = suits;
+      best = &q;
+    }
+  }
+  return best;
+}
+
 void Zone::send_quest_guide(PlayerEntity& p, ZoneSink& sink) {
+  refresh_guide_people();
+  if (p.guide_dirty || tick_ >= p.next_quest_tick) {  // Phase 78: (it reads every quest there is, so not each second)
+    p.next_quest = find_next_quest(p);
+    p.next_quest_tick = tick_ + ticks(10.0f);
+  }
   p.guide_dirty = false;
   proto::encode_packet_into(quest_guide(p), send_buf_);
   if (send_buf_ == p.guide_sent) return;

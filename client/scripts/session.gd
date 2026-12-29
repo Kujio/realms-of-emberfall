@@ -41,6 +41,7 @@ var in_world: bool = false
 ## Phase 60: the quests we left off the maps and the tracker (id -> true), from entering the world until leaving it: the
 ## world's screens are built anew in every zone.
 var hidden_quests: Dictionary = {}
+var tips_waiting: Array[String] = []  # Phase 78: the tips still to be told (ui/tips_ui.gd)
 var entering_char_id: int = -1
 var authenticated: bool = false
 var server_status: Dictionary = {}
@@ -322,6 +323,7 @@ func _on_message(msg: Dictionary) -> void:
 					world_loading.emit(str(msg.get("zone_name", "")))
 				else:
 					hidden_quests = {}
+					tips_waiting = []
 				world_info = msg
 				world_time = {}  # the new zone's WorldTime comes right after
 				in_world = true

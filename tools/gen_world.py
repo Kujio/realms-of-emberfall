@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import first_steps  # noqa: E402
 from delves import WARDENS  # noqa: E402
 from halls import STEWARDS  # noqa: E402
 from npc_order import render as render_npcs  # noqa: E402
@@ -391,6 +392,15 @@ def pick_mob(mobs: list[dict], level: int, biome: str, rng: random.Random) -> st
     return min(wild, key=lambda m: (abs(m["level"] - level), m["id"]))["id"]
 
 
+def gentlest_first(camps: list[dict], mobs: list[dict], start: tuple[float, float]) -> None:
+    """Phase 78: of the camps by a starter zone's gate the easiest are the nearest to it, and the first two the very easiest: the
+    guide's arrow leads to the nearest. Only who is where changes, not where the camps are."""
+    level = {m["id"]: m["level"] for m in mobs}
+    who = sorted((s["mob"] for s in camps), key=lambda m: (level[m], m))
+    for i, s in enumerate(sorted(camps, key=lambda s: math.hypot(s["x"] - start[0], s["z"] - start[1]))):
+        s["mob"] = who[0] if i < 2 else who[i]
+
+
 def links_of(zid: str) -> list[tuple[str, str, str]]:
     """(side or hub gate, other zone, other side) for each link touching zid."""
     out = []
@@ -661,6 +671,7 @@ def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) 
         t = min(1.0, math.hypot(x - start[0], zz - start[1]) / far)
         lvl = starter[len(spawns)] if near_gate else round(lvl_lo + (lvl_hi - lvl_lo) * t)
         spawns.append({"mob": pick_mob(mobs, lvl, spec["biome"], rng), "x": r1(x), "z": r1(zz), "count": 3 if lvl < 30 else 2, "radius": 14.0})
+    gentlest_first(spawns[:len(starter)], mobs, start)
     # A camp that landed in a river moves out onto the nearer bank (no new random numbers).
     for s in spawns:
         for r in rivers:
@@ -836,6 +847,7 @@ HUB_TOWNSFOLK = {
 def hub_spawns(hid: str) -> list[dict]:
     gid, posts = HUB_GUARDS[hid]
     out = [{"mob": gid, "x": x, "z": z, "count": 1, "radius": 0.0} for x, z in posts]
+    out += first_steps.dummies(hid)  # Phase 78
     for hours, loop, pts in HUB_ROUNDS[hid]:
         sp = {"mob": gid, "x": float(pts[0][0]), "z": float(pts[0][1]), "count": 1, "radius": 0.0,
               "patrol": {"route": [[float(x), float(z)] for x, z in pts], "loop": loop}}

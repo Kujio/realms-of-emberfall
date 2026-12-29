@@ -185,14 +185,18 @@ void Zone::send_skills(PlayerEntity& p, ZoneSink& sink) {
   send(sink, p, msg);
 }
 
-void Zone::try_skill_up(PlayerEntity& p, std::string_view skill, ZoneSink& sink) {
+void Zone::try_skill_up(PlayerEntity& p, std::string_view skill, ZoneSink& sink, bool on_target) {
   const SkillCap* cap = p.class_def->skill(skill);
   if (!cap) return;
   const int c = skill_cap(*cap, p.level);
-  if (c <= 0) return;
+  // Phase 78: straw teaches the first of it and no more, however long one stands there.
+  constexpr int kPracticeCap = 15;
+  const MobEntity* t = on_target && p.target != 0 ? find_mob(p.target) : nullptr;
+  const int teaches = t && t->def->practice ? std::min(c, kPracticeCap) : c;
+  if (teaches <= 0) return;
   for (auto& s : p.skills) {
     if (s.id != skill) continue;
-    if (!rng_.chance(skill_up_chance(s.value, c, rules_.combat))) return;
+    if (!rng_.chance(skill_up_chance(s.value, teaches, rules_.combat))) return;
     ++s.value;
     const SkillDef* def = content_.find_skill(s.id);
     proto::SkillValues msg;
@@ -275,6 +279,7 @@ void Zone::set_target(EntityId player, EntityId target, ZoneSink& sink) {
   p->target = visible ? target : 0;
   send_target_info(*p, sink);
   if (p->target != 0 && (find(p->target) || find_mob(p->target))) send_buff_list(*p, p->target, sink);
+  if (const MobEntity* m = hostile_mob(p->target); m && !m->inert()) quest_on_act(*p, act::kTarget, sink);  // Phase 78
 }
 
 void Zone::set_auto_attack(EntityId player, bool enabled, ZoneSink& sink, bool ranged) {
@@ -345,6 +350,7 @@ void Zone::set_sitting(EntityId player, bool sitting, ZoneSink& sink) {
     if (p->cast.casting()) interrupt_cast(*p, CastResult::Interrupted, "You sit down and stop casting.", sink);
     if (p->song.active()) stop_song(*p, "You sit down and stop singing.", sink);
     dismount(*p, sink);  // at once, so standing before the next tick cannot keep the mount
+    quest_on_act(*p, act::kSit, sink);  // Phase 78
   }
   p->changed_tick = tick_;
 }
@@ -603,9 +609,9 @@ void Zone::mob_swing(MobEntity& m, PlayerEntity& p, ZoneSink& sink, bool counter
                        std::max(0.1f, 1.0f + stat_total(m.buffs, BuffStat::MeleeDamagePct) / 100.0f) * (1.0f + m.enrage_pct / 100.0f)};
   const DefenderView d{p.level, p.skill("defense"), p.stats.ac, p.skill("dodge"), p.skill("parry"), counter ? 0 : p.skill("riposte"),
                        std::max(0.0f, 1.0f + p.buff_total(BuffStat::DamageTakenPct) / 100.0f)};
-  try_skill_up(p, "defense", sink);
+  try_skill_up(p, "defense", sink, false);
   for (const char* s : {"dodge", "parry", "riposte"})
-    if (p.skill(s) > 0) try_skill_up(p, s, sink);
+    if (p.skill(s) > 0) try_skill_up(p, s, sink, false);
   const SwingOutcome out = resolve_swing(a, d, rules_.combat, rng_);
   mark_combat(p);
   stand(p);
@@ -673,7 +679,7 @@ void Zone::damage_player(PlayerEntity& p, int damage, EntityId source, const std
   }
   // A hit while casting needs a concentration check (channeling improves it).
   if (p.cast.casting()) {
-    try_skill_up(p, "channeling", sink);
+    try_skill_up(p, "channeling", sink, false);
     if (rng_.chance(concentration_chance(p.skill("channeling"), damage, p.stats.max_hp, rules_.spells)))
       combat_text(p, "You keep your concentration.", sink);
     else
@@ -751,6 +757,7 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
   for (std::int64_t cid : party)
     if (PlayerEntity* pp = find_by_char(cid)) {
       quest_on_kill(*pp, *m.def, there, sink);
+      if (m.def->practice) continue;  // Phase 78: a dummy is no deed
       deeds_on_kill(*pp, *m.def, sink);  // Phase 63
       errands_on_kill(*pp, *m.def, m.pos, sink);
       if (m.def->boss && pp->quests.slay(m.def->id)) pp->titles_dirty = pp->save_dirty = true;  // Phase 61: titles ask for them
@@ -775,8 +782,9 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
   m.npc_damage = 0;
   m.npc_kill = false;
   corpse.party = std::move(party);
+  if (m.def->practice) corpse.expires_tick = tick_ + ticks(3.0f);  // Phase 78: somebody stands it up again
   start_rolls(corpse, sink);
-  if (winner) award_kill_xp(m, *winner, sink);
+  if (winner && !m.def->practice) award_kill_xp(m, *winner, sink);
 }
 
 std::vector<std::int64_t> Zone::lock_out(const MobEntity& m, const std::vector<std::int64_t>& party, ZoneSink& sink) {

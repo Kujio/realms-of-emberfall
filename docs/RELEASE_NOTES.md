@@ -1,3 +1,27 @@
+# Realms of Emberfall 0.71.0
+
+The first hour. The protocol is now v49: **update the server and the clients together**. The database is unchanged (schema v20).
+
+## Downloads
+
+- `EmberfallSetup-0.71.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.71.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **First steps**: in each of the three cities a guide by a small practice yard takes new characters through walking, fighting a straw dummy, using an ability, resting, putting on armour, and a first real fight outside the gate. A card says what to do and with which key, and an arrow and a light on the ground show where. "Skip this" ends it, and the guide will start it again if you ask.
+- **Tips** the first time something matters: a death, a full pack, a new spell, a creature that is too strong, and eleven more. Each is shown once.
+- **What next?** With no quest in hand, the list at the side says who has one for your level, and where.
+- **Quests for every level from 1 to 10 in each city**, among them one for a first companion, whose first hire is free, and one for a first delve.
+- **Your body on the map**: when you die, the minimap and the map show where your things lie.
+- **Talking and looting without a target**: T and L now take whoever, or whatever body, is right beside you.
+- **Settings have a "Help" page** to switch the tips and suggestions off, or to see all the tips again.
+- The easiest creatures now live nearest the gates.
+
 # Realms of Emberfall 0.70.0
 
 Guild halls. The protocol is now v48: **update the server and the clients together**. The database is upgraded to schema v20 at the server's first start: **back it up before**.

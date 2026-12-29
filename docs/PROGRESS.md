@@ -48,6 +48,7 @@ the gaps recorded below.
 - [x] Phase 75: Make your own character (five faces, up to a dozen hairstyles, beards, markings, and skin, hair and eye colours for every race and gender, chosen when a character is made and shown to everybody; barbers in the three cities; masks and veils that show; version 0.68.0, protocol v46, schema v18)
 - [x] Phase 76: Deeper delves (an elder keeper on every fifth floor, with a hoard behind it to choose from; doors that shut; floors that ask for something: wards to break, a captive to free, a lamp to hold; orcs of our own, and an eighth kind of place; a list for those who went alone; version 0.69.0, protocol v47, schema v19)
 - [x] Phase 77: Guild halls (three halls modelled in Blender for a guild to buy, with a vault and a banker in each, and crafting stations in the larger two; 22 trophies for what its members have slain; a crest of the guild's own on cloaks and banners; version 0.70.0, protocol v48, schema v20)
+- [x] Phase 78: The first hour (a guide and a practice yard in each starting city, a card and a light that lead new characters through their first steps, fifteen tips, "What next?" when there is no quest in hand, quests for every level from 1 to 10 with a first companion and a first delve; version 0.71.0, protocol v49)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
@@ -88,6 +89,31 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 78: The first hour (completed 2026-12-29, version 0.71.0)
+
+Protocol v49, so clients must be updated with the server. The database stays at schema v20. Some creatures near the three gates have changed places, and one camp in the Cragfoot Hills has moved.
+
+**Why**: 41 of the 48 characters on the live server were still level 1. Measured, the way from 1 to 10 takes about an hour for each of the 14 classes, and none drags; what was missing was somebody to say how, and where to go next. Two levels had no quest at all in some cities, and the camp nearest Emberhold's gate was of level 3.
+
+**Done**
+- **First steps**: a new character begins them by themselves. In a practice yard by where they wake, the city's guide (Osgar Penn, Linnea Ashdown, Hroth) has them walk up and talk, knock down a straw dummy, use an ability and sit; then dress, leave by the gate, size up a creature, win a fight and loot it. They earn a chest piece and boots their class can wear.
+- **The guide card** at the head of the quest list: the step, how it is done with the player's own keys, an arrow with the distance, and "Skip this". A ring and a beam of light stand at the place itself.
+- **Tips**: fifteen, each shown once for a computer, over the chat window. Only what cannot wait (badly hurt, too strong, moved while casting) is said in a fight. None above level 15.
+- **What next?**: with no quest in hand, the list names the best one to ask for, whom, and where.
+- **Quests** for every level from 1 to 10 in each city; "Better Company" leads to a first companion (the first hire is free) and "The Stairs Below" into a first delve.
+- **Your body** is marked on the minimap and the map until it is empty or gone.
+- T and L take who or what is beside you if your target is no use for it.
+- The gentlest creatures now camp nearest the gates; townsfolk going indoors now end their errand first (a bug a new test found).
+
+**Checks**: eight server tests for the first steps; client tests for the card, the tips and the suggestions; `tools/first_hour_check.py` in the validator, with 24 more broken copies for its self-test. `--autotest --first-steps` plays the whole of it through in the real client with nothing but the card to go by (in all three cities, with four classes), and is part of the client test in CI.
+
+**Stubbed / left out**
+- The steps are the same for all classes: none has lessons of its own (a pet, a song, a backstab).
+- Tips are remembered for the computer, not the account.
+- Characters who were made before this version may ask a guide for the first steps up to level 6; nobody begins them on their own.
+
+**Next**: homes for players; lessons for each class; furniture to choose for halls.
 
 ### Phase 77: Guild halls (completed 2026-12-29, version 0.70.0)
 

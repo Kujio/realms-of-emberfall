@@ -366,6 +366,7 @@ func service_role() -> String:
 ## Phase 37: the names of the mobs that answer a hail (world.json's "talkers", from their bark sets), read once.
 static var _talkers: Dictionary = {}
 static var _talkers_read: bool = false
+static var _guards: Dictionary = {}  # Phase 78
 
 
 static func talkers() -> Dictionary:
@@ -375,7 +376,15 @@ static func talkers() -> Dictionary:
 		if parsed is Dictionary and (parsed as Dictionary).get("talkers") is Array:
 			for n: Variant in (parsed as Dictionary)["talkers"] as Array:
 				_talkers[str(n)] = true
+			for n: Variant in (parsed as Dictionary).get("guards", []) as Array:
+				_guards[str(n)] = true
 	return _talkers
+
+
+## Phase 78: one of a city's watch.
+func is_guard() -> bool:
+	talkers()  # (reads both lists)
+	return kind == KIND_MOB and not is_pet() and _guards.has(display_name)
 
 
 ## Phase 37: someone to hail (the target window's Talk button): a townsperson, or a guard or anyone else who

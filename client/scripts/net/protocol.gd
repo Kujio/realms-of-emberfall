@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 48
+const PROTOCOL_VERSION: int = 49
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -1063,6 +1063,30 @@ static func _dec_QuestMark(r: Reader) -> Dictionary:
 	m["kind"] = r.u8()
 	return m
 
+static func _enc_QuestNext(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("quest_id", "")), 48)
+	w.text(str(m.get("name", "")), 64)
+	w.u8(int(m.get("level", 0)))
+	w.text(str(m.get("who", "")), 64)
+	w.u32(int(m.get("npc_id", 0)))
+	w.text(str(m.get("zone", "")), 32)
+	w.text(str(m.get("zone_name", "")), 64)
+	w.f32(float(m.get("x", 0.0)))
+	w.f32(float(m.get("z", 0.0)))
+
+static func _dec_QuestNext(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["quest_id"] = r.text(48)
+	m["name"] = r.text(64)
+	m["level"] = r.u8()
+	m["who"] = r.text(64)
+	m["npc_id"] = r.u32()
+	m["zone"] = r.text(32)
+	m["zone_name"] = r.text(64)
+	m["x"] = r.f32()
+	m["z"] = r.f32()
+	return m
+
 static func _enc_QuestGoal(w: Writer, m: Dictionary) -> void:
 	w.text(str(m.get("quest_id", "")), 48)
 	w.u8(int(m.get("kind", 0)))
@@ -1357,6 +1381,8 @@ static func _enc_QuestEntry(w: Writer, m: Dictionary) -> void:
 	w.boolean(bool(m.get("epic", false)))
 	w.text(str(m.get("turn_in", "")), 64)
 	w.u8(int(m.get("group", 0)))
+	w.text(str(m.get("how", "")), 256)
+	w.boolean(bool(m.get("first_steps", false)))
 
 static func _dec_QuestEntry(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
@@ -1373,6 +1399,8 @@ static func _dec_QuestEntry(r: Reader) -> Dictionary:
 	m["epic"] = r.boolean()
 	m["turn_in"] = r.text(64)
 	m["group"] = r.u8()
+	m["how"] = r.text(256)
+	m["first_steps"] = r.boolean()
 	return m
 
 static func _enc_GroupMember(w: Writer, m: Dictionary) -> void:
@@ -4112,6 +4140,11 @@ static func encode_quest_guide(m: Dictionary = {}) -> PackedByteArray:
 	w.u16(cnt_goals)
 	for i in range(cnt_goals):
 		_enc_QuestGoal(w, arr_goals[i])
+	var arr_next: Array = m.get("next", [])
+	var cnt_next: int = mini(arr_next.size(), 1)
+	w.u16(cnt_next)
+	for i in range(cnt_next):
+		_enc_QuestNext(w, arr_next[i])
 	return w.data()
 
 static func _dec_msg_159(r: Reader) -> Dictionary:
@@ -4134,6 +4167,15 @@ static func _dec_msg_159(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["goals"] = arr_goals
+	var cnt_next: int = r.u16()
+	if cnt_next > 1:
+		r.ok = false
+	var arr_next: Array = []
+	for _i in range(cnt_next if r.ok else 0):
+		arr_next.append(_dec_QuestNext(r))
+		if not r.ok:
+			break
+	m["next"] = arr_next
 	return m
 
 static func encode_quest_share(m: Dictionary = {}) -> PackedByteArray:

@@ -260,6 +260,7 @@ void Zone::pay_and_lock(PlayerEntity& p, const AbilityDef& a, ZoneSink& sink) {
   stand(p);
   p.changed_tick = tick_;
   if (!a.skill.empty()) try_skill_up(p, a.skill, sink);
+  if (!content_.find_item_effect(a.id)) quest_on_act(p, act::kAbility, sink);  // Phase 78
 }
 
 // ---------------------------------------------------------------- casting
