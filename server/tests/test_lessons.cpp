@@ -43,11 +43,12 @@ struct Field {
   std::string asked;  // the lesson
   int at_step = 0;
 
-  Field(const char* cls, int level, std::vector<std::string> gems, std::string_view feat, bool friendly = false, const Content& c = content(), bool armed = false)
+  Field(const char* cls, int level, std::vector<std::string> gems, std::string_view feat, bool friendly = false, const Content& c = content(), bool armed = false,
+        const char* who = "hale_brannock")
       : zone(test_zone(), c, kDt, 79) {
     auto init = with_spells(as_class(at(0, 0, "Pupil", level), cls), std::move(gems));
     if (armed) init = geared(std::move(init));
-    if (friendly) init.companions = companions_to_json({{"hale_brannock", 7200.0f, 0.0f, 1.0f, CompanionMode::Follow}});
+    if (friendly) init.companions = companions_to_json({{who, 7200.0f, 0.0f, 1.0f, CompanionMode::Follow}});
     me = zone.add_player(init);
     run(25);
     ask(feat);
@@ -665,6 +666,42 @@ TEST_CASE("feats: a slow poison on a companion hurts them too", "[lessons][feats
   f.m(f.companion()).buffs.push_back(b);
   CHECK(f.until(20 * 30, [&] { return f.m(m).noted(f.p().char_id, MobEntity::kMateHurt); }));
   CHECK(f.m(m).hurt_hired == std::vector<EntityId>{f.companion()});
+}
+
+TEST_CASE("feats: a companion hurt by the very blow that its shield answers", "[lessons][feats][company]") {
+  Field f("wizard", 10, {"ember_dart"}, feat::kBehind, true);
+  MobEntity& hired = f.m(f.companion());
+  hired.stunned_until = f.zone.now() + 100000;
+  const AbilityDef* thorns = content().find_spell("thorncoat");
+  REQUIRE(thorns);
+  hired.buffs.push_back(build_buff(*thorns, 60, hired.id, 0, "a friend", f.zone.now(), 1.0f / kDt, content().rules.spells));
+  const EntityId m = f.spawn(foe(10), 0, -20);
+  f.m(m).pos = {hired.pos.x + 1.0f, 0, hired.pos.z};
+  f.m(m).hp = 1;
+  f.m(m).note(f.p().char_id, MobEntity::kStruckIt);
+  f.m(m).note(f.p().char_id, MobEntity::kMateAtIt);
+  f.m(m).threat.add(hired.id, 1e6);
+  REQUIRE(f.until(20 * 60, [&] { return !f.zone.find_mob(m) || !f.m(m).alive(); }));
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: a hired healer near the fight, and whoever hired them far from it", "[lessons][feats][company]") {
+  Field f("warrior", 10, {}, feat::kFront, true, content(), false, "edda_corwen");
+  const EntityId mate = f.zone.add_player(as_class(at(3, 0, "Shieldmate", 10), "warrior"));
+  GroupRegistry groups{6};
+  f.zone.set_groups(&groups);
+  PlayerEntity& w = *f.zone.find(mate);
+  REQUIRE(groups.invite(f.p().char_id, f.p().name, w.char_id, 1e9).ok());
+  REQUIRE(groups.accept(w.char_id, w.name).ok());
+  const EntityId m = f.spawn(foe(10), 65, 0);
+  f.m(m).stunned_until = f.zone.now() + 100000;
+  f.m(m).note(w.char_id, MobEntity::kHurtThem);
+  f.p().companions.front().mode = CompanionMode::Hold;
+  f.m(f.companion()).pos = f.m(f.companion()).guard_pos = {10, 0, 0};
+  w.hp = w.stats.max_hp / 3;
+  REQUIRE(f.until(20 * 60, [&] { return w.hp > w.stats.max_hp * 2 / 3; }));
+  CHECK(f.m(m).noted(f.p().char_id, MobEntity::kMateMended));
+  f.zone.set_groups(nullptr);
 }
 
 TEST_CASE("feats: one brought down while another waits", "[lessons][feats][company]") {

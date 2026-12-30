@@ -329,6 +329,7 @@ void Zone::mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink, bool extr
   combat_event(pet.pos, m.id, pet.id, swing_kind(out.result), static_cast<std::uint32_t>(out.damage), "", sink);
   if (PlayerEntity* owner = find(pet.owner)) mark_combat(*owner);
   if (out.damage <= 0) return;
+  if (pet.companion) m.note_hired_hurt(pet.owner_char, pet.id);  // Phase 80 (before the shield: that may be the end of the fight)
   // The pet's own shield (fire servants) plus any damage-shield buffs on it burn the attacker.
   const int shield = (pet.pet_def ? pet_damage_shield(*pet.pet_def, pet.def->level) : 0) +
                      static_cast<int>(std::lround(stat_total(pet.buffs, BuffStat::DamageShield)));

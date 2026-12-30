@@ -1693,8 +1693,8 @@ class Zone {
   void feat_done(PlayerEntity& p, std::string_view what, ZoneSink& sink);
   void feat_pull(PlayerEntity& p, const MobEntity& m, ZoneSink& sink);  // about to be harmed by them: a fight begun from afar?
   void feat_mended(PlayerEntity& healer, EntityId whom, ZoneSink& sink);  // they healed somebody else who was hurt
-  // Phase 80: they (or their hired companion: `what`) healed somebody of their company: noted by whatever had hurt that one.
-  void note_mended(const PlayerEntity& healer, EntityId whom, MobEntity::Fought what);
+  // Phase 80: they (or their hired companion: `what`) healed somebody of their company, standing at `from`: noted by whatever near there had hurt that one.
+  void note_mended(const PlayerEntity& healer, const Vec3& from, EntityId whom, MobEntity::Fought what);
   void company_feats(PlayerEntity& p, const MobEntity& m, ZoneSink& sink);  // Phase 80: a kill in company, and who did what for it
   void refresh_feats(PlayerEntity& p) const;                            // PlayerEntity::feats, whenever a step has changed
   bool feat_counts(const PlayerEntity& p, const MobEntity& m) const;  // worth the trouble: no dummy, pet or townsperson, nor grey

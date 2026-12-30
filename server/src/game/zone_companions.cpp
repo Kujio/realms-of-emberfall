@@ -625,7 +625,7 @@ void Zone::companion_land(MobEntity& m, const AbilityDef& a, EntityId target, Zo
       event_note_healed(*owner, o->event_hurt, healed);
       combat_event(o->pos, m.id, target, CombatKind::Heal, static_cast<std::uint32_t>(healed), a.name, sink, a.resist);
     }
-    if (healed > 0) note_mended(*owner, target, MobEntity::kMateMended);  // Phase 80
+    if (healed > 0) note_mended(*owner, m.pos, target, MobEntity::kMateMended);  // Phase 80
     // Whatever is fighting the healed one is as angry as at any healer.
     std::vector<EntityId> engaged;
     scratch_scan_.clear();

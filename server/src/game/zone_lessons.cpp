@@ -106,10 +106,10 @@ void Zone::company_feats(PlayerEntity& p, const MobEntity& m, ZoneSink& sink) {
 
 void Zone::feat_mended(PlayerEntity& healer, EntityId whom, ZoneSink& sink) {
   feat_done(healer, feat::kMend, sink);
-  note_mended(healer, whom, MobEntity::kMendedAgainstIt);
+  note_mended(healer, healer.pos, whom, MobEntity::kMendedAgainstIt);
 }
 
-void Zone::note_mended(const PlayerEntity& healer, EntityId whom, MobEntity::Fought what) {
+void Zone::note_mended(const PlayerEntity& healer, const Vec3& from, EntityId whom, MobEntity::Fought what) {
   // Somebody's own servant is no company, nor is a stranger.
   const MobEntity* hired = find_mob(whom);
   if (hired && !hired->companion) return;
@@ -124,7 +124,7 @@ void Zone::note_mended(const PlayerEntity& healer, EntityId whom, MobEntity::Fou
       if (const PlayerEntity* o = asked ? nullptr : find_by_char(member.char_id)) asked = o->feats;
   if (!asked) return;
   std::vector<EntityId> near;
-  grid_.query(healer.pos.x, healer.pos.z, rules_.spells.heal_aggro_radius, near);
+  grid_.query(from.x, from.z, rules_.spells.heal_aggro_radius, near);
   for (const EntityId id : near) {
     MobEntity* m = find_mob(id);
     if (!m || !m->alive()) continue;
