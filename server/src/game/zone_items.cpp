@@ -88,6 +88,7 @@ void Zone::gear_changed(PlayerEntity& p, ZoneSink& sink) {
   send_character_sheet(p, sink, false);
   broadcast_equipment(p, sink);
   p.stats_hash = 0;  // max hp/mana may have changed
+  quest_settle_acts(p, sink);  // Phase 78
 }
 
 std::string Zone::equipment_sig(const PlayerEntity& p) const {
@@ -293,7 +294,7 @@ void Zone::use_item_effect(PlayerEntity& p, const ItemDef& item, SlotCode slot, 
     broadcast(p.pos, proto::CastStart{p.id, tid, a->id, item.name, ms_of(cast_ticks, dt_), static_cast<std::uint8_t>(a->resist)}, sink);
     return;
   }
-  pay_and_lock(p, *a, sink);
+  pay_and_lock(p, *a, tid, sink);
   if (item.click.recast > a->cooldown) set_cooldown(p, a->id, tick_ + ticks(item.click.recast));
   if (!a->beneficial()) mark_combat(p);
   if (item.kind == "consumable") {

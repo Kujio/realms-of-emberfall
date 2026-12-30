@@ -116,6 +116,7 @@ void Zone::engage_id(MobEntity& m, EntityId id, double threat) {
   if (!m.alive() || m.state == AiState::Leash || m.is_pet() || m.def->civilian) return;  // Phase 36: townsfolk never fight
   const bool was_calm = m.state == AiState::Idle || m.state == AiState::Wander;
   m.threat.add(id, std::max(threat, 0.01));
+  if (m.def->practice) m.changed_tick = tick_;  // Phase 78: a miss, too, is somebody still at it (practice_rest)
   if (m.inert()) return;  // Phase 65: known to be fought (companions and pets go by that), it does nothing
   m.forgot = false;
   if (was_calm) {
@@ -185,14 +186,18 @@ void Zone::send_skills(PlayerEntity& p, ZoneSink& sink) {
   send(sink, p, msg);
 }
 
-void Zone::try_skill_up(PlayerEntity& p, std::string_view skill, ZoneSink& sink) {
+void Zone::try_skill_up(PlayerEntity& p, std::string_view skill, ZoneSink& sink, EntityId at) {
   const SkillCap* cap = p.class_def->skill(skill);
   if (!cap) return;
   const int c = skill_cap(*cap, p.level);
-  if (c <= 0) return;
+  // Phase 78: straw teaches the first of it and no more, however long one stands there.
+  constexpr int kPracticeCap = 15;
+  const MobEntity* t = at != 0 ? find_mob(at) : nullptr;
+  const int teaches = t && t->def->practice ? std::min(c, kPracticeCap) : c;
+  if (teaches <= 0) return;
   for (auto& s : p.skills) {
     if (s.id != skill) continue;
-    if (!rng_.chance(skill_up_chance(s.value, c, rules_.combat))) return;
+    if (!rng_.chance(skill_up_chance(s.value, teaches, rules_.combat))) return;
     ++s.value;
     const SkillDef* def = content_.find_skill(s.id);
     proto::SkillValues msg;
@@ -277,6 +282,12 @@ void Zone::set_target(EntityId player, EntityId target, ZoneSink& sink) {
   if (p->target != 0 && (find(p->target) || find_mob(p->target))) send_buff_list(*p, p->target, sink);
 }
 
+void Zone::consider(EntityId player, ZoneSink& sink) {
+  PlayerEntity* p = find(player);
+  if (!p) return;
+  if (const MobEntity* m = hostile_mob(p->target); m && !m->inert()) quest_on_act(*p, act::kConsider, sink);
+}
+
 void Zone::set_auto_attack(EntityId player, bool enabled, ZoneSink& sink, bool ranged) {
   PlayerEntity* p = find(player);
   if (!p) return;
@@ -345,6 +356,7 @@ void Zone::set_sitting(EntityId player, bool sitting, ZoneSink& sink) {
     if (p->cast.casting()) interrupt_cast(*p, CastResult::Interrupted, "You sit down and stop casting.", sink);
     if (p->song.active()) stop_song(*p, "You sit down and stop singing.", sink);
     dismount(*p, sink);  // at once, so standing before the next tick cannot keep the mount
+    quest_on_act(*p, act::kSit, sink);  // Phase 78
   }
   p->changed_tick = tick_;
 }
@@ -391,7 +403,7 @@ void Zone::use_ability(EntityId player, std::string_view ability_id, EntityId ta
     broadcast(p.pos, proto::CastStart{p.id, tid, a->id, a->name, ms(cast_ticks, dt_), static_cast<std::uint8_t>(a->resist)}, sink);
     return;
   }
-  pay_and_lock(p, *a, sink);
+  pay_and_lock(p, *a, tid, sink);
   if (!a->beneficial()) mark_combat(p);
   loose_ammo(p, *a, sink);
   resolve_ability(p, *a, tid, sink);
@@ -496,13 +508,13 @@ void Zone::player_combat(PlayerEntity& p, ZoneSink& sink) {
   player_swing(p, *m, sink, false, 1.0f, main_weapon);
   const int da = p.skill("double_attack");
   if (da > 0 && hostile_mob(mid) && !p.dead) {
-    try_skill_up(p, "double_attack", sink);
+    try_skill_up(p, "double_attack", sink, mid);
     if (rng_.chance(double_attack_chance(da, rules_.combat))) player_swing(p, *m, sink, false, 1.0f, main_weapon);
   }
   // Dual wield: the off-hand weapon (or a second fist) swings too, for its share of a main-hand hit.
   const int dw = p.skill("dual_wield");
   if (dw > 0 && p.stats.offhand_damage > 0.0f && hostile_mob(mid) && !p.dead) {
-    try_skill_up(p, "dual_wield", sink);
+    try_skill_up(p, "dual_wield", sink, mid);
     if (rng_.chance(dual_wield_chance(dw, rules_.combat))) {
       const float share = rules_.combat.offhand_damage_mult * p.stats.offhand_damage / std::max(1.0f, p.stats.weapon_damage);
       player_swing(p, *m, sink, false, share, worn(p, EquipSlot::Secondary));
@@ -548,7 +560,7 @@ void Zone::player_fire(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
     combat_event(m.pos, p.id, m.id, CombatKind::Evade, 0, "", sink);
     return;
   }
-  try_skill_up(p, skill, sink);
+  try_skill_up(p, skill, sink, m.id);
   const AttackerView a{p.level, p.skill(skill), ranged_hit_range(w.damage, dex, p.level),
                        crit + p.buff_total(BuffStat::CritChancePct) / 100.0f,
                        std::max(0.05f, 1.0f + p.buff_total(BuffStat::MeleeDamagePct) / 100.0f)};
@@ -573,14 +585,14 @@ void Zone::player_swing(PlayerEntity& p, MobEntity& m, ZoneSink& sink, bool coun
     return;
   }
   const int ed = p.skill("enhanced_damage");
-  if (ed > 0) try_skill_up(p, "enhanced_damage", sink);
+  if (ed > 0) try_skill_up(p, "enhanced_damage", sink, m.id);
   const AttackerView a{p.level, p.skill("offense"), player_hit_range(p.stats, p.level),
                        p.stats.crit_chance + p.buff_total(BuffStat::CritChancePct) / 100.0f,
                        std::max(0.05f, (1.0f + p.buff_total(BuffStat::MeleeDamagePct) / 100.0f) * enhanced_damage_mult(ed, rules_.combat) * weapon_mult)};
   const int avoid = m.avoid_skill();
   // A counter-swing can be dodged or parried but not riposted again.
   const DefenderView d{m.def->level, m.stats.defense, mob_ac(m), avoid, avoid, counter ? 0 : avoid / 2, 1.0f};
-  try_skill_up(p, "offense", sink);
+  try_skill_up(p, "offense", sink, m.id);
   const SwingOutcome out = resolve_swing(a, d, rules_.combat, rng_);
   combat_event(m.pos, p.id, m.id, swing_kind(out.result), static_cast<std::uint32_t>(out.damage), "", sink);
   if (out.damage > 0) {
@@ -751,6 +763,7 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
   for (std::int64_t cid : party)
     if (PlayerEntity* pp = find_by_char(cid)) {
       quest_on_kill(*pp, *m.def, there, sink);
+      if (m.def->practice) continue;  // Phase 78: a dummy is no deed
       deeds_on_kill(*pp, *m.def, sink);  // Phase 63
       errands_on_kill(*pp, *m.def, m.pos, sink);
       if (m.def->boss && pp->quests.slay(m.def->id)) pp->titles_dirty = pp->save_dirty = true;  // Phase 61: titles ask for them
@@ -775,8 +788,9 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
   m.npc_damage = 0;
   m.npc_kill = false;
   corpse.party = std::move(party);
+  if (m.def->practice) corpse.expires_tick = tick_ + ticks(3.0f);  // Phase 78: somebody stands it up again
   start_rolls(corpse, sink);
-  if (winner) award_kill_xp(m, *winner, sink);
+  if (winner && !m.def->practice) award_kill_xp(m, *winner, sink);
 }
 
 std::vector<std::int64_t> Zone::lock_out(const MobEntity& m, const std::vector<std::int64_t>& party, ZoneSink& sink) {

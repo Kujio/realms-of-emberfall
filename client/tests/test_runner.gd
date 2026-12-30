@@ -58,6 +58,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	root.get_node("Settings").set("run_only", true)
 	_test_anim_state_locomotion()
 	_test_anim_state_priorities()
 	_test_anim_state_fallbacks()
@@ -112,6 +113,7 @@ func _run() -> void:
 	await _test_world_ui()
 	await _test_world_map()
 	await _test_quest_guide()
+	await _test_first_hour()
 	await _test_strike_marks()
 	await _test_fight_stages()
 	await _test_titles()
@@ -1430,7 +1432,7 @@ func _test_icons_and_theme() -> void:
 		st.set("bubbles_forced", true)
 		check(bool(st.call("bubbles_on")), "the autotest's override turns them on")
 		var cfg: ConfigFile = st.call("to_config") as ConfigFile
-		check(cfg.get_value("interface", "bubbles", true) == false and cfg.get_section_keys("interface") == PackedStringArray(["bubbles"]),
+		check(cfg.get_value("interface", "bubbles", true) == false and not cfg.has_section_key("interface", "bubbles_forced"),
 			"saving keeps the player's own choice, not the override")
 		st.set("bubbles", was[0])
 		st.set("bubbles_forced", was[1])
@@ -2660,6 +2662,12 @@ func _test_entity_flags2() -> void:
 	check(folk.is_civilian() and not folk.is_pet() and not folk.is_prey(), "townsfolk are not prey")
 	check(folk._tag_color().is_equal_approx(RemoteEntity.CIVILIAN_COLOR), "and wear a townsperson's name colour")
 	check(folk.can_hail(), "a townsperson can be hailed (Phase 37)")
+	check(not folk.is_guard(), "and is no guard")
+	folk.display_name = "an Emberhold watchman"
+	check(folk.is_guard(), "a watchman is one")
+	folk.display_name = "a bandit raider"
+	check(not folk.is_guard() and folk.can_hail(), "a bandit is not, for all that he talks")
+	folk.display_name = "an Emberhold townsman"
 	check(folk.service_role() == "" and folk._tag_text() == "an Emberhold townsman", "who is nobody in particular")
 	# Phase 46: a hawker and a porter are townsfolk who trade and give quests: the server says so in class_id.
 	for who: Array in [["vendor", "Jory Pepperday", "Hawker"], ["questgiver", "Bram Tolliver", "Questgiver"]]:
@@ -7275,3 +7283,155 @@ func _test_certificate_pinning() -> void:
 	check(cert.load_from_string(SecureLoginLib.single_certificate(TEST_CERT)) == OK, "the single certificate still loads")
 	var login: RefCounted = SecureLoginLib.new()
 	check(login.start("127.0.0.1", 1, TEST_CERT + TEST_CERT, PackedByteArray()) == ERR_INVALID_DATA, "a login refuses a PEM with two certificates")
+
+
+## Phase 78: the card of the first steps, what to do next, and the tips.
+func _test_first_hour() -> void:
+	section("first hour")
+	var binds: Dictionary = KeybindsLib.defaults()
+	check(KeybindsLib.fill("Press {sit}, then {hotbar_10}.", binds) == "Press X, then 0.", "a text names the keys: %s" % KeybindsLib.fill("Press {sit}, then {hotbar_10}.", binds))
+	binds["sit"] = [KEY_V, KEY_X]
+	check(KeybindsLib.fill("{sit} {nothing} {sit}", binds) == "V {nothing} V", "the player's own, the first of them, and only for actions")
+	binds["sit"] = []
+	check(KeybindsLib.fill("{sit}", binds) == "(unbound)", "one without a key says so")
+
+	var GuideCard: GDScript = load("res://scripts/ui/guide_card.gd")
+	check(is_zero_approx(GuideCard.bearing(Vector2.ZERO, Vector2(0, -5), Vector2(0, -1))), "straight ahead is up")
+	check(is_equal_approx(GuideCard.bearing(Vector2.ZERO, Vector2(5, 0), Vector2(0, -1)), PI / 2.0), "to the right is right")
+	check(is_equal_approx(GuideCard.bearing(Vector2.ZERO, Vector2(0, -5), Vector2(1, 0)), -PI / 2.0), "whichever way we look")
+	check(is_zero_approx(GuideCard.bearing(Vector2.ONE, Vector2.ONE, Vector2(0, -1))), "nowhere, being there")
+	var goal: Dictionary = {"quest_id": "emberhold_first", "kind": 1, "x": 0.0, "z": -24.0, "radius": 0.0, "npc_id": 5, "zone": "emberhold", "label": "Drill-Sergeant Osgar Penn"}
+	check(GuideCard.way_text(goal, 24.2) == "24 m, Drill-Sergeant Osgar Penn" and GuideCard.way_text(goal, 2.0) == "Here, Drill-Sergeant Osgar Penn", "how far")
+	check(GuideCard.way_text({"kind": 2, "radius": 20.0, "label": ""}, 12.0) == "Here" and GuideCard.way_text({"kind": 3, "radius": 5.0, "label": "The Emberglade"}, 80.0) == "80 m, way to The Emberglade", "a hunting ground, and a way out")
+
+	var screen: Control = Control.new()
+	screen.size = Vector2(1280, 720)
+	root.add_child(screen)
+	var hud: Control = (load("res://scripts/ui/hud.gd") as GDScript).new()
+	screen.add_child(hud)
+	await process_frame
+	var ui: Control = hud.get("world_ui") as Control
+	var tracker: Control = ui.get("_tracker") as Control
+	ui.set("where_source", func() -> Vector3: return Vector3.ZERO)
+	var gone: Array = []
+	ui.connect("quest_abandoned", func(id: String) -> void: gone.append(id))
+	var settings: Node = root.get_node("Settings")
+	var kept: Array = [settings.get("suggestions"), settings.get("tips"), (settings.get("tips_seen") as Dictionary).duplicate(), settings.get("binds")]
+	settings.set("suggestions", true)
+	settings.set("binds", KeybindsLib.defaults())
+	var first: Dictionary = {"id": "emberhold_first", "name": "First Steps", "level": 1, "zone": "emberhold", "step": 0, "steps": 4, "text": "Go to Drill-Sergeant Osgar Penn and talk", "have": 0, "need": 0,
+		"ready": false, "epic": false, "turn_in": "Drill-Sergeant Osgar Penn", "group": 1, "first_steps": true,
+		"how": "Walk with {move_forward}, {move_back}, {turn_left} and {turn_right}. Hold the right mouse button to look about. Click the guide, step close and press {interact}."}
+	var other: Dictionary = first.duplicate()
+	other.merge({"id": "vermin", "name": "Vermin in the Glade", "first_steps": false, "how": "", "text": "Slay rats"}, true)
+	var vermin: Dictionary = {"quest_id": "vermin", "name": "Vermin in the Glade", "level": 2, "who": "Captain Brack", "npc_id": 9, "zone": "emberhold", "zone_name": "Emberhold", "x": 10.0, "z": 4.0}
+	ui.call("set_journal", {"quests": [other, first], "completed": 0})
+	ui.call("set_goals", [goal], [])
+	for i: int in 3:
+		await process_frame
+	var card: Control = ui.get("guide_card") as Control
+	check(card != null and tracker.get_child(0) == card and tracker.get_child_count() == 2, "the first steps head the tracker, once")
+	if card == null:
+		return
+	check((card.get("_how") as Label).text.begins_with("Walk with W, S, A and D."), "how it is done, with the keys: %s" % (card.get("_how") as Label).text)
+	check((card.get("_far") as Label).text == "24 m, Drill-Sergeant Osgar Penn" and str((ui.call("guided_goal") as Dictionary)["label"]) == "Drill-Sergeant Osgar Penn", "and where")
+	check(Rect2(Vector2.ZERO, screen.size).encloses(card.get_global_rect()) and card.size.y < 240.0, "it fits: %s" % card.get_global_rect())
+	check((tracker.get_child(1) as Control).position.y >= card.position.y + card.size.y, "with the rest under it")
+	var skip: Button = card.get("_skip") as Button
+	skip.pressed.emit()
+	check(gone.is_empty() and skip.text == "Really skip?", "one press only asks")
+	skip.pressed.emit()
+	check(gone == ["emberhold_first"], "a second leaves them")
+	first["step"] = 1
+	first["text"] = "Knock down a straw dummy"
+	ui.call("set_journal", {"quests": [first], "completed": 0})
+	await process_frame
+	check(ui.get("guide_card") == card and (card.get("_step") as Label).text == "Knock down a straw dummy" and (card.get("_count") as Label).text == "2 of 4", "the same card goes on")
+	ui.call("set_journal", {"quests": [], "completed": 1})
+	ui.call("set_goals", [{"quest_id": "", "kind": 4, "x": 1.0, "z": 2.0, "radius": 0.0, "npc_id": 0, "zone": "emberhold", "label": "Your body"}], [vermin])
+	for i: int in 2:
+		await process_frame
+	check(ui.get("guide_card") == null and tracker.get_child_count() == 1, "gone with the quest")
+	check((tracker.get_child(0) as Label).text == "What next?\n  Vermin in the Glade (level 2)\n  Talk to Captain Brack in Emberhold" , "and what is next: %s" % (tracker.get_child(0) as Label).text)
+	check((load("res://scripts/ui/world_ui.gd") as GDScript).next_text(vermin, "emberhold").ends_with("Talk to Captain Brack"), "(here it needs no place)")
+	var on_map: Array = ui.call("shown_goals")
+	check(on_map.size() == 2 and str(on_map[0]["quest"]) == "Your body" and str(on_map[1]["quest"]) == "Vermin in the Glade", "both are on the maps: %s" % [on_map])
+	settings.set("suggestions", false)
+	settings.emit_signal("changed")
+	for i: int in 2:
+		await process_frame
+	check(tracker.get_child_count() == 0 and (ui.call("shown_goals") as Array).size() == 1, "one who would rather not be told is not")
+	settings.set("suggestions", kept[0])
+
+	# The tips.
+	var TipsUi: GDScript = load("res://scripts/ui/tips_ui.gd")
+	check((TipsUi.all() as Dictionary).size() == 15, "every tip is here")
+	settings.set("tips", true)
+	(settings.get("tips_seen") as Dictionary).clear()
+	var tips: Control = TipsUi.new()
+	var fighting: Array = [true]
+	tips.set("level_source", func() -> int: return 3)
+	tips.set("busy_source", func() -> bool: return bool(fighting[0]))
+	screen.add_child(tips)
+	await process_frame
+	tips.call("note", "level")
+	tips.call("note", "level")
+	tips.call("note", "no such thing")
+	check((tips.get("waiting") as Array).size() == 1 and str(tips.call("next_up")) == "", "nothing but what is urgent is said in a fight")
+	tips.call("note", "hurt")
+	check(str(tips.call("next_up")) == "hurt", "what is urgent goes first")
+	fighting[0] = false
+	for when: String in (TipsUi.all() as Dictionary):
+		tips.call("show_tip", when)
+		for i: int in 2:
+			await process_frame
+		var at: Rect2 = (tips.get("_panel") as Control).get_global_rect()
+		check(Rect2(Vector2.ZERO, screen.size).encloses(at) and at.end.y <= 720.0 - 200.0 and at.size.y < 260.0, "%s fits: %s" % [when, at])
+		check(not (tips.get("_text") as Label).text.contains("{"), "%s names keys: %s" % [when, (tips.get("_text") as Label).text])
+	check(bool(tips.call("is_showing")), "one is up")
+	tips.call("dismiss")
+	(tips.get("waiting") as Array).clear()
+	tips.call("note", "level")
+	check(not bool(tips.call("is_showing")) and (tips.get("waiting") as Array).is_empty(), "what has been told is not told again")
+	(settings.get("tips_seen") as Dictionary).clear()
+	tips.set("level_source", func() -> int: return 40)
+	tips.call("note", "level")
+	check((tips.get("waiting") as Array).is_empty(), "nor a veteran told anything")
+	var cfg: ConfigFile = settings.call("to_config")
+	check(cfg.get_value("interface", "tips") == true and str(cfg.get_value("interface", "tips_seen")) == "", "it is saved")
+	settings.set("tips", kept[1])
+	settings.set("binds", kept[3])
+	(settings.get("tips_seen") as Dictionary).clear()
+	(settings.get("tips_seen") as Dictionary).merge(kept[2] as Dictionary)
+
+	# When: from the state of things.
+	var s: Dictionary = {"level": 2, "class_id": "cleric", "class_armor": "plate", "hp": 100, "max_hp": 100, "mana": 50, "max_mana": 50, "fighting": false, "dead": false, "coin": 5,
+		"pack": [], "worn": {}, "full": false, "spells": {}, "kind": "hub", "delve": false, "night": true, "companions": 0, "guided": false}
+	var told: Callable = func(more: Dictionary) -> Array: return TipWatch.of_state(more.merged(s))
+	check(told.call({}) == [], "all is well")
+	check(told.call({"hp": 20, "fighting": true}) == ["hurt"] and told.call({"hp": 20}) == [], "hurt, in a fight")
+	check(told.call({"mana": 3}) == ["tired"] and told.call({"mana": 3, "fighting": true}) == [] and told.call({"mana": 0, "max_mana": 0}) == [], "out of mana, out of a fight, for those who have any")
+	check(told.call({"hp": 1, "fighting": true, "dead": true}) == [], "the dead have other worries")
+	check(told.call({"full": true, "coin": 500}) == ["full_pack", "coin"] and told.call({"coin": 500, "guided": true}) == [], "a full pack, money to spend")
+	check(told.call({"pack": ["plate_t1_chest"]}) == ["better_gear"] and told.call({"pack": ["plate_t1_chest"], "guided": true}) == [], "something to wear")
+	check(told.call({"pack": ["plate_t1_chest"], "worn": {9: "plate_t1_chest", 5: "plate_t1_chest"}, "class_armor": "cloth"}) == [] and told.call({"pack": ["plate_t3_chest"]}) == [], "but not of another's kind, nor beyond us")
+	var scroll: String = ""
+	for id: String in (ItemDb.data()["items"] as Dictionary):
+		var learn: Dictionary = ItemDb.item(id).get("learn", {})
+		if str(learn.get("class", "")) == "cleric" and int(learn["level"]) <= 2:
+			scroll = id
+	check(scroll != "" and told.call({"pack": [scroll]}) == ["scroll"], "a scroll we can learn (%s)" % scroll)
+	check(told.call({"pack": [scroll], "spells": {ItemDb.item(scroll)["spell"]: {}}}) == [] and told.call({"pack": [scroll], "class_id": "wizard"}) == [], "but not one we know, nor another class's")
+	check(told.call({"kind": "outdoor"}) == ["dark"] and told.call({"kind": "outdoor", "night": false}) == [] and told.call({"kind": "dungeon"}) == ["dungeon"] and told.call({"kind": "dungeon", "delve": true, "companions": 1}) == ["company", "delve"], "where we are")
+	check(TipWatch.too_strong(5, true) and TipWatch.too_strong(4, true) and not TipWatch.too_strong(3, true) and not TipWatch.too_strong(5, false), "what to leave alone")
+
+	var light: Node3D = (load("res://scripts/world/guide_light.gd") as GDScript).new()
+	root.add_child(light)
+	check(not light.visible, "no light without a goal")
+	light.call("point_at", goal)
+	check(light.visible and is_equal_approx(light.position.z, -24.0), "it stands where we should go")
+	light.call("point_at", {})
+	check(not light.visible, "and goes out")
+	light.queue_free()
+	screen.queue_free()
+	await process_frame

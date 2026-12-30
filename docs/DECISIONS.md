@@ -3559,3 +3559,18 @@ is another game's race name, and it was replaced.
 - **A hall's light is painted on, not lit.** Lamps enough for a keep would be too many lights for the Compatibility renderer; the painted ones cost nothing and look better.
 - **The crest is a patch of its own on the cloak**, drawn from 22 metres and nearer. Painting it into the armour's mesh would make a mesh for every guild and every set of armour.
 - **Whoever has the right `hall` can give the guild a crest before it has a hall.** A new guild should have something of its own on the first day.
+
+## Phase 78: The first hour
+
+- **The lesson is a quest.** The server keeps quests already: where one is, what comes next and what it pays. A tutorial of its own would have been a second one of those, and a place apart would have hidden the city from new players.
+- **It is learned in the city itself, not in a closed-off place.** Others walk by, and the last step ends where the game begins.
+- **A new kind of step, `act`**: something the player does themselves (use an ability, sit, wear, size up, loot, go somewhere, hire, finish a delve floor). What had been done already when the step comes up counts at once, where that can be seen (what one wears, where one is, who is with one).
+- **Begun unasked, and left with two clicks.** Nobody is asked whether they want it before they know what it is. Whoever skips is told who still has it, and it is not begun for them again.
+- **Straw dummies are creatures that do nothing**: no blows, no experience, no loot, no part in any count but the lesson's. So every class's abilities work on them with no rule of their own.
+- **The words for keys are the client's.** Content says `{interact}`; the client puts in the key the player has set. The check refuses a name that is not one of its actions.
+- **One suggestion, not a list.** The best fit for one's level, a giver close by before one far off. Whoever wants to choose has the signs over people's heads.
+- **Tips belong to the client**, which sees all that they are about. The server is not asked, and nothing about them is sent to it.
+- **At most one tip at a time, over the chat window.** In the middle they hid the character, and at the bottom the spell gems.
+- **The pace was left alone.** It was measured first: about an hour to level 10 for every class, without a death. More experience for each kill would have made the quests worthless.
+- **The first companion costs nothing**, once for each character. Whoever has just spent their purse at a merchant's could not have finished the quest, and it is there to show what companions are for.
+- **T and L reach for whoever is beside you** when the target is none or of the wrong kind. A person clicked on is still the one spoken to.

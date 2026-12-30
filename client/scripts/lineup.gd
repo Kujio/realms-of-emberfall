@@ -60,6 +60,7 @@ func _ready() -> void:
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	var i: int = args.find("--lineup")
 	_dir = args[i + 1] if i >= 0 and i + 1 < args.size() else "user://lineup"
+	get_node(^"/root/Settings").set("run_only", true)
 	DirAccess.make_dir_recursive_absolute(_dir)
 	if not DirAccess.dir_exists_absolute(_dir):
 		printerr("lineup: cannot create %s" % _dir)
@@ -347,7 +348,7 @@ func _worldmap() -> void:
 
 ## `--screens`: the login screen, character select (with three made-up characters, the first in full armour), the loading screen
 ## for a dungeon and the settings window over the login, each with the backdrop given a few seconds to
-## move: screen_login.png, screen_select.png, screen_loading.png, screen_settings.png.
+## move: screen_login.png, screen_select.png, screen_loading.png, screen_settings.png, screen_settings_help.png.
 func _screens() -> void:
 	const LoginScreen := preload("res://scripts/ui/login_screen.gd")
 	const CharSelect := preload("res://scripts/ui/char_select_screen.gd")
@@ -374,6 +375,12 @@ func _screens() -> void:
 	layer.add_child(settings)
 	await _settle(20)
 	await _save("screen_settings.png")
+	for t: Node in settings.find_children("*", "TabContainer", true, false):
+		for i: int in (t as TabContainer).get_tab_count():
+			if (t as TabContainer).get_tab_title(i) == "Help":  # Phase 78
+				(t as TabContainer).current_tab = i
+	await _settle(10)
+	await _save("screen_settings_help.png")
 	settings.queue_free()
 	login.queue_free()
 	var select: Control = CharSelect.new()

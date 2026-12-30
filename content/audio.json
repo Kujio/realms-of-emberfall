@@ -166,7 +166,7 @@
       "eb_viper": "snake", "eb_marsh_viper": "snake", "eb_pale_viper": "snake", "eb_asp": "snake", "eb_cobra": "snake", "eb_horned_serpent": "snake", "eb_bog_serpent": "snake",
       "eb_harpy": "bird", "eb_thunderhawk": "bird", "eb_gale_hawk": "bird", "eb_heron": "bird", "eb_ghoul": "beast", "eb_crypt_ghoul": "beast",
       "pf_bone_warrior": "bone", "pf_skeleton_warrior": "bone", "eb_ogre": "ogre", "pf_ashen_troll": "ogre",
-      "pf_bog_fiend": "slime", "pf_drowned_behemoth": "beast", "pf_swamp_butcher": "beast"
+      "pf_bog_fiend": "slime", "pf_drowned_behemoth": "beast", "pf_swamp_butcher": "beast", "straw_dummy": "wood"
     },
     "death_pitch": 0.85,
     "engage_seconds": 20.0,

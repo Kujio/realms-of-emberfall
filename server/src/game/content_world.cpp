@@ -80,6 +80,10 @@ void parse_spawns(Parser& p, const json& j, const std::string& w, std::vector<Mo
     s.count = p.integer(sp[k], "count", ws, 1, false);
     s.radius = p.opt(sp[k], "radius", ws, 0.0f);
     s.rare = p.str(sp[k], "rare", ws, false);
+    if (sp[k].is_object() && sp[k].contains("yaw")) {  // Phase 78
+      s.yaw = p.opt(sp[k], "yaw", ws, 0.0f);
+      if (!(*s.yaw >= -7.0f && *s.yaw <= 7.0f)) p.error(ws + ": yaw must be -7..7");
+    }
     s.rare_chance = p.opt(sp[k], "rare_chance", ws, s.rare.empty() ? 0.0f : 0.1f);
     if (has(sp[k], "patrol")) {  // Phase 35
       const auto& pt = sp[k].at("patrol");
@@ -1042,10 +1046,10 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
           const bool guard = m->guard || m->faction == "emberhold_watch" || m->faction == "thornwood_wardens" ||
                              m->faction == "cragmouth_guard" || (c.find_faction(m->faction) && c.find_faction(m->faction)->base >= 0);
           if (z.kind == "hub") {
-            if (!guard && !m->civilian) e.push_back("zone '" + z.id + "': hubs hold only guards and townsfolk, not '" + m->id + "'");
+            if (!guard && !m->civilian && !m->practice) e.push_back("zone '" + z.id + "': hubs hold only guards and townsfolk, not '" + m->id + "'");
             continue;
           }
-          if (m->civilian) continue;  // Phase 36: townsfolk have no level band
+          if (m->civilian || m->practice) continue;  // Phase 36: townsfolk have no level band
           if (m->guard) continue;  // Phase 12: a city's gate wardens stand in the zone outside its gate
           if (m->level < z.level_min - 2 || m->level > z.level_max + 2)
             e.push_back("zone '" + z.id + "': mob '" + m->id + "' (level " + std::to_string(m->level) + ") is outside the zone's levels");

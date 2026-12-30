@@ -138,7 +138,7 @@ def check_bands(c, zones: list[dict], mobs: dict, max_level: int) -> None:
         for sp in z.get("spawns", []):
             for mid in (sp.get("mob"), sp.get("rare")):
                 m = mobs.get(mid or "")
-                if not m or m.get("guard") or m.get("civilian") is True:  # Phase 36: townsfolk have no level band
+                if not m or m.get("guard") or m.get("civilian") is True or m.get("practice") is True:  # Phase 36: townsfolk have no level band (78: nor have practice dummies)
                     continue
                 if kind == "hub":
                     c.err(f"zone '{z.get('id')}': hubs hold only guards and townsfolk, not '{mid}'")
@@ -325,8 +325,8 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
                     c.err(f"{w}: a craft step needs a recipe id")
                 elif recipes is not None and rec not in recipes:
                     c.err(f"{w}: craft step names unknown recipe '{rec}'")
-            else:
-                c.err(f"{w}: step type must be kill, collect, talk, deliver or craft")
+            elif t != "act":  # Phase 78: tools/first_hour_check.py
+                c.err(f"{w}: step type must be kill, collect, talk, deliver, craft or act")
             if not s.get("text"):
                 c.err(f"{w}: each step needs a journal text")
         for g in q.get("give", []):

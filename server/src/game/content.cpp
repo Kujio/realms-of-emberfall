@@ -695,6 +695,12 @@ const SkillCap* ClassDef::skill(std::string_view skill_id) const {
 
 const RaceDef* Content::find_race(std::string_view id) const { return find_by_id(races, id); }
 const ClassDef* Content::find_class(std::string_view id) const { return find_by_id(classes, id); }
+bool equip_slot_from(std::string_view name, EquipSlot& out) {
+  const auto s = equip_slot(name);
+  if (s) out = *s;
+  return s.has_value();
+}
+
 const CityDef* Content::find_city(std::string_view id) const { return find_by_id(cities, id); }
 const ZoneDef* Content::find_zone(std::string_view id) const { return find_by_id(zones, id); }
 const SkillDef* Content::find_skill(std::string_view id) const { return find_by_id(skills, id); }
@@ -1187,6 +1193,7 @@ Content parse_content(const ContentDocs& docs) {
       d.description = p.str(j, "description", w, false);
       d.zone = p.str(j, "zone", w);
       d.spawn = p.spawn(j, "spawn", w);
+      d.first_quest = p.str(j, "first_quest", w, false);
       c.cities.push_back(std::move(d));
     }
   }
@@ -1323,6 +1330,7 @@ Content parse_content(const ContentDocs& docs) {
       m.charm_immune = p.boolean(j, "charm_immune", w, false, false);
       m.guard = p.boolean(j, "guard", w, false, false);
       m.civilian = p.boolean(j, "civilian", w, false, false);
+      m.practice = p.boolean(j, "practice", w, false, false);
       if (j.is_object() && j.contains("loads")) m.loads = p.str_list(j, "loads", w);  // Phase 47
       m.keeps_load = p.boolean(j, "keeps_load", w, false, false);
       m.barks = p.str(j, "barks", w, false);
@@ -1948,6 +1956,12 @@ std::vector<std::string> validate_content(const Content& c) {
     }
     const auto& s = city.spawn;
     if (s.x < z->min_x || s.x > z->max_x || s.z < z->min_z || s.z > z->max_z) e.push_back("city '" + city.id + "': spawn is outside zone bounds");
+    if (city.first_quest.empty()) continue;
+    const QuestDef* q = c.find_quest(city.first_quest);  // Phase 78: anybody who starts there can take it
+    const NpcDef* giver = q ? c.find_npc(q->giver) : nullptr;
+    if (!q || !q->first_steps || q->min_level > 1 || !q->classes.empty() || !q->prereqs.empty() || !q->give.empty())
+      e.push_back("city '" + city.id + "': first_quest '" + city.first_quest + "' must be a quest of first steps that anybody can begin with nothing in hand");
+    else if (!giver || giver->zone != city.zone) e.push_back("city '" + city.id + "': first_quest '" + city.first_quest + "' is given in another place");
   }
   for (const auto& r : c.races) {
     if (r.allowed_classes.empty()) e.push_back("race '" + r.id + "': allowed_classes must not be empty");
@@ -2166,6 +2180,9 @@ std::vector<std::string> validate_content(const Content& c) {
     // Phase 36: townsfolk never fight, so nothing about them may start a fight or drop loot.
     if (m.civilian && (m.guard || m.aggro_radius > 0.0f || m.assist || !m.specials.empty() || m.named || m.boss || !m.loot.empty()))
       e.push_back(w + "a civilian has no aggro, assist, specials or loot, and is no guard, named or boss");
+    // Phase 78: a dummy stands where it was put, and nothing comes of it.
+    if (m.practice && (m.civilian || m.guard || m.aggro_radius > 0.0f || m.wander_radius > 0.0f || m.assist || !m.specials.empty() || m.named || m.boss || !m.loot.empty() || !m.charm_immune))
+      e.push_back(w + "a practice dummy has no aggro, assist, specials or loot, cannot walk or be charmed, and is nobody");
     // Phase 47: what they carry about.
     if (!m.loads.empty() && !m.civilian) e.push_back(w + "only townsfolk (civilian) carry loads about");
     if (m.loads.size() > 8 || std::set<std::string>(m.loads.begin(), m.loads.end()).size() != m.loads.size()) e.push_back(w + "carries at most 8 loads, each listed once");

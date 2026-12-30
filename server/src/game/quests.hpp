@@ -16,6 +16,10 @@
 // `group`: its kills count only with that many of one group (or raid) at them. And titles: what a character may put
 // after their name, earned by quests done, bosses slain, contracts fulfilled or their level. The book keeps what they
 // are judged by, and the one chosen.
+//
+// Phase 78: a step may also be something to do (`act`): sit down, use an ability, pick up what a creature left, get to a
+// zone. And a step may say `how` it is done, for whoever has never done it; {action} in it stands for the key of
+// that action, which only the client knows. The quests of a city's first steps are begun for a new character unasked.
 #pragma once
 
 #include <cstdint>
@@ -31,7 +35,20 @@
 namespace ef::game {
 
 // Phase 16: Craft counts successful combines of a recipe (made, not bought).
-enum class QuestStepType : std::uint8_t { Kill, Collect, Talk, Craft };
+enum class QuestStepType : std::uint8_t { Kill, Collect, Talk, Craft, Act };
+
+// Phase 78: what an act step may ask for. `what` says which: the slot worn on (wear), the zone (visit); else it is empty.
+namespace act {
+inline constexpr std::string_view kAbility = "ability";  // use an ability, or finish casting a spell
+inline constexpr std::string_view kSit = "sit";
+inline constexpr std::string_view kWear = "wear";        // something in slot `what`
+inline constexpr std::string_view kConsider = "consider";  // size up a creature that can fight
+inline constexpr std::string_view kLoot = "loot";        // open the corpse of a creature
+inline constexpr std::string_view kVisit = "visit";      // be in zone `what`
+inline constexpr std::string_view kHire = "hire";        // have a companion join
+inline constexpr std::string_view kDelve = "delve";      // see a delve's floor to its end
+inline constexpr std::string_view kAll[] = {kAbility, kSit, kWear, kConsider, kLoot, kVisit, kHire, kDelve};
+}  // namespace act
 
 // Phase 46: the NPC roles a talk or delivery step may name (speaking to one opens its window as ever).
 // Phase 66: a delve-warden trades for tallies as any quest giver does for tokens.
@@ -44,7 +61,10 @@ struct QuestStepDef {
   std::string item;                     // collect / deliver
   std::string recipe;                   // craft: the recipe whose successful combines count
   int count = 1;
-  std::string npc;                      // talk / deliver
+  std::string npc;                      // talk / deliver; act: whom to see about it (may be nobody)
+  std::string act;                      // act (Phase 78): one of act::kAll
+  std::string what;                     // act: which slot or zone
+  std::string how;                      // Phase 78: how it is done, for a beginner ("" = said nowhere)
   std::vector<std::string> drops_from;  // collect: mobs that drop `item` while on the step
   float chance = 0.5f;                  // ... with this chance per kill
   std::string text;                     // the journal line ("Slay ember rats")
@@ -63,6 +83,8 @@ struct QuestDef {
   std::string turn_in;    // npc id ("" = the giver)
   int level = 1;          // recommended level (the journal shows it; XP rewards scale from it)
   int min_level = 1;
+  int max_level = 0;      // Phase 78: nobody above it is asked any more (0 = no such level)
+  bool first_steps = false;  // Phase 78: of a city's chain for its newcomers
   std::vector<std::string> classes;  // empty = any class (epic chains name one)
   std::vector<std::string> prereqs;  // quests that must be done first
   bool repeatable = false;
@@ -80,6 +102,7 @@ struct QuestDef {
   double xp_levels = 0.0;  // XP reward as a fraction of the XP needed to level at `level` (0.5 = half a level)
   int coin = 0;
   std::vector<QuestRewardItem> items;
+  std::vector<std::string> kit;      // Phase 78: armour in the kind their class wears ("t1_chest": cloth_t1_chest, plate_t1_chest, ...)
   std::vector<std::string> choices;  // Phase 59: the player picks one of these items besides
   std::vector<std::pair<std::string, int>> faction;
   bool epic = false;      // a class epic chain's step
@@ -92,7 +115,7 @@ struct ActiveQuest {
   int count = 0;  // kills (or combines) so far on a kill (or craft) step
 };
 
-enum class QuestRefusal : std::uint8_t { None, Unknown, Level, Class, Prereq, Active, Done, Full, Today, Week };  // Today, Week: a daily or weekly already done
+enum class QuestRefusal : std::uint8_t { None, Unknown, Level, Class, Prereq, Active, Done, Full, Today, Week, Grown };  // Today, Week: a daily or weekly already done; Grown: too high a level
 
 // Phase 61: a title (content/quests.json "titles"), earned when all it asks for is there.
 struct TitleDef {
@@ -130,6 +153,8 @@ class QuestBook {
   std::vector<std::string> on_kill(const std::vector<const QuestDef*>& defs, std::string_view mob_id);
   // Phase 16: a successful combine of `recipe_id`: advances every craft step it counts for.
   std::vector<std::string> on_craft(const std::vector<const QuestDef*>& defs, std::string_view recipe_id);
+  // Phase 78: the player has done `what` of `act`: advances every act step it counts for.
+  std::vector<std::string> on_act(const std::vector<const QuestDef*>& defs, std::string_view act, std::string_view what = {});
   // Collect steps are satisfied by what the player carries; returns true if the step moved on.
   bool try_collect(const QuestDef& q, int carried);
   // Talking to `npc_id`: completes a talk step naming it (deliveries need `has_item`). True if it moved.
@@ -139,6 +164,12 @@ class QuestBook {
   // Turns the quest in on quest day `day` (it must be ready, and a daily one not done_on the day already).
   // Repeatable quests do not count as done; a daily one is remembered until a later day's is done.
   bool complete(const QuestDef& q, std::int64_t day = 0);
+
+  // Phase 78: whether the first steps were begun for this character, and whether they would rather do without.
+  enum class FirstSteps : std::uint8_t { None = 0, Begun = 1, Skipped = 2 };
+  FirstSteps first_steps() const { return first_steps_; }
+  void set_first_steps(FirstSteps f) { first_steps_ = f; }
+  bool untouched() const { return active_.empty() && done_.empty(); }
 
   // Phase 61: what titles are judged by, and the title gone by ("" = none).
   int contracts() const { return contracts_; }
@@ -155,7 +186,7 @@ class QuestBook {
   CompanionBonds& bonds() { return bonds_; }
 
   // {"active":[{"id":..,"step":..,"count":..}],"done":[..],"daily":{"id":day},"weekly":{"id":week},"contracts":n,
-  // "slain":[..],"title":"..","deeds":{..},"bonds":{..}} (those after "done" only when there are any). Parsing drops anything malformed.
+  // "slain":[..],"title":"..","deeds":{..},"bonds":{..},"first_steps":n} (those after "done" only when there are any). Parsing drops anything malformed.
   std::string to_json() const;
   static QuestBook from_json(std::string_view text);
 
@@ -172,6 +203,7 @@ class QuestBook {
   std::string title_;
   DeedRecord deeds_;
   CompanionBonds bonds_;
+  FirstSteps first_steps_ = FirstSteps::None;
 };
 
 // Phase 59: the quest day at unix time `unix_seconds`, a new one starting at `reset_hour` (0..23, UTC), and
@@ -188,6 +220,11 @@ bool title_earned(const TitleDef& t, const QuestBook& book, int level);
 // Phase 59: which of `giver`'s dailies are up on `day`: `count` of them, a different run each day, so that all
 // come round in turn (all of them when there are no more than that).
 std::vector<const QuestDef*> daily_offers(const std::vector<QuestDef>& quests, std::string_view giver, std::int64_t day, int count);
+
+// Phase 78: how well a quest suits somebody of `level` with nothing else to do, its giver being `zones` zones off: the
+// least is the best, and none at all (kNoSuit) are those above them. First steps come before everything.
+inline constexpr int kNoSuit = 1 << 20;
+int quest_suits(const QuestDef& q, int level, int zones);
 
 // Phase 59: the giver's window option that picks `item` as the reward (at most 64 characters: the content checks it).
 inline constexpr std::size_t kMaxQuestChoices = 8;

@@ -34,6 +34,7 @@ build/release/tools/balance_sim/emberfall-balance-sim --progression --step 3   #
 | `quests.json` | quests, the class epic chains, titles (Phase 61) and deeds (Phase 63) | `gen_quests.py` |
 | `crafts.json` | tradeskills, their rules and every recipe (Phase 13) | `gen_crafts.py` (its materials, drops and supplier stock go into items.json, loot.json and npcs.json through `gen_items.py`; its stations through `gen_world.py`) |
 | `events.json` | world events: raids, rifts, giants and attacks on the cities, where they are, who comes and what is said (Phases 65 and 69) | `gen_events.py` from `tools/world_events.py` |
+| `tips.json` | the tips shown once each to new players (Phase 78); only the client reads it | by hand |
 | `halls.json` | guild halls: the three halls and who works in them, the trophies, and what crests are made of (Phase 77) | `gen_halls.py` from `tools/halls.py` |
 | `delves.json` | delves: the kinds of place, who lives there and their keepers, the twists, and what a floor pays (Phase 66) | `gen_delves.py` from `tools/delves.py` |
 | `companions.json` | who can be hired in each city, how each kind fights, what they ask and say (Phase 62) | hand (the recruiters: `gen_world.py`) |
@@ -220,6 +221,19 @@ over and over. `"weekly": true` (Phase 61) makes a contract: once a week, the we
 steps resolve to the mobs of that family that actually spawn in the zone, so quests always point at
 real camps. The generator also writes the giver into `npcs.json`. Class epics are a separate table in
 the same file, and so are the crafting chains (`CRAFT_CHAINS`).
+
+**First steps** (Phase 78) are in `tools/first_steps.py`: each city's guide, its practice yard and its quests. A city's `first_quest`
+(`cities.json`) is begun for every new character who starts there. A quest with `"first_steps": true` is shown on the guide card, and every
+step of it needs a `how` that says how it is done; `{name}` in it stands for the key the player has for that action
+(`client/scripts/keybinds.gd`). Such quests use steps of type `act`, which any other quest may too: `act` is one of `ability`, `sit`, `wear`
+(`what`: a slot), `consider`, `loot`, `visit` (`what`: a zone), `hire` (a companion) and `delve` (a floor finished). `min_level` and
+`max_level` bound who is offered a quest. `rewards.kit` lists pieces by tier and slot (`t1_feet`): each class gets the kind it wears.
+A mob with `"practice": true` is a dummy: it needs no loot table, never fights back and is worth nothing.
+
+A **tip** in `tips.json` has a `when` (one of `TIP_TIMES` in `tools/first_hour_check.py`; `client/scripts/world/tip_watch.gd` and `world.gd` say
+when each comes up), a `title` and a `text`, with `{name}` for keys as above. A new `when` needs code in the client.
+
+`python3 tools/first_hour_check.py` lists what each city has for levels 1 to 10, and `validate_content.py` fails if a level has nothing.
 
 **Contracts and titles** (Phase 61) are in `tools/deeds.py`. A title in `quests.json`'s `titles` has an `id`, the `text` that
 follows the name, `how` it is earned in words, and what it asks for, all of it together: `quests` (every one done),

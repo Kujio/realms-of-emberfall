@@ -10,15 +10,17 @@ const Backdrop := preload("res://scripts/ui/backdrop.gd")
 const RUNES: String = "res://assets/fx/runes.png"
 const KINDS: Dictionary = {"hub": "City", "dungeon": "Dungeon", "outdoor": "Wilds", "test": "Proving ground"}
 const TIPS: Array[String] = [
-	"Sit (X) between fights: you regain health and mana far faster.",
-	"Consider (C) a foe before you fight it. Red means run.",
+	"Sit ({sit}) between fights: you regain health and mana far faster.",
+	"Consider ({consider}) a foe before you fight it. Red means run.",
 	"Your corpse keeps your gear for an hour. Only you can loot it.",
 	"Grouped, everyone near the kill shares the experience, with a bonus for each member.",
-	"Tab cycles targets; F1 targets yourself, F2 to F6 your group.",
+	"{target_next} cycles targets; {target_self} targets yourself, {group_1} to {group_5} your group.",
 	"Spells are learned from scrolls and memorized into your gem slots.",
 	"Bind yourself near a city: it is where you return after a defeat.",
 	"Keys can be rebound under Settings, Keys.",
 	"Roads lead from every gateway to the heart of a zone: follow them when lost.",
+	"With no quest in hand, the list at the side says who has work that suits you.",
+	"Each city has a drill yard, with straw dummies that never hit back.",
 	"Night falls every hour or so of real time; lamps light the cities after dark.",
 ]
 
@@ -80,7 +82,7 @@ func _ready() -> void:
 
 func show_loading(zone_name: String) -> void:
 	set_zone(zone_name)
-	_tip.text = "Tip: " + TIPS[randi() % TIPS.size()]
+	_tip.text = "Tip: " + Keybinds.fill(TIPS[randi() % TIPS.size()], get_node(^"/root/Settings").get("binds"))
 	visible = true
 	showing = true
 

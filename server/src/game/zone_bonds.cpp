@@ -7,6 +7,11 @@
 namespace ef::game {
 
 std::uint64_t Zone::companion_asks(const PlayerEntity& p, std::string_view person) const {
+  // Phase 78: the first ever, for one sent to hire somebody, has been paid for by whoever sent them.
+  if (p.companions.empty() && p.quests.deeds().count(tally::kHire) == 0)
+    for (const auto& a : p.quests.active())
+      if (const QuestDef* q = content_.find_quest(a.id); q && a.step >= 0 && a.step < static_cast<int>(q->steps.size()))
+        if (const QuestStepDef& s = q->steps[static_cast<std::size_t>(a.step)]; s.type == QuestStepType::Act && s.act == act::kHire) return 0;
   return companion_fee(content_.companions.rules, p.level, p.quests.bonds().is_friend(person));
 }
 

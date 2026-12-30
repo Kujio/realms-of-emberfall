@@ -277,6 +277,7 @@ void Zone::send_initial_state(EntityId id, ZoneSink& sink) {
   send_player_stats(*p, sink, true);
   send_pet_status(*p, sink, true);
   send_factions(*p, sink);
+  quest_settle_acts(*p, sink);  // Phase 78: being here may be what a step asked for
   send_journal(*p, sink);
 }
 
@@ -911,6 +912,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     send_character_sheet(p, sink, false);
     if (p.factions_dirty) send_factions(p, sink);
     if (p.journal_dirty) {
+      quest_settle_acts(p, sink);  // Phase 78
       send_journal(p, sink);
       p.guide_dirty = true;
     }

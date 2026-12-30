@@ -10,12 +10,15 @@ signal quest_abandoned(quest_id: String)
 signal quest_shared(quest_id: String)
 signal deeds_wanted  # Phase 63: the deeds page is looked at
 signal title_chosen(title_id: String)  # Phase 61: "" = none
+signal tracking_changed  # Phase 78: so that the light on the ground goes and comes with it
 
 ## QuestGoal.kind (protocol/messages.json).
 const GOAL_PERSON: int = 1
 const GOAL_HUNT: int = 2
 const GOAL_WAY_OUT: int = 3
+const GOAL_BODY: int = 4  # Phase 78: where we fell
 
+const GuideCard := preload("res://scripts/ui/guide_card.gd")
 const DeedMark := preload("res://scripts/world/deed_mark.gd")
 const UIArt := preload("res://scripts/ui/ui_art.gd")
 const WorldMap := preload("res://scripts/ui/world_map.gd")
@@ -37,6 +40,11 @@ var completed_quests: int = 0
 var goals: Array = []
 var hidden_quests: Dictionary = {}  # (the world hands us the session's own, which outlives a zone)
 var grouped: Callable
+## Phase 78: what would suit one with nothing to do (QuestGuide.next), and the card of the first steps, while we have them.
+var next_quests: Array = []
+var _settings: Node  # (the autoload, not by its name: the tests load this script before there is one)
+var guide_card: PanelContainer = null
+var where_source: Callable  # our place, a Vector3
 var _shares: Array = []  # the journal's Share buttons: [Button, whether its quest is an epic one]
 var _far: Dictionary = {}  # quest id -> the name of the zone its step is in, when not here
 var factions: Array = []
@@ -66,6 +74,7 @@ var _map_win: PanelContainer
 var _map_view: Control
 var _world_list: VBoxContainer
 var _world: Dictionary = {}
+var _world_zone: String = ""  # the zone we are in
 ## Phase 12: the drawn world map and the line describing the zone picked on it.
 var world_map: Control
 var _world_details: Label
@@ -83,6 +92,8 @@ func _ready() -> void:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json")) if FileAccess.file_exists("res://data/world.json") else null
 	if parsed is Dictionary:
 		_world = parsed
+	_settings = get_node(^"/root/Settings")
+	_settings.connect("changed", _on_settings)  # Phase 78: a key set anew, or suggestions switched
 	# (The windows last: an open one lies over the tracker and the minimap, not under them.)
 	_build_tracker()
 	resized.connect(func() -> void: _fit_tracker.call_deferred())
@@ -391,7 +402,7 @@ func _fit_tracker() -> void:
 	for c: Node in _tracker.get_children():
 		if c.is_queued_for_deletion():
 			continue
-		var l: Label = c as Label
+		var l: Control = c as Control
 		var tall: float = l.get_combined_minimum_size().y + 4.0
 		full = full or (y + tall > room and size.y > 0.0)
 		l.visible = not full
@@ -471,6 +482,7 @@ func track_quest(quest_id: String, on: bool) -> void:
 		hidden_quests[quest_id] = true
 	_refresh_tracker()
 	_refresh_world_goals()
+	tracking_changed.emit()
 
 
 ## We joined or left a group: quests can be shared, or no longer.
@@ -482,8 +494,11 @@ func refresh_sharing() -> void:
 
 ## A QuestGuide message's goals. (They come again whenever someone they point at has walked on; the lines beside the
 ## maps change only when a step leads to another zone.)
-func set_goals(list: Array) -> void:
+func set_goals(list: Array, next: Array = []) -> void:
 	goals = list
+	if next != next_quests:
+		next_quests = next
+		_refresh_tracker()
 	var far: Dictionary = {}
 	for g: Variant in goals:
 		if int((g as Dictionary)["kind"]) == GOAL_WAY_OUT:
@@ -491,6 +506,7 @@ func set_goals(list: Array) -> void:
 	if far != _far:
 		_far = far
 		_refresh_tracker()
+	_point_card()
 	_refresh_world_goals()
 
 
@@ -511,7 +527,54 @@ func shown_goals() -> Array:
 			var with_name: Dictionary = gd.duplicate()
 			with_name["quest"] = title
 			out.append(with_name)
+		elif int(gd["kind"]) == GOAL_BODY:
+			var body: Dictionary = gd.duplicate()
+			body["quest"] = str(gd["label"])
+			out.append(body)
+	for n: Variant in suggested():
+		var nd: Dictionary = n
+		out.append({"quest_id": str(nd["quest_id"]), "kind": GOAL_PERSON, "x": nd["x"], "z": nd["z"], "radius": 0.0, "npc_id": nd["npc_id"], "zone": nd["zone"],
+			"label": str(nd["who"]), "quest": str(nd["name"])})
 	return out
+
+
+## Phase 78: what the tracker says to do next: nothing with a quest in hand, or for one who would rather not be told.
+func suggested() -> Array:
+	return next_quests if bool(_settings.get("suggestions")) else []
+
+
+## Where the first steps lead now (a QuestGoal), {} without them.
+func guided_goal() -> Dictionary:
+	return guide_card.get("goal") as Dictionary if guide_card != null else {}
+
+
+func _point_card() -> void:
+	if guide_card != null:
+		guide_card.call("set_goals", goals.filter(func(g: Dictionary) -> bool: return str(g["quest_id"]) == str(guide_card.get("quest_id"))))
+
+
+## The card at the head of the tracker, while we are on our first steps (and have not hidden them).
+func _show_card() -> void:
+	var first: Dictionary = {}
+	for q: Variant in journal:
+		if bool((q as Dictionary).get("first_steps", false)) and not hidden_quests.has(str((q as Dictionary)["id"])):
+			first = q
+			break
+	if first.is_empty():
+		if guide_card != null:
+			_tracker.remove_child(guide_card)
+			guide_card.queue_free()
+			guide_card = null
+		return
+	if guide_card == null:
+		guide_card = GuideCard.new()
+		guide_card.set("where", where_source)
+		guide_card.connect("skipped", func(id: String) -> void: quest_abandoned.emit(id))
+		guide_card.minimum_size_changed.connect(func() -> void: _fit_tracker.call_deferred())
+		_tracker.add_child(guide_card)
+		_tracker.move_child(guide_card, 0)
+	guide_card.call("show_quest", first, quest_line(first), _settings.get("binds"))
+	_point_card()
 
 
 ## Phase 65: the world events that are on, for the world map (zone id -> what is on there).
@@ -521,6 +584,11 @@ func set_events(by_zone: Dictionary) -> void:
 	world_map.call("set_events", by_zone)
 	if str(world_map.get("selected")) != "":
 		_world_details.text = str(world_map.call("details", str(world_map.get("selected"))))
+
+
+func _on_settings() -> void:
+	_refresh_tracker()
+	_refresh_world_goals()
 
 
 func _refresh_world_goals() -> void:
@@ -540,28 +608,50 @@ func _refresh_world_goals() -> void:
 
 func _refresh_tracker() -> void:
 	for c: Node in _tracker.get_children():
-		c.queue_free()
+		if c != guide_card:
+			c.queue_free()
+	_show_card()
 	var shown: int = 0
 	for q: Variant in journal:
 		if shown >= 5:
 			break
 		var qd: Dictionary = q as Dictionary
-		if hidden_quests.has(str(qd["id"])):
+		if hidden_quests.has(str(qd["id"])) or (guide_card != null and str(guide_card.get("quest_id")) == str(qd["id"])):
 			continue
-		var l: Label = Label.new()
+		var l: Label = _tracker_label()
 		l.text = "%s\n  %s" % [str(qd["name"]), quest_line(qd)]
 		var far: String = str(_far.get(str(qd["id"]), ""))
 		if far != "":
 			l.text += "\n  (in %s)" % far
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # (Phase 59: a long step ran off the screen)
-		l.custom_minimum_size = Vector2(280.0, 0.0)
-		l.add_theme_font_size_override("font_size", 13)
-		l.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4) if bool(qd["ready"]) else Color(0.92, 0.92, 0.88))
-		l.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-		l.add_theme_constant_override("outline_size", 3)
-		_tracker.add_child(l)
+		if bool(qd["ready"]):
+			l.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 		shown += 1
+	for n: Variant in suggested():
+		var nd: Dictionary = n
+		var l: Label = _tracker_label()
+		l.name = "Next"
+		l.text = next_text(nd, str(_world_zone))
+		l.add_theme_color_override("font_color", Color(0.78, 0.86, 1.0))
 	_fit_tracker.call_deferred()
+
+
+## Phase 78: "What next? Vermin in the Glade (level 2)", and who has it, and where when it is not here.
+static func next_text(n: Dictionary, here: String) -> String:
+	var at: String = "" if str(n["zone"]) == here else " in " + str(n["zone_name"])
+	return "What next?\n  %s (level %d)\n  Talk to %s%s" % [str(n["name"]), int(n["level"]), str(n["who"]), at]
+
+
+func _tracker_label() -> Label:
+	var l: Label = Label.new()
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # (Phase 59: a long step ran off the screen)
+	l.custom_minimum_size = Vector2(280.0, 0.0)
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", Color(0.92, 0.92, 0.88))
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	l.add_theme_constant_override("outline_size", 3)
+	_tracker.add_child(l)
+	return l
 
 
 ## A FactionStandings message.
@@ -999,6 +1089,7 @@ func _build_map_window() -> void:
 
 func set_map_source(src: Callable, zone_id: String) -> void:
 	map_source = src
+	_world_zone = zone_id
 	_minimap_view.source = src
 	(_map_view as MapView).source = src
 	_fill_world_list(zone_id)

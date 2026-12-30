@@ -1060,6 +1060,8 @@ void GameServer::on_enter_world(net::PeerId peer, const std::optional<db::Charac
   s->social = SocialLists::from_json(rec->social, content_.social.max_friends, content_.social.max_ignored);
   send_enter_result(*s, zone, *p, false);
   on_world_enter_social(*s);
+  // Phase 78: somebody new, in the city they start in, is taken by the hand.
+  if (const CityDef* home = content_.find_city(rec->city); home && home->zone == zd.id && !home->first_quest.empty()) zone.begin_first_steps(eid, home->first_quest, *this);
   if (delve_full && !zone.delve()) system_to(*s, "The delve you were in is full just now. It is still open to you: /delve join, from any city.");
   else if (!delve_shut.empty() && !zone.delve()) system_to(*s, "Your party has gone on without you. " + delve_shut + " (/delve join, from any city)");
   spdlog::info("'{}' entered {} as {} (entity {}, level {})", s->username, zd.id, rec->name, eid, p->level);
@@ -1221,6 +1223,10 @@ Zone* GameServer::world_action(Session& s, const char* what) {
 
 void GameServer::handle(Session& s, const proto::SetTarget& m) {
   if (Zone* z = world_action(s, "target in wrong state")) z->set_target(s.entity, m.entity_id, *this);
+}
+
+void GameServer::handle(Session& s, const proto::Consider&) {
+  if (Zone* z = world_action(s, "consider in wrong state")) z->consider(s.entity, *this);
 }
 
 void GameServer::handle(Session& s, const proto::AutoAttack& m) {
@@ -1884,6 +1890,17 @@ void GameServer::zone_corpse_removed(const CorpseEntity& corpse) {
   if (!corpse.player_corpse || corpse.db_id == 0) return;
   spdlog::info("corpse of '{}' decayed", corpse.owner_name);
   flush_item_saves(false, {}, {corpse.db_id});
+}
+
+std::vector<std::string> GameServer::zone_bodies_of(std::int64_t char_id) const {
+  std::vector<std::string> out;
+  for (const auto& [id, z] : zones_) {
+    bool here = false;
+    std::as_const(*z).for_each_corpse([&](const CorpseEntity& c) { here = here || (c.player_corpse && c.owner_char_id == char_id && !c.empty()); });
+    if (here) out.push_back(id);
+  }
+  std::sort(out.begin(), out.end());
+  return out;
 }
 
 void GameServer::zone_character_changed(const PlayerEntity& p) { save_soon(p); }

@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model_picks import MOB_MODELS, apply as apply_models  # noqa: E402
 from town_roster import KEEPS_LOAD, LOADS, NAMES  # noqa: E402
 import delves  # noqa: E402
+import first_steps  # noqa: E402
 import world_events  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -559,6 +560,13 @@ def resolve_specials(specials: list[dict], level: int) -> list[dict]:
     return out
 
 
+def practice_row(fams: dict[str, dict]) -> dict:
+    """Phase 78: what stands in the cities' practice yards (tools/first_steps.py)."""
+    r = row(first_steps.DUMMY, "a straw dummy", fams["golem"], 1, model=first_steps.DUMMY, scale=1.0, biomes=[], faction="vermin", hp_mult=0.8, damage_mult=0.1,
+            aggro_radius=0, assist=False, assist_radius=0, wander_radius=0, charm_immune=True, stun_immune=True, respawn_seconds=5, resists={}, specials=[])
+    return {k: v for k, v in r.items() if k not in ("trade", "specials", "loot")} | {"family": "practice", "practice": True}
+
+
 def keeper_rows(fams: dict[str, dict]) -> list[dict]:
     """Phase 66: the keepers of the delves (tools/delves.py), one for every kind of place, each made for several levels."""
     rows = []
@@ -637,7 +645,7 @@ def main() -> int:
                         respawn_seconds=7200 if raid else 2700, hp_mult=30.0 if raid else 7.0, damage_mult=2.2 if raid else 1.5,
                         scale=round(fams[fk]["scale"] * bscale, 2), aggro_radius=22, flee_hp_pct=0.0, wander_radius=0, leash_radius=150,
                         specials=resolve_specials(bspecials, lvl)))
-    rows += event_rows(fams) + keeper_rows(fams)
+    rows += event_rows(fams) + keeper_rows(fams) + [practice_row(fams)]
     rows += [guard_row(*g) for g in GUARDS]
     rows += [townsfolk_row(*t, *k) for t in TOWNS for k in TOWNSFOLK]
     ids = [r["id"] for r in rows] + [m["id"] for m in legacy]

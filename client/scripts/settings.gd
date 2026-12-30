@@ -41,8 +41,15 @@ var muted: bool = false
 var binds: Dictionary = {}
 ## Phase 38: say, shout and emote lines float over the speaker.
 var bubbles: bool = true
+## Phase 78: a word the first time something matters (ui/tips_ui.gd), which have been shown (when -> true), and whether the
+## quest tracker says what would be next to one with nothing to do.
+var tips: bool = true
+var tips_seen: Dictionary = {}
+var suggestions: bool = true
 ## The autotest turns bubbles on for its run whatever the saved choice; never saved.
 var bubbles_forced: bool = false
+## Phase 78: set by the tests, the autotest and the pictures: nothing they do is written to the player's own file.
+var run_only: bool = false
 
 
 func _ready() -> void:
@@ -80,6 +87,10 @@ func load_options() -> void:
 			volumes[bus] = clampf(float(cfg.get_value("audio", bus, volumes[bus])), 0.0, 1.0)
 		muted = bool(cfg.get_value("audio", "muted", false))
 		bubbles = bool(cfg.get_value("interface", "bubbles", true))
+		tips = bool(cfg.get_value("interface", "tips", true))
+		suggestions = bool(cfg.get_value("interface", "suggestions", true))
+		for when: String in str(cfg.get_value("interface", "tips_seen", "")).split(",", false):
+			tips_seen[when] = true
 		if cfg.has_section("keys"):
 			for action: String in cfg.get_section_keys("keys"):
 				saved[action] = cfg.get_value("keys", action, "")
@@ -91,9 +102,21 @@ func bubbles_on() -> bool:
 	return bubbles or bubbles_forced
 
 
+## Phase 78: a tip has been told, and is not told again (without `changed`: no choice of the player's is another).
+func tip_seen(when: String) -> void:
+	if not tips_seen.has(when):
+		tips_seen[when] = true
+		_write()
+
+
 func save() -> void:
-	to_config().save(PATH)
+	_write()
 	changed.emit()
+
+
+func _write() -> void:
+	if not run_only:
+		to_config().save(PATH)
 
 
 ## What save() writes: the player's own choices (never a run-only override such as bubbles_forced).
@@ -107,6 +130,9 @@ func to_config() -> ConfigFile:
 		cfg.set_value("audio", bus, volumes[bus])
 	cfg.set_value("audio", "muted", muted)
 	cfg.set_value("interface", "bubbles", bubbles)
+	cfg.set_value("interface", "tips", tips)
+	cfg.set_value("interface", "suggestions", suggestions)
+	cfg.set_value("interface", "tips_seen", ",".join(PackedStringArray(tips_seen.keys())))
 	var keys: Dictionary = Keybinds.to_config(binds)
 	for action: String in keys.keys():
 		cfg.set_value("keys", action, keys[action])

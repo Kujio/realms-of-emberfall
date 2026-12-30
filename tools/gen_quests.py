@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from deeds import contracts, deeds, marks, titles
+import first_steps  # noqa: E402
 from delves import DELVE_GEAR, TALLIES, TALLY_PRICE, WARDENS  # noqa: E402
 from world_events import MUSTER_GEAR, MUSTER_MASTERS, TOKEN_PRICE, TOKENS  # noqa: E402
 from frontier_quests import (  # noqa: E402
@@ -162,10 +163,11 @@ def coin_for(level: int) -> int:
 # kind rounds (Phase 46): arg = [(npc id, journal text, what they say)], talked to in turn.
 # kind craft (Phase 16): (recipe id), count = successful combines of it.
 def quest(qid, name, giver, level, zone, kind, arg, count=1, xp=0.35, coin=None, faction=None, prereqs=None, items=None,
-          choices=None, offer="", done="", step_text="", say="", min_level=None):
+          choices=None, offer="", done="", step_text="", say="", min_level=None, max_level=None, turn_in=None):
     Q.append(dict(id=qid, name=name, giver=giver, level=level, zone=zone, kind=kind, arg=arg, count=count, xp=xp,
                   coin=coin if coin is not None else coin_for(level), faction=faction or {}, prereqs=prereqs or [],
-                  items=items or [], choices=choices or [], offer=offer, done=done, step_text=step_text, say=say, min_level=min_level))
+                  items=items or [], choices=choices or [], offer=offer, done=done, step_text=step_text, say=say, min_level=min_level,
+                  max_level=max_level, turn_in=turn_in))
 
 
 def chest(tier: int) -> list[str]:
@@ -240,18 +242,76 @@ quest("cragmouth_parcels", "The Pass Parcels", "cragmouth_carrier", 4, "cragfoot
 quest("warren_bones", "Bones Beneath the Glade", "captain_brack", 8, "rattlebone_warren", "kill", ["skeleton"], 8, faction={"emberhold_watch": 30},
       offer="Something is digging up the old battlefield. The Rattlebone Warren, in the east of the glade. Break eight of the dead.",
       done="Eight fewer. But something commands them.")
+quest("warren_ghouls", "What Eats the Dead", "captain_brack", 9, "rattlebone_warren", "kill", ["barrow_ghoul"], 5, faction={"emberhold_watch": 30}, prereqs=["warren_bones"],
+      offer="Your bones had tooth-marks on them. There are ghouls in the Warren, further down. Go back with somebody, and put five of them where they belong.",
+      done="Five. I will not ask what they had been eating. Sleep well, if you can.", step_text="Slay 5 barrow ghouls in the Rattlebone Warren")
+# Phase 78: from each city something to do at every level to the tenth.
+quest("emberglade_shells", "The Miller's Wall", "mother_tansy", 6, "emberglade", "kill", ["stonehide_beetle"], 4, faction={"emberhold_watch": 15},
+      offer="Stonehides have dug under the miller's wall, and he is a cousin of mine. Four of the brutes, dearie. Mind your toes, they are heavier than they look.",
+      done="The wall is still up! He will send me flour, and I will send you some of what I make with it.", step_text="Slay 4 stonehide beetles in the Emberglade")
+quest("emberglade_plague", "Sick Rats", "mother_tansy", 7, "emberglade", "kill", ["plague_rat"], 6, faction={"emberhold_watch": 20},
+      offer="These are not my nice whiskery rats. These are sick, and they make everything else sick. Six of them, and wash your hands after. Promise me.",
+      done="Hands. Show me. ...Good. You have saved more folk than you will ever hear about.", step_text="Slay 6 plague rats in the Emberglade")
+quest("emberglade_cutpurses", "Knives on the Road", "captain_brack", 8, "emberglade", "kill", ["cutpurse"], 6, faction={"emberhold_watch": 30},
+      offer="Skulks rob carts because they are hungry. The cutpurses do it because it is easy. Make it hard. Six of them.",
+      done="Six fewer knives. The carts will roll, and I will sleep.", step_text="Slay 6 cutpurses in the Emberglade")
+quest("briar_spiders", "Webs on the Path", "ranger_tavish", 2, "briarwatch_wood", "kill", ["spider"], 8, faction={"thornwood_wardens": 20},
+      offer="The spiderlings have spun right across the path again. Eight of them, and people can walk to market without wearing it.",
+      done="A clear path. You would not think it is worth so much, until you have had one down your collar.", step_text="Slay 8 spiderlings in Briarwatch Wood")
+quest("briar_piglets", "Rooting in the Old Graves", "elder_mirrin", 3, "briarwatch_wood", "kill", ["boar"], 6, faction={"thornwood_wardens": 20},
+      offer="The wild pigs have been digging where our oldest sleep. I am fond of pigs. I am fonder of my grandmother. Six of them, please.",
+      done="She thanks you. She was always polite.", step_text="Slay 6 wild piglets in Briarwatch Wood")
+quest("briar_skulks", "Eyes in the Thicket", "warden_sael", 5, "briarwatch_wood", "kill", ["skulk"], 8, faction={"thornwood_wardens": 25},
+      offer="Skulks watch the road from the thickets, and count us. Take eight away, and let them count that.",
+      done="They have moved their camp back a mile. That is worth more than eight.", step_text="Slay 8 skulks in Briarwatch Wood")
+quest("briar_charms", "What the Skulks Carry", "elder_mirrin", 6, "briarwatch_wood", "collect", "skulk_charm", 4, faction={"thornwood_wardens": 20},
+      offer="Every skulk wears a charm, and no two are alike. I believe they are names. Bring me four, and I will try to read them.",
+      done="This one says 'brother of'. ...I had hoped to be wrong about them.", step_text="Bring 4 skulk charms to Elder Mirrin")
+quest("cragfoot_rooks", "Rooks on the Rope", "brother_hamm", 2, "cragfoot_hills", "kill", ["hill_rook", "burrow_beetle"], 8, faction={"cragmouth_guard": 20},
+      offer="The rooks peck through our bell-rope and the beetles gnaw through the bell-post. Between them the Deep Flame has not been rung in for a week. Eight, of either.",
+      done="Listen. ...There. That is the first bell since the thaw. Thank you.", step_text="Slay 8 hill rooks or burrow beetles in the Cragfoot Hills")
+quest("cragfoot_shells", "Lamp-Black", "prospector_gill", 3, "cragfoot_hills", "collect", "beetle_carapace", 4, faction={"cragmouth_guard": 15},
+      offer="Beetle shell burns to the best lamp-black there is. Four good carapaces, and I can see what I am digging.",
+      done="Oh, these will burn beautifully. Do not stand downwind.", step_text="Bring 4 beetle carapaces to Prospector Gill")
+quest("cragfoot_stonehides", "Something in the Shaft", "prospector_gill", 6, "cragfoot_hills", "kill", ["stonehide_beetle", "carrion_crow"], 6, faction={"cragmouth_guard": 20},
+      offer="I had a shaft. Now stonehides have a shaft, with crows waiting on top for whoever goes to argue. Six of them, and it is mine again.",
+      done="My shaft! It is a bit... chewed. But it is mine.", step_text="Slay 6 stonehide beetles or carrion crows in the Cragfoot Hills")
+quest("cragfoot_wolves", "Wolves at the Pass", "marshal_durga", 7, "cragfoot_hills", "kill", ["wolf"], 6, faction={"cragmouth_guard": 30},
+      offer="The mule trains will not go through while the grey wolves hunt there, and I am tired of eating turnips. Six wolves.",
+      done="Meat by the week's end, then. You have friends in every kitchen in this mountain.", step_text="Slay 6 grey wolves in the Cragfoot Hills")
+quest("cragfoot_brother", "The Dead Are Walking", "brother_hamm", 8, "emberhold", "rounds", [
+          ("captain_brack", "Take Brother Hamm's warning to Captain Brack in Emberhold",
+           "The Deep Flame showed him bones that walk, did it? It showed him right. The Rattlebone Warren, east of my gate. Will you go and look?")],
+      turn_in="captain_brack", max_level=20,
+      offer="I saw it in the Flame: bones, getting up, under a green hill. That is Emberhold's glade. The waystone will take you. Tell Captain Brack, and do as he asks.",
+      done="Tell Hamm that I believe him. And then go and do something about it, because I have nobody else to send.")
+quest("briar_warning", "A Sound of Rattling", "elder_mirrin", 8, "emberhold", "rounds", [
+          ("captain_brack", "Take Elder Mirrin's warning to Captain Brack in Emberhold",
+           "She can hear it from there? Gods. It is the Rattlebone Warren, east of my gate. I need somebody to go down.")],
+      turn_in="captain_brack", max_level=20,
+      offer="The Heartwood hears it through its roots: something rattling, under the Emberglade, and it is not the wind. Take the waystone to Emberhold and warn Captain Brack.",
+      done="If the trees are worried, so am I. Go down and see. Take somebody with you.")
+# (And on, into the fens between them.)
+for _qid, _giver, _offer in (
+        ("fens_from_emberhold", "captain_brack", "You have outgrown my glade. North of it lie the Saltmarsh Fens, and Fenwatcher Orla, who holds them more or less by herself. She will not ask for help. Go anyway."),
+        ("fens_from_thornwood", "ranger_tavish", "You move well now. Too well for Briarwatch. East of it are the Saltmarsh Fens, and a friend of mine, Orla, who watches them. I would sleep better if she had somebody with her."),
+        ("fens_from_cragmouth", "marshal_durga", "The hills are too small for you. West of them it is all bog: the Saltmarsh Fens. There is a Fenwatcher there, Orla. Stubborn as a rock. I like her. Go and be useful.")):
+    quest(_qid, "Into the Fens", _giver, 9, "saltmarsh_fens", "rounds", [
+              ("fenwatcher_orla", "Find Fenwatcher Orla in the Saltmarsh Fens", "Somebody sent you? Hm. Well, you are here, and your boots are already ruined. You may as well stay.")],
+          turn_in="fenwatcher_orla", max_level=20, xp=0.3, offer=_offer,
+          done="I do not need help. ...There are eight herons, though, that I would not miss.")
 quest("the_rattle_king", "The Rattle King", "captain_brack", 11, "rattlebone_warren", "boss", "the_rattle_king", prereqs=["warren_bones"], xp=0.7,
       faction={"emberhold_watch": 60}, choices=chest(2),
       offer="The dead have a king, they say: the Rattle King, in the deepest pit of the warren. End him.", done="The Rattle King, broken at last. Take this, with the Watch's thanks.")
-quest("briarwatch_wolves", "Wolves of Briarwatch", "warden_sael", 4, "briarwatch_wood", "kill", ["wolf", "skulk"], 8, faction={"thornwood_wardens": 25},
-      offer="Wolves and worse are running bold in Briarwatch Wood, north of our gate. Cull eight.", done="The wood is quieter. Thank you.")
-quest("briarwatch_brigands", "Thieves in the Wood", "warden_sael", 6, "briarwatch_wood", "kill", ["brigand"], 6, faction={"thornwood_wardens": 30},
+quest("briarwatch_wolves", "Wolves of Briarwatch", "warden_sael", 7, "briarwatch_wood", "kill", ["wolf"], 6, faction={"thornwood_wardens": 25},
+      offer="Wolves and worse are running bold in Briarwatch Wood, north of our gate. Cull six.", done="The wood is quieter. Thank you.")
+quest("briarwatch_brigands", "Thieves in the Wood", "warden_sael", 8, "briarwatch_wood", "kill", ["brigand"], 6, faction={"thornwood_wardens": 30},
       offer="Brigands have made camp in Briarwatch. The wood will not have them. Nor will I.", done="Well struck.")
-quest("tavish_trinkets", "Stolen Trinkets", "ranger_tavish", 7, "briarwatch_wood", "collect", "stolen_trinket", 4,
+quest("tavish_trinkets", "Stolen Trinkets", "ranger_tavish", 8, "briarwatch_wood", "collect", "stolen_trinket", 4,
       offer="The brigands rob pilgrims of their charms. Bring back four of them and I will see them returned.", done="Every one of these is someone's grandmother's. Bless you.")
 quest("cragfoot_skulks", "The Skulk Problem", "marshal_durga", 5, "cragfoot_hills", "kill", ["skulk"], 10, faction={"cragmouth_guard": 30},
       offer="Ten skulks, from the Cragfoot Hills below the gate. Bring me ten fewer skulks.", done="Ten fewer skulks. A fine evening's work.")
-quest("gills_shells", "Gill's Shell Collection", "prospector_gill", 3, "cragfoot_hills", "collect", "skulk_charm", 3,
+quest("gills_shells", "Gill's Charm Collection", "prospector_gill", 4, "cragfoot_hills", "collect", "skulk_charm", 3,
       offer="Skulks carry little charms. I collect them. Three, and I will make it worth your while.", done="Hah! A fine set.")
 quest("fen_mirefolk", "Scales in the Fen", "fenwatcher_orla", 12, "saltmarsh_fens", "kill", ["mirefolk", "brigand"], 8, faction={"thornwood_wardens": 25},
       offer="Mirefolk are crossing the fens at night, raiding the boardwalk camps. Drive eight of them back into the water.", done="They will think twice.")
@@ -502,13 +562,17 @@ def family_mobs(zones: dict, mobs: dict, zone_id: str, families: list[str]) -> l
 
 
 def build(zones: dict, mobs: dict) -> list[dict]:
-    out = []
+    out = first_steps.quests(coin_for)  # Phase 78
     for q in Q:
         qd = {"id": q["id"], "name": q["name"], "giver": q["giver"], "level": q["level"]}
         if q["min_level"]:
             qd["min_level"] = q["min_level"]
+        if q["max_level"]:
+            qd["max_level"] = q["max_level"]
         if q["prereqs"]:
             qd["prereqs"] = q["prereqs"]
+        if q["turn_in"]:
+            qd["turn_in"] = q["turn_in"]
         qd["zone"] = q["zone"]
         qd["offer"] = q["offer"]
         qd["accepted"] = "Off with you, then."
@@ -517,7 +581,7 @@ def build(zones: dict, mobs: dict) -> list[dict]:
         kind, arg, count = q["kind"], q["arg"], q["count"]
         zname = zones[q["zone"]]["name"]
         if kind == "kill":
-            ids = family_mobs(zones, mobs, q["zone"], arg)
+            ids = step_mobs(zones, mobs, q["zone"], arg, q["id"])
             if not ids:
                 sys.exit(f"gen_quests: {q['id']}: no {arg} spawn in {q['zone']}")
             qd["steps"] = [{"type": "kill", "mobs": ids, "count": count, "text": q["step_text"] or f"Slay {count} in {zname}"}]
@@ -598,7 +662,7 @@ def givers() -> list[dict]:
     clerks = [(gid, name, zone, x, z, 3.1, "", greet) for gid, name, zone, x, z, _, greet in BOARDS.values()]
     from gen_world import HUB_TOWNSFOLK, W  # (here: gen_world reads this module's neighbours, not this one)
     clerks += [(gid, name, zone, x, z, W, HUB_FACTION[zone], greet) for gid, zone, name, x, z, _, greet in MUSTER_MASTERS]
-    for gid, name, zone, x, z, yaw, faction, greet in GIVERS + FRONTIER_GIVERS + clerks:
+    for gid, name, zone, x, z, yaw, faction, greet in GIVERS + FRONTIER_GIVERS + first_steps.guides() + clerks:
         row = {"id": gid, "name": name, "role": "questgiver", "model": "humanoid", "level": 50, "zone": zone, "x": x, "z": z, "yaw": yaw, "greeting": greet}
         if faction:
             row["faction"] = faction

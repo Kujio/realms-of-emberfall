@@ -151,6 +151,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void handle(Session& s, const proto::MoveInput& m);
   void handle(Session& s, const proto::ChatSay& m);
   void handle(Session& s, const proto::SetTarget& m);
+  void handle(Session& s, const proto::Consider& m);
   void handle(Session& s, const proto::AutoAttack& m);
   void handle(Session& s, const proto::UseAbility& m);
   void handle(Session& s, const proto::RespawnRequest& m);
@@ -525,6 +526,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void zone_player_died(const PlayerEntity& p, const CorpseEntity& corpse) override;
   void zone_corpse_looted(const CorpseEntity& corpse, const PlayerEntity& looter) override;
   void zone_corpse_removed(const CorpseEntity& corpse) override;
+  std::vector<std::string> zone_bodies_of(std::int64_t char_id) const override;
   void zone_character_changed(const PlayerEntity& p) override;
   void zone_corpse_resurrected(const CorpseEntity& corpse, const PlayerEntity& owner) override;
   void zone_trade_completed(const PlayerEntity& a, const PlayerEntity& b) override;

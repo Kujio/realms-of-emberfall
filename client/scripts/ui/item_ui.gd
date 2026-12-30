@@ -538,6 +538,15 @@ func find_item(id: String, include_worn: bool = true) -> int:
 	return ItemDb.NO_SLOT
 
 
+## Phase 78: what is in the pack and the bags in it.
+func pack_ids() -> Array[String]:
+	var out: Array[String] = []
+	for c: int in items:
+		if ItemDb.container_of(c) != ItemDb.CONT_EQUIP and not ItemDb.in_bank(c):
+			out.append(str((items[c] as Dictionary)["item_id"]))
+	return out
+
+
 func count_of(id: String) -> int:
 	var n: int = 0
 	for st: Variant in items.values():

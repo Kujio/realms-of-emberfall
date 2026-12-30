@@ -8,4 +8,5 @@ They are dedicated to the public domain under CC0 1.0: https://creativecommons.o
   viper.glb, cobra.glb, horned_serpent.glb, bog_serpent.glb, basilisk.glb, harpy.glb, thunderhawk.glb,
   heron.glb, ghoul.glb, imp.glb, riftling.glb, frost_giant.glb, storm_giant.glb, ogre.glb, moss_golem.glb,
   storm_golem.glb, basalt_drake.glb, cinder_drake.glb, storm_drake.glb, orc_raider.glb, orc_hexer.glb,
-  orc_warlord.glb, delve_ward.glb, delve_lamp.glb, delve_hoard.glb, delve_door.glb
+  orc_warlord.glb, delve_ward.glb, delve_lamp.glb, delve_hoard.glb, delve_door.glb,
+  straw_dummy.glb

@@ -317,6 +317,7 @@ void Zone::loot_open(EntityId player, EntityId corpse_id, ZoneSink& sink) {
   refresh_master(*c);
   c->opened_by = p.id;
   p.looting = c->id;
+  if (!c->player_corpse) quest_on_act(p, act::kLoot, sink);  // Phase 78
   if (c->coin > 0) {
     p.coin += c->coin;
     send(sink, p, proto::ChatMessage{kChatSystem, "", "You receive " + format_coin(c->coin) + " from the corpse."});

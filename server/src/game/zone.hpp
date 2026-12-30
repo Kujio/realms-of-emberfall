@@ -318,6 +318,9 @@ struct PlayerEntity {
   int mark_shown = -1;             // ... and of their mark
   bool guide_dirty = true;         // Phase 60: work out the QuestGuide at the end of the tick (else once a second)
   std::vector<std::uint8_t> guide_sent;  // the QuestGuide packet last sent
+  const QuestDef* next_quest = nullptr;  // Phase 78: what would suit them, with nothing on hand (looked for again now and then)
+  std::uint32_t next_quest_tick = 0;
+  std::vector<std::string> bodies;  // Phase 78: the zones their bodies lie in, as last looked up
   struct SharedQuest {             // Phase 60: a quest a group mate has offered (quest nullptr = none)
     const QuestDef* quest = nullptr;
     std::int64_t from_char = 0;
@@ -695,7 +698,7 @@ struct MobEntity {
   bool npc_kill = false;
   bool alive() const { return state != AiState::Dead && state != AiState::Respawn; }
   bool is_pet() const { return owner != 0; }
-  bool inert() const { return event_role == EventRole::Shard || delve_role == DelveRole::Ward; }  // there to be broken: it does nothing itself
+  bool inert() const { return event_role == EventRole::Shard || delve_role == DelveRole::Ward || def->practice; }  // there to be broken: it does nothing itself
   int avoid_skill() const { return inert() ? 0 : stats.avoid_skill; }  // (nor does it dodge, or strike back)
 };
 
@@ -811,6 +814,8 @@ class ZoneSink {
   virtual void zone_player_died(const PlayerEntity& /*p*/, const CorpseEntity& /*corpse*/) {}
   virtual void zone_corpse_looted(const CorpseEntity& /*corpse*/, const PlayerEntity& /*looter*/) {}
   virtual void zone_corpse_removed(const CorpseEntity& /*corpse*/) {}
+  // Phase 78: the zones (their ids) in which a character's bodies lie, with something still on them.
+  virtual std::vector<std::string> zone_bodies_of(std::int64_t /*char_id*/) const { return {}; }
   virtual void zone_character_changed(const PlayerEntity& /*p*/) {}
   // A resurrection was accepted: the corpse (no XP left to restore) and the owner together.
   virtual void zone_corpse_resurrected(const CorpseEntity& /*corpse*/, const PlayerEntity& /*owner*/) {}
@@ -890,6 +895,7 @@ class Zone {
 
   // Player intents (validated here; failures answer the client, they are not violations).
   void set_target(EntityId player, EntityId target, ZoneSink& sink);
+  void consider(EntityId player, ZoneSink& sink);  // Phase 78
   // Phase 17: `ranged` names the ranged auto-attack (auto fire); turning one on turns the other off, and
   // turning one off leaves the other as it is.
   void set_auto_attack(EntityId player, bool enabled, ZoneSink& sink, bool ranged = false);
@@ -966,6 +972,8 @@ class Zone {
   // Quests (zone_quests.cpp).
   void npc_talk(EntityId player, EntityId npc, ZoneSink& sink);
   void npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneSink& sink);
+  // Phase 78: begins `quest` for a character who has done nothing yet and was not asked before; true if it did.
+  bool begin_first_steps(EntityId player, std::string_view quest, ZoneSink& sink);
   void quest_abandon(EntityId player, std::string_view quest_id, ZoneSink& sink);
   // Phase 60: offers a quest the player is on to their group mates in the zone who could take it, and a mate's answer.
   void quest_share(EntityId player, std::string_view quest_id, ZoneSink& sink);
@@ -1402,7 +1410,7 @@ class Zone {
   // `save` = false inside a death, whose corpse write saves the character atomically.
   void recompute_level(PlayerEntity& p, ZoneSink& sink, bool announce, bool save = true);
   void regen(PlayerEntity& p);
-  void try_skill_up(PlayerEntity& p, std::string_view skill, ZoneSink& sink);
+  void try_skill_up(PlayerEntity& p, std::string_view skill, ZoneSink& sink, EntityId at = 0);  // at: what it was used on (Phase 78: a dummy teaches little)
   void unlock_skills(PlayerEntity& p);
   void send_skills(PlayerEntity& p, ZoneSink& sink);
   void send_inventory(PlayerEntity& p, ZoneSink& sink);
@@ -1451,7 +1459,7 @@ class Zone {
   bool can_act(PlayerEntity& p, const AbilityDef& a, ZoneSink& sink);
   // Resolves and validates the target; returns the entity the ability will land on (0 = none needed).
   bool resolve_target(PlayerEntity& p, const AbilityDef& a, EntityId requested, EntityId& out, std::string& why, bool landing);
-  void pay_and_lock(PlayerEntity& p, const AbilityDef& a, ZoneSink& sink);
+  void pay_and_lock(PlayerEntity& p, const AbilityDef& a, EntityId target, ZoneSink& sink);
   // Phase 16: an ability needing a weapon (archery) can be used: the bow is worn and arrows fit it ("" = yes).
   std::string weapon_problem(const PlayerEntity& p, const AbilityDef& a) const;
   // Phase 16: a shot fired: one arrow from the ammo slot is used up (saying so when it was the last).
@@ -1650,6 +1658,10 @@ class Zone {
   void send_deeds(PlayerEntity& p, ZoneSink& sink);
   void quest_on_craft(PlayerEntity& p, const RecipeDef& r, ZoneSink& sink);  // Phase 16
   void quest_progress(PlayerEntity& p, const std::vector<std::string>& moved, ZoneSink& sink);
+  // Phase 78: `p` has done `act` (quests.hpp); and the acts that are already so: they are there, wear it, have company.
+  void quest_on_act(PlayerEntity& p, std::string_view act, ZoneSink& sink);
+  void quest_settle_acts(PlayerEntity& p, ZoneSink& sink);
+  void practice_rest(MobEntity& m);  // a dummy nobody has hit for a while is whole again
   void send_journal(PlayerEntity& p, ZoneSink& sink);
   // Phase 60: takes a quest on (whatever the giver hands over with it included). "" = taken, else why not.
   std::string take_quest(PlayerEntity& p, const QuestDef& q, ZoneSink& sink);
@@ -1678,6 +1690,7 @@ class Zone {
   const Hunt& hunt_for(const QuestDef& q, const QuestStepDef& s);
   const WayOut* way_out(const std::string& zone);
   proto::QuestGuide quest_guide(const PlayerEntity& p);
+  const QuestDef* find_next_quest(const PlayerEntity& p);  // Phase 78
   void send_quest_guide(PlayerEntity& p, ZoneSink& sink);
 
   // --- factions (zone_factions.cpp)
@@ -1864,6 +1877,12 @@ class Zone {
   std::uint32_t next_strike_ = 1;  // Phase 60
   // Phase 60: what every player's quest guide is worked out from (zone_guide.cpp).
   std::vector<GuidePerson> guide_people_;
+  struct GuideFallen {  // Phase 78: a player's body with something on it
+    std::int64_t owner = 0;
+    EntityId id = 0;
+    Vec3 pos;
+  };
+  std::vector<GuideFallen> guide_fallen_;
   std::uint32_t guide_people_tick_ = 0;
   std::int64_t guide_day_ = -1;  // none yet
   std::unordered_map<const NpcDef*, std::vector<const QuestDef*>> guide_offers_;

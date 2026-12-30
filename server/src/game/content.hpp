@@ -119,6 +119,7 @@ struct CityDef {
   std::string description;
   std::string zone;
   SpawnPoint spawn;
+  std::string first_quest;  // Phase 78: begun for a new character who arrives there ("" = none)
 };
 
 enum class SpawnHours : std::uint8_t { Any, Day, Night };
@@ -135,6 +136,7 @@ struct MobSpawn {
   // A named rare: when a member respawns, `rare_chance` of the time it is `rare` instead (one at a time).
   std::string rare{};
   float rare_chance = 0.0f;
+  std::optional<float> yaw{};  // Phase 78: which way it looks when it appears (else any)
   // Phase 35: a patrol: the group walks back and forth along one of the zone's roads, between two of its points
   // (indices into the road's points, from < to). road -1 = no patrol; the group then wanders as usual.
   int road = -1;
@@ -389,6 +391,7 @@ inline constexpr std::size_t kEquipSlotCount = 21;
 inline constexpr std::array<const char*, kEquipSlotCount> kEquipSlotNames{
     "head", "face", "neck", "shoulders", "back", "chest", "arms", "wrist1", "wrist2", "hands", "finger1",
     "finger2", "waist", "legs", "feet", "primary", "secondary", "ranged", "ammo", "ear1", "ear2"};
+bool equip_slot_from(std::string_view name, EquipSlot& out);  // by its name above; false: there is no such slot
 // Names content uses in an item's "slots" list ("wrist", "finger" and "ear" fit either of a pair).
 inline constexpr std::array<const char*, 18> kItemSlotNames{"head", "face", "neck", "shoulders", "back", "chest",
                                                             "arms", "wrist", "hands", "finger", "waist", "legs",
@@ -575,6 +578,8 @@ struct MobDef {
   bool guard = false;
   // Phase 36: a townsperson going about the day: never attacked, never fights, ignored by guards and pets.
   bool civilian = false;
+  // Phase 78: a dummy to practise on: it can be hit and does nothing, and there is nothing to be had for it.
+  bool practice = false;
   // Phase 47: what a townsperson on a lingering route carries in both arms between stops (item visuals whose slot is
   // "carry"): now one of these, now nothing; or, if it keeps its load (a hawker's tray), the first of them always.
   std::vector<std::string> loads;

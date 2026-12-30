@@ -78,7 +78,7 @@ void Zone::song_tick(PlayerEntity& p, ZoneSink& sink) {
   std::string why;
   if (!resolve_target(p, a, p.song.target, tid, why, true)) return stop_song(p, why, sink);
   if (!a.beneficial()) mark_combat(p);
-  if (!a.skill.empty()) try_skill_up(p, a.skill, sink);
+  if (!a.skill.empty()) try_skill_up(p, a.skill, sink, tid);
   combat_event(p.pos, p.id, tid, CombatKind::SongPulse, 0, a.name, sink, a.resist);
   resolve_ability(p, a, tid, sink);
 }

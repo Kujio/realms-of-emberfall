@@ -684,5 +684,10 @@
   "an ashen acolyte",
   "an ogre brute",
   "an outlaw marksman"
+ ],
+ "guards": [
+  "a Cragmouth guardsman",
+  "a Thornwood warden",
+  "an Emberhold watchman"
  ]
 }

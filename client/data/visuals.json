@@ -16641,6 +16641,18 @@
    "scene": "res://zones/props/station_oven.tscn",
    "static": true
   },
+  "straw_dummy": {
+   "collision_radius": 0.5,
+   "id": "straw_dummy",
+   "nameplate_height": 2.2,
+   "placeholder": {
+    "color": "#a98a5c",
+    "shape": "upright"
+   },
+   "scale": 1.0,
+   "scene": "res://zones/props/straw_dummy.tscn",
+   "static": true
+  },
   "strongbox": {
    "collision_radius": 0.5,
    "id": "strongbox",

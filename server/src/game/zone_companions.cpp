@@ -144,6 +144,7 @@ void Zone::companion_hire(EntityId player, EntityId npc, std::string_view person
     count_deed(p, tally::kHire);  // Phase 63
   }
   p.companions.push_back(std::move(h));
+  quest_settle_acts(p, sink);  // Phase 78
   dress_bonds(p);
   tick_companions(p, 0.0f, sink);
   const HiredCompanion& now = p.companions.back();

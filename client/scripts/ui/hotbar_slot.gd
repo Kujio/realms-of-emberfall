@@ -75,8 +75,12 @@ func _ready() -> void:
 	add_child(_key)
 
 
-## title = short display name ("" for an empty slot); usable = known at this level.
-func show_ability(id: String, title: String, usable: bool) -> void:
+var usable: bool = false
+
+
+## title = short display name ("" for an empty slot); is_usable = known at this level.
+func show_ability(id: String, title: String, is_usable: bool) -> void:
+	usable = is_usable
 	ability_id = id
 	_name.text = title
 	_name.modulate = Color.WHITE if usable else Color(0.5, 0.5, 0.5)

@@ -106,6 +106,7 @@ SKINS: dict[str, list] = {
     "well": [one("village_well", 1.4)],
     "waystone": [one("basic:waystone", 1.0)],
     "delve_ward": [one("beasts:delve_ward", 1.0)],  # Phase 76
+    "straw_dummy": [[("beasts:straw_dummy", 1.0, (0, 0, 0), 180)]],  # Phase 78
     "delve_lamp": [one("beasts:delve_lamp", 1.0)],
     "delve_hoard": [[("beasts:delve_hoard", 1.0, (0, 0, 0), 180)]],
     "lamp_post": [one("lamp_post", 1.8)],

@@ -149,6 +149,7 @@
     {"id": "horror", "scene": "", "scale": 1.0, "nameplate_height": 2.4, "collision_radius": 0.55, "placeholder": {"shape": "upright", "color": "#335940"}},
     {"id": "strongbox", "scene": "", "scale": 1.0, "nameplate_height": 1.1, "collision_radius": 0.5, "placeholder": {"shape": "low", "color": "#7a5a34"}},
     {"id": "delve_ward", "static": true, "scene": "res://zones/props/delve_ward.tscn", "scale": 1.0, "nameplate_height": 2.9, "collision_radius": 0.7, "placeholder": {"shape": "upright", "color": "#5fd0c4"}},
+    {"id": "straw_dummy", "static": true, "scene": "res://zones/props/straw_dummy.tscn", "scale": 1.0, "nameplate_height": 2.2, "collision_radius": 0.5, "placeholder": {"shape": "upright", "color": "#a98a5c"}},
     {"id": "delve_lamp", "static": true, "scene": "res://zones/props/delve_lamp.tscn", "scale": 1.0, "nameplate_height": 2.6, "collision_radius": 0.5, "placeholder": {"shape": "upright", "color": "#f2b04a"}},
     {"id": "delve_hoard", "static": true, "scene": "res://zones/props/delve_hoard.tscn", "scale": 1.0, "nameplate_height": 1.7, "collision_radius": 0.9, "placeholder": {"shape": "low", "color": "#c9993a"}},
     {"id": "rift_shard", "static": true, "scene": "res://zones/props/rift_shard.tscn", "scale": 1.0, "nameplate_height": 3.5, "collision_radius": 0.8, "placeholder": {"shape": "upright", "color": "#b83df2"}},

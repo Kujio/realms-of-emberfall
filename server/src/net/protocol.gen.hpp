@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 48;
+inline constexpr std::uint16_t kProtocolVersion = 49;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -192,6 +192,7 @@ enum class MsgId : std::uint16_t {
   HallAct = 201,
   HallState = 202,
   EntityCrest = 203,
+  Consider = 204,
 };
 
 struct CharSummary {
@@ -822,6 +823,41 @@ struct QuestMark {
   }
 };
 
+struct QuestNext {
+  std::string quest_id;
+  std::string name;
+  std::uint8_t level{};
+  std::string who;
+  std::uint32_t npc_id{};
+  std::string zone;
+  std::string zone_name;
+  float x{};
+  float z{};
+  void encode(Writer& w) const {
+    w.str(quest_id, 48);
+    w.str(name, 64);
+    w.u8(level);
+    w.str(who, 64);
+    w.u32(npc_id);
+    w.str(zone, 32);
+    w.str(zone_name, 64);
+    w.f32(x);
+    w.f32(z);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(quest_id, 48)) return false;
+    if (!r.str(name, 64)) return false;
+    if (!r.u8(level)) return false;
+    if (!r.str(who, 64)) return false;
+    if (!r.u32(npc_id)) return false;
+    if (!r.str(zone, 32)) return false;
+    if (!r.str(zone_name, 64)) return false;
+    if (!r.f32(x)) return false;
+    if (!r.f32(z)) return false;
+    return true;
+  }
+};
+
 struct QuestGoal {
   std::string quest_id;
   std::uint8_t kind{};
@@ -1240,6 +1276,8 @@ struct QuestEntry {
   bool epic{};
   std::string turn_in;
   std::uint8_t group{};
+  std::string how;
+  bool first_steps{};
   void encode(Writer& w) const {
     w.str(id, 48);
     w.str(name, 64);
@@ -1254,6 +1292,8 @@ struct QuestEntry {
     w.boolean(epic);
     w.str(turn_in, 64);
     w.u8(group);
+    w.str(how, 256);
+    w.boolean(first_steps);
   }
   bool decode(Reader& r) {
     if (!r.str(id, 48)) return false;
@@ -1269,6 +1309,8 @@ struct QuestEntry {
     if (!r.boolean(epic)) return false;
     if (!r.str(turn_in, 64)) return false;
     if (!r.u8(group)) return false;
+    if (!r.str(how, 256)) return false;
+    if (!r.boolean(first_steps)) return false;
     return true;
   }
 };
@@ -5007,6 +5049,7 @@ struct QuestGuide {
   static constexpr const char* kName = "QuestGuide";
   std::vector<QuestMark> marks;
   std::vector<QuestGoal> goals;
+  std::vector<QuestNext> next;
   void encode(Writer& w) const {
     { const std::size_t count = std::min<std::size_t>(marks.size(), 128);
       w.u16(static_cast<std::uint16_t>(count));
@@ -5018,6 +5061,12 @@ struct QuestGuide {
       w.u16(static_cast<std::uint16_t>(count));
       for (std::size_t i = 0; i < count; ++i) {
         goals[i].encode(w);
+      }
+    }
+    { const std::size_t count = std::min<std::size_t>(next.size(), 1);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        next[i].encode(w);
       }
     }
   }
@@ -5040,6 +5089,16 @@ struct QuestGuide {
         QuestGoal v;
         if (!v.decode(r)) return false;
         goals.push_back(std::move(v));
+      }
+    }
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 1) return r.fail();
+      next.clear();
+      next.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        QuestNext v;
+        if (!v.decode(r)) return false;
+        next.push_back(std::move(v));
       }
     }
     return true;
@@ -6490,6 +6549,15 @@ struct EntityCrest {
   }
 };
 
+struct Consider {
+  static constexpr MsgId kId = MsgId::Consider;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "Consider";
+  void encode(Writer& /*w*/) const {}
+  bool decode(Reader& /*r*/) { return true; }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -6657,6 +6725,7 @@ inline const char* msg_name(std::uint16_t id) {
     case 201: return "HallAct";
     case 202: return "HallState";
     case 203: return "EntityCrest";
+    case 204: return "Consider";
     default: return "Unknown";
   }
 }
@@ -6829,6 +6898,7 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 201: dir = Direction::ClientToServer; channel = 0; return true;
     case 202: dir = Direction::ServerToClient; channel = 0; return true;
     case 203: dir = Direction::ServerToClient; channel = 0; return true;
+    case 204: dir = Direction::ClientToServer; channel = 0; return true;
     default: return false;
   }
 }
@@ -7040,6 +7110,7 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 201: { HallAct m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 202: { HallState m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 203: { EntityCrest m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 204: { Consider m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }
