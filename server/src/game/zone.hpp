@@ -321,7 +321,7 @@ struct PlayerEntity {
   const QuestDef* next_quest = nullptr;  // Phase 78: what would suit them, with nothing on hand (looked for again now and then)
   std::uint32_t next_quest_tick = 0;
   std::vector<std::string> bodies;  // Phase 78: the zones their bodies lie in, as last looked up
-  bool feats = false;               // Phase 79: the step they are on in some quest is a feat (as of send_journal)
+  bool feats = false;               // Phase 79: the step they are on in some quest is a feat (refresh_feats)
   struct SharedQuest {             // Phase 60: a quest a group mate has offered (quest nullptr = none)
     const QuestDef* quest = nullptr;
     std::int64_t from_char = 0;
@@ -529,7 +529,7 @@ struct MobEntity {
   std::uint32_t state_tick = 0;
   ThreatTable threat;
   std::vector<std::pair<std::int64_t, int>> damage_by;  // char id -> damage dealt (loot/XP rights)
-  // Phase 79: of players with a feat to bring off (PlayerEntity::feats), by char id: whom it has hurt, and whose pet has hurt it.
+  // Phase 79: by char id: whom it has hurt, and whose pet has hurt it (zone_lessons.cpp).
   std::vector<std::int64_t> struck;
   std::vector<std::int64_t> bitten_by;
   void forget_hurts() {
@@ -1672,6 +1672,8 @@ class Zone {
   void quest_settle_acts(PlayerEntity& p, ZoneSink& sink);
   // Phase 79 (zone_lessons.cpp): the lessons of a class, and the feats they ask for.
   void feat_done(PlayerEntity& p, std::string_view what, ZoneSink& sink);
+  void feat_pull(PlayerEntity& p, const MobEntity& m, ZoneSink& sink);  // about to be harmed by them: a fight begun from afar?
+  void refresh_feats(PlayerEntity& p) const;                            // PlayerEntity::feats, whenever a step has changed
   bool feat_counts(const PlayerEntity& p, const MobEntity& m) const;  // worth the trouble: no dummy, pet or townsperson, nor grey
   void feats_on_kill(const MobEntity& m, const std::vector<std::int64_t>& party, ZoneSink& sink);
   void feats_each_second(PlayerEntity& p, ZoneSink& sink);

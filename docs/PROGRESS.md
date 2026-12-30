@@ -99,13 +99,13 @@ The protocol stays at v49 and the database at schema v20. Clients of 0.71.0 can 
 
 **Done**
 - **42 lessons**, three for each class, one after another, at about levels 3, 6 and 9 (the monk's and the necromancer's last ones wait for playing dead, at 17 and 15). They ask for the class's own abilities by name, for scrolls to be learned, and for 17 **feats**: things brought off in a real fight, such as a creature drawn off a companion, a fight won while another creature sleeps, or three songs kept up at once.
-- **Whoever teaches the class gives them**, in any city, and any of them hears how it went. A trainer with something to teach says so first, with "Show me what you can teach." for the scrolls; with nothing, the scrolls open at once as before.
+- **Whoever teaches the class gives them**, in whichever cities it is taught, and any of them hears how it went. A trainer with something to teach says so first, with "Show me what you can teach." for the scrolls; with nothing, the scrolls open at once as before.
 - **Seven new teachers** for the classes that learn no scrolls: warriors and rogues in all three cities, monks in Emberhold, where they all begin.
 - A new level says so when a lesson opens, and who gives it.
 - **The guide card** shows a lesson as it does the first steps: what to do, how, and where the nearest teacher is. Rewards: experience, coin towards the next scroll, a piece of armour each. The last one gives the title "the Well-Taught".
 - **The trainer's window** opens clear of the minimap and the quest list, which used to cover its "Buy" buttons, and takes the place of the talk that led to it.
 
-**Checks**: fourteen server tests, among them one for each feat with what does not count; eleven more broken copies for the validator's self-test; client tests for the card and the window. `--autotest --lessons` plays a wizard's first lesson through in the real client, from the trainer's words over the scroll to two fights begun from afar, and is part of the client test in CI. The test of a city that nobody defends now takes three fights together: with seven more people in the cities its one fight came out differently.
+**Checks**: fourteen server tests, among them one for each feat with what does not count; eleven more broken copies for the validator's self-test; client tests for the card and the window. `--autotest --lessons` plays a wizard's first lesson through in the real client, from the trainer's words over the scroll to two fights begun from afar, and is part of the client test in CI. The test of a city that nobody defends now takes three fights together: with seven more people in the cities its one fight came out differently. The run through the first steps gets up again after a lost fight, which had failed the client test on main once.
 
 **Stubbed / left out**
 - Some feats need a companion or a group, and the lesson says so; the first hire is still free only once.

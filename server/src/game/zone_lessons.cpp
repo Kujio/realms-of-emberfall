@@ -9,6 +9,7 @@ namespace ef::game {
 
 namespace {
 
+constexpr float kPullFrom = 12.0f;  // metres: a fight begun from so far is a pull
 constexpr float kBeside = 8.0f;     // metres: right by a creature, unseen
 constexpr float kHoldReach = 20.0f;  // ... and as far as those one holds at once may be
 constexpr float kAsleepReach = 50.0f;
@@ -25,6 +26,17 @@ bool slows_steps(const ActiveBuff& b) {
 
 void Zone::feat_done(PlayerEntity& p, std::string_view what, ZoneSink& sink) {
   if (p.feats) quest_on_act(p, act::kFeat, sink, what);
+}
+
+void Zone::refresh_feats(PlayerEntity& p) const {
+  p.feats = std::any_of(p.quests.active().begin(), p.quests.active().end(), [&](const ActiveQuest& a) {
+    const QuestDef* q = content_.find_quest(a.id);
+    return q && a.step >= 0 && a.step < static_cast<int>(q->steps.size()) && q->steps[static_cast<std::size_t>(a.step)].act == act::kFeat;
+  });
+}
+
+void Zone::feat_pull(PlayerEntity& p, const MobEntity& m, ZoneSink& sink) {
+  if (p.feats && m.threat.empty() && horizontal_distance(p.pos, m.pos) >= kPullFrom && feat_counts(p, m)) feat_done(p, feat::kPull, sink);
 }
 
 bool Zone::feat_counts(const PlayerEntity& p, const MobEntity& m) const {

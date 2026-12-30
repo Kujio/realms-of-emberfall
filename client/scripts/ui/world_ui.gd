@@ -573,8 +573,8 @@ func _show_card() -> void:
 	_point_card()
 
 
-## The quest the card is for: the first steps, or else one that says how its step is done (a lesson, Phase 79), which keeps
-## the card until it is handed in.
+## The quest the card is for: the first steps, or else the one last taken on of those that say how their step is done (the
+## lessons, Phase 79). It keeps the card to the end, unless another comes after it.
 func _for_card() -> Dictionary:
 	var lesson: Dictionary = {}
 	for q: Variant in journal:
@@ -584,7 +584,7 @@ func _for_card() -> Dictionary:
 		if bool(qd.get("first_steps", false)):
 			return qd
 		var held: bool = guide_card != null and str(guide_card.get("quest_id")) == str(qd["id"])
-		if held or (lesson.is_empty() and str(qd.get("how", "")) != ""):
+		if held or str(qd.get("how", "")) != "":
 			lesson = qd
 	return lesson
 

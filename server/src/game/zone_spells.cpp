@@ -10,8 +10,6 @@ namespace ef::game {
 
 namespace {
 
-constexpr float kPullFrom = 12.0f;  // Phase 79: metres: a fight begun from so far is a pull (feat::kPull)
-
 // Phase 33/35: why a mount or travel form cannot start in a fight.
 std::string mount_refusal(const AbilityDef& a) {
   return grants_form(a) ? "You cannot change your shape while in combat." : "You cannot mount while in combat.";
@@ -484,7 +482,7 @@ void Zone::apply_detrimental(PlayerEntity& p, const AbilityDef& a, MobEntity& m,
     combat_event(m.pos, p.id, m.id, CombatKind::Evade, 0, a.name, sink, a.resist);
     return;
   }
-  if (p.feats && m.threat.empty() && horizontal_distance(p.pos, m.pos) >= kPullFrom && feat_counts(p, m)) feat_done(p, feat::kPull, sink);  // Phase 79
+  feat_pull(p, m, sink);  // Phase 79
   const auto& cr = rules_.combat;
   float fraction = 1.0f;
   const bool magical = a.spell || a.item_effect;  // item effects resolve like spells (resists, no weapon roll)
@@ -760,7 +758,7 @@ void Zone::apply_beneficial(PlayerEntity& caster, const AbilityDef& a, PlayerEnt
   const bool illusion = !b.illusion.empty() && !b.form;  // Phase 35: a travel form reports as a buff
   const bool redraw = !b.illusion.empty() || !b.mount.empty();  // Phase 33: a mount changes how the target is drawn too
   const StackAction placed = place_buff(t.buffs, std::move(b));
-  if (caster.feats && t.id == caster.id && a.song && placed == StackAction::Add) feat_songs(caster, sink);  // Phase 79
+  if (caster.feats && t.id == caster.id && a.song && (placed == StackAction::Add || placed == StackAction::Replace)) feat_songs(caster, sink);  // Phase 79
   switch (placed) {
     case StackAction::Add:
     case StackAction::Replace:

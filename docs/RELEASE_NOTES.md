@@ -14,7 +14,7 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 ## What is new
 
 - **Lessons for every class**: three short quests each, from level 3 on, that teach what your class does best. Let your servant take the blows, keep three songs going, put one creature to sleep while you fight another, draw a beast off a friend, shake one off onto somebody bigger, or play dead.
-- **Your trainer gives them**, in any city, and any trainer of your class will hear how it went. Warriors, rogues and monks have teachers of their own now.
+- **Your trainer gives them**, and any other trainer of your class, in whichever city, will hear how it went. Warriors and rogues have teachers of their own in all three cities now, and monks in Emberhold.
 - **The guide card** says how each step is done, and where your nearest teacher is. You are told when a new level opens a lesson.
 - **Rewards**: experience, coin for your next scroll, a piece of armour each time, and a title for the last.
 - **The trainer's window no longer opens under the minimap and the quest list**, where they covered the Buy buttons.

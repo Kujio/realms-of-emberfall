@@ -43,8 +43,10 @@ struct Field {
   std::string asked;  // the lesson
   int at_step = 0;
 
-  Field(const char* cls, int level, std::vector<std::string> gems, std::string_view feat, bool friendly = false) : zone(test_zone(), content(), kDt, 79) {
+  Field(const char* cls, int level, std::vector<std::string> gems, std::string_view feat, bool friendly = false, const Content& c = content(), bool armed = false)
+      : zone(test_zone(), c, kDt, 79) {
     auto init = with_spells(as_class(at(0, 0, "Pupil", level), cls), std::move(gems));
+    if (armed) init = geared(std::move(init));
     if (friendly) init.companions = companions_to_json({{"hale_brannock", 7200.0f, 0.0f, 1.0f, CompanionMode::Follow}});
     me = zone.add_player(init);
     run(25);
@@ -193,6 +195,13 @@ TEST_CASE("lessons: a trainer speaks of them first, sells scrolls as before, and
   c.run(25);
   const auto way = c.sink.last<proto::QuestGuide>(c.me);  // its scroll is to be had right here
   CHECK(std::any_of(way->goals.begin(), way->goals.end(), [&](const auto& g) { return g.quest_id == "lesson_wizard_distance" && g.npc_id == torvan; }));
+  // As far off as they may be spoken to, their answers are heard too.
+  c.sink.clear();
+  c.zone.for_each_npc([&](const NpcEntity& e) {
+    if (e.id == torvan) c.zone.find(c.me)->pos = {e.pos.x + 13.0f, 0, e.pos.z};
+  });
+  c.zone.npc_choose(c.me, torvan, "train", c.sink);
+  CHECK(c.sink.last<proto::TrainerWindow>(c.me));
   // Learned, and the step is done.
   PlayerEntity& p = *c.zone.find(c.me);
   ItemStackState scroll{"scroll_attune_the_weave", 1, 0};
@@ -301,6 +310,12 @@ TEST_CASE("feats: a fight begun from afar", "[lessons][feats]") {
   CHECK_FALSE(f.done());  // it was at it already
   f.cast(0, f.spawn(foe(6), 10, -25));
   CHECK(f.done());
+
+  Field r("ranger", 10, {}, feat::kPull, false, content(), true);  // with the bow alone
+  const EntityId m = r.spawn(foe(10), 0, -20);
+  r.zone.set_target(r.me, m, r.sink);
+  r.zone.set_auto_attack(r.me, true, r.sink, true);
+  CHECK(r.until(20 * 10, [&] { return r.done(); }));
 }
 
 TEST_CASE("feats: slain while held, unhurt, or with bare hands", "[lessons][feats]") {
@@ -315,6 +330,17 @@ TEST_CASE("feats: slain while held, unhurt, or with bare hands", "[lessons][feat
     f.cast(1, m);
   });
   CHECK(f.done());
+
+  Content brittle = content();  // the blow that kills it breaks no root
+  brittle.rules.spells.root_break_chance = 1.0f;
+  Field k("wizard", 8, {"binding_frost", "ember_dart"}, feat::kCaught, false, brittle);
+  m = k.spawn(foe(8), 0, -20);
+  k.finish(m, [&] {
+    for (int i = 0; i < 20 && !has_buff_of(k.m(m), "binding_frost"); ++i) k.cast(0, m);
+    k.m(m).hp = 1;
+    k.cast(1, m);
+  });
+  CHECK(k.done());
 
   Field u("wizard", 9, {"ember_dart"}, feat::kUntouched);
   m = u.spawn(foe(9), 0, -20);
@@ -394,6 +420,21 @@ TEST_CASE("feats: two songs at once, then three", "[lessons][feats]") {
   CHECK_FALSE(g.done());
   g.cast(2, 0);
   CHECK(g.done());
+  // The song that ends the step before counts at once, and so does one sung over again.
+  Field h("bard", 8, {"hymn_of_mending", "anthem_of_swiftblades", "ballad_of_the_road"}, feat::kThreeSongs);
+  h.p().quests = QuestBook::from_json(R"({"active":[{"id":"lesson_bard_road","step":1}]})");
+  h.p().journal_dirty = true;
+  h.run(2);
+  REQUIRE_FALSE(h.p().feats);
+  h.cast(0, 0);
+  h.cast(1, 0);
+  h.cast(2, 0);
+  CHECK(h.p().quests.ready(quest("lesson_bard_road")));
+  // All three going already when it is asked for: one of them renewed will do.
+  h.ask(feat::kThreeSongs);
+  CHECK_FALSE(h.done());
+  h.cast(0, 0);
+  CHECK(h.p().quests.ready(quest("lesson_bard_road")));
 }
 
 TEST_CASE("feats: a sleep left alone, and a fight won beside a sleeper", "[lessons][feats]") {

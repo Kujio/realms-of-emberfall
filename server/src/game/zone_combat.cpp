@@ -560,6 +560,7 @@ void Zone::player_fire(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
     combat_event(m.pos, p.id, m.id, CombatKind::Evade, 0, "", sink);
     return;
   }
+  feat_pull(p, m, sink);  // Phase 79
   try_skill_up(p, skill, sink, m.id);
   const AttackerView a{p.level, p.skill(skill), ranged_hit_range(w.damage, dex, p.level),
                        crit + p.buff_total(BuffStat::CritChancePct) / 100.0f,
@@ -645,7 +646,7 @@ void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double b
   if (!m.alive() || damage <= 0) return;
   if (m.state == AiState::Leash) return;  // Phase 68: on its way home nothing hurts it (a lasting spell still on it neither)
   if (m.is_pet() || m.def->civilian) return;  // players and their pets never hurt pets (Phase 36: nor townsfolk)
-  on_mob_damaged(m, direct, sink);  // damage breaks mez (and sometimes root)
+  if (damage < m.hp) on_mob_damaged(m, direct, sink);  // damage breaks mez (and sometimes root; Phase 79: what kills it breaks nothing)
   // Loot and XP rights count only the HP actually removed, so an overkill finishing blow
   // cannot outweigh the player who did the real work.
   const int credited = std::min(damage, m.hp);
@@ -657,7 +658,7 @@ void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double b
   else m.damage_by.emplace_back(attacker.char_id, credited);
   if (event_foe(m.event_role)) event_note_dealt(attacker, m, credited);  // Phase 65
   if (via_pet) {
-    if (attacker.feats && !via_pet->companion && std::find(m.bitten_by.begin(), m.bitten_by.end(), attacker.char_id) == m.bitten_by.end())
+    if (!via_pet->companion && std::find(m.bitten_by.begin(), m.bitten_by.end(), attacker.char_id) == m.bitten_by.end())
       m.bitten_by.push_back(attacker.char_id);  // Phase 79
     mark_combat(attacker);
     engage_id(m, via_pet->id, (static_cast<double>(damage) + bonus_threat) * pet_threat_mult(*via_pet));
@@ -671,7 +672,7 @@ void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double b
 void Zone::damage_player(PlayerEntity& p, int damage, EntityId source, const std::string& source_name, ZoneSink& sink) {
   if (p.dead || damage <= 0) return;
   event_note_taken(p, p.event_hurt, source, std::min(damage, p.hp));  // Phase 65
-  if (MobEntity* by = p.feats ? find_mob(source) : nullptr; by && std::find(by->struck.begin(), by->struck.end(), p.char_id) == by->struck.end())
+  if (MobEntity* by = find_mob(source); by && std::find(by->struck.begin(), by->struck.end(), p.char_id) == by->struck.end())
     by->struck.push_back(p.char_id);  // Phase 79
   p.hp -= damage;
   p.changed_tick = tick_;

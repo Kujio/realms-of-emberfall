@@ -7376,6 +7376,13 @@ func _test_first_hour() -> void:
 	ui.call("set_journal", {"quests": [other, lesson], "completed": 0})
 	await process_frame
 	check(ui.get("guide_card") == card and (card.get("_count") as Label).text == "Done" and not (card.get("_how") as Label).visible, "and keeps it to the end")
+	var older: Dictionary = lesson.duplicate()
+	older.merge({"id": "hire", "name": "Better Company", "ready": false, "how": "Talk to the recruiter."}, true)
+	ui.call("set_journal", {"quests": [older, other], "completed": 0})
+	check(str(card.get("quest_id")) == "hire" or str((ui.get("guide_card") as Control).get("quest_id")) == "hire", "any quest that says how may have it")
+	lesson.merge({"ready": false, "how": "Stand well back."}, true)
+	ui.call("set_journal", {"quests": [older, other, lesson], "completed": 0})
+	check(str((ui.get("guide_card") as Control).get("quest_id")) == "lesson_x", "but what was taken on last goes first")
 	ui.call("set_journal", {"quests": [other], "completed": 0})
 	check(ui.get("guide_card") == null, "a plain quest has none")
 	ui.call("set_journal", {"quests": [], "completed": 1})

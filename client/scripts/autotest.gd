@@ -1099,6 +1099,7 @@ func _quest_run(world: Node, lp: Node3D) -> void:
 var _steps_seen: Array[String] = []
 var _next_key: float = 0.0
 var _tip_since: float = 0.0
+var _falls: int = 0  # fights lost in the first steps
 var _pulled: int = 0  # whom the lesson was begun on
 
 
@@ -1142,6 +1143,18 @@ func _first_steps_run(world: Node, lp: Node3D) -> void:
 		elif _total_time - _tip_since > 2.0:
 			tips.call("dismiss")
 			_tip_since = 0.0
+	if bool(hud.call("is_death_shown")):  # (a first fight can be lost: up again, and out of the gate once more)
+		if _falls < 3 and _state_time >= _next_key:
+			_falls += 1
+			_result["falls"] = _falls
+			_log("autotest: lost the fight; getting up again")
+			lp.set("goto_active", false)
+			world.call_deferred("respawn")
+			_items_t = _state_time
+			_next_key = _state_time + 3.0
+			return
+		if since < 70.0:
+			return
 	if since > 70.0:
 		_finish(false, "first steps stuck at %s (%s hp), target %s, after %s at '%s' (goal %s)" % [lp.position, (world.get("stats") as Dictionary).get("hp"), world.get("target_id"), _steps_seen, str((card.get("_step") as Label).text) if card != null else "no card", str(card.get("goal")) if card != null else ""])
 		return
@@ -1215,6 +1228,9 @@ func _first_steps_run(world: Node, lp: Node3D) -> void:
 			lp.set("goto_active", false)
 			_press("interact")  # (nobody is our target: whoever is near)
 			_next_key = _state_time + 2.0
+		return
+	if step.begins_with("gate:") and not goal.is_empty() and int(goal["kind"]) == 3:  # (GuideCard.WAY_OUT: not where it is done yet, or after a fall not any more)
+		_go(lp, at, 0.3)
 		return
 	match step:
 		"first:1", "gate:3", "gate:5":

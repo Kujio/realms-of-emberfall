@@ -481,6 +481,7 @@ void Zone::quest_progress(PlayerEntity& p, const std::vector<std::string>& moved
     const int have = a->count == 0 ? s.count : a->count;
     send(sink, p, proto::ChatMessage{kChatSystem, "", q->name + ": " + s.text + " (" + std::to_string(have) + "/" + std::to_string(s.count) + ")"});
   }
+  if (!moved.empty()) refresh_feats(p);  // Phase 79: at once: what moved it on may be the beginning of the next
 }
 
 // Phase 78: what a player does, for the quests that ask for it.
@@ -565,7 +566,7 @@ void Zone::quest_on_kill(PlayerEntity& p, const MobDef& m, int party, ZoneSink& 
 
 void Zone::send_journal(PlayerEntity& p, ZoneSink& sink) {
   p.journal_dirty = false;
-  p.feats = false;
+  refresh_feats(p);  // Phase 79
   proto::QuestJournal j;
   j.completed = static_cast<std::uint16_t>(std::min<std::size_t>(p.quests.done().size(), 65535));
   for (const auto& a : p.quests.active()) {
@@ -582,7 +583,6 @@ void Zone::send_journal(PlayerEntity& p, ZoneSink& sink) {
     e.epic = q->epic;
     e.group = static_cast<std::uint8_t>(std::clamp(q->group, 1, 255));
     e.first_steps = q->first_steps;
-    if (a.step >= 0 && a.step < static_cast<int>(q->steps.size()) && q->steps[static_cast<std::size_t>(a.step)].act == act::kFeat) p.feats = true;  // Phase 79
     const NpcDef* ti = quest_person(*q, true);
     e.turn_in = ti ? cut(ti->name, 64) : "";
     if (e.ready) {
