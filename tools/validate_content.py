@@ -2525,6 +2525,7 @@ SELF_TESTS = [
     ("quests.json", lambda d: d.__setitem__("quests", [q for q in d["quests"] if q["id"] != "shore_serpents"]), "city 'cragmouth': nothing to do there at level 18"),
     ("npcs.json", lambda d: next(n for n in d["npcs"] if n["id"] == "keeper_lowell").__setitem__("zone", "stormcrown_peaks"), "nothing to do there at level 19"),
     ("quests.json", lambda d: _quest(d, "group_front")["steps"][0].__setitem__("what", "in_front"), "feat names 'in_front', which nobody can bring off"),
+    ("quests.json", lambda d: [_quest(d, q).__setitem__("prereqs", ["group_together"]) for q in ("fen_idols", "tongue_stones")], "nothing to do there at level 13"),
     ("quests.json", lambda d: _quest(d, "ninth_found").__setitem__("group", 9), "quest 'ninth_found': group must be 1..6"),
     ("cities.json", lambda d: d["cities"][0].__setitem__("first_quest", "emberglade_vermin"), "must be a quest of first steps"),
     ("cities.json", lambda d: d["cities"][0].__setitem__("first_quest", "cragmouth_first" if d["cities"][0]["id"] != "cragmouth" else "emberhold_first"), "is given in another place"),

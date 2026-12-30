@@ -73,16 +73,18 @@ void Zone::company_feats(PlayerEntity& p, const MobEntity& m, ZoneSink& sink) {
   if (const Group* g = group_of(p))
     for (const auto& member : g->members)
       if (member.char_id != p.char_id) all.push_back(member.char_id);
-  bool mate_at_it = false, mate_hurt = false;
+  bool mate_at_it = false, mate_hurt = false, mate_mended = false;
   for (const std::int64_t cid : all) {
     mate_at_it |= m.noted(cid, MobEntity::kMateAtIt) || (cid != p.char_id && m.noted(cid, MobEntity::kStruckIt));
     mate_hurt |= m.noted(cid, MobEntity::kMateHurt) || (cid != p.char_id && m.noted(cid, MobEntity::kHurtThem));
+    mate_mended |= m.noted(cid, MobEntity::kMateMended) || (cid != p.char_id && m.noted(cid, MobEntity::kMendedAgainstIt));
   }
   if (mate_hurt && m.noted(p.char_id, MobEntity::kMendedAgainstIt)) feat_done(p, feat::kKeptUp, sink);
-  if (!mate_at_it || !m.noted(p.char_id, MobEntity::kStruckIt)) return;
-  feat_done(p, feat::kTogether, sink);
+  if (!m.noted(p.char_id, MobEntity::kStruckIt)) return;
   const bool hurt = m.noted(p.char_id, MobEntity::kHurtThem);
-  if (hurt && !mate_hurt) feat_done(p, feat::kFront, sink);
+  if (hurt && !mate_hurt && (mate_at_it || mate_mended)) feat_done(p, feat::kFront, sink);  // (one who only healed them stood behind them too)
+  if (!mate_at_it) return;
+  feat_done(p, feat::kTogether, sink);
   if (mate_hurt && !hurt) feat_done(p, feat::kBehind, sink);
   std::vector<EntityId> bodies, near;
   for (const std::int64_t cid : all)
@@ -104,19 +106,31 @@ void Zone::company_feats(PlayerEntity& p, const MobEntity& m, ZoneSink& sink) {
 
 void Zone::feat_mended(PlayerEntity& healer, EntityId whom, ZoneSink& sink) {
   feat_done(healer, feat::kMend, sink);
-  if (!healer.feats) return;
-  // Phase 80: against whom it was: whatever has hurt the one they healed, if that is somebody who is with them, which their own
-  // servant and a stranger are not.
+  note_mended(healer, whom, MobEntity::kMendedAgainstIt);
+}
+
+void Zone::note_mended(const PlayerEntity& healer, EntityId whom, MobEntity::Fought what) {
+  // Somebody's own servant is no company, nor is a stranger.
   const MobEntity* hired = find_mob(whom);
   if (hired && !hired->companion) return;
   const PlayerEntity* friendly = find(hired ? hired->owner : whom);
   if (!friendly) return;
-  if (friendly->id != healer.id)
-    if (const Group* g = group_of(healer); !g || !g->has(friendly->char_id)) return;
+  const Group* g = group_of(healer);
+  if (friendly->id != healer.id && (!g || !g->has(friendly->char_id))) return;
+  // Only while somebody of them is asked for a feat: this runs with every heal.
+  bool asked = healer.feats;
+  if (g)
+    for (const auto& member : g->members)
+      if (const PlayerEntity* o = asked ? nullptr : find_by_char(member.char_id)) asked = o->feats;
+  if (!asked) return;
   std::vector<EntityId> near;
   grid_.query(healer.pos.x, healer.pos.z, rules_.spells.heal_aggro_radius, near);
-  for (const EntityId id : near)
-    if (MobEntity* m = find_mob(id); m && m->alive() && m->noted(friendly->char_id, hired ? MobEntity::kMateHurt : MobEntity::kHurtThem)) m->note(healer.char_id, MobEntity::kMendedAgainstIt);
+  for (const EntityId id : near) {
+    MobEntity* m = find_mob(id);
+    if (!m || !m->alive()) continue;
+    const bool hurt = hired ? std::find(m->hurt_hired.begin(), m->hurt_hired.end(), whom) != m->hurt_hired.end() : m->noted(friendly->char_id, MobEntity::kHurtThem);
+    if (hurt) m->note(healer.char_id, what);
+  }
 }
 
 // What is so for a while, rather than done at a stroke.

@@ -75,7 +75,7 @@ inline constexpr std::string_view kAsleepWin = "asleep_win";     // slain while 
 inline constexpr std::string_view kFeigned = "feigned";          // play dead, and what was after them believes it
 // Phase 80: and in company (a group, or a hired companion):
 inline constexpr std::string_view kTogether = "together";        // slain by them and somebody with them
-inline constexpr std::string_view kFront = "front";              // ... having hurt them, and nobody with them
+inline constexpr std::string_view kFront = "front";              // slain by them, with help, having hurt them and nobody with them
 inline constexpr std::string_view kBehind = "behind";            // ... having hurt somebody with them, and not them
 inline constexpr std::string_view kKeptUp = "kept_up";           // ... having hurt somebody with them, whom they healed while it lasted
 inline constexpr std::string_view kOneDown = "one_down";         // ... while another was after them all, and left alone till then

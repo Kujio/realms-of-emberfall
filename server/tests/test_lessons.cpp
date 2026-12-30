@@ -521,6 +521,8 @@ TEST_CASE("feats: who was hurt says who stood in front", "[lessons][feats][compa
       {feat::kFront, {MobEntity::kMateAtIt, MobEntity::kHurtThem}, true},
       {feat::kFront, {MobEntity::kMateAtIt, MobEntity::kHurtThem, MobEntity::kMateHurt}, false},
       {feat::kFront, {MobEntity::kMateAtIt}, false},
+      {feat::kFront, {MobEntity::kMateMended, MobEntity::kHurtThem}, true},  // a healer who never struck
+      {feat::kTogether, {MobEntity::kMateMended, MobEntity::kHurtThem}, false},
       {feat::kFront, {MobEntity::kHurtThem}, false},  // alone
       {feat::kBehind, {MobEntity::kMateAtIt, MobEntity::kMateHurt}, true},
       {feat::kBehind, {MobEntity::kMateAtIt, MobEntity::kMateHurt, MobEntity::kHurtThem}, false},
@@ -616,6 +618,53 @@ TEST_CASE("feats: healing a stranger is no part of a fight in company", "[lesson
     CHECK_FALSE(f.m(other).noted(f.p().char_id, MobEntity::kMendedAgainstIt));
     f.zone.set_groups(nullptr);
   }
+}
+
+TEST_CASE("feats: a healer behind the one in front, and which of two companions was healed", "[lessons][feats][company]") {
+  // A hired healer mends the one in front: that is company, though they strike nothing.
+  Field f("warrior", 20, {}, feat::kFront);
+  f.p().companions = {};
+  const EntityId m = f.spawn(foe(20), 0, -3);
+  f.m(m).stunned_until = f.zone.now() + 100000;
+  f.m(m).note(f.p().char_id, MobEntity::kHurtThem);
+  const EntityId healer = f.zone.add_player(with_spells(as_class(at(3, 0, "Menda", 20), "cleric"), {"mending_light"}));
+  GroupRegistry groups{6};
+  f.zone.set_groups(&groups);
+  REQUIRE(groups.invite(f.p().char_id, f.p().name, f.zone.find(healer)->char_id, 1e9).ok());
+  REQUIRE(groups.accept(f.zone.find(healer)->char_id, "Menda").ok());
+  f.p().hp = f.p().stats.max_hp / 2;
+  f.run(25);
+  f.zone.cast_spell(healer, 0, f.me, f.sink);
+  f.run(100);
+  CHECK(f.m(m).noted(f.zone.find(healer)->char_id, MobEntity::kMendedAgainstIt));  // (it is the other one who is asked for a feat)
+  f.zone.set_target(f.me, m, f.sink);
+  f.zone.set_auto_attack(f.me, true, f.sink);
+  f.finish(m, [&] { f.run(20); });
+  CHECK(f.done());
+  f.zone.set_groups(nullptr);
+
+  // Two companions, two creatures: healing the one tells the other's creature nothing.
+  Field h("cleric", 10, {"mending_light"}, feat::kKeptUp, true);
+  const EntityId a = h.spawn(foe(10), 0, -10), b = h.spawn(foe(10), 6, -10);
+  for (const EntityId x : {a, b}) h.m(x).stunned_until = h.zone.now() + 100000;
+  h.m(a).note_hired_hurt(h.p().char_id, h.companion());
+  h.m(b).note_hired_hurt(h.p().char_id, h.companion() + 100000);
+  h.m(h.companion()).hp = h.m(h.companion()).stats.max_hp / 2;
+  h.cast(0, h.companion());
+  CHECK(h.m(a).noted(h.p().char_id, MobEntity::kMendedAgainstIt));
+  CHECK_FALSE(h.m(b).noted(h.p().char_id, MobEntity::kMendedAgainstIt));
+}
+
+TEST_CASE("feats: a slow poison on a companion hurts them too", "[lessons][feats][company]") {
+  Field f("wizard", 10, {"ember_dart"}, feat::kBehind, true);
+  const EntityId m = f.spawn(foe(10), 0, -20);
+  f.m(m).stunned_until = f.zone.now() + 100000;
+  const AbilityDef* venom = content().find_spell("creeping_blight");
+  REQUIRE(venom);
+  const ActiveBuff b = build_buff(*venom, 10, m, 0, "a foe", f.zone.now(), 1.0f / kDt, content().rules.spells);
+  f.m(f.companion()).buffs.push_back(b);
+  CHECK(f.until(20 * 30, [&] { return f.m(m).noted(f.p().char_id, MobEntity::kMateHurt); }));
+  CHECK(f.m(m).hurt_hired == std::vector<EntityId>{f.companion()});
 }
 
 TEST_CASE("feats: one brought down while another waits", "[lessons][feats][company]") {

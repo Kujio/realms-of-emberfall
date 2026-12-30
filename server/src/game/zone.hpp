@@ -531,8 +531,9 @@ struct MobEntity {
   std::vector<std::pair<std::int64_t, int>> damage_by;  // char id -> damage dealt (loot/XP rights)
   // Phase 79: by char id, what there has been between it and them in this fight, for the lessons (zone_lessons.cpp). Phase 80:
   // and between it and those who are with them (`Mate...`: hired companions; other players have notes of their own).
-  enum Fought : std::uint8_t { kHurtThem = 1, kPetAtIt = 2, kMateHurt = 4, kMateAtIt = 8, kStruckIt = 16, kMendedAgainstIt = 32 };
+  enum Fought : std::uint8_t { kHurtThem = 1, kPetAtIt = 2, kMateHurt = 4, kMateAtIt = 8, kStruckIt = 16, kMendedAgainstIt = 32, kMateMended = 64 };
   std::vector<std::pair<std::int64_t, std::uint8_t>> fought;
+  std::vector<EntityId> hurt_hired;  // which hired companions it has hurt
   void note(std::int64_t char_id, Fought what) {
     for (auto& [cid, had] : fought)
       if (cid == char_id) {
@@ -546,7 +547,12 @@ struct MobEntity {
       if (cid == char_id) return (had & what) != 0;
     return false;
   }
+  void note_hired_hurt(std::int64_t owner_char_id, EntityId companion_id) {
+    note(owner_char_id, kMateHurt);
+    if (std::find(hurt_hired.begin(), hurt_hired.end(), companion_id) == hurt_hired.end()) hurt_hired.push_back(companion_id);
+  }
   void forget_hurts() {
+    hurt_hired.clear();
     damage_by.clear();
     fought.clear();
   }
@@ -1687,6 +1693,8 @@ class Zone {
   void feat_done(PlayerEntity& p, std::string_view what, ZoneSink& sink);
   void feat_pull(PlayerEntity& p, const MobEntity& m, ZoneSink& sink);  // about to be harmed by them: a fight begun from afar?
   void feat_mended(PlayerEntity& healer, EntityId whom, ZoneSink& sink);  // they healed somebody else who was hurt
+  // Phase 80: they (or their hired companion: `what`) healed somebody of their company: noted by whatever had hurt that one.
+  void note_mended(const PlayerEntity& healer, EntityId whom, MobEntity::Fought what);
   void company_feats(PlayerEntity& p, const MobEntity& m, ZoneSink& sink);  // Phase 80: a kill in company, and who did what for it
   void refresh_feats(PlayerEntity& p) const;                            // PlayerEntity::feats, whenever a step has changed
   bool feat_counts(const PlayerEntity& p, const MobEntity& m) const;  // worth the trouble: no dummy, pet or townsperson, nor grey

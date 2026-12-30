@@ -355,7 +355,7 @@ void Zone::damage_pet(MobEntity& pet, int damage, EntityId source, ZoneSink& sin
   if (PlayerEntity* owner = find(pet.owner)) mark_combat(*owner);
   if (Companion* c = pet.companion.get()) {  // Phase 62
     c->fought_tick = tick_;
-    if (MobEntity* by = find_mob(source)) by->note(pet.owner_char, MobEntity::kMateHurt);  // Phase 80
+    if (MobEntity* by = find_mob(source)) by->note_hired_hurt(pet.owner_char, pet.id);  // Phase 80
     if (pet.hp > 0 && c->casting && !rng_.chance(concentration_chance(c->body.channeling, damage, pet.stats.max_hp, rules_.spells))) companion_stop_cast(pet, sink);
   }
   if (pet.hp > 0) return;

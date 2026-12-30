@@ -1031,6 +1031,7 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
         }
       } else if (mm->is_pet()) {  // Phase 20: a boss's DoT on a pet
         if (PlayerEntity* owner = find(mm->owner)) event_note_taken(*owner, mm->event_hurt, t.caster, std::min(-t.amount, mm->hp));  // Phase 65
+        if (MobEntity* by = mm->companion ? find_mob(t.caster) : nullptr) by->note_hired_hurt(mm->owner_char, mm->id);  // Phase 80
         damage_pet(*mm, -t.amount, 0, sink, false);
       } else {  // a world-cast DoT (force_effect): damage without loot or XP credit
         mm->hp -= -t.amount;

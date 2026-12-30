@@ -165,7 +165,7 @@ def open_to(qid: str, lvl: int, by_id: dict[str, dict], known: dict[tuple[str, i
         return known[qid, lvl]
     known[qid, lvl] = False  # (one that comes back to itself can never be done)
     q = by_id.get(qid)
-    if q is None or q.get("level", 1) > lvl or q.get("classes") or q.get("group", 1) > 1 or q.get("repeatable"):
+    if q is None or q.get("level", 1) > lvl or q.get("classes") or q.get("group", 1) > 1 or q.get("repeatable") or any(s.get("act") == "feat" for s in q.get("steps", [])):
         return False
     known[qid, lvl] = all(open_to(p, lvl, by_id, known) for p in q.get("prereqs", []))
     return known[qid, lvl]

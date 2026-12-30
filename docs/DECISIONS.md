@@ -3597,6 +3597,7 @@ is another game's race name, and it was replaced.
 - **Group lessons are five feats, for three parts.** In front (it hurt you and nobody with you), behind (it hurt somebody with you and never you), and healing somebody it was hurting. Each class has exactly one of the three. "Together" comes before them and "one at a time" after.
 - **They are judged by who was hurt, not by threat.** Threat is a number the player never sees. Who got bitten, everybody saw.
 - **One down while another waits** allows for a quarter of its health: songs, damage shields and a companion's stray blow would spoil it otherwise.
+- **For the one in front, somebody who only heals is company too.** The teacher tells tanks to bring a healer, so a healer who never strikes must count. For "together" both have to hit.
 - **Players in the group and hired companions are company; servants are not.** A wolf spirit teaches nothing about groups.
 - **What passed between a creature and each player is one list of flags** on the creature, in place of two lists of names, and is forgotten when it goes home.
 - **Camps set by hand come after those the seed scatters**, so that nothing already in a zone moved.
