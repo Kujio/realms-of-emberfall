@@ -1560,7 +1560,8 @@ func _on_world_message(msg: Dictionary) -> void:
 				hud.spells.call("set_buffs", who, msg["buffs"], false)
 		Proto.TRAINER_WINDOW:
 			last_trainer = msg
-			hud.crafts.call("close_windows")
+			_close_offers()
+			hud.world_ui.call("close_dialog")  # Phase 79: they may have spoken of lessons first
 			hud.spells.call("show_trainer", msg)
 		Proto.REZ_OFFER:
 			hud.spells.call("show_rez", msg)
@@ -1602,6 +1603,7 @@ func _on_world_message(msg: Dictionary) -> void:
 		Proto.NPC_DIALOG:
 			last_dialog = msg
 			_close_offers()
+			hud.spells.call("close_trainer")
 			hud.world_ui.call("show_dialog", msg)
 		Proto.QUEST_JOURNAL:
 			quest_journal = msg

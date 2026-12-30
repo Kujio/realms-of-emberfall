@@ -48,8 +48,12 @@ void Zone::refresh_guide_people() {
   guide_day_ = today();
   guide_offers_.clear();
   for (const auto& q : content_.quests) {
-    const NpcDef* giver = content_.find_npc(q.giver);
-    if (giver && giver->zone == def_.id && quest_on_offer(q)) guide_offers_[giver].push_back(&q);
+    const auto has = [&](const std::string& id) {
+      const NpcDef* giver = content_.find_npc(id);
+      if (giver && giver->zone == def_.id && quest_on_offer(q)) guide_offers_[giver].push_back(&q);
+    };
+    if (!q.lesson()) has(q.giver);
+    for (const auto& id : q.teachers) has(id);  // Phase 79
   }
 }
 
@@ -128,8 +132,7 @@ proto::QuestGuide Zone::quest_guide(const PlayerEntity& p) {
     const ZoneLineDef& l = def_.zone_lines[w->line];
     out.goals.push_back({q.id, kGoalWayOut, l.x, l.z, std::max(l.hx, l.hz), 0, zone, z->name.substr(0, 64)});
   };
-  const auto see = [&](const QuestDef& q, const std::string& npc_id) {
-    const NpcDef* n = content_.find_npc(npc_id);
+  const auto see_them = [&](const QuestDef& q, const NpcDef* n) {
     if (!n) return;
     if (n->zone != def_.id) return towards(q, n->zone);
     waiting.push_back(n);
@@ -142,6 +145,7 @@ proto::QuestGuide Zone::quest_guide(const PlayerEntity& p) {
         out.goals.push_back({q.id, kGoalPerson, x, z, 0.0f, who.id, def_.id, n->name.substr(0, 64)});
       }
   };
+  const auto see = [&](const QuestDef& q, const std::string& npc_id) { see_them(q, content_.find_npc(npc_id)); };
 
   // Phase 78: first of all, where they left what they carried.
   for (const GuideFallen& f : guide_fallen_)
@@ -156,7 +160,7 @@ proto::QuestGuide Zone::quest_guide(const PlayerEntity& p) {
     const QuestDef* q = content_.find_quest(a.id);
     if (!q || a.step < 0) continue;
     if (a.step >= static_cast<int>(q->steps.size())) {
-      see(*q, q->turn_in_npc());
+      see_them(*q, quest_person(*q, true));
       continue;
     }
     const QuestStepDef& s = q->steps[static_cast<std::size_t>(a.step)];
@@ -168,6 +172,13 @@ proto::QuestGuide Zone::quest_guide(const PlayerEntity& p) {
     if (s.type == QuestStepType::Act) {  // Phase 78: to a place, to somebody, or (sizing up, picking up) among what is hunted next
       if (s.act == act::kVisit) towards(*q, s.what);
       else if (!s.npc.empty()) see(*q, s.npc);
+      else if (s.act == act::kLearn && q->lesson()) see_them(*q, quest_person(*q, false));  // Phase 79: its scroll is theirs to sell
+      else if (s.act == act::kHire) {
+        std::vector<const NpcDef*> hirers;
+        for (const auto& n : content_.npcs)
+          if (n.role == "recruiter") hirers.push_back(&n);
+        see_them(*q, nearest_npc(hirers));
+      }
       else if (s.act == act::kConsider || s.act == act::kLoot)
         for (std::size_t i = static_cast<std::size_t>(a.step) + 1; i < q->steps.size(); ++i)
           if (q->steps[i].type == QuestStepType::Kill) {
@@ -210,7 +221,7 @@ proto::QuestGuide Zone::quest_guide(const PlayerEntity& p) {
     if (mark != 0) out.marks.push_back({who.id, mark});
   }
   if (const QuestDef* q = p.next_quest) {  // Phase 78
-    const NpcDef* n = content_.find_npc(q->giver);
+    const NpcDef* n = quest_person(*q, false);
     const ZoneDef* z = n ? content_.find_zone(n->zone) : nullptr;
     const WayOut* w = z && z->id != def_.id ? way_out(z->id) : nullptr;
     const auto here = std::find_if(guide_people_.begin(), guide_people_.end(), [&](const GuidePerson& g) { return g.def == n; });
@@ -236,7 +247,7 @@ const QuestDef* Zone::find_next_quest(const PlayerEntity& p) {
     if (q.first_steps && q.prereqs.empty() && !p.quests.untouched()) continue;  // (another city's: they have had theirs)
     if (quest_suits(q, p.level, 0) >= least || p.quests.can_accept(q, p.level, p.class_id, guide_day_) != QuestRefusal::None) continue;
     if (std::any_of(q.steps.begin(), q.steps.end(), [](const QuestStepDef& s) { return s.type == QuestStepType::Craft; })) continue;
-    const NpcDef* n = content_.find_npc(q.giver);
+    const NpcDef* n = quest_person(q, false);
     if (!n || (!n->faction.empty() && content_.find_faction(n->faction) && refuses_service(regard(p, n->faction)))) continue;
     int zones = 0;
     if (n->zone == def_.id) {

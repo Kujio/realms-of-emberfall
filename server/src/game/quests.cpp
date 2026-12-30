@@ -39,6 +39,10 @@ bool QuestBook::done_in(std::string_view id, std::int64_t week) const {
   return std::any_of(weekly_.begin(), weekly_.end(), [&](const auto& d) { return d.second > week || (d.second == week && d.first == id); });
 }
 
+bool QuestDef::given_by(std::string_view npc) const {
+  return giver == npc || std::find(teachers.begin(), teachers.end(), npc) != teachers.end();
+}
+
 bool QuestBook::has_slain(std::string_view boss) const { return std::find(slain_.begin(), slain_.end(), boss) != slain_.end(); }
 
 bool QuestBook::slay(std::string_view boss) {

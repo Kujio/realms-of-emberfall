@@ -13,7 +13,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-ACTS = ("ability", "sit", "wear", "consider", "loot", "visit", "hire", "delve")  # quests.hpp act::kAll
+ACTS = ("ability", "sit", "wear", "consider", "loot", "visit", "hire", "delve", "learn", "feat")  # quests.hpp act::kAll
+FEATS = ("guard", "hold_two", "shed", "pull", "caught", "two_ills", "unseen", "bare_win", "untouched", "pet_win", "mend", "ward_other", "twist", "three_songs",
+         "slept", "asleep_win", "feigned")  # quests.hpp feat::kAll
 SLOTS = ("head", "face", "neck", "shoulders", "back", "chest", "arms", "wrist1", "wrist2", "hands", "finger1", "finger2", "waist", "legs", "feet",
          "primary", "secondary", "ranged", "ammo", "ear1", "ear2")
 # When a tip may be shown (client/scripts/ui/tips_ui.gd): each once.
@@ -42,7 +44,7 @@ def check_words(c, w: str, text, most: int, known: set[str]) -> None:
         c.err(f"{w}: a brace that names no action")
 
 
-def check_step(c, w: str, s: dict, npcs: dict, zones: dict, known: set[str]) -> None:
+def check_step(c, w: str, s: dict, npcs: dict, zones: dict, known: set[str], abilities: dict) -> None:
     if "how" in s:
         check_words(c, f"{w}: how", s["how"], 240, known)
         if isinstance(s["how"], str) and len(s["how"].encode("utf-8")) > 240 >= len(s["how"]):
@@ -60,6 +62,15 @@ def check_step(c, w: str, s: dict, npcs: dict, zones: dict, known: set[str]) -> 
     elif kind == "wear":
         if what not in SLOTS:
             c.err(f"{w}: wear names '{what}', which is no slot")
+    elif kind == "learn":  # Phase 79
+        if not (abilities.get(what) or {}).get("is_spell"):
+            c.err(f"{w}: learn names '{what}', which is no spell")
+    elif kind == "feat":
+        if what not in FEATS:
+            c.err(f"{w}: feat names '{what}', which nobody can bring off")
+    elif kind == "ability":
+        if what and what not in abilities:
+            c.err(f"{w}: ability names '{what}', which is none")
     elif what:
         c.err(f"{w}: act '{kind}' has no 'what'")
     if "npc" in s and not isinstance(s["npc"], str):
@@ -68,7 +79,35 @@ def check_step(c, w: str, s: dict, npcs: dict, zones: dict, known: set[str]) -> 
         c.err(f"{w}: act step npc '{s['npc']}' is not an NPC")
 
 
-def check_quest(c, q: dict, npcs: dict, items: dict, zones: dict, classes: list[dict], max_level: int, known: set[str]) -> None:
+def check_lesson(c, w: str, q: dict, npcs: dict, abilities: dict) -> None:
+    """Phase 79: a lesson is one class's, taught by those who teach it, and asks for nothing its pupils cannot have yet."""
+    teach, cls = q["teachers"], q.get("classes") or []
+    if not isinstance(teach, list) or not teach or not all(isinstance(t, str) for t in teach):
+        c.err(f"{w}: teachers must be a list of NPCs")
+        return
+    if len(cls) != 1 or any(q.get(k) for k in ("repeatable", "daily", "weekly", "epic", "first_steps", "turn_in", "give")):
+        c.err(f"{w}: a lesson is for one class, once, and ends with those who teach it")
+    if teach[0] != q.get("giver"):
+        c.err(f"{w}: a lesson's giver is the first of its teachers")
+    if len(set(teach)) != len(teach):
+        c.err(f"{w}: names a teacher twice")
+    for t in teach:
+        n = npcs.get(t)
+        if n is None:
+            c.err(f"{w}: teacher '{t}' is not an NPC")
+        elif n.get("role") not in ("trainer", "questgiver"):
+            c.err(f"{w}: teacher '{t}' must have role trainer or questgiver")
+        elif n["role"] == "trainer" and not set(cls) & set(n.get("classes", [])):
+            c.err(f"{w}: teacher '{t}' does not teach a {', '.join(cls)}")
+    level = q.get("level") if isinstance(q.get("level"), int) else 1
+    least = q["min_level"] if isinstance(q.get("min_level"), int) else max(1, level - 5)  # (as the server has it)
+    for s in q.get("steps", []):
+        a = abilities.get(s.get("what")) if isinstance(s, dict) and s.get("act") in ("learn", "ability") else None
+        if a and (a.get("type") == "passive" or [a.get("class")] != cls or a.get("level", 1) > least):
+            c.err(f"{w}: asks for '{s['what']}', which its pupils cannot have at level {least}")
+
+
+def check_quest(c, q: dict, npcs: dict, items: dict, zones: dict, classes: list[dict], max_level: int, known: set[str], abilities: dict) -> None:
     w, lvl = f"quest '{q.get('id')}'", q.get("level", 1)
     top = q.get("max_level", 0)
     if isinstance(top, bool) or not isinstance(top, int) or (top != 0 and not lvl <= top <= max_level):
@@ -93,7 +132,9 @@ def check_quest(c, q: dict, npcs: dict, items: dict, zones: dict, classes: list[
                 c.err(f"{w}: kit piece '{it['id']}' cannot be worn by all who wear {armor}")
     for s in q.get("steps", []):
         if isinstance(s, dict):
-            check_step(c, w, s, npcs, zones, known)
+            check_step(c, w, s, npcs, zones, known, abilities)
+    if "teachers" in q:
+        check_lesson(c, w, q, npcs, abilities)
 
 
 def check_mob(c, m: dict) -> None:
@@ -152,11 +193,12 @@ def ladder(city: dict, quests: list[dict], npcs: dict, mobs: dict, zones: dict) 
     return out
 
 
-def check(c, cities: list[dict], quests: list[dict], npcs: dict, mobs: dict, items: dict, zones: dict, classes: list[dict], max_level: int, tips) -> None:
+def check(c, cities: list[dict], quests: list[dict], npcs: dict, mobs: dict, items: dict, zones: dict, classes: list[dict], max_level: int, tips, abilities: dict) -> None:
+    """`abilities`: every ability and spell by id, the spells with "is_spell"."""
     known = actions()
     by_id = {q.get("id"): q for q in quests}
     for q in quests:
-        check_quest(c, q, npcs, items, zones, classes, max_level, known)
+        check_quest(c, q, npcs, items, zones, classes, max_level, known, abilities)
     for m in mobs.values():
         check_mob(c, m)
     for z in zones.values():

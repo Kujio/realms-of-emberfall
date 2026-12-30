@@ -348,7 +348,11 @@ TEST_CASE("one with nothing on hand is told what would suit them", "[first][guid
     REQUIRE(g.next.size() == 1);
     const QuestDef& q = quest(g.next[0].quest_id);
     CHECK(std::abs(q.level - level) <= 1);
-    CHECK(g.next[0].who == content().find_npc(q.giver)->name);
+    if (q.lesson()) {  // (any of those who teach it: the nearest)
+      CHECK(std::any_of(q.teachers.begin(), q.teachers.end(), [&](const std::string& id) { return content().find_npc(id)->name == g.next[0].who; }));
+    } else {
+      CHECK(g.next[0].who == content().find_npc(q.giver)->name);
+    }
     CHECK_FALSE(g.next[0].zone.empty());
     CHECK(q.epic == false);
     // With something on hand, nothing: and nothing they have said no to is lost by that.

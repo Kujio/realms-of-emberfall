@@ -209,17 +209,21 @@ func _build_spellbook() -> void:
 
 
 func _build_trainer() -> void:
-	var parts: Array = _window("Trainer", Vector2(930, 70), Vector2(330, 460))
+	# Phase 79: left of the minimap and the quest tracker (which are drawn over it), under the target's frame, above the gems.
+	var parts: Array = _window("Trainer", Vector2.ZERO, Vector2(366, 420))
 	_trainer_win = parts[0]
+	_trainer_win.name = "TrainerWindow"
+	_anchor(_trainer_win, Vector4(1.0, 0.0, 1.0, 0.0), Vector4(-676, 136, -310, 556))
 	_trainer_title = parts[2]
 	_trainer_greeting = UI.label(parts[1], "")
 	_trainer_greeting.add_theme_font_size_override("font_size", 12)
-	_trainer_greeting.custom_minimum_size = Vector2(310, 0)
+	_trainer_greeting.custom_minimum_size = Vector2(340, 0)
 	_trainer_coin = Label.new()
 	_trainer_coin.add_theme_color_override("font_color", Color(1.0, 0.85, 0.4))
 	(parts[1] as VBoxContainer).add_child(_trainer_coin)
 	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(320, 340)
+	scroll.custom_minimum_size = Vector2(350, 280)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	(parts[1] as VBoxContainer).add_child(scroll)
 	_trainer_list = VBoxContainer.new()
 	_trainer_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -311,6 +315,7 @@ func free_gem() -> int:
 func toggle_spellbook() -> void:
 	_book_win.visible = not _book_win.visible
 	if _book_win.visible:
+		_trainer_win.visible = false
 		_rebuild_book()
 
 
@@ -452,7 +457,9 @@ func show_trainer(msg: Dictionary) -> void:
 	_trainer_title.text = "%s - trainer" % str(msg["name"])
 	_trainer_greeting.text = "\"%s\"" % str(msg["greeting"]) if str(msg["greeting"]) != "" else ""
 	_rebuild_trainer()
+	_book_win.visible = false  # (they share the place)
 	_trainer_win.visible = true
+	_trainer_win.reset_size.call_deferred()  # (the greeting wraps only once it has its width)
 
 
 func _rebuild_trainer() -> void:
@@ -466,6 +473,7 @@ func _rebuild_trainer() -> void:
 		var known: bool = bool(e["known"]) or spells.has(str(e["spell_id"]))
 		l.text = "L%d  %s" % [int(e["level"]), str(e["name"])]
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		l.modulate = Color(0.55, 0.55, 0.55) if known else Color.WHITE
 		row.add_child(l)
 		var price: Label = Label.new()

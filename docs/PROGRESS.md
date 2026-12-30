@@ -49,6 +49,7 @@ the gaps recorded below.
 - [x] Phase 76: Deeper delves (an elder keeper on every fifth floor, with a hoard behind it to choose from; doors that shut; floors that ask for something: wards to break, a captive to free, a lamp to hold; orcs of our own, and an eighth kind of place; a list for those who went alone; version 0.69.0, protocol v47, schema v19)
 - [x] Phase 77: Guild halls (three halls modelled in Blender for a guild to buy, with a vault and a banker in each, and crafting stations in the larger two; 22 trophies for what its members have slain; a crest of the guild's own on cloaks and banners; version 0.70.0, protocol v48, schema v20)
 - [x] Phase 78: The first hour (a guide and a practice yard in each starting city, a card and a light that lead new characters through their first steps, fifteen tips, "What next?" when there is no quest in hand, quests for every level from 1 to 10 with a first companion and a first delve; version 0.71.0, protocol v49)
+- [x] Phase 79: Class lessons (three quests for each of the 14 classes, levels 3 to 17, that teach what sets it apart: holding a creature's eye, twisting songs, pulling, sleep, servants, playing dead; the trainers give them, and seven new teachers for warriors, rogues and monks; version 0.72.0, protocol v49)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
@@ -89,6 +90,28 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 79: Class lessons (completed 2026-12-29, version 0.72.0)
+
+The protocol stays at v49 and the database at schema v20. Clients of 0.71.0 can still play; only the new one shows a lesson on the guide card.
+
+**Why**: the first steps are the same for everybody, and nothing said what a class is for. A magician could reach level 10 without ever letting the servant go first, and an enchanter without a creature left asleep.
+
+**Done**
+- **42 lessons**, three for each class, one after another, at about levels 3, 6 and 9 (the monk's and the necromancer's last ones wait for playing dead, at 17 and 15). They ask for the class's own abilities by name, for scrolls to be learned, and for 17 **feats**: things brought off in a real fight, such as a creature drawn off a companion, a fight won while another creature sleeps, or three songs kept up at once.
+- **Whoever teaches the class gives them**, in any city, and any of them hears how it went. A trainer with something to teach says so first, with "Show me what you can teach." for the scrolls; with nothing, the scrolls open at once as before.
+- **Seven new teachers** for the classes that learn no scrolls: warriors and rogues in all three cities, monks in Emberhold, where they all begin.
+- A new level says so when a lesson opens, and who gives it.
+- **The guide card** shows a lesson as it does the first steps: what to do, how, and where the nearest teacher is. Rewards: experience, coin towards the next scroll, a piece of armour each. The last one gives the title "the Well-Taught".
+- **The trainer's window** opens clear of the minimap and the quest list, which used to cover its "Buy" buttons, and takes the place of the talk that led to it.
+
+**Checks**: fourteen server tests, among them one for each feat with what does not count; eleven more broken copies for the validator's self-test; client tests for the card and the window. `--autotest --lessons` plays a wizard's first lesson through in the real client, from the trainer's words over the scroll to two fights begun from afar, and is part of the client test in CI. The test of a city that nobody defends now takes three fights together: with seven more people in the cities its one fight came out differently.
+
+**Stubbed / left out**
+- Some feats need a companion or a group, and the lesson says so; the first hire is still free only once.
+- There are no lessons after these: what a class learns from level 20 on is told nowhere but in its spells.
+
+**Next**: homes for players; furniture to choose for halls; lessons for groups (who pulls, who heals, whom to strike first).
 
 ### Phase 78: The first hour (completed 2026-12-29, version 0.71.0)
 

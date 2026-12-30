@@ -321,6 +321,7 @@ struct PlayerEntity {
   const QuestDef* next_quest = nullptr;  // Phase 78: what would suit them, with nothing on hand (looked for again now and then)
   std::uint32_t next_quest_tick = 0;
   std::vector<std::string> bodies;  // Phase 78: the zones their bodies lie in, as last looked up
+  bool feats = false;               // Phase 79: the step they are on in some quest is a feat (as of send_journal)
   struct SharedQuest {             // Phase 60: a quest a group mate has offered (quest nullptr = none)
     const QuestDef* quest = nullptr;
     std::int64_t from_char = 0;
@@ -528,6 +529,14 @@ struct MobEntity {
   std::uint32_t state_tick = 0;
   ThreatTable threat;
   std::vector<std::pair<std::int64_t, int>> damage_by;  // char id -> damage dealt (loot/XP rights)
+  // Phase 79: of players with a feat to bring off (PlayerEntity::feats), by char id: whom it has hurt, and whose pet has hurt it.
+  std::vector<std::int64_t> struck;
+  std::vector<std::int64_t> bitten_by;
+  void forget_hurts() {
+    damage_by.clear();
+    struck.clear();
+    bitten_by.clear();
+  }
   std::uint32_t swing_ready_tick = 0;
   std::uint32_t stunned_until = 0;
   std::uint32_t last_melee_tick = 0;
@@ -1659,8 +1668,20 @@ class Zone {
   void quest_on_craft(PlayerEntity& p, const RecipeDef& r, ZoneSink& sink);  // Phase 16
   void quest_progress(PlayerEntity& p, const std::vector<std::string>& moved, ZoneSink& sink);
   // Phase 78: `p` has done `act` (quests.hpp); and the acts that are already so: they are there, wear it, have company.
-  void quest_on_act(PlayerEntity& p, std::string_view act, ZoneSink& sink);
+  void quest_on_act(PlayerEntity& p, std::string_view act, ZoneSink& sink, std::string_view what = {});
   void quest_settle_acts(PlayerEntity& p, ZoneSink& sink);
+  // Phase 79 (zone_lessons.cpp): the lessons of a class, and the feats they ask for.
+  void feat_done(PlayerEntity& p, std::string_view what, ZoneSink& sink);
+  bool feat_counts(const PlayerEntity& p, const MobEntity& m) const;  // worth the trouble: no dummy, pet or townsperson, nor grey
+  void feats_on_kill(const MobEntity& m, const std::vector<std::int64_t>& party, ZoneSink& sink);
+  void feats_each_second(PlayerEntity& p, ZoneSink& sink);
+  void feat_songs(PlayerEntity& p, ZoneSink& sink);
+  bool lesson_waits(const PlayerEntity& p, const NpcDef& n) const;    // `n` has one for them, or hears how theirs goes
+  void tell_of_lessons(PlayerEntity& p, int from_level, ZoneSink& sink);  // ... that their new level has opened
+  void send_trainer_window(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
+  // Who gives (or hears the end of) a quest: for a lesson, the nearest of its teachers.
+  const NpcDef* quest_person(const QuestDef& q, bool ending);
+  const NpcDef* nearest_npc(const std::vector<const NpcDef*>& of);
   void practice_rest(MobEntity& m);  // a dummy nobody has hit for a while is whole again
   void send_journal(PlayerEntity& p, ZoneSink& sink);
   // Phase 60: takes a quest on (whatever the giver hands over with it included). "" = taken, else why not.

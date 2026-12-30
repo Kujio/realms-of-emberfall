@@ -41,6 +41,7 @@ add_executable(emberfall-tests
   test_deeds.cpp
   test_board.cpp
   test_first_steps.cpp
+  test_lessons.cpp
   test_guide.cpp
   test_social.cpp
   test_group_zone.cpp

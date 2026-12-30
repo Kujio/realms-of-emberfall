@@ -274,7 +274,10 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
         if qid in ids:
             c.err(f"{w}: defined twice")
         ids.add(qid)
-        qnpc(w, q.get("giver"), "giver")
+        if "teachers" in q:  # Phase 79: tools/first_hour_check.py
+            pass
+        else:
+            qnpc(w, q.get("giver"), "giver")
         if q.get("turn_in"):
             qnpc(w, q["turn_in"], "turn_in")
         lvl = int(q.get("level", 1))

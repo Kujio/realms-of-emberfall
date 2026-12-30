@@ -1,3 +1,24 @@
+# Realms of Emberfall 0.72.0
+
+Class lessons. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.71.0 can still play, but only the new one shows the lessons on the guide card. Update the server first.
+
+## Downloads
+
+- `EmberfallSetup-0.72.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.72.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Lessons for every class**: three short quests each, from level 3 on, that teach what your class does best. Let your servant take the blows, keep three songs going, put one creature to sleep while you fight another, draw a beast off a friend, shake one off onto somebody bigger, or play dead.
+- **Your trainer gives them**, in any city, and any trainer of your class will hear how it went. Warriors, rogues and monks have teachers of their own now.
+- **The guide card** says how each step is done, and where your nearest teacher is. You are told when a new level opens a lesson.
+- **Rewards**: experience, coin for your next scroll, a piece of armour each time, and a title for the last.
+- **The trainer's window no longer opens under the minimap and the quest list**, where they covered the Buy buttons.
+
 # Realms of Emberfall 0.71.0
 
 The first hour. The protocol is now v49: **update the server and the clients together**. The database is unchanged (schema v20).

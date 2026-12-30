@@ -37,7 +37,8 @@ namespace ef::game {
 // Phase 16: Craft counts successful combines of a recipe (made, not bought).
 enum class QuestStepType : std::uint8_t { Kill, Collect, Talk, Craft, Act };
 
-// Phase 78: what an act step may ask for. `what` says which: the slot worn on (wear), the zone (visit); else it is empty.
+// Phase 78: what an act step may ask for. `what` says which: the slot worn on (wear), the zone (visit), the spell (learn), the feat
+// (feat, below), or which ability (ability; empty = any); else it is empty.
 namespace act {
 inline constexpr std::string_view kAbility = "ability";  // use an ability, or finish casting a spell
 inline constexpr std::string_view kSit = "sit";
@@ -47,12 +48,40 @@ inline constexpr std::string_view kLoot = "loot";        // open the corpse of a
 inline constexpr std::string_view kVisit = "visit";      // be in zone `what`
 inline constexpr std::string_view kHire = "hire";        // have a companion join
 inline constexpr std::string_view kDelve = "delve";      // see a delve's floor to its end
-inline constexpr std::string_view kAll[] = {kAbility, kSit, kWear, kConsider, kLoot, kVisit, kHire, kDelve};
+inline constexpr std::string_view kLearn = "learn";      // Phase 79: have spell `what` in the spellbook
+inline constexpr std::string_view kFeat = "feat";        // Phase 79: bring off feat `what`
+inline constexpr std::string_view kAll[] = {kAbility, kSit, kWear, kConsider, kLoot, kVisit, kHire, kDelve, kLearn, kFeat};
 }  // namespace act
+
+// Phase 79: what a class's lessons ask to be brought off (zone_lessons.cpp sees to it): against creatures worth the trouble,
+// no straw dummy and nothing far beneath the player.
+namespace feat {
+inline constexpr std::string_view kGuard = "guard";              // taunt a creature off somebody else
+inline constexpr std::string_view kHoldTwo = "hold_two";         // two creatures at once are after them
+inline constexpr std::string_view kShed = "shed";                // make a creature turn from them to somebody else
+inline constexpr std::string_view kPull = "pull";                // begin a fight from afar
+inline constexpr std::string_view kCaught = "caught";            // slain while rooted or slowed in its steps by them
+inline constexpr std::string_view kTwoIlls = "two_ills";         // two of their lasting harms on one creature
+inline constexpr std::string_view kUnseen = "unseen";            // hidden, right by a creature that would attack
+inline constexpr std::string_view kBareWin = "bare_win";         // slain with nothing in their main hand
+inline constexpr std::string_view kUntouched = "untouched";      // slain without having hurt them
+inline constexpr std::string_view kPetWin = "pet_win";           // ... and their pet was at it
+inline constexpr std::string_view kMend = "mend";                // heal somebody else who is hurt
+inline constexpr std::string_view kWardOther = "ward_other";     // a lasting blessing on somebody else
+inline constexpr std::string_view kTwist = "twist";              // two songs of theirs on them at once
+inline constexpr std::string_view kThreeSongs = "three_songs";
+inline constexpr std::string_view kSlept = "slept";              // a creature slept their sleep to its end
+inline constexpr std::string_view kAsleepWin = "asleep_win";     // slain while they kept another asleep
+inline constexpr std::string_view kFeigned = "feigned";          // play dead, and what was after them believes it
+inline constexpr std::string_view kAll[] = {kGuard, kHoldTwo, kShed, kPull, kCaught, kTwoIlls, kUnseen, kBareWin, kUntouched, kPetWin,
+                                            kMend, kWardOther, kTwist, kThreeSongs, kSlept, kAsleepWin, kFeigned};
+}  // namespace feat
 
 // Phase 46: the NPC roles a talk or delivery step may name (speaking to one opens its window as ever).
 // Phase 66: a delve-warden trades for tallies as any quest giver does for tokens.
 inline bool quest_giver_role(std::string_view role) { return role == "questgiver" || role == "delver"; }
+// Phase 79: ... and a class's lessons are given by its teachers, who may be trainers.
+inline bool lesson_giver_role(std::string_view role) { return role == "questgiver" || role == "trainer"; }
 inline bool quest_talk_role(std::string_view role) { return role == "questgiver" || role == "vendor" || role == "banker" || role == "binder"; }
 
 struct QuestStepDef {
@@ -81,6 +110,7 @@ struct QuestDef {
   std::string name;
   std::string giver;      // npc id
   std::string turn_in;    // npc id ("" = the giver)
+  std::vector<std::string> teachers;  // Phase 79: a lesson: any of these (the giver among them) gives it and hears of its end
   int level = 1;          // recommended level (the journal shows it; XP rewards scale from it)
   int min_level = 1;
   int max_level = 0;      // Phase 78: nobody above it is asked any more (0 = no such level)
@@ -107,6 +137,9 @@ struct QuestDef {
   std::vector<std::pair<std::string, int>> faction;
   bool epic = false;      // a class epic chain's step
   const std::string& turn_in_npc() const { return turn_in.empty() ? giver : turn_in; }
+  bool lesson() const { return !teachers.empty(); }
+  bool given_by(std::string_view npc) const;
+  bool ends_at(std::string_view npc) const { return turn_in.empty() ? given_by(npc) : turn_in == npc; }
 };
 
 struct ActiveQuest {

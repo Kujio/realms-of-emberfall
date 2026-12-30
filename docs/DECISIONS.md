@@ -3574,3 +3574,16 @@ is another game's race name, and it was replaced.
 - **The pace was left alone.** It was measured first: about an hour to level 10 for every class, without a death. More experience for each kill would have made the quests worthless.
 - **The first companion costs nothing**, once for each character. Whoever has just spent their purse at a merchant's could not have finished the quest, and it is there to show what companions are for.
 - **T and L reach for whoever is beside you** when the target is none or of the wrong kind. A person clicked on is still the one spoken to.
+
+## Phase 79: Class lessons
+
+- **A lesson is brought off, not read.** "Use Soothing Trance" can be done on a wall. "Let it sleep until it wakes by itself" cannot be done without understanding it. So there is a second new kind of step beside `ability` and `learn`: a `feat`, which the server sees for itself.
+- **The feats are in code, the lessons in content.** What a feat is takes looking at the fight; which class is asked for which, in what order and in whose words, is `tools/class_lessons.py`.
+- **Feats are looked for only while asked for.** Each player carries one flag, set with their journal. Nobody else costs the tick anything.
+- **Grey creatures, straw, pets and townsfolk do not count.** Otherwise every lesson would be done on a rat.
+- **A lesson belongs to all who teach the class, not to one person.** A quest had one giver until now. Players start in three cities, and a lesson begun in one should not send anybody back there to finish it.
+- **The trainers give them, not somebody new**, where there is a trainer. One goes to them for scrolls anyway. Only the three classes without scrolls have new people.
+- **The talk comes before the scrolls only when there is a lesson to talk of.** Buying a scroll must not cost everybody another click for ever.
+- **Level 25 is the last at which they are offered**, so that nobody at level 40 is sent for by a teacher.
+- **They pay in coin for the next scroll** rather than giving it: where scrolls come from is one of the things to learn.
+- **The trainer's window shares its place with the spellbook.** Between the quest list and the chat there is room for one of them; opening the one closes the other.

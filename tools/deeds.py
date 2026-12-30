@@ -5,6 +5,8 @@ A title is what a character may put after their name ("Asha the Road-Warden"), f
 """
 from __future__ import annotations
 
+from class_lessons import last_lessons
+
 # board -> (key, name, level, dungeon or zone, group, steps as (mobs, count, text), offer). Paid in the board's seals.
 CONTRACT_SEALS = 6
 CONTRACT_XP = 0.6
@@ -119,6 +121,7 @@ def titles(quests: list[dict], mobs: dict, giver_names: dict) -> list[dict]:
                 "slain": [b for b in BOSS_TITLES if b not in ("the_obsidian_tyrant", "the_emberwyrm")]})
     out.append({"id": "heir", "text": "the Heir of Legends", "how": "Finish your class's epic quest.",
                 "any_quest": [q["id"] for q in quests if q.get("epic") and q["id"].endswith("_3")]})
+    out.append({"id": "well_taught", "text": "the Well-Taught", "how": "Finish the last lesson of your class's teachers.", "any_quest": last_lessons()})  # Phase 79
     for tid, text, n in CONTRACT_TITLES:
         out.append({"id": tid, "text": text, "how": f"Fulfil {n} weekly contract{'s' if n != 1 else ''} from the bounty boards.", "contracts": n})
     for tid, text, n in EVENT_TITLES:  # Phase 65

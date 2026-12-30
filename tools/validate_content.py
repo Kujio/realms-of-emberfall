@@ -244,7 +244,9 @@ def validate(content_dir: Path) -> list[str]:
     delves_doc = load(content_dir / "delves.json", c)
     progression_check.check_quests(c, quests, {n.get("id"): n for n in npcs}, mobs, items, {f.get("id") for f in factions},
                                    {cl.get("id") for cl in classes}, max_level, spawned, recipe_ids, group_max, event_check.token_items(events_doc) | delve_check.tally_items(delves_doc))
-    first_hour_check.check(c, cities, quests, placed_npcs(npcs, zones), mobs, items, {z.get("id"): z for z in zones}, classes, max_level, load(content_dir / "tips.json", c))  # Phase 78
+    first_hour_check.check(c, cities, quests, placed_npcs(npcs, zones), mobs, items, {z.get("id"): z for z in zones}, classes, max_level, load(content_dir / "tips.json", c),
+                           {a.get("id"): {**a, "is_spell": spell} for name, key, spell in (("abilities.json", "abilities", False), ("spells.json", "spells", True))
+                            for a in c.list_of(load(content_dir / name, c), key, name)})  # Phase 78, 79
     event_check.check_events(c, events_doc, items, mobs, zones, max_level)  # Phase 65
     delve_check.check_delves(c, delves_doc, items, mobs, zones, list(placed_npcs(npcs, zones).values()), max_level)  # Phase 66
     quests_doc = load(content_dir / "quests.json", c)
@@ -2524,6 +2526,18 @@ SELF_TESTS = [
     ("mobs.json", lambda d: _in(d, "mobs", "straw_dummy").__setitem__("aggro_radius", 8), "a practice dummy has no aggro"),
     ("mobs.json", lambda d: _in(d, "mobs", "straw_dummy").__setitem__("practice", "yes"), "'practice' must be true or false"),
     ("zones/emberhold.json", lambda d: next(s for s in d["spawns"] if s["mob"] == "straw_dummy").__setitem__("yaw", 90), "yaw must be -7..7"),
+    # Phase 79: the lessons.
+    ("quests.json", lambda d: _quest(d, "lesson_wizard_nailed")["steps"][0].__setitem__("what", "iron_challenge"), "learn names 'iron_challenge', which is no spell"),
+    ("quests.json", lambda d: _quest(d, "lesson_wizard_nailed")["steps"][0].__setitem__("what", "flame_lash"), "asks for 'flame_lash', which its pupils cannot have at level 6"),
+    ("quests.json", lambda d: _quest(d, "lesson_wizard_nailed")["steps"][1].__setitem__("what", "juggling"), "ability names 'juggling', which is none"),
+    ("quests.json", lambda d: _quest(d, "lesson_wizard_nailed")["steps"][2].__setitem__("what", "a_miracle"), "feat names 'a_miracle'"),
+    ("quests.json", lambda d: _quest(d, "lesson_wizard_nailed")["teachers"].append("nobody"), "teacher 'nobody' is not an NPC"),
+    ("quests.json", lambda d: _quest(d, "lesson_wizard_nailed")["teachers"].append("emberhold_ser_aldric"), "does not teach a wizard"),
+    ("quests.json", lambda d: _quest(d, "lesson_wizard_nailed")["teachers"].append("emberhold_banker_odell"), "must have role trainer or questgiver"),
+    ("quests.json", lambda d: _quest(d, "lesson_wizard_nailed")["teachers"].reverse(), "giver is the first of its teachers"),
+    ("quests.json", lambda d: _quest(d, "lesson_wizard_nailed")["teachers"].append(_quest(d, "lesson_wizard_nailed")["giver"]), "names a teacher twice"),
+    ("quests.json", lambda d: _quest(d, "lesson_wizard_nailed")["classes"].append("cleric"), "a lesson is for one class, once"),
+    ("quests.json", lambda d: _quest(d, "lesson_wizard_nailed").__setitem__("teachers", "archmage"), "teachers must be a list of NPCs"),
     ("tips.json", lambda d: d["tips"].pop(0), "nothing to say for 'death'"),
     ("tips.json", lambda d: d["tips"].append(dict(d["tips"][0])), "there are two for one time"),
     ("tips.json", lambda d: d["tips"][0].__setitem__("when", "birthday"), "'when' must be one of"),

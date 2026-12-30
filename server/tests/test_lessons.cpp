@@ -1,0 +1,454 @@
+// Phase 79: the lessons of each class: who teaches them, that they are open to those they are for, that a trainer talks of
+// them before opening the scrolls, and each feat they ask for: what brings it off, and what does not.
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <functional>
+
+#include "zone_support.hpp"
+
+using namespace zt;
+
+namespace {
+
+const QuestDef& quest(std::string_view id) {
+  const QuestDef* q = content().find_quest(id);
+  if (!q) throw std::runtime_error("no quest " + std::string(id));
+  return *q;
+}
+
+MobDef foe(int level, float aggro = 0.0f, float hp_mult = 50.0f, float dmg = 0.01f) {
+  MobDef m = mob("road_brigand");
+  m.id = "test_foe";
+  m.name = "a foe";
+  m.level = level;
+  m.hp_mult = hp_mult;
+  m.damage_mult = dmg;
+  m.aggro_radius = aggro;
+  m.assist = false;
+  m.flee_hp_pct = 0;
+  m.wander_radius = 0;
+  m.loot = "";
+  m.resists = {0, 0, 0, 0, 0, 0};
+  m.specials.clear();
+  return m;
+}
+
+// A player on an empty field who is asked for one feat.
+struct Field {
+  Zone zone;
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  EntityId me = 0;
+  std::string asked;  // the lesson
+  int at_step = 0;
+
+  Field(const char* cls, int level, std::vector<std::string> gems, std::string_view feat, bool friendly = false) : zone(test_zone(), content(), kDt, 79) {
+    auto init = with_spells(as_class(at(0, 0, "Pupil", level), cls), std::move(gems));
+    if (friendly) init.companions = companions_to_json({{"hale_brannock", 7200.0f, 0.0f, 1.0f, CompanionMode::Follow}});
+    me = zone.add_player(init);
+    run(25);
+    ask(feat);
+  }
+  void ask(std::string_view feat) {
+    for (const auto& q : content().quests)
+      for (std::size_t i = 0; q.lesson() && i < q.steps.size(); ++i)
+        if (q.steps[i].act == act::kFeat && q.steps[i].what == feat) {
+          asked = q.id;
+          at_step = static_cast<int>(i);
+        }
+    REQUIRE_FALSE(asked.empty());
+    p().quests = QuestBook::from_json(R"({"active":[{"id":")" + asked + R"(","step":)" + std::to_string(at_step) + "}]}");
+    p().journal_dirty = true;
+    run(2);
+    REQUIRE(p().feats);
+  }
+  PlayerEntity& p() { return *zone.find(me); }
+  MobEntity& m(EntityId id) { return *zone.find_mob(id); }
+  bool done() {
+    const ActiveQuest* a = p().quests.find(asked);
+    return a && (a->step > at_step || a->count > 0);
+  }
+  void run(int n) {
+    for (int i = 0; i < n; ++i) zone.tick(++t, sink);
+  }
+  bool until(int most, const std::function<bool()>& so) {
+    for (int i = 0; i < most && !so(); ++i) zone.tick(++t, sink);
+    return so();
+  }
+  EntityId spawn(const MobDef& d, float x, float z) {
+    const EntityId id = zone.spawn_mob(d, {x, 0, z});
+    run(3);
+    return id;
+  }
+  void ready(const std::string& ability) {
+    until(20 * 90, [&] {
+      if (p().cast.casting() || zone.now() < p().gcd_until) return false;
+      return std::none_of(p().cooldowns.begin(), p().cooldowns.end(), [&](const auto& c) { return c.first == ability && zone.now() < c.second; });
+    });
+  }
+  void cast(int gem, EntityId target) {
+    p().mana = p().stats.max_mana;
+    ready(p().gems[static_cast<std::size_t>(gem)]);
+    zone.cast_spell(me, gem, target, sink);
+    until(20 * 30, [&] { return !p().cast.casting(); });
+  }
+  void use(const std::string& ability, EntityId target) {
+    ready(ability);
+    p().endurance = p().stats.max_endurance;
+    zone.use_ability(me, ability, target, sink);
+  }
+  EntityId companion() {
+    REQUIRE_FALSE(p().companions.empty());
+    REQUIRE(zone.find_mob(p().companions.front().entity));
+    return p().companions.front().entity;
+  }
+  // Brings it down by my own hand (a spell or my fists, whatever `blow` is).
+  void finish(EntityId id, const std::function<void()>& blow) {
+    for (int i = 0; i < 40 && zone.find_mob(id) && m(id).alive(); ++i) {
+      m(id).hp = 1;
+      blow();
+      run(2);
+    }
+    REQUIRE((!zone.find_mob(id) || !m(id).alive()));
+  }
+};
+
+bool has_buff_of(const MobEntity& m, std::string_view id) {
+  return std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) { return b.ability_id == id; });
+}
+
+struct City {
+  Zone zone;
+  RecordingSink sink;
+  std::uint32_t t = 0;
+  EntityId me = 0;
+  City(const std::string& city, const std::string& npc, ZonePlayerInit init) : zone(*content().find_zone(city), content(), kDt, 7) {
+    const EntityId who = this->npc(npc);
+    zone.for_each_npc([&](const NpcEntity& e) {
+      if (e.id == who) init.pos = {e.pos.x + 1.5f, 0, e.pos.z};
+    });
+    zone.set_wall_clock(1767182400);  // (what is on offer goes by the day)
+    me = zone.add_player(init);
+    zone.send_initial_state(me, sink);
+    run(25);
+  }
+  void run(int n) {
+    for (int i = 0; i < n; ++i) zone.tick(++t, sink);
+  }
+  EntityId npc(const std::string& id) {
+    EntityId out = 0;
+    zone.for_each_npc([&](const NpcEntity& e) {
+      if (e.def->id == id) out = e.id;
+    });
+    REQUIRE(out != 0);
+    return out;
+  }
+  bool offers(const std::string& key) {
+    const auto d = sink.last<proto::NpcDialog>(me);
+    return d && std::any_of(d->options.begin(), d->options.end(), [&](const auto& o) { return o.key == key; });
+  }
+};
+
+}  // namespace
+
+TEST_CASE("lessons: three for every class, taught wherever the class begins", "[lessons][content]") {
+  for (const auto& cl : content().classes) {
+    INFO(cl.id);
+    std::vector<const QuestDef*> mine;
+    for (const auto& q : content().quests)
+      if (q.lesson() && q.classes.front() == cl.id) mine.push_back(&q);
+    REQUIRE(mine.size() == 3);
+    CHECK(mine.front()->min_level <= 4);
+    CHECK(mine[1]->prereqs == std::vector<std::string>{mine[0]->id});
+    CHECK(mine[2]->prereqs == std::vector<std::string>{mine[1]->id});
+    for (const auto& race : content().races) {
+      if (std::find(race.allowed_classes.begin(), race.allowed_classes.end(), cl.id) == race.allowed_classes.end()) continue;
+      for (const auto& city_id : race.cities) {
+        INFO(race.id << " in " << city_id);
+        const CityDef* city = content().find_city(city_id);
+        REQUIRE(city);
+        CHECK(std::any_of(mine[0]->teachers.begin(), mine[0]->teachers.end(), [&](const std::string& t) { return content().find_npc(t)->zone == city->zone; }));
+      }
+    }
+  }
+}
+
+TEST_CASE("lessons: a trainer speaks of them first, sells scrolls as before, and any teacher will hear the end of one", "[lessons][zone]") {
+  City c("emberhold", "emberhold_archmage_torvan", as_class(at(0, 0, "Pupil", 3), "wizard"));
+  const EntityId torvan = c.npc("emberhold_archmage_torvan");
+  const auto guide = c.sink.last<proto::QuestGuide>(c.me);
+  REQUIRE(guide);
+  CHECK(std::any_of(guide->marks.begin(), guide->marks.end(), [&](const auto& m) { return m.npc_id == torvan; }));
+  c.zone.trainer_open(c.me, torvan, c.sink);
+  CHECK(c.sink.all<proto::TrainerWindow>(c.me).empty());
+  REQUIRE(c.offers("offer:lesson_wizard_distance"));
+  REQUIRE(c.offers("train"));
+  c.zone.npc_choose(c.me, torvan, "train", c.sink);
+  REQUIRE(c.sink.last<proto::TrainerWindow>(c.me));
+  CHECK_FALSE(c.sink.last<proto::TrainerWindow>(c.me)->entries.empty());
+
+  c.zone.npc_choose(c.me, torvan, "accept:lesson_wizard_distance", c.sink);
+  REQUIRE(c.zone.find(c.me)->quests.find("lesson_wizard_distance"));
+  c.run(25);
+  const auto way = c.sink.last<proto::QuestGuide>(c.me);  // its scroll is to be had right here
+  CHECK(std::any_of(way->goals.begin(), way->goals.end(), [&](const auto& g) { return g.quest_id == "lesson_wizard_distance" && g.npc_id == torvan; }));
+  // Learned, and the step is done.
+  PlayerEntity& p = *c.zone.find(c.me);
+  ItemStackState scroll{"scroll_attune_the_weave", 1, 0};
+  give_item(p.inv, content(), scroll);
+  c.zone.scribe_spell(c.me, slot_of(p, "scroll_attune_the_weave"), c.sink);
+  CHECK(p.quests.find("lesson_wizard_distance")->step == 1);
+
+  // Finished, in another city, with another teacher.
+  auto init = as_class(at(0, 0, "Traveller", 3), "wizard");
+  init.quests = R"({"active":[{"id":"lesson_wizard_distance","step":)" + std::to_string(quest("lesson_wizard_distance").steps.size()) + "}]}";
+  City far("cragmouth", "cragmouth_archmage_torvan", init);
+  const EntityId kezzik = far.npc("cragmouth_archmage_torvan");
+  CHECK(far.sink.last<proto::QuestJournal>(far.me)->quests.front().turn_in == "Runemaster Kezzik");
+  far.zone.trainer_open(far.me, kezzik, far.sink);
+  REQUIRE(far.offers("complete:lesson_wizard_distance"));
+  far.zone.npc_choose(far.me, kezzik, "complete:lesson_wizard_distance", far.sink);
+  CHECK(far.zone.find(far.me)->quests.is_done("lesson_wizard_distance"));
+  CHECK(count_of(*far.zone.find(far.me), "cloth_t1_hands") == 1);
+
+  // With nothing to teach them now, straight to the scrolls; and nothing for another class, whatever they ask.
+  far.sink.clear();
+  far.zone.trainer_open(far.me, kezzik, far.sink);
+  CHECK(far.sink.last<proto::TrainerWindow>(far.me));
+  City wrong("emberhold", "emberhold_archmage_torvan", as_class(at(0, 0, "Stranger", 3), "cleric"));
+  wrong.zone.npc_choose(wrong.me, wrong.npc("emberhold_archmage_torvan"), "train", wrong.sink);
+  wrong.zone.npc_choose(wrong.me, wrong.npc("emberhold_archmage_torvan"), "accept:lesson_wizard_distance", wrong.sink);
+  CHECK_FALSE(wrong.sink.last<proto::TrainerWindow>(wrong.me));
+  CHECK(wrong.zone.find(wrong.me)->quests.active().empty());
+}
+
+TEST_CASE("lessons: those without scrolls have teachers too, and a new level tells of what it opens", "[lessons][zone]") {
+  City c("emberhold", "teach_warrior_emberhold", at(0, 0, "Pupil", 2));
+  c.zone.grant_xp(c.me, total_xp_for_level(3, content().rules.xp) - c.zone.find(c.me)->xp, c.sink);
+  CHECK(c.zone.find(c.me)->level == 3);
+  CHECK(c.sink.chat_count(c.me, "Weaponmaster Joss Harrow in Emberhold has a lesson for you: Look at Me.") == 1);
+  const EntityId joss = c.npc("teach_warrior_emberhold");
+  c.zone.npc_talk(c.me, joss, c.sink);
+  CHECK(c.offers("offer:lesson_warrior_eyes"));
+  CHECK_FALSE(c.offers("train"));
+  c.zone.npc_choose(c.me, joss, "accept:lesson_warrior_eyes", c.sink);
+  // Only the ability it names counts, and it may be used on straw.
+  const EntityId straw = [&] {
+    EntityId id = 0;
+    c.zone.for_each_mob([&](const MobEntity& m) {
+      if (m.def->practice && id == 0) id = m.id;
+    });
+    return id;
+  }();
+  c.zone.find(c.me)->pos = {c.zone.find_mob(straw)->pos.x + 1.5f, 0, c.zone.find_mob(straw)->pos.z};
+  c.zone.find(c.me)->yaw = 1.5708f;
+  c.run(3);
+  c.zone.use_ability(c.me, "rising_kick", straw, c.sink);
+  CHECK(c.zone.find(c.me)->quests.find("lesson_warrior_eyes")->count == 0);
+  c.run(60);
+  c.zone.use_ability(c.me, "iron_challenge", straw, c.sink);
+  CHECK(c.zone.find(c.me)->quests.find("lesson_warrior_eyes")->count == 1);
+}
+
+TEST_CASE("feats: a creature drawn off a companion, and one shaken off onto them", "[lessons][feats]") {
+  Field f("warrior", 10, {}, feat::kGuard, true);
+  const EntityId m = f.spawn(foe(10), 0, -3);
+  for (int i = 0; i < 30 && f.m(m).threat.top() != f.me; ++i) f.use("iron_challenge", m);
+  CHECK_FALSE(f.done());  // it was after nobody else
+  const EntityId friendly = f.companion();
+  for (int i = 0; i < 30 && !f.done(); ++i) {
+    f.m(m).threat.add(friendly, f.m(m).threat.threat_of(f.me) + 500.0);
+    f.use("iron_challenge", m);
+  }
+  CHECK(f.done());
+
+  Field r("rogue", 10, {}, feat::kShed, true);
+  const EntityId o = r.spawn(foe(10), 0, -3);
+  r.m(o).threat.add(r.me, 100.0);
+  r.use("evade", o);
+  CHECK_FALSE(r.done());  // nobody else for it to turn to
+  r.m(o).threat.add(r.companion(), 60.0);
+  r.m(o).threat.add(r.me, 100.0 - r.m(o).threat.threat_of(r.me));
+  r.ready("evade");
+  r.m(o).threat.clear();
+  r.m(o).threat.add(r.me, 100.0);
+  r.m(o).threat.add(r.companion(), 60.0);
+  r.use("evade", o);
+  CHECK(r.done());
+}
+
+TEST_CASE("feats: two at once, and none that are beneath them", "[lessons][feats]") {
+  Field f("warrior", 10, {}, feat::kHoldTwo);
+  const EntityId a = f.spawn(foe(10), 0, -3);
+  const EntityId grey = f.spawn(foe(1), 3, 0);
+  f.m(a).threat.add(f.me, 50.0);
+  f.m(grey).threat.add(f.me, 50.0);
+  f.run(30);
+  CHECK_FALSE(f.done());
+  f.m(f.spawn(foe(10), -3, 0)).threat.add(f.me, 50.0);
+  f.run(30);
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: a fight begun from afar", "[lessons][feats]") {
+  Field f("wizard", 6, {"ember_dart"}, feat::kPull);
+  f.cast(0, f.spawn(foe(6), 0, -6));
+  CHECK_FALSE(f.done());
+  const EntityId far = f.spawn(foe(6), 0, -25);
+  f.m(far).threat.add(f.me, 1.0);
+  f.cast(0, far);
+  CHECK_FALSE(f.done());  // it was at it already
+  f.cast(0, f.spawn(foe(6), 10, -25));
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: slain while held, unhurt, or with bare hands", "[lessons][feats]") {
+  Field f("wizard", 8, {"binding_frost", "ember_dart"}, feat::kCaught);
+  EntityId m = f.spawn(foe(8), 0, -20);
+  f.finish(m, [&] { f.cast(1, m); });
+  CHECK_FALSE(f.done());
+  m = f.spawn(foe(8), 0, -20);
+  for (int i = 0; i < 20 && !has_buff_of(f.m(m), "binding_frost"); ++i) f.cast(0, m);
+  f.finish(m, [&] {
+    if (!has_buff_of(f.m(m), "binding_frost")) f.cast(0, m);
+    f.cast(1, m);
+  });
+  CHECK(f.done());
+
+  Field u("wizard", 9, {"ember_dart"}, feat::kUntouched);
+  m = u.spawn(foe(9), 0, -20);
+  u.zone.find_mob(m)->struck.push_back(u.p().char_id);
+  u.finish(m, [&] { u.cast(0, m); });
+  CHECK_FALSE(u.done());
+  m = u.spawn(foe(9), 0, -29);
+  u.finish(m, [&] { u.cast(0, m); });
+  CHECK(u.done());
+
+  // What hurts them is remembered, until it has gone home and forgotten.
+  Field h("monk", 9, {}, feat::kUntouched);
+  m = h.spawn(foe(12, 0.0f, 50.0f, 0.2f), 0, -2);
+  h.m(m).threat.add(h.me, 100.0);
+  CHECK(h.until(20 * 60, [&] { return !h.m(m).struck.empty(); }));
+
+  Field b("monk", 9, {}, feat::kBareWin);
+  CHECK(b.p().inv.equip[static_cast<std::size_t>(EquipSlot::Primary)].empty());
+  m = b.spawn(foe(9), 0, -2);
+  b.finish(m, [&] { b.use("crane_strike", m); });
+  CHECK(b.done());
+}
+
+TEST_CASE("feats: a servant takes the blows", "[lessons][feats]") {
+  Field f("magician", 9, {"call_ember_servant", "flame_bolt"}, feat::kPetWin);
+  EntityId m = f.spawn(foe(9), 0, -20);
+  f.finish(m, [&] { f.cast(1, m); });
+  CHECK_FALSE(f.done());  // alone
+  f.cast(0, 0);
+  REQUIRE(f.p().pet != 0);
+  m = f.spawn(foe(9), 0, -20);
+  f.zone.set_target(f.me, m, f.sink);
+  f.zone.pet_command(f.me, PetOrder::Attack, m, f.sink);
+  REQUIRE(f.until(20 * 60, [&] { return !f.m(m).bitten_by.empty(); }));
+  f.finish(m, [&] { f.cast(1, m); });
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: healing and blessing somebody else, not oneself", "[lessons][feats]") {
+  Field f("cleric", 9, {"mending_light", "blessed_ward"}, feat::kMend, true);
+  f.p().hp = 1;
+  f.cast(0, f.me);
+  CHECK_FALSE(f.done());
+  f.cast(0, f.companion());
+  CHECK_FALSE(f.done());  // not hurt
+  f.m(f.companion()).hp = 1;
+  f.cast(0, f.companion());
+  CHECK(f.done());
+  f.ask(feat::kWardOther);
+  f.cast(1, f.me);
+  CHECK_FALSE(f.done());
+  f.cast(1, f.companion());
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: two ills on one creature, and not one on each of two", "[lessons][feats]") {
+  Field f("necromancer", 8, {"creeping_blight", "venom_mist"}, feat::kTwoIlls);
+  const EntityId a = f.spawn(foe(8), 0, -20);
+  const EntityId b = f.spawn(foe(8), 6, -20);
+  for (int i = 0; i < 20 && !has_buff_of(f.m(a), "creeping_blight"); ++i) f.cast(0, a);
+  for (int i = 0; i < 20 && !has_buff_of(f.m(b), "venom_mist"); ++i) f.cast(1, b);
+  CHECK_FALSE(f.done());
+  for (int i = 0; i < 20 && !f.done(); ++i) f.cast(has_buff_of(f.m(a), "creeping_blight") ? 1 : 0, a);
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: two songs at once, then three", "[lessons][feats]") {
+  Field f("bard", 8, {"hymn_of_mending", "anthem_of_swiftblades", "ballad_of_the_road"}, feat::kTwist);
+  f.cast(0, 0);
+  f.run(20 * 10);
+  CHECK_FALSE(f.done());  // the one song, over and over
+  f.cast(1, 0);
+  CHECK(f.done());
+  Field g("bard", 8, {"hymn_of_mending", "anthem_of_swiftblades", "ballad_of_the_road"}, feat::kThreeSongs);
+  g.cast(0, 0);
+  g.cast(1, 0);
+  CHECK_FALSE(g.done());
+  g.cast(2, 0);
+  CHECK(g.done());
+}
+
+TEST_CASE("feats: a sleep left alone, and a fight won beside a sleeper", "[lessons][feats]") {
+  Field f("enchanter", 10, {"soothing_trance", "mind_spike", "mind_lull"}, feat::kSlept);
+  EntityId m = f.spawn(foe(10), 0, -20);
+  const auto asleep = [&](EntityId id) { return (control_bits(f.m(id).buffs) & kControlMez) != 0; };
+  for (int i = 0; i < 20 && !asleep(m); ++i) f.cast(0, m);
+  REQUIRE(asleep(m));
+  for (int i = 0; i < 20 && asleep(m); ++i) f.cast(1, m);  // woken
+  f.run(20 * 30);
+  CHECK_FALSE(f.done());
+  m = f.spawn(foe(10), 5, -20);
+  for (int i = 0; i < 20 && !asleep(m); ++i) f.cast(0, m);
+  CHECK(f.until(20 * 40, [&] { return f.done(); }));
+
+  f.ask(feat::kAsleepWin);
+  const EntityId other = f.spawn(foe(10), -5, -20);
+  f.finish(other, [&] { f.cast(1, other); });
+  CHECK_FALSE(f.done());
+  const EntityId third = f.spawn(foe(10), -5, -20);
+  for (int i = 0; i < 20 && !asleep(m); ++i) f.cast(2, m);
+  f.finish(third, [&] {
+    if (!asleep(m)) f.cast(2, m);
+    f.cast(1, third);
+  });
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: beside a creature unseen, and playing dead before one that believes it", "[lessons][feats]") {
+  Field f("rogue", 10, {}, feat::kUnseen);
+  f.spawn(foe(10), 0, -4);  // (it minds nobody)
+  for (int i = 0; i < 40 && !f.p().hidden; ++i) f.use("melt_away", 0);
+  REQUIRE(f.p().hidden);
+  f.run(30);
+  CHECK_FALSE(f.done());
+  f.spawn(foe(10, 15.0f), 4, 0);
+  CHECK(f.until(20 * 5, [&] { return f.done(); }));
+
+  Field d("monk", 20, {}, feat::kFeigned);
+  for (int i = 0; i < 40 && !d.p().feigned; ++i) d.use("still_as_death", 0);
+  REQUIRE(d.p().feigned);
+  CHECK_FALSE(d.done());  // there was nobody to fool
+  const EntityId m = d.spawn(foe(20), 0, -3);
+  for (int i = 0; i < 40 && !d.done(); ++i) {
+    d.ready("still_as_death");
+    d.m(m).threat.add(d.me, 50.0);
+    d.use("still_as_death", 0);
+  }
+  CHECK(d.done());
+}
+
+TEST_CASE("feats: straw dummies teach no feats", "[lessons][feats]") {
+  Field f("wizard", 6, {"ember_dart"}, feat::kPull);
+  MobDef straw = mob("straw_dummy");
+  straw.level = 6;
+  f.cast(0, f.spawn(straw, 0, -25));
+  CHECK_FALSE(f.done());
+}

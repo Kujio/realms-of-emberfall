@@ -56,6 +56,7 @@ void parse_quests(Parser& p, const ContentDocs& docs, Content& c) {
     q.name = p.str(j, "name", w);
     q.giver = p.str(j, "giver", w);
     q.turn_in = p.str(j, "turn_in", w, false);
+    if (j.is_object() && j.contains("teachers")) q.teachers = p.str_list(j, "teachers", w);  // Phase 79
     q.level = p.integer(j, "level", w, 1);
     q.min_level = p.integer(j, "min_level", w, std::max(1, q.level - 5), false);
     if (j.is_object() && j.contains("classes")) q.classes = p.str_list(j, "classes", w);
@@ -165,6 +166,32 @@ void parse_quests(Parser& p, const ContentDocs& docs, Content& c) {
   }
 }
 
+namespace {
+
+// Phase 79: a lesson is one class's, taught by those who teach it, and asks for nothing its pupils cannot have yet.
+void check_lesson(const Content& c, const QuestDef& q, const std::string& w, std::vector<std::string>& e) {
+  if (q.classes.size() != 1 || q.repeatable || q.epic || q.first_steps || !q.turn_in.empty() || !q.give.empty())
+    e.push_back(w + "a lesson is for one class, once, and ends with those who teach it");
+  if (q.teachers.front() != q.giver) e.push_back(w + "a lesson's giver is the first of its teachers");
+  std::set<std::string> seen;
+  for (const auto& id : q.teachers) {
+    const NpcDef* n = c.find_npc(id);
+    if (!seen.insert(id).second) e.push_back(w + "names teacher '" + id + "' twice");
+    if (!n) e.push_back(w + "teacher '" + id + "' is not an NPC");
+    else if (!lesson_giver_role(n->role)) e.push_back(w + "teacher '" + id + "' must have role trainer or questgiver");
+    else if (n->role == "trainer" && !q.classes.empty() && std::find(n->classes.begin(), n->classes.end(), q.classes.front()) == n->classes.end())
+      e.push_back(w + "teacher '" + id + "' does not teach a " + q.classes.front());
+  }
+  for (const auto& s : q.steps) {
+    if (s.type != QuestStepType::Act || (s.act != act::kLearn && s.act != act::kAbility) || s.what.empty()) continue;
+    const AbilityDef* a = c.find_spell(s.what) ? c.find_spell(s.what) : c.find_ability(s.what);
+    if (a && (a->passive() || q.classes.empty() || a->class_id != q.classes.front() || a->level > q.min_level))
+      e.push_back(w + "asks for '" + s.what + "', which its pupils cannot have at level " + std::to_string(q.min_level));
+  }
+}
+
+}  // namespace
+
 void validate_quests(const Content& c, std::vector<std::string>& e) {
   std::set<std::string> ids;
   auto quest_npc = [&](const std::string& id, const std::string& w, const char* what) {
@@ -186,7 +213,8 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
     const std::string w = "quest '" + q.id + "': ";
     if (!ids.insert(q.id).second) e.push_back(w + "defined twice");
     if (q.id.size() > 48 || q.name.size() > 64) e.push_back(w + "id at most 48 and name at most 64 characters");
-    quest_npc(q.giver, w, "giver");
+    if (!q.lesson()) quest_npc(q.giver, w, "giver");
+    else check_lesson(c, q, w, e);
     if (!q.turn_in.empty()) quest_npc(q.turn_in, w, "turn_in");
     if (q.level < 1 || q.level > c.rules.max_level || q.min_level < 1 || q.min_level > q.level) e.push_back(w + "levels must satisfy 1 <= min_level <= level <= max_level");
     for (const auto& cl : q.classes)
@@ -240,7 +268,11 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
           if (s.act == act::kVisit && (!place || place->kind == "test")) e.push_back(w + "visit names '" + s.what + "', which is no zone of the world");
           EquipSlot slot{};
           if (s.act == act::kWear && !equip_slot_from(s.what, slot)) e.push_back(w + "wear names '" + s.what + "', which is no slot");
-          if (s.act != act::kVisit && s.act != act::kWear && !s.what.empty()) e.push_back(w + "act '" + s.act + "' has no 'what'");
+          if (s.act == act::kLearn && !c.find_spell(s.what)) e.push_back(w + "learn names '" + s.what + "', which is no spell");  // Phase 79
+          if (s.act == act::kFeat && std::find(std::begin(feat::kAll), std::end(feat::kAll), s.what) == std::end(feat::kAll)) e.push_back(w + "feat names '" + s.what + "', which nobody can bring off");
+          if (s.act == act::kAbility && !s.what.empty() && !c.find_ability(s.what) && !c.find_spell(s.what)) e.push_back(w + "ability names '" + s.what + "', which is none");
+          if (s.act != act::kVisit && s.act != act::kWear && s.act != act::kLearn && s.act != act::kFeat && s.act != act::kAbility && !s.what.empty())
+            e.push_back(w + "act '" + s.act + "' has no 'what'");
           if (!s.npc.empty() && !c.find_npc(s.npc)) e.push_back(w + "act step npc '" + s.npc + "' is not an NPC");
           break;
         }
