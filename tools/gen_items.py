@@ -541,6 +541,7 @@ def quest_items_and_epics(effects: dict) -> list[dict]:
     """Quest items and each class's epic weapon (defined in tools/gen_quests.py, the quests that hand them out)."""
     from gen_quests import BOUNTY_GEAR, BOARDS, EPICS, KEEPSAKES, QUEST_ITEMS, SEAL_LEVEL, SEALS
     from delves import DELVE_GEAR, HOARD_GEAR, TALLIES
+    from middle_quests import STORY_GEAR, STORY_LEVEL
     from world_events import MUSTER_GEAR, TOKENS
     rows = [{"id": iid, "name": name, "kind": "quest", "stack": 10, "value": 0, "no_trade": True, "description": desc}
             for iid, name, desc in QUEST_ITEMS]
@@ -558,6 +559,7 @@ def quest_items_and_epics(effects: dict) -> list[dict]:
     chests += [(tier, TOKENS[tier][5], slots, 1.5) for tier, slots in MUSTER_GEAR.items()]
     chests += [(tier, TALLIES[tier][5], slots, 1.5) for tier, slots in DELVE_GEAR.items()]
     chests += [(tier, TALLIES[tier][5], slots, 1.7) for tier, slots in HOARD_GEAR.items()]  # Phase 76
+    chests += [(story, STORY_LEVEL, slots, 1.5) for story, slots in STORY_GEAR.items()]  # Phase 80
     for board, blvl, slots, much in chests:
         for slot, mystic, martial in slots:
             for flavor, (iid, name, desc) in (("mystic", mystic), ("martial", martial)):

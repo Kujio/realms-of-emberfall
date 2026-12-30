@@ -355,6 +355,7 @@ void Zone::damage_pet(MobEntity& pet, int damage, EntityId source, ZoneSink& sin
   if (PlayerEntity* owner = find(pet.owner)) mark_combat(*owner);
   if (Companion* c = pet.companion.get()) {  // Phase 62
     c->fought_tick = tick_;
+    if (MobEntity* by = find_mob(source)) by->note(pet.owner_char, MobEntity::kMateHurt);  // Phase 80
     if (pet.hp > 0 && c->casting && !rng_.chance(concentration_chance(c->body.channeling, damage, pet.stats.max_hp, rules_.spells))) companion_stop_cast(pet, sink);
   }
   if (pet.hp > 0) return;
@@ -423,7 +424,7 @@ void Zone::apply_to_pet(PlayerEntity& caster, const AbilityDef& a, MobEntity& pe
     event_note_healed(caster, pet.event_hurt, actual);  // Phase 65
     combat_event(pet.pos, caster.id, pet.id, CombatKind::Heal, static_cast<std::uint32_t>(actual), a.name, sink, a.resist);
   }
-  if (healed > 0) feat_done(caster, feat::kMend, sink);  // Phase 79
+  if (healed > 0) feat_mended(caster, pet.id, sink);  // Phase 79
   ActiveBuff b = build_buff(a, caster.level, caster.id, caster.char_id, caster.name, tick_, 1.0f / dt_, rules_.spells);
   b.illusion.clear();  // pets keep their own look
   if (has_lasting_part(b)) {

@@ -50,6 +50,7 @@ the gaps recorded below.
 - [x] Phase 77: Guild halls (three halls modelled in Blender for a guild to buy, with a vault and a banker in each, and crafting stations in the larger two; 22 trophies for what its members have slain; a crest of the guild's own on cloaks and banners; version 0.70.0, protocol v48, schema v20)
 - [x] Phase 78: The first hour (a guide and a practice yard in each starting city, a card and a light that lead new characters through their first steps, fifteen tips, "What next?" when there is no quest in hand, quests for every level from 1 to 10 with a first companion and a first delve; version 0.71.0, protocol v49)
 - [x] Phase 79: Class lessons (three quests for each of the 14 classes, levels 3 to 17, that teach what sets it apart: holding a creature's eye, twisting songs, pulling, sleep, servants, playing dead; the trainers give them, and seven new teachers for warriors, rogues and monks; version 0.72.0, protocol v49)
+- [x] Phase 80: Levels 10 to 20 and groups (a story for each of the three cities from the Saltmarsh Fens down to the Sunken Bastion, lessons in fighting side by side that work with a hired companion too, something to do alone at every level to 20, eight new camps; version 0.73.0, protocol v49)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
@@ -90,6 +91,21 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 80: Levels 10 to 20 and groups (completed 2026-12-30, version 0.73.0)
+
+**Done**
+- 28 quests (`tools/middle_quests.py`). Three stories of five parts: the Ninth Patrol (Emberhold), the older tongue (Thornwood), the bell below (Cragmouth), each ending in the Sunken Bastion with a choice of two cloaks; seven errands, two of which lead on to the next land; six lessons in company, of which each class gets four. A title, "of the Grey Shore".
+- Five new feats, seen by the server: `together`, `front`, `behind`, `kept_up`, `one_down`. Players of the group and hired companions count as company. What has passed between a creature and a player is one list of flags on the creature (`MobEntity::fought`).
+- Six new people at the camps of the Saltmarsh Fens and the Duskmere Shore; eight camps set by hand (`SET_CAMPS`), with creatures of levels 13 to 15 that no outdoor land had.
+- The validator wants something to do alone at every level from 1 to 20 for each city.
+- The climb was timed with the balance simulator: levels 10 to 20 take every class about 2 to 2.5 hours of fighting alone, before quests; no class drags.
+
+**Stubbed**
+- The simulator's times are for fighting alone at the character's own level, not for walking or for these quests; nobody has yet played the stretch by hand from end to end.
+- Levels 21 to 30 still have the older quests only.
+
+**Next**: a story for levels 20 to 30; homes for players; furniture to choose for halls.
 
 ### Phase 79: Class lessons (completed 2026-12-29, version 0.72.0)
 

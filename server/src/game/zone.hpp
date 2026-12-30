@@ -529,13 +529,26 @@ struct MobEntity {
   std::uint32_t state_tick = 0;
   ThreatTable threat;
   std::vector<std::pair<std::int64_t, int>> damage_by;  // char id -> damage dealt (loot/XP rights)
-  // Phase 79: by char id: whom it has hurt, and whose pet has hurt it (zone_lessons.cpp).
-  std::vector<std::int64_t> struck;
-  std::vector<std::int64_t> bitten_by;
+  // Phase 79: by char id, what there has been between it and them in this fight, for the lessons (zone_lessons.cpp). Phase 80:
+  // and between it and those who are with them (`Mate...`: hired companions; other players have notes of their own).
+  enum Fought : std::uint8_t { kHurtThem = 1, kPetAtIt = 2, kMateHurt = 4, kMateAtIt = 8, kStruckIt = 16, kMendedAgainstIt = 32 };
+  std::vector<std::pair<std::int64_t, std::uint8_t>> fought;
+  void note(std::int64_t char_id, Fought what) {
+    for (auto& [cid, had] : fought)
+      if (cid == char_id) {
+        had = static_cast<std::uint8_t>(had | what);
+        return;
+      }
+    fought.emplace_back(char_id, static_cast<std::uint8_t>(what));
+  }
+  bool noted(std::int64_t char_id, Fought what) const {
+    for (const auto& [cid, had] : fought)
+      if (cid == char_id) return (had & what) != 0;
+    return false;
+  }
   void forget_hurts() {
     damage_by.clear();
-    struck.clear();
-    bitten_by.clear();
+    fought.clear();
   }
   std::uint32_t swing_ready_tick = 0;
   std::uint32_t stunned_until = 0;
@@ -1673,6 +1686,8 @@ class Zone {
   // Phase 79 (zone_lessons.cpp): the lessons of a class, and the feats they ask for.
   void feat_done(PlayerEntity& p, std::string_view what, ZoneSink& sink);
   void feat_pull(PlayerEntity& p, const MobEntity& m, ZoneSink& sink);  // about to be harmed by them: a fight begun from afar?
+  void feat_mended(PlayerEntity& healer, EntityId whom, ZoneSink& sink);  // they healed somebody else who was hurt
+  void company_feats(PlayerEntity& p, const MobEntity& m, ZoneSink& sink);  // Phase 80: a kill in company, and who did what for it
   void refresh_feats(PlayerEntity& p) const;                            // PlayerEntity::feats, whenever a step has changed
   bool feat_counts(const PlayerEntity& p, const MobEntity& m) const;  // worth the trouble: no dummy, pet or townsperson, nor grey
   void feats_on_kill(const MobEntity& m, const std::vector<std::int64_t>& party, ZoneSink& sink);

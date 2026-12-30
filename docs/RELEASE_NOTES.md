@@ -1,3 +1,25 @@
+# Realms of Emberfall 0.73.0
+
+Levels 10 to 20, and fighting side by side. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.72.0 can still play, but only the new one shows the new camps' tents and the new cloaks. Update the server first.
+
+## Downloads
+
+- `EmberfallSetup-0.73.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.73.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Three stories, one for each city**, open to everybody. A patrol of the Emberhold Watch has gone missing in the fens; somebody is writing on the reeds in Thornwood's oldest tongue; and Cragmouth's drowned bell is ringing again. Each has five parts, from level 11 or 12, and ends in the Sunken Bastion with a choice of cloak.
+- **Lessons in company** from Old Campaigner Hettie Rusk, in the Saltmarsh Fens camp, from level 8 on: fighting side by side, your own part in a group (in front, healing, or waiting your moment), one enemy at a time, and a first trip into Mirefang Hollow.
+- **A hired companion counts as company** in all of it, so nobody has to wait for a group.
+- **Something to do alone at every level up to 20**, from whichever city you come, and people who send you on to the next land when you are ready for it.
+- **New camps**: restless dead, skulk hexers and webspinners in the Saltmarsh Fens, and more mirefolk spearmen on the Duskmere Shore.
+- **A title** for whoever sees all three stories to their end.
+
 # Realms of Emberfall 0.72.0
 
 Class lessons. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.71.0 can still play, but only the new one shows the lessons on the guide card. Update the server first.

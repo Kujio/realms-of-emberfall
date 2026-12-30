@@ -237,6 +237,12 @@ teachers of the classes that have no trainer; and the words for each feat. A que
 `tools/first_hour_check.py`; `server/src/game/quests.hpp` says what each is). `ability` may name the one it means in `what`. The check refuses
 a lesson that asks for something its class cannot have at its `min_level`. A new feat needs code in the server.
 
+**Levels 10 to 20** (Phase 80) are in `tools/middle_quests.py`: the three cities' stories, the errands from one land to the next, and
+the lessons in fighting side by side (feats that need company: another player of the group, or a hired companion). Its people, quest
+items and the cloaks at the end of each story are there too; the looks of the cloaks go into `worn_as` in `content/appearance.json`.
+Camps it needs that the seed does not scatter are `SET_CAMPS` in `tools/gen_world.py`. The validator wants something to do alone at
+every level to 20 for each city; how far off its giver may be is `WIDER` in `tools/first_hour_check.py`.
+
 A **tip** in `tips.json` has a `when` (one of `TIP_TIMES` in `tools/first_hour_check.py`; `client/scripts/world/tip_watch.gd` and `world.gd` say
 when each comes up), a `title` and a `text`, with `{name}` for keys as above. A new `when` needs code in the client.
 

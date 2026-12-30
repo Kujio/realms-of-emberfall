@@ -380,6 +380,15 @@ def load_mobs() -> list[dict]:
 STARTER_CAMP_LEVELS = [1, 1, 2, 2, 3]
 
 
+# Phase 80: camps set by hand, besides those the seed scatters: what the middle road (tools/middle_quests.py) sends people after,
+# and creatures of the levels the scatter left out. zone -> (mob, x, z). They come last, so all else stays where it was.
+SET_CAMPS = {
+    "saltmarsh_fens": [("bone_warrior", -180.0, 60.0), ("bone_warrior", 140.0, -300.0), ("skulk_hexer", 250.0, -90.0), ("skulk_hexer", 110.0, -50.0),
+                       ("webspinner", -90.0, -250.0), ("webspinner", 320.0, -300.0)],
+    "duskmere_shore": [("mirefolk_spearman", 80.0, 380.0), ("mirefolk_spearman", 40.0, 210.0)],
+}
+
+
 def pick_mob(mobs: list[dict], level: int, biome: str, rng: random.Random) -> str:
     """A wild mob near `level` (named and boss mobs excluded), preferring the biome's families."""
     wild = [m for m in mobs if not m.get("named") and not m.get("boss") and not m.get("dungeon") and m["id"] != "grimjaw"
@@ -672,6 +681,7 @@ def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) 
         lvl = starter[len(spawns)] if near_gate else round(lvl_lo + (lvl_hi - lvl_lo) * t)
         spawns.append({"mob": pick_mob(mobs, lvl, spec["biome"], rng), "x": r1(x), "z": r1(zz), "count": 3 if lvl < 30 else 2, "radius": 14.0})
     gentlest_first(spawns[:len(starter)], mobs, start)
+    spawns += [{"mob": mob, "x": x, "z": zz, "count": 3, "radius": 14.0} for mob, x, zz in SET_CAMPS.get(zid, [])]
     # A camp that landed in a river moves out onto the nearer bank (no new random numbers).
     for s in spawns:
         for r in rivers:

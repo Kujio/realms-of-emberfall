@@ -170,6 +170,8 @@ NPC_MODELS: dict[str, str] = {
     'teach_warrior_emberhold': 'polyfork_human_knight', 'teach_warrior_thornwood': 'polyfork_elf_hunter', 'teach_warrior_cragmouth': 'polyfork_dwarf_berserker',  # Phase 79
     'teach_rogue_emberhold': 'polyfork_human_assassin', 'teach_rogue_thornwood': 'polyfork_elf_assassin', 'teach_rogue_cragmouth': 'polyfork_gnome_warrior',
     'teach_monk_emberhold': 'polyfork_halfling_monk',
+    'campaigner_rusk': 'polyfork_human_warrior', 'corporal_vance': 'polyfork_human_knight', 'reader_fennow': 'polyfork_elf_mage',  # Phase 80
+    'founder_orsk': 'pf_black_smith', 'reeve_brine': 'pf_townswoman', 'diver_cuttle': 'pf_cove_trader',
     'elder_brannoch': 'pf_village_gardener', 'elder_mirrin': 'pf_mirwen',
     'emberhold_alchemist_oda': 'pf_forest_witch', 'emberhold_archmage_torvan': 'polyfork_human_mage',
     'emberhold_auctioneer_mirabel': 'pf_townswoman', 'emberhold_banker_odell': 'pf_merchant',

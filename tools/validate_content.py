@@ -2521,6 +2521,11 @@ SELF_TESTS = [
     ("quests.json", lambda d: _quest(d, "emberhold_first")["rewards"].__setitem__("kit", ["t3_chest"]), "must be for anybody the quest is for"),
     ("quests.json", lambda d: _quest(d, "emberhold_first")["rewards"].__setitem__("kit", "t1_chest"), "at most 3 pieces of a kit"),
     ("quests.json", lambda d: d.__setitem__("quests", [q for q in d["quests"] if q["id"] != "briar_piglets"]), "city 'thornwood': nothing to do there at level 3"),
+    # Phase 80: and on to level 20, wherever the road has led by then.
+    ("quests.json", lambda d: d.__setitem__("quests", [q for q in d["quests"] if q["id"] != "shore_serpents"]), "city 'cragmouth': nothing to do there at level 18"),
+    ("npcs.json", lambda d: next(n for n in d["npcs"] if n["id"] == "keeper_lowell").__setitem__("zone", "stormcrown_peaks"), "nothing to do there at level 19"),
+    ("quests.json", lambda d: _quest(d, "group_front")["steps"][0].__setitem__("what", "in_front"), "feat names 'in_front', which nobody can bring off"),
+    ("quests.json", lambda d: _quest(d, "ninth_found").__setitem__("group", 9), "quest 'ninth_found': group must be 1..6"),
     ("cities.json", lambda d: d["cities"][0].__setitem__("first_quest", "emberglade_vermin"), "must be a quest of first steps"),
     ("cities.json", lambda d: d["cities"][0].__setitem__("first_quest", "cragmouth_first" if d["cities"][0]["id"] != "cragmouth" else "emberhold_first"), "is given in another place"),
     ("mobs.json", lambda d: _in(d, "mobs", "straw_dummy").__setitem__("aggro_radius", 8), "a practice dummy has no aggro"),
