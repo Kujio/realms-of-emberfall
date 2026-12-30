@@ -117,7 +117,7 @@ def quests(coin_for) -> list[dict]:
              "how": "Walk with {move_forward}, {move_back}, {turn_left} and {turn_right}. Hold the right mouse button to look about. Click the guide, step close and press {interact}."},
             {"type": "kill", "mobs": [DUMMY], "count": 1, "text": "Knock down a straw dummy",
              "how": "Click a straw dummy, or press {target_next}, to make it your target. Step up to it and press {auto_attack}: you go on swinging until it falls."},
-            act("ability", "Use an ability or a spell", "The bar at the bottom holds what you can do; what is grey comes with later levels. Pick a dummy as your target, then click a picture that is lit, or press its number. Rest the mouse on one to read what it does."),
+            act("ability", "Use an ability or a spell", "The bar at the bottom holds what you can do; what is grey comes with later levels. Pick a dummy as your target, then click a picture that is lit, or press the key shown on it. Rest the mouse on one to read what it does."),
             act("sit", "Sit down and catch your breath", "Press {sit}. Sitting, you mend and get your strength and mana back much faster, but not in a fight. Press it again, or walk, to stand up."),
         ], 0.45, zone=city, rewards={"kit": ["t1_chest"]})
         row("gate", 1, [

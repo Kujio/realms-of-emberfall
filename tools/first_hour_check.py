@@ -117,24 +117,29 @@ def steps_away(zones: dict, start: str) -> dict[str, int]:
     return out
 
 
-def open_to(qid: str, lvl: int, quests: list[dict], seen: set[str]) -> bool:
-    """Whether anybody of `lvl` can have done quest `qid`, alone, with all that comes before it."""
-    q = next((x for x in quests if x.get("id") == qid), None)
-    if q is None or qid in seen or q.get("level", 1) > lvl or q.get("classes") or q.get("group", 1) > 1 or q.get("repeatable"):
+def open_to(qid: str, lvl: int, by_id: dict[str, dict], known: dict[tuple[str, int], bool]) -> bool:
+    """Whether anybody of `lvl` can have done quest `qid`, alone, with all that comes before it. `known`: what was found so far."""
+    if (qid, lvl) in known:
+        return known[qid, lvl]
+    known[qid, lvl] = False  # (one that comes back to itself can never be done)
+    q = by_id.get(qid)
+    if q is None or q.get("level", 1) > lvl or q.get("classes") or q.get("group", 1) > 1 or q.get("repeatable"):
         return False
-    return all(open_to(p, lvl, quests, seen | {qid}) for p in q.get("prereqs", []))
+    known[qid, lvl] = all(open_to(p, lvl, by_id, known) for p in q.get("prereqs", []))
+    return known[qid, lvl]
 
 
 def ladder(city: dict, quests: list[dict], npcs: dict, mobs: dict, zones: dict) -> dict[int, list[dict]]:
     """The quests somebody from this city can do alone at each level to LADDER, their givers in it or one zone out."""
     off = steps_away(zones, city.get("zone"))
     out: dict[int, list[dict]] = {L: [] for L in range(1, LADDER + 1)}
+    by_id, known = {q.get("id"): q for q in quests}, {}
     for q in quests:
         lvl = q.get("level", 1)
         giver = npcs.get(q.get("giver")) or {}
         if lvl not in out or q.get("repeatable") or q.get("daily") or q.get("weekly") or q.get("classes") or q.get("group", 1) > 1 or off.get(giver.get("zone"), 9) > (0 if lvl < 9 else 2):
             continue
-        good = all(open_to(p, lvl, quests, set()) for p in q.get("prereqs", []))
+        good = all(open_to(p, lvl, by_id, known) for p in q.get("prereqs", []))
         for s in q.get("steps", []):
             if s.get("type") == "craft":
                 good = False

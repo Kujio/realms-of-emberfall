@@ -1175,8 +1175,9 @@ func _beside(accept: Callable) -> int:
 
 func loot_target() -> void:
 	if target_id == 0 or not remotes.has(target_id) or (remotes[target_id] as RemoteEntity).kind != RemoteEntity.KIND_CORPSE:
-		# Phase 78: as for talking. Another player's body (it has a class) is theirs alone.
-		var near: int = _beside(func(r: RemoteEntity) -> bool: return r.kind == RemoteEntity.KIND_CORPSE and (r.class_id == "" or r.display_name == hud.my_name + "'s corpse"))
+		# Phase 78: as for talking. Another player's body (it has a class, or since a restart no
+		# model but "humanoid") is theirs alone.
+		var near: int = _beside(func(r: RemoteEntity) -> bool: return r.kind == RemoteEntity.KIND_CORPSE and ((r.class_id == "" and r.model != "humanoid") or r.display_name == hud.my_name + "'s corpse"))
 		if near != 0:
 			set_target(near)
 	if target_id != 0 and remotes.has(target_id) and (remotes[target_id] as RemoteEntity).kind == RemoteEntity.KIND_CORPSE:
