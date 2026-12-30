@@ -527,6 +527,8 @@ def check_titles(c, titles, quests: list[dict], mobs: dict, max_level: int) -> N
                 c.err(f"{w}: names unknown quest '{qid}'")
             elif q.get("repeatable") or q.get("daily") or q.get("weekly"):
                 c.err(f"{w}: names '{qid}', which is repeatable and never counts as done")
+            elif qid in lists["quests"] and 0 < (q.get("max_level") or 0) < max_level:  # Phase 81
+                c.err(f"{w}: names '{qid}', which nobody above level {q['max_level']} is offered")
         for mid in lists["slain"]:
             if not mobs.get(mid, {}).get("boss"):
                 c.err(f"{w}: slain names '{mid}', which is no boss")

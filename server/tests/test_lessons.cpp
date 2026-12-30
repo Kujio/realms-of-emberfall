@@ -155,13 +155,13 @@ struct City {
 
 }  // namespace
 
-TEST_CASE("lessons: three for every class, taught wherever the class begins", "[lessons][content]") {
+TEST_CASE("lessons: three for every class and two more for later, taught wherever the class begins", "[lessons][content]") {
   for (const auto& cl : content().classes) {
     INFO(cl.id);
     std::vector<const QuestDef*> mine;
     for (const auto& q : content().quests)
       if (q.lesson() && q.classes.front() == cl.id) mine.push_back(&q);
-    REQUIRE(mine.size() == 3);
+    REQUIRE(mine.size() == 5);
     CHECK(mine.front()->min_level <= 4);
     CHECK(mine[1]->prereqs == std::vector<std::string>{mine[0]->id});
     CHECK(mine[2]->prereqs == std::vector<std::string>{mine[1]->id});
@@ -435,7 +435,7 @@ TEST_CASE("feats: two songs at once, then three", "[lessons][feats]") {
   h.ask(feat::kThreeSongs);
   CHECK_FALSE(h.done());
   h.cast(0, 0);
-  CHECK(h.p().quests.ready(quest("lesson_bard_road")));
+  CHECK(h.done());
 }
 
 TEST_CASE("feats: a sleep left alone, and a fight won beside a sleeper", "[lessons][feats]") {
@@ -750,6 +750,155 @@ TEST_CASE("the middle road: each city's story leads on from quest to quest, and 
     }
     INFO(cls.id);
     CHECK(own == 1);
+  }
+}
+
+TEST_CASE("feats: three at once, and one of them out of reach is one too few", "[lessons][feats][higher]") {
+  Field f("warrior", 24, {}, feat::kHoldThree);
+  for (const float x : {-3.0f, 3.0f}) f.m(f.spawn(foe(24), x, 0)).threat.add(f.me, 50.0);
+  const EntityId far = f.spawn(foe(24), 0, -30);  // (slept at such a distance a creature counts, held it does not)
+  f.m(far).stunned_until = f.zone.now() + 100000;
+  f.m(far).threat.add(f.me, 50.0);
+  f.run(30);
+  CHECK_FALSE(f.done());
+  f.m(f.spawn(foe(24), 0, 3)).threat.add(f.me, 50.0);
+  f.run(30);
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: three ills on one creature, a slow drain among them", "[lessons][feats][higher]") {
+  const std::vector<std::string> gems{"marrow_decay", "black_venom", "soul_siphon"};
+  Field f("necromancer", 25, gems, feat::kThreeIlls);
+  const EntityId a = f.spawn(foe(25), 0, -20);
+  const auto ail = [&](int gem) {
+    for (int i = 0; i < 20 && !has_buff_of(f.m(a), gems[static_cast<std::size_t>(gem)]); ++i) f.cast(gem, a);
+  };
+  ail(0);
+  ail(1);
+  REQUIRE((has_buff_of(f.m(a), gems[0]) && has_buff_of(f.m(a), gems[1])));
+  CHECK_FALSE(f.done());
+  for (int i = 0; i < 20 && !f.done(); ++i) {
+    ail(0);
+    ail(1);
+    f.cast(2, a);
+  }
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: two asleep at once", "[lessons][feats][higher]") {
+  Field f("enchanter", 34, {"deep_trance"}, feat::kTwoAsleep);
+  const EntityId a = f.spawn(foe(34), -6, -24), b = f.spawn(foe(34), 6, -24);
+  const auto asleep = [&](EntityId id) { return (control_bits(f.m(id).buffs) & kControlMez) != 0; };
+  for (int i = 0; i < 20 && !asleep(a); ++i) f.cast(0, a);
+  f.run(30);
+  CHECK_FALSE(f.done());
+  for (int i = 0; i < 20 && !(asleep(a) && asleep(b)); ++i) f.cast(0, asleep(a) ? b : a);
+  f.run(30);
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: slain on the run, and not after the fright has worn off", "[lessons][feats][higher]") {
+  for (const bool afraid : {false, true}) {
+    Field f("necromancer", 34, {"dread_of_the_tomb", "black_venom"}, feat::kFled);
+    const EntityId m = f.spawn(foe(34), 0, -10);
+    const auto runs = [&] { return (control_bits(f.m(m).buffs) & kControlFear) != 0; };
+    for (int i = 0; i < 20 && !runs(); ++i) f.cast(0, m);
+    REQUIRE(runs());
+    if (!afraid) {
+      f.run(20 * 20);
+      REQUIRE_FALSE(runs());
+    }
+    f.m(m).hp = 1;
+    f.m(m).buffs.push_back(build_buff(*content().find_spell("black_venom"), 34, f.me, f.p().char_id, "Pupil", f.zone.now(), 1.0f / kDt, content().rules.spells));
+    REQUIRE(f.until(20 * 10, [&] { return !f.zone.find_mob(m) || !f.m(m).alive(); }));
+    INFO((afraid ? "afraid" : "no longer afraid"));
+    CHECK(f.done() == afraid);
+  }
+}
+
+TEST_CASE("feats: three caught by one spell, whether it burns at once or for a while", "[lessons][feats][higher]") {
+  for (const auto& [cls, level, spell] : {std::tuple{"wizard", 32, "firestorm_halo"}, std::tuple{"bard", 33, "canticle_of_cinders"}}) {
+    Field f(cls, level, {spell}, feat::kManyStruck);
+    const EntityId grey = f.spawn(foe(1), 0, 4);
+    f.m(grey).stunned_until = f.zone.now() + 100000;
+    for (const float x : {-4.0f, 4.0f}) f.m(f.spawn(foe(level), x, 0)).stunned_until = f.zone.now() + 100000;
+    INFO(spell);
+    for (int i = 0; i < 6; ++i) f.cast(0, 0);
+    f.run(20 * 7);
+    CHECK_FALSE(f.done());  // two, and one beneath them
+    f.m(f.spawn(foe(level), 0, -4)).stunned_until = f.zone.now() + 100000;
+    for (int i = 0; i < 20 && !f.done(); ++i) {
+      f.cast(0, 0);
+      f.run(20 * 7);
+    }
+    CHECK(f.done());
+  }
+}
+
+TEST_CASE("feats: what an earlier spell left on a creature is not caught again by one it shakes off", "[lessons][feats][higher]") {
+  for (const bool shaken_off : {true, false}) {
+    Content c = content();
+    c.rules.spells.min_resist = c.rules.spells.max_resist = shaken_off ? 1.0f : 0.0f;
+    Field f("bard", 33, {"canticle_of_cinders"}, feat::kManyStruck, false, c);
+    for (const float x : {-4.0f, 0.0f, 4.0f}) {
+      MobEntity& m = f.m(f.spawn(foe(33), x, -4));
+      m.stunned_until = f.zone.now() + 100000;
+      m.buffs.push_back(build_buff(*content().find_spell("canticle_of_cinders"), 33, f.me, f.p().char_id, "Pupil", f.zone.now(), 1.0f / kDt, c.rules.spells));
+    }
+    f.run(5);
+    f.cast(0, 0);
+    INFO((shaken_off ? "shaken off" : "taken"));
+    CHECK(f.done() != shaken_off);
+  }
+}
+
+TEST_CASE("feats: healed from the brink, and not before", "[lessons][feats][higher]") {
+  Field f("cleric", 22, {"greater_restoration"}, feat::kBrink, true);
+  const EntityId friendly = f.companion();
+  f.m(friendly).hp = f.m(friendly).stats.max_hp / 2;
+  f.cast(0, friendly);
+  CHECK_FALSE(f.done());
+  f.p().hp = 1;
+  f.cast(0, f.me);
+  CHECK_FALSE(f.done());  // oneself
+  f.m(friendly).hp = f.m(friendly).stats.max_hp / 5;
+  f.cast(0, friendly);
+  CHECK(f.done());
+
+  Field h("cleric", 28, {"mending_aura"}, feat::kBrink, true);  // a slow healing counts by where it finds them
+  h.m(h.companion()).hp = h.m(h.companion()).stats.max_hp / 10;
+  h.cast(0, h.companion());
+  CHECK(h.until(20 * 10, [&] { return h.done(); }));
+
+  Field g("cleric", 22, {"greater_restoration"}, feat::kBrink);  // and so with another player
+  const EntityId mate = g.zone.add_player(as_class(at(3, 0, "Shieldmate", 22), "warrior"));
+  g.zone.find(mate)->hp = 1;
+  g.cast(0, mate);
+  CHECK(g.done());
+}
+
+TEST_CASE("the far road: one story from the badlands to the tower and home again, handed on from one to the next", "[lessons][quests]") {
+  int n = 1;
+  for (const QuestDef* q = &quest("crown_home"); q->id != "crown_tin"; ++n) {
+    REQUIRE(q->prereqs.size() == 1);
+    const QuestDef* before = &quest(q->prereqs.front());
+    CHECK((before->turn_in.empty() ? before->giver : before->turn_in) == q->giver);
+    CHECK(before->level <= q->level);
+    CHECK(before->min_level <= q->min_level);
+    q = before;
+  }
+  CHECK(n == 11);
+  CHECK(quest("crown_throne").choices.size() == 2);
+  // Each class has two lessons more for what it learns after level 20, the second behind the first.
+  for (const auto& cls : content().classes) {
+    std::vector<const QuestDef*> own;
+    for (const QuestDef& q : content().quests)
+      if (!q.teachers.empty() && q.level >= 20 && q.classes == std::vector<std::string>{cls.id}) own.push_back(&q);
+    INFO(cls.id);
+    REQUIRE(own.size() == 2);
+    CHECK(own[0]->prereqs.empty());
+    CHECK(own[1]->prereqs == std::vector<std::string>{own[0]->id});
+    CHECK(own[0]->level < own[1]->level);
   }
 }
 
