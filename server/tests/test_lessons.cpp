@@ -470,6 +470,11 @@ TEST_CASE("feats: beside a creature unseen, and playing dead before one that bel
   REQUIRE(f.p().hidden);
   f.run(30);
   CHECK_FALSE(f.done());
+  MobDef guard = foe(55, 15.0f);  // (nor would the watch of a city that thinks well of them attack)
+  guard.faction = "emberhold_watch";
+  f.spawn(guard, -4, 0);
+  f.run(30);
+  CHECK_FALSE(f.done());
   f.spawn(foe(10, 15.0f), 4, 0);
   CHECK(f.until(20 * 5, [&] { return f.done(); }));
 

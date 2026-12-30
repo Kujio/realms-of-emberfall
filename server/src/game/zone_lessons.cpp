@@ -78,7 +78,9 @@ void Zone::feats_each_second(PlayerEntity& p, ZoneSink& sink) {
     const MobEntity* m = find_mob(id);
     if (!m || !m->alive() || !feat_counts(p, *m)) continue;
     if (m->threat.top() == p.id && m->state != AiState::Leash) ++after;
-    if (m->def->aggro_radius > 0.0f && m->threat.empty() && horizontal_distance(p.pos, m->pos) <= kBeside) beside = true;
+    // (as in the search for prey in mob_think: whoever leaves them be, such as a friendly guard, is no danger)
+    const bool friendly = !m->def->faction.empty() && content_.find_faction(m->def->faction) && !attacks_on_sight(regard(p, m->def->faction));
+    if (m->def->aggro_radius > 0.0f && !friendly && m->threat.empty() && horizontal_distance(p.pos, m->pos) <= kBeside) beside = true;
   }
   if (after >= 2) feat_done(p, feat::kHoldTwo, sink);
   if (p.hidden && beside) feat_done(p, feat::kUnseen, sink);
