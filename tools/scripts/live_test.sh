@@ -20,14 +20,15 @@ SP=$!
 cleanup() { [ -n "$SP" ] && kill -TERM "$SP" 2>/dev/null && wait "$SP" 2>/dev/null; SP=""; }
 trap cleanup EXIT
 trap 'cleanup; exit 130' INT TERM
-# Up to 30 s by the clock (each request capped to the time left): an ASan build loads the content
+# Up to 90 s by the clock (each request capped to the time left): an ASan build loads the content
 # slowly, more so on a busy machine.
 up=0
-deadline=$((SECONDS + 30))
+deadline=$((SECONDS + 90))
 while [ "$SECONDS" -lt "$deadline" ]; do
   left=$((deadline - SECONDS)); [ "$left" -gt 0 ] || break  # --max-time 0 would mean no timeout
   [ "$left" -gt 2 ] && left=2
   curl -sf --max-time "$left" "http://127.0.0.1:$HPORT/health" > /dev/null && { up=1; break; }
+  kill -0 "$SP" 2>/dev/null || break  # it has given up
   sleep 0.1
 done
 [ $up -eq 1 ] || { echo "FAIL: the server did not come up"; cat "$WORK/server.out"; exit 1; }

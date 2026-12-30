@@ -15,15 +15,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ACTS = ("ability", "sit", "wear", "consider", "loot", "visit", "hire", "delve", "learn", "feat")  # quests.hpp act::kAll
 FEATS = ("guard", "hold_two", "shed", "pull", "caught", "two_ills", "unseen", "bare_win", "untouched", "pet_win", "mend", "ward_other", "twist", "three_songs",
-         "slept", "asleep_win", "feigned")  # quests.hpp feat::kAll
+         "slept", "asleep_win", "feigned", "together", "front", "behind", "kept_up", "one_down")  # quests.hpp feat::kAll
+ALONE = ("hold_two", "bare_win")  # ... and those that anybody can bring off by themselves, whatever their class
 SLOTS = ("head", "face", "neck", "shoulders", "back", "chest", "arms", "wrist1", "wrist2", "hands", "finger1", "finger2", "waist", "legs", "feet",
          "primary", "secondary", "ranged", "ammo", "ear1", "ear2")
 # When a tip may be shown (client/scripts/ui/tips_ui.gd): each once.
 TIP_TIMES = ("death", "full_pack", "scroll", "level", "too_strong", "hurt", "tired", "moved_casting", "invited", "dungeon", "better_gear", "company", "delve", "coin", "dark")
 ARMORS = ["cloth", "leather", "chain", "plate"]  # each class wears its own and what is lighter (items.cpp)
-LADDER = 10       # levels each city has a quest for
+LADDER = 20       # levels each city has a quest for
 BELOW = 3         # levels under the quest's that some of its quarry must reach
 FAR = 2           # zones off that a quest's quarry may be, for the ladder
+WIDER = ((9, 2), (14, 3), (20, 4))  # (Phase 80) from a level on, a giver (and their quarry) may be so many zones off: the road leads outward
 _KEY = re.compile(r"\{([^{}]*)\}")
 
 
@@ -158,13 +160,18 @@ def steps_away(zones: dict, start: str) -> dict[str, int]:
     return out
 
 
+def in_company(step: dict) -> bool:
+    """Whether a step asks for a feat that takes a friend, or a certain class."""
+    return step.get("act") == "feat" and step.get("what") not in ALONE
+
+
 def open_to(qid: str, lvl: int, by_id: dict[str, dict], known: dict[tuple[str, int], bool]) -> bool:
     """Whether anybody of `lvl` can have done quest `qid`, alone, with all that comes before it. `known`: what was found so far."""
     if (qid, lvl) in known:
         return known[qid, lvl]
     known[qid, lvl] = False  # (one that comes back to itself can never be done)
     q = by_id.get(qid)
-    if q is None or q.get("level", 1) > lvl or q.get("classes") or q.get("group", 1) > 1 or q.get("repeatable"):
+    if q is None or q.get("level", 1) > lvl or q.get("classes") or q.get("group", 1) > 1 or q.get("repeatable") or any(in_company(s) for s in q.get("steps", [])):
         return False
     known[qid, lvl] = all(open_to(p, lvl, by_id, known) for p in q.get("prereqs", []))
     return known[qid, lvl]
@@ -178,15 +185,16 @@ def ladder(city: dict, quests: list[dict], npcs: dict, mobs: dict, zones: dict) 
     for q in quests:
         lvl = q.get("level", 1)
         giver = npcs.get(q.get("giver")) or {}
-        if lvl not in out or q.get("repeatable") or q.get("daily") or q.get("weekly") or q.get("classes") or q.get("group", 1) > 1 or off.get(giver.get("zone"), 9) > (0 if lvl < 9 else 2):
+        reach = max([0] + [n for least, n in WIDER if lvl >= least])
+        if lvl not in out or q.get("repeatable") or q.get("daily") or q.get("weekly") or q.get("classes") or q.get("group", 1) > 1 or off.get(giver.get("zone"), 9) > reach:
             continue
         good = all(open_to(p, lvl, by_id, known) for p in q.get("prereqs", []))
         for s in q.get("steps", []):
-            if s.get("type") == "craft":
+            if s.get("type") == "craft" or in_company(s):
                 good = False
             prey = s.get("mobs") if s.get("type") == "kill" else s.get("drops_from")
             if prey:
-                near = [m for m in prey if any(m == sp.get("mob") for z, n in off.items() if n <= FAR for sp in zones[z].get("spawns", []))]
+                near = [m for m in prey if any(m == sp.get("mob") for z, n in off.items() if n <= max(FAR, reach) for sp in zones[z].get("spawns", []))]
                 good = good and any(lvl - BELOW <= mobs.get(m, {}).get("level", 99) <= lvl + 1 for m in near)
         if good:
             out[lvl].append(q)

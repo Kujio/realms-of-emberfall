@@ -13,8 +13,7 @@ constexpr float kPullFrom = 12.0f;  // metres: a fight begun from so far is a pu
 constexpr float kBeside = 8.0f;     // metres: right by a creature, unseen
 constexpr float kHoldReach = 20.0f;  // ... and as far as those one holds at once may be
 constexpr float kAsleepReach = 50.0f;
-
-bool has(const std::vector<std::int64_t>& ids, std::int64_t id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); }
+constexpr float kLeftAlone = 0.25f;  // Phase 80: a creature that has lost no more than this share of its health to a group was left alone
 
 bool slows_steps(const ActiveBuff& b) {
   return std::any_of(b.mods.begin(), b.mods.end(), [](const StatMod& m) { return m.stat == BuffStat::MoveSpeedPct && m.value < 0.0f; });
@@ -48,13 +47,14 @@ void Zone::feats_on_kill(const MobEntity& m, const std::vector<std::int64_t>& pa
   for (const std::int64_t cid : party) {
     PlayerEntity* p = find_by_char(cid);
     if (!p || !p->feats || p->dead || !feat_counts(*p, m)) continue;
+    company_feats(*p, m, sink);
     if (std::none_of(m.damage_by.begin(), m.damage_by.end(), [&](const auto& d) { return d.first == cid; })) continue;
     if (std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) { return b.caster == p->id && ((b.control() & kControlRoot) != 0 || slows_steps(b)); }))
       feat_done(*p, feat::kCaught, sink);
     if (!worn(*p, EquipSlot::Primary)) feat_done(*p, feat::kBareWin, sink);
-    if (!has(m.struck, cid)) {
+    if (!m.noted(cid, MobEntity::kHurtThem)) {
       feat_done(*p, feat::kUntouched, sink);
-      if (has(m.bitten_by, cid)) feat_done(*p, feat::kPetWin, sink);
+      if (m.noted(cid, MobEntity::kPetAtIt)) feat_done(*p, feat::kPetWin, sink);
     }
     std::vector<EntityId> near;
     grid_.query(p->pos.x, p->pos.z, kAsleepReach, near);
@@ -64,6 +64,72 @@ void Zone::feats_on_kill(const MobEntity& m, const std::vector<std::int64_t>& pa
                  std::any_of(o->buffs.begin(), o->buffs.end(), [&](const ActiveBuff& b) { return b.caster == p->id && (b.control() & kControlMez) != 0; });
         }))
       feat_done(*p, feat::kAsleepWin, sink);
+  }
+}
+
+// Phase 80: those who are with them are the others of their group, and everybody's hired companions.
+void Zone::company_feats(PlayerEntity& p, const MobEntity& m, ZoneSink& sink) {
+  std::vector<std::int64_t> all{p.char_id};
+  if (const Group* g = group_of(p))
+    for (const auto& member : g->members)
+      if (member.char_id != p.char_id) all.push_back(member.char_id);
+  bool mate_at_it = false, mate_hurt = false, mate_mended = false;
+  for (const std::int64_t cid : all) {
+    mate_at_it |= m.noted(cid, MobEntity::kMateAtIt) || (cid != p.char_id && m.noted(cid, MobEntity::kStruckIt));
+    mate_hurt |= m.noted(cid, MobEntity::kMateHurt) || (cid != p.char_id && m.noted(cid, MobEntity::kHurtThem));
+    mate_mended |= m.noted(cid, MobEntity::kMateMended) || (cid != p.char_id && m.noted(cid, MobEntity::kMendedAgainstIt));
+  }
+  if (mate_hurt && m.noted(p.char_id, MobEntity::kMendedAgainstIt)) feat_done(p, feat::kKeptUp, sink);
+  if (!m.noted(p.char_id, MobEntity::kStruckIt)) return;
+  const bool hurt = m.noted(p.char_id, MobEntity::kHurtThem);
+  if (hurt && !mate_hurt && (mate_at_it || mate_mended)) feat_done(p, feat::kFront, sink);  // (one who only healed them stood behind them too)
+  if (!mate_at_it) return;
+  feat_done(p, feat::kTogether, sink);
+  if (mate_hurt && !hurt) feat_done(p, feat::kBehind, sink);
+  std::vector<EntityId> bodies, near;
+  for (const std::int64_t cid : all)
+    if (const PlayerEntity* o = find_by_char(cid)) {
+      bodies.push_back(o->id);
+      add_companions(*o, bodies);
+    }
+  grid_.query(m.pos.x, m.pos.z, kHoldReach, near);
+  for (const EntityId id : near) {
+    const MobEntity* o = id != m.id ? find_mob(id) : nullptr;
+    if (!o || !o->alive() || o->state == AiState::Leash || !feat_counts(p, *o)) continue;
+    if (std::none_of(bodies.begin(), bodies.end(), [&](EntityId b) { return o->threat.contains(b); })) continue;
+    int done = 0;
+    for (const auto& [cid, damage] : o->damage_by)
+      if (std::find(all.begin(), all.end(), cid) != all.end()) done += damage;
+    if (static_cast<float>(done) <= kLeftAlone * static_cast<float>(o->stats.max_hp)) return feat_done(p, feat::kOneDown, sink);
+  }
+}
+
+void Zone::feat_mended(PlayerEntity& healer, EntityId whom, ZoneSink& sink) {
+  feat_done(healer, feat::kMend, sink);
+  note_mended(healer, healer.pos, whom, MobEntity::kMendedAgainstIt);
+}
+
+void Zone::note_mended(const PlayerEntity& healer, const Vec3& from, EntityId whom, MobEntity::Fought what) {
+  // Somebody's own servant is no company, nor is a stranger.
+  const MobEntity* hired = find_mob(whom);
+  if (hired && !hired->companion) return;
+  const PlayerEntity* friendly = find(hired ? hired->owner : whom);
+  if (!friendly) return;
+  const Group* g = group_of(healer);
+  if (friendly->id != healer.id && (!g || !g->has(friendly->char_id))) return;
+  // Only while somebody of them is asked for a feat: this runs with every heal.
+  bool asked = healer.feats;
+  if (g)
+    for (const auto& member : g->members)
+      if (const PlayerEntity* o = asked ? nullptr : find_by_char(member.char_id)) asked = o->feats;
+  if (!asked) return;
+  std::vector<EntityId> near;
+  grid_.query(from.x, from.z, rules_.spells.heal_aggro_radius, near);
+  for (const EntityId id : near) {
+    MobEntity* m = find_mob(id);
+    if (!m || !m->alive()) continue;
+    const bool hurt = hired ? std::find(m->hurt_hired.begin(), m->hurt_hired.end(), whom) != m->hurt_hired.end() : m->noted(friendly->char_id, MobEntity::kHurtThem);
+    if (hurt) m->note(healer.char_id, what);
   }
 }
 

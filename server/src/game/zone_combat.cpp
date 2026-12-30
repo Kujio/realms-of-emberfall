@@ -658,12 +658,12 @@ void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double b
   else m.damage_by.emplace_back(attacker.char_id, credited);
   if (event_foe(m.event_role)) event_note_dealt(attacker, m, credited);  // Phase 65
   if (via_pet) {
-    if (!via_pet->companion && std::find(m.bitten_by.begin(), m.bitten_by.end(), attacker.char_id) == m.bitten_by.end())
-      m.bitten_by.push_back(attacker.char_id);  // Phase 79
+    m.note(attacker.char_id, via_pet->companion ? MobEntity::kMateAtIt : MobEntity::kPetAtIt);  // Phase 79
     mark_combat(attacker);
     engage_id(m, via_pet->id, (static_cast<double>(damage) + bonus_threat) * pet_threat_mult(*via_pet));
     if (via_pet->pet_target == 0) via_pet->pet_target = m.id;
   } else {
+    m.note(attacker.char_id, MobEntity::kStruckIt);  // Phase 80
     engage(m, attacker, static_cast<double>(damage) + bonus_threat, sink);
   }
   if (m.hp <= 0) kill_mob(m, &attacker, sink);
@@ -672,8 +672,7 @@ void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double b
 void Zone::damage_player(PlayerEntity& p, int damage, EntityId source, const std::string& source_name, ZoneSink& sink) {
   if (p.dead || damage <= 0) return;
   event_note_taken(p, p.event_hurt, source, std::min(damage, p.hp));  // Phase 65
-  if (MobEntity* by = find_mob(source); by && std::find(by->struck.begin(), by->struck.end(), p.char_id) == by->struck.end())
-    by->struck.push_back(p.char_id);  // Phase 79
+  if (MobEntity* by = find_mob(source)) by->note(p.char_id, MobEntity::kHurtThem);  // Phase 79
   p.hp -= damage;
   p.changed_tick = tick_;
   // Damage breaks mez on players too (only the mez line; the rest of that spell stays).

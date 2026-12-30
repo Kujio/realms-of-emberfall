@@ -787,7 +787,7 @@ void Zone::heal(PlayerEntity& healer, PlayerEntity& t, int amount, const Ability
   t.changed_tick = tick_;
   combat_event(t.pos, healer.id, t.id, kind, static_cast<std::uint32_t>(actual), a.name, sink, a.resist);
   healer_threat(healer, t, static_cast<double>(actual), true, sink);
-  if (actual > 0 && t.id != healer.id) feat_done(healer, feat::kMend, sink);  // Phase 79
+  if (actual > 0 && t.id != healer.id) feat_mended(healer, t.id, sink);  // Phase 79
 }
 
 // Healer aggro: healing (or buffing) a player angers every living mob that is already fighting
@@ -966,7 +966,7 @@ void Zone::tick_player_effects(PlayerEntity& p, ZoneSink& sink) {
       combat_event(p.pos, t.caster, p.id, CombatKind::HotTick, static_cast<std::uint32_t>(actual), t.ability, sink, t.school);
       if (PlayerEntity* healer = find(t.caster)) {
         healer_threat(*healer, p, static_cast<double>(actual), true, sink);
-        if (actual > 0 && healer->id != p.id) feat_done(*healer, feat::kMend, sink);  // Phase 79
+        if (actual > 0 && healer->id != p.id) feat_mended(*healer, p.id, sink);  // Phase 79
       }
     } else {
       combat_event(p.pos, t.caster, p.id, CombatKind::DotTick, static_cast<std::uint32_t>(-t.amount), t.ability, sink, t.school);
@@ -1031,6 +1031,7 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
         }
       } else if (mm->is_pet()) {  // Phase 20: a boss's DoT on a pet
         if (PlayerEntity* owner = find(mm->owner)) event_note_taken(*owner, mm->event_hurt, t.caster, std::min(-t.amount, mm->hp));  // Phase 65
+        if (MobEntity* by = mm->companion ? find_mob(t.caster) : nullptr) by->note_hired_hurt(mm->owner_char, mm->id);  // Phase 80
         damage_pet(*mm, -t.amount, 0, sink, false);
       } else {  // a world-cast DoT (force_effect): damage without loot or XP credit
         mm->hp -= -t.amount;
@@ -1044,7 +1045,7 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
       mm->changed_tick = tick_;
       if (PlayerEntity* healer = find(t.caster); healer && mm->is_pet()) {
         event_note_healed(*healer, mm->event_hurt, actual);  // Phase 65
-        if (actual > 0) feat_done(*healer, feat::kMend, sink);  // Phase 79
+        if (actual > 0) feat_mended(*healer, mid, sink);  // Phase 79
       }
       combat_event(mm->pos, t.caster, mid, CombatKind::HotTick, static_cast<std::uint32_t>(t.amount), t.ability, sink, t.school);
     }

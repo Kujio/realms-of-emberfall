@@ -73,8 +73,14 @@ inline constexpr std::string_view kThreeSongs = "three_songs";
 inline constexpr std::string_view kSlept = "slept";              // a creature slept their sleep to its end
 inline constexpr std::string_view kAsleepWin = "asleep_win";     // slain while they kept another asleep
 inline constexpr std::string_view kFeigned = "feigned";          // play dead, and what was after them believes it
+// Phase 80: and in company (a group, or a hired companion):
+inline constexpr std::string_view kTogether = "together";        // slain by them and somebody with them
+inline constexpr std::string_view kFront = "front";              // slain by them, with help, having hurt them and nobody with them
+inline constexpr std::string_view kBehind = "behind";            // ... having hurt somebody with them, and not them
+inline constexpr std::string_view kKeptUp = "kept_up";           // ... having hurt somebody with them, whom they healed while it lasted
+inline constexpr std::string_view kOneDown = "one_down";         // ... while another was after them all, and left alone till then
 inline constexpr std::string_view kAll[] = {kGuard, kHoldTwo, kShed, kPull, kCaught, kTwoIlls, kUnseen, kBareWin, kUntouched, kPetWin,
-                                            kMend, kWardOther, kTwist, kThreeSongs, kSlept, kAsleepWin, kFeigned};
+                                            kMend, kWardOther, kTwist, kThreeSongs, kSlept, kAsleepWin, kFeigned, kTogether, kFront, kBehind, kKeptUp, kOneDown};
 }  // namespace feat
 
 // Phase 46: the NPC roles a talk or delivery step may name (speaking to one opens its window as ever).

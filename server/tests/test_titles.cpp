@@ -148,7 +148,7 @@ TEST_CASE("the shipped contracts: one at each board, for a group, paid in its se
   for (const auto& q : content().quests) {
     if (q.daily) boards.insert(q.giver);
     if (!q.weekly) {
-      CHECK(q.group == 1);
+      if (q.repeatable || q.daily) CHECK(q.group == 1);  // (Phase 80: a story may take company, once)
       continue;
     }
     INFO(q.id);

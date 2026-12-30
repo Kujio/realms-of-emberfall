@@ -4080,6 +4080,30 @@
    "look": "cloth_5",
    "piece": "cloth_chest_3"
   },
+  "story_bellringer_shawl": {
+   "look": "cloth_3",
+   "piece": "shawl_back_2"
+  },
+  "story_founders_cloak": {
+   "look": "leather_5",
+   "piece": "cloak_back_3"
+  },
+  "story_ninth_cloak": {
+   "look": "plate_3",
+   "piece": "cloak_back_2"
+  },
+  "story_ninth_mantle": {
+   "look": "cloth_5",
+   "piece": "shawl_back_3"
+  },
+  "story_reedwarden_cloak": {
+   "look": "leather_4",
+   "piece": "cloak_back_2"
+  },
+  "story_tidereader_shawl": {
+   "look": "cloth_4",
+   "piece": "shawl_back_2"
+  },
   "sunken_plate": {
    "look": "plate_3",
    "piece": "plate_chest_2"

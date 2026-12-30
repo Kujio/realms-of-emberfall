@@ -329,6 +329,7 @@ void Zone::mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink, bool extr
   combat_event(pet.pos, m.id, pet.id, swing_kind(out.result), static_cast<std::uint32_t>(out.damage), "", sink);
   if (PlayerEntity* owner = find(pet.owner)) mark_combat(*owner);
   if (out.damage <= 0) return;
+  if (pet.companion) m.note_hired_hurt(pet.owner_char, pet.id);  // Phase 80 (before the shield: that may be the end of the fight)
   // The pet's own shield (fire servants) plus any damage-shield buffs on it burn the attacker.
   const int shield = (pet.pet_def ? pet_damage_shield(*pet.pet_def, pet.def->level) : 0) +
                      static_cast<int>(std::lround(stat_total(pet.buffs, BuffStat::DamageShield)));
@@ -355,6 +356,7 @@ void Zone::damage_pet(MobEntity& pet, int damage, EntityId source, ZoneSink& sin
   if (PlayerEntity* owner = find(pet.owner)) mark_combat(*owner);
   if (Companion* c = pet.companion.get()) {  // Phase 62
     c->fought_tick = tick_;
+    if (MobEntity* by = find_mob(source)) by->note_hired_hurt(pet.owner_char, pet.id);  // Phase 80
     if (pet.hp > 0 && c->casting && !rng_.chance(concentration_chance(c->body.channeling, damage, pet.stats.max_hp, rules_.spells))) companion_stop_cast(pet, sink);
   }
   if (pet.hp > 0) return;
@@ -423,7 +425,7 @@ void Zone::apply_to_pet(PlayerEntity& caster, const AbilityDef& a, MobEntity& pe
     event_note_healed(caster, pet.event_hurt, actual);  // Phase 65
     combat_event(pet.pos, caster.id, pet.id, CombatKind::Heal, static_cast<std::uint32_t>(actual), a.name, sink, a.resist);
   }
-  if (healed > 0) feat_done(caster, feat::kMend, sink);  // Phase 79
+  if (healed > 0) feat_mended(caster, pet.id, sink);  // Phase 79
   ActiveBuff b = build_buff(a, caster.level, caster.id, caster.char_id, caster.name, tick_, 1.0f / dt_, rules_.spells);
   b.illusion.clear();  // pets keep their own look
   if (has_lasting_part(b)) {

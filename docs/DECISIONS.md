@@ -3587,3 +3587,18 @@ is another game's race name, and it was replaced.
 - **Level 25 is the last at which they are offered**, so that nobody at level 40 is sent for by a teacher.
 - **They pay in coin for the next scroll** rather than giving it: where scrolls come from is one of the things to learn.
 - **The trainer's window shares its place with the spellbook.** Between the quest list and the chat there is room for one of them; opening the one closes the other.
+
+## Phase 80: Levels 10 to 20 and groups
+
+- **The stories are open to everybody**, though each is one city's own. By level 11 players from all three meet in the same fens, and a story closed to two in three of them would keep friends apart. The city's standing with you is what they give.
+- **They run through people who stand where the hunting is.** Whoever hears the end of one part gives the next, so nobody walks back three zones for a word. Only the last part goes home.
+- **Only the dungeon parts of a story ask for company** (one or two in each). A hired companion counts, as for the bounty contracts. Nothing out of doors does, and there is always something else to do alone at the same level (`first_hour_check.py` sees to it, now to level 20).
+- **The giver may be farther off the higher the level**: two zones from level 9, three from 14, four at 20. The road leads outward; a level 18 character does not live at home.
+- **Group lessons are five feats, for three parts.** In front (it hurt you and nobody with you), behind (it hurt somebody with you and never you), and healing somebody it was hurting. Each class has exactly one of the three. "Together" comes before them and "one at a time" after.
+- **They are judged by who was hurt, not by threat.** Threat is a number the player never sees. Who got bitten, everybody saw.
+- **One down while another waits** allows for a quarter of its health: songs, damage shields and a companion's stray blow would spoil it otherwise.
+- **For the one in front, somebody who only heals is company too.** The teacher tells tanks to bring a healer, so a healer who never strikes must count. For "together" both have to hit.
+- **Players in the group and hired companions are company; servants are not.** A wolf spirit teaches nothing about groups.
+- **What passed between a creature and each player is one list of flags** on the creature, in place of two lists of names, and is forgotten when it goes home.
+- **Camps set by hand come after those the seed scatters**, so that nothing already in a zone moved.
+- **The rewards are smaller than those of the first ten levels** (a fifth of a level for most). There are more quests here than anybody needs, and doing all of them should not skip the zones they are in.
