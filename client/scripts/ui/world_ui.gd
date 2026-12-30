@@ -555,11 +555,7 @@ func _point_card() -> void:
 
 ## The card at the head of the tracker, while we are on our first steps (and have not hidden them).
 func _show_card() -> void:
-	var first: Dictionary = {}
-	for q: Variant in journal:
-		if bool((q as Dictionary).get("first_steps", false)) and not hidden_quests.has(str((q as Dictionary)["id"])):
-			first = q
-			break
+	var first: Dictionary = _for_card()
 	if first.is_empty():
 		if guide_card != null:
 			_tracker.remove_child(guide_card)
@@ -575,6 +571,22 @@ func _show_card() -> void:
 		_tracker.move_child(guide_card, 0)
 	guide_card.call("show_quest", first, quest_line(first), _settings.get("binds"))
 	_point_card()
+
+
+## The quest the card is for: the first steps, or else the one last taken on of those that say how their step is done (the
+## lessons, Phase 79). It keeps the card to the end, unless another comes after it.
+func _for_card() -> Dictionary:
+	var lesson: Dictionary = {}
+	for q: Variant in journal:
+		var qd: Dictionary = q
+		if hidden_quests.has(str(qd["id"])):
+			continue
+		if bool(qd.get("first_steps", false)):
+			return qd
+		var held: bool = guide_card != null and str(guide_card.get("quest_id")) == str(qd["id"])
+		if held or str(qd.get("how", "")) != "":
+			lesson = qd
+	return lesson
 
 
 ## Phase 65: the world events that are on, for the world map (zone id -> what is on there).

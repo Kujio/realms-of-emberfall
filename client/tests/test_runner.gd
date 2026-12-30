@@ -7347,6 +7347,44 @@ func _test_first_hour() -> void:
 	ui.call("set_journal", {"quests": [first], "completed": 0})
 	await process_frame
 	check(ui.get("guide_card") == card and (card.get("_step") as Label).text == "Knock down a straw dummy" and (card.get("_count") as Label).text == "2 of 4", "the same card goes on")
+	# Phase 79: a trainer's scrolls lie clear of the card and the minimap, whatever they cost, and the book takes their place.
+	var spells: Control = hud.get("spells") as Control
+	var entries: Array = []
+	for i: int in 14:
+		entries.append({"spell_id": "s%d" % i, "item_id": "scroll_s%d" % i, "name": "The Longest Name of Any Spell There Is", "level": 60, "price": 99999, "known": false})
+	spells.call("show_trainer", {"npc_id": 5, "name": "Magister Corvane", "greeting": "Ah, an apprentice of the weave. Fire, frost, or pure force? Mind the cost, it is always paid.", "entries": entries})
+	for i: int in 3:
+		await process_frame
+	var scrolls: Rect2 = (spells.get("_trainer_win") as Control).get_global_rect()
+	check(scrolls.end.x <= tracker.get_global_rect().position.x and scrolls.end.x <= (ui.get("_minimap") as Control).get_global_rect().position.x, "the scrolls are not under the tracker: %s, %s" % [scrolls, tracker.get_global_rect()])
+	check(scrolls.position.y >= 128.0 and scrolls.end.y <= (spells.call("_gem_row") as Control).get_global_rect().position.y, "nor over the target or the gems: %s" % scrolls)
+	spells.call("toggle_spellbook")
+	check(not bool(spells.call("is_trainer_open")), "the book closes them")
+	spells.call("toggle_spellbook")
+
+	# Phase 79: a lesson has the card when no first steps do, keeps it until it is handed in, and nothing on it skips it.
+	var lesson: Dictionary = first.duplicate()
+	lesson.merge({"id": "lesson_x", "name": "The Virtue of Distance", "first_steps": false, "text": "Begin a fight from afar", "have": 1, "need": 3, "how": "y".repeat(12) + " {inventory} " + "long words ".repeat(19)}, true)
+	ui.call("set_journal", {"quests": [other, lesson, first], "completed": 0})
+	check(str(card.get("quest_id")) == "emberhold_first" and skip.visible, "first steps go before lessons")
+	ui.call("set_journal", {"quests": [other, lesson], "completed": 0})
+	for i: int in 3:
+		await process_frame
+	check(ui.get("guide_card") == card and str(card.get("quest_id")) == "lesson_x" and not skip.visible, "a lesson has the card")
+	check(not (card.get("_how") as Label).text.contains("{") and Rect2(Vector2.ZERO, screen.size).encloses(card.get_global_rect()), "however long it is: %s" % card.get_global_rect())
+	lesson.merge({"ready": true, "how": ""}, true)
+	ui.call("set_journal", {"quests": [other, lesson], "completed": 0})
+	await process_frame
+	check(ui.get("guide_card") == card and (card.get("_count") as Label).text == "Done" and not (card.get("_how") as Label).visible, "and keeps it to the end")
+	var older: Dictionary = lesson.duplicate()
+	older.merge({"id": "hire", "name": "Better Company", "ready": false, "how": "Talk to the recruiter."}, true)
+	ui.call("set_journal", {"quests": [older, other], "completed": 0})
+	check(str(card.get("quest_id")) == "hire" or str((ui.get("guide_card") as Control).get("quest_id")) == "hire", "any quest that says how may have it")
+	lesson.merge({"ready": false, "how": "Stand well back."}, true)
+	ui.call("set_journal", {"quests": [older, other, lesson], "completed": 0})
+	check(str((ui.get("guide_card") as Control).get("quest_id")) == "lesson_x", "but what was taken on last goes first")
+	ui.call("set_journal", {"quests": [other], "completed": 0})
+	check(ui.get("guide_card") == null, "a plain quest has none")
 	ui.call("set_journal", {"quests": [], "completed": 1})
 	ui.call("set_goals", [{"quest_id": "", "kind": 4, "x": 1.0, "z": 2.0, "radius": 0.0, "npc_id": 0, "zone": "emberhold", "label": "Your body"}], [vermin])
 	for i: int in 2:

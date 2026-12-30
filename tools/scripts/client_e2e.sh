@@ -119,6 +119,8 @@ timeout 120 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:
 timeout 240 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2equester --pass password123 --char Questra --class paladin --delve 20 --timeout 220 --reset-pins --result "$W/dv.json" > "$W/dv.json.log" 2>&1 || { echo "FAIL: delve client"; fail=1; }
 # Phase 78: somebody new, led by the guide card alone from their first minute to their first fight, in a city of their own.
 timeout 260 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2enewcomer --pass password123 --char Silwen --race vaelith --class wizard --city thornwood --first-steps --timeout 240 --reset-pins --result "$W/fs.json" > "$W/fs.json.log" 2>&1 || { echo "FAIL: first steps client"; fail=1; }
+# Phase 79: a lesson, from the trainer who offers it, by the scroll it asks for and two fights begun from afar, to the end.
+timeout 220 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2equester --pass password123 --char Quillan --class wizard --lessons --timeout 200 --reset-pins --result "$W/ls.json" > "$W/ls.json.log" 2>&1 || { echo "FAIL: lessons client"; fail=1; }
 # Phase 77: a guild, its crest on a cloak, and each of the three halls, in by the steward and out by the door.
 timeout 180 "$GODOT" --headless --path client -- --autotest --server "127.0.0.1:$PORT" --user e2equester --pass password123 --char Questra --class paladin --hall --timeout 160 --reset-pins --result "$W/gh.json" > "$W/gh.json.log" 2>&1 || { echo "FAIL: guild hall client"; fail=1; }
 kill -TERM $SP

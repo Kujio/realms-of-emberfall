@@ -1,0 +1,138 @@
+// Phase 79: the lessons of a class (content/quests.json, made by tools/class_lessons.py): who teaches them, what a new level
+// has opened, and the feats they ask for (quests.hpp feat): not a key pressed, but the thing brought off in a fight.
+#include <algorithm>
+#include <cmath>
+
+#include "game/zone.hpp"
+
+namespace ef::game {
+
+namespace {
+
+constexpr float kPullFrom = 12.0f;  // metres: a fight begun from so far is a pull
+constexpr float kBeside = 8.0f;     // metres: right by a creature, unseen
+constexpr float kHoldReach = 20.0f;  // ... and as far as those one holds at once may be
+constexpr float kAsleepReach = 50.0f;
+
+bool has(const std::vector<std::int64_t>& ids, std::int64_t id) { return std::find(ids.begin(), ids.end(), id) != ids.end(); }
+
+bool slows_steps(const ActiveBuff& b) {
+  return std::any_of(b.mods.begin(), b.mods.end(), [](const StatMod& m) { return m.stat == BuffStat::MoveSpeedPct && m.value < 0.0f; });
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- feats
+
+void Zone::feat_done(PlayerEntity& p, std::string_view what, ZoneSink& sink) {
+  if (p.feats) quest_on_act(p, act::kFeat, sink, what);
+}
+
+void Zone::refresh_feats(PlayerEntity& p) const {
+  p.feats = std::any_of(p.quests.active().begin(), p.quests.active().end(), [&](const ActiveQuest& a) {
+    const QuestDef* q = content_.find_quest(a.id);
+    return q && a.step >= 0 && a.step < static_cast<int>(q->steps.size()) && q->steps[static_cast<std::size_t>(a.step)].act == act::kFeat;
+  });
+}
+
+void Zone::feat_pull(PlayerEntity& p, const MobEntity& m, ZoneSink& sink) {
+  if (p.feats && m.threat.empty() && horizontal_distance(p.pos, m.pos) >= kPullFrom && feat_counts(p, m)) feat_done(p, feat::kPull, sink);
+}
+
+bool Zone::feat_counts(const PlayerEntity& p, const MobEntity& m) const {
+  return !m.def->practice && !m.is_pet() && !m.def->civilian && con_color(p.level, m.def->level, rules_.con) != Con::Grey;
+}
+
+// Everybody who shares the kill and had a hand in it (their pet's is theirs).
+void Zone::feats_on_kill(const MobEntity& m, const std::vector<std::int64_t>& party, ZoneSink& sink) {
+  for (const std::int64_t cid : party) {
+    PlayerEntity* p = find_by_char(cid);
+    if (!p || !p->feats || p->dead || !feat_counts(*p, m)) continue;
+    if (std::none_of(m.damage_by.begin(), m.damage_by.end(), [&](const auto& d) { return d.first == cid; })) continue;
+    if (std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) { return b.caster == p->id && ((b.control() & kControlRoot) != 0 || slows_steps(b)); }))
+      feat_done(*p, feat::kCaught, sink);
+    if (!worn(*p, EquipSlot::Primary)) feat_done(*p, feat::kBareWin, sink);
+    if (!has(m.struck, cid)) {
+      feat_done(*p, feat::kUntouched, sink);
+      if (has(m.bitten_by, cid)) feat_done(*p, feat::kPetWin, sink);
+    }
+    std::vector<EntityId> near;
+    grid_.query(p->pos.x, p->pos.z, kAsleepReach, near);
+    if (std::any_of(near.begin(), near.end(), [&](EntityId id) {
+          const MobEntity* o = id != m.id ? find_mob(id) : nullptr;
+          return o && o->alive() && feat_counts(*p, *o) &&
+                 std::any_of(o->buffs.begin(), o->buffs.end(), [&](const ActiveBuff& b) { return b.caster == p->id && (b.control() & kControlMez) != 0; });
+        }))
+      feat_done(*p, feat::kAsleepWin, sink);
+  }
+}
+
+// What is so for a while, rather than done at a stroke.
+void Zone::feats_each_second(PlayerEntity& p, ZoneSink& sink) {
+  if (p.dead) return;
+  std::vector<EntityId> near;
+  grid_.query(p.pos.x, p.pos.z, kHoldReach, near);
+  int after = 0;
+  bool beside = false;
+  for (const EntityId id : near) {
+    const MobEntity* m = find_mob(id);
+    if (!m || !m->alive() || !feat_counts(p, *m)) continue;
+    if (m->threat.top() == p.id && m->state != AiState::Leash) ++after;
+    // (as in the search for prey in mob_think: whoever leaves them be, such as a friendly guard, is no danger)
+    const bool friendly = !m->def->faction.empty() && content_.find_faction(m->def->faction) && !attacks_on_sight(regard(p, m->def->faction));
+    if (m->def->aggro_radius > 0.0f && !friendly && m->threat.empty() && horizontal_distance(p.pos, m->pos) <= kBeside) beside = true;
+  }
+  if (after >= 2) feat_done(p, feat::kHoldTwo, sink);
+  if (p.hidden && beside) feat_done(p, feat::kUnseen, sink);
+}
+
+void Zone::feat_songs(PlayerEntity& p, ZoneSink& sink) {
+  const auto songs = std::count_if(p.buffs.begin(), p.buffs.end(), [&](const ActiveBuff& b) {
+    const AbilityDef* a = b.caster == p.id ? content_.find_spell(b.ability_id) : nullptr;
+    return a && a->song;
+  });
+  if (songs >= 2) feat_done(p, feat::kTwist, sink);
+  if (songs >= 3) feat_done(p, feat::kThreeSongs, sink);
+}
+
+// ---------------------------------------------------------------- teachers
+
+const NpcDef* Zone::nearest_npc(const std::vector<const NpcDef*>& of) {
+  const NpcDef* best = nullptr;
+  int least = 0;
+  for (const NpcDef* n : of) {
+    if (n->zone == def_.id) return n;
+    const WayOut* w = way_out(n->zone);
+    if (w && (!best || w->steps < least)) {
+      best = n;
+      least = w->steps;
+    }
+  }
+  return best ? best : of.empty() ? nullptr : of.front();
+}
+
+const NpcDef* Zone::quest_person(const QuestDef& q, bool ending) {
+  if (!q.lesson()) return content_.find_npc(ending ? q.turn_in_npc() : q.giver);
+  std::vector<const NpcDef*> of;
+  for (const auto& id : q.teachers)
+    if (const NpcDef* n = content_.find_npc(id)) of.push_back(n);
+  return nearest_npc(of);
+}
+
+bool Zone::lesson_waits(const PlayerEntity& p, const NpcDef& n) const {
+  return std::any_of(content_.quests.begin(), content_.quests.end(), [&](const QuestDef& q) {
+    if (!q.lesson() || !q.given_by(n.id)) return false;
+    return p.quests.find(q.id) != nullptr || p.quests.can_accept(q, p.level, p.class_id, today()) == QuestRefusal::None;
+  });
+}
+
+void Zone::tell_of_lessons(PlayerEntity& p, int from_level, ZoneSink& sink) {
+  for (const QuestDef& q : content_.quests) {
+    if (!q.lesson() || q.min_level <= from_level || p.quests.can_accept(q, p.level, p.class_id, today()) != QuestRefusal::None) continue;
+    const NpcDef* n = quest_person(q, false);
+    const ZoneDef* z = n ? content_.find_zone(n->zone) : nullptr;
+    if (z) send(sink, p, proto::ChatMessage{kChatSystem, "", n->name + " in " + z->name + " has a lesson for you: " + q.name + "."});
+  }
+}
+
+}  // namespace ef::game

@@ -1,5 +1,5 @@
-## Phase 78: the first steps, at the head of the quest tracker: what to do now, how it is done with the keys this player has set,
-## which way and how far it is, and a button to leave it all (pressed twice). Told what to show by world_ui.gd.
+## Phase 78: the first steps (and, Phase 79, the lessons of a class), at the head of the quest tracker: what to do now, how it is done with the keys this player has set,
+## which way and how far it is, and a button to leave the first steps (pressed twice). Told what to show by world_ui.gd.
 extends PanelContainer
 
 signal skipped(quest_id: String)
@@ -95,12 +95,13 @@ func _label(parent: Control, font_size: int, color: Color, wraps: bool = false) 
 	return l
 
 
-## A QuestEntry of first steps; `line` is its step in words with the count, `binds` the player's keys (Settings.binds).
+## A QuestEntry of first steps or a lesson; `line` is its step in words with the count, `binds` the player's keys (Settings.binds).
 func show_quest(q: Dictionary, line: String, binds: Dictionary) -> void:
 	if str(q["id"]) != quest_id:
 		_calm()
 	quest_id = str(q["id"])
 	_title.text = str(q["name"])
+	_skip.visible = bool(q.get("first_steps", false))  # (a lesson is hidden or given up in the journal, like any quest)
 	var steps: int = int(q["steps"])
 	_count.text = "Done" if bool(q["ready"]) else "%d of %d" % [mini(int(q["step"]) + 1, steps), steps]
 	_step.text = line

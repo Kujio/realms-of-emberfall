@@ -1,0 +1,304 @@
+"""Phase 79: the lessons of each class: three quests that teach what sets it apart, given by whoever teaches the class in any
+city (the trainers; for those who learn no spells, the teachers below). Data only: tools/gen_quests.py makes the quests and
+the teachers. `python3 tools/class_lessons.py` lists them.
+
+A step is ("learn", spell), ("use", ability, times), ("feat", feat, times) or ("hire",): server/src/game/quests.hpp says what
+each feat is, and server/src/game/zone_lessons.cpp sees whether it was brought off. {name} in a text is the key of that action."""
+from __future__ import annotations
+
+
+LAST = 25  # nobody above it is sent back to school
+
+# (npc id, name, class, city, x, z, yaw, faction, greeting): the classes with no trainer.
+TEACHERS = [
+    ("teach_warrior_emberhold", "Weaponmaster Joss Harrow", "warrior", "emberhold", 16.0, 26.0, 1.5708, "emberhold_watch",
+     "Anybody can swing. I teach people to be hit, on purpose, instead of somebody else."),
+    ("teach_warrior_thornwood", "Shieldwarden Brannic Thorne", "warrior", "thornwood", 18.5, 14.0, 1.5708, "thornwood_wardens",
+     "The tree that stands in the wind shelters all the others. Stand here a while."),
+    ("teach_warrior_cragmouth", "Shieldbreaker Olda Ironbrow", "warrior", "cragmouth", -17.5, 12.0, -1.5708, "cragmouth_guard",
+     "Feet apart. Chin down. Now let them come to you, and only to you."),
+    ("teach_rogue_emberhold", "Nimble Tess Arkwright", "rogue", "emberhold", -16.0, 26.0, -1.5708, "emberhold_watch",
+     "You saw me? Then I let you. Purse on the other side, love, that one is too easy."),
+    ("teach_rogue_thornwood", "Quiet Fen", "rogue", "thornwood", -15.0, 21.0, -1.5708, "thornwood_wardens",
+     "Shh. There. Did you hear it? No. That was me, walking round you twice."),
+    ("teach_rogue_cragmouth", "Soot Wickett", "rogue", "cragmouth", 16.0, 25.0, 1.5708, "cragmouth_guard",
+     "Never been in your pockets. Never been in anybody's pockets. What can I do for you?"),
+    ("teach_monk_emberhold", "Master Ren Stillwater", "monk", "emberhold", 18.0, 33.0, 1.5708, "emberhold_watch",
+     "Your hands are full of the wish to hold something. Put it down. There. Now we can begin."),
+]
+
+HIRE = "Companions are hired near each city's waystone. The first costs nothing, and one stays two hours. If you have one with you already, this is done."
+SCROLL = "Your teacher sells the scroll. Right-click it in your pack ({inventory}) to scribe it, then open your spells ({spellbook}) and put it in a gem."
+WORTH = " Only creatures worth your trouble count: green or harder."
+# feat -> (the journal's line, how it is done)
+FEATS = {
+    "guard": ("Draw a creature off somebody else", "Let your companion take the fight: strike once, then stop ({auto_attack}). When the creature turns on them, use your taunt to turn it back to you." + WORTH),
+    "hold_two": ("Have two creatures after you at once", "Strike or taunt one, then another near it, and stand your ground while both are at you. Go in with full health." + WORTH),
+    "shed": ("Make a creature leave you for somebody else", "Fight beside your companion. When the creature is after you, use Evade: once they have hurt it enough, it turns to them." + WORTH),
+    "pull": ("Begin a fight from afar", "Stand well back, at least a dozen paces, from a creature that has not noticed you, and begin with something that reaches it." + WORTH),
+    "caught": ("Defeat a creature while it is held or slowed", "Root or slow it so that it cannot reach you, step back, and finish it from there. If the hold breaks, cast it again." + WORTH),
+    "two_ills": ("Have two of your ills on one creature", "Cast one spell that harms over time, and then the other while the first still works." + WORTH),
+    "unseen": ("Stand by a dangerous creature unseen", "Hide first, then sneak, and walk up close to a creature that attacks on sight. Do not touch it." + WORTH),
+    "bare_win": ("Win a fight with bare hands", "Take whatever is in your main hand off ({inventory}) and fight with your fists." + WORTH),
+    "untouched": ("Win a fight without being hurt", "Hold it, slow it or let a companion keep it busy, and strike from where it cannot reach you. One scratch, and it does not count." + WORTH),
+    "pet_win": ("Let your servant take the blows, and win", "Send your servant in first and wait until the creature fights it. Then help from afar. If you are hurt, it does not count." + WORTH),
+    "mend": ("Heal somebody else who is hurt", "Click your companion, or anybody else who is hurt, and cast a healing spell on them."),
+    "ward_other": ("Put a lasting blessing on somebody else", "Click your servant, your companion or another player, and cast it on them instead of yourself."),
+    "twist": ("Keep two songs going at once", "A song lingers a while after you stop. Sing one, then change to another that helps you before the first has faded."),
+    "three_songs": ("Keep three songs going at once", "Sing one after another, each for a moment, and come back to the first before it fades."),
+    "slept": ("Let a creature sleep until it wakes by itself", "Put it to sleep, then stop ({auto_attack}) and do not touch it: any harm wakes it. Be ready for when it does." + WORTH),
+    "asleep_win": ("Win a fight while another creature sleeps", "Find two together. Put one to sleep, fight the other, and cast the sleep again before it runs out." + WORTH),
+    "feigned": ("Fool what is after you by playing dead", "Get into a fight, then use it and lie still. When the creatures have gone, get up. It can fail: go in with full health." + WORTH),
+}
+
+# class -> its three lessons: (key, level, name, steps, offer, accepted, progress, complete)
+LESSONS = {
+    "warrior": [
+        ("eyes", 3, "Look at Me", [("use", "iron_challenge", 3), ("use", "shoulder_check", 3)],
+         "The thing with the teeth is going to bite somebody. Your whole trade is seeing to it that it is you. It starts with being the most annoying one there. Shout at it. Shove it.",
+         "The straw men will do to begin with. They have heard worse.", "Louder. And put your shoulder into it.",
+         "There. I nearly hit you myself. That is how it should feel from the front."),
+        ("between", 6, "Stand Between", [("hire",), ("feat", "guard", 2)],
+         "Now with company, because a shield with nobody behind it is a plate. Take somebody with you. Let the beast go for them, and then take it back.",
+         "They will not thank you. They will just still be there afterwards.", "When it looks at your friend, that is your moment. Not before.",
+         "Your friend is breathing and you are bleeding. A good day's work, for one of us."),
+        ("wall", 9, "The Wall Has Two Sides", [("use", "pommel_crack", 2), ("feat", "hold_two", 1), ("use", "second_wind", 1)],
+         "One is a fight. Two is the job. Take a second one on before the first is down, crack one of them on the skull, and when your arms go, find your second wind.",
+         "Pick two small ones. Pride mends slower than ribs.", "Two. At once. At you.",
+         "I have nothing more to show you that the road will not show you better. Stand in front. That is all there ever was to it."),
+    ],
+    "paladin": [
+        ("shield", 4, "What the Shield Is For", [("use", "vow_of_challenge", 2), ("use", "shield_rebuke", 2)],
+         "Before the light, the shield. You vow aloud that the blow is yours to take, and then you see to it that fewer of them land. Say the vow. Use the edge.",
+         "The straw will take no offence.", "The vow first. Then the rebuke. In that order it is a duty; in the other it is a brawl.",
+         "You have a fair voice for it. And a heavy arm, which helps people to listen."),
+        ("between", 6, "Between Harm and Another", [("hire",), ("feat", "guard", 2)],
+         "Faith that has nobody behind it is only armour. Go out with somebody. When harm turns to them, call it back to yourself.",
+         "Go. Somebody will need it.", "Let it turn on them first. I know. That is the hard part.",
+         "You stood where you said you would. There is not much more to a paladin than that."),
+        ("hands", 9, "The Laying On of Light", [("learn", "lay_light"), ("hire",), ("feat", "mend", 2)],
+         "You can hold a door. Now learn to mend who stands behind it. This is the first light that will come when you call. It is meant for others; it will do for you as well.",
+         "Learn it, keep it ready, and look round when you fight.", "Somebody who is hurt. Somebody other than you.",
+         "Shield, vow and light. You have all three now. The rest is years."),
+    ],
+    "shadow_knight": [
+        ("hate", 4, "Make It Hate You", [("use", "dread_challenge", 2), ("use", "cruel_bash", 2)],
+         "They will tell you a knight is loved. Nonsense. A knight is hated, at close quarters, by the right things. Give it a reason.",
+         "Begin with the straw. It has no feelings, which is a pity.", "Is it hating you yet? Try harder.",
+         "Good. If something were watching you now, it would think of nothing else."),
+        ("mine", 6, "It Is Mine", [("hire",), ("feat", "guard", 2)],
+         "Bring somebody weaker than yourself. When the beast chooses them, take it back. Not from kindness. It is yours, and nobody else may have it.",
+         "Go and be selfish.", "Let it choose wrongly. Then correct it.",
+         "They think you did it for them. Let them. It costs nothing."),
+        ("debt", 9, "What They Owe You", [("learn", "siphon_life"), ("use", "siphon_life", 3)],
+         "Everything that strikes you takes something. Here is how to send for it. Life runs, like water, and this makes it run to you.",
+         "Learn it and use it when you are hurt. It is wasted on the well.", "Three times. Paid in full.",
+         "Now you are a hard thing to kill, and an unpleasant one to try it on. My work is done."),
+    ],
+    "ranger": [
+        ("ground", 3, "Read the Ground", [("use", "trail_sense", 1), ("use", "hunters_mark", 2), ("use", "quick_shot", 3)],
+         "Eyes first, then the bow. The ground will tell you what is near, the mark will tell your arrow where to go. Try all three, and see how they follow from each other.",
+         "Slowly. Nothing is leaving.", "Trail, mark, arrow. Say it as you walk.",
+         "You looked before you loosed. I have had pupils for ten years who still do not."),
+        ("afar", 6, "The First Arrow", [("feat", "pull", 3)],
+         "A fight begins where you choose, or where it does. Choose. One creature, from as far as the bow carries, with open ground behind you. Then the next one. Never the whole camp.",
+         "Check your quiver before you go.", "Farther back. If you can see its eyes, so can it.",
+         "One at a time, and each of them surprised. That is half of the wood's whole law."),
+        ("vines", 9, "Let the Wood Hold It", [("learn", "grasping_vines"), ("feat", "caught", 2)],
+         "The wood will help you, if you ask it properly. Vines for its feet, and then every step it takes towards you costs it an arrow.",
+         "Vines, step back, shoot. Step back again.", "It should die tired, and a little way off.",
+         "Trail, bow and vine. Go and get lost somewhere. You will know the way back now."),
+    ],
+    "bard": [
+        ("two", 4, "Two Tunes, One Mouth", [("learn", "anthem_of_swiftblades"), ("feat", "twist", 1)],
+         "Here is the secret of the craft, and do not tell the lutenists. A song hangs in the air after you have stopped. So: stop, and start another. Now there are two, and only one of you.",
+         "The Hymn, then the Anthem. Then the Hymn again before it is gone.", "Do not wait for the end. There is no end. That is the trick.",
+         "Did you hear it? For a moment you were a quartet. Well. A duet."),
+        ("road", 6, "A Song for Sore Feet", [("learn", "ballad_of_the_road"), ("use", "ballad_of_the_road", 1), ("feat", "three_songs", 1)],
+         "Nobody ever thanked a bard for a battle, but they will carry you on their shoulders for a shorter road. Learn the Ballad. And then, because you are good, three at once.",
+         "Hymn, Anthem, Ballad. Round and round, like children.", "Three. Quicker with the changes.",
+         "Three! I had a master who could do four, but he was unbearable at dinner."),
+        ("lull", 9, "Lullaby", [("learn", "lullaby_of_stillness"), ("feat", "asleep_win", 1)],
+         "Now the quiet one. Sing it to a thing with claws and it lies down like a kitten, as long as you keep singing and nobody treads on it. So sing to one, and settle the other with your blade.",
+         "Your singing holds the one; your hand is free for the other.", "One asleep, one not. Hit the one that is not.",
+         "You put half a fight to bed. That is what we are for, whatever they say about the hats."),
+    ],
+    "rogue": [
+        ("unseen", 3, "Not There", [("use", "shadow_stride", 1), ("use", "melt_away", 1), ("feat", "unseen", 1)],
+         "Lesson one: nobody hits what nobody sees. Walk soft, melt away, and go and stand beside something that would eat you. Then come back. That last part is on the exam.",
+         "And do not poke it. They all want to poke it.", "Hide first, then walk. If it looks at you, it saw you. Run.",
+         "Well? What did its breath smell like? Then you were close enough."),
+        ("shed", 8, "Somebody Else's Problem", [("hire",), ("feat", "shed", 1)],
+         "Lesson two. You hit hard, so things get cross with you. The answer is to be suddenly much less interesting than the large person next to you. So bring a large person.",
+         "Make it cross, then slip off. It is like leaving an inn without paying.", "Let your friend get some blows in first, or it will have nobody else to blame.",
+         "And your friend never noticed? Lovely. Buy them a drink. A small one."),
+        ("soft", 10, "The Soft Side", [("hire",), ("use", "backstab", 3)],
+         "Last one. Everything has a side it is not looking from. While it is busy with your friend, walk round, take your time, and put it in where the armour stops.",
+         "Behind. Not beside. Behind.", "If it is looking at you, you are on the wrong side of it.",
+         "Unseen, unblamed and round the back. There is nothing more to learn but locks, and those you learn alone."),
+    ],
+    "monk": [
+        ("empty", 3, "Empty Hands", [("use", "spinning_heel", 2), ("use", "inner_mend", 1), ("feat", "bare_win", 2)],
+         "They will offer you swords. Thank them. The hand that holds nothing can become anything: a hammer, a door, a bandage. Show the heel. Mend yourself with a breath. Then win with what you were born with.",
+         "Begin when you have stopped being in a hurry.", "Is there something in your hand? Then that is what is in your way.",
+         "Nothing in your hands, and still you came back with something. Good."),
+        ("crane", 9, "The Crane and the Leopard", [("use", "crane_strike", 2), ("use", "leopard_claw", 2), ("feat", "hold_two", 1)],
+         "The crane waits. The leopard does not. A monk is both, and between two enemies there is room for a great deal of stillness. Go and stand in it.",
+         "Do not hurry the crane. Do not hold the leopard back.", "Two before you, and you between them. Breathe.",
+         "You were struck fewer times than you should have been. Soon it will be fewer still."),
+        ("leaves", 17, "Fall Like a Leaf", [("feat", "feigned", 1)],
+         "This is the last thing I have, and people laugh at it. When you can do no more, fall. Be a leaf. Nothing fights a leaf. And when they have turned away, you may get up and choose which of them to meet again.",
+         "Fall as if you meant it.", "You are lying there like a man who is waiting. Lie there like one who is not.",
+         "The strong stand. The wise lie down in time. Now you are allowed to do both."),
+    ],
+    "cleric": [
+        ("prayers", 3, "Three Small Prayers", [("use", "blessed_ward", 1), ("use", "holy_rebuke", 2), ("use", "minor_mending", 2)],
+         "Before great prayers, small ones, said well. A ward, so that less gets through. A rebuke, for what tries. A mending, for what got through all the same. Say each until it does not stumble.",
+         "Ward, rebuke, mend.", "Take a breath between them. Heaven is not deaf.",
+         "Clear and unhurried. You would be surprised how rare that is, with teeth in the room."),
+        ("others", 6, "Hands Not Your Own", [("learn", "mending_light"), ("hire",), ("feat", "mend", 3), ("feat", "ward_other", 1)],
+         "Any creature will tend itself. You are for the others. Go out with somebody, watch them and not the monster, and see that they come home with what they left with.",
+         "Watch the friend. Somebody else will watch the beast.", "Click on them, then cast. It is the first thing everybody forgets.",
+         "They walked back on their own legs. Most of them never know what that took. You will."),
+        ("word", 9, "The Halting Word", [("learn", "halting_word"), ("use", "halting_word", 2), ("learn", "soothing_glow"), ("use", "soothing_glow", 1)],
+         "There will come a moment with nobody left to stand before you. For that there is a word that stops a thing where it is, just long enough. And a glow that goes on mending while your hands are busy.",
+         "Say it as if you expected to be obeyed.", "The word, and then the glow. The glow works while you do something else.",
+         "Ward, mend, halt. You have the whole of it, in small. It only grows from here."),
+    ],
+    "druid": [
+        ("roots", 4, "Roots First", [("learn", "tangle_roots"), ("feat", "caught", 1)],
+         "Teeth are no use to a thing that cannot walk. Ask the roots, and they will hold it. Then step back, out of its reach, and let the sun do the rest.",
+         "Roots, step back, spark.", "If it is close enough to bite, you forgot to step back.",
+         "You see? The ground was on your side all along. It only wanted asking."),
+        ("rain", 6, "Rain on Dry Ground", [("learn", "spring_rain"), ("hire",), ("feat", "mend", 2)],
+         "Not all healing is a hand on a wound. Some of it is weather. Call the rain down on a friend and go on with your work, and they will be better by the time you look round.",
+         "Bring somebody to rain on.", "Click on them first, or you will only water yourself.",
+         "They grumbled about the wet, I suppose. They do. They also lived."),
+        ("thorns", 9, "Thorns and Mire", [("learn", "thornskin"), ("feat", "ward_other", 1), ("learn", "mire_grasp"), ("feat", "caught", 2)],
+         "The bramble does not chase anybody, and nobody bothers a bramble twice. Thorns for whoever stands before you. Mire for whatever comes at you. Then it is only walking.",
+         "Thorns on a friend or a hireling. Mire on the rest.", "Mire, walk, sting. Mire, walk, sting.",
+         "Root, rain, thorn and mire. Go and be weather."),
+    ],
+    "shaman": [
+        ("patient", 3, "Sickness Is Patient", [("learn", "bitter_sickness"), ("use", "bitter_sickness", 2)],
+         "The young ones want lightning. The spirits I would show you do not flash. They sit down inside a thing and wait. Send one in, and then do nothing, and see how much gets done.",
+         "Send it first. Frost after.", "Do not stare at it. It works better when nobody is looking.",
+         "And while it worked, your mana came back. The old spirits are thrifty."),
+        ("slow", 6, "Make It Weary", [("learn", "weary_spirit"), ("hire",), ("use", "weary_spirit", 2), ("feat", "mend", 2)],
+         "Here is a thing the healers will not tell you: the best wound is the one that never came. Make it weary, and it strikes three times where it would have struck four. Then what is left to heal, you heal.",
+         "Weary it early. A fight half over is a fight half paid for.", "Slow the beast, mend the friend.",
+         "Your friend thinks they fought well today. Say nothing. They will find it out when you are not there."),
+        ("sorrows", 9, "Two Sorrows", [("learn", "serpent_venom"), ("feat", "two_ills", 2)],
+         "The sickness and the serpent do not quarrel. They have different doors into the house. Put both in, and there is nothing for you to do but keep out of the way.",
+         "One, and then the other, before the first is done.", "Both at once. Neither minds.",
+         "Slow it, sicken it, poison it, and keep your friends on their feet. Somebody will make a song about the one with the sword. Let them."),
+    ],
+    "wizard": [
+        ("distance", 3, "The Virtue of Distance", [("learn", "attune_the_weave"), ("use", "attune_the_weave", 1), ("feat", "pull", 2)],
+         "You are made of cloth and opinions. Therefore: distance. First attune yourself, so that your power comes back sooner. Then begin every argument from the far side of a field.",
+         "The far side. Of a field.", "Farther. If it can hear you clear your throat, you are too near.",
+         "Two arguments won before the other party had arrived. Exemplary."),
+        ("nailed", 6, "Nailed to the Spot", [("learn", "binding_frost"), ("use", "binding_frost", 1), ("feat", "caught", 2)],
+         "Sooner or later something will cross the field. When it does, freeze its feet to the ground, walk away, turn round, and resume your remarks.",
+         "Bind, walk, turn, burn.", "Walk away first. Everybody casts first. Everybody gets bitten.",
+         "It was held, and you were elsewhere. That is very nearly the whole of wizardry."),
+        ("clean", 9, "Without a Scratch", [("learn", "flame_lash"), ("use", "flame_lash", 2), ("feat", "untouched", 2)],
+         "The examination. Something worth your trouble, brought down, and not a thread of your robe out of place. Ice for its feet, fire for the rest. I do not care how long you take over the preparations.",
+         "I shall inspect the robe.", "Is that a tear? Again, then.",
+         "Immaculate. I have colleagues with forty years and one eyebrow. Do keep yours."),
+    ],
+    "magician": [
+        ("front", 3, "Somebody to Stand in Front", [("use", "call_ember_servant", 1), ("feat", "pet_win", 2)],
+         "Never do yourself what can be called up out of the fire to do it for you. Call your servant. Send it in first. Then, and only then, help.",
+         "Servant first. You second. A long way second.", "It got to you? Then you began before your servant did.",
+         "Not a mark on you, and it does not even want wages. Marvellous arrangement."),
+        ("tide", 5, "A Coat for Your Servant", [("learn", "call_tide_servant"), ("use", "call_tide_servant", 1), ("learn", "burning_mantle"), ("feat", "ward_other", 1)],
+         "Fire is keen, but the tide is steadier. Learn to call it as well; no servant suits every errand. And dress it properly. A mantle of flame, so that whatever strikes it is sorry.",
+         "Send the old one away first. You can have only one.", "Click on your servant, then cast the mantle.",
+         "Water wearing fire. The academies say it cannot be done. The academies have never had to walk home."),
+        ("stone", 9, "Stone Does Not Flinch", [("learn", "call_stone_servant"), ("use", "call_stone_servant", 1), ("feat", "pet_win", 3)],
+         "And now the one you will lean on. Stone is slow, and dull at table, and it will stand in front of you until it is gravel. Try it on something that hits hard.",
+         "Give it a moment to get hold of the creature. Then begin.", "Let the stone do the bleeding. It is no good at it, which is the point.",
+         "Fire, tide and stone. You know which to call, and when to stay behind it. The rest is only larger."),
+    ],
+    "necromancer": [
+        ("first", 3, "The First of the Dead", [("learn", "raise_bone_thrall"), ("use", "raise_bone_thrall", 1), ("feat", "pet_win", 1)],
+         "You will be told it is wicked. It is housekeeping. Nobody was using them. Raise one, be civil to it, and let it walk ahead.",
+         "Speak clearly. They are not deaf, only distant.", "It goes first. It has less to lose.",
+         "It stood where you would have stood. Whatever anybody calls that, I call it sense."),
+        ("rot", 6, "Two Ways to Rot", [("learn", "venom_mist"), ("feat", "two_ills", 2)],
+         "The hasty throw fire. We plant. A blight, and then the mist while the blight still grows. Then fold your hands and let time, which is on our side, do as it always does.",
+         "Blight, then mist. Then patience.", "Both in the same creature. One garden, two seeds.",
+         "It was dead when you walked away. It simply had not heard yet."),
+        ("while", 15, "Dead, for a While", [("learn", "deathly_stillness"), ("feat", "feigned", 1)],
+         "This is the one the others envy. You will go down among them, only to the threshold, and lie so still that whatever hunts you loses interest. And then come back. Do remember to come back.",
+         "Hold the breath. Leave the door open.", "You twitched. The dead do not.",
+         "Pale, cold, and entirely well. You are one of us now. We meet on alternate evenings."),
+    ],
+    "enchanter": [
+        ("sleep", 3, "Let It Sleep", [("use", "soothing_trance", 2), ("feat", "slept", 1)],
+         "Force is for people with no imagination. Look at it, and let it dream. Then comes the difficult part, which is to leave it alone. One touch, and it wakes, and it is not pleased.",
+         "Hands behind your back, if it helps.", "Did you touch it? You touched it.",
+         "It slept, and you stood there and let it. You have no idea how few can manage the second half."),
+        ("one", 8, "Two Is One", [("learn", "mind_lull"), ("feat", "asleep_win", 1)],
+         "Now arithmetic. Two creatures are after you. One is asleep. How many are after you? Exactly. Keep that sum true until it is one, and then let the other wake, and do it again.",
+         "Take a companion for the arithmetic, if you like. Tell them not to touch the sleeper.", "The deeper sleep on one. Everything else on the other. Renew before it stirs.",
+         "One and one is one. Every group you ever walk with will live by that sum, and not one of them will check it."),
+        ("borrowed", 12, "Borrowed Hands", [("learn", "coax_will"), ("use", "coax_will", 1), ("feat", "pet_win", 1)],
+         "The last lesson is a matter of taste. Why send it to sleep, when it could be holding your coat? Coax it. Let it fight the next one for you. And be somewhere else when it remembers itself.",
+         "Keep a sleep ready for when the spell breaks. It will break.", "Your friend for a minute and a half. Use the minute.",
+         "Did you say thank you, when you let it go? No? One should. It is only manners."),
+    ],
+}
+
+
+def lesson_id(cls: str, key: str) -> str:
+    return f"lesson_{cls}_{key}"
+
+
+def last_lessons() -> list[str]:
+    return [lesson_id(cls, rows[-1][0]) for cls, rows in LESSONS.items()]
+
+
+def teachers() -> list[tuple]:
+    """As tools/gen_quests.py GIVERS has them: (id, name, zone, x, z, yaw, faction, greeting)."""
+    return [(tid, name, city, x, z, yaw, faction, greet) for tid, name, _, city, x, z, yaw, faction, greet in TEACHERS]
+
+
+def _step(s: tuple, names: dict[str, str]) -> dict:
+    kind = s[0]
+    if kind == "hire":
+        return {"type": "act", "act": "hire", "text": "Take a companion with you", "how": HIRE}
+    if kind == "learn":
+        return {"type": "act", "act": "learn", "what": s[1], "text": f"Learn {names[s[1]]}", "how": SCROLL}
+    if kind == "use":
+        how = f"Use {names[s[1]]}: click its picture on the bar, or press the key shown on it. If it needs a target, a straw dummy in a city's practice yard will do."
+        return {"type": "act", "act": "ability", "what": s[1], "count": s[2], "text": f"Use {names[s[1]]}", "how": how}
+    text, how = FEATS[s[1]]
+    return {"type": "act", "act": "feat", "what": s[1], "count": s[2], "text": text, "how": how}
+
+
+def quests(coin_for, npcs: list[dict], names: dict[str, str]) -> list[dict]:
+    """`npcs`: the rows of content/npcs.json (the trainers in the cities are teachers too); `names`: ability id -> name."""
+    out = []
+    for cls, rows in LESSONS.items():
+        teach = [t[0] for t in TEACHERS if t[2] == cls]
+        teach += [n["id"] for n in npcs if n.get("role") == "trainer" and n.get("origin") == "world" and cls in n.get("classes", [])]
+        before = None
+        for i, (key, level, name, steps, offer, accepted, progress, complete) in enumerate(rows):
+            q = {"id": lesson_id(cls, key), "name": name, "giver": teach[0], "teachers": teach, "classes": [cls], "level": level, "min_level": level, "max_level": LAST}
+            if before:
+                q["prereqs"] = [before]
+            q |= {"offer": offer, "accepted": accepted, "progress": progress, "complete": complete, "steps": [_step(s, names) for s in steps]}
+            # Enough for the next scroll, and a piece of what they wear.
+            q["rewards"] = {"xp": (0.25, 0.3, 0.3)[i], "coin": coin_for(level) * 2, "kit": [("t1_hands", "t1_head", "t2_waist")[i]]}
+            out.append(q)
+            before = q["id"]
+    return out
+
+
+if __name__ == "__main__":
+    for cls, rows in LESSONS.items():
+        print(cls)
+        for key, level, name, steps, *_ in rows:
+            print(f"  {level:2}  {name}: " + ", ".join(" ".join(str(x) for x in s) for s in steps))

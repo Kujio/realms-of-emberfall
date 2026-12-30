@@ -597,34 +597,35 @@ TEST_CASE("events: whoever only shops in a city does not make it harder", "[even
 
 TEST_CASE("events: every city falls if nobody comes, and its watch does not give it up cheaply", "[events][siege][zone][content]") {
   int fallen = 0;
-  for (const EventDef& e : ec().events) {
-    if (e.kind != EventKind::Siege) continue;
-    INFO(e.id);
-    Zone city(*content().find_zone(e.zone), content(), kDt, 69);
-    RecordingSink sink;
-    std::uint32_t t = 0;
-    for (int i = 0; i < 40; ++i) city.tick(++t, sink);
-    REQUIRE(city.start_event(e, 2.0f, sink));
-    int fell = 0;
-    std::size_t stood = city.event()->watch.size();
-    CHECK(stood == e.posts.size());
-    const int most = static_cast<int>(e.seconds + 10.0f) * 20;
-    int folk_hurt = 0;
-    for (int i = 0; i < most && city.event()->phase <= EventPhase::Running; ++i) {
-      city.tick(++t, sink);
-      if (city.event()->watch.size() < stood) {
-        fell += static_cast<int>(stood - city.event()->watch.size());
-        stood = city.event()->watch.size();
+  for (std::uint64_t seed = 69; seed < 72; ++seed)  // (one fight may go lightly for them)
+    for (const EventDef& e : ec().events) {
+      if (e.kind != EventKind::Siege) continue;
+      INFO(e.id << ", seed " << seed);
+      Zone city(*content().find_zone(e.zone), content(), kDt, seed);
+      RecordingSink sink;
+      std::uint32_t t = 0;
+      for (int i = 0; i < 40; ++i) city.tick(++t, sink);
+      REQUIRE(city.start_event(e, 2.0f, sink));
+      int fell = 0;
+      std::size_t stood = city.event()->watch.size();
+      CHECK(stood == e.posts.size());
+      const int most = static_cast<int>(e.seconds + 10.0f) * 20;
+      int folk_hurt = 0;
+      for (int i = 0; i < most && city.event()->phase <= EventPhase::Running; ++i) {
+        city.tick(++t, sink);
+        if (city.event()->watch.size() < stood) {
+          fell += static_cast<int>(stood - city.event()->watch.size());
+          stood = city.event()->watch.size();
+        }
+        city.for_each_mob([&](const MobEntity& m) { folk_hurt += m.def->civilian && !m.away && m.hp < m.stats.max_hp ? 1 : 0; });
       }
-      city.for_each_mob([&](const MobEntity& m) { folk_hurt += m.def->civilian && !m.away && m.hp < m.stats.max_hp ? 1 : 0; });
+      CHECK(city.event()->phase == EventPhase::Lost);
+      CHECK(city.event()->got_through >= e.bears);  // (not by the clock: they got in)
+      CHECK(city.event()->slain >= 3);
+      CHECK(folk_hurt == 0);
+      fallen += fell;
     }
-    CHECK(city.event()->phase == EventPhase::Lost);
-    CHECK(city.event()->got_through >= e.bears);  // (not by the clock: they got in)
-    CHECK(city.event()->slain >= 3);
-    CHECK(folk_hurt == 0);
-    fallen += fell;
-  }
-  CHECK(fallen >= 2);
+  CHECK(fallen >= 6);
 }
 
 // ---------------------------------------------------------------- in the world

@@ -911,6 +911,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     if (p.inv_dirty) send_inventory(p, sink);
     send_character_sheet(p, sink, false);
     if (p.factions_dirty) send_factions(p, sink);
+    if (p.feats && (tick_ + p.id) % guide_every == 0) feats_each_second(p, sink);  // Phase 79
     if (p.journal_dirty) {
       quest_settle_acts(p, sink);  // Phase 78
       send_journal(p, sink);

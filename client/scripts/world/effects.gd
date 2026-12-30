@@ -559,9 +559,11 @@ func _projectile(id: String, src: Node3D, tgt: Node3D, school: int, impact: Stri
 	if impact == "":
 		impact = str(e.get("impact", ""))
 	var landed: Array[bool] = [false]  # an array: lambdas capture by value
+	var whom: WeakRef = weakref(tgt)
 	var land: Callable = func() -> void:
-		if not landed[0] and impact != "" and is_instance_valid(tgt):
-			spawn(impact, tgt, school)
+		var there: Node3D = whom.get_ref() as Node3D
+		if not landed[0] and impact != "" and there != null:
+			spawn(impact, there, school)
 		landed[0] = true
 	var sky: bool = str(e.get("from", "")) == "sky"
 	var n: int = clampi(int(e.get("count", 1)), 1, 8)
@@ -631,9 +633,11 @@ func _fly(e: Dictionary, c: Color, from: Vector3, tgt: Node3D, delay: float, lan
 		tw.tween_callback(orb.show)
 	# It homes on the target, so it lands where the impact plays even if the target moves meanwhile.
 	var last: Array[Vector3] = [to]  # the target's latest point (an array: lambdas capture by value)
+	var whom: WeakRef = weakref(tgt)  # (it may be gone before we land, and a lambda must not hold what is)
 	tw.tween_method(func(t: float) -> void:
-		if is_instance_valid(tgt):
-			last[0] = tgt.global_position + Vector3(0.0, aim, 0.0)
+		var there: Node3D = whom.get_ref() as Node3D
+		if there != null:
+			last[0] = there.global_position + Vector3(0.0, aim, 0.0)
 		orb.position = from.lerp(last[0], t), 0.0, 1.0, time)
 	tw.tween_callback(func() -> void:
 		land.call()

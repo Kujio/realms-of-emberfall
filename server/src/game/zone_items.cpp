@@ -71,7 +71,8 @@ const NpcEntity* Zone::npc_in_reach(const PlayerEntity& p, EntityId npc, const c
   const NpcEntity* n = service_npc(npc);
   if (!n || (role && n->def->role != role)) return nullptr;
   if (!std::binary_search(p.known.begin(), p.known.end(), npc)) return nullptr;
-  if (horizontal_distance(p.pos, n->pos) > rules_.economy.npc_range) return nullptr;
+  const float reach = n->def->role == "trainer" ? rules_.combat.loot_range * 1.5f : rules_.economy.npc_range;  // (Phase 79: as far as trainer_open)
+  if (horizontal_distance(p.pos, n->pos) > reach) return nullptr;
   return n;
 }
 

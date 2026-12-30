@@ -260,7 +260,7 @@ void Zone::pay_and_lock(PlayerEntity& p, const AbilityDef& a, EntityId target, Z
   stand(p);
   p.changed_tick = tick_;
   if (!a.skill.empty()) try_skill_up(p, a.skill, sink, target);
-  if (!content_.find_item_effect(a.id)) quest_on_act(p, act::kAbility, sink);  // Phase 78
+  if (!content_.find_item_effect(a.id)) quest_on_act(p, act::kAbility, sink, a.id);  // Phase 78
 }
 
 // ---------------------------------------------------------------- casting
@@ -482,6 +482,7 @@ void Zone::apply_detrimental(PlayerEntity& p, const AbilityDef& a, MobEntity& m,
     combat_event(m.pos, p.id, m.id, CombatKind::Evade, 0, a.name, sink, a.resist);
     return;
   }
+  feat_pull(p, m, sink);  // Phase 79
   const auto& cr = rules_.combat;
   float fraction = 1.0f;
   const bool magical = a.spell || a.item_effect;  // item effects resolve like spells (resists, no weapon roll)
@@ -554,9 +555,13 @@ void Zone::apply_detrimental(PlayerEntity& p, const AbilityDef& a, MobEntity& m,
       case EffectType::Taunt: {
         const SkillCap* cap = p.class_def->skill("taunt");
         const int cap_v = cap ? skill_cap(*cap, p.level) : 0;
+        const EntityId was = m.threat.top();  // Phase 79: before the taunt adds anything of its own
+        const MobEntity* friendly = find_mob(was);
         engage(m, p, 1.0, sink);
         if (rng_.chance(taunt_chance(p.skill("taunt"), cap_v, p.level, m.def->level, cr))) {
           m.threat.taunt(p.id);
+          if (p.feats && m.threat.top() == p.id && was != p.id && (find(was) || (friendly && friendly->is_pet())) && feat_counts(p, m))
+            feat_done(p, feat::kGuard, sink);  // Phase 79
           combat_event(m.pos, p.id, m.id, CombatKind::Taunt, 0, a.name, sink);
         } else {
           combat_event(m.pos, p.id, m.id, CombatKind::TauntFail, 0, a.name, sink);
@@ -635,6 +640,9 @@ void Zone::apply_detrimental(PlayerEntity& p, const AbilityDef& a, MobEntity& m,
       m.buffs_dirty = true;
       m.changed_tick = tick_;
       combat_event(m.pos, p.id, m.id, kind, dur, a.name, sink, a.resist);
+      if (p.feats && a.has(EffectType::Dot) && feat_counts(p, m) &&  // Phase 79
+          std::count_if(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& o) { return o.caster == p.id && o.harms_over_time(); }) >= 2)
+        feat_done(p, feat::kTwoIlls, sink);
       break;
     case StackAction::Blocked:
       combat_text(p, "Your " + a.name + " did not take hold: a stronger effect is already there.", sink);
@@ -749,11 +757,14 @@ void Zone::apply_beneficial(PlayerEntity& caster, const AbilityDef& a, PlayerEnt
   const std::uint32_t dur = ms_of(b.expires_tick - tick_, dt_);
   const bool illusion = !b.illusion.empty() && !b.form;  // Phase 35: a travel form reports as a buff
   const bool redraw = !b.illusion.empty() || !b.mount.empty();  // Phase 33: a mount changes how the target is drawn too
-  switch (place_buff(t.buffs, std::move(b))) {
+  const StackAction placed = place_buff(t.buffs, std::move(b));
+  if (caster.feats && t.id == caster.id && a.song && (placed == StackAction::Add || placed == StackAction::Replace)) feat_songs(caster, sink);  // Phase 79
+  switch (placed) {
     case StackAction::Add:
     case StackAction::Replace:
       t.buffs_dirty = true;
       refresh_stats(t);
+      if (t.id != caster.id && !a.song) feat_done(caster, feat::kWardOther, sink);  // Phase 79
       combat_event(t.pos, caster.id, t.id, illusion ? CombatKind::Illusion : CombatKind::Buff, dur, a.name, sink, a.resist);
       if (redraw) respawn_spot_watchers(t.id, sink);
       // Buffing someone in a fight angers what they are fighting (not a whole camp).
@@ -776,6 +787,7 @@ void Zone::heal(PlayerEntity& healer, PlayerEntity& t, int amount, const Ability
   t.changed_tick = tick_;
   combat_event(t.pos, healer.id, t.id, kind, static_cast<std::uint32_t>(actual), a.name, sink, a.resist);
   healer_threat(healer, t, static_cast<double>(actual), true, sink);
+  if (actual > 0 && t.id != healer.id) feat_done(healer, feat::kMend, sink);  // Phase 79
 }
 
 // Healer aggro: healing (or buffing) a player angers every living mob that is already fighting
@@ -952,7 +964,10 @@ void Zone::tick_player_effects(PlayerEntity& p, ZoneSink& sink) {
       p.hp += actual;
       p.changed_tick = tick_;
       combat_event(p.pos, t.caster, p.id, CombatKind::HotTick, static_cast<std::uint32_t>(actual), t.ability, sink, t.school);
-      if (PlayerEntity* healer = find(t.caster)) healer_threat(*healer, p, static_cast<double>(actual), true, sink);
+      if (PlayerEntity* healer = find(t.caster)) {
+        healer_threat(*healer, p, static_cast<double>(actual), true, sink);
+        if (actual > 0 && healer->id != p.id) feat_done(*healer, feat::kMend, sink);  // Phase 79
+      }
     } else {
       combat_event(p.pos, t.caster, p.id, CombatKind::DotTick, static_cast<std::uint32_t>(-t.amount), t.ability, sink, t.school);
       if (t.caster != 0) mark_combat(p);  // Phase 68: poisoned is not out of the fight
@@ -971,10 +986,13 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
       std::erase_if(b.periodics, [](const PeriodicLine& l) { return l.amount < 0; });
       m.buffs_dirty = true;
     }
+    const bool slept = (b.control() & kControlMez) != 0;
     if (collect_ticks(b, tick_, ticks_due)) {
       m.buffs_dirty = true;
       m.changed_tick = tick_;
     }
+    if (slept && (b.control() & kControlMez) == 0)  // Phase 79: nobody woke it
+      if (PlayerEntity* by = find(b.caster); by && by->feats && feat_counts(*by, m)) feat_done(*by, feat::kSlept, sink);
     if (has_lasting_part(b) && b.expires_tick > tick_) {
       ++it;
       continue;
@@ -1024,7 +1042,10 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
       const int actual = std::max(0, std::min(mm->stats.max_hp - mm->hp, t.amount));
       mm->hp += actual;
       mm->changed_tick = tick_;
-      if (PlayerEntity* healer = find(t.caster); healer && mm->is_pet()) event_note_healed(*healer, mm->event_hurt, actual);  // Phase 65
+      if (PlayerEntity* healer = find(t.caster); healer && mm->is_pet()) {
+        event_note_healed(*healer, mm->event_hurt, actual);  // Phase 65
+        if (actual > 0) feat_done(*healer, feat::kMend, sink);  // Phase 79
+      }
       combat_event(mm->pos, t.caster, mid, CombatKind::HotTick, static_cast<std::uint32_t>(t.amount), t.ability, sink, t.school);
     }
   }
@@ -1198,6 +1219,7 @@ void Zone::scribe_spell(EntityId player, int slot, ZoneSink& sink) {
   send_inventory(p, sink);
   send_spellbook(p, sink);
   sink.zone_character_changed(p);
+  quest_settle_acts(p, sink);  // Phase 79: to have learned it may be what a step asked for
 }
 
 // ---------------------------------------------------------------- trainers
@@ -1214,11 +1236,16 @@ void Zone::trainer_open(EntityId player, EntityId npc, ZoneSink& sink) {
   if (npc_refuses(p, *n, sink)) return;
   const bool teaches = std::find(n->def->classes.begin(), n->def->classes.end(), p.class_id) != n->def->classes.end();
   if (!teaches) return send(sink, p, proto::ChatMessage{kChatSay, n->def->name, "I have nothing to teach a " + p.class_def->name + ". Seek your own guild.", n->id});
+  if (lesson_waits(p, *n->def)) return send_dialog(p, *n, n->def->greeting, sink);  // Phase 79: (what they sell is one of its choices)
+  send_trainer_window(p, *n, sink);
+}
+
+void Zone::send_trainer_window(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink) {
   proto::TrainerWindow w;
-  w.npc_id = n->id;
-  w.name = n->def->name;
-  w.greeting = n->def->greeting;
-  for (const auto& id : n->def->sells) {
+  w.npc_id = n.id;
+  w.name = n.def->name;
+  w.greeting = n.def->greeting;
+  for (const auto& id : n.def->sells) {
     const ItemDef* it = content_.find_item(id);
     const AbilityDef* a = it ? content_.find_spell(it->spell) : nullptr;
     if (!a || a->class_id != p.class_id || w.entries.size() >= 128) continue;

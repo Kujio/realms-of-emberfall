@@ -187,7 +187,7 @@ void Zone::set_night(bool night) {
 void Zone::go_indoors(MobEntity& m, ZoneSink& sink) {
   // Like a death without a corpse: the entity is unseen (clients see it despawn) until its hours begin again.
   m.threat.clear();
-  m.damage_by.clear();
+  m.forget_hurts();
   m.buffs.clear();
   m.buffs_dirty = false;
   m.stunned_until = 0;
@@ -270,7 +270,7 @@ void Zone::set_mob_state(MobEntity& m, AiState s) {
     }
     case AiState::Leash:
       m.threat.clear();
-      m.damage_by.clear();
+      m.forget_hurts();
       m.npc_damage = 0;
       m.stunned_until = 0;
       m.dest = m.home;
@@ -359,7 +359,7 @@ void Zone::practice_rest(MobEntity& m) {
   constexpr float kForgets = 8.0f;  // seconds
   if (!m.alive() || tick_ - m.changed_tick <= ticks(kForgets) || (m.hp == m.stats.max_hp && m.threat.empty() && m.damage_by.empty())) return;
   m.threat.clear();
-  m.damage_by.clear();
+  m.forget_hurts();
   m.buffs.clear();
   m.buffs_dirty = true;
   m.hp = m.stats.max_hp;

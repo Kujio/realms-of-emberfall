@@ -138,6 +138,9 @@ void Zone::feign_death(PlayerEntity& p, const AbilityDef& a, const EffectDef& e,
   }
   p.feigned = true;
   p.changed_tick = tick_;
+  const bool fooled = p.feats && std::any_of(mobs_.begin(), mobs_.end(), [&](const auto& kv) {  // Phase 79
+    return kv.second.alive() && kv.second.threat.contains(p.id) && feat_counts(p, kv.second);
+  });
   for (auto& [id, m] : mobs_) {
     if (!m.threat.contains(p.id)) continue;
     m.threat.remove(p.id);
@@ -145,6 +148,7 @@ void Zone::feign_death(PlayerEntity& p, const AbilityDef& a, const EffectDef& e,
   }
   combat_event(p.pos, p.id, p.id, CombatKind::Feign, 0, a.name, sink);
   combat_text(p, "You fall to the ground and lie still.", sink);
+  if (fooled) feat_done(p, feat::kFeigned, sink);
 }
 
 void Zone::try_hide(PlayerEntity& p, const AbilityDef& a, ZoneSink& sink) {
@@ -176,11 +180,13 @@ void Zone::toggle_sneak(PlayerEntity& p, ZoneSink& sink) {
 void Zone::threat_drop(PlayerEntity& p, const AbilityDef& a, const EffectDef& e, MobEntity* target, ZoneSink& sink) {
   auto drop = [&](MobEntity& m) {
     if (!m.alive() || m.is_pet() || !m.threat.contains(p.id)) return;
+    const bool was_after_me = m.threat.top() == p.id;
     const double before = m.threat.threat_of(p.id);
     const double after = threat_after_drop(before, e.value);
     if (after <= 0.0) m.threat.remove(p.id);
     else m.threat.add(p.id, after - before);
     if (m.threat.empty()) m.forgot = true;
+    else if (p.feats && was_after_me && m.threat.top() != p.id && feat_counts(p, m)) feat_done(p, feat::kShed, sink);  // Phase 79
     combat_event(m.pos, p.id, m.id, CombatKind::ThreatDrop, static_cast<std::uint32_t>(std::lround(e.value)), a.name, sink, a.resist);
   };
   if (target) return drop(*target);

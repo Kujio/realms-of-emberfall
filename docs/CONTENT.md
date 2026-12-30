@@ -230,6 +230,13 @@ step of it needs a `how` that says how it is done; `{name}` in it stands for the
 `max_level` bound who is offered a quest. `rewards.kit` lists pieces by tier and slot (`t1_feet`): each class gets the kind it wears.
 A mob with `"practice": true` is a dummy: it needs no loot table, never fights back and is worth nothing.
 
+**Class lessons** (Phase 79) are in `tools/class_lessons.py`: for each class its lessons, step by step, with what the teacher says; the
+teachers of the classes that have no trainer; and the words for each feat. A quest with `teachers` (NPCs with the role `trainer` or
+`questgiver`; the first of them is its `giver`) is a lesson: for one class, done once, given and heard by any of them. Two more kinds of
+`act` are for them: `learn` (`what`: a spell; done at once if it is known) and `feat` (`what`: one of `FEATS` in
+`tools/first_hour_check.py`; `server/src/game/quests.hpp` says what each is). `ability` may name the one it means in `what`. The check refuses
+a lesson that asks for something its class cannot have at its `min_level`. A new feat needs code in the server.
+
 A **tip** in `tips.json` has a `when` (one of `TIP_TIMES` in `tools/first_hour_check.py`; `client/scripts/world/tip_watch.gd` and `world.gd` say
 when each comes up), a `title` and a `text`, with `{name}` for keys as above. A new `when` needs code in the client.
 

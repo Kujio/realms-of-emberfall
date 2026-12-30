@@ -37,6 +37,8 @@
 ## --hall: Phase 77, for a game master's account: found a guild, have a crest sewn at Emberhold's hall-steward, go into the
 ## lodge, look at each better hall as it is had, the guild's bank in it, and walk out by the door. With --screenshot PATH the
 ## window, the halls and the crest on our cloak are saved (PATH_steward.png, PATH_lodge.png, ...).
+## --lessons: Phase 79: a GM wizard of level 3 takes a lesson from the trainer in Emberhold, buys and learns the scroll it asks
+## for, does what it says in the fields, and is told well done.
 ## --first-steps: Phase 78: a new character through the first steps of their city, led by the guide card alone: the drill yard,
 ## the gate, a first fight and its spoils; then it skips the rest and is told what to do next. With --screenshot PATH each step and each tip is saved.
 ## --walkers: Phase 46 through the real UI: find the city's hawker on their rounds, talk (T) and see the tray in the
@@ -200,7 +202,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "look": "", "expect-peer-look": "", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "barber": "false", "hall": "false", "first-steps": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "event": "", "delve": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
+		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "barber": "false", "hall": "false", "first-steps": "false", "lessons": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "event": "", "delve": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
 		"social": "", "board": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -330,6 +332,14 @@ func _goto(state: String) -> void:
 				else:
 					_items_t = _state_time  # (the clock starts anew in each world)
 				_log("autotest: delve run, level " + str(opts["delve"]))
+				return
+			if str(opts["lessons"]) == "true":  # Phase 79
+				_phase = "lessons"
+				if not _items_step in ["field", "home"]:  # (the fields are another world)
+					_items_goto("settle")
+				else:
+					_items_t = _state_time
+					_next_key = _state_time + 1.5  # (the clock starts anew in each world)
 				return
 			if str(opts["first-steps"]) == "true":  # Phase 78
 				_phase = "first_steps"
@@ -597,6 +607,9 @@ func _combat_step() -> void:
 	if _phase == "hall":
 		_hall_run(world, lp)
 		return
+	if _phase == "lessons":
+		_lessons_run(world, lp)
+		return
 	if _phase == "first_steps":
 		_first_steps_run(world, lp)
 		return
@@ -759,6 +772,8 @@ func _caster_step(world: Node, lp: Node3D, stats: Dictionary, remotes: Dictionar
 			_caster_goto("await_trainer")
 		"await_trainer":
 			var t: Dictionary = world.get("last_trainer")
+			if t.is_empty() and _first_option(hud.get("world_ui") as Node, "train") != "":  # Phase 79: a lesson of theirs comes first
+				(hud.get("world_ui") as Node).call("choose", "train")
 			if not t.is_empty():
 				_result["trainer"] = str(t["name"])
 				_log("autotest: %s offers %d scrolls" % [str(t["name"]), (t["entries"] as Array).size()])
@@ -1084,6 +1099,8 @@ func _quest_run(world: Node, lp: Node3D) -> void:
 var _steps_seen: Array[String] = []
 var _next_key: float = 0.0
 var _tip_since: float = 0.0
+var _falls: int = 0  # fights lost in the first steps
+var _pulled: int = 0  # whom the lesson was begun on
 
 
 ## Presses (and lets go of) the key the player has for `action`, as the tips and the guide card name it.
@@ -1126,6 +1143,18 @@ func _first_steps_run(world: Node, lp: Node3D) -> void:
 		elif _total_time - _tip_since > 2.0:
 			tips.call("dismiss")
 			_tip_since = 0.0
+	if bool(hud.call("is_death_shown")):  # (a first fight can be lost: up again, and out of the gate once more)
+		if _falls < 3 and _state_time >= _next_key:
+			_falls += 1
+			_result["falls"] = _falls
+			_log("autotest: lost the fight; getting up again")
+			lp.set("goto_active", false)
+			world.call_deferred("respawn")
+			_items_t = _state_time
+			_next_key = _state_time + 3.0
+			return
+		if since < 70.0:
+			return
 	if since > 70.0:
 		_finish(false, "first steps stuck at %s (%s hp), target %s, after %s at '%s' (goal %s)" % [lp.position, (world.get("stats") as Dictionary).get("hp"), world.get("target_id"), _steps_seen, str((card.get("_step") as Label).text) if card != null else "no card", str(card.get("goal")) if card != null else ""])
 		return
@@ -1200,6 +1229,9 @@ func _first_steps_run(world: Node, lp: Node3D) -> void:
 			_press("interact")  # (nobody is our target: whoever is near)
 			_next_key = _state_time + 2.0
 		return
+	if step.begins_with("gate:") and not goal.is_empty() and int(goal["kind"]) == 3:  # (GuideCard.WAY_OUT: not where it is done yet, or after a fall not any more)
+		_go(lp, at, 0.3)
+		return
 	match step:
 		"first:1", "gate:3", "gate:5":
 			if beside.call(RemoteEntity.KIND_MOB, 2.6) and ready:
@@ -1247,6 +1279,151 @@ func _first_steps_run(world: Node, lp: Node3D) -> void:
 		lp.set("goto_active", false)
 		for i: int in 2:
 			(card.get("_skip") as Button).pressed.emit()
+
+
+const LESSON: String = "lesson_wizard_distance"  # tools/class_lessons.py
+const LESSON_SPELL: String = "attune_the_weave"
+
+
+## --lessons: from the trainer's own words about it to their last ones. With --screenshot PATH the talk, the card and the end
+## of it are saved (PATH_talk.png ...).
+func _lessons_run(world: Node, lp: Node3D) -> void:
+	var hud: Node = world.get("hud") as Node
+	var ui: Node = hud.get("world_ui") as Node
+	var spells: Node = hud.get("spells") as Node
+	var card: Node = ui.get("guide_card") as Node
+	var since: float = _state_time - _items_t
+	var ready: bool = _state_time >= _next_key
+	if since > 60.0:
+		_finish(false, "lesson stuck at %s: %s" % [_items_step, str((card.get("_step") as Label).text) if card != null else "no card"])
+		return
+	if card != null and str(card.get("quest_id")) == LESSON:
+		var how: String = (card.get("_how") as Label).text
+		if how.contains("{") or (card.get("_skip") as Button).visible:
+			_finish(false, "the card is not right: '%s'" % how)
+			return
+		_result["lesson_card"] = true
+	var row: Dictionary = {}
+	for q: Dictionary in (world.get("quest_journal") as Dictionary).get("quests", []):
+		if str(q["id"]) == LESSON:
+			row = q
+	match _items_step:
+		"settle":
+			if _p58_orders(world, ["/gm setlevel 3", "/gm time 11"], "emberhold"):
+				if card != null:  # the first steps: the card is for the lesson now
+					for i: int in 2:
+						(card.get("_skip") as Button).pressed.emit()
+				_items_goto("find")
+		"find", "return":
+			_walk_to_npc(world, lp, "trainer", "Corvane", "talk" if _items_step == "find" else "well_done")
+		"talk":
+			if _first_option(ui, "train") == "" and since < 8.0:
+				return
+			var offer: String = _first_option(ui, "offer:" + LESSON)
+			if offer == "":
+				_finish(false, "the trainer has no lesson for us: %s" % [ui.call("dialog_options")])
+				return
+			ui.call("choose", offer)
+			_shot_as("talk")
+			_items_goto("accept")
+		"accept":
+			var accept: String = _first_option(ui, "accept:" + LESSON)
+			if accept != "" and since > 2.0:
+				ui.call("choose", accept)
+				_items_goto("scrolls")
+		"scrolls":
+			if not row.is_empty() and _first_option(ui, "train") != "" and since > 2.0:
+				world.set("last_trainer", {})
+				ui.call("choose", "train")
+				_items_goto("buy")
+		"buy":
+			var t: Dictionary = world.get("last_trainer")
+			if t.is_empty() or since < 1.0:
+				return
+			if bool(ui.call("dialog_visible")):
+				_finish(false, "the talk is still open over the scrolls")
+				return
+			_shot_as("scrolls")
+			for e: Dictionary in t["entries"]:
+				if str(e["spell_id"]) == LESSON_SPELL:
+					world.call("trainer_buy", int(t["npc_id"]), str(e["item_id"]))
+			_items_goto("scribe")
+		"scribe":
+			var held: int = int((hud.get("items") as Node).call("find_item", "scroll_" + LESSON_SPELL, false))
+			if held < 0xFFFF and since > 1.5:  # (ItemDb.NO_SLOT)
+				spells.call("close_trainer")
+				world.call("scribe", held)
+				_items_goto("cast")
+		"cast":
+			if int(row.get("step", 0)) == 0 or not ready:
+				return
+			if int(row["step"]) >= 2:
+				_shot_as("card")
+				lp.set("goto_active", false)
+				_next_key = _state_time + 2.5
+				_items_goto("go")
+			elif str((spells.get("gem_ids") as Array)[1]) != LESSON_SPELL:
+				world.call("memorize", 1, LESSON_SPELL)
+				_next_key = _state_time + 1.5
+			elif float((spells.call("gem_lock", 1) as Array)[0]) <= 0.0 and not bool(spells.get("casting")):
+				world.call("set_target", int(world.get("my_id")))
+				world.call("cast_gem", 1)
+				_next_key = _state_time + 1.5
+		"go":
+			if ready:
+				(world.get("chat") as Node).call("say", "/gm tp emberglade -283 108")
+				_items_goto("field")
+				_next_key = _state_time + 4.0
+		"field":
+			if str((world.get("info") as Dictionary).get("zone_id", "")) != "emberglade" or not ready or bool(spells.get("casting")):
+				return
+			if bool(row.get("ready", false)):
+				_shot_as("ready")
+				_p58_sent = 0
+				_items_goto("home")
+				return
+			var remotes: Dictionary = world.get("remotes")
+			var foe: RemoteEntity = remotes.get(int(world.get("target_id"))) as RemoteEntity
+			if foe == null or foe.kind != RemoteEntity.KIND_MOB or not foe.is_alive() or not foe.is_prey():
+				# Another one, that has not noticed us: from where we stand, or from farther off.
+				var id: int = int(world.call("nearest", RemoteEntity.KIND_MOB, func(r: RemoteEntity) -> bool: return r.is_alive() and r.level >= 2, 60.0))
+				if id != 0:
+					world.call("set_target", id)
+				_next_key = _state_time + 0.5
+				return
+			var to: Vector3 = foe.position - lp.position
+			lp.set("yaw", atan2(-to.x, -to.z))
+			if _pulled != foe.entity_id and to.length() < 15.0:
+				_go(lp, lp.position - to.normalized() * 6.0, 0.5)
+				_next_key = _state_time + 0.6
+				return
+			if _pulled != foe.entity_id and to.length() > 24.0:
+				_go(lp, foe.position, 20.0)
+				_next_key = _state_time + 0.6
+				return
+			lp.set("goto_active", false)
+			_pulled = foe.entity_id
+			world.call("cast_gem", 0)
+			_next_key = _state_time + 1.0
+		"home":
+			if _p58_orders(world, ["/gm tp emberhold -2 0"], "emberhold"):
+				_items_goto("return")
+		"well_done":
+			var done: String = _first_option(ui, "complete:" + LESSON)
+			if done != "" and since > 1.0 and ready:
+				ui.call("choose", done)
+				_shot_as("end")
+				_next_key = _state_time + 5.0
+			if row.is_empty() and since > 3.0:
+				_result["lesson_done"] = true
+				_log("autotest: %s" % str((world.get("last_dialog") as Dictionary).get("text", "")))
+				_phase = "report"
+				_capture_and_report()
+
+
+func _shot_as(what: String) -> void:
+	if str(opts["screenshot"]) != "":
+		_screenshot_soon("%s_%s.png" % [str(opts["screenshot"]).get_basename(), what], 0.8)
 
 
 # ------------------------------------------------------------------------------ hawkers and porters (Phase 46)
@@ -2083,7 +2260,7 @@ func _delve_run(world: Node, lp: Node3D) -> void:
 				(ui.get("_leave") as Button).pressed.emit()
 				_items_goto("end")
 		"end":
-			if str(info.get("zone_id", "")) == "emberhold" and since > 1.0:
+			if str(info.get("zone_id", "")) == "emberhold" and since > 1.0 and int(lp.get("last_ack")) > 0:  # (the report asks for one)
 				_result["delved"] = true
 				_items_goto("done")
 				_phase = "report"
@@ -3374,6 +3551,8 @@ func _capture_and_report() -> void:
 		ok = ok and _result.has("over")
 	if str(opts["delve"]) != "":
 		ok = ok and _result.has("delved")
+	if str(opts["lessons"]) == "true":
+		ok = ok and bool(_result.get("lesson_done", false)) and bool(_result.get("lesson_card", false))
 	if str(opts["first-steps"]) == "true":
 		ok = ok and _result.has("what_next") and (_result["first_steps"] as Array).size() >= 10
 	if str(opts["hall"]) == "true":

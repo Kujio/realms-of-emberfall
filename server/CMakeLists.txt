@@ -55,6 +55,7 @@ add_library(ef_server_core STATIC
   src/game/zone_factions.cpp
   src/game/zone_quests.cpp
   src/game/zone_guide.cpp
+  src/game/zone_lessons.cpp
   src/game/zone_titles.cpp
   src/game/rules.cpp
   src/game/movement.cpp

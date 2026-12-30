@@ -74,7 +74,7 @@ void Zone::advance_at_npc(PlayerEntity& p, const NpcEntity& npc, ZoneSink& sink,
       if (!a || a->step >= static_cast<int>(q->steps.size())) continue;
       const QuestStepDef& s = q->steps[static_cast<std::size_t>(a->step)];
       if (s.item != item) continue;
-      if (s.type == QuestStepType::Collect && q->turn_in_npc() == n.id) wanted += s.count;
+      if (s.type == QuestStepType::Collect && q->ends_at(n.id)) wanted += s.count;
       if (s.type == QuestStepType::Talk && s.npc == n.id) wanted += std::max(1, s.count);  // (a delivery here goes first)
     }
     return carried(p, item) >= wanted;
@@ -96,7 +96,7 @@ void Zone::advance_at_npc(PlayerEntity& p, const NpcEntity& npc, ZoneSink& sink,
           p.save_dirty = true;  // Phase 19 (audit, low): a talk step is progress to save
           moved = true;
         }
-      } else if (s.type == QuestStepType::Collect && q->turn_in_npc() == n.id) {
+      } else if (s.type == QuestStepType::Collect && q->ends_at(n.id)) {
         if ((q == chosen || enough_for_all(s.item)) && p.quests.try_collect(*q, carried(p, s.item))) {
           take_carried(p, s.item, s.count);
           send(sink, p, proto::ChatMessage{kChatSystem, "", q->name + ": you hand over " + std::to_string(s.count) + " " + item_name(s.item) + "."});
@@ -117,6 +117,7 @@ void Zone::npc_talk(EntityId player, EntityId npc, ZoneSink& sink) {
   if (MobEntity* m = who ? nullptr : find_mob(npc)) return hail_mob(p, *m, sink);  // Phase 37: townsfolk and guards answer a hail
   // Phase 46: a hawker hailed shows its tray (a client's Talk on any townsperson is this message).
   if (who && who->def->role == "vendor" && !npcs_.contains(npc)) return vendor_open(player, npc, sink);
+  if (who && who->def->role == "trainer") return trainer_open(player, npc, sink);  // Phase 79
   if (who && who->def->role == "mount") return mount_look(p, *who, sink);  // Phase 50
   if (const NpcEntity* h = who && who->def->role == "herald" ? npc_in_reach(p, npc, "herald") : nullptr) {  // Phase 64 (the board itself is the game server's)
     if (!npc_refuses(p, *h, sink)) send(sink, p, proto::ChatMessage{kChatSay, cut(h->def->name, 32), cut(h->def->greeting, 256), h->id});
@@ -175,7 +176,7 @@ void Zone::send_dialog(PlayerEntity& p, const NpcEntity& n, const std::string& t
     if (d.options.size() < kMaxOptions) d.options.push_back({cut(key, 64), cut(label, 96)});
   };
   for (const QuestDef* q : active_quest_defs(p)) {
-    if (q->turn_in_npc() != n.def->id) continue;
+    if (!q->ends_at(n.def->id)) continue;
     if (p.quests.ready(*q)) add("complete:" + q->id, "[Complete] " + q->name);
     else {
       const ActiveQuest* a = p.quests.find(q->id);
@@ -190,7 +191,7 @@ void Zone::send_dialog(PlayerEntity& p, const NpcEntity& n, const std::string& t
     d.text = cut(text + "\n\n(New bounties go up in " + bounties_change_in() + (contract ? ", contracts in " + contracts_change_in() : "") + ".)", 1024);
   }
   for (const auto& q : content_.quests) {
-    if (q.giver != n.def->id || (q.daily && std::find(bounties.begin(), bounties.end(), &q) == bounties.end())) continue;
+    if (!q.given_by(n.def->id) || (q.daily && std::find(bounties.begin(), bounties.end(), &q) == bounties.end())) continue;
     const QuestRefusal r = p.quests.can_accept(q, p.level, p.class_id, today());
     if (r == QuestRefusal::Today) add("offer:" + q.id, "[Done today] " + q.name);
     else if (r == QuestRefusal::Week) add("offer:" + q.id, "[Done this week] " + q.name);
@@ -198,6 +199,7 @@ void Zone::send_dialog(PlayerEntity& p, const NpcEntity& n, const std::string& t
     else if (r == QuestRefusal::None) add("offer:" + q.id, q.name + " (level " + std::to_string(q.level) + ")");
     else if (r == QuestRefusal::Level && q.min_level <= p.level + 3) add("offer:" + q.id, q.name + " (from level " + std::to_string(q.min_level) + ")");
   }
+  if (n.def->role == "trainer") add("train", "Show me what you can teach.");  // Phase 79
   send(sink, p, d);
 }
 
@@ -295,6 +297,8 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
   if (p.trade != 0) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You cannot do that while trading."});  // Phase 68
   const NpcEntity* n = npc_in_reach(p, npc, "questgiver");
   if (!n) n = npc_in_reach(p, npc, "delver");  // Phase 66
+  if (!n) n = npc_in_reach(p, npc, "trainer");  // Phase 79
+  if (n && n->def->role == "trainer" && std::find(n->def->classes.begin(), n->def->classes.end(), p.class_id) == n->def->classes.end()) return;
   if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away."});
   if (!walker_receives(p, npc, sink) || npc_refuses(p, *n, sink)) return;
   walker_attend(npc, p);
@@ -309,9 +313,10 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
     }
   const QuestDef* q = qid.empty() ? nullptr : content_.find_quest(qid);
   auto back = [&](const std::string& text) { send_dialog(p, *n, text, sink); };
+  if (verb == "train" && n->def->role == "trainer") return send_trainer_window(p, *n, sink);  // Phase 79
   if (verb == "back" || !q) return back(n->def->greeting);
   if (verb == "offer") {
-    if (q->giver != n->def->id || !quest_on_offer(*q)) return back(n->def->greeting);
+    if (!q->given_by(n->def->id) || !quest_on_offer(*q)) return back(n->def->greeting);
     proto::NpcDialog d;
     d.npc_id = n->id;
     d.name = cut(n->def->name, 64);
@@ -327,7 +332,7 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
     return send(sink, p, d);
   }
   if (verb == "accept") {
-    if (q->giver != n->def->id || !quest_on_offer(*q)) return back(n->def->greeting);
+    if (!q->given_by(n->def->id) || !quest_on_offer(*q)) return back(n->def->greeting);
     const QuestRefusal r = p.quests.can_accept(*q, p.level, p.class_id, today());
     if (r == QuestRefusal::Full) return back("Your mind is already full of errands. Finish or abandon one first.");
     if (r != QuestRefusal::None) return back(n->def->greeting);
@@ -336,13 +341,13 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
     return back(q->accepted.empty() ? n->def->greeting : q->accepted);
   }
   if (verb == "status") {
-    if (q->turn_in_npc() != n->def->id || !p.quests.find(q->id)) return back(n->def->greeting);
+    if (!q->ends_at(n->def->id) || !p.quests.find(q->id)) return back(n->def->greeting);
     advance_at_npc(p, *n, sink, q);
     if (p.quests.ready(*q)) return npc_choose(player, npc, "complete:" + q->id, sink);
     return back(q->progress.empty() ? "Have you finished what I asked?" : q->progress);
   }
   if (verb == "complete") {
-    if (q->turn_in_npc() != n->def->id || !p.quests.ready(*q)) return back(n->def->greeting);
+    if (!q->ends_at(n->def->id) || !p.quests.ready(*q)) return back(n->def->greeting);
     const auto choices = quest_choices(p, *q);
     if (choices.size() <= 1) return complete_quest(p, *n, *q, choices.empty() ? std::string_view{} : std::string_view(choices.front()->id), sink);
     proto::NpcDialog d;  // Phase 59: which of them will it be?
@@ -354,7 +359,7 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
     return send(sink, p, d);
   }
   if (verb == "choose") {
-    if (q->turn_in_npc() != n->def->id || !p.quests.ready(*q)) return back(n->def->greeting);
+    if (!q->ends_at(n->def->id) || !p.quests.ready(*q)) return back(n->def->greeting);
     const auto choices = quest_choices(p, *q);
     if (std::none_of(choices.begin(), choices.end(), [&](const ItemDef* it) { return it->id == picked; })) return back(n->def->greeting);
     return complete_quest(p, *n, *q, picked, sink);
@@ -476,11 +481,12 @@ void Zone::quest_progress(PlayerEntity& p, const std::vector<std::string>& moved
     const int have = a->count == 0 ? s.count : a->count;
     send(sink, p, proto::ChatMessage{kChatSystem, "", q->name + ": " + s.text + " (" + std::to_string(have) + "/" + std::to_string(s.count) + ")"});
   }
+  if (!moved.empty()) refresh_feats(p);  // Phase 79: at once: what moved it on may be the beginning of the next
 }
 
 // Phase 78: what a player does, for the quests that ask for it.
-void Zone::quest_on_act(PlayerEntity& p, std::string_view act, ZoneSink& sink) {
-  if (!p.quests.active().empty()) quest_progress(p, p.quests.on_act(active_quest_defs(p), act), sink);
+void Zone::quest_on_act(PlayerEntity& p, std::string_view act, ZoneSink& sink, std::string_view what) {
+  if (!p.quests.active().empty()) quest_progress(p, p.quests.on_act(active_quest_defs(p), act, what), sink);
 }
 
 void Zone::quest_settle_acts(PlayerEntity& p, ZoneSink& sink) {
@@ -493,6 +499,7 @@ void Zone::quest_settle_acts(PlayerEntity& p, ZoneSink& sink) {
       if (s.type != QuestStepType::Act) continue;
       EquipSlot slot{};
       const bool so = (s.act == act::kVisit && !delve_ && def_.id == s.what) || (s.act == act::kHire && !p.companions.empty()) ||
+                      (s.act == act::kLearn && p.knows_spell(s.what)) ||  // Phase 79
                       (s.act == act::kWear && equip_slot_from(s.what, slot) && worn(p, slot) != nullptr);
       if (!so) continue;
       quest_progress(p, p.quests.on_act({q}, s.act, s.what), sink);
@@ -559,6 +566,7 @@ void Zone::quest_on_kill(PlayerEntity& p, const MobDef& m, int party, ZoneSink& 
 
 void Zone::send_journal(PlayerEntity& p, ZoneSink& sink) {
   p.journal_dirty = false;
+  refresh_feats(p);  // Phase 79
   proto::QuestJournal j;
   j.completed = static_cast<std::uint16_t>(std::min<std::size_t>(p.quests.done().size(), 65535));
   for (const auto& a : p.quests.active()) {
@@ -575,7 +583,7 @@ void Zone::send_journal(PlayerEntity& p, ZoneSink& sink) {
     e.epic = q->epic;
     e.group = static_cast<std::uint8_t>(std::clamp(q->group, 1, 255));
     e.first_steps = q->first_steps;
-    const NpcDef* ti = content_.find_npc(q->turn_in_npc());
+    const NpcDef* ti = quest_person(*q, true);
     e.turn_in = ti ? cut(ti->name, 64) : "";
     if (e.ready) {
       // Phase 46: one on a townsperson's rounds is not about at every hour.

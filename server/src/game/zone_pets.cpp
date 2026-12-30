@@ -423,6 +423,7 @@ void Zone::apply_to_pet(PlayerEntity& caster, const AbilityDef& a, MobEntity& pe
     event_note_healed(caster, pet.event_hurt, actual);  // Phase 65
     combat_event(pet.pos, caster.id, pet.id, CombatKind::Heal, static_cast<std::uint32_t>(actual), a.name, sink, a.resist);
   }
+  if (healed > 0) feat_done(caster, feat::kMend, sink);  // Phase 79
   ActiveBuff b = build_buff(a, caster.level, caster.id, caster.char_id, caster.name, tick_, 1.0f / dt_, rules_.spells);
   b.illusion.clear();  // pets keep their own look
   if (has_lasting_part(b)) {
@@ -432,6 +433,7 @@ void Zone::apply_to_pet(PlayerEntity& caster, const AbilityDef& a, MobEntity& pe
       pet.buffs_dirty = true;
       pet.changed_tick = tick_;
       combat_event(pet.pos, caster.id, pet.id, CombatKind::Buff, dur, a.name, sink, a.resist);
+      if (!a.song) feat_done(caster, feat::kWardOther, sink);  // Phase 79
     } else if (act == StackAction::Blocked) {
       combat_text(caster, "Your " + a.name + " would not take hold on " + (pet.companion ? pet.def->name : std::string("your pet")) + ": a stronger effect is already active.", sink);
     }
