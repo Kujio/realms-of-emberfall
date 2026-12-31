@@ -323,6 +323,7 @@ struct PlayerEntity {
   std::uint32_t next_quest_tick = 0;
   std::vector<std::string> bodies;  // Phase 78: the zones their bodies lie in, as last looked up
   bool feats = false;               // Phase 79: the step they are on in some quest is a feat (refresh_feats)
+  std::array<std::uint32_t, 2> slain_at{};  // Phase 83: when they slew the last two, while asked for a feat (0: no such one)
   struct SharedQuest {             // Phase 60: a quest a group mate has offered (quest nullptr = none)
     const QuestDef* quest = nullptr;
     std::int64_t from_char = 0;

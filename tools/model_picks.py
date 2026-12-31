@@ -159,6 +159,20 @@ NPC_MODELS: dict[str, str] = {
     'cragmouth_recruiter': 'polyfork_dwarf_berserker', 'emberhold_recruiter': 'polyfork_human_warrior',
     'thornwood_recruiter': 'polyfork_elf_hunter',
     'duskmere_recruiter': 'pf_cove_trader', 'redrock_recruiter': 'pf_strategist', 'steppe_recruiter': 'polyfork_human_warrior',  # Phase 82
+    'frostveil_recruiter': 'pf_spear_soldier', 'ashen_recruiter': 'polyfork_human_knight',  # Phase 83
+    'postmistress_penn': 'pf_townswoman', 'trapper_sigrun': 'folk_frostmane_woman_leather', 'tunesmith_vail': 'pf_tradesman',
+    'saltpetre_nan': 'folk_dwarf_woman_cloth', 'gravekeeper_maudry': 'pf_forest_witch', 'brother_tobias': 'pf_staff_acolyte',
+    # ... and those who had stood as plain figures of blocks since Phases 13 to 65
+    'supplier_marta': 'pf_townswoman', 'emberhold_supplier_marta': 'pf_townswoman', 'thornwood_supplier_marta': 'folk_elf_woman_leather', 'cragmouth_supplier_marta': 'folk_dwarf_man_cloth',
+    'emberhold_steward': 'folk_human_woman_cloth', 'thornwood_steward': 'folk_elf_man_cloth', 'cragmouth_steward': 'folk_dwarf_woman_cloth',
+    'artisan_corwin': 'pf_tradesman', 'artisan_ysolde': 'folk_elf_woman_leather', 'artisan_dunmar': 'polyfork_dwarf_berserker',
+    'muster_emberhold': 'polyfork_human_knight', 'muster_thornwood': 'polyfork_elf_hunter', 'muster_cragmouth': 'polyfork_dwarf_knight',
+    'redrock_soulbinder': 'pf_staff_acolyte', 'hollowpine_soulbinder': 'pf_mirwen', 'gloomfen_soulbinder': 'pf_staff_acolyte', 'frostveil_soulbinder': 'folk_frostmane_woman_cloth',
+    'cinderspire_soulbinder': 'pf_staff_acolyte', 'stormcrown_soulbinder': 'folk_frostmane_man_cloth',
+    'roadcaptain_imke': 'folk_human_woman_cloth', 'forester_dagny': 'folk_elf_woman_leather', 'bogwarden_hesper': 'pf_forest_witch', 'pathfinder_torvald': 'folk_frostmane_man_leather',
+    'ashscout_merrin': 'polyfork_human_assassin', 'stormwatcher_alaric': 'pf_spear_soldier',
+    'bounty_redrock': 'pf_merchant', 'bounty_hollowpine': 'pf_tradesman', 'bounty_gloomfen': 'pf_townswoman', 'bounty_steppe': 'pf_street_vendor',
+    'bounty_frostveil': 'folk_frostmane_woman_leather', 'bounty_cinderspire': 'pf_strategist', 'bounty_ashen': 'pf_townswoman', 'bounty_stormcrown': 'folk_frostmane_woman_cloth',
     'cragmouth_delver': 'polyfork_dwarf_berserker', 'emberhold_delver': 'polyfork_human_assassin', 'thornwood_delver': 'polyfork_elf_assassin',
     'cragmouth_barber': 'folk_dwarf_woman_cloth', 'emberhold_barber': 'pf_tradesman', 'thornwood_barber': 'folk_elf_woman_leather',
     'cragmouth_herald': 'polyfork_gnome_warrior', 'emberhold_herald': 'pf_strategist', 'thornwood_herald': 'polyfork_elf_mage',

@@ -2,6 +2,7 @@
 // has opened, and the feats they ask for (quests.hpp feat): not a key pressed, but the thing brought off in a fight.
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "game/zone.hpp"
 
@@ -15,11 +16,15 @@ constexpr float kHoldReach = 20.0f;  // ... and as far as those one holds at onc
 constexpr float kAsleepReach = 50.0f;
 constexpr float kLeftAlone = 0.25f;  // Phase 80: a creature that has lost no more than this share of its health to a group was left alone
 
+constexpr float kThreeDownSeconds = 90.0f;  // Phase 83: from the first of three to the last
+constexpr int kBestedBy = 2;                // ... and levels above them, for a creature to be the better of the two
+
 constexpr std::int64_t kAllButDeadPct = 30;  // Phase 81: somebody on the brink has less than this much of their health left
 
-bool slows_steps(const ActiveBuff& b) {
-  return std::any_of(b.mods.begin(), b.mods.end(), [](const StatMod& m) { return m.stat == BuffStat::MoveSpeedPct && m.value < 0.0f; });
+bool lowers(const ActiveBuff& b, BuffStat stat, std::uint32_t tick) {
+  return std::any_of(b.mods.begin(), b.mods.end(), [&](const StatMod& m) { return m.stat == stat && m.value < 0.0f && m.expires_tick > tick; });
 }
+bool slows_steps(const ActiveBuff& b, std::uint32_t tick) { return lowers(b, BuffStat::MoveSpeedPct, tick); }
 
 }  // namespace
 
@@ -51,12 +56,19 @@ void Zone::feats_on_kill(const MobEntity& m, const std::vector<std::int64_t>& pa
     if (!p || !p->feats || p->dead || !feat_counts(*p, m)) continue;
     company_feats(*p, m, sink);
     if (std::none_of(m.damage_by.begin(), m.damage_by.end(), [&](const auto& d) { return d.first == cid; })) continue;
-    if (std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) { return b.caster == p->id && ((b.control() & kControlRoot) != 0 || slows_steps(b)); }))
+    if (std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) { return b.caster == p->id && ((b.control() & kControlRoot) != 0 || slows_steps(b, tick_)); }))
       feat_done(*p, feat::kCaught, sink);
     if (std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) {
           return b.caster == p->id && std::any_of(b.controls.begin(), b.controls.end(), [&](const ControlLine& c) { return c.bit == kControlFear && c.expires_tick > tick_; });
         }))
       feat_done(*p, feat::kFled, sink);  // Phase 81
+    // Phase 83
+    if (std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) { return b.caster == p->id && lowers(b, BuffStat::AttackSpeedPct, tick_); })) feat_done(*p, feat::kWearied, sink);
+    if (m.def->level >= p->level + kBestedBy) feat_done(*p, feat::kBested, sink);
+    if (const std::uint32_t first = std::exchange(p->slain_at[0], std::exchange(p->slain_at[1], tick_)); first != 0 && tick_ - first <= ticks(kThreeDownSeconds)) {
+      p->slain_at = {};  // (the next three are three others)
+      feat_done(*p, feat::kThreeDown, sink);
+    }
     if (!worn(*p, EquipSlot::Primary)) feat_done(*p, feat::kBareWin, sink);
     if (!m.noted(cid, MobEntity::kHurtThem)) {
       feat_done(*p, feat::kUntouched, sink);
@@ -163,6 +175,7 @@ void Zone::feats_each_second(PlayerEntity& p, ZoneSink& sink) {
   if (after >= 2) feat_done(p, feat::kHoldTwo, sink);
   if (after >= 3) feat_done(p, feat::kHoldThree, sink);  // Phase 81
   if (asleep >= 2) feat_done(p, feat::kTwoAsleep, sink);
+  if (asleep >= 3) feat_done(p, feat::kThreeAsleep, sink);  // Phase 83
   if (p.hidden && beside) feat_done(p, feat::kUnseen, sink);
 }
 

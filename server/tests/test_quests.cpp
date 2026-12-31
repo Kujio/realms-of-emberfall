@@ -101,8 +101,6 @@ TEST_CASE("quest book: refusals, kills, collecting, talking, turning in, saving"
     REQUIRE(full.accept(f));
   }
   CHECK(full.can_accept(kill_quest("one_more", "ember_rat", 1), 10, "warrior") == QuestRefusal::Full);
-  CHECK(quest_xp(0.5, 1000) == 500);
-  CHECK(quest_xp(-1.0, 1000) == 0);
 }
 
 TEST_CASE("shipped quests: 30+, givers in the world, an epic chain per class ending in its weapon", "[quests][content]") {

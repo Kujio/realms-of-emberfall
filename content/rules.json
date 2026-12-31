@@ -29,7 +29,9 @@
     "_toughness_comment": "Phase 8: tougher mobs are worth more. Kill XP x clamp(1 + toughness_weight x (hp_mult - 1), toughness_min, toughness_max), so a dungeon mob with three times the health gives 2.5x; weaker mobs give the normal amount.",
     "toughness_weight": 0.75,
     "toughness_min": 1.0,
-    "toughness_max": 6.0
+    "toughness_max": 6.0,
+    "_pace_comment": "Phase 83: how fast levels come. Kills and quests give their full measure up to from_level, and these shares of it from to_level on, evenly in between. Half of both doubles the time a level takes. The curve above stays as it is, so nobody's level changes with the pace.",
+    "pace": {"from_level": 5, "to_level": 15, "kills": 0.35, "quests": 0.45}
   },
   "con": {
     "_comment": "Below the player's level: blue within 1 + L/blue_divisor levels, then green within 1 + L/green_divisor more, else grey.",
@@ -81,7 +83,7 @@
     "ranged_weapon_share": 0.5
   },
   "death": {
-    "xp_loss_fraction": 0.1,
+    "xp_loss_fraction": 0.05,
     "min_level_for_xp_loss": 6,
     "player_corpse_seconds": 3600,
     "mob_corpse_seconds": 300,

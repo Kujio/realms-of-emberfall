@@ -6,7 +6,8 @@ A title is what a character may put after their name ("Asha the Road-Warden"), f
 from __future__ import annotations
 
 import far_quests
-from class_lessons import last_higher_lessons, last_lessons
+import late_quests
+from class_lessons import last_higher_lessons, last_highest_lessons, last_lessons
 from middle_quests import last_of_stories  # noqa: E402
 
 # board -> (key, name, level, dungeon or zone, group, steps as (mobs, count, text), offer). Paid in the board's seals.
@@ -114,11 +115,12 @@ def ordinal(n: int) -> str:
 def titles(quests: list[dict], mobs: dict, giver_names: dict) -> list[dict]:
     """Every title there is, in the order the journal lists them."""
     out = []
-    later = {q["giver"] for q in quests if q["id"] in far_quests.IDS}
+    since = far_quests.IDS | late_quests.IDS
+    later = {q["giver"] for q in quests if q["id"] in since}
     for giver, (tid, text, place) in OUTPOST_TITLES.items():
-        # (Phase 81: not what they send a group down into a dungeon for: that came later and closes above a level, and nobody is to
+        # (Phase 81, 83: not what they send a group down into a dungeon for, or were given to say later: that came later and closes above a level, and nobody is to
         # lose a title they had or be too old for it)
-        ids = [q["id"] for q in quests if q["giver"] == giver and not (q.get("daily") or q.get("weekly") or q.get("repeatable") or q["id"] in far_quests.IDS)]
+        ids = [q["id"] for q in quests if q["giver"] == giver and not (q.get("daily") or q.get("weekly") or q.get("repeatable") or q["id"] in since)]
         out.append({"id": tid, "text": text, "how": f"Finish {'the first round of quests' if giver in later else 'every quest'} {giver_names[giver]} has for you in {place}.", "quests": ids})
     for boss, (tid, text) in BOSS_TITLES.items():
         out.append({"id": tid, "text": text, "how": f"Slay {mobs[boss]['name']}.", "slain": [boss]})
@@ -132,6 +134,9 @@ def titles(quests: list[dict], mobs: dict, giver_names: dict) -> list[dict]:
     # Phase 81
     out.append({"id": "crown_breaker", "text": "the Crown-Breaker", "how": "Bring the three thirds of the emperor's crown together, and take them home again.", "quests": far_quests.last_of_story()})
     out.append({"id": "twice_taught", "text": "the Twice-Taught", "how": "Finish the last of your class's higher lessons.", "any_quest": last_higher_lessons()})
+    # Phase 83
+    out.append({"id": "last_post", "text": "of the Last Post", "how": "See the last letters out of Hallowmead delivered, sixty years late.", "quests": late_quests.last_of_story()})
+    out.append({"id": "past_master", "text": "the Past-Master", "how": "Finish the last lesson that your class's teachers have.", "any_quest": last_highest_lessons()})
     for tid, text, n in CONTRACT_TITLES:
         out.append({"id": tid, "text": text, "how": f"Fulfil {n} weekly contract{'s' if n != 1 else ''} from the bounty boards.", "contracts": n})
     for tid, text, n in EVENT_TITLES:  # Phase 65

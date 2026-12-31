@@ -65,8 +65,13 @@ int level_for_xp(std::uint64_t total_xp, int max_level, const XpRules& rules);
 // How much a mob of `hp_mult` toughness is worth relative to a standard one (Phase 8):
 // clamp(1 + toughness_weight x (hp_mult - 1), toughness_min, toughness_max).
 double toughness_xp_mult(double hp_mult, const XpRules& xp);
-// XP for killing a mob, before group splitting, times `toughness` (toughness_xp_mult). Grey cons give 0.
+// Phase 83: what is left at `level` of a full measure, going evenly from 1 at pace_from to `most_slowed` at pace_to.
+double xp_pace(int level, double most_slowed, const XpRules& xp);
+// XP for killing a mob, at the player's pace, before group splitting, times `toughness` (toughness_xp_mult). Grey cons give 0.
 std::uint64_t kill_xp(int player_level, int mob_level, const XpRules& xp, const ConRules& con, double toughness = 1.0);
+// XP for a quest (or for a part in a world event) of `level` that is worth `xp_levels` of the step from there to the next, at
+// that level's pace. One of the last level or above is measured by the last step there is, so that it reaches those still levelling.
+std::uint64_t quest_xp(double xp_levels, int level, int max_level, const XpRules& xp);
 // Splits a kill's XP among group members by level, with a per-member group bonus. Phase 14: at most
 // `bonus_cap` members count toward the bonus (0 = all of them), so a raid shares no more than a full
 // group would earn.

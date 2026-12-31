@@ -1,3 +1,28 @@
+# Realms of Emberfall 0.76.0
+
+Levels take longer now, and there is much more to do between 35 and 50. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.75.0 can still play, but only the new one knows the new quest items. Update the server first.
+
+## Downloads
+
+- `EmberfallSetup-0.76.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.76.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Levels take longer.** The first five are as quick as before. After that kills and quests give less and less experience, until from level 15 on a level takes about three to four times as long as it did. Nobody loses a level or any experience they have.
+- **Dying costs half as much**: 5 % of a level, not 10 %.
+- **The Last Post.** Sixty years of letters lie undelivered in the Frostveil Tundra, and somebody has to take them round. Twelve parts, from about level 36 to 50, across the Tundra, the Cinderspire Wastes and the Ashen Reach, with a choice of neck piece and a title for whoever delivers the last one.
+- **Two more lessons for every class**, 28 in all, for what it learns between 36 and 49. You need not have taken the earlier ones.
+- **Five quests for three dungeons**: the Stormspire Ruins, the Gloomroot Caverns and the Deathless Sanctum. A hired companion counts as company.
+- **Thirteen errands to do alone**, so that every level up to 50 has something for one player.
+- **Recruiters at two more camps**, in the Frostveil Tundra and the Ashen Reach, with eight new people for hire.
+- **New looks for 33 people** who had stood about as figures of blocks: soulbinders, bounty clerks, artisans, stewards and others.
+- **The hall-stewards of the three cities have moved a few steps.** They had been standing in the same spot as the muster-masters.
+
 # Realms of Emberfall 0.75.0
 
 Somebody has now played the whole road from level 1 to 35, with all fourteen classes. It was a robot, and this release puts right what it tripped over. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.74.0 can still play. Update the server first.

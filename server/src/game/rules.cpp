@@ -156,13 +156,26 @@ double toughness_xp_mult(double hp_mult, const XpRules& xp) {
   return std::clamp(1.0 + xp.toughness_weight * (hp_mult - 1.0), xp.toughness_min, xp.toughness_max);
 }
 
+double xp_pace(int level, double most_slowed, const XpRules& xp) {
+  if (level <= xp.pace_from) return 1.0;
+  if (level >= xp.pace_to) return most_slowed;
+  const double way = static_cast<double>(level - xp.pace_from) / static_cast<double>(xp.pace_to - xp.pace_from);
+  return 1.0 + (most_slowed - 1.0) * way;
+}
+
+std::uint64_t quest_xp(double xp_levels, int level, int max_level, const XpRules& xp) {
+  if (!(xp_levels > 0.0) || max_level <= 1) return 0;
+  const int at = std::clamp(level, 1, max_level - 1);
+  return static_cast<std::uint64_t>(std::llround(static_cast<double>(xp_to_next(at, xp)) * std::min(xp_levels, 5.0) * xp_pace(at, xp.quest_pace, xp)));
+}
+
 std::uint64_t kill_xp(int player_level, int mob_level, const XpRules& xp, const ConRules& con, double toughness) {
   const Con c = con_color(player_level, mob_level, con);
   const double mult = xp.con_multipliers[static_cast<std::size_t>(c)];
   if (mult <= 0.0) return 0;
   const double L = static_cast<double>(std::max(1, mob_level));
   const double t = std::isfinite(toughness) ? std::clamp(toughness, 0.0, 100.0) : 1.0;
-  return static_cast<std::uint64_t>(std::max(1.0, std::round(xp.kill_base * std::pow(L, xp.level_exponent) * mult * t)));
+  return static_cast<std::uint64_t>(std::max(1.0, std::round(xp.kill_base * std::pow(L, xp.level_exponent) * mult * t * xp_pace(player_level, xp.kill_pace, xp))));
 }
 
 std::vector<std::uint64_t> split_group_xp(std::uint64_t base_xp, const std::vector<int>& member_levels, const XpRules& r, std::size_t bonus_cap,

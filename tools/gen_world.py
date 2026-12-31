@@ -328,12 +328,15 @@ RECRUITERS = {
     "cragmouth": ("Musterer Odrik Coalhand", -6.5, 38.0, E, "Good arms, fair price, no singing. Well. One of them sings. Pick your lot."),
 }
 
-# Phase 82: and at the three outposts nearest the dungeons of levels 15 to 45, so that company is not a walk of three zones
+# Phase 82, 83: and at the five outposts nearest the dungeons of levels 15 to 53, so that company is not a walk of three zones
 # away. zone -> (id, name, x and z from the outpost's fire, yaw, greeting).
 CAMP_RECRUITERS = {
     "duskmere_shore": ("duskmere_recruiter", "Crewmistress Bodil Varn", 9.0, 0.5, W, "Going down into the Bastion? Not alone, you are not. These will wade in with you, for a price."),
     "redrock_badlands": ("redrock_recruiter", "Hiring-Clerk Casimir Dole", 7.5, -7.5, 3 * math.pi / 4, "Mines, ogres, both? I have people for that. Sign here, and here. Your own name, please."),
     "shattered_steppe": ("steppe_recruiter", "Swordbroker Elke Marrin", -9.5, 2.5, E, "The caravans leave me their guards between runs. They would sooner fight than play dice with me again."),
+    # Phase 83
+    "frostveil_tundra": ("frostveil_recruiter", "Icewarden Hallbera Voss", -9.5, 2.5, E, "Nobody goes down into those caves alone, not since the six. I have four who will go with you, and they all know the way back up."),
+    "ashen_reach": ("ashen_recruiter", "Captain Idony Farrow", 9.0, 0.5, W, "What is left of my company is looking for work. They have been to the Sanctum's door. They would like to see the inside, once, and leave."),
 }
 
 # Phase 64: who cries the group board's notices, across the road from the recruiter, facing it. name, x, z, yaw, greeting.
@@ -399,11 +402,23 @@ SET_CAMPS = {
     "gloomfen_bog": [("drowned_bones", 330.0, 330.0), ("bog_wisp", -230.0, 30.0), ("mire_horror", 300.0, -160.0)],
     "shattered_steppe": [("steppe_drakeling", -330.0, -60.0), ("steppe_drakeling", 420.0, 90.0), ("plains_stalker", 160.0, 200.0), ("plains_stalker", -170.0, 330.0),
                          ("ashen_acolyte", -230.0, 440.0), ("cliff_harpy", 380.0, -440.0)],
+    # Phase 83: and the late road (tools/late_quests.py).
+    "frostveil_tundra": [("ice_wolf", 160.0, 260.0), ("ice_wolf", -130.0, 330.0), ("frost_spider", 200.0, 400.0), ("frost_spider", -200.0, 160.0),
+                         ("frost_specter", 180.0, 60.0), ("frost_specter", -300.0, -40.0), ("shadowsilk_stalker", -180.0, -330.0), ("shadowsilk_stalker", -470.0, -300.0),
+                         ("shadowsilk_stalker", 250.0, -420.0)],
+    "cinderspire_wastes": [("ember_scarab", -330.0, 180.0), ("magma_imp", 150.0, 380.0), ("magma_imp", -120.0, 330.0), ("cinder_drake", -300.0, 400.0)],
+    "ashen_reach": [("ashbone_legionnaire", -330.0, 330.0), ("deathless_adept", -60.0, 200.0), ("deathless_wraith", -100.0, 480.0), ("deathless_wraith", 330.0, 180.0),
+                    ("ash_wyrmling", 60.0, -60.0)],
 }
 
 # Phase 82: a camp set by hand for somebody alone, of beasts that all come when one is struck (the robot player died 22 times
 # at the three wolves together): its three keep this far from its middle, each out of the others' call.
-SPREAD_CAMPS = {("shattered_steppe", "plains_stalker"): 26.0}
+SPREAD_CAMPS = {("shattered_steppe", "plains_stalker"): 26.0, ("frostveil_tundra", "ice_wolf"): 26.0}
+
+# Phase 83: and three close together, for whoever is to catch them with one spell (tools/class_lessons.py): after level 35 the
+# seed scatters its creatures two by two.
+TIGHT_CAMPS = {"shattered_steppe": [("cinder_zealot", 380.0, 240.0), ("plains_stalker", -160.0, 140.0)], "cinderspire_wastes": [("flamecaller", 360.0, -130.0)],
+               "ashen_reach": [("ashbone_legionnaire", -180.0, -390.0)]}
 
 
 def set_camp(zid: str, mob: str, x: float, z: float) -> list[dict]:
@@ -712,6 +727,7 @@ def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) 
     gentlest_first(spawns[:len(starter)], mobs, start)
     for mob, x, zz in SET_CAMPS.get(zid, []):
         spawns += set_camp(zid, mob, x, zz)
+    spawns += [{"mob": mob, "x": x, "z": zz, "count": 3, "radius": 5.0} for mob, x, zz in TIGHT_CAMPS.get(zid, [])]
     # A camp that landed in a river moves out onto the nearer bank (no new random numbers).
     for s in spawns:
         for r in rivers:

@@ -165,7 +165,7 @@ void parse_rules(Parser& p, const json& rules, Rules& r) {
   for (const char* key : {"xp", "con", "combat", "death", "mob_scaling", "spells", "pets", "songs", "stealth", "economy", "content", "world", "quests"})
     if (rules.is_object() && rules.contains(key) && !rules.at(key).is_object())
       p.errors().push_back(std::string("rules: '") + key + "' must be an object");
-  for (const auto& [outer, inner] : {std::pair{"xp", "con_multipliers"}, std::pair{"combat", "regen"}})
+  for (const auto& [outer, inner] : {std::pair{"xp", "con_multipliers"}, std::pair{"xp", "pace"}, std::pair{"combat", "regen"}})
     if (const auto& o = section(rules, outer); o.contains(inner) && !o.at(inner).is_object())
       p.errors().push_back(std::string("rules.") + outer + ": '" + inner + "' must be an object");
   const auto& xp = section(rules, "xp");
@@ -179,6 +179,11 @@ void parse_rules(Parser& p, const json& rules, Rules& r) {
   r.xp.toughness_max = p.dbl(xp, "toughness_max", "rules.xp", r.xp.toughness_max);
   if (r.xp.toughness_weight < 0.0 || r.xp.toughness_min <= 0.0 || r.xp.toughness_max < r.xp.toughness_min || r.xp.toughness_max > 100.0)
     p.errors().emplace_back("rules.xp: toughness_weight must be >= 0 and 0 < toughness_min <= toughness_max <= 100");
+  const auto& pace = section(xp, "pace");
+  r.xp.pace_from = p.integer(pace, "from_level", "rules.xp.pace", r.xp.pace_from, false);
+  r.xp.pace_to = p.integer(pace, "to_level", "rules.xp.pace", r.xp.pace_to, false);
+  r.xp.kill_pace = p.dbl(pace, "kills", "rules.xp.pace", r.xp.kill_pace);
+  r.xp.quest_pace = p.dbl(pace, "quests", "rules.xp.pace", r.xp.quest_pace);
   const auto& cm = section(xp, "con_multipliers");
   const char* con_names[kConCount] = {"grey", "green", "blue", "white", "yellow", "red"};
   for (std::size_t i = 0; i < kConCount; ++i) r.xp.con_multipliers[i] = p.dbl(cm, con_names[i], "rules.xp.con_multipliers", r.xp.con_multipliers[i]);
@@ -1835,6 +1840,9 @@ std::vector<std::string> validate_content(const Content& c) {
   }
   for (double m : R.xp.con_multipliers)
     if (m < 0.0 || m > 10.0) e.emplace_back("rules.xp.con_multipliers must be in [0, 10]");
+  if (R.xp.pace_from < 1 || R.xp.pace_to <= R.xp.pace_from) e.emplace_back("rules.xp.pace: from_level must be at least 1 and below to_level");
+  for (double m : {R.xp.kill_pace, R.xp.quest_pace})
+    if (!(m >= 0.01 && m <= 10.0)) e.emplace_back("rules.xp.pace: kills and quests must be in [0.01, 10]");
   if (R.con.blue_divisor < 1 || R.con.green_divisor < 1) e.emplace_back("rules.con divisors must be >= 1");
   const auto& cr = R.combat;
   if (cr.gcd_seconds < 0.0f || cr.gcd_seconds > 10.0f) e.emplace_back("rules.combat.gcd_seconds must be 0..10");

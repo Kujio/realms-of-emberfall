@@ -37,7 +37,7 @@ build/release/tools/balance_sim/emberfall-balance-sim --progression --step 3   #
 | `tips.json` | the tips shown once each to new players (Phase 78); only the client reads it | by hand |
 | `halls.json` | guild halls: the three halls and who works in them, the trophies, and what crests are made of (Phase 77) | `gen_halls.py` from `tools/halls.py` |
 | `delves.json` | delves: the kinds of place, who lives there and their keepers, the twists, and what a floor pays (Phase 66) | `gen_delves.py` from `tools/delves.py` |
-| `companions.json` | who can be hired in each city and at three camps, how each kind fights, what they ask and say (Phase 62) | hand (the recruiters: `gen_world.py`) |
+| `companions.json` | who can be hired in each city and at five camps, how each kind fights, what they ask and say (Phase 62) | hand (the recruiters: `gen_world.py`) |
 | `looks.json` | what a player may choose of a character's looks, and what a barber asks (Phase 75; see [MODELS.md](MODELS.md)) | hand |
 | `factions.json`, `social.json`, `skills.json`, `models.json`, `appearance.json` | factions; chat, groups, raids and guilds; skills; models (see [MODELS.md](MODELS.md)) | hand |
 
@@ -241,10 +241,19 @@ a lesson that asks for something its class cannot have at its `min_level`. A new
 the lessons in fighting side by side (feats that need company: another player of the group, or a hired companion). Its people, quest
 items and the cloaks at the end of each story are there too; the looks of the cloaks go into `worn_as` in `content/appearance.json`.
 Camps it needs that the seed does not scatter are `SET_CAMPS` in `tools/gen_world.py`. The validator wants something to do alone at
-every level to 35 for each city; how far off its giver may be is `WIDER` in `tools/first_hour_check.py`.
+every level to 50 for each city; how far off its giver may be is `WIDER` in `tools/first_hour_check.py`.
 
 **Levels 20 to 35** (Phase 81) are in `tools/far_quests.py`, in the same form: the story of the crown, two quests for each of three
 dungeons, and errands. The second lessons of each class are `HIGHER` in `tools/class_lessons.py`.
+
+**Levels 35 to 50** (Phase 83) are in `tools/late_quests.py`: the story of the Last Post, two quests for each of three dungeons, and
+errands. The third lessons are `HIGHEST` in `tools/class_lessons.py`. Lessons that want three creatures close together need a camp where
+they stand so: `TIGHT_CAMPS` in `tools/gen_world.py` (past level 30 the seed scatters pairs).
+
+**How fast levels go** is `xp` in `rules.json`. The curve (`base`, `growth`, ...) says what a level costs; changing it changes the level of
+characters who already exist. `pace` says how much of the experience of kills and quests is paid: all of it to `from_level`, then less and less
+until `to_level`, and from there on the fractions `kills` and `quests`. Change the pace, not the curve. Afterwards run the robot player and the
+simulator's `--progression` (see [BUILD.md](BUILD.md)).
 
 A **tip** in `tips.json` has a `when` (one of `TIP_TIMES` in `tools/first_hour_check.py`; `client/scripts/world/tip_watch.gd` and `world.gd` say
 when each comes up), a `title` and a `text`, with `{name}` for keys as above. A new `when` needs code in the client.

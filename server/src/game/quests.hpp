@@ -86,9 +86,14 @@ inline constexpr std::string_view kTwoAsleep = "two_asleep";     // two creature
 inline constexpr std::string_view kFled = "fled";                // slain while it ran from them in fear
 inline constexpr std::string_view kManyStruck = "many_struck";   // three creatures caught by one spell of theirs
 inline constexpr std::string_view kBrink = "brink";              // heal somebody else who was all but dead
+// Phase 83: and after level 35.
+inline constexpr std::string_view kThreeAsleep = "three_asleep";  // three creatures sleep their sleep at once
+inline constexpr std::string_view kBested = "bested";             // slain, and two levels above them or more
+inline constexpr std::string_view kThreeDown = "three_down";      // the third they have slain within a minute and a half
+inline constexpr std::string_view kWearied = "wearied";           // slain while they kept its blows slow
 inline constexpr std::string_view kAll[] = {kGuard, kHoldTwo, kShed, kPull, kCaught, kTwoIlls, kUnseen, kBareWin, kUntouched, kPetWin,
                                             kMend, kWardOther, kTwist, kThreeSongs, kSlept, kAsleepWin, kFeigned, kTogether, kFront, kBehind, kKeptUp, kOneDown,
-                                            kHoldThree, kThreeIlls, kTwoAsleep, kFled, kManyStruck, kBrink};
+                                            kHoldThree, kThreeIlls, kTwoAsleep, kFled, kManyStruck, kBrink, kThreeAsleep, kBested, kThreeDown, kWearied};
 }  // namespace feat
 
 // Phase 46: the NPC roles a talk or delivery step may name (speaking to one opens its window as ever).
@@ -282,8 +287,5 @@ inline constexpr std::size_t kMaxQuestChoices = 8;
 inline std::string quest_choice_key(std::string_view quest_id, std::string_view item) {
   return "choose:" + std::string(quest_id) + ":" + std::string(item);
 }
-
-// The XP a quest grants: xp_levels of the step from its level to the next.
-std::uint64_t quest_xp(double xp_levels, std::uint64_t xp_for_next_level);
 
 }  // namespace ef::game

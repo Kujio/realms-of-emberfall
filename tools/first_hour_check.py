@@ -16,17 +16,18 @@ ROOT = Path(__file__).resolve().parent.parent
 ACTS = ("ability", "sit", "wear", "consider", "loot", "visit", "hire", "delve", "learn", "feat")  # quests.hpp act::kAll
 FEATS = ("guard", "hold_two", "shed", "pull", "caught", "two_ills", "unseen", "bare_win", "untouched", "pet_win", "mend", "ward_other", "twist", "three_songs",
          "slept", "asleep_win", "feigned", "together", "front", "behind", "kept_up", "one_down",
-         "hold_three", "three_ills", "two_asleep", "fled", "many_struck", "brink")  # quests.hpp feat::kAll
-ALONE = ("hold_two", "bare_win", "hold_three")  # ... and those that anybody can bring off by themselves, whatever their class
+         "hold_three", "three_ills", "two_asleep", "fled", "many_struck", "brink",
+         "three_asleep", "bested", "three_down", "wearied")  # quests.hpp feat::kAll
+ALONE = ("hold_two", "bare_win", "hold_three", "bested", "three_down")  # ... and those that anybody can bring off by themselves, whatever their class
 SLOTS = ("head", "face", "neck", "shoulders", "back", "chest", "arms", "wrist1", "wrist2", "hands", "finger1", "finger2", "waist", "legs", "feet",
          "primary", "secondary", "ranged", "ammo", "ear1", "ear2")
 # When a tip may be shown (client/scripts/ui/tips_ui.gd): each once.
 TIP_TIMES = ("death", "full_pack", "scroll", "level", "too_strong", "hurt", "tired", "moved_casting", "invited", "dungeon", "better_gear", "company", "delve", "coin", "dark")
 ARMORS = ["cloth", "leather", "chain", "plate"]  # each class wears its own and what is lighter (items.cpp)
-LADDER = 35       # levels each city has a quest for
+LADDER = 50       # levels each city has a quest for
 BELOW = 3         # levels under the quest's that some of its quarry must reach
 FAR = 2           # zones off that a quest's quarry may be, for the ladder
-WIDER = ((9, 2), (14, 3), (20, 4), (25, 5))  # (Phase 80, 81) from a level on, a giver (and their quarry) may be so many zones off: the road leads outward
+WIDER = ((9, 2), (14, 3), (20, 4), (25, 5), (36, 7), (46, 8))  # (Phase 80, 81, 83) from a level on, a giver (and their quarry) may be so many zones off: the road leads outward
 _KEY = re.compile(r"\{([^{}]*)\}")
 
 

@@ -98,7 +98,7 @@ void Robot::talk(EntityId npc, const NpcDef& n) {
   if (n.role == "binder" || n.role == "teleporter" || n.role == "ferry") return send(proto::TravelOpen{npc});
   if (n.role == "recruiter") return send(proto::RecruiterOpen{npc});
   auto d = ask<proto::NpcDialog>(proto::NpcTalk{npc});
-  std::string last;
+  std::set<std::string> said;
   for (int turn = 0; turn < 12 && d && me() && !me_->transferring; ++turn) {
     if (hears_)
       for (const auto& o : d->options) say("   [" + o.key + "] " + o.label);
@@ -134,12 +134,11 @@ void Robot::talk(EntityId npc, const NpcDef& n) {
     }
     if (!pick) break;
     const std::string key = pick->key;
-    if (key == last) {  // (said once, and nothing came of it)
+    if (!said.insert(key).second) {  // (said once, and nothing came of it)
       last_refusal_ = d->text;
       if (d->text.find("room in your pack") != std::string::npos || d->text.find("eight places") != std::string::npos) no_room_ = true, tried_["sell"] = 0.0;
       break;
     }
-    last = key;
     const std::size_t had = me_->quests.done().size();
     d = ask<proto::NpcDialog>(proto::NpcChoose{npc, key});
     if (!me()) return;
@@ -282,7 +281,7 @@ bool Robot::wants_company(const QuestDef& q, const QuestStepDef* s) {
   }
   if (s->act == act::kDelve) return true;
   if (s->act != act::kFeat) return false;
-  for (const auto f : {feat::kGuard, feat::kShed, feat::kFront, feat::kBehind, feat::kKeptUp, feat::kBrink, feat::kOneDown, feat::kTogether, feat::kMend})
+  for (const auto f : {feat::kGuard, feat::kShed, feat::kFront, feat::kBehind, feat::kKeptUp, feat::kBrink, feat::kOneDown, feat::kTogether, feat::kMend, feat::kBested})
     if (s->what == f) return true;
   return false;
 }
@@ -304,6 +303,7 @@ void Robot::set_aside(const QuestDef& q, const std::string& why) {
   }
   if (quest_ == q.id) quest_.clear(), feat_.clear(), to_use_ = nullptr;
   progress_.clear();
+  headway_.erase(q.id);
 }
 
 std::string Robot::where_in_quest() {
@@ -363,7 +363,10 @@ bool Robot::do_quests() {
     progress_at_ = now();
     progress_deaths_ = 0;
   }
-  if (now() - progress_at_ > kPatience) return set_aside(*best, "no headway in " + std::to_string(static_cast<int>(kPatience / 60.0)) + " minutes"), true;
+  Headway& h = headway_[best->id];
+  const double busy = story_.quests[best->id].busy;
+  if (h.at != at) h = {at, busy};
+  if (busy - h.busy > kPatience) return set_aside(*best, "no headway in " + std::to_string(static_cast<int>(kPatience / 60.0)) + " minutes"), true;
   if (crossings_.size() >= 8 && now() - crossings_.front() < 240.0) {
     crossings_.clear();
     note("goes to and fro at " + zone_id_ + " (" + best->id + ")");
@@ -695,8 +698,59 @@ bool Robot::do_feat(const QuestDef& q, const QuestStepDef& s) {
       if (near) return aim(near->id), cast(charm, near->id), true;
     }
   }
+  if (s.what == feat::kBested) {  // the nearest land where something is better than they are, by a little
+    const auto better = [&](const MobSpawn& g) {
+      const MobDef* d = content_.find_mob(g.mob);
+      return d && !d->civilian && !d->guard && !d->practice && !d->boss && !d->named && d->level >= me_->level + 2 && d->level <= me_->level + 3;
+    };
+    const ZoneDef* to = nullptr;
+    int least = 90;
+    for (const auto& z : content_.zones) {
+      if (z.kind != "outdoor" || std::none_of(z.spawns.begin(), z.spawns.end(), better)) continue;
+      if (const int off = zones_off(z.id); !to || off < least) least = off, to = &z;
+    }
+    if (!to) return set_aside(q, "nobody is better than they are"), true;
+    if (!go_zone(to->id)) return true;
+    std::vector<Spot> spots;
+    for (const auto& g : to->spawns)
+      if (better(g)) spots.push_back({g.x, g.z, std::max(6.0f, g.radius)});
+    return hunt([](const MobEntity&) { return true; }, spots, false), true;
+  }
+  if (s.what == feat::kManyStruck || s.what == feat::kThreeAsleep) {  // where three stand close together, if they do anywhere near
+    const auto close = [&](const MobSpawn& g) {
+      const MobDef* d = content_.find_mob(g.mob);
+      return d && !d->civilian && !d->guard && !d->practice && !d->boss && g.count >= 3 && g.radius <= 8.0f && d->level <= me_->level + 1 && d->level >= me_->level - 4 && !dreads(d->id);
+    };
+    const ZoneDef* to = nullptr;
+    int least = 90;
+    for (const auto& z : content_.zones) {
+      if (z.kind != "outdoor" || std::none_of(z.spawns.begin(), z.spawns.end(), close)) continue;
+      if (const int off = zones_off(z.id); off < least) least = off, to = &z;
+    }
+    if (to) {
+      if (!go_zone(to->id)) return true;
+      std::vector<Spot> spots;
+      for (const auto& g : to->spawns)
+        if (close(g) && spots.empty()) spots.push_back({g.x, g.z, 30.0f});
+      // They come back one at a time: those who take each as it comes never see three.
+      const float off = std::hypot(me_->pos.x - spots[0].x, me_->pos.z - spots[0].z);
+      int there = 0;
+      zone_->for_each_mob([&](const MobEntity& m) { there += m.alive() && !m.away && !m.is_pet() && !m.def->guard && !m.def->civilian && !m.def->practice && std::hypot(m.pos.x - spots[0].x, m.pos.z - spots[0].z) < 30.0f; });
+      if (off < 75.0f && there < 3) {
+        doing("waits for them to gather");
+        if (off < 50.0f) {
+          const float l = std::max(0.1f, off);
+          go({spots[0].x + (me_->pos.x - spots[0].x) / l * 62.0f, 0.0f, spots[0].z + (me_->pos.z - spots[0].z) / l * 62.0f}, 4.0f);
+        } else {
+          halt();
+        }
+        return true;
+      }
+      return hunt([&](const MobEntity& m) { return std::any_of(spots.begin(), spots.end(), [&](const Spot& at) { return std::hypot(m.pos.x - at.x, m.pos.z - at.z) < 30.0f; }); }, spots, false, 3), true;
+    }
+  }
   // The rest is brought off in fights with whatever suits them.
-  const int together = s.what == feat::kHoldThree || s.what == feat::kManyStruck ? 3 : s.what == feat::kHoldTwo || s.what == feat::kAsleepWin || s.what == feat::kTwoAsleep || s.what == feat::kOneDown ? 2 : 1;
+  const int together = s.what == feat::kHoldThree || s.what == feat::kManyStruck || s.what == feat::kThreeAsleep || s.what == feat::kThreeDown ? 3 : s.what == feat::kHoldTwo || s.what == feat::kAsleepWin || s.what == feat::kTwoAsleep || s.what == feat::kOneDown ? 2 : 1;
   const ZoneDef& z = zone_->def();
   if (z.kind == "outdoor" && me_->level >= z.level_min - 1 && me_->level <= z.level_max + 1) {
     std::vector<Spot> spots;

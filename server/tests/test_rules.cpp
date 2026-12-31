@@ -142,6 +142,34 @@ TEST_CASE("level 60 is reachable by killing level-appropriate mobs", "[rules][xp
   CHECK(kills < 50'000);  // but a finite one
 }
 
+TEST_CASE("levels come at the pace the rules set, and the first ones at once", "[rules][xp]") {
+  const auto& c = R().con;
+  XpRules x = R().xp;
+  x.pace_from = 5;
+  x.pace_to = 15;
+  x.kill_pace = 0.25;
+  x.quest_pace = 0.5;
+  XpRules full = x;
+  full.kill_pace = full.quest_pace = 1.0;
+  CHECK(xp_pace(1, 0.25, x) == 1.0);
+  CHECK(xp_pace(5, 0.25, x) == 1.0);
+  CHECK(xp_pace(10, 0.25, x) == Catch::Approx(0.625));
+  CHECK(xp_pace(15, 0.25, x) == 0.25);
+  CHECK(xp_pace(60, 0.25, x) == 0.25);
+  // A kill goes by the pace of whoever makes it.
+  CHECK(kill_xp(5, 6, x, c) == kill_xp(5, 6, full, c));
+  CHECK(static_cast<double>(kill_xp(30, 30, x, c)) == Catch::Approx(0.25 * static_cast<double>(kill_xp(30, 30, full, c))).margin(1.0));
+  CHECK(kill_xp(40, 20, x, c) == 0);
+  // A quest by that of its own level, whoever hands it in.
+  CHECK(quest_xp(0.5, 3, 60, x) == static_cast<std::uint64_t>(std::llround(0.5 * static_cast<double>(xp_to_next(3, x)))));
+  CHECK(quest_xp(0.5, 30, 60, x) == static_cast<std::uint64_t>(std::llround(0.25 * static_cast<double>(xp_to_next(30, x)))));
+  CHECK(quest_xp(1.0, 60, 60, x) == quest_xp(1.0, 59, 60, x));  // measured by the last step there is
+  CHECK(quest_xp(-1.0, 30, 60, x) == 0);
+  CHECK(quest_xp(std::numeric_limits<double>::quiet_NaN(), 30, 60, x) == 0);
+  // The curve has nothing to do with it: nobody's level changes with the pace.
+  CHECK(total_xp_for_level(40, x) == total_xp_for_level(40, full));
+}
+
 TEST_CASE("tougher mobs are worth more experience, within limits", "[rules][xp]") {
   const auto& x = R().xp;
   const auto& c = R().con;
