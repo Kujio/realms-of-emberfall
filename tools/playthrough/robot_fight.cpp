@@ -331,9 +331,8 @@ void Robot::attack(const MobEntity& m, bool gently) {
       if (a->has(EffectType::ThreatDrop) || (a->has(EffectType::Taunt) && m.threat.top() == id_)) continue;
       if (!a->requires_weapon.empty() && !me_->inv.equip[static_cast<std::size_t>(EquipSlot::Ammo)].count) continue;
       if (press(a, m.id) && a->gcd) return;
-    } else if (a->target == TargetType::Self && hp_of(m) > 0.5f && m.def->level >= me_->level && a->type == "discipline") {
-      press(a, id_);
-    } else if (a->has(EffectType::RestoreEndurancePct) && frac(me_->endurance, me_->stats.max_endurance) < 0.4f) {
+    } else if ((a->target == TargetType::Self && hp_of(m) > 0.5f && m.def->level >= me_->level && a->type == "discipline") ||
+               (a->has(EffectType::RestoreEndurancePct) && frac(me_->endurance, me_->stats.max_endurance) < 0.4f)) {
       press(a, id_);
     }
   }

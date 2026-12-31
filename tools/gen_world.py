@@ -332,7 +332,7 @@ RECRUITERS = {
 # away. zone -> (id, name, x and z from the outpost's fire, yaw, greeting).
 CAMP_RECRUITERS = {
     "duskmere_shore": ("duskmere_recruiter", "Crewmistress Bodil Varn", 9.0, 0.5, W, "Going down into the Bastion? Not alone, you are not. These will wade in with you, for a price."),
-    "redrock_badlands": ("redrock_recruiter", "Hiring-Clerk Casimir Dole", 7.5, -7.5, -math.pi / 4, "Mines, ogres, both? I have people for that. Sign here, and here. Your own name, please."),
+    "redrock_badlands": ("redrock_recruiter", "Hiring-Clerk Casimir Dole", 7.5, -7.5, 3 * math.pi / 4, "Mines, ogres, both? I have people for that. Sign here, and here. Your own name, please."),
     "shattered_steppe": ("steppe_recruiter", "Swordbroker Elke Marrin", -9.5, 2.5, E, "The caravans leave me their guards between runs. They would sooner fight than play dice with me again."),
 }
 

@@ -117,7 +117,7 @@ QuestTry play_quest(const Content& c, const std::string& quest, const RunOptions
     for (const AbilityDef* a : c.spells_for(t.class_id))
       if (a->level <= t.level && !to_learn(a->id)) rec->spellbook.push_back(a->id);
     rec->skills.clear();
-    for (const auto& [sid, cap] : cd.skills) rec->skills.push_back({sid, skill_cap(cap, t.level)});
+    for (const auto& [sid, cap] : cd.skills) rec->skills.emplace_back(sid, skill_cap(cap, t.level));
     std::vector<db::StoredItem> bags;
     for (const auto& it : rec->items)
       if (const ItemDef* d = c.find_item(it.item_id); d && d->is_bag()) bags.push_back(it);

@@ -78,6 +78,8 @@ simulators() {
   "$sim" --fights 8 > /dev/null || { echo "FAIL: balance simulator"; return 1; }
   "$sim" --progression --step 3 --fights 4 --factor 1.4 --strict > /dev/null || { echo "FAIL: progression simulator"; return 1; }
   "$sim" --bosses --fights 8 --strict > /dev/null || { echo "FAIL: boss simulator"; return 1; }
+  # A few at a time, and after the others: the live tests beside it need their share of the machine.
+  nice -n 10 build/release/tools/playthrough/emberfall-playthrough --road --to 10 --hours 4 --jobs "$(( third / 2 > 1 ? third / 2 : 1 ))" --strict || { echo "FAIL: robot player"; return 1; }
   echo "simulators passed"
 }
 
@@ -110,7 +112,6 @@ for p in release asan fuzz; do report "build_$p" 'warning|error'; done
 stage unit_release nice -n 10 ctest --preset release -j "$third"
 stage unit_asan    nice -n 10 ctest --preset asan -j "$third"
 stage simulators   simulators
-stage playthrough  nice -n 10 build/release/tools/playthrough/emberfall-playthrough --road --to 10 --hours 4 --jobs "$third" --strict
 stage live_release bash tools/scripts/live_test.sh build/release 17777
 stage live_asan    bash tools/scripts/live_test.sh build/asan 17787
 stage smoke_asan   env SMOKE_SKIP_BUILD=1 bash tools/scripts/smoke_test.sh asan 27797  # (below 32768: above it the system may have lent the port to anybody)
@@ -121,7 +122,6 @@ wait
 report unit_release 'tests passed|Failed'
 report unit_asan    'tests passed|Failed'
 report simulators   'passed|FAIL'
-report playthrough  '^== .*(level|crashed)'
 report live_release 'LIVE TEST|^FAIL'
 report live_asan    'LIVE TEST|^FAIL'
 report smoke_asan   'SMOKE TEST|^FAIL'

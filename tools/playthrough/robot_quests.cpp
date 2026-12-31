@@ -409,7 +409,6 @@ bool Robot::pursue(const QuestDef& q, int step) {
     if (!n) return doing("waits for somebody"), true;
     EntityId id = 0;
     if (!visit(n->def, id)) return true;
-    const std::string before = progress_;
     talk(id, *n->def);
     if (!me()) return true;
     const ActiveQuest* a = me_->quests.find(q.id);
@@ -757,10 +756,11 @@ bool Robot::company(int how_many, bool healer) {
 }
 
 bool Robot::delve() {
-  if (!zone_->delve()) return false;
-  if (delve_->phase >= 3) {  // won or lost
+  if (!zone_->delve() || !delve_) return false;
+  const proto::DelveState d = *delve_;  // (a copy: what is done below may bring a new one)
+  if (d.phase >= 3) {  // won or lost
     if (loot()) return true;
-    say(delve_->phase == 3 ? "has won the delve" : "has lost the delve");
+    say(d.phase == 3 ? "has won the delve" : "has lost the delve");
     send(proto::DelveAct{2, 0, ""});
     pause(3.0);
     return true;
@@ -770,14 +770,14 @@ bool Robot::delve() {
   float least = 1e9f;
   zone_->for_each_mob([&](const MobEntity& m) {
     if (!m.alive() || m.is_pet() || m.delve_role == DelveRole::Prop || m.state == AiState::Leash) return;
-    if (m.delve_role == DelveRole::Keeper && delve_->phase < 2) return;
-    if (const float d = horizontal_distance(m.pos, me_->pos); d < least) least = d, best = &m;
+    if (m.delve_role == DelveRole::Keeper && d.phase < 2) return;
+    if (const float off = horizontal_distance(m.pos, me_->pos); off < least) least = off, best = &m;
   });
   if (!best) {
-    for (const auto& mark : delve_->marks)
+    for (const auto& mark : d.marks)
       if (!mark.done) return doing("seeks"), go({mark.x, 0.0f, mark.z}, 1.5f), true;
     doing("looks about");
-    go({delve_->keeper_x, 0.0f, delve_->keeper_z}, 6.0f);
+    go({d.keeper_x, 0.0f, d.keeper_z}, 6.0f);
     return true;
   }
   doing("seeks");

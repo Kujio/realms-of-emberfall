@@ -285,8 +285,11 @@ void Robot::plan() {
   const auto clear = [&](const Vec3& a, const Vec3& b) {
     if (!nav.line_walkable(a, b) || near_danger(a, b)) return false;
     const float d = horizontal_distance(a, b);
-    for (float t = 0.0f; t < d; t += 0.4f)
-      if (gate(a.x + (b.x - a.x) * t / d, a.z + (b.z - a.z) * t / d)) return false;
+    const int steps = static_cast<int>(std::ceil(d / 0.4f));
+    for (int i = 0; i < steps; ++i) {
+      const float t = static_cast<float>(i) / static_cast<float>(steps);
+      if (gate(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t)) return false;
+    }
     return true;
   };
   if (nav.empty() || clear(me_->pos, goal_)) return path_.push_back(goal_);
@@ -294,7 +297,10 @@ void Robot::plan() {
   const float cell = nav.cell();
   const auto col = [&](float x) { return std::clamp(static_cast<int>((x - z.min_x) / cell), 0, w - 1); };
   const auto row = [&](float zz) { return std::clamp(static_cast<int>((zz - z.min_z) / cell), 0, h - 1); };
-  const auto middle = [&](std::int32_t i) { return Vec3{z.min_x + (static_cast<float>(i % w) + 0.5f) * cell, 0.0f, z.min_z + (static_cast<float>(i / w) + 0.5f) * cell}; };
+  const auto middle = [&](std::int32_t i) {
+    const int c = i % w, r = i / w;
+    return Vec3{z.min_x + (static_cast<float>(c) + 0.5f) * cell, 0.0f, z.min_z + (static_cast<float>(r) + 0.5f) * cell};
+  };
   cost_.assign(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 1e18f);
   from_.assign(cost_.size(), -1);
   using Node = std::pair<float, std::int32_t>;
@@ -722,7 +728,7 @@ bool Robot::sell_off(bool now_that_we_are_here) {
   float gain = 1.5f;
   for (const auto& e : shop->entries) {
     const ItemDef* it = content_.find_item(e.item_id);
-    if (!it || e.stock == 0 || e.buyback || e.price * 2u > me_->coin || !it->equippable() || it->kind == "ammo" || it->two_handed()) continue;
+    if (!it || e.stock == 0 || e.buyback || std::uint64_t{e.price} * 2 > me_->coin || !it->equippable() || it->kind == "ammo" || it->two_handed()) continue;
     for (std::size_t i = 0; i < kEquipSlotCount; ++i) {
       const auto slot = static_cast<EquipSlot>(i);
       std::string why;
