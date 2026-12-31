@@ -328,6 +328,14 @@ RECRUITERS = {
     "cragmouth": ("Musterer Odrik Coalhand", -6.5, 38.0, E, "Good arms, fair price, no singing. Well. One of them sings. Pick your lot."),
 }
 
+# Phase 82: and at the three outposts nearest the dungeons of levels 15 to 45, so that company is not a walk of three zones
+# away. zone -> (id, name, x and z from the outpost's fire, yaw, greeting).
+CAMP_RECRUITERS = {
+    "duskmere_shore": ("duskmere_recruiter", "Crewmistress Bodil Varn", 9.0, 0.5, W, "Going down into the Bastion? Not alone, you are not. These will wade in with you, for a price."),
+    "redrock_badlands": ("redrock_recruiter", "Hiring-Clerk Casimir Dole", 7.5, -7.5, -math.pi / 4, "Mines, ogres, both? I have people for that. Sign here, and here. Your own name, please."),
+    "shattered_steppe": ("steppe_recruiter", "Swordbroker Elke Marrin", -9.5, 2.5, E, "The caravans leave me their guards between runs. They would sooner fight than play dice with me again."),
+}
+
 # Phase 64: who cries the group board's notices, across the road from the recruiter, facing it. name, x, z, yaw, greeting.
 HERALDS = {
     "emberhold": ("Herald Piers Lanthorn", 6.5, 39.0, W, "Seeking company, or offering it? It is all on the board. Read it, or put up a notice and I will cry it."),
@@ -392,6 +400,18 @@ SET_CAMPS = {
     "shattered_steppe": [("steppe_drakeling", -330.0, -60.0), ("steppe_drakeling", 420.0, 90.0), ("plains_stalker", 160.0, 200.0), ("plains_stalker", -170.0, 330.0),
                          ("ashen_acolyte", -230.0, 440.0), ("cliff_harpy", 380.0, -440.0)],
 }
+
+# Phase 82: a camp set by hand for somebody alone, of beasts that all come when one is struck (the robot player died 22 times
+# at the three wolves together): its three keep this far from its middle, each out of the others' call.
+SPREAD_CAMPS = {("shattered_steppe", "plains_stalker"): 26.0}
+
+
+def set_camp(zid: str, mob: str, x: float, z: float) -> list[dict]:
+    apart = SPREAD_CAMPS.get((zid, mob))
+    if apart is None:
+        return [{"mob": mob, "x": x, "z": z, "count": 3, "radius": 14.0}]
+    return [{"mob": mob, "x": r1(x + math.sin(a) * apart), "z": r1(z + math.cos(a) * apart), "count": 1, "radius": 5.0}
+            for a in (0.0, 2 * math.pi / 3, 4 * math.pi / 3)]
 
 
 def pick_mob(mobs: list[dict], level: int, biome: str, rng: random.Random) -> str:
@@ -527,6 +547,10 @@ def build_outpost(b: "ZoneBuild", npcs: list[dict], zid: str, fx: float, fz: flo
                          "x": nx, "z": nz, "yaw": 0.0, "greeting": "Even out here, a soul can find its anchor.", "travel": [{"dest": "bind"}]})
         else:
             npcs.append(clone(template, f"{arg.split('_')[0]}_{template.split('_')[0]}", name, zid, nx, nz))
+    if zid in CAMP_RECRUITERS:  # Phase 82
+        rid, name, dx, dz, yaw, greeting = CAMP_RECRUITERS[zid]
+        npcs.append({"id": rid, "name": name, "role": "recruiter", "model": "humanoid", "level": 50, "zone": zid,
+                     "x": r1(fx + dx), "z": r1(fz + dz), "yaw": yaw, "greeting": greeting})
 
 
 def late_outpost(spec: dict, b: "ZoneBuild", scattered: int, npcs: list[dict], roads: list[dict], rivers: list[dict], spawns: list[dict]) -> None:
@@ -686,7 +710,8 @@ def outdoor(spec: dict, mobs: list[dict], npcs: list[dict], travel: list[dict]) 
         lvl = starter[len(spawns)] if near_gate else round(lvl_lo + (lvl_hi - lvl_lo) * t)
         spawns.append({"mob": pick_mob(mobs, lvl, spec["biome"], rng), "x": r1(x), "z": r1(zz), "count": 3 if lvl < 30 else 2, "radius": 14.0})
     gentlest_first(spawns[:len(starter)], mobs, start)
-    spawns += [{"mob": mob, "x": x, "z": zz, "count": 3, "radius": 14.0} for mob, x, zz in SET_CAMPS.get(zid, [])]
+    for mob, x, zz in SET_CAMPS.get(zid, []):
+        spawns += set_camp(zid, mob, x, zz)
     # A camp that landed in a river moves out onto the nearer bank (no new random numbers).
     for s in spawns:
         for r in rivers:

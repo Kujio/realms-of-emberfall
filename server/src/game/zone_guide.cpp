@@ -61,7 +61,7 @@ void Zone::refresh_guide_people() {
 const Zone::Hunt& Zone::hunt_for(const QuestDef& q, const QuestStepDef& s) {
   if (const auto it = guide_hunts_.find(&s); it != guide_hunts_.end()) return it->second;
   Hunt h;
-  const std::vector<std::string>& mobs = s.type == QuestStepType::Kill ? s.mobs : s.drops_from;
+  const std::vector<std::string>& mobs = s.quarry();
   for (const SpawnGroup& g : groups_) {
     if (!g.def || !(names(mobs, g.def->id) || (g.rare && names(mobs, g.rare->id))) || h.spots.size() >= kMaxHuntPerQuest) continue;
     Hunt::Spot spot{g.spawn.x, g.spawn.z, std::max(6.0f, g.spawn.radius)};
@@ -167,6 +167,8 @@ proto::QuestGuide Zone::quest_guide(const PlayerEntity& p) {
     const bool have = !s.item.empty() && carried(p, s.item) >= std::max(1, s.count);
     if (s.type == QuestStepType::Talk) {
       if (s.item.empty() || have) see(*q, s.npc);
+      else if (p.bodies.empty() && std::none_of(guide_fallen_.begin(), guide_fallen_.end(), [&](const GuideFallen& f) { return f.owner == p.char_id; }) && quest_goods_lost(p, *q))
+        see_them(*q, quest_person(*q, false));  // Phase 82: gone for good: its giver has another
       continue;
     }
     if (s.type == QuestStepType::Act) {  // Phase 78: to a place, to somebody, or (sizing up, picking up) among what is hunted next
@@ -194,7 +196,7 @@ proto::QuestGuide Zone::quest_guide(const PlayerEntity& p) {
       see(*q, q->turn_in_npc());
       continue;
     }
-    if (s.type == QuestStepType::Craft || (s.type == QuestStepType::Collect && s.drops_from.empty())) continue;  // made or traded for, anywhere
+    if (s.type != QuestStepType::Kill && s.quarry().empty()) continue;  // made or traded for, anywhere
     const Hunt& h = hunt_for(*q, s);
     for (const auto& spot : h.spots)
       if (out.goals.size() < kMaxGoals) out.goals.push_back({q->id, kGoalHunt, spot.x, spot.z, spot.radius, 0, def_.id, ""});
@@ -269,7 +271,9 @@ void Zone::send_quest_guide(PlayerEntity& p, ZoneSink& sink) {
   refresh_guide_people();
   if (p.guide_dirty || tick_ >= p.next_quest_tick) {  // Phase 78: (it reads every quest there is, so not each second)
     p.next_quest = find_next_quest(p);
-    p.bodies = sink.zone_bodies_of(p.char_id);
+    auto bodies = sink.zone_bodies_of(p.char_id);
+    if (bodies != p.bodies) p.journal_dirty = true;  // (what was lost with one may now be had again)
+    p.bodies = std::move(bodies);
     p.next_quest_tick = tick_ + ticks(10.0f);
   }
   p.guide_dirty = false;

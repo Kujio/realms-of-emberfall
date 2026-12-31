@@ -1,3 +1,26 @@
+# Realms of Emberfall 0.75.0
+
+Somebody has now played the whole road from level 1 to 35, with all fourteen classes. It was a robot, and this release puts right what it tripped over. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.74.0 can still play. Update the server first.
+
+## Downloads
+
+- `EmberfallSetup-0.75.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.75.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Named creatures come when you need them.** If you have a quest for one that is not always about, slay whoever holds its place, and it is the next to come there. Before, you could wait for hours.
+- **A lost letter is not the end of a quest.** Whoever gave it to you has another, and the map shows you the way back to them.
+- **Recruiters at three camps**: the Duskmere Shore, the Redrock Badlands and the Shattered Steppe, each with four new people for hire. You no longer have to walk back to a city for company before a dungeon.
+- **The map shows where to go for twelve more quests**, those that collect things many creatures carry.
+- **Hints for the hard ones**: the guide card says how to find a named creature, and when to bring company.
+- **The drover's bells** on the Shattered Steppe no longer send one player alone against three wolves at once.
+- A quest whose reward is a bag now tells you why you cannot take it yet.
+
 # Realms of Emberfall 0.74.0
 
 Levels 20 to 35. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.73.0 can still play, but only the new one shows the new camps' tents and knows the new quest items. Update the server first.

@@ -1463,6 +1463,7 @@ Content parse_content(const ContentDocs& docs) {
     if (const ModelDef* md = c.find_model(m.model)) m.collision_radius = md->collision_radius;
     if (!m.barks.empty()) m.bark_set = c.social.find_barks(m.barks);  // Phase 37 (an unknown set is reported below)
   }
+  content_detail::find_carriers(c);
   auto problems = validate_content(c);
   if (!problems.empty()) throw_errors(problems);
   return c;

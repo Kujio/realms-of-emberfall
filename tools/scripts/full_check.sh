@@ -10,7 +10,7 @@
 # Stages, in three steps:
 #   1. Configure, then build the release, asan and fuzz presets at the same time.
 #   2. At the same time, each server on its own ports:
-#        unit tests (release and ASan, both in parallel, at low priority), the balance and progression simulators,
+#        unit tests (release and ASan, both in parallel, at low priority), the balance and progression simulators, the robot player's first levels,
 #        the live bot test (release and ASan), the smoke test (ASan), the content, protocol and generator
 #        checks, clang-tidy, and one Godot lane: import, zone export check, client tests, Windows export, client e2e.
 #   3. The load test alone, so nothing else skews its tick times.
@@ -70,7 +70,7 @@ content_checks() {
 # As in CI, with whichever clang-tidy there is (a newer one may ask for more than CI's).
 tidy() {
   command -v run-clang-tidy > /dev/null || { echo "no clang-tidy here: left to CI"; return 0; }
-  nice -n 10 run-clang-tidy -p build/fuzz -quiet -j "$third" 'server/src|tools/bot|tools/balance_sim' && echo "clang-tidy ok"
+  nice -n 10 run-clang-tidy -p build/fuzz -quiet -j "$third" 'server/src|tools/bot|tools/balance_sim|tools/playthrough' && echo "clang-tidy ok"
 }
 
 simulators() {
@@ -110,6 +110,7 @@ for p in release asan fuzz; do report "build_$p" 'warning|error'; done
 stage unit_release nice -n 10 ctest --preset release -j "$third"
 stage unit_asan    nice -n 10 ctest --preset asan -j "$third"
 stage simulators   simulators
+stage playthrough  nice -n 10 build/release/tools/playthrough/emberfall-playthrough --road --to 10 --hours 4 --jobs "$third" --strict
 stage live_release bash tools/scripts/live_test.sh build/release 17777
 stage live_asan    bash tools/scripts/live_test.sh build/asan 17787
 stage smoke_asan   env SMOKE_SKIP_BUILD=1 bash tools/scripts/smoke_test.sh asan 27797  # (below 32768: above it the system may have lent the port to anybody)
@@ -120,6 +121,7 @@ wait
 report unit_release 'tests passed|Failed'
 report unit_asan    'tests passed|Failed'
 report simulators   'passed|FAIL'
+report playthrough  '^== .*(level|crashed)'
 report live_release 'LIVE TEST|^FAIL'
 report live_asan    'LIVE TEST|^FAIL'
 report smoke_asan   'SMOKE TEST|^FAIL'

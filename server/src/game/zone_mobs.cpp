@@ -17,6 +17,22 @@ constexpr float kWakeWithin = 10.0f;   // Phase 57: seconds after dawn within wh
 
 }  // namespace
 
+// Phase 82 (the robot player waited an hour and more for one that comes one time in four): a named rare comes for sure
+// where somebody in the zone has a quest for it, the next time its place is filled.
+bool Zone::sought(const MobDef& m) const {
+  return std::any_of(players_.begin(), players_.end(), [&](const auto& kv) {
+    const QuestBook& book = kv.second.quests;
+    return std::any_of(book.active().begin(), book.active().end(), [&](const ActiveQuest& a) {
+      const QuestDef* q = content_.find_quest(a.id);
+      if (!q || a.step < 0 || a.step >= static_cast<int>(q->steps.size())) return false;
+      const QuestStepDef& s = q->steps[static_cast<std::size_t>(a.step)];
+      if (s.type == QuestStepType::Collect && count_item(kv.second.inv, s.item) >= s.count) return false;  // (they have it)
+      const std::vector<std::string>& ids = s.quarry();
+      return std::find(ids.begin(), ids.end(), m.id) != ids.end();
+    });
+  });
+}
+
 EntityId Zone::spawn_group_member(std::size_t g) {
   auto& grp = groups_[g];
   const float ang = static_cast<float>(rng_.uniform()) * 2.0f * kPi;
@@ -25,7 +41,8 @@ EntityId Zone::spawn_group_member(std::size_t g) {
   MobEntity m;
   m.id = new_id();
   m.def = grp.def;
-  if (grp.rare && !grp.rare_alive && rng_.chance(grp.spawn.rare_chance)) {
+  if (grp.rare && !grp.rare_alive && rng_.chance(grp.rare_next || (!def_.raid && sought(*grp.rare)) ? 1.0f : grp.spawn.rare_chance)) {
+    grp.rare_next = false;
     m.def = grp.rare;
     m.rare = true;
     grp.rare_alive = true;
@@ -668,6 +685,9 @@ void Zone::process_respawns() {
     in.state_seconds = static_cast<float>(tick_ - m.state_tick) * dt_;
     AiParams params;
     params.respawn_seconds = m.def->respawn_seconds;
+    // Phase 82: a rare's place stays empty for long after it, but not for whoever has yet to find it.
+    if (m.rare && m.state == AiState::Respawn && !def_.raid && m.spawn_index < groups_.size() && sought(*m.def))
+      params.respawn_seconds = std::min(params.respawn_seconds, groups_[m.spawn_index].def->respawn_seconds);
     const AiState next = m.away ? (tick_ >= m.return_tick ? AiState::Idle : m.state) : next_ai_state(in, params);
     if (next == AiState::Idle) {
       // A respawn is a new entity: clients saw the old one despawn when it died.

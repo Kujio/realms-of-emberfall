@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22...4.3)
 
 project(emberfall
-  VERSION 0.74.0
+  VERSION 0.75.0
   DESCRIPTION "Realms of Emberfall game server and tools"
   LANGUAGES C CXX)
 
@@ -52,6 +52,9 @@ endif()
 add_subdirectory(server)
 add_subdirectory(tools/bot)
 add_subdirectory(tools/balance_sim)
+if(UNIX)
+  add_subdirectory(tools/playthrough)
+endif()
 if(EF_FUZZ)
   add_subdirectory(tools/fuzz)
 endif()

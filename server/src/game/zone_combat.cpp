@@ -744,7 +744,11 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
   m.buffs_dirty = false;
   set_mob_state(m, AiState::Dead);
   grid_.remove(m.id);
-  if (m.spawn_index < groups_.size()) --groups_[m.spawn_index].alive;
+  if (m.spawn_index < groups_.size()) {
+    SpawnGroup& grp = groups_[m.spawn_index];
+    --grp.alive;
+    if (grp.rare && !m.rare && !def_.raid && sought(*grp.rare)) grp.rare_next = true;  // (even if they step out meanwhile)
+  }
   for (auto& [id, p] : players_) {
     if (p.target != m.id) continue;
     p.target = 0;

@@ -176,6 +176,7 @@ void Zone::send_dialog(PlayerEntity& p, const NpcEntity& n, const std::string& t
     if (d.options.size() < kMaxOptions) d.options.push_back({cut(key, 64), cut(label, 96)});
   };
   for (const QuestDef* q : active_quest_defs(p)) {
+    if (const QuestStepDef* s = q->given_by(n.def->id) ? quest_goods_lost(p, *q) : nullptr) add("again:" + q->id, "I have lost what you gave me: " + item_name(s->item));
     if (!q->ends_at(n.def->id)) continue;
     if (p.quests.ready(*q)) add("complete:" + q->id, "[Complete] " + q->name);
     else {
@@ -225,6 +226,27 @@ std::string Zone::take_quest(PlayerEntity& p, const QuestDef& q, ZoneSink& sink)
   p.save_dirty = true;
   send(sink, p, proto::ChatMessage{kChatSystem, "", "You have accepted the quest: " + q.name + "."});
   return {};
+}
+
+const QuestStepDef* Zone::quest_goods_lost(const PlayerEntity& p, const QuestDef& q) const {
+  const ActiveQuest* a = p.quests.find(q.id);
+  if (!a || a->step < 0 || a->step >= static_cast<int>(q.steps.size())) return nullptr;
+  const QuestStepDef& s = q.steps[static_cast<std::size_t>(a->step)];
+  const bool given = std::any_of(q.give.begin(), q.give.end(), [&](const QuestRewardItem& g) { return g.item == s.item; });
+  return s.type == QuestStepType::Talk && given && count_item(p.inv, s.item) < std::max(1, s.count) ? &s : nullptr;
+}
+
+void Zone::quest_goods_again(PlayerEntity& p, const NpcEntity& n, const QuestDef& q, ZoneSink& sink) {
+  const QuestStepDef* s = q.given_by(n.def->id) ? quest_goods_lost(p, q) : nullptr;
+  if (!s) return send_dialog(p, n, n.def->greeting, sink);
+  ItemStackState st{s->item, std::max(1, s->count) - count_item(p.inv, s->item), 0};
+  if (!can_give(p.inv, content_, st)) return send_dialog(p, n, "You have no room for what I would give you. Make some space first.", sink);
+  give_item(p, st);
+  mark_inventory(p);
+  p.journal_dirty = true;
+  p.save_dirty = true;
+  send(sink, p, proto::ChatMessage{kChatSystem, "", "You receive " + item_name(s->item) + "."});
+  send_dialog(p, n, "It happens. I had put another by, just in case. Mind this one.", sink);
 }
 
 bool Zone::could_take(const PlayerEntity& p, const QuestDef& q) const {
@@ -340,6 +362,7 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
     advance_at_npc(p, *n, sink, q);  // a first step that is "talk to me" is already done
     return back(q->accepted.empty() ? n->def->greeting : q->accepted);
   }
+  if (verb == "again") return quest_goods_again(p, *n, *q, sink);
   if (verb == "status") {
     if (!q->ends_at(n->def->id) || !p.quests.find(q->id)) return back(n->def->greeting);
     advance_at_npc(p, *n, sink, q);
@@ -381,7 +404,12 @@ void Zone::complete_quest(PlayerEntity& p, const NpcEntity& n, const QuestDef& q
   Inventory trial = p.inv;
   for (const auto& r : rewards) {
     ItemStackState st{r.item, r.count, 0};
-    if (!game::give_item(trial, content_, st)) return send_dialog(p, n, "Make room in your pack for your reward, then come back.", sink);
+    if (game::give_item(trial, content_, st)) continue;
+    // Phase 82: with room in their bags, "make room" says nothing to one who is to have another bag.
+    const ItemDef* d = content_.find_item(r.item);
+    if (d && d->is_bag())
+      return send_dialog(p, n, "Your reward is a bag, and bags do not go inside bags. Free one of the eight places of the pack itself, then come back.", sink);
+    return send_dialog(p, n, "Make room in your pack for your reward, then come back.", sink);
   }
   if (!p.quests.complete(q, today())) return;
   send(sink, p, proto::ChatMessage{kChatSystem, "", "You have completed the quest: " + q.name + "!"});
@@ -602,6 +630,8 @@ void Zone::send_journal(PlayerEntity& p, ZoneSink& sink) {
         const NpcDef* who = content_.find_npc(s.npc);
         e.turn_in = who ? cut(who->name, 64) : e.turn_in;
         e.need = 0;
+        if (quest_goods_lost(p, *q) && p.bodies.empty())
+          if (const NpcDef* giver = quest_person(*q, false)) e.text = cut("Ask " + giver->name + " for another " + item_name(s.item) + ": yours is gone.", 128);
       }
       if (s.type == QuestStepType::Act && s.count == 1) e.need = 0;  // (nothing to count)
     }

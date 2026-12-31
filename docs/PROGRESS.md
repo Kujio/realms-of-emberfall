@@ -52,6 +52,7 @@ the gaps recorded below.
 - [x] Phase 79: Class lessons (three quests for each of the 14 classes, levels 3 to 17, that teach what sets it apart: holding a creature's eye, twisting songs, pulling, sleep, servants, playing dead; the trainers give them, and seven new teachers for warriors, rogues and monks; version 0.72.0, protocol v49)
 - [x] Phase 80: Levels 10 to 20 and groups (a story for each of the three cities from the Saltmarsh Fens down to the Sunken Bastion, lessons in fighting side by side that work with a hired companion too, something to do alone at every level to 20, eight new camps; version 0.73.0, protocol v49)
 - [x] Phase 81: Levels 20 to 35 (one story of eleven parts that all three cities share, two more lessons for every class, two quests for each of three dungeons, something to do alone at every level to 35, ten new camps; version 0.74.0, protocol v49)
+- [x] Phase 82: The robot player (a program that plays every class from level 1 to 35 along the real quests in the real server; what it tripped over put right: named creatures that would not come, letters lost for good, quests the map said nothing about, recruiters at three camps; version 0.75.0, protocol v49)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
@@ -92,6 +93,33 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 82: The robot player (completed 2026-12-31, version 0.75.0)
+
+The protocol stays at v49 and the database at schema v20. Clients of 0.74.0 can still play.
+
+**Why**: the last four phases added over a hundred quests and lessons. Each was tested by itself, but nobody had walked the whole road.
+
+**Done**
+- **The robot player** (`tools/playthrough/`, `emberfall-playthrough`). It plays a character in a real zone server with the real content: takes the quests on offer, goes where the guide points, fights with its class's abilities, sells, buys, learns, hires company, dies and fetches its body. `--road` plays each class from its first steps to a level, `--quests` each quest alone with a character fit for it. How to run it is in [BUILD.md](BUILD.md).
+- **What it found, and what was done about it:**
+  - Named creatures that come one time in four could keep a quest waiting for hours. For whoever is on a quest for one, it now comes the next time its place fills, and its place does not stay empty for half an hour after it was slain too early.
+  - A letter or parcel lost with a body could not be had again, and the quest was stuck unless given up. Its giver now has another, and the guide leads back to them.
+  - Twelve quests that collect things from common creatures showed nothing on the map. The server now works out who carries them.
+  - A bag as a reward, with no free place for it, gave a refusal that did not say why.
+  - Company could be hired only in the cities, up to three lands from the dungeon. The camps of the Duskmere Shore, the Redrock Badlands and the Shattered Steppe have a recruiter each, with twelve new people for hire, one of each kind at each camp.
+  - An errand meant for one player alone led to packs of three wolves that all come at once, and was the deadliest quest of the road. Those packs keep apart now.
+  - Quests for named creatures and bosses now carry a hint on the guide card: what to slay first, and that company is wise.
+- **The end of it**: every class goes from level 1 to 35 in 6 to 9 game hours, with 33 deaths between the fourteen (in the first full run it took up to 14 hours, two never got there, and named creatures were waited for in vain). Of the 213 quests up to level 35, each tried by itself, 210 to 213 are done, depending on the dice; in one of the runs all of them were.
+- The regular checks play every class from level 1 to 10 (`full_check.sh`, CI); clang-tidy covers the robot too.
+- Five new server tests.
+
+**Stubbed**
+- The robot is no expert: alone with two hired companions, at the quest's own level, it now and then loses to the Drowned Admiral or the Pale Abbot, or fails to catch three creatures with one spell for a wizard's lesson. On the road, a level or two higher, it beats the Admiral as a rule.
+- It plays alone. Groups of robots, and levels 36 to 60, are not played yet.
+- With quests the climb is a good deal faster than the balance simulator's hours for fighting alone. Nothing was changed: see [DECISIONS.md](DECISIONS.md).
+
+**Next**: a story for levels 35 to 50, and the robot after it; homes for players; furniture to choose for halls.
 
 ### Phase 81: Levels 20 to 35 (completed 2026-12-30, version 0.74.0)
 

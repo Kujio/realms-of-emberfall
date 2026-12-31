@@ -94,6 +94,9 @@ jobs:
       - name: Boss simulator (two players with hired companions must beat every dungeon boss)
         run: ./build/release/tools/balance_sim/emberfall-balance-sim --bosses --fights 8 --strict
 
+      - name: Robot player (every class plays its quests from level 1 to 10; fails if one does not get there in 4 game hours)
+        run: ./build/release/tools/playthrough/emberfall-playthrough --road --to 10 --hours 4 --jobs "$(nproc)" --strict
+
       - name: Load test (100 bots in four zones for 60 s; fails if the p99 tick exceeds 25 ms)
         run: bash tools/scripts/load_test.sh build/release 100 60
 
@@ -178,7 +181,7 @@ jobs:
       - name: Run clang-tidy
         run: |
           set -o pipefail  # the runner's own failure (a crashed or killed clang-tidy) must survive the tee
-          run-clang-tidy-18 -clang-tidy-binary clang-tidy-18 -p build/fuzz -quiet -j "$(nproc)"             'server/src|tools/bot|tools/balance_sim' 2>&1 | tee tidy.log
+          run-clang-tidy-18 -clang-tidy-binary clang-tidy-18 -p build/fuzz -quiet -j "$(nproc)"             'server/src|tools/bot|tools/balance_sim|tools/playthrough' 2>&1 | tee tidy.log
           if grep -E '(warning|error): ' tidy.log; then echo "::error::clang-tidy reported findings"; exit 1; fi
 
   e2e:
