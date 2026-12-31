@@ -232,7 +232,13 @@
     {"prop": "campfire", "x": -152.6, "z": -310.5, "yaw": 0.0},
     {"prop": "bedroll", "x": -149.8, "z": -310.5, "yaw": 1.571},
     {"prop": "bedroll", "x": -155.4, "z": -310.5, "yaw": 4.712},
-    {"prop": "tent", "x": -159.1, "z": -305.0, "yaw": 2.276}
+    {"prop": "tent", "x": -159.1, "z": -305.0, "yaw": 2.276},
+    {"prop": "campfire", "x": -230.0, "z": 440.0, "yaw": 0.0},
+    {"prop": "bedroll", "x": -227.2, "z": 440.0, "yaw": 1.571},
+    {"prop": "bedroll", "x": -231.4, "z": 442.4, "yaw": -0.524},
+    {"prop": "bedroll", "x": -231.4, "z": 437.6, "yaw": 3.665},
+    {"prop": "tent", "x": -225.7, "z": 447.3, "yaw": -2.614},
+    {"prop": "tent", "x": -234.3, "z": 432.7, "yaw": 0.528}
   ],
   "obstacles": [
     {"x": 3.9, "z": 534.0, "radius": 0.8},
@@ -406,7 +412,8 @@
     {"x": 111.0, "z": 345.8, "radius": 0.9},
     {"x": 236.1, "z": 425.1, "radius": 0.9},
     {"x": -342.3, "z": 283.3, "radius": 0.9},
-    {"x": -152.6, "z": -310.5, "radius": 0.9}
+    {"x": -152.6, "z": -310.5, "radius": 0.9},
+    {"x": -230.0, "z": 440.0, "radius": 0.9}
   ],
   "walls": [
     {"x": -12.0, "z": -8.0, "hx": 2.0, "hz": 2.5, "yaw": 0.0},
@@ -426,7 +433,9 @@
     {"x": 118.4, "z": 341.6, "hx": 2.0, "hz": 2.5, "yaw": -1.054},
     {"x": 234.6, "z": 433.5, "hx": 2.0, "hz": 2.5, "yaw": 2.9626},
     {"x": -336.5, "z": 289.5, "hx": 2.0, "hz": 2.5, "yaw": -2.396},
-    {"x": -159.1, "z": -305.0, "hx": 2.0, "hz": 2.5, "yaw": 2.276}
+    {"x": -159.1, "z": -305.0, "hx": 2.0, "hz": 2.5, "yaw": 2.276},
+    {"x": -225.7, "z": 447.3, "hx": 2.0, "hz": 2.5, "yaw": -2.6136},
+    {"x": -234.3, "z": 432.7, "hx": 2.0, "hz": 2.5, "yaw": 0.528}
   ],
   "entries": [
     {"id": "from_redrock_badlands", "x": 0.0, "z": 510.0, "yaw": 0.0},
@@ -463,6 +472,12 @@
     {"mob": "steppe_drakeling", "x": 312.9, "z": -83.4, "count": 2, "radius": 14.0},
     {"mob": "cinder_zealot", "x": 110.0, "z": -22.7, "count": 2, "radius": 14.0},
     {"mob": "ice_wolf", "x": -89.0, "z": -193.3, "count": 2, "radius": 14.0},
+    {"mob": "steppe_drakeling", "x": -330.0, "z": -60.0, "count": 3, "radius": 14.0},
+    {"mob": "steppe_drakeling", "x": 420.0, "z": 90.0, "count": 3, "radius": 14.0},
+    {"mob": "plains_stalker", "x": 160.0, "z": 200.0, "count": 3, "radius": 14.0},
+    {"mob": "plains_stalker", "x": -170.0, "z": 330.0, "count": 3, "radius": 14.0},
+    {"mob": "ashen_acolyte", "x": -230.0, "z": 440.0, "count": 3, "radius": 14.0, "camp": true},
+    {"mob": "cliff_harpy", "x": 380.0, "z": -440.0, "count": 3, "radius": 14.0},
     {"mob": "ashen_acolyte", "x": 24.7, "z": -395.2, "count": 2, "radius": 0.0, "patrol": {"road": 2, "from": 13, "to": 31}},
     {"mob": "cinder_zealot", "x": -11.3, "z": 395.2, "count": 2, "radius": 0.0, "patrol": {"road": 0, "from": 13, "to": 31}}
   ]

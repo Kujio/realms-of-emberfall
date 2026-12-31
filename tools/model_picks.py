@@ -172,6 +172,8 @@ NPC_MODELS: dict[str, str] = {
     'teach_monk_emberhold': 'polyfork_halfling_monk',
     'campaigner_rusk': 'polyfork_human_warrior', 'corporal_vance': 'polyfork_human_knight', 'reader_fennow': 'polyfork_elf_mage',  # Phase 80
     'founder_orsk': 'pf_black_smith', 'reeve_brine': 'pf_townswoman', 'diver_cuttle': 'pf_cove_trader',
+    'keeper_finch': 'pf_merchant', 'keeper_moor': 'folk_elf_woman_leather', 'burner_wat': 'pf_tradesman',  # Phase 81
+    'keeper_slate': 'folk_dwarf_man_cloth', 'mapseller_arden': 'pf_forest_witch', 'drover_rudd': 'pf_village_gardener',
     'elder_brannoch': 'pf_village_gardener', 'elder_mirrin': 'pf_mirwen',
     'emberhold_alchemist_oda': 'pf_forest_witch', 'emberhold_archmage_torvan': 'polyfork_human_mage',
     'emberhold_auctioneer_mirabel': 'pf_townswoman', 'emberhold_banker_odell': 'pf_merchant',

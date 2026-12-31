@@ -454,8 +454,17 @@ void Zone::resolve_ability(PlayerEntity& p, const AbilityDef& a, EntityId target
       std::sort(hits.begin(), hits.end());
       const auto cap = static_cast<std::size_t>(a.max_targets > 0 ? a.max_targets : rules_.spells.max_area_targets);
       if (hits.size() > cap) hits.resize(cap);
+      int struck = 0;  // Phase 81: hurt by it, or bearing what it has just laid on them
       for (const auto& [d, id] : hits)
-        if (MobEntity* m = hostile_mob(id); m && find(p.id)) apply_detrimental(p, a, *m, sink);
+        if (MobEntity* m = hostile_mob(id); m && find(p.id)) {
+          const int hp = m->hp;
+          const bool counts = p.feats && feat_counts(p, *m);
+          apply_detrimental(p, a, *m, sink);
+          const MobEntity* after = counts ? find_mob(id) : nullptr;
+          if (counts && (!after || after->hp < hp || std::any_of(after->buffs.begin(), after->buffs.end(), [&](const ActiveBuff& b) { return b.caster == p.id && b.ability_id == a.id && b.applied_tick == tick_; })))
+            ++struck;
+        }
+      if (struck >= 3 && find(p.id)) feat_done(p, feat::kManyStruck, sink);
       return;
     }
   }
@@ -640,9 +649,11 @@ void Zone::apply_detrimental(PlayerEntity& p, const AbilityDef& a, MobEntity& m,
       m.buffs_dirty = true;
       m.changed_tick = tick_;
       combat_event(m.pos, p.id, m.id, kind, dur, a.name, sink, a.resist);
-      if (p.feats && a.has(EffectType::Dot) && feat_counts(p, m) &&  // Phase 79
-          std::count_if(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& o) { return o.caster == p.id && o.harms_over_time(); }) >= 2)
-        feat_done(p, feat::kTwoIlls, sink);
+      if (p.feats && (a.has(EffectType::Dot) || a.has(EffectType::Drain)) && feat_counts(p, m)) {  // Phase 79 (81: a slow drain is one too)
+        const auto ills = std::count_if(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& o) { return o.caster == p.id && o.harms_over_time(); });
+        if (ills >= 2) feat_done(p, feat::kTwoIlls, sink);
+        if (ills >= 3) feat_done(p, feat::kThreeIlls, sink);
+      }
       break;
     case StackAction::Blocked:
       combat_text(p, "Your " + a.name + " did not take hold: a stronger effect is already there.", sink);
@@ -787,7 +798,10 @@ void Zone::heal(PlayerEntity& healer, PlayerEntity& t, int amount, const Ability
   t.changed_tick = tick_;
   combat_event(t.pos, healer.id, t.id, kind, static_cast<std::uint32_t>(actual), a.name, sink, a.resist);
   healer_threat(healer, t, static_cast<double>(actual), true, sink);
-  if (actual > 0 && t.id != healer.id) feat_mended(healer, t.id, sink);  // Phase 79
+  if (actual > 0 && t.id != healer.id) {
+    feat_mended(healer, t.id, sink);  // Phase 79
+    feat_brink(healer, t.hp - actual, t.stats.max_hp, sink);
+  }
 }
 
 // Healer aggro: healing (or buffing) a player angers every living mob that is already fighting
@@ -966,7 +980,10 @@ void Zone::tick_player_effects(PlayerEntity& p, ZoneSink& sink) {
       combat_event(p.pos, t.caster, p.id, CombatKind::HotTick, static_cast<std::uint32_t>(actual), t.ability, sink, t.school);
       if (PlayerEntity* healer = find(t.caster)) {
         healer_threat(*healer, p, static_cast<double>(actual), true, sink);
-        if (actual > 0 && healer->id != p.id) feat_mended(*healer, p.id, sink);  // Phase 79
+        if (actual > 0 && healer->id != p.id) {
+          feat_mended(*healer, p.id, sink);  // Phase 79
+          feat_brink(*healer, p.hp - actual, p.stats.max_hp, sink);
+        }
       }
     } else {
       combat_event(p.pos, t.caster, p.id, CombatKind::DotTick, static_cast<std::uint32_t>(-t.amount), t.ability, sink, t.school);
@@ -1045,7 +1062,10 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
       mm->changed_tick = tick_;
       if (PlayerEntity* healer = find(t.caster); healer && mm->is_pet()) {
         event_note_healed(*healer, mm->event_hurt, actual);  // Phase 65
-        if (actual > 0) feat_mended(*healer, mid, sink);  // Phase 79
+        if (actual > 0) {
+          feat_mended(*healer, mid, sink);  // Phase 79
+          feat_brink(*healer, mm->hp - actual, mm->stats.max_hp, sink);
+        }
       }
       combat_event(mm->pos, t.caster, mid, CombatKind::HotTick, static_cast<std::uint32_t>(t.amount), t.ability, sink, t.school);
     }

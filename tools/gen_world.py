@@ -386,6 +386,11 @@ SET_CAMPS = {
     "saltmarsh_fens": [("bone_warrior", -180.0, 60.0), ("bone_warrior", 140.0, -300.0), ("skulk_hexer", 250.0, -90.0), ("skulk_hexer", 110.0, -50.0),
                        ("webspinner", -90.0, -250.0), ("webspinner", 320.0, -300.0)],
     "duskmere_shore": [("mirefolk_spearman", 80.0, 380.0), ("mirefolk_spearman", 40.0, 210.0)],
+    # Phase 81: and the far road (tools/far_quests.py).
+    "hollowpine_forest": [("mirefolk_chieftain", -230.0, 400.0)],
+    "gloomfen_bog": [("drowned_bones", 330.0, 330.0), ("bog_wisp", -230.0, 30.0), ("mire_horror", 300.0, -160.0)],
+    "shattered_steppe": [("steppe_drakeling", -330.0, -60.0), ("steppe_drakeling", 420.0, 90.0), ("plains_stalker", 160.0, 200.0), ("plains_stalker", -170.0, 330.0),
+                         ("ashen_acolyte", -230.0, 440.0), ("cliff_harpy", 380.0, -440.0)],
 }
 
 

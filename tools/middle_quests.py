@@ -79,12 +79,16 @@ FEATS = {
 Q: list[dict] = []
 
 
-def quest(qid: str, name: str, giver: str, level: int, zone: str, steps: list[tuple], offer: str, accepted: str, progress: str, done: str, *, xp: float = 0.2,
+def row(qid: str, name: str, giver: str, level: int, zone: str, steps: list[tuple], offer: str, accepted: str, progress: str, done: str, *, xp: float = 0.2,
           after: list[str] | None = None, turn_in: str = "", group: int = 1, min_level: int = 0, max_level: int = 0, classes: list[str] | None = None,
-          faction: dict | None = None, kit: list[str] | None = None, choices: str = "", give: str = "") -> None:
-    Q.append({"id": qid, "name": name, "giver": giver, "level": level, "zone": zone, "steps": steps, "offer": offer, "accepted": accepted, "progress": progress,
-              "done": done, "xp": xp, "after": after or [], "turn_in": turn_in, "group": group, "min_level": min_level, "max_level": max_level,
-              "classes": classes or [], "faction": faction or {}, "kit": kit or [], "choices": choices, "give": give})
+        faction: dict | None = None, kit: list[str] | None = None, choices: str = "", give: str = "") -> dict:
+    return {"id": qid, "name": name, "giver": giver, "level": level, "zone": zone, "steps": steps, "offer": offer, "accepted": accepted, "progress": progress,
+            "done": done, "xp": xp, "after": after or [], "turn_in": turn_in, "group": group, "min_level": min_level, "max_level": max_level,
+            "classes": classes or [], "faction": faction or {}, "kit": kit or [], "choices": choices, "give": give}
+
+
+def quest(*a, **k) -> None:
+    Q.append(row(*a, **k))
 
 
 # ------------------------------------------------------------------------------------------- side by side
@@ -111,7 +115,7 @@ quest("group_one", "One at a Time", "campaigner_rusk", 12, FENS, [("feat", "one_
       "The one in front chooses. Everybody else hits what they are hitting. No discussion.", "The same one. All of you. I will wait.",
       "There. If you remember one thing I ever told you, let it be that, and you will outlive most of the clever ones.", after=["group_together"], max_level=LAST)
 quest("group_hollow", "Down the Hollow", "campaigner_rusk", 13, HOLLOW, [
-          ("visit", HOLLOW, "Go down into Mirefang Hollow with company", "The cave is in the north-west of the fens, at the end of the path. M opens the map. Do not go in alone."),
+          ("visit", HOLLOW, "Go down into Mirefang Hollow with company", "The cave is in the north-west of the fens, at the end of the path. {map} opens the map. Do not go in alone."),
           ("kill", ["hollow_mirefolk", "hollow_viper"], 12, "Slay 12 mirefolk or vipers in Mirefang Hollow, in company")],
       "You know who goes first, who hangs back, and what to hit. The only thing left is to do it in the dark. There is a drowned cave to the north-west. Go down, clear the first halls, and come out again. All of you.",
       "If it goes badly, the way out is behind you. It always was. People forget.", "I count heads. In and out. See that it is the same number.",
@@ -290,9 +294,10 @@ def _step(s: tuple) -> dict:
     return {"type": "act", "act": "feat", "what": s[1], "count": s[2], "text": text, "how": how}
 
 
-def quests(coin_for) -> list[dict]:
+def made(rows: list[dict], gear: dict, coin_for) -> list[dict]:
+    """`rows` as content/quests.json has them; `gear`: what a quest's `choices` name."""
     out = []
-    for q in Q:
+    for q in rows:
         qd = {"id": q["id"], "name": q["name"], "giver": q["giver"], "level": q["level"]}
         for key, value in (("min_level", q["min_level"]), ("max_level", q["max_level"]), ("group", q["group"] if q["group"] > 1 else 0), ("classes", q["classes"]),
                            ("prereqs", q["after"]), ("turn_in", q["turn_in"])):
@@ -306,13 +311,21 @@ def quests(coin_for) -> list[dict]:
         if q["kit"]:
             qd["rewards"]["kit"] = q["kit"]
         if q["choices"]:
-            qd["rewards"]["choices"] = [i[0] for _, mystic, martial in STORY_GEAR[q["choices"]] for i in (mystic, martial)]
+            qd["rewards"]["choices"] = [i[0] for _, mystic, martial in gear[q["choices"]] for i in (mystic, martial)]
         if q["faction"]:
             qd["rewards"]["faction"] = q["faction"]
         out.append(qd)
     return out
 
 
+def quests(coin_for) -> list[dict]:
+    return made(Q, STORY_GEAR, coin_for)
+
+
+def listed(rows: list[dict]) -> None:
+    for r in sorted(rows, key=lambda r: r["level"]):
+        print(f"{r['level']:3}  {r['name']} ({r['giver']})" + (f", for {r['group']}" if r["group"] > 1 else ""))
+
+
 if __name__ == "__main__":
-    for row in sorted(Q, key=lambda r: r["level"]):
-        print(f"{row['level']:3}  {row['name']} ({row['giver']})" + (f", for {row['group']}" if row["group"] > 1 else ""))
+    listed(Q)

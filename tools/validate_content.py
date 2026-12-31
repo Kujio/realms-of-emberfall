@@ -2526,6 +2526,12 @@ SELF_TESTS = [
     ("npcs.json", lambda d: next(n for n in d["npcs"] if n["id"] == "keeper_lowell").__setitem__("zone", "stormcrown_peaks"), "nothing to do there at level 19"),
     ("quests.json", lambda d: _quest(d, "group_front")["steps"][0].__setitem__("what", "in_front"), "feat names 'in_front', which nobody can bring off"),
     ("quests.json", lambda d: [_quest(d, q).__setitem__("prereqs", ["group_together"]) for q in ("fen_idols", "tongue_stones")], "nothing to do there at level 13"),
+    # Phase 81: and on to level 35, with the second lessons.
+    ("quests.json", lambda d: d.__setitem__("quests", [q for q in d["quests"] if q["id"] != "gloomfen_eyes"]), "nothing to do there at level 29"),
+    ("quests.json", lambda d: _quest(d, "crown_tin").__setitem__("giver", "nobody"), "'nobody'"),
+    ("quests.json", lambda d: _title(d, "road_warden")["quests"].append("mines_gate"), "names 'mines_gate', which nobody above level 35 is offered"),
+    ("quests.json", lambda d: _quest(d, "lesson_wizard_purse")["steps"][0].__setitem__("what", "firestorm_halo"), "asks for 'firestorm_halo', which its pupils cannot have at level 26"),
+    ("quests.json", lambda d: _quest(d, "lesson_wizard_halo")["steps"][1].__setitem__("what", "four_struck"), "feat names 'four_struck', which nobody can bring off"),
     ("quests.json", lambda d: _quest(d, "ninth_found").__setitem__("group", 9), "quest 'ninth_found': group must be 1..6"),
     ("cities.json", lambda d: d["cities"][0].__setitem__("first_quest", "emberglade_vermin"), "must be a quest of first steps"),
     ("cities.json", lambda d: d["cities"][0].__setitem__("first_quest", "cragmouth_first" if d["cities"][0]["id"] != "cragmouth" else "emberhold_first"), "is given in another place"),

@@ -15,6 +15,8 @@ constexpr float kHoldReach = 20.0f;  // ... and as far as those one holds at onc
 constexpr float kAsleepReach = 50.0f;
 constexpr float kLeftAlone = 0.25f;  // Phase 80: a creature that has lost no more than this share of its health to a group was left alone
 
+constexpr std::int64_t kAllButDeadPct = 30;  // Phase 81: somebody on the brink has less than this much of their health left
+
 bool slows_steps(const ActiveBuff& b) {
   return std::any_of(b.mods.begin(), b.mods.end(), [](const StatMod& m) { return m.stat == BuffStat::MoveSpeedPct && m.value < 0.0f; });
 }
@@ -51,6 +53,10 @@ void Zone::feats_on_kill(const MobEntity& m, const std::vector<std::int64_t>& pa
     if (std::none_of(m.damage_by.begin(), m.damage_by.end(), [&](const auto& d) { return d.first == cid; })) continue;
     if (std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) { return b.caster == p->id && ((b.control() & kControlRoot) != 0 || slows_steps(b)); }))
       feat_done(*p, feat::kCaught, sink);
+    if (std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) {
+          return b.caster == p->id && std::any_of(b.controls.begin(), b.controls.end(), [&](const ControlLine& c) { return c.bit == kControlFear && c.expires_tick > tick_; });
+        }))
+      feat_done(*p, feat::kFled, sink);  // Phase 81
     if (!worn(*p, EquipSlot::Primary)) feat_done(*p, feat::kBareWin, sink);
     if (!m.noted(cid, MobEntity::kHurtThem)) {
       feat_done(*p, feat::kUntouched, sink);
@@ -109,6 +115,10 @@ void Zone::feat_mended(PlayerEntity& healer, EntityId whom, ZoneSink& sink) {
   note_mended(healer, healer.pos, whom, MobEntity::kMendedAgainstIt);
 }
 
+void Zone::feat_brink(PlayerEntity& healer, int hp_before, int max_hp, ZoneSink& sink) {
+  if (std::int64_t{hp_before} * 100 < kAllButDeadPct * max_hp) feat_done(healer, feat::kBrink, sink);
+}
+
 void Zone::note_mended(const PlayerEntity& healer, const Vec3& from, EntityId whom, MobEntity::Fought what) {
   // Somebody's own servant is no company, nor is a stranger.
   const MobEntity* hired = find_mob(whom);
@@ -137,18 +147,22 @@ void Zone::note_mended(const PlayerEntity& healer, const Vec3& from, EntityId wh
 void Zone::feats_each_second(PlayerEntity& p, ZoneSink& sink) {
   if (p.dead) return;
   std::vector<EntityId> near;
-  grid_.query(p.pos.x, p.pos.z, kHoldReach, near);
-  int after = 0;
+  grid_.query(p.pos.x, p.pos.z, kAsleepReach, near);
+  int after = 0, asleep = 0;
   bool beside = false;
   for (const EntityId id : near) {
     const MobEntity* m = find_mob(id);
     if (!m || !m->alive() || !feat_counts(p, *m)) continue;
+    if (std::any_of(m->buffs.begin(), m->buffs.end(), [&](const ActiveBuff& b) { return b.caster == p.id && (b.control() & kControlMez) != 0; })) ++asleep;  // Phase 81
+    if (horizontal_distance(p.pos, m->pos) > kHoldReach) continue;
     if (m->threat.top() == p.id && m->state != AiState::Leash) ++after;
     // (as in the search for prey in mob_think: whoever leaves them be, such as a friendly guard, is no danger)
     const bool friendly = !m->def->faction.empty() && content_.find_faction(m->def->faction) && !attacks_on_sight(regard(p, m->def->faction));
     if (m->def->aggro_radius > 0.0f && !friendly && m->threat.empty() && horizontal_distance(p.pos, m->pos) <= kBeside) beside = true;
   }
   if (after >= 2) feat_done(p, feat::kHoldTwo, sink);
+  if (after >= 3) feat_done(p, feat::kHoldThree, sink);  // Phase 81
+  if (asleep >= 2) feat_done(p, feat::kTwoAsleep, sink);
   if (p.hidden && beside) feat_done(p, feat::kUnseen, sink);
 }
 

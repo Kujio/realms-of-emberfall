@@ -79,8 +79,16 @@ inline constexpr std::string_view kFront = "front";              // slain by the
 inline constexpr std::string_view kBehind = "behind";            // ... having hurt somebody with them, and not them
 inline constexpr std::string_view kKeptUp = "kept_up";           // ... having hurt somebody with them, whom they healed while it lasted
 inline constexpr std::string_view kOneDown = "one_down";         // ... while another was after them all, and left alone till then
+// Phase 81: what the abilities learned after level 20 are for.
+inline constexpr std::string_view kHoldThree = "hold_three";     // three creatures at once are after them
+inline constexpr std::string_view kThreeIlls = "three_ills";     // three of their lasting harms on one creature
+inline constexpr std::string_view kTwoAsleep = "two_asleep";     // two creatures sleep their sleep at once
+inline constexpr std::string_view kFled = "fled";                // slain while it ran from them in fear
+inline constexpr std::string_view kManyStruck = "many_struck";   // three creatures caught by one spell of theirs
+inline constexpr std::string_view kBrink = "brink";              // heal somebody else who was all but dead
 inline constexpr std::string_view kAll[] = {kGuard, kHoldTwo, kShed, kPull, kCaught, kTwoIlls, kUnseen, kBareWin, kUntouched, kPetWin,
-                                            kMend, kWardOther, kTwist, kThreeSongs, kSlept, kAsleepWin, kFeigned, kTogether, kFront, kBehind, kKeptUp, kOneDown};
+                                            kMend, kWardOther, kTwist, kThreeSongs, kSlept, kAsleepWin, kFeigned, kTogether, kFront, kBehind, kKeptUp, kOneDown,
+                                            kHoldThree, kThreeIlls, kTwoAsleep, kFled, kManyStruck, kBrink};
 }  // namespace feat
 
 // Phase 46: the NPC roles a talk or delivery step may name (speaking to one opens its window as ever).

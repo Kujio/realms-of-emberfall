@@ -3602,3 +3602,18 @@ is another game's race name, and it was replaced.
 - **What passed between a creature and each player is one list of flags** on the creature, in place of two lists of names, and is forgotten when it goes home.
 - **Camps set by hand come after those the seed scatters**, so that nothing already in a zone moved.
 - **The rewards are smaller than those of the first ten levels** (a fifth of a level for most). There are more quests here than anybody needs, and doing all of them should not skip the zones they are in.
+
+## Phase 81: Levels 20 to 35
+
+- **One story for all three cities, not three.** Phase 80's three stories end at one lamp on one shore, and from there the road is the same for everybody. One long story gives friends from different cities the same next thing to do.
+- **It stands on its own.** Whoever never met the Ninth Patrol may begin it.
+- **Eight of its eleven parts can be done alone.** The three in the dungeons ask for company, for which a hired companion counts. Each dungeon has two more quests, so that one trip down has more than one reason.
+- **The second lessons need not follow the first.** They are for level 21 and up, and a character who skipped school should not be sent back to a level 3 quest to learn a level 24 spell. They close at level 40.
+- **Two for each class, where the class gets something new to do,** not at the same levels for all. A lesson is about abilities learned within a level or two of it.
+- **Three ills at once is for necromancers only.** They are the only class with three that do not replace each other. For the same reason two asleep at once is the enchanter's: the bard's two lullabies share a line, and the second ends the first.
+- **A drain counts as an ill.** It works over time and shows on the creature like the others.
+- **For one spell that catches three, a creature it lays something on counts as one it hurts.** Otherwise a burning song would never count, for it hurts nobody at the moment it is sung.
+- **"The brink" is under three tenths of their health before the healing lands,** and somebody else's, a companion's included.
+- **Sleepers are counted within 50 m, foes held only within the reach of a fight.** One puts creatures to sleep from afar on purpose; "holding" three means that they are at you.
+- **The rewards are small again** (about a fifth of a level). Levels 21 to 27 were already rich in frontier quests: with these, all the quests done once are worth some 23 levels' experience between 20 and 35, more than enough without fighting for its own sake.
+- **A giver may be five zones off from level 25.** At four, a character alone had nothing at levels 29 to 36: the Gloomfen Bog and the Shattered Steppe are five zones from any city.

@@ -425,7 +425,10 @@ void Zone::apply_to_pet(PlayerEntity& caster, const AbilityDef& a, MobEntity& pe
     event_note_healed(caster, pet.event_hurt, actual);  // Phase 65
     combat_event(pet.pos, caster.id, pet.id, CombatKind::Heal, static_cast<std::uint32_t>(actual), a.name, sink, a.resist);
   }
-  if (healed > 0) feat_mended(caster, pet.id, sink);  // Phase 79
+  if (healed > 0) {
+    feat_mended(caster, pet.id, sink);  // Phase 79
+    feat_brink(caster, pet.hp - healed, pet.stats.max_hp, sink);
+  }
   ActiveBuff b = build_buff(a, caster.level, caster.id, caster.char_id, caster.name, tick_, 1.0f / dt_, rules_.spells);
   b.illusion.clear();  // pets keep their own look
   if (has_lasting_part(b)) {

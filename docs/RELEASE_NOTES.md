@@ -1,3 +1,24 @@
+# Realms of Emberfall 0.74.0
+
+Levels 20 to 35. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.73.0 can still play, but only the new one shows the new camps' tents and knows the new quest items. Update the server first.
+
+## Downloads
+
+- `EmberfallSetup-0.74.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.74.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **One story for all three cities.** The last emperor's crown was cut in three, and a keeper set over each third. Now somebody is collecting them. Eleven parts lead from the Redrock Badlands to the top of the Stormspire and home again, from about level 21 to 35, with a choice of ring near the end and a title for whoever finishes.
+- **Two more lessons for every class**, 28 in all, for what it learns after level 20: facing three enemies at once, a servant of the storm, healing somebody who is all but dead, finishing a creature while it runs from you in fear. You need not have taken the first ones.
+- **Two quests for each of three dungeons**: the Cinderdeep Mines, the Hollowmere Crypts and the Stormspire Ruins. They ask for company, and a hired companion counts.
+- **Eight errands to do alone**, so that every level up to 35 has something for one player, from whichever city you come.
+- **Ten new camps** in the Hollowpine Forest, the Gloomfen Bog and the Shattered Steppe, and six new people to meet.
+
 # Realms of Emberfall 0.73.0
 
 Levels 10 to 20, and fighting side by side. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.72.0 can still play, but only the new one shows the new camps' tents and the new cloaks. Update the server first.

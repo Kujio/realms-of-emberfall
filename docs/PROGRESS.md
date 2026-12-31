@@ -51,6 +51,7 @@ the gaps recorded below.
 - [x] Phase 78: The first hour (a guide and a practice yard in each starting city, a card and a light that lead new characters through their first steps, fifteen tips, "What next?" when there is no quest in hand, quests for every level from 1 to 10 with a first companion and a first delve; version 0.71.0, protocol v49)
 - [x] Phase 79: Class lessons (three quests for each of the 14 classes, levels 3 to 17, that teach what sets it apart: holding a creature's eye, twisting songs, pulling, sleep, servants, playing dead; the trainers give them, and seven new teachers for warriors, rogues and monks; version 0.72.0, protocol v49)
 - [x] Phase 80: Levels 10 to 20 and groups (a story for each of the three cities from the Saltmarsh Fens down to the Sunken Bastion, lessons in fighting side by side that work with a hired companion too, something to do alone at every level to 20, eight new camps; version 0.73.0, protocol v49)
+- [x] Phase 81: Levels 20 to 35 (one story of eleven parts that all three cities share, two more lessons for every class, two quests for each of three dungeons, something to do alone at every level to 35, ten new camps; version 0.74.0, protocol v49)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
 - [x] Phase 67: Creatures of our own (eleven creatures modelled in Blender: four serpents, a basilisk, a harpy, a thunderhawk, a heron, a ghoul, an imp and a riftling; attack, flinch and death movements for them and for the 19 animals that had none; no creature drawn as a bare shape any more; version 0.60.0, protocol v40)
@@ -91,6 +92,22 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 81: Levels 20 to 35 (completed 2026-12-30, version 0.74.0)
+
+**Done**
+- 25 quests (`tools/far_quests.py`). One story of eleven parts for all three cities, the crown cut in three: from the Redrock Badlands through the Cinderdeep Mines, the Hollowpine Forest, the Gloomfen Bog, the Hollowmere Crypts and the Shattered Steppe to the Stormspire, and home. Six quests for those three dungeons, eight errands for one alone. Two titles, "the Crown-Breaker" and "the Twice-Taught"; a choice of two rings.
+- 28 lessons, two for each class (`HIGHER` in `tools/class_lessons.py`), for what it learns between levels 21 and 34.
+- Six new feats, seen by the server: `hold_three`, `three_ills`, `two_asleep`, `fled`, `many_struck`, `brink`.
+- Six new people at the camps of the Redrock Badlands, the Hollowpine Forest, the Gloomfen Bog and the Shattered Steppe; ten camps set by hand.
+- The validator wants something to do alone at every level from 1 to 35 for each city; five more broken copies for its self-test (768).
+- Nine new server tests: each feat with what does not count, and the story from end to end. The new people and camps were looked at in the running client.
+
+**Stubbed**
+- Nobody has yet played the stretch by hand from end to end. The new lessons were tried feat by feat in the server's tests, not played through class by class.
+- Levels 36 to 60 still have the frontier's quests, bounties and epic chains only.
+
+**Next**: a story for levels 35 to 50; homes for players; furniture to choose for halls.
 
 ### Phase 80: Levels 10 to 20 and groups (completed 2026-12-30, version 0.73.0)
 

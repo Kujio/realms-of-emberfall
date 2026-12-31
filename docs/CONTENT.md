@@ -241,7 +241,10 @@ a lesson that asks for something its class cannot have at its `min_level`. A new
 the lessons in fighting side by side (feats that need company: another player of the group, or a hired companion). Its people, quest
 items and the cloaks at the end of each story are there too; the looks of the cloaks go into `worn_as` in `content/appearance.json`.
 Camps it needs that the seed does not scatter are `SET_CAMPS` in `tools/gen_world.py`. The validator wants something to do alone at
-every level to 20 for each city; how far off its giver may be is `WIDER` in `tools/first_hour_check.py`.
+every level to 35 for each city; how far off its giver may be is `WIDER` in `tools/first_hour_check.py`.
+
+**Levels 20 to 35** (Phase 81) are in `tools/far_quests.py`, in the same form: the story of the crown, two quests for each of three
+dungeons, and errands. The second lessons of each class are `HIGHER` in `tools/class_lessons.py`.
 
 A **tip** in `tips.json` has a `when` (one of `TIP_TIMES` in `tools/first_hour_check.py`; `client/scripts/world/tip_watch.gd` and `world.gd` say
 when each comes up), a `title` and a `text`, with `{name}` for keys as above. A new `when` needs code in the client.
