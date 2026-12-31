@@ -37,7 +37,7 @@ build/release/tools/balance_sim/emberfall-balance-sim --progression --step 3   #
 | `tips.json` | the tips shown once each to new players (Phase 78); only the client reads it | by hand |
 | `halls.json` | guild halls: the three halls and who works in them, the trophies, and what crests are made of (Phase 77) | `gen_halls.py` from `tools/halls.py` |
 | `delves.json` | delves: the kinds of place, who lives there and their keepers, the twists, and what a floor pays (Phase 66) | `gen_delves.py` from `tools/delves.py` |
-| `companions.json` | who can be hired in each city, how each kind fights, what they ask and say (Phase 62) | hand (the recruiters: `gen_world.py`) |
+| `companions.json` | who can be hired in each city and at three camps, how each kind fights, what they ask and say (Phase 62) | hand (the recruiters: `gen_world.py`) |
 | `looks.json` | what a player may choose of a character's looks, and what a barber asks (Phase 75; see [MODELS.md](MODELS.md)) | hand |
 | `factions.json`, `social.json`, `skills.json`, `models.json`, `appearance.json` | factions; chat, groups, raids and guilds; skills; models (see [MODELS.md](MODELS.md)) | hand |
 
@@ -275,7 +275,7 @@ and the `people`:
  "text": "What the recruiter says of them.", "greeting": "You find it, I will hit it."}
 ```
 
-A person's `zone` is the city whose recruiter offers them (an NPC of role `recruiter`; 1 to 16 people each), and their race must be able to
+A person's `zone` is the city, or (Phase 82) the land with a camp, whose recruiter offers them (an NPC of role `recruiter`; 1 to 16 people each), and their race must be able to
 be the kind's class. A kind's `role` is `tank`, `healer`, `caster` or `archer`; its stats, common gear and spells are those of `class` at the
 hirer's level, times `hp_mult`, `damage_mult`, `heal_mult` and `threat_mult`; `range` is how far off it fights; `seen_in` is the chest piece it
 is drawn in. `uses` lists what it may use, weakest first, all from its class: `taunt`, `roar`, `strike`, `heal` and `nuke`. They can only hurt,

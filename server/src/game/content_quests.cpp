@@ -192,6 +192,22 @@ void check_lesson(const Content& c, const QuestDef& q, const std::string& w, std
 
 }  // namespace
 
+// Phase 82: who carries what a quest collects without a word of where it comes from: common creatures about its level
+// that have it on them at least one time in five, so that the guide can show their grounds.
+void find_carriers(Content& c) {
+  constexpr float kOften = 0.2f;
+  constexpr int kBelow = 10, kAbove = 3;
+  for (auto& q : c.quests)
+    for (auto& s : q.steps) {
+      if (s.type != QuestStepType::Collect || !s.drops_from.empty()) continue;
+      for (const auto& m : c.mobs) {
+        if (m.named || m.practice || m.level < q.level - kBelow || m.level > q.level + kAbove) continue;
+        const LootTable* t = c.find_loot(m.loot);
+        if (t && std::any_of(t->drops.begin(), t->drops.end(), [&](const LootDrop& d) { return d.item == s.item && d.chance >= kOften; })) s.carried_by.push_back(m.id);
+      }
+    }
+}
+
 void validate_quests(const Content& c, std::vector<std::string>& e) {
   std::set<std::string> ids;
   auto quest_npc = [&](const std::string& id, const std::string& w, const char* what) {

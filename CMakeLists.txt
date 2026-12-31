@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22...4.3)
 
 project(emberfall
-  VERSION 0.74.0
+  VERSION 0.75.0
   DESCRIPTION "Realms of Emberfall game server and tools"
   LANGUAGES C CXX)
 
@@ -20,6 +20,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 option(EF_WERROR "Treat compiler warnings as errors" ON)
 option(EF_SANITIZE "Build with AddressSanitizer + UndefinedBehaviorSanitizer" OFF)
 option(EF_BUILD_TESTS "Build unit tests" ON)
+option(EF_PLAYTHROUGH "Build the robot player (Linux)" ON)
 option(EF_FUZZ "Build the libFuzzer targets (Clang only)" OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -52,6 +53,9 @@ endif()
 add_subdirectory(server)
 add_subdirectory(tools/bot)
 add_subdirectory(tools/balance_sim)
+if(UNIX AND EF_PLAYTHROUGH)
+  add_subdirectory(tools/playthrough)
+endif()
 if(EF_FUZZ)
   add_subdirectory(tools/fuzz)
 endif()

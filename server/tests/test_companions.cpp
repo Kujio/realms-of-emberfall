@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <set>
 
 #include "game/groups.hpp"
 #include "game/raids.hpp"
@@ -219,6 +220,34 @@ TEST_CASE("companions: the way out of a strike is short and clear of all of them
 }
 
 // ---------------------------------------------------------------- hiring
+
+TEST_CASE("companions: the camps nearest the dungeons have a recruiter too, with one of each kind", "[companions][zone]") {
+  for (const char* camp : {"duskmere_shore", "redrock_badlands", "shattered_steppe"}) {
+    CAPTURE(camp);
+    Zone zone(*content().find_zone(camp), content(), kDt, 5);
+    RecordingSink sink;
+    const NpcEntity* n = zone.find_npc(recruiter_of(zone));
+    REQUIRE(n);
+    auto init = at(n->def->x + 2.0f, n->def->z, "Hirer", 30);
+    const auto me = zone.add_player(init);
+    zone.find(me)->coin = 100000;
+    zone.tick(1, sink);
+    zone.recruiter_open(me, n->id, sink);
+    const auto offers = sink.last<proto::CompanionOffers>(me);
+    REQUIRE(offers);
+    std::set<std::string> kinds;
+    for (const auto& o : offers->people) {
+      const CompanionDef* d = cc().find(o.id);
+      REQUIRE(d);
+      CHECK(d->zone == camp);
+      kinds.insert(d->kind);
+    }
+    REQUIRE(offers->people.size() == 4);
+    CHECK(kinds.size() == cc().kinds.size());
+    zone.companion_hire(me, n->id, offers->people.front().id, sink);
+    CHECK(zone.find(me)->companions.size() == 1);
+  }
+}
 
 TEST_CASE("companions: hired from the recruiter of a city", "[companions][zone]") {
   Zone zone(hub(), content(), kDt, 5);

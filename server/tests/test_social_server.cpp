@@ -619,6 +619,62 @@ TEST_CASE("game masters: refused without the flag, every tool audited, bans enfo
   CHECK(told(h, gm, "[audit] Keeper (keeper)"));
 }
 
+TEST_CASE("a named creature on its way for a quest comes even if the zone is left empty meanwhile", "[quests][spawns][server]") {
+  Harness h(200, false, "");  // (an empty zone is put away after a second)
+  {
+    Client setup(h);
+    setup.login("keeper");
+    h.server->on_disconnect(setup.peer);
+  }
+  h.db.post([](db::Repository& repo, db::DbWorker&) { REQUIRE(repo.set_account_admin("keeper", true) == db::DbStatus::Ok); });
+  Client gm(h);
+  gm.login("keeper", "password123", false);
+  gm.send(proto::CharCreate{"Keeper", "highlander", "warrior", "emberhold", 0, 0});
+  h.tick();
+  gm.send(proto::EnterWorld{h.last<proto::CharCreateResult>(gm.peer)->character.id});
+  h.tick(30);
+  const QuestDef& q = *h.content.find_quest("hollowpine_captain");
+  const std::string& captain = q.steps[0].mobs[0];
+  const auto is_there = [&](const Zone& z) {
+    bool there = false;
+    z.for_each_mob([&](const MobEntity& m) { there = there || (m.def->id == captain && m.alive()); });
+    return there;
+  };
+  Zone* z = nullptr;
+  for (int i = 0; i < 20 && !z; ++i) {  // one time in four the captain is about already: that is no use here
+    gm.cmd("gm tp sunken_bastion");
+    h.tick(5);
+    z = h.server->zone("sunken_bastion");
+    REQUIRE(z);
+    if (!is_there(*z)) break;
+    z = nullptr;
+    gm.cmd("gm tp emberhold 0 0");
+    h.tick(120);
+    REQUIRE_FALSE(h.server->zone("sunken_bastion"));
+  }
+  REQUIRE(z);
+  z->find(h.last<proto::EnterWorldResult>(gm.peer)->entity_id)->quests.accept(q);
+  std::vector<EntityId> sailors;
+  z->for_each_mob([&](const MobEntity& m) {
+    if (m.def->id == "drowned_sailor") sailors.push_back(m.id);
+  });
+  REQUIRE_FALSE(sailors.empty());
+  for (const EntityId id : sailors) z->gm_kill_mob(id, *h.server);
+  gm.cmd("gm tp emberhold 0 0");
+  h.tick(200);
+  REQUIRE(h.server->zone("sunken_bastion"));  // kept for the captain
+  bool came = false;
+  for (int i = 0; i < 20 * 600 && !came; ++i) {
+    h.tick();
+    z = h.server->zone("sunken_bastion");
+    REQUIRE(z);
+    came = is_there(*z);
+  }
+  CHECK(came);
+  h.tick(200);
+  CHECK_FALSE(h.server->zone("sunken_bastion"));  // and then put away as ever
+}
+
 TEST_CASE("hostile social traffic never crashes the server", "[social][server][fuzz]") {
   Harness h;
   Client a(h);

@@ -307,6 +307,7 @@ struct PlayerEntity {
   bool factions_dirty = false;     // send FactionStandings at the end of the tick
   QuestBook quests;                // quest progress (persisted as JSON)
   bool journal_dirty = false;      // send QuestJournal at the end of the tick
+  std::ptrdiff_t goods_lost = 0;   // Phase 82: of how many quests they had lost what they were given, when it was last sent
   bool hide_helmet = false;        // Phase 73: nobody is told of the helmet they wear (saved with their social lists)
   bool titles_dirty = true;        // Phase 61: look at which titles they have earned at the end of the tick
   std::optional<std::vector<const TitleDef*>> titles;  // ... those they had when last looked (none yet: just arrived)
@@ -992,6 +993,7 @@ class Zone {
   // The zone line a point is inside, if any.
   const ZoneLineDef* zone_line_at(float x, float z) const;
   bool has_player_corpses() const;
+  bool rare_on_its_way() const;  // Phase 82: one promised to somebody's quest has yet to come
   // Factions (zone_factions.cpp).
   int standing(const PlayerEntity& p, std::string_view faction) const;
   Regard regard(const PlayerEntity& p, std::string_view faction) const;
@@ -1178,6 +1180,7 @@ class Zone {
     int alive = 0;
     const MobDef* rare = nullptr;  // the named rare that sometimes takes a member's place
     bool rare_alive = false;
+    bool rare_next = false;  // Phase 82: one of the place fell while somebody there had a quest for the rare: it is next
     // Phase 36: the patrol's points, settled on open ground once when the zone loads (a road stretch's points, or
     // the spawn's own route); empty = no patrol.
     std::vector<Vec3> route{};
@@ -1713,6 +1716,11 @@ class Zone {
   // Phase 60: takes a quest on (whatever the giver hands over with it included). "" = taken, else why not.
   std::string take_quest(PlayerEntity& p, const QuestDef& q, ZoneSink& sink);
   // Whether the quest's giver would let them take it on today, wherever the giver is (sharing asks only those).
+  // Phase 82: the step they are on needs what the giver handed over, and they have it nowhere any more (it went with a
+  // body, or was thrown away): that step, else nullptr. The giver has another.
+  const QuestStepDef* quest_goods_lost(const PlayerEntity& p, const QuestDef& q) const;
+  std::ptrdiff_t count_goods_lost(const PlayerEntity& p) const;
+  void quest_goods_again(PlayerEntity& p, const NpcEntity& n, const QuestDef& q, ZoneSink& sink);
   bool could_take(const PlayerEntity& p, const QuestDef& q) const;
   // Phase 60 (zone_guide.cpp): the marks and goals a player's maps and name plates show.
   struct GuidePerson {
@@ -1786,6 +1794,8 @@ class Zone {
 
   // --- mobs (zone_mobs.cpp)
   EntityId spawn_group_member(std::size_t group);
+  // Phase 82: somebody in the zone is on a quest's step that asks for this creature.
+  bool sought(const MobDef& m) const;
   void mob_think(MobEntity& m, ZoneSink& sink);
   void mob_move_toward(MobEntity& m, const Vec3& to, float speed, float stop_distance);
   void set_mob_state(MobEntity& m, AiState s);

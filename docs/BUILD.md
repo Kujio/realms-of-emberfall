@@ -13,6 +13,7 @@
 | `tools/gen_classes.py` | Generates every class's abilities, spells and songs, the pets, scrolls, summoned items, trainers and the practice lockbox (output committed; `--check` for CI) |
 | `tools/gen_spells.py` | The Cleric and Wizard spell lines (used by `gen_classes.py`; running it regenerates everything through `gen_classes.py`) |
 | `tools/balance_sim/` | Balance simulator v1 (`emberfall-balance-sim`): every class solo-kills even-level mobs in a real headless zone; prints time to kill, win rate, health left and mana use, and flags outliers |
+| `tools/playthrough/` | The robot player (`emberfall-playthrough`): plays characters from level 1 along the real quests in the real server, to find what cannot be finished (Linux) |
 | `tools/gen_phase2_content.py` | Generates the placeholder mobs, loot tables, and test-zone spawns (output committed) |
 | `content/models.json`, `content/appearance.json` | Models, animation maps and held-item visuals; race/gender and class looks (see [MODELS.md](MODELS.md)) |
 | `tools/gen_models.py` | Generates the Emberfall Basic starter GLB models in `client/assets/models/emberfall_basic/` (output committed; `--check` for CI) |
@@ -408,4 +409,23 @@ in the empty places: one player with three, two with four, and six players to co
 ./build/release/tools/balance_sim/emberfall-balance-sim --bosses --mobs the_taproot_20,timber_wolf --delve 10   # as on floor 10 of a delve: a keeper, a whole pack of others
 ./build/release/tools/balance_sim/emberfall-balance-sim --bosses --fights 8 --strict          # what CI runs: pairs must win half of theirs
 ```
+
+## Robot player
+
+`emberfall-playthrough` (Phase 82) plays the game in a real server, without a network or a screen, much faster than a person could. For its
+quests it goes by what a client is told: it takes them from whoever offers them, goes where the guide points and answers the dialogs. (The
+way there, and what it sees around it, it takes from the server's own zone and the content.) It fights with its class's abilities, sells,
+buys gear and scrolls, hires company for dungeons, and fetches its body when it dies.
+
+```sh
+R=build/release/tools/playthrough/emberfall-playthrough
+$R --road --to 10 --hours 4 --jobs "$(nproc)" --strict          # what CI runs: every class from level 1 to 10
+$R --road --to 35 --hours 14 --jobs 14 --json road.json         # before a release: the whole road (minutes on a big machine)
+$R --quests --to 35 --hours 3 --jobs 14                         # before a release: every quest but epics, crafting and those that come again, each with a new character fit for it
+$R --quest hollowpine_captain --hear                            # one quest, saying what it does and what the game tells it
+```
+
+`--strict` fails if a class does not reach the level in its hours, or (`--quests`) if a quest is not done. The report of a road
+lists the time at each level, the deaths, and the quests set aside with the reason. A quest it cannot do is not always the game's
+fault: `--hear` shows which. It is no expert player, so what it manages, a person can.
 

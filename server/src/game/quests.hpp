@@ -110,6 +110,10 @@ struct QuestStepDef {
   std::string how;                      // Phase 78: how it is done, for a beginner ("" = said nowhere)
   std::vector<std::string> drops_from;  // collect: mobs that drop `item` while on the step
   float chance = 0.5f;                  // ... with this chance per kill
+  std::vector<std::string> carried_by;  // Phase 82, not in the content: who has `item` on them anyway, near the quest's level
+
+  // Whom to go after for it (empty: made or traded for, anywhere).
+  const std::vector<std::string>& quarry() const { return type == QuestStepType::Kill ? mobs : drops_from.empty() ? carried_by : drops_from; }
   std::string text;                     // the journal line ("Slay ember rats")
   std::string say;                      // what `npc` says when the step completes (talk)
 };

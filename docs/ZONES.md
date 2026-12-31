@@ -177,5 +177,6 @@ into `content/mobs.json`; anything they cast is in `content/mob_spells.json`. A 
 [CONTENT.md](CONTENT.md).
 
 Each may carry a `message` the mob says aloud. A dungeon spawn may name a `rare` (a named mob) and
-`rare_chance`: a respawn is the rare that often, one at a time. Bosses are `boss` and `named`; their
+`rare_chance`: a respawn is the rare that often, one at a time. Outside raids it is the rare for certain (Phase 82) if
+somebody in the zone was on a quest step asking for it when the one in its place fell, or is when the place fills again. Bosses are `boss` and `named`; their
 loot tables (built by `tools/gen_items.py`) carry their dungeon's named items.

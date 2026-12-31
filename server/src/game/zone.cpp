@@ -556,6 +556,10 @@ bool Zone::has_player_corpses() const {
   return std::any_of(corpses_.begin(), corpses_.end(), [](const auto& kv) { return kv.second.player_corpse; });
 }
 
+bool Zone::rare_on_its_way() const {
+  return std::any_of(groups_.begin(), groups_.end(), [](const SpawnGroup& g) { return g.rare_next && !g.rare_alive; });
+}
+
 bool Zone::entity_position(EntityId id, Vec3& out) const {
   if (auto it = players_.find(id); it != players_.end()) {
     out = it->second.pos;
@@ -908,7 +912,10 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     send_player_stats(p, sink, false);
     send_pet_status(p, sink, false);
     send_companions(p, sink, false);
-    if (p.inv_dirty) send_inventory(p, sink);
+    if (p.inv_dirty) {
+      if (count_goods_lost(p) != p.goods_lost) p.journal_dirty = true;  // (it says whom to ask for another)
+      send_inventory(p, sink);
+    }
     send_character_sheet(p, sink, false);
     if (p.factions_dirty) send_factions(p, sink);
     if (p.feats && (tick_ + p.id) % guide_every == 0) feats_each_second(p, sink);  // Phase 79

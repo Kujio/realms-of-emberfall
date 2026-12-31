@@ -3617,3 +3617,15 @@ is another game's race name, and it was replaced.
 - **Sleepers are counted within 50 m, foes held only within the reach of a fight.** One puts creatures to sleep from afar on purpose; "holding" three means that they are at you.
 - **The rewards are small again** (about a fifth of a level). Levels 21 to 27 were already rich in frontier quests: with these, all the quests done once are worth some 23 levels' experience between 20 and 35, more than enough without fighting for its own sake.
 - **A giver may be five zones off from level 25.** At four, a character alone had nothing at levels 29 to 36: the Gloomfen Bog and the Shattered Steppe are five zones from any city.
+
+## Phase 82: The robot player
+
+- **It plays in the server's own code, not over the network.** A zone runs as fast as the machine allows, so all fourteen classes get to level 35 in minutes. The network, the login and the client have their own tests.
+- **For its quests it goes by what a client is told**: the offers, the dialogs, the guide's goals. A quest it cannot follow by those is one a player cannot follow either. The way around walls, and what stands about, it takes from the zone itself: finding a path by eye is not what is tested here.
+- **It is a mediocre player on purpose.** Its fighting is a short list of rules for each class. What it can do, a person can; what it cannot is looked at before the game is changed.
+- **In CI it plays levels 1 to 10 only, and fails only if a class does not get there in four game hours** (they take 0.8 to 1.4). A single quest set aside does not fail it: any change to the content shifts the dice, and a check that fails by luck is soon ignored. The whole road is for before a release.
+- **A named creature somebody seeks comes for sure, the next time its place fills.** This is settled when the one in its place falls, so whoever steps out to sell does not lose it. For everybody else it is one time in four as before, and so is what it drops worth. In raids it stays a matter of luck.
+- **The giver of a lost letter has another, with no charge and no limit.** Quest goods cannot be sold or traded, and it is given only while the step needs it and none is carried. While a body still lies somewhere, the guide leads to the body first.
+- **Who carries what a quest collects is worked out when the content loads**: common creatures of about the quest's level whose loot has it at least one time in five. Written by hand it would go out of date with the loot.
+- **Recruiters at three camps, not at every one.** These are the ones by the dungeons of levels 15 to 45 whose quests ask for company. The fee is the same as in the cities. Each camp has four people to a city's eight, so a city still offers more choice.
+- **The pace was left alone.** With all the quests, the robot reaches level 20 in about three game hours and 35 in six to ten, about a third of the simulator's time for fighting alone. It never reads, looks around or loses its way, so a person takes longer. The curve is meant to be steep from 50 on, and that is untouched.

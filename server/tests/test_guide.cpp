@@ -129,6 +129,7 @@ TEST_CASE("the guide shows the grounds of what a quest hunts", "[guide][zone]") 
 
 TEST_CASE("every step of every quest leads somewhere", "[guide][content]") {
   // From the giver's own zone, each kill, collect-from-kills and talk step has a goal (made and traded goods have none).
+  // Phase 82: so has what common creatures carry anyway.
   std::map<std::string, std::vector<const QuestDef*>> by_zone;
   for (const auto& q : content().quests)
     if (const NpcDef* n = content().find_npc(q.giver)) by_zone[n->zone].push_back(&q);
@@ -139,7 +140,7 @@ TEST_CASE("every step of every quest leads somewhere", "[guide][content]") {
     for (const QuestDef* q : quests)
       for (std::size_t step = 0; step <= q->steps.size(); ++step) {
         const bool talk = step < q->steps.size() && q->steps[step].type == QuestStepType::Talk;
-        const bool hunt = step < q->steps.size() && (q->steps[step].type == QuestStepType::Kill || !q->steps[step].drops_from.empty());
+        const bool hunt = step < q->steps.size() && (q->steps[step].type == QuestStepType::Kill || !q->steps[step].quarry().empty());
         if (step < q->steps.size() && !talk && !hunt) continue;
         if (talk && !q->steps[step].item.empty()) continue;  // (a delivery points at its receiver only while the goods are carried)
         // Whoever is seen on their rounds may be indoors at this hour.
@@ -158,6 +159,78 @@ TEST_CASE("every step of every quest leads somewhere", "[guide][content]") {
         at_home.sink.clear();
       }
   }
+}
+
+TEST_CASE("a letter that is lost is given again, and the guide leads back to who has it", "[guide][quests][zone]") {
+  const QuestDef& q = quest("letter_to_thornwood");
+  const NpcDef& giver = *content().find_npc(q.giver);
+  const std::string letter = q.steps[0].item;
+  Place town(giver.zone.c_str());
+  const EntityId id = town.enter("Courier", 5, giver.x + 2, giver.z);
+  const EntityId npc = town.npc(giver.id);
+  REQUIRE(npc);
+  const auto asks = [&] {
+    town.zone.npc_talk(id, npc, town.sink);
+    const auto d = town.sink.last<proto::NpcDialog>(id);
+    REQUIRE(d);
+    return std::any_of(d->options.begin(), d->options.end(), [&](const proto::DialogOption& o) { return o.key == "again:" + q.id; });
+  };
+  const auto led_back = [&] {
+    town.zone.find(id)->journal_dirty = true;
+    const auto goals = Place::goals(town.guide(id), q.id.c_str());
+    return std::any_of(goals.begin(), goals.end(), [&](const proto::QuestGoal& g) { return g.kind == kPerson && g.npc_id == npc; });
+  };
+  const auto carries = [&] { return town.zone.carried(*town.zone.find(id), letter); };
+  town.zone.npc_choose(id, npc, "accept:" + q.id, town.sink);
+  REQUIRE(carries() == 1);
+  CHECK_FALSE(asks());
+  town.zone.npc_choose(id, npc, "again:" + q.id, town.sink);  // (not for one who still has it)
+  CHECK(carries() == 1);
+  CHECK_FALSE(led_back());
+
+  SlotCode at = kNoSlot;
+  town.zone.find(id)->inv.for_each([&](SlotCode slot, const ItemStackState& st) {
+    if (st.item_id == letter) at = slot;
+  });
+  town.sink.clear();
+  town.zone.destroy_item(id, at, letter, town.sink);
+  REQUIRE(carries() == 0);
+  town.tick();
+  const auto j = town.sink.last<proto::QuestJournal>(id);
+  REQUIRE(j);
+  CHECK(j->quests[0].text.find(giver.name) != std::string::npos);  // (told at once, without anything else happening)
+  CHECK(led_back());
+  CHECK(asks());
+  town.zone.npc_choose(id, npc, "again:" + q.id, town.sink);
+  CHECK(carries() == 1);
+  CHECK_FALSE(asks());
+  CHECK_FALSE(led_back());
+}
+
+TEST_CASE("what a quest collects from common creatures is shown where they live", "[guide][content]") {
+  // (A robot player found twelve such quests that showed nothing at all.)
+  for (const char* id : {"shore_skins", "tansys_carapaces", "tansys_whiskers", "briar_charms", "cragfoot_shells", "tavish_trinkets", "gills_shells", "redrock_skins", "redrock_golems",
+                         "hollowpine_silk", "gloomfen_ichor", "steppe_sigils"}) {
+    const QuestDef& q = quest(id);
+    INFO(id);
+    REQUIRE_FALSE(q.steps[0].carried_by.empty());
+    for (const auto& m : q.steps[0].carried_by) {
+      const MobDef* mob = content().find_mob(m);
+      REQUIRE(mob);
+      CHECK_FALSE(mob->named);
+      CHECK(mob->level <= q.level + 3);
+    }
+  }
+  // In the zone itself where they live there, and not when enough are carried: then it is back to who asked.
+  const QuestDef& q = quest("tansys_whiskers");
+  Place glade(q.zone.c_str());
+  const auto& safe = glade.zone.def().safe_spawn;
+  const EntityId p = glade.enter("Ratter", 3, safe.x, safe.z);
+  glade.zone.find(p)->quests.accept(q);
+  glade.zone.find(p)->journal_dirty = true;
+  const auto goals = Place::goals(glade.guide(p), q.id.c_str());
+  REQUIRE_FALSE(goals.empty());
+  for (const auto& g : goals) CHECK(g.kind == kHunt);
 }
 
 TEST_CASE("a bounty has a mark of its own, gone once it is done for the day", "[guide][daily][zone]") {

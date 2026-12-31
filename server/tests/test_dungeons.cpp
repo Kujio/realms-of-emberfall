@@ -438,6 +438,77 @@ TEST_CASE("named rares take their trash type's place, one at a time", "[dungeons
   CHECK(plain == 3);
 }
 
+TEST_CASE("a named rare comes for whoever has a quest for it", "[dungeons][spawns][quests]") {
+  const QuestDef& q = *content().find_quest("hollowpine_captain");
+  const std::string& captain = q.steps[0].mobs[0];
+  ZoneDef z = test_zone();
+  MobSpawn sp;
+  sp.mob = "drowned_sailor";
+  sp.x = 100;
+  sp.z = 100;
+  sp.count = 1;
+  sp.radius = 1;
+  sp.rare = captain;
+  sp.rare_chance = 0.0001f;
+  z.spawns.push_back(sp);
+  const auto comes = [&](bool asked, bool raid, bool leaves = false) {
+    z.raid = raid;
+    Zone zone(z, content(), kDt, 5);
+    RecordingSink sink;
+    const EntityId p = zone.add_player(at(10, 10, "Seeker", 60));
+    if (asked) zone.find(p)->quests.accept(q);
+    EntityId there = 0;
+    zone.for_each_mob([&](const MobEntity& m) { there = m.id; });
+    REQUIRE(zone.find_mob(there)->def->id == "drowned_sailor");
+    zone.gm_kill_mob(there, sink);
+    if (leaves) zone.remove_player(p, sink);
+    for (std::uint32_t t = 1; t <= 20 * 700; ++t) zone.tick(t, sink);
+    bool come = false;
+    zone.for_each_mob([&](const MobEntity& m) { come = come || m.def->id == captain; });
+    return come;
+  };
+  CHECK(comes(true, false));
+  CHECK(comes(true, false, true));  // (settled when the one in its place fell: they may step out meanwhile)
+  CHECK_FALSE(comes(false, false));
+  CHECK_FALSE(comes(true, true));  // (not in a raid's dungeon: there it is a matter of luck)
+}
+
+TEST_CASE("a rare slain too early is not half an hour away for whoever needs it next", "[dungeons][spawns][quests]") {
+  const QuestDef& q = *content().find_quest("hollowpine_captain");
+  ZoneDef z = test_zone();
+  MobSpawn sp;
+  sp.mob = "drowned_sailor";
+  sp.x = 100;
+  sp.z = 100;
+  sp.count = 1;
+  sp.radius = 1;
+  sp.rare = q.steps[0].mobs[0];
+  sp.rare_chance = 1.0f;
+  z.spawns.push_back(sp);
+  const MobDef& captain = *content().find_mob(sp.rare);
+  const int common = static_cast<int>(content().find_mob(sp.mob)->respawn_seconds);
+  REQUIRE(captain.respawn_seconds > static_cast<float>(2 * common));
+  const auto back_by = [&](bool asked) {
+    Zone zone(z, content(), kDt, 5);
+    RecordingSink sink;
+    const EntityId p = zone.add_player(at(10, 10, "Seeker", 60));
+    const auto there = [&] {
+      EntityId id = 0;
+      zone.for_each_mob([&](const MobEntity& m) {
+        if (m.def == &captain && m.state != AiState::Dead && m.state != AiState::Respawn) id = m.id;
+      });
+      return id;
+    };
+    REQUIRE(there() != 0);
+    zone.gm_kill_mob(there(), sink);
+    if (asked) zone.find(p)->quests.accept(q);  // taken on only afterwards
+    for (std::uint32_t t = 1; t <= 20u * static_cast<std::uint32_t>(common + 20); ++t) zone.tick(t, sink);
+    return there() != 0;
+  };
+  CHECK(back_by(true));
+  CHECK_FALSE(back_by(false));
+}
+
 TEST_CASE("a boss's adds leave when it dies, and a blast around it lands even while a pet tanks", "[dungeons][specials]") {
   Fight f("the_rattle_king", {{1.5f, 0}});
   f.run(10);

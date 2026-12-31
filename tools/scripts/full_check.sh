@@ -10,7 +10,7 @@
 # Stages, in three steps:
 #   1. Configure, then build the release, asan and fuzz presets at the same time.
 #   2. At the same time, each server on its own ports:
-#        unit tests (release and ASan, both in parallel, at low priority), the balance and progression simulators,
+#        unit tests (release and ASan, both in parallel, at low priority), the balance and progression simulators, the robot player's first levels,
 #        the live bot test (release and ASan), the smoke test (ASan), the content, protocol and generator
 #        checks, clang-tidy, and one Godot lane: import, zone export check, client tests, Windows export, client e2e.
 #   3. The load test alone, so nothing else skews its tick times.
@@ -70,7 +70,7 @@ content_checks() {
 # As in CI, with whichever clang-tidy there is (a newer one may ask for more than CI's).
 tidy() {
   command -v run-clang-tidy > /dev/null || { echo "no clang-tidy here: left to CI"; return 0; }
-  nice -n 10 run-clang-tidy -p build/fuzz -quiet -j "$third" 'server/src|tools/bot|tools/balance_sim' && echo "clang-tidy ok"
+  nice -n 10 run-clang-tidy -p build/fuzz -quiet -j "$third" 'server/src|tools/bot|tools/balance_sim|tools/playthrough' && echo "clang-tidy ok"
 }
 
 simulators() {
@@ -78,6 +78,8 @@ simulators() {
   "$sim" --fights 8 > /dev/null || { echo "FAIL: balance simulator"; return 1; }
   "$sim" --progression --step 3 --fights 4 --factor 1.4 --strict > /dev/null || { echo "FAIL: progression simulator"; return 1; }
   "$sim" --bosses --fights 8 --strict > /dev/null || { echo "FAIL: boss simulator"; return 1; }
+  # A few at a time, and after the others: the live tests beside it need their share of the machine.
+  nice -n 10 build/release/tools/playthrough/emberfall-playthrough --road --to 10 --hours 4 --jobs "$(( third / 2 > 1 ? third / 2 : 1 ))" --strict || { echo "FAIL: robot player"; return 1; }
   echo "simulators passed"
 }
 

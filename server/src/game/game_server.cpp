@@ -218,7 +218,8 @@ void GameServer::unload_idle_zones() {
     Zone& z = *it->second;
     // Player corpses keep a zone loaded (they are saved, but a loaded zone is simplest to rez in).
     // Phase 65: so does a world event, whether or not anybody has come yet.
-    if (z.def().persistent || z.player_count() > 0 || z.has_player_corpses() || z.event() || z.delve() || hall_copies_.contains(it->first)) {  // (Phase 66: delves_tick sees to a delve; Phase 77: halls_tick to a hall)
+    // Phase 82: and a named creature that is to come for somebody's quest (they may have gone to sell meanwhile).
+    if (z.def().persistent || z.player_count() > 0 || z.has_player_corpses() || z.rare_on_its_way() || z.event() || z.delve() || hall_copies_.contains(it->first)) {  // (Phase 66: delves_tick sees to a delve; Phase 77: halls_tick to a hall)
       zone_empty_since_[it->first] = tick_;
       ++it;
       continue;

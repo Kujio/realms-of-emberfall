@@ -158,6 +158,7 @@ NPC_MODELS: dict[str, str] = {
     'cragmouth_outfitter_tamsin': 'polyfork_dwarf_berserker', 'cragmouth_provisioner_brannigan': 'polyfork_dwarf_priest',
     'cragmouth_recruiter': 'polyfork_dwarf_berserker', 'emberhold_recruiter': 'polyfork_human_warrior',
     'thornwood_recruiter': 'polyfork_elf_hunter',
+    'duskmere_recruiter': 'pf_cove_trader', 'redrock_recruiter': 'pf_strategist', 'steppe_recruiter': 'polyfork_human_warrior',  # Phase 82
     'cragmouth_delver': 'polyfork_dwarf_berserker', 'emberhold_delver': 'polyfork_human_assassin', 'thornwood_delver': 'polyfork_elf_assassin',
     'cragmouth_barber': 'folk_dwarf_woman_cloth', 'emberhold_barber': 'pf_tradesman', 'thornwood_barber': 'folk_elf_woman_leather',
     'cragmouth_herald': 'polyfork_gnome_warrior', 'emberhold_herald': 'pf_strategist', 'thornwood_herald': 'polyfork_elf_mage',

@@ -13,7 +13,7 @@ COPY server server
 COPY tools/bot tools/bot
 COPY tools/balance_sim tools/balance_sim
 COPY content content
-RUN cmake --preset release \
+RUN cmake --preset release -DEF_PLAYTHROUGH=OFF \
  && cmake --build --preset release \
  && ctest --preset release
 
