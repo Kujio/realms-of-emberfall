@@ -816,6 +816,25 @@ TEST_CASE("feats: slain on the run, and not after the fright has worn off", "[le
   }
 }
 
+TEST_CASE("feats: slain in the very moment the fright ends is not slain on the run", "[lessons][feats][higher]") {
+  for (const bool ending : {true, false}) {
+    Field f("monk", 34, {}, feat::kFled);
+    const EntityId m = f.spawn(foe(34), 0, -2);
+    f.m(m).stunned_until = f.zone.now() + 100000;
+    for (int i = 0; i < 40 && f.zone.find_mob(m) && f.m(m).alive(); ++i) {
+      ActiveBuff dread = build_buff(*content().find_spell("dread_of_the_tomb"), 34, f.me, f.p().char_id, "Pupil", f.zone.now(), 1.0f / kDt, content().rules.spells);
+      REQUIRE((dread.control() & kControlFear) != 0);
+      for (ControlLine& c : dread.controls) c.expires_tick = f.zone.now() + (ending ? 0 : 1000);
+      f.m(m).buffs = {dread};
+      f.m(m).hp = 1;
+      f.use("crane_strike", m);
+    }
+    REQUIRE((!f.zone.find_mob(m) || !f.m(m).alive()));
+    INFO((ending ? "ending" : "still afraid"));
+    CHECK(f.done() != ending);
+  }
+}
+
 TEST_CASE("feats: three caught by one spell, whether it burns at once or for a while", "[lessons][feats][higher]") {
   for (const auto& [cls, level, spell] : {std::tuple{"wizard", 32, "firestorm_halo"}, std::tuple{"bard", 33, "canticle_of_cinders"}}) {
     Field f(cls, level, {spell}, feat::kManyStruck);
@@ -861,8 +880,23 @@ TEST_CASE("feats: healed from the brink, and not before", "[lessons][feats][high
   f.p().hp = 1;
   f.cast(0, f.me);
   CHECK_FALSE(f.done());  // oneself
-  f.m(friendly).hp = f.m(friendly).stats.max_hp / 5;
-  f.cast(0, friendly);
+  // The line itself, on the hair: not at three tenths, but one short of it.
+  const auto heal_from = [&](int hp) {  // (it mends by itself while the prayer is said: so held there until it lands)
+    f.p().mana = f.p().stats.max_mana;
+    f.ready("greater_restoration");
+    f.m(friendly).stats.max_hp = 100;
+    f.m(friendly).hp = hp;
+    f.zone.cast_spell(f.me, 0, friendly, f.sink);
+    REQUIRE(f.p().cast.casting());
+    REQUIRE(f.until(20 * 30, [&] {
+      if (f.p().cast.casting()) f.m(friendly).hp = hp;
+      return !f.p().cast.casting();
+    }));
+    CHECK(f.m(friendly).hp > hp + 50);
+  };
+  heal_from(30);
+  CHECK_FALSE(f.done());
+  heal_from(29);
   CHECK(f.done());
 
   Field h("cleric", 28, {"mending_aura"}, feat::kBrink, true);  // a slow healing counts by where it finds them

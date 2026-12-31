@@ -15,7 +15,7 @@ constexpr float kHoldReach = 20.0f;  // ... and as far as those one holds at onc
 constexpr float kAsleepReach = 50.0f;
 constexpr float kLeftAlone = 0.25f;  // Phase 80: a creature that has lost no more than this share of its health to a group was left alone
 
-constexpr float kAllButDead = 0.3f;  // Phase 81: somebody on the brink has less than this share of their health left
+constexpr std::int64_t kAllButDeadPct = 30;  // Phase 81: somebody on the brink has less than this much of their health left
 
 bool slows_steps(const ActiveBuff& b) {
   return std::any_of(b.mods.begin(), b.mods.end(), [](const StatMod& m) { return m.stat == BuffStat::MoveSpeedPct && m.value < 0.0f; });
@@ -53,7 +53,9 @@ void Zone::feats_on_kill(const MobEntity& m, const std::vector<std::int64_t>& pa
     if (std::none_of(m.damage_by.begin(), m.damage_by.end(), [&](const auto& d) { return d.first == cid; })) continue;
     if (std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) { return b.caster == p->id && ((b.control() & kControlRoot) != 0 || slows_steps(b)); }))
       feat_done(*p, feat::kCaught, sink);
-    if (std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) { return b.caster == p->id && (b.control() & kControlFear) != 0; }))
+    if (std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) {
+          return b.caster == p->id && std::any_of(b.controls.begin(), b.controls.end(), [&](const ControlLine& c) { return c.bit == kControlFear && c.expires_tick > tick_; });
+        }))
       feat_done(*p, feat::kFled, sink);  // Phase 81
     if (!worn(*p, EquipSlot::Primary)) feat_done(*p, feat::kBareWin, sink);
     if (!m.noted(cid, MobEntity::kHurtThem)) {
@@ -114,7 +116,7 @@ void Zone::feat_mended(PlayerEntity& healer, EntityId whom, ZoneSink& sink) {
 }
 
 void Zone::feat_brink(PlayerEntity& healer, int hp_before, int max_hp, ZoneSink& sink) {
-  if (static_cast<float>(hp_before) < kAllButDead * static_cast<float>(max_hp)) feat_done(healer, feat::kBrink, sink);
+  if (std::int64_t{hp_before} * 100 < kAllButDeadPct * max_hp) feat_done(healer, feat::kBrink, sink);
 }
 
 void Zone::note_mended(const PlayerEntity& healer, const Vec3& from, EntityId whom, MobEntity::Fought what) {

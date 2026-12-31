@@ -101,7 +101,7 @@ the gaps recorded below.
 - Six new feats, seen by the server: `hold_three`, `three_ills`, `two_asleep`, `fled`, `many_struck`, `brink`.
 - Six new people at the camps of the Redrock Badlands, the Hollowpine Forest, the Gloomfen Bog and the Shattered Steppe; ten camps set by hand.
 - The validator wants something to do alone at every level from 1 to 35 for each city; five more broken copies for its self-test (768).
-- Eight new server tests: each feat with what does not count, and the story from end to end. The new people and camps were looked at in the running client.
+- Nine new server tests: each feat with what does not count, and the story from end to end. The new people and camps were looked at in the running client.
 
 **Stubbed**
 - Nobody has yet played the stretch by hand from end to end. The new lessons were tried feat by feat in the server's tests, not played through class by class.
