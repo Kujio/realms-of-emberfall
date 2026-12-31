@@ -311,6 +311,15 @@ std::string Robot::where_in_quest() {
   return a ? a->id + "/" + std::to_string(a->step) + "/" + std::to_string(a->count) : "";
 }
 
+// (Also in the midst of a fight: a step may be done, and the next ask for something else of the same creatures.)
+void Robot::mind_step() {
+  const QuestDef* q = quest_.empty() ? nullptr : content_.find_quest(quest_);
+  const ActiveQuest* a = q ? me_->quests.find(quest_) : nullptr;
+  const QuestStepDef* s = a && a->step >= 0 && a->step < static_cast<int>(q->steps.size()) ? &q->steps[static_cast<std::size_t>(a->step)] : nullptr;
+  feat_ = s && s->act == act::kFeat ? s->what : "";
+  if (!s || s->act != act::kAbility) to_use_ = nullptr;
+}
+
 bool Robot::do_quests() {
   const QuestDef* best = nullptr;
   int best_step = 0;
@@ -361,8 +370,7 @@ bool Robot::do_quests() {
     return set_aside(*best, "goes to and fro"), true;
   }
   if (progress_deaths_ >= 3) return set_aside(*best, "died three times at it"), true;
-  feat_ = s && s->act == act::kFeat ? s->what : "";
-  if (!s || s->act != act::kAbility) to_use_ = nullptr;
+  mind_step();
   if (bare_ && feat_ != feat::kBareWin) bare_ = false, inv_seen_ = 0;
   return pursue(*best, best_step);
 }

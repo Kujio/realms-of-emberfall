@@ -101,16 +101,16 @@ The protocol stays at v49 and the database at schema v20. Clients of 0.74.0 can 
 **Why**: the last four phases added over a hundred quests and lessons. Each was tested by itself, but nobody had walked the whole road.
 
 **Done**
-- **The robot player** (`tools/playthrough/`, `emberfall-playthrough`). It plays a character in a real zone server with the real content: takes the quests on offer, goes where the guide points, fights with its class's abilities, sells, buys, learns, hires company, dies and fetches its body. `--road` plays each class from its first steps to a level, `--quests` each quest alone with a character fit for it. How to run it is in [BUILD.md](BUILD.md).
+- **The robot player** (`tools/playthrough/`, `emberfall-playthrough`). It plays a character in a real zone server with the real content: takes the quests on offer, goes where the guide points, fights with its class's abilities, sells, buys, learns, hires company, dies and fetches its body. `--road` plays each class from its first steps to a level, `--quests` each quest alone with a character fit for it (all but epics, crafting, and those that can be done again and again). How to run it is in [BUILD.md](BUILD.md).
 - **What it found, and what was done about it:**
-  - Named creatures that come one time in four could keep a quest waiting for hours. For whoever is on a quest for one, it now comes the next time its place fills, and its place does not stay empty for half an hour after it was slain too early.
+  - Named creatures that come one time in four could keep a quest waiting for hours. Outside raids, for whoever is on a quest for one, it now comes the next time its place fills (the zone stays loaded until then, even if they leave), and its place does not stay empty for half an hour after it was slain too early.
   - A letter or parcel lost with a body could not be had again, and the quest was stuck unless given up. Its giver now has another, and the guide leads back to them.
   - Twelve quests that collect things from common creatures showed nothing on the map. The server now works out who carries them.
   - A bag as a reward, with no free place for it, gave a refusal that did not say why.
   - Company could be hired only in the cities, up to three lands from the dungeon. The camps of the Duskmere Shore, the Redrock Badlands and the Shattered Steppe have a recruiter each, with twelve new people for hire, one of each kind at each camp.
   - An errand meant for one player alone led to packs of three wolves that all come at once, and was the deadliest quest of the road. Those packs keep apart now.
   - Quests for named creatures and bosses now carry a hint on the guide card: what to slay first, and that company is wise.
-- **The end of it**: every class goes from level 1 to 35 in 6 to 9 game hours, with 33 deaths between the fourteen (in the first full run it took up to 14 hours, two never got there, and named creatures were waited for in vain). Of the 213 quests up to level 35, each tried by itself, 210 to 213 are done, depending on the dice; in one of the runs all of them were.
+- **The end of it**: every class goes from level 1 to 35 in 6 to 10 game hours, with 30 to 45 deaths between the fourteen, depending on the dice (in the first full run it took up to 14 hours, two never got there, and named creatures were waited for in vain). Of the 213 quests up to level 35 that `--quests` tries, each by itself, 210 to 213 are done, depending on the dice; in one of the runs all of them were.
 - The regular checks play every class from level 1 to 10 (`full_check.sh`, CI); clang-tidy covers the robot too.
 - Five new server tests.
 

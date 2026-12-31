@@ -188,14 +188,18 @@ TEST_CASE("a letter that is lost is given again, and the guide leads back to who
   CHECK(carries() == 1);
   CHECK_FALSE(led_back());
 
-  town.zone.find(id)->inv.for_each_mut([&](SlotCode, ItemStackState& st) {
-    if (st.item_id == letter) st = {};
+  SlotCode at = kNoSlot;
+  town.zone.find(id)->inv.for_each([&](SlotCode slot, const ItemStackState& st) {
+    if (st.item_id == letter) at = slot;
   });
+  town.sink.clear();
+  town.zone.destroy_item(id, at, letter, town.sink);
   REQUIRE(carries() == 0);
-  CHECK(led_back());
+  town.tick();
   const auto j = town.sink.last<proto::QuestJournal>(id);
   REQUIRE(j);
-  CHECK(j->quests[0].text.find(giver.name) != std::string::npos);
+  CHECK(j->quests[0].text.find(giver.name) != std::string::npos);  // (told at once, without anything else happening)
+  CHECK(led_back());
   CHECK(asks());
   town.zone.npc_choose(id, npc, "again:" + q.id, town.sink);
   CHECK(carries() == 1);

@@ -13,7 +13,7 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 
 ## What is new
 
-- **Named creatures come when you need them.** If you have a quest for one that is not always about, slay whoever holds its place, and it is the next to come there. Before, you could wait for hours.
+- **Named creatures come when you need them.** If you have a quest for one that is not always about, slay whoever holds its place, and it is the next to come there. Before, you could wait for hours. (In raids it is still a matter of luck.)
 - **A lost letter is not the end of a quest.** Whoever gave it to you has another, and the map shows you the way back to them.
 - **Recruiters at three camps**: the Duskmere Shore, the Redrock Badlands and the Shattered Steppe, each with four new people for hire. You no longer have to walk back to a city for company before a dungeon.
 - **The map shows where to go for twelve more quests**, those that collect things many creatures carry.

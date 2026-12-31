@@ -144,6 +144,7 @@ void Robot::think() {
     kit_at_ = now();
   }
   look_out();
+  mind_step();
   if (last_foes_.empty() && !resting_ && (trail_.empty() || horizontal_distance(trail_.back(), me_->pos) > 8.0f)) {
     trail_.push_back(me_->pos);
     if (trail_.size() > 40) trail_.erase(trail_.begin());
@@ -694,6 +695,7 @@ bool Robot::sell_off(bool now_that_we_are_here) {
   if (!visit(n, npc)) return true;
   tried_["sell"] = now() + 600.0;
   no_room_ = false;
+  looted_.clear();  // (what they had no room for may be had now; those with nothing left are passed over anyway)
   const auto shop = ask<proto::VendorWindow>(proto::VendorOpen{npc});
   if (!shop) {
     tried_["shop " + n->id] = now() + 3600.0;

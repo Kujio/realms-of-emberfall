@@ -236,6 +236,13 @@ const QuestStepDef* Zone::quest_goods_lost(const PlayerEntity& p, const QuestDef
   return s.type == QuestStepType::Talk && given && count_item(p.inv, s.item) < std::max(1, s.count) ? &s : nullptr;
 }
 
+std::ptrdiff_t Zone::count_goods_lost(const PlayerEntity& p) const {
+  return std::count_if(p.quests.active().begin(), p.quests.active().end(), [&](const ActiveQuest& a) {
+    const QuestDef* q = content_.find_quest(a.id);
+    return q && quest_goods_lost(p, *q);
+  });
+}
+
 void Zone::quest_goods_again(PlayerEntity& p, const NpcEntity& n, const QuestDef& q, ZoneSink& sink) {
   const QuestStepDef* s = q.given_by(n.def->id) ? quest_goods_lost(p, q) : nullptr;
   if (!s) return send_dialog(p, n, n.def->greeting, sink);
@@ -594,6 +601,7 @@ void Zone::quest_on_kill(PlayerEntity& p, const MobDef& m, int party, ZoneSink& 
 
 void Zone::send_journal(PlayerEntity& p, ZoneSink& sink) {
   p.journal_dirty = false;
+  p.goods_lost = count_goods_lost(p);
   refresh_feats(p);  // Phase 79
   proto::QuestJournal j;
   j.completed = static_cast<std::uint16_t>(std::min<std::size_t>(p.quests.done().size(), 65535));

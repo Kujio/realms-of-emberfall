@@ -32,8 +32,9 @@ using namespace ef::playthrough;
 std::vector<nlohmann::json> run_all(const std::vector<std::string>& names, int jobs, const std::function<nlohmann::json(const std::string&)>& run) {
   std::vector<nlohmann::json> out(names.size());
   std::error_code ec;
-  const auto dir = std::filesystem::temp_directory_path() / ("playthrough." + std::to_string(getpid()));
-  std::filesystem::create_directories(dir);
+  std::string made = (std::filesystem::temp_directory_path() / "playthrough.XXXXXX").string();
+  if (!mkdtemp(made.data())) throw std::runtime_error("cannot make a folder for what they tell");  // (new, and nobody else's)
+  const std::filesystem::path dir = made;
   std::map<pid_t, std::size_t> at_work;
   std::size_t next = 0;
   while (next < names.size() || !at_work.empty()) {

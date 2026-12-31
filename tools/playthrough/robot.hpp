@@ -238,6 +238,7 @@ class Robot {
 
   // Quests
   std::string quest_;  // the one it is at
+  void mind_step();  // sees what the quest they are at asks for by now
   std::string feat_;   // the feat its step asks for ("" = none)
   const AbilityDef* to_use_ = nullptr;
   std::string progress_;
