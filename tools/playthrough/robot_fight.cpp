@@ -13,6 +13,7 @@ using namespace ef::game;
 
 namespace {
 
+constexpr double kEndless = 1200.0;  // seconds: no fight of one player and two hired hands takes as long
 constexpr float kSight = 75.0f;  // metres: creatures further off are not on its screen
 
 float frac(int have, int most) { return most > 0 ? static_cast<float>(have) / static_cast<float>(most) : 1.0f; }
@@ -64,8 +65,9 @@ bool Robot::fit(const MobEntity& m, bool asked_for) {
     if (std::none_of(with.begin(), with.end(), [&](EntityId id) { return m.threat.contains(id); })) return false;
   }
   const int over = m.def->level - me_->level;
+  if (feat_ == feat::kBested && !asked_for) return !m.def->boss && !m.def->named && over >= 2 && over <= 3;
   if (asked_for) return over <= 4;
-  return !m.def->boss && !m.def->named && over <= 1 && con_color(me_->level, m.def->level, content_.rules.con) != Con::Grey;
+  return !m.def->boss && !m.def->named && over <= 1 && !dreads(m.def->id) && con_color(me_->level, m.def->level, content_.rules.con) != Con::Grey;
 }
 
 // ---------------------------------------------------------------- acting
@@ -95,7 +97,7 @@ bool Robot::cast(const AbilityDef* a, EntityId target, float slack) {
   if (g < 0) return false;
   if (a->target == TargetType::Enemy || (a->target == TargetType::Area && a->range > 0.0f) || (target != id_ && target != 0 && a->range > 0.0f)) {
     if (const MobEntity* m = mob(target)) {
-      const bool sees = zone_->nav().empty() || zone_->nav().line_walkable(me_->pos, m->pos);
+      const bool sees = (zone_->nav().empty() || zone_->nav().line_walkable(me_->pos, m->pos)) && (now() >= blind_until_ || horizontal_distance(me_->pos, m->pos) <= 4.0f);
       if (horizontal_distance(me_->pos, m->pos) > a->range * 0.9f * slack || !sees) {
         go(m->pos, sees ? a->range * 0.8f * slack : 4.0f);
         return false;
@@ -117,7 +119,7 @@ bool Robot::press(const AbilityDef* a, EntityId target) {
     const MobEntity* m = mob(target);
     if (!m) return false;
     const float d = horizontal_distance(me_->pos, m->pos);
-    if (d > std::max(2.0f, a->range * 0.95f)) return false;
+    if (d > std::max(2.0f, a->range * 0.95f) || (d > 3.0f && now() < blind_until_)) return false;
     if (a->position == "behind" && !is_behind(m->pos, m->yaw, me_->pos, content_.rules.combat.behind_arc_degrees * 0.8f)) return false;
     face(m->pos);
   }
@@ -188,6 +190,19 @@ bool Robot::flee(const std::vector<const MobEntity*>& all) {
     for (const MobEntity* m : all) near = std::min(near, horizontal_distance(p, m->pos));
     if (near > most) most = near, to = &p;
   }
+  Vec3 aside;
+  if ((!to || horizontal_distance(*to, me_->pos) < 5.0f) && now() < away_until_) {  // (they have only just come here)
+    to = nullptr;
+    trail_.clear();  // (or a few steps on it would lead them back)
+    for (int i = 0; i < 16; ++i) {
+      const float a = static_cast<float>(i) * 0.3927f;
+      const Vec3 at{me_->pos.x + std::sin(a) * 30.0f, 0.0f, me_->pos.z + std::cos(a) * 30.0f};
+      if (!zone_->nav().empty() && !zone_->nav().walkable(at.x, at.z)) continue;
+      float near = 1e9f;
+      for (const MobEntity* m : all) near = std::min(near, horizontal_distance(at, m->pos));
+      if (!to || near > most) most = near, aside = at, to = &aside;
+    }
+  }
   if (!to || horizontal_distance(*to, me_->pos) < 5.0f) {
     flee_until_ = 0.0;
     tried_["flee"] = now() + 60.0;
@@ -195,6 +210,30 @@ bool Robot::flee(const std::vector<const MobEntity*>& all) {
   }
   go(*to, 2.0f);
   return true;
+}
+
+bool Robot::lull(const MobEntity& m, const std::vector<const MobEntity*>& all) {
+  const AbilityDef* sleep = kit_.best(Use::Mez);
+  if (!sleep || gem_of(*sleep) < 0 || all.size() < 2 || !ready(*sleep)) return false;
+  const std::uint32_t soon = zone_->now() + 60;
+  const auto holds = std::find_if(sleep->effects.begin(), sleep->effects.end(), [](const EffectDef& e) { return e.type == EffectType::Mez; });
+  if (holds == sleep->effects.end()) return false;
+  for (const MobEntity* o : all) {
+    if (o == &m || o->threat.top() != id_ || (holds->max_target_level > 0 && o->def->level > holds->max_target_level)) continue;
+    if (std::any_of(o->buffs.begin(), o->buffs.end(), [&](const ActiveBuff& b) { return (b.control() & kControlMez) != 0 && b.expires_tick > soon; })) continue;
+    if (now() < tried_["lull " + std::to_string(o->id)]) continue;
+    if (horizontal_distance(o->pos, me_->pos) > sleep->range * 0.9f) continue;
+    tried_["lull " + std::to_string(o->id)] = now() + 4.0;
+    if (!sleep->song) return cast(sleep, o->id);
+    if (me_->song.ability == sleep) {  // (the same song once more would only end it)
+      if (me_->song.target == o->id) return false;
+      send(proto::StopCast{});
+    }
+    send(proto::CastSpell{static_cast<std::uint8_t>(gem_of(*sleep)), o->id});  // one verse of it lasts a while
+    song_at_ = now() + 1.0;
+    return true;
+  }
+  return false;
 }
 
 bool Robot::fight() {
@@ -208,6 +247,8 @@ bool Robot::fight() {
     halt();
     return true;
   }
+  if (all.empty()) fight_since_ = -1.0;
+  else if (fight_since_ < 0.0) fight_since_ = now();
   if (all.empty() && !m) return false;
   doing("fights");
   const bool begun = !all.empty();
@@ -229,10 +270,21 @@ bool Robot::fight() {
     quarry_ = m->id;
   }
   if (me_->sitting) send(proto::SetSitting{false});
+  if (begun && now() - fight_since_ > kEndless) {  // nobody wins this
+    std::string who;
+    for (const MobEntity* o : all) who += " " + o->def->id + (o == m ? "*" : "") + (asleep(*o) ? "(asleep)" : "") + " at " + std::to_string(static_cast<int>(horizontal_distance(o->pos, me_->pos))) + " m,";
+    note("a fight without end at " + zone_id_ + ", " + quest_ + " " + feat_ + (to_use_ ? " to use " + to_use_->id : "") + ":" + who);
+    fight_since_ = now();
+    if (!quest_.empty())
+      if (const QuestDef* q = content_.find_quest(quest_)) set_aside(*q, "a fight without end");
+    for (const MobEntity* o : all) leave_be_[o->id] = now() + 600.0;
+    flee_until_ = away_until_ = now() + 40.0;  // (however well they are)
+  }
   if (begun && dodge(all)) return true;
   if (begun && flee(all)) return true;
   if (look_after()) return true;
   if (!feat_.empty() && feat_play(*m, all)) return true;
+  if (lull(*m, all)) return true;
   if (to_use_) {
     const EntityId on = to_use_->target == TargetType::Enemy || to_use_->target == TargetType::Area ? m->id : to_use_->target == TargetType::Pet ? me_->pet : id_;
     if (to_use_->position == "behind" && ready(*to_use_)) {
@@ -245,7 +297,7 @@ bool Robot::fight() {
     }
     if (m->def->practice && to_use_->position.empty()) {
       aim(m->id);
-      go(m->pos, std::max(2.0f, to_use_->range * 0.7f));
+      go(m->pos, now() < blind_until_ ? 2.0f : std::max(2.0f, to_use_->range * 0.7f));
       return true;
     }
   }
@@ -301,7 +353,7 @@ void Robot::attack(const MobEntity& m, bool gently) {
     if (const auto songs = kit_.of(Use::Song), harm = kit_.of(Use::SongDot); !songs.empty() || !harm.empty()) {
       std::vector<const AbilityDef*> all;
       for (const AbilityDef* a : harm)
-        if (gem_of(*a) >= 0) all.push_back(a);
+        if (gem_of(*a) >= 0 && (a->target != TargetType::Area || std::none_of(last_foes_.begin(), last_foes_.end(), [&](EntityId id) { return mob(id) && asleep(*mob(id)); }))) all.push_back(a);
       for (const AbilityDef* a : songs)
         if (gem_of(*a) >= 0) all.push_back(a);
       if (!all.empty() && now() >= song_at_ && d < 25.0f) {
@@ -418,6 +470,31 @@ bool Robot::feat_play(const MobEntity& m, const std::vector<const MobEntity*>& a
     if (mine && begun && frac(me_->hp, me_->stats.max_hp) < 0.6f) return false;
     return wait_by(15.0f);  // (look_after does the rest)
   }
+  if (const AbilityDef* fall = feat_ == feat::kManyStruck ? kit_.best(Use::AreaNuke) : nullptr; fall && fall->range >= 20.0f && gem_of(*fall) >= 0) {
+    // What falls from the sky: on the thick of them, wherever that is; else each is called over from where it stands.
+    if (me_->cast.casting()) return true;
+    const auto worth = [&](const MobEntity& o) { return can_fight(o) && !o.def->practice && o.def->level <= me_->level + 3 && con_color(me_->level, o.def->level, content_.rules.con) != Con::Grey; };
+    const MobEntity* thick = nullptr;
+    zone_->for_each_mob([&](const MobEntity& o) {
+      if (thick || !worth(o) || horizontal_distance(o.pos, me_->pos) > 45.0f) return;
+      int by = 0;
+      zone_->for_each_mob([&](const MobEntity& x) { by += worth(x) && horizontal_distance(x.pos, o.pos) < fall->radius - 1.0f; });
+      if (by >= 3) thick = &o;  // (itself among them)
+    });
+    if (thick && ready(*fall)) return aim(thick->id), swing(false), cast(fall, thick->id), true;
+    if (thick && (me_->mana >= fall->cost || !begun) && frac(me_->hp, me_->stats.max_hp) > 0.45f) return swing(false), true;  // (in a moment)
+    if (thick || frac(me_->hp, me_->stats.max_hp) < 0.6f || (begun && me_->mana < fall->cost)) return false;
+    if (all.size() < 3) {
+      const MobEntity* next = begun ? nullptr : &m;
+      if (begun)
+        zone_->for_each_mob([&](const MobEntity& o) {
+          if (!worth(o) || o.threat.contains(id_) || horizontal_distance(o.pos, me_->pos) > 45.0f) return;
+          if (!next || horizontal_distance(o.pos, me_->pos) < horizontal_distance(next->pos, me_->pos)) next = &o;
+        });
+      if (next) return aim(next->id), reach_out(*next);
+    }
+    return false;
+  }
   if (feat_ == feat::kHoldTwo || feat_ == feat::kHoldThree || feat_ == feat::kManyStruck) {
     const std::size_t want = feat_ == feat::kHoldTwo ? 2 : 3;
     const std::size_t at_me = static_cast<std::size_t>(std::count_if(all.begin(), all.end(), [&](const MobEntity* o) { return o->threat.top() == id_ && horizontal_distance(o->pos, me_->pos) < 18.0f; }));
@@ -505,6 +582,40 @@ bool Robot::feat_play(const MobEntity& m, const std::vector<const MobEntity*>& a
     }
     return false;
   }
+  if (feat_ == feat::kThreeAsleep) {  // into the midst of them, and up with the lights
+    const AbilityDef* lights = kit_.best(Use::AreaMez);
+    const AbilityDef* sleep = kit_.best(Use::Mez);
+    if (!lights || gem_of(*lights) < 0) return false;
+    int awake = 0, sleeping = 0;
+    const MobEntity* stirs = nullptr;
+    zone_->for_each_mob([&](const MobEntity& o) {
+      if (!can_fight(o) || o.def->practice || horizontal_distance(o.pos, me_->pos) > 11.0f || con_color(me_->level, o.def->level, content_.rules.con) == Con::Grey) return;
+      if (asleep(o)) ++sleeping;
+      else ++awake, stirs = &o;
+    });
+    if (sleeping >= 3 || (sleeping > 0 && awake == 0)) return swing(false), halt(), true;
+    if (ready(*lights) && sleeping + awake >= 3) return swing(false), cast(lights, m.id), true;
+    if (sleeping > 0 && stirs && sleep && gem_of(*sleep) >= 0) return swing(false), cast(sleep, stirs->id), true;
+    if (!ready(*lights) || frac(me_->hp, me_->stats.max_hp) < 0.5f || crowd(m, 22.0f) < 2) return false;
+    if (d <= 4.0f && all.size() < 3) return false;  // (the others stay where they are: this one alone, then)
+    aim(m.id);
+    swing(false);
+    if (d > 4.0f) go(m.pos, 3.0f);
+    return true;
+  }
+  if (feat_ == feat::kWearied) {  // slow of hand at the end, whatever else happens
+    if (!begun || hp_of(m) > 0.5f) return false;
+    const AbilityDef* slow = kit_.best(Use::Slow);
+    if (slow && gem_of(*slow) >= 0) {
+      if (has_ill(m, *slow)) return false;
+      if (!slow->song) return cast(slow, m.id) || (!mine && hp_of(m) < 0.3f);
+      if (me_->song.ability != slow && ready(*slow)) send(proto::CastSpell{static_cast<std::uint8_t>(gem_of(*slow)), m.id});
+      song_at_ = now() + 2.0 * static_cast<double>(content_.rules.songs.pulse_seconds);  // (no other song meanwhile)
+      return false;
+    }
+    if (const AbilityDef* a = kit_.ability_with(EffectType::Slow); a && !has_ill(m, *a)) return press(a, m.id);
+    return false;
+  }
   if (feat_ == feat::kFeigned) {
     const AbilityDef* feign = kit_.ability_with(EffectType::FeignDeath);
     if (!feign || !begun || !mine || d > 12.0f) return false;
@@ -577,12 +688,24 @@ bool Robot::hunt(const std::function<bool(const MobEntity&)>& which, const std::
   return true;
 }
 
+// Nobody goes back a third time, of their own accord, to what has killed them twice; a level later they may.
+bool Robot::dreads(const std::string& mob) const {
+  const auto it = dreads_.find(mob);
+  return it != dreads_.end() && it->second.deaths >= 2 && me_->level <= it->second.level;
+}
+
 // Nothing to be done but to fight whatever suits them.
 bool Robot::grind() {
+  // It goes badly: with somebody at their side, then, if they can pay for it.
+  if (me_->level >= content_.companions.rules.min_level && std::any_of(dreads_.begin(), dreads_.end(), [&](const auto& d) { return dreads(d.first); }) && me_->coin > 3 * companion_fee(content_.companions.rules, me_->level) && !company(1, me_->class_def->archetype != "healer")) return true;
+  const auto suits = [&](const MobSpawn& s) {
+    const MobDef* d = content_.find_mob(s.mob);
+    return d && !d->civilian && !d->guard && !d->practice && !d->boss && d->level <= me_->level && d->level >= me_->level - 4 && !dreads(d->id);
+  };
   const ZoneDef* best = nullptr;
   float least = 1e9f;
   for (const auto& z : content_.zones) {
-    if (z.kind != "outdoor" || me_->level < z.level_min - 1) continue;
+    if (z.kind != "outdoor" || me_->level < z.level_min - 1 || std::none_of(z.spawns.begin(), z.spawns.end(), suits)) continue;
     const int off = zones_off(z.id);
     if (off > 90) continue;
     const float cost = static_cast<float>(off) * 2.0f + 3.0f * static_cast<float>(std::max(0, me_->level - z.level_max)) + 0.5f * static_cast<float>(std::max(0, z.level_min - me_->level));
@@ -595,8 +718,7 @@ bool Robot::grind() {
   if (!go_zone(best->id)) return true;
   std::vector<Spot> spots;
   for (const auto& s : best->spawns)
-    if (const MobDef* d = content_.find_mob(s.mob); d && !d->civilian && !d->guard && !d->practice && !d->boss && d->level <= me_->level && d->level >= me_->level - 4)
-      spots.push_back({s.x, s.z, std::max(6.0f, s.radius)});
+    if (suits(s)) spots.push_back({s.x, s.z, std::max(6.0f, s.radius)});
   if (spots.empty()) return false;
   if (spot_for_ != "grind " + zone_id_) {
     spot_for_ = "grind " + zone_id_;

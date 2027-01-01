@@ -100,6 +100,7 @@ void Robot::open(const std::vector<std::uint8_t>& data) {
   }
   if (proto::AbilityResult r; proto::decode_packet(data, r)) {
     if (!r.ok) last_refusal_ = r.message;
+    if (!r.ok && r.message == "You cannot see your target.") blind_until_ = now() + 4.0;
     if (hears_ && !r.ok) say("   (" + r.message + ")");
     return;
   }
@@ -407,6 +408,7 @@ void Robot::when_dead() {
   resting_ = false;
   if (dead_since_ < 0.0) {
     dead_since_ = now();
+    let_lie_.erase(zone_id_);  // (there is one here now that is worth the way)
     Death d;
     d.level = me_->level;
     d.zone = zone_id_;
@@ -420,6 +422,17 @@ void Robot::when_dead() {
     say("dies to " + (d.by.empty() ? "something" : d.by + " (level " + std::to_string(d.by_level) + ")") + ", " + std::to_string(d.at_once) + " at them");
     story_.deaths.push_back(d);
     if (!quest_.empty()) ++story_.quests[quest_].deaths;
+    else if (!d.by.empty()) {
+      Dread& r = dreads_[d.by];
+      r = {r.deaths + 1, me_->level};
+    }
+    if (body_since_ >= 0.0 && ++body_deaths_ >= 3) {  // on the way to one body each go leaves another: later, then
+      note("gives up their body for now, after three deaths on the way");
+      tried_["bodies"] = now() + 1200.0;
+      body_deaths_ = 0;
+      body_since_ = -1.0;
+    }
+    crossings_.clear();  // (the way back to their body is no wavering between errands)
     ++progress_deaths_;
     quarry_ = 0;
     last_foes_.clear();
@@ -431,9 +444,19 @@ void Robot::when_dead() {
   }
 }
 
+bool Robot::asks_for(const std::string& item) const {
+  return std::any_of(me_->quests.active().begin(), me_->quests.active().end(), [&](const ActiveQuest& a) {
+    const QuestDef* q = content_.find_quest(a.id);
+    return q && std::any_of(q->steps.begin(), q->steps.end(), [&](const QuestStepDef& s) { return s.item == item; });
+  });
+}
+
 bool Robot::fetch_body() {
   for (const auto& g : guide_.goals) {
     if (g.kind != kGoalCorpse) continue;
+    if (now() < tried_["bodies"]) return false;
+    // (From another zone the guide knows only that something of theirs lies there, not which.)
+    if (const auto lie = let_lie_.find(g.zone); lie != let_lie_.end() && (g.npc_id == 0 || lie->second.contains(g.npc_id))) continue;
     if (body_tries_ > 2) {
       if (now() < tried_["body"]) return false;
       body_tries_ = 0;
@@ -460,12 +483,17 @@ bool Robot::fetch_body() {
       note("could not take everything from their body");
       tried_["body"] = now() + 420.0;
       tried_["sell"] = 0.0;
+      // With what they wear on them again, the rest is not worth another way there.
+      const auto body = zone_->corpses().find(g.npc_id);
+      const bool asked_for = body != zone_->corpses().end() && std::any_of(body->second.items.begin(), body->second.items.end(), [&](const CorpseItem& i) { return !i.empty() && asks_for(i.stack.item_id); });
+      if (!asked_for && !me_->inv.equip[static_cast<std::size_t>(EquipSlot::Primary)].empty() && !me_->inv.equip[static_cast<std::size_t>(EquipSlot::Chest)].empty()) let_lie_[g.zone].insert(g.npc_id);
     }
     pause(2.0);
     return true;
   }
   body_tries_ = 0;
   body_since_ = -1.0;
+  body_deaths_ = 0;
   return false;
 }
 
@@ -475,7 +503,9 @@ bool Robot::rest() {
   bool mates_hurt = false;
   for (const EntityId id : mates())
     if (const MobEntity* m = mob(id); m && m->companion && frac(m->hp, m->stats.max_hp) < 0.6f) mates_hurt = true;
-  const bool low = hp < 0.7f || (kit_.mana && mana < (caster ? 0.5f : 0.25f)) || mates_hurt;
+  // With two of three down there is no time to sit, unless it must be.
+  const bool in_haste = feat_ == feat::kThreeDown && std::any_of(me_->slain_at.begin(), me_->slain_at.end(), [&](std::uint32_t at) { return at != 0 && zone_->now() - at < 60 * 20; });
+  const bool low = in_haste ? hp < 0.4f || (caster && mana < 0.15f) : hp < 0.7f || (kit_.mana && mana < (caster ? 0.5f : 0.25f)) || mates_hurt;
   const bool full = hp >= 0.95f && (!kit_.mana || mana >= (caster ? 0.9f : 0.6f)) && !mates_hurt;
   if (full || (!resting_ && !low)) {
     if (resting_ && me_->sitting) send(proto::SetSitting{false});
@@ -506,6 +536,8 @@ std::vector<const AbilityDef*> Robot::wanted() {
     if (s.act != act::kFeat) continue;
     if (s.what == feat::kCaught || s.what == feat::kUntouched) add(Use::Root, 1), add(Use::Snare, 1);
     if (s.what == feat::kSlept || s.what == feat::kAsleepWin || s.what == feat::kTwoAsleep) add(Use::Mez, 1);
+    if (s.what == feat::kThreeAsleep) add(Use::AreaMez, 1), add(Use::Mez, 1);
+    if (s.what == feat::kWearied) add(Use::Slow, 1);
     if (s.what == feat::kFled) add(Use::Fear, 1);
     if (s.what == feat::kFeigned) add(Use::Feign, 1);
     if (s.what == feat::kWardOther) add(Use::FriendBuff, 1);
@@ -550,7 +582,7 @@ bool Robot::keep_up() {
     doing("casts");
     return true;
   };
-  if (const AbilityDef* a = kit_.best(Use::Pet); a && (me_->pet == 0 || !mob(me_->pet)))
+  if (const AbilityDef* a = kit_.best(Use::Pet); a && !to_charm_ && (me_->pet == 0 || !mob(me_->pet)))
     if (lay(a, id_, 15.0)) return true;
   for (const Use u : {Use::SelfBuff, Use::FriendBuff})
     for (const AbilityDef* a : kit_.of(u))
@@ -618,7 +650,14 @@ bool Robot::belongings() {
       did = true;
       return;
     }
-    if (!it->equippable() || it->kind == "ammo") return;
+    if (it->kind == "ammo") {  // (what is on the string is shot first)
+      if (!me_->inv.equip[static_cast<std::size_t>(EquipSlot::Ammo)].empty() || !shoots() || it->weapon != "archery") return;
+      send(proto::MoveItem{from, equip_code(EquipSlot::Ammo), 0});
+      tried_["wear " + it->id] = now() + 2.0;
+      did = true;
+      return;
+    }
+    if (!it->equippable()) return;
     float gain = 0.0f;
     SlotCode best = kNoSlot;
     for (std::size_t i = 0; i < kEquipSlotCount; ++i) {
@@ -630,7 +669,11 @@ bool Robot::belongings() {
       float has = now_on ? worth(*me_, *now_on, e) : -0.5f;
       if (it->two_handed() && worn(EquipSlot::Secondary)) continue;  // (it keeps to one hand and a shield)
       if (e == EquipSlot::Secondary && worn(EquipSlot::Primary) && worn(EquipSlot::Primary)->two_handed()) continue;
-      if (it->weapon == "archery" && now_on && now_on->weapon != "archery") has += 5.0f;
+      if (e == EquipSlot::Ranged && now_on && (it->weapon == "archery") != (now_on->weapon == "archery")) {
+        // A bow and a charm share the slot: an archer keeps to the bow, and to others it is worth little.
+        const bool better = (it->weapon == "archery") == archer();
+        has += better ? -50.0f : 50.0f;
+      }
       const float g = worth(*me_, *it, e) - has;
       if (g > gain + 0.2f) {
         gain = g;
@@ -646,6 +689,24 @@ bool Robot::belongings() {
   if (did) pause(0.6);
   else inv_seen_ = seen;
   return did;
+}
+
+// Whether they carry a bow and know a shot for it.
+bool Robot::archer() const {
+  return std::any_of(kit_.abilities.begin(), kit_.abilities.end(), [](const AbilityDef* a) { return a->requires_weapon == "archery"; });
+}
+
+bool Robot::shoots() const {
+  const ItemDef* bow = content_.find_item(me_->inv.equip[static_cast<std::size_t>(EquipSlot::Ranged)].item_id);
+  return bow && bow->weapon == "archery" && archer();
+}
+
+int Robot::arrows() const {
+  int n = 0;
+  me_->inv.for_each([&](SlotCode s, const ItemStackState& st) {
+    if (const ItemDef* it = content_.find_item(st.item_id); it && it->kind == "ammo" && !in_bank(s)) n += st.count;
+  });
+  return n;
 }
 
 int Robot::room() const {
@@ -687,8 +748,16 @@ bool Robot::loot() {
 // Sells what is of no use, buys what is better than what they wear.
 bool Robot::sell_off(bool now_that_we_are_here) {
   const int empty = room();
-  if (now() < tried_["sell"] || (!now_that_we_are_here && !no_room_ && empty > 2 && spare_bag() == kNoSlot)) return false;
-  const NpcDef* n = nearest([&](const NpcDef& d) { return d.role == "vendor" && d.walks.empty() && now() >= tried_["shop " + d.id]; });
+  const bool wants_arrows = shoots() && arrows() < 10 && me_->coin >= 200 && now() >= tried_["arrows"];
+  if ((now() < tried_["sell"] && !wants_arrows) || (!now_that_we_are_here && !no_room_ && !wants_arrows && empty > 2 && spare_bag() == kNoSlot)) return false;
+  const bool for_arrows = wants_arrows && !now_that_we_are_here && !no_room_;
+  const auto sells_arrows = [&](const NpcDef& d) {
+    return std::any_of(d.stock.begin(), d.stock.end(), [&](const VendorStock& s) {
+      const ItemDef* it = content_.find_item(s.item);
+      return it && it->kind == "ammo" && it->weapon == "archery";
+    });
+  };
+  const NpcDef* n = nearest([&](const NpcDef& d) { return d.role == "vendor" && d.walks.empty() && now() >= tried_["shop " + d.id] && (!for_arrows || sells_arrows(d)); });
   if (!n || (now_that_we_are_here && n->zone != zone_id_)) return false;
   doing("trades");
   EntityId npc = 0;
@@ -708,11 +777,7 @@ bool Robot::sell_off(bool now_that_we_are_here) {
       const AbilityDef* a = content_.find_spell(it.spell);
       return a && a->class_id == me_->class_id && !me_->knows_spell(a->id);
     }
-    for (const auto& a : me_->quests.active())
-      if (const QuestDef* q = content_.find_quest(a.id))
-        for (const auto& s : q->steps)
-          if (s.item == it.id) return true;
-    return false;
+    return asks_for(it.id);
   };
   std::vector<std::pair<SlotCode, int>> out;
   me_->inv.for_each([&](SlotCode s, const ItemStackState& st) {
@@ -723,6 +788,13 @@ bool Robot::sell_off(bool now_that_we_are_here) {
   if (const SlotCode s = spare_bag(); s != kNoSlot) out.emplace_back(s, 1);
   const std::uint64_t before = me_->coin;
   for (const auto& [s, count] : out) send(proto::VendorSell{npc, s, static_cast<std::uint16_t>(count)});
+  if (wants_arrows) {  // (the plainest will do)
+    tried_["arrows"] = now() + 600.0;
+    const proto::VendorEntry* plain = nullptr;
+    for (const auto& e : shop->entries)
+      if (const ItemDef* it = content_.find_item(e.item_id); it && it->kind == "ammo" && it->weapon == "archery" && e.stock != 0 && std::uint64_t{e.price} * 100 <= me_->coin && (!plain || e.price < plain->price)) plain = &e;
+    if (plain) send(proto::VendorBuy{npc, plain->item_id, 100, false}), say("buys arrows");
+  }
   // One better thing at a time, with money to spare for lessons.
   const Wearer w{me_->race_def, me_->class_def, me_->level, me_->skill("dual_wield") > 0};
   const proto::VendorEntry* buy = nullptr;

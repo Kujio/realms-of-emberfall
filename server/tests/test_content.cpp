@@ -157,6 +157,26 @@ TEST_CASE("XP curves whose total would overflow are rejected", "[content]") {
   CHECK(error_of(d).empty());
 }
 
+TEST_CASE("the experience curve stays where it was: characters keep their total, and their level with it", "[content][xp]") {
+  const Content c = load_content(EF_CONTENT_DIR);
+  for (const auto& [level, total] : {std::pair{42, std::uint64_t{2193324}}, std::pair{60, std::uint64_t{18595969}}}) {
+    INFO(level);
+    CHECK(total_xp_for_level(level, c.rules.xp) == total);
+    CHECK(level_for_xp(total, c.rules.max_level, c.rules.xp) == level);
+  }
+}
+
+TEST_CASE("the pace of levels may be a hundredth, and no less", "[content][pace]") {
+  auto d = docs(good_races());
+  for (const char* what : {"kills", "quests"}) {
+    d.rules["xp"]["pace"] = {{"from_level", 5}, {"to_level", 15}, {"kills", 0.5}, {"quests", 0.5}};
+    d.rules["xp"]["pace"][what] = 0.01;
+    CHECK(error_of(d).empty());
+    d.rules["xp"]["pace"][what] = 0.0099;
+    CHECK(error_of(d).find("rules.xp.pace") != std::string::npos);
+  }
+}
+
 TEST_CASE("a rules section that is present but not an object is an error", "[content]") {
   auto d = docs(good_races());
   d.rules["death"] = json::array();

@@ -94,7 +94,11 @@ class Robot {
   bool rest();
   bool keep_up();     // pet, blessings, gems
   bool no_room_ = false;  // somebody had something for them, and their pack was full
-  int room() const;  // places free in the pack and its bags
+  int room() const;
+  bool archer() const;  // (has abilities that take a bow)
+  bool asks_for(const std::string& item) const;  // some quest of theirs does
+  bool shoots() const;
+  int arrows() const;  // places free in the pack and its bags
   bool tidy();
   game::SlotCode spare_bag() const;
   bool belongings();  // wear, scribe
@@ -186,6 +190,7 @@ class Robot {
   proto::QuestGuide guide_;
   std::optional<proto::DelveState> delve_;
   std::string last_refusal_;
+  double blind_until_ = 0.0;  // something stands between them and what they aim at: closer, then
 
   // Walking
   bool walking_ = false;
@@ -195,6 +200,7 @@ class Robot {
   std::vector<Spot> danger_;
   std::vector<Vec3> trail_;  // where it has come by, while nothing was after it
   double flee_until_ = 0.0;
+  double away_until_ = 0.0;  // ... and they are to get away whatever it takes
   std::vector<float> cost_;  // (of plan(): kept to save the room)
   std::vector<std::int32_t> from_;
   std::size_t path_at_ = 0;
@@ -213,6 +219,7 @@ class Robot {
   const char* doing_ = "looks about";
   EntityId quarry_ = 0;
   double quarry_since_ = 0.0;
+  double fight_since_ = -1.0;  // since when somebody has been at them without a break
   std::string quarry_for_;  // where in the quest it was as it chose a straw dummy (hit no longer than that)
   std::map<EntityId, double> leave_be_;  // creatures not to bother with until then
   std::set<EntityId> looted_;
@@ -220,6 +227,8 @@ class Robot {
   std::set<std::string> bought_;  // item, slot and level, of what was bought to wear
   double dead_since_ = -1.0;
   int body_tries_ = 0;
+  int body_deaths_ = 0;            // on the way to it
+  std::map<std::string, std::set<EntityId>> let_lie_;  // by zone: bodies with nothing in them worth another way
   double body_since_ = -1.0;
   std::string last_lesson_;
   int lesson_tries_ = 0;
@@ -241,9 +250,22 @@ class Robot {
   void mind_step();  // sees what the quest they are at asks for by now
   std::string feat_;   // the feat its step asks for ("" = none)
   const AbilityDef* to_use_ = nullptr;
+  bool to_charm_ = false;  // their step asks for a charm: no servant of their own meanwhile
   std::string progress_;
   double progress_at_ = 0.0;
+  struct Headway {
+    std::string at;     // how far they were with it
+    double busy = 0.0;  // and how long they had been at it by then
+  };
+  std::map<std::string, Headway> headway_;  // by quest: a look at another one in between does not start the wait anew
   int progress_deaths_ = 0;
+  struct Dread {
+    int deaths = 0;
+    int level = 0;
+  };
+  std::map<std::string, Dread> dreads_;  // what has killed them while they hunted for no quest, and at what level
+  bool dreads(const std::string& mob) const;
+  bool lull(const MobEntity& m, const std::vector<const MobEntity*>& all);  // puts one to sleep that is after them besides m
   double dark_seen_ = -1.0;
   double dark_since_ = -1.0;  // since when the guide has shown nowhere to go
   std::deque<double> crossings_;  // when they last came into a zone

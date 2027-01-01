@@ -78,11 +78,11 @@ PEOPLE = {  # (steward, banker, supplier, clerk) of each hall
 
 # Those who sell and look after halls, in each city: across the road from the delve-warden (tools/gen_world.py).
 STEWARDS = {
-    "emberhold": ("Hall-Steward Rosamund Keys", 6.5, 34.5, "W",
+    "emberhold": ("Hall-Steward Rosamund Keys", 6.5, 30.0, "W",
                   "A guild without a roof is only a queue. I keep the deeds to every hall in the realm: buy one, visit yours, or look in on somebody else's."),
-    "thornwood": ("Hall-Steward Fenn Latchleaf", 6.5, 38.5, "W",
+    "thornwood": ("Hall-Steward Fenn Latchleaf", 6.5, 34.0, "W",
                   "A hall need not be cut down to be built, you know. Mine were asked nicely. Shall I open yours, or show you what might be yours?"),
-    "cragmouth": ("Hall-Steward Brunna Lintel", 6.5, 33.5, "W",
+    "cragmouth": ("Hall-Steward Brunna Lintel", 6.5, 29.0, "W",
                   "Good halls are heavy. You want a lintel that will see your grandchildren out. I have three sizes. Which are you?"),
 }
 

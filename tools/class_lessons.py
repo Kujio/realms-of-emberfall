@@ -1,5 +1,5 @@
-"""Phase 79: the lessons of each class: three quests that teach what sets it apart, and (Phase 81) two more for what it learns
-after level 20, given by whoever teaches the class in any city (the trainers; for those who learn no spells, the teachers below). Data only: tools/gen_quests.py makes the quests and
+"""Phase 79: the lessons of each class: three quests that teach what sets it apart, (Phase 81) two more for what it learns
+after level 20, and (Phase 83) two for what it learns after level 35, given by whoever teaches the class in any city (the trainers; for those who learn no spells, the teachers below). Data only: tools/gen_quests.py makes the quests and
 the teachers. `python3 tools/class_lessons.py` lists them.
 
 A step is ("learn", spell), ("use", ability, times), ("feat", feat, times) or ("hire",): server/src/game/quests.hpp says what
@@ -10,6 +10,7 @@ from middle_quests import FEATS as COMPANY_FEATS
 
 LAST = 25  # nobody above it is sent back to school
 HIGHER_LAST = 40  # ... nor to the second one
+HIGHEST_LAST = 58  # ... nor (Phase 83) to the third
 
 # (npc id, name, class, city, x, z, yaw, faction, greeting): the classes with no trainer.
 TEACHERS = [
@@ -57,6 +58,11 @@ FEATS = {
     "fled": ("Defeat a creature while it flees from you in fear", "Wear it down first. Then frighten it, and finish it while it runs. Mind what else it may run into." + WORTH),
     "many_struck": ("Catch three creatures with one spell", "Let them gather round you, or round whoever stands in front, and cast it when three are close together." + WORTH),
     "brink": ("Heal somebody who is all but dead", "Somebody else, with less than 30% of their health left. Keep your quickest healing ready, and your hand steady."),
+    # Phase 83
+    "three_asleep": ("Have three creatures asleep at once", "Walk into the midst of a camp and put up the lights: whatever is within a dozen paces sleeps. If one is left out, put it to sleep by itself before the others wake." + WORTH),
+    "bested": ("Slay a creature two levels above you, or more", "Consider it first ({consider}): it must be better than you by two levels at the least (from level 58 on, one of level 59 will do). Go in rested, or with company, and use all that you have."),
+    "three_down": ("Slay three creatures within a minute and a half", "Find three that stand near one another, rest, and take them one straight after the other." + WORTH),
+    "wearied": ("Defeat a creature while its blows are slowed", "Slow its blows with what you have learned for that, and finish it before that wears off. If it does, do it again." + WORTH),
     "front": COMPANY_FEATS["front"], "behind": COMPANY_FEATS["behind"], "kept_up": COMPANY_FEATS["kept_up"],
     "feigned": ("Fool what is after you by playing dead", "Get into a fight, then use it and lie still. When the creatures have gone, get up. It can fail: go in with full health." + WORTH),
 }
@@ -407,6 +413,151 @@ HIGHER = {
 }
 
 
+# Phase 83: the third school. class -> its two lessons, as above.
+HIGHEST = {
+    "warrior": [
+        ("edge", 38, "Every Plate Has an Edge", [("use", "sundering_blow", 2), ("use", "skullringer", 2), ("feat", "bested", 2)],
+         "I told you that there was no third school. There was not. I have had to think of one, because of you. So: up to now you fought what was your own size. Out there it is bigger than you, and better, and it has armour on. Good. Armour has an edge. Find the edge, and pull.",
+         "Sunder it, ring its bell, and then have your argument.", "It has to be better than you. If you are sure of winning, that is not the lesson.",
+         "Twice, and both of them were better than you. Were. That is a fine word. I shall write it over the door."),
+        ("tall", 43, "Taller Than They Are", [("use", "titans_challenge", 2), ("feat", "hold_three", 2), ("hire",), ("feat", "front", 3)],
+         "There is a shout that giants use to each other across a valley. It took me a year to learn it, and I still cannot do it indoors. It says: I am the biggest thing here, and all of you know it. You will notice that it is not true. It does not need to be. They only have to come and see.",
+         "From the belly. And look up when you do it.", "They looked at your friend? Then you were only the second biggest thing there.",
+         "I heard that from here, and I sat up straight. Go and have your supper. You will find that people leave a space for you. That is not fear. It is only that they know where you will be."),
+    ],
+    "paladin": [
+        ("halt", 38, "Thus Far", [("learn", "holy_halt"), ("use", "holy_halt", 2), ("feat", "bested", 2)],
+         "Sooner or later one comes that is stronger than you are. It has never been told no. You will be the first. The word is short. You say it, it stands still, just for a moment, and it is astonished. Everything that you do afterwards, you do in that moment.",
+         "One word. Do not explain it.", "Something stronger than you. I would not send you, if I thought that you could not.",
+         "'Thus far.' And there it stopped. You know, I think that a good half of all evil has simply never been interrupted."),
+        ("lamp", 47, "The Lamp and the Hand", [("learn", "oath_of_the_bastion"), ("feat", "ward_other", 1), ("learn", "dawns_judgment"), ("use", "dawns_judgment", 3), ("hire",), ("feat", "kept_up", 2)],
+         "Where you are going, the dead have candles, and a creed, and very good manners. They will tell you that you are the same as they are. You hold a light, and they hold a light. The difference is in the other hand. Theirs is always closed. So: a light, for them. And a hand, for your friends.",
+         "Judge the dead. Hold up the living. Do not mix up the two.", "Your friend is still standing, but nobody was holding them. I can tell.",
+         "A light and an open hand. If anybody asks you what we are for, show them that. It is quicker than the book, and the book is wrong in places."),
+    ],
+    "shadow_knight": [
+        ("page", 37, "Good Staff", [("learn", "raise_dread_squire"), ("use", "raise_dread_squire", 1), ("learn", "soul_leech"), ("use", "soul_leech", 3), ("feat", "three_down", 1)],
+         "I said that I would teach you nothing more. Then I watched you carry your own shield. It cannot go on. A person of your standing has a squire. He was good at it when he was alive, and he has had time to think about it. He will hold the door, while you settle three accounts before the soup is cold.",
+         "He does not talk. He does nod. It is best not to ask what at.", "Three, one after another, and briskly. One does not linger over small debts.",
+         "Three, and not a drop on the cuffs. And he has polished your helmet. Do you see? One forgets how pleasant it is to be looked after."),
+        ("spite", 43, "The Pleasure of Being Struck", [("learn", "shroud_of_spite"), ("use", "shroud_of_spite", 1), ("learn", "sap_strength"), ("use", "sap_strength", 2), ("feat", "bested", 2)],
+         "There are those who are stronger than we are. It is vulgar, but there it is. One does not wrestle with such people. One takes their strength away, as one takes a coat at the door. And then one stands there in one's spite, and lets them hit. It hurts them so much more. I find it restful.",
+         "The coat first. Then the spite. Then patience.", "Somebody better than you. Do not be vain about it: there are still a few.",
+         "It beat itself to death on you. I have seen it a hundred times, and it never stops being charming. I shall now really teach you nothing more. Probably."),
+    ],
+    "ranger": [
+        ("three", 38, "Before the Birds Settle", [("learn", "thorncoat"), ("feat", "ward_other", 1), ("learn", "wildfire_brand"), ("feat", "pull", 2), ("feat", "three_down", 1)],
+         "When you shoot, the birds go up. They circle, and they come down again. That is about a minute and a half. I used to think that it was only something pretty to look at. Then I saw that everything else out there waits for it too. Until the birds are down, nothing in the wood knows what has happened. That is how long you have. Three.",
+         "Choose all three before you touch the first.", "The birds are down again. Everybody has heard about you by now. Start over.",
+         "Three, and there are the birds, coming down. And nobody ever knew. Not even they did."),
+        ("leaves", 43, "The Shape of a Leaf", [("learn", "frost_arrow"), ("use", "frost_arrow", 3), ("learn", "cloak_of_leaves"), ("use", "cloak_of_leaves", 1), ("feat", "untouched", 3)],
+         "I looked for you for some time this morning. Then you moved your foot. We have to talk about the foot. There is a way of standing among leaves that is so much like a leaf that even the wind makes the mistake. You can walk in it, too, if you are not in a hurry. And when you come out of it, let the cold go first.",
+         "Leaves. Then frost. Then leaves again.", "You were seen. It is the foot. It is always the foot.",
+         "I have been talking to that bush for a while now. ...You are behind me. Yes. Then I have nothing more to say to you, and I shall say it to the bush."),
+    ],
+    "bard": [
+        ("nobody", 38, "The Song Nobody Hears the End Of", [("learn", "lullaby_of_deep_sleep"), ("learn", "ballad_of_the_gale"), ("feat", "asleep_win", 2)],
+         "Here is the sorrow of our trade. The best song that you will ever sing is one that nobody hears the end of. It is a lullaby. If they applaud, you did it wrong. Sing it to the one, and see to the other quietly, and for pity's sake do not take a bow. Oh, and here is one for running, in case somebody does applaud.",
+         "Softly. No, softer. That was still a performance.", "It woke up? Then you let it get bored.",
+         "I nodded off myself. That is the highest praise I have, and I am sorry to say that I missed the rest."),
+        ("dirge", 46, "Slower, and With Feeling", [("learn", "dirge_of_ages"), ("feat", "wearied", 3), ("learn", "melody_of_insight"), ("feat", "three_songs", 2)],
+         "Everybody can make a crowd dance. Try to make it tired. This dirge is very old, and it has a great many verses, and by the second one your enemy will be thinking of its knees. Its arms go down. It wonders what it was so angry about. Meanwhile your friends are listening to quite another tune, and they feel marvellous.",
+         "The dirge for them. The melody for us. And something of your own for the third.", "It was still quick on its feet. More feeling! Think of rain. On a Sunday.",
+         "I aged ten years, and I enjoyed all of them. There. You can hold up a whole hall by its own heartstrings. Do be careful where you put it down."),
+    ],
+    "rogue": [
+        ("dance", 38, "One, Two, Goodnight", [("use", "blade_flurry", 1), ("use", "assassinate", 3), ("hire",), ("feat", "behind", 3)],
+         "Back again? I thought that I had taught you to stay out of places. Fine. What I showed you up to now was manners. This is work. There is a way of standing behind somebody where it only takes the one. And there is a way of being so quick about it that they are still counting. I do not teach it to nice people. You will do.",
+         "Behind. Then the one. If you need two, you were not behind.", "It saw you, love. I saw it see you.",
+         "One, two, goodnight. They will say that it was his heart. In a way, it was."),
+        ("smoke", 46, "The Way Out Comes First", [("hire",), ("use", "vanish_in_smoke", 1), ("feat", "shed", 2), ("use", "adder_kiss", 2), ("feat", "three_down", 1)],
+         "Do you know why I am still here, and all the clever ones are not? They planned how to get in. I plan how to get out, and I let the getting in look after itself. So: smoke in one hand, and a bit of adder in the other. Three marks, quick as you like, and when they all turn round, there is only smoke, and it smells of nothing.",
+         "Know the door. Then the second door.", "You were still there when they turned round? Whatever for?",
+         "Three down, and nobody who can say what you look like. I am not sure that I can. Who are you, again? ...That is a joke. Mostly."),
+    ],
+    "monk": [
+        ("nerve", 39, "One Finger", [("use", "pressure_point", 2), ("use", "thunderfist", 1), ("feat", "wearied", 3)],
+         "A strong man came to my teacher, and wanted to fight. My teacher touched him on the arm, with one finger. The strong man lifted his arm, and it was heavy. He lifted it again, and it was heavier. After a time he sat down and wept, and then he had some soup. Learn the finger. The soup you can do already.",
+         "Not hard. Exactly.", "Its arms are still light. You touched the arm. Touch the wish to lift it.",
+         "Three of them, and each was more tired than the last. Now, thunder is also only one finger. But I shall let you find that out."),
+        ("sleeve", 48, "The Empty Sleeve", [("use", "palm_of_calm", 2), ("use", "serene_mend", 1), ("feat", "bested", 2), ("feat", "bare_win", 3)],
+         "First your hands were full. Then they were empty. Then there was no hand. What is left? A sleeve. Put it on their shoulder. They forget what they were angry about. That is the whole of the art, and all of the kicking was only so that you would have something to do until you were ready to hear it. Now go and find somebody better than you.",
+         "Calm them. If they will not be calmed, the kicking is still there.", "Better than you. It gets harder to find, I know. That is no reason to look proud.",
+         "They were better than you, and they lost. How? ...You do not know. Good. If you knew, I should have to begin again."),
+    ],
+    "cleric": [
+        ("roof", 39, "A Roof for Other People", [("learn", "bastion_of_light"), ("learn", "shining_resolve"), ("feat", "ward_other", 1), ("learn", "breath_of_life"), ("hire",), ("feat", "kept_up", 3)],
+         "People come to us when it rains. It took me far too long to see that we could simply have built a roof. The bastion for the blows, and the resolve for the weather that is not weather. And one more, for the days when the roof fell in all the same. It calls them back. I hope that you never need it. You will.",
+         "First the roof. Then the bucket.", "They got wet. Look up sooner.",
+         "Dry, all of them, and they have not noticed. They will complain about the food. When people complain about the food, everything is all right."),
+        ("light", 46, "Leave a Light On", [("learn", "hold_the_wicked"), ("use", "hold_the_wicked", 2), ("learn", "divine_restoration"), ("learn", "everlight"), ("feat", "brink", 3)],
+         "I am not quick any more. So I have learned to leave a light on. It goes on healing them after I have turned away, and when I turn back, they are still there. Learn that. Learn the great prayer as well, for the inch. And if something stands over them and will not go, tell it to hold still. You are allowed to be stern.",
+         "The light first. Then you have both hands for the inch.", "Closer to the edge than that. You know the inch by now. Trust it.",
+         "Three of them, from the very edge, and you did not even raise your voice. There is an empty chair next to mine. No, not yet. But I shall not let anybody else have it."),
+    ],
+    "druid": [
+        ("monsoon", 37, "It Rains on Everybody", [("learn", "ironbark"), ("feat", "ward_other", 1), ("learn", "monsoon_bloom"), ("hire",), ("feat", "kept_up", 2), ("learn", "plague_of_wasps"), ("use", "plague_of_wasps", 2)],
+         "The rain does not ask who has earned it. It comes before anybody is thirsty, and that is the secret of it. So do not wait for the wound. Rain first. And bark, for the ones who will go and stand in front of things. As for the wasps, there are always wasps. It is summer somewhere.",
+         "Bark, then rain. The wasps find their own way.", "You waited until the leaves hung down. Rain earlier.",
+         "Everything is dripping, and everybody is alive. That is what a good summer sounds like."),
+        ("storm", 42, "What the Tall Tree Knows", [("learn", "call_lightning"), ("feat", "many_struck", 2)],
+         "Ask the tallest tree in any wood what it knows, and it will tell you: keep your head down. It learned that all at once, and so did everybody who was standing next to it. You have been patient for a long time. You have been rain, and noon, and hedge. Today you may be what the tall tree knows. Twice.",
+         "Let them stand close together. They will do it by themselves. They think it is safer.", "Lightning likes company. Two is not company.",
+         "Do you smell that? Like a struck stone, and like spring. Things will come up there that nobody has seen for a hundred years. That is the only excuse for it, and it is a good one."),
+    ],
+    "shaman": [
+        ("wither", 39, "The Uncle", [("learn", "spirit_wither"), ("use", "spirit_wither", 2), ("learn", "spirit_plague"), ("feat", "two_ills", 3)],
+         "You have met the fever, and its friend the spider. Now here is the uncle. Every family has one. He comes, he sits down, and by the evening nobody in that house feels well. First you must open the door for him: wither what they wear against him. He is old, and he does not like to knock.",
+         "Open the door. Then the uncle. Then his friend with the legs.", "He is alone in there. He gets loud when he is alone. Send him company.",
+         "He says that they were charming people. He always says that. He says that he will go again tomorrow."),
+        ("heavy", 49, "Carry This for Me", [("learn", "basilisk_venom"), ("learn", "ancestral_alacrity"), ("feat", "ward_other", 1), ("learn", "sapping_spirit"), ("feat", "wearied", 3)],
+         "All my life the spirits have carried things for me. Lately I asked them where they put them down again. They looked at one another. They put them on other people! On whoever is angry with me. So that is why he is so slow, I thought. Ask them nicely, and they will do it for you. And the lightness that is left over, give to a friend.",
+         "The load on the one who hates you. The wind under the one who does not.", "It still lifts its arms as if they were its own. Give it more to carry.",
+         "Look at it. It could hardly raise a claw to say goodbye. My knees do not hurt today. Do you know, I think that they gave it those as well."),
+    ],
+    "wizard": [
+        ("hail", 36, "Other People's Picnics", [("learn", "hailstorm"), ("feat", "many_struck", 2)],
+         "I released you, I know. But I have had a thought in the bath. The small sun was sound, except for one thing: you had to be there. Consider hail. One stands on a hill, at a civilised distance, with the picnic going on down below, and one simply spoils it. They are cold, they are slow, and they have no idea who to write to.",
+         "Three at one picnic. Stand on the hill. NOT at the picnic.", "Two people are not a picnic. That is a conversation. Leave it alone.",
+         "Two picnics, both ruined, and your shoes are dry. My congratulations. I shall use this in a lecture, and say that it was my own idea."),
+        ("wall", 47, "In Case of Distance Failing", [("learn", "winters_fang"), ("feat", "caught", 3), ("learn", "arcane_barrier"), ("use", "arcane_barrier", 1), ("feat", "bested", 2)],
+         "I have said 'distance' to you some four hundred times. I now have to tell you something painful. Sometimes there is none. Something is fast, and large, and better than you, and there you are, in your slippers. So: the fang, that it may be less fast. And a wall, about as thick as a good dictionary, for the moment when it gets there regardless.",
+         "Slow it. Hurt it. Wall. And between all of these: distance.", "Better than you, I said. Yes, there is such a thing. I was surprised too.",
+         "You were outclassed, and you have come back with all your sleeves. Do you know what that is called? It is called a career. Off you go. Mind the curtains."),
+    ],
+    "magician": [
+        ("care", 41, "Looking After a Fire", [("learn", "renew_servant"), ("learn", "call_inferno_servant"), ("use", "call_inferno_servant", 1), ("feat", "pet_win", 3)],
+         "You have learned to call them, and you have learned to let them go. In between, most people simply use them up. I did. I am ashamed of it now. This fire is the greatest that I know, and it will throw itself at anything for you. So look after it. When it is in pieces, put it together. It will notice. They do notice.",
+         "It fights. You mend it. That is a fair division, for once.", "You were hurt? Then it was worried about you, and could not think about its work.",
+         "It has gone and sat down by you. Did you tell it to do that? ...No. I thought not."),
+        ("rain", 47, "Red Sky at Noon", [("learn", "call_maelstrom_servant"), ("use", "call_maelstrom_servant", 1), ("learn", "rain_of_cinders"), ("feat", "many_struck", 2)],
+         "The maelstrom is what the sea dreams about when it is angry. It is also very fond of standing in the middle of things. Let it. They will all come running and gather round it, shouting. And then you, from over here, with a cup of something, let it rain cinders. It does not mind. It is made of water. It thinks that it is funny.",
+         "The sea in the middle. The sky on top.", "They were not close enough together. Give them a moment to get properly angry.",
+         "Hissing, and steam, and then nothing but a puddle, looking pleased with itself. I have now shown you everything that I dared to try myself. Now you must show me."),
+    ],
+    "necromancer": [
+        ("supper", 40, "Supper for One", [("learn", "deathcap_toxin"), ("learn", "grave_pestilence"), ("feat", "three_ills", 3)],
+         "You have the last chair at the table, but I see that you still cook from the old book. The deathcap is a much finer mushroom. It has a note of almonds. And the pestilence should hang for a week. With the little drain on the side, it makes a supper that one simply does not get up from. Three guests. One at a time, please, it is an intimate dish.",
+         "The mushroom, the pestilence, the drain. Serve warm.", "One of the three was missing. They noticed. One always notices.",
+         "Three empty plates. And not one of them asked for the recipe. That is the only thing that I regret about our profession."),
+        ("colossus", 45, "Somebody Tall", [("learn", "raise_bone_colossus"), ("use", "raise_bone_colossus", 1), ("learn", "withering_curse"), ("use", "withering_curse", 2), ("learn", "grim_bargain"), ("use", "grim_bargain", 1), ("feat", "bested", 2)],
+         "We are not large people. We stoop. We cough. And so those who are larger than us get ideas. Let us have somebody tall. He is made of several persons, and they get on remarkably well. Whatever strikes at you will find its arm gone weak, and he will be standing there. If you run dry, there is the bargain. It is only blood. You will make more.",
+         "Curse it first. He is tall, but he bruises.", "Somebody better than you, colleague. There are fewer every week, I know.",
+         "Two of them, and they were so very sure of themselves. He is waving at you, look. That is the left arm, that is a baker from Thornwood. The right one is shy."),
+    ],
+    "enchanter": [
+        ("lights", 36, "Everybody, Look Here", [("learn", "bewildering_lights"), ("feat", "three_asleep", 1)],
+         "Two was a nurse at night. Three is a theatre. So we shall do what a theatre does: we put up the lights. They are pretty, they go round, and everybody within a dozen steps stands still with an open mouth, and forgets what it came for. All of them at once, my dear! But it does not last. You have time for one bow. Then sing them down, one after another.",
+         "Go close. I know. But they have to be able to see the lights.", "Three at the same time. One of them blinked.",
+         "Hush. Look at them. Like children at a window. I sometimes stay a moment longer than I need to. Do not tell anybody."),
+        ("tempo", 46, "Whose Clock Is It?", [("learn", "forgetful_haze"), ("feat", "wearied", 3), ("learn", "lightning_wit"), ("feat", "ward_other", 1), ("learn", "animate_armor"), ("use", "animate_armor", 1)],
+         "People think that time is the same for everybody. How sweet. Time is an opinion. Give your enemy a thick, slow, Sunday sort of afternoon, in which every blow has to be thought about first. And give your friend the quickest five minutes of their life. Then stand between them, with nothing in your hands. If you get lonely, there is a suit of armour that is happy to pretend.",
+         "Slow for them, quick for us.", "It hit you twice while you were talking. That is its clock. You are to give it yours.",
+         "You see? Nobody was stronger. Nobody was even braver. You only moved the hands of the clock. I am so proud that I could sit here for an hour. And I believe that I have. What have you done to me?"),
+    ],
+}
+
+
 def lesson_id(cls: str, key: str) -> str:
     return f"lesson_{cls}_{key}"
 
@@ -419,6 +570,10 @@ def last_higher_lessons() -> list[str]:
     return [lesson_id(cls, rows[-1][0]) for cls, rows in HIGHER.items()]
 
 
+def last_highest_lessons() -> list[str]:
+    return [lesson_id(cls, rows[-1][0]) for cls, rows in HIGHEST.items()]
+
+
 def teachers() -> list[tuple]:
     """As tools/gen_quests.py GIVERS has them: (id, name, zone, x, z, yaw, faction, greeting)."""
     return [(tid, name, city, x, z, yaw, faction, greet) for tid, name, _, city, x, z, yaw, faction, greet in TEACHERS]
@@ -427,8 +582,10 @@ def teachers() -> list[tuple]:
 DUMMY = "If it needs a target, a straw dummy in a city's practice yard will do."
 TARGETS = {  # what no straw dummy will do for
     "sanctified_flame": "It harms only the undead: the restless and the drowned dead, skeletons and their like. A straw dummy does not feel it.",
-    "coax_will": "It works on a living creature that is not too strong for it. A straw dummy has no will to bend.",
-    "captivate_will": "It works on a living creature that is not too strong for it. A straw dummy has no will to bend.",
+    "dawns_judgment": "It harms only the undead: the restless dead, skeletons, wraiths and their like. A straw dummy does not feel it.",
+    "quick_shot": f"It takes a bow in hand and arrows in the ammo slot; any provisioner sells arrows. {DUMMY}",
+    "coax_will": "It works on a living creature that is not too strong for it, and only while you have no other servant. A straw dummy has no will to bend.",
+    "captivate_will": "It works on a living creature that is not too strong for it, and only while you have no other servant: send yours away first. A straw dummy has no will to bend.",
 }
 
 
@@ -449,7 +606,8 @@ def quests(coin_for, npcs: list[dict], names: dict[str, str]) -> list[dict]:
     """`npcs`: the rows of content/npcs.json (the trainers in the cities are teachers too); `names`: ability id -> name."""
     out = _school(LESSONS, LAST, ((0.25, "t1_hands"), (0.3, "t1_head"), (0.3, "t2_waist")), coin_for, npcs, names)
     # (Phase 81: open to whoever is of the level, whether or not they went to the first)
-    return out + _school(HIGHER, HIGHER_LAST, ((0.2, "t3_wrist"), (0.2, "t4_waist")), coin_for, npcs, names)
+    out += _school(HIGHER, HIGHER_LAST, ((0.2, "t3_wrist"), (0.2, "t4_waist")), coin_for, npcs, names)
+    return out + _school(HIGHEST, HIGHEST_LAST, ((0.2, "t5_wrist"), (0.2, "t6_waist")), coin_for, npcs, names)  # Phase 83
 
 
 def _school(school: dict[str, list[tuple]], last: int, rewards: tuple, coin_for, npcs: list[dict], names: dict[str, str]) -> list[dict]:
@@ -473,5 +631,5 @@ def _school(school: dict[str, list[tuple]], last: int, rewards: tuple, coin_for,
 if __name__ == "__main__":
     for cls, rows in LESSONS.items():
         print(cls)
-        for key, level, name, steps, *_ in rows + HIGHER[cls]:
+        for key, level, name, steps, *_ in rows + HIGHER[cls] + HIGHEST[cls]:
             print(f"  {level:2}  {name}: " + ", ".join(" ".join(str(x) for x in s) for s in steps))

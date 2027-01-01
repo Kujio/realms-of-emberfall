@@ -31,6 +31,11 @@ class Parser {
   }
 
   float num(const json& j, const char* key, const std::string& where, float fallback, bool required = true) {
+    return static_cast<float>(number(j, key, where, static_cast<double>(fallback), required));
+  }
+
+  // As written, not cut to a float (by which 0.01 comes out a hair below 0.01).
+  double number(const json& j, const char* key, const std::string& where, double fallback, bool required) {
     if (!j.is_object() || !j.contains(key)) {
       if (required) errors_.push_back(where + ": missing '" + key + "'");
       return fallback;
@@ -44,12 +49,14 @@ class Parser {
       errors_.push_back(where + ": '" + key + "' must be a finite number");
       return fallback;
     }
-    return static_cast<float>(v);
+    return v;
   }
 
   // Optional number with a default (no error when absent).
   float opt(const json& j, const char* key, const std::string& where, float fallback) { return num(j, key, where, fallback, false); }
 
+  // (By way of a float, as ever: the experience curve is read so, and characters keep their total. Read more exactly, whoever
+  // stands right at the start of a level would be a level lower.)
   double dbl(const json& j, const char* key, const std::string& where, double fallback) {
     return static_cast<double>(num(j, key, where, static_cast<float>(fallback), false));
   }

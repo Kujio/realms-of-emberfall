@@ -253,9 +253,4 @@ int quest_suits(const QuestDef& q, int level, int zones) {
   return 100 + below * 2 + (q.level > level ? 1 : 0) + zones * 4;
 }
 
-std::uint64_t quest_xp(double xp_levels, std::uint64_t xp_for_next_level) {
-  if (!(xp_levels > 0.0)) return 0;
-  return static_cast<std::uint64_t>(std::llround(static_cast<double>(xp_for_next_level) * std::min(xp_levels, 5.0)));
-}
-
 }  // namespace ef::game

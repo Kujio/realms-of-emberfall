@@ -14,7 +14,7 @@ using game::Content;
 using game::PlayerEntity;
 
 // A spell by what one wants of it.
-enum class Use : std::uint8_t { Nuke, Dot, Heal, PetHeal, Tap, Slow, Root, Snare, Mez, Fear, Charm, Pet, SelfBuff, FriendBuff, PetBuff, Song, SongDot, AreaNuke, Feign, Other };
+enum class Use : std::uint8_t { Nuke, Dot, Heal, PetHeal, Tap, Slow, Root, Snare, Mez, AreaMez, Fear, Charm, Pet, SelfBuff, FriendBuff, PetBuff, Song, SongDot, AreaNuke, Feign, Other };
 Use use_of(const AbilityDef& a);
 
 // Everything the character can do now, spells and abilities alike, the best rank of each line.

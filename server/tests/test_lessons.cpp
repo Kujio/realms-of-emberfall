@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <tuple>
 
 #include "zone_support.hpp"
 
@@ -155,13 +156,13 @@ struct City {
 
 }  // namespace
 
-TEST_CASE("lessons: three for every class and two more for later, taught wherever the class begins", "[lessons][content]") {
+TEST_CASE("lessons: three for every class and twice two more for later, taught wherever the class begins", "[lessons][content]") {
   for (const auto& cl : content().classes) {
     INFO(cl.id);
     std::vector<const QuestDef*> mine;
     for (const auto& q : content().quests)
       if (q.lesson() && q.classes.front() == cl.id) mine.push_back(&q);
-    REQUIRE(mine.size() == 5);
+    REQUIRE(mine.size() == 7);
     CHECK(mine.front()->min_level <= 4);
     CHECK(mine[1]->prereqs == std::vector<std::string>{mine[0]->id});
     CHECK(mine[2]->prereqs == std::vector<std::string>{mine[1]->id});
@@ -911,9 +912,11 @@ TEST_CASE("feats: healed from the brink, and not before", "[lessons][feats][high
   CHECK(g.done());
 }
 
-TEST_CASE("the far road: one story from the badlands to the tower and home again, handed on from one to the next", "[lessons][quests]") {
+// How many quests there are from `first` to `last`, each given by whoever the one before it ends with.
+int handed_on(std::string_view last, std::string_view first) {
   int n = 1;
-  for (const QuestDef* q = &quest("crown_home"); q->id != "crown_tin"; ++n) {
+  for (const QuestDef* q = &quest(last); q->id != first; ++n) {
+    INFO(q->id);
     REQUIRE(q->prereqs.size() == 1);
     const QuestDef* before = &quest(q->prereqs.front());
     CHECK((before->turn_in.empty() ? before->giver : before->turn_in) == q->giver);
@@ -921,18 +924,43 @@ TEST_CASE("the far road: one story from the badlands to the tower and home again
     CHECK(before->min_level <= q->min_level);
     q = before;
   }
-  CHECK(n == 11);
+  return n;
+}
+
+TEST_CASE("the far road: one story from the badlands to the tower and home again, handed on from one to the next", "[lessons][quests]") {
+  CHECK(handed_on("crown_home", "crown_tin") == 11);
   CHECK(quest("crown_throne").choices.size() == 2);
-  // Each class has two lessons more for what it learns after level 20, the second behind the first.
+  // Each class has two lessons more for what it learns after level 20, the second behind the first, and two after level 35.
   for (const auto& cls : content().classes) {
     std::vector<const QuestDef*> own;
     for (const QuestDef& q : content().quests)
       if (!q.teachers.empty() && q.level >= 20 && q.classes == std::vector<std::string>{cls.id}) own.push_back(&q);
     INFO(cls.id);
-    REQUIRE(own.size() == 2);
-    CHECK(own[0]->prereqs.empty());
-    CHECK(own[1]->prereqs == std::vector<std::string>{own[0]->id});
-    CHECK(own[0]->level < own[1]->level);
+    REQUIRE(own.size() == 4);
+    for (const std::size_t i : {0u, 2u}) {
+      CHECK(own[i]->prereqs.empty());
+      CHECK(own[i + 1]->prereqs == std::vector<std::string>{own[i]->id});
+      CHECK(own[i]->level < own[i + 1]->level);
+      CHECK((own[i]->level > 35) == (i == 2));
+    }
+  }
+}
+
+TEST_CASE("the late road: one story from the ice to the ashes and back, and its last letter is delivered", "[lessons][quests]") {
+  CHECK(handed_on("post_delivered", "post_bag") == 12);
+  CHECK(quest("post_delivered").turn_in == quest("post_bag").giver);
+  CHECK(quest("post_singer").choices.size() == 2);
+}
+
+TEST_CASE("feats: three caught by what falls from the sky on one of them", "[lessons][feats][higher]") {
+  for (const auto& [cls, level, spell] : {std::tuple{"wizard", 36, "hailstorm"}, std::tuple{"druid", 42, "call_lightning"}, std::tuple{"magician", 47, "rain_of_cinders"}}) {
+    Field f(cls, level, {spell}, feat::kManyStruck);
+    const EntityId on = f.spawn(foe(level), 0, -25);
+    f.m(on).stunned_until = f.zone.now() + 100000;
+    for (const float x : {-4.0f, 4.0f}) f.m(f.spawn(foe(level), x, -25)).stunned_until = f.zone.now() + 100000;
+    INFO(spell);
+    for (int i = 0; i < 6 && !f.done(); ++i) f.cast(0, on);
+    CHECK(f.done());
   }
 }
 
@@ -942,4 +970,98 @@ TEST_CASE("feats: straw dummies teach no feats", "[lessons][feats]") {
   straw.level = 6;
   f.cast(0, f.spawn(straw, 0, -25));
   CHECK_FALSE(f.done());
+}
+
+// ---------------------------------------------------------------- Phase 83: after level 35
+
+TEST_CASE("feats: three asleep at once, and two are one too few", "[lessons][feats][highest]") {
+  Field f("enchanter", 36, {"deep_trance"}, feat::kThreeAsleep);
+  const EntityId all[] = {f.spawn(foe(36), -8, -22), f.spawn(foe(36), 0, -24), f.spawn(foe(36), 8, -22)};
+  const auto dream = [&](EntityId id) {
+    f.m(id).buffs = {build_buff(*content().find_spell("deep_trance"), 36, f.me, f.p().char_id, "Pupil", f.zone.now(), 1.0f / kDt, content().rules.spells)};
+    REQUIRE((control_bits(f.m(id).buffs) & kControlMez) != 0);
+  };
+  dream(all[0]);
+  dream(all[1]);
+  f.run(30);
+  CHECK_FALSE(f.done());
+  dream(all[2]);
+  f.run(30);
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: a creature two levels above them, not one", "[lessons][feats][highest]") {
+  for (const int over : {1, 2}) {
+    Field f("warrior", 38, {}, feat::kBested);
+    const EntityId m = f.spawn(foe(38 + over), 0, -2);
+    f.m(m).stunned_until = f.zone.now() + 100000;
+    f.finish(m, [&] { f.use("rising_kick", m); });
+    INFO(over);
+    CHECK(f.done() == (over == 2));
+  }
+}
+
+TEST_CASE("feats: near the top, where nothing is two levels above them, one of the last level but one will do", "[lessons][feats][highest]") {
+  const int top = content().rules.max_level;
+  for (const auto& [mine, theirs, enough] : {std::tuple{top - 3, top - 2, false}, std::tuple{top - 3, top - 1, true}, std::tuple{top - 1, top - 2, false},
+                                             std::tuple{top - 1, top - 1, true}, std::tuple{top, top - 1, true}}) {
+    Field f("warrior", mine, {}, feat::kBested);
+    const EntityId m = f.spawn(foe(theirs), 0, -2);
+    f.m(m).stunned_until = f.zone.now() + 100000;
+    f.finish(m, [&] { f.use("rising_kick", m); });
+    INFO(mine << " against " << theirs);
+    CHECK(f.done() == enough);
+  }
+  // And there is such a one, neither named nor a boss.
+  CHECK(std::any_of(content().mobs.begin(), content().mobs.end(), [&](const MobDef& d) { return d.level == top - 1 && !d.named && !d.boss; }));
+}
+
+TEST_CASE("feats: those slain before they were asked for three are none of the three", "[lessons][feats][highest]") {
+  Field f("warrior", 38, {}, feat::kPull);
+  const auto slay = [&] {
+    const EntityId m = f.spawn(foe(38), 0, -2);
+    f.m(m).stunned_until = f.zone.now() + 100000;
+    f.finish(m, [&] { f.use("rising_kick", m); });
+    f.run(5);
+  };
+  slay();
+  slay();
+  f.ask(feat::kThreeDown);
+  slay();
+  CHECK_FALSE(f.done());
+  slay();
+  CHECK_FALSE(f.done());
+  slay();
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: the third within a minute and a half, and three slow ones are none", "[lessons][feats][highest]") {
+  for (const bool brisk : {false, true}) {
+    Field f("warrior", 38, {}, feat::kThreeDown);
+    for (int i = 0; i < 3; ++i) {
+      CHECK_FALSE(f.done());
+      const EntityId m = f.spawn(foe(38), 0, -2);
+      f.m(m).stunned_until = f.zone.now() + 100000;
+      f.finish(m, [&] { f.use("rising_kick", m); });
+      f.run(5);
+      if (!brisk) f.run(20 * 50);
+    }
+    INFO((brisk ? "brisk" : "slow"));
+    CHECK(f.done() == brisk);
+  }
+}
+
+TEST_CASE("feats: slain while its blows are slow, and by whose doing", "[lessons][feats][highest]") {
+  enum class By { Nobody, Them, Another, AStep };
+  for (const By by : {By::Nobody, By::Them, By::Another, By::AStep}) {
+    Field f("monk", 39, {}, feat::kWearied);
+    const EntityId m = f.spawn(foe(39), 0, -2);
+    f.m(m).stunned_until = f.zone.now() + 100000;
+    const char* ill = by == By::AStep ? "ensnaring_thorns" : "forgetful_haze";  // (slow feet are not slow hands)
+    if (by != By::Nobody)
+      f.m(m).buffs = {build_buff(*content().find_spell(ill), 44, by == By::Another ? f.me + 1000 : f.me, f.p().char_id, "Pupil", f.zone.now(), 1.0f / kDt, content().rules.spells)};
+    f.finish(m, [&] { f.use("crane_strike", m); });
+    INFO(static_cast<int>(by));
+    CHECK(f.done() == (by == By::Them));
+  }
 }

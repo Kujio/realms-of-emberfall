@@ -17,7 +17,7 @@ Use use_of(const AbilityDef& a) {
   };
   if (a.has(EffectType::SummonPet)) return Use::Pet;
   if (a.has(EffectType::Charm)) return Use::Charm;
-  if (a.has(EffectType::Mez)) return Use::Mez;
+  if (a.has(EffectType::Mez)) return a.target == TargetType::Area ? Use::AreaMez : Use::Mez;
   if (a.has(EffectType::FeignDeath)) return Use::Feign;
   if (a.target == TargetType::Area && a.has(EffectType::Damage)) return Use::AreaNuke;
   if (a.target == TargetType::Enemy) {
@@ -96,6 +96,7 @@ std::vector<const AbilityDef*> gems_for(const Content& c, const PlayerEntity& p,
   add(k.best(Use::Pet));
   add(k.best(Use::Heal));
   add(k.best(Use::Nuke));
+  add(k.best(Use::Mez));
   const auto dots = k.of(Use::Dot);
   if (!dots.empty()) add(dots.front());
   add(k.best(Use::Tap));

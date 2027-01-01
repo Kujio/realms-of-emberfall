@@ -453,7 +453,7 @@ void Zone::event_reward_all(bool won, ZoneSink& sink) {
       if (tier >= 3 && players > 1) count_deed(*p, tally::kEventForemost);
       if (const TrophyDef* t = content_.halls.trophy_for_event(d.kind)) sink.zone_trophy_won(*p, *t);  // Phase 77
     }
-    award_xp(*p, quest_xp(r.xp_levels, total_xp_for_level(level + 1, rules_.xp) - total_xp_for_level(level, rules_.xp)), sink);
+    award_xp(*p, quest_xp(r.xp_levels, level, rules_.max_level, rules_.xp), sink);
     p->save_dirty = true;
   }
   // (Saved together: the first of them brings all the others along.)

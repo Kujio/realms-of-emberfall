@@ -733,6 +733,13 @@ struct XpRules {
   double toughness_weight = 0.75;
   double toughness_min = 1.0;
   double toughness_max = 6.0;
+  // Phase 83: how fast levels come. What kills and quests give is worth its full measure up to level `pace_from`, and
+  // `kill_pace` and `quest_pace` of it from `pace_to` on, going evenly from the one to the other. (The curve itself stays, so
+  // that nobody's level changes with these.)
+  int pace_from = 5;
+  int pace_to = 15;
+  double kill_pace = 1.0;
+  double quest_pace = 1.0;
 };
 
 struct ConRules {

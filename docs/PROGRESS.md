@@ -52,6 +52,7 @@ the gaps recorded below.
 - [x] Phase 79: Class lessons (three quests for each of the 14 classes, levels 3 to 17, that teach what sets it apart: holding a creature's eye, twisting songs, pulling, sleep, servants, playing dead; the trainers give them, and seven new teachers for warriors, rogues and monks; version 0.72.0, protocol v49)
 - [x] Phase 80: Levels 10 to 20 and groups (a story for each of the three cities from the Saltmarsh Fens down to the Sunken Bastion, lessons in fighting side by side that work with a hired companion too, something to do alone at every level to 20, eight new camps; version 0.73.0, protocol v49)
 - [x] Phase 81: Levels 20 to 35 (one story of eleven parts that all three cities share, two more lessons for every class, two quests for each of three dungeons, something to do alone at every level to 35, ten new camps; version 0.74.0, protocol v49)
+- [x] Phase 83: Slower levels, and 35 to 50 (levels take three to four times as long from 15 on, and a death costs half as much; a story in twelve parts, a third pair of lessons for every class, five dungeon quests and thirteen errands; recruiters at two more camps; the robot plays to 50; version 0.76.0, protocol v49)
 - [x] Phase 82: The robot player (a program that plays every class from level 1 to 35 along the real quests in the real server; what it tripped over put right: named creatures that would not come, letters lost for good, quests the map said nothing about, recruiters at three camps; version 0.75.0, protocol v49)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
 - [x] Phase 68: A second outside audit (46 findings checked against the code, and nearly all of them fixed: delves, world events, companions, bosses, logins, the client's windows; version 0.61.0, protocol v40)
@@ -93,6 +94,39 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 83: Slower levels, and 35 to 50 (completed 2026-12-31, version 0.76.0)
+
+The protocol stays at v49 and the database at schema v20. Clients of 0.75.0 can still play.
+
+**Why**: the robot player reached level 35 in 6 to 10 game hours. That was too fast, and past 35 there was little to do but hunt.
+
+**Done**
+- **Slower levels.** Kills and quests pay less from level 5 on, down to 35 % and 45 % at level 15 and after (`xp.pace` in `rules.json`). The curve is as it was, so nobody's level changed. A death costs 5 % of a level, from 10 %.
+
+  | Robot player, game hours to level | 10 | 15 | 20 | 35 | 40 | 50 |
+  |---|---|---|---|---|---|---|
+  | 0.75.0 | about 1 | | about 3 | 6 to 10 | | |
+  | 0.76.0 (two climbs) | 0.9 to 2.0 | 2.4 to 3.7 | 5.0 to 7.3 | 17 to 34 | 25 to 50 | 45 to 98 |
+
+  The robot never reads or looks around, so a person takes longer.
+- **The Last Post** (`tools/late_quests.py`): a story in twelve parts, from level 36 to 50, through the Frostveil Tundra, the Cinderspire Wastes and the Ashen Reach, about sixty years of letters nobody delivered. A choice of neck piece and a title at the end.
+- **Five dungeon quests** (Stormspire Ruins, Gloomroot Caverns, Deathless Sanctum) and **thirteen errands** to do alone. Every city has something to do alone at every level to 50, and the validator keeps it so.
+- **A third pair of lessons for each class**, 28 in all, for levels 36 to 49, with four new feats: three asleep at once, a creature two levels above you, three slain within a minute and a half, and one slain while your spell kept its blows slow.
+- **Eight new people, eight new companions**: six with quests, and a recruiter each at the camps of the Tundra and the Reach.
+- **Tight camps**: four places where three creatures stand close together, for spells that catch several.
+- **People who stood as block figures** since Phases 13 to 65 (33 of them: soulbinders, bounty clerks, stewards and others) have proper looks.
+- **The hall-stewards stood in the muster-masters**, in the same spot in each city, since Phase 77. They have moved, and the validator refuses it now, as it does creatures that would set upon whoever arrives at a Druid ring or another travel point.
+- **The robot plays to level 50.** It has learned to use spells that fall on an area, to put a second foe to sleep, to keep away from what has killed it twice and to hire company when a hunt goes badly.
+- **What the robot did**: all fourteen classes went from level 1 to 50, twice. The warrior was the fastest both times (45 and 47 hours, 5 and 10 deaths); the slowest took 98 and 88. Of the 296 quests up to level 50 that `--quests` tries, each by itself, 294 were done; the other two (the Drowned Admiral and the Pale Abbot) depend on the dice.
+- **What it had to learn on the way**: an archer keeps to the bow and buys arrows; a body that costs three more deaths to reach waits; whoever cannot see their target goes nearer; and a fight that goes on for twenty minutes is reported and left.
+- Tests for the pace, the four feats, the story and the lessons.
+
+**Stubbed**
+- Levels 50 to 60 have Phase 59's quests and the raids, but no story and no lessons yet, and the robot has not played them.
+- The robot plays alone, with hired company at most.
+
+**Next**: homes for players; furniture to choose for halls; a story for levels 50 to 60.
 
 ### Phase 82: The robot player (completed 2026-12-31, version 0.75.0)
 
