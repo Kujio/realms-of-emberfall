@@ -130,7 +130,7 @@ void Zone::company_feats(PlayerEntity& p, const MobEntity& m, ZoneSink& sink) {
     const bool all_well = std::all_of(bodies.begin(), bodies.end(), [&](EntityId b) {
       if (const PlayerEntity* o = find(b)) return well(o->pos, o->dead ? 0 : o->hp, o->stats.max_hp);
       const MobEntity* o = find_mob(b);
-      return !o || well(o->pos, o->hp, o->stats.max_hp);
+      return !o || well(o->pos, o->hp - (landing_.who == b ? landing_.damage : 0), o->stats.max_hp);
     });
     const bool none_fell = std::all_of(all.begin(), all.end(), [&](std::int64_t cid) {
       const PlayerEntity* o = find_by_char(cid);
@@ -189,6 +189,10 @@ void Zone::note_mended(const PlayerEntity& healer, const Vec3& from, EntityId wh
   }
 }
 
+void Zone::feat_sank(PlayerEntity& p) {
+  if (std::int64_t{p.hp} * 100 < kSankPct * p.stats.max_hp) p.sank = true;
+}
+
 // What is so for a while, rather than done at a stroke.
 void Zone::feats_each_second(PlayerEntity& p, ZoneSink& sink) {
   if (p.dead) return void((p.pressed_since = 0, p.sank = false));
@@ -218,9 +222,8 @@ void Zone::feats_each_second(PlayerEntity& p, ZoneSink& sink) {
     p.pressed_since = tick_;  // (and another minute, if they are to do it again)
     feat_done(p, feat::kStandFast, sink);
   }
-  const std::int64_t health = std::int64_t{p.hp} * 100;
-  if (health < kSankPct * p.stats.max_hp) p.sank = true;
-  else if (p.sank && health >= kRalliedPct * p.stats.max_hp) {
+  feat_sank(p);
+  if (p.sank && std::int64_t{p.hp} * 100 >= kRalliedPct * p.stats.max_hp) {
     p.sank = false;
     feat_done(p, feat::kRallied, sink);
   }

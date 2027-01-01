@@ -422,6 +422,23 @@ TEST_CASE("A floor seen to its end: its people, its keeper, and what it pays", "
   CHECK(count_of(p, tally) == delve_pay(dc().rules, 20, 1, {}, true).tallies);
 }
 
+TEST_CASE("A floor counts for a quest that asks for company only with enough of it", "[delves][zone][last]") {
+  for (const int many : {1, 3}) {
+    Floor f;
+    for (int i = 1; i < many; ++i) f.add(i == 1 ? "Berrin" : "Corwen", 20);
+    PlayerEntity& p = *f.zone->find(f.me);
+    p.quests = QuestBook::from_json(R"({"active":[{"id":"deep_stairs"},{"id":"emberhold_delve"}]})");
+    f.run(21);
+    f.zone->finish_delve(true, f.sink);
+    INFO(many);
+    REQUIRE(f.f().phase == DelvePhase::Won);
+    const auto moved = [&](const char* id) { const ActiveQuest* a = p.quests.find(id); return a && a->step == 1; };
+    CHECK(moved("emberhold_delve"));
+    CHECK(moved("deep_stairs") == (many == 3));
+    CHECK(f.sink.chat_count(f.me, "this does not count, it takes 3 of a group") == (many == 3 ? 0 : 1));
+  }
+}
+
 TEST_CASE("Each kind of place is laid out as the client lays it out", "[delves]") {
   // PINNED_DELVES in client/tests/test_runner.gd: 8 rooms, seed 4242.
   const std::map<std::string, std::uint32_t> pinned{

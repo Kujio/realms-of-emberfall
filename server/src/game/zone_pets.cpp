@@ -335,7 +335,11 @@ void Zone::mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink, bool extr
                      static_cast<int>(std::lround(stat_total(pet.buffs, BuffStat::DamageShield)));
   const EntityId pid = pet.id;
   const EntityId mid = m.id;
-  if (shield > 0) reflect_damage_shield(m, pid, shield, sink);
+  if (shield > 0) {
+    landing_ = {pid, out.damage};
+    reflect_damage_shield(m, pid, shield, sink);
+    landing_ = {};
+  }
   MobEntity* still = find_mob(pid);
   if (!still || !still->alive() || !still->is_pet()) return;
   damage_pet(*still, out.damage, mid, sink);

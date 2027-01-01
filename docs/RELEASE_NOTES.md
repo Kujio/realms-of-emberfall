@@ -1,6 +1,6 @@
 # Realms of Emberfall 0.77.0
 
-There is a story for the last ten levels now, and something to do alone at every one of them. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.76.0 can still play, but only the new one knows the new quest items and creatures by sight. An old client shows the two rewards at the end of the story by name only, so update it before you choose. Update the server first.
+There is a story for the last ten levels now, and something to do alone at every one of them. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.76.0 can still play, but only the new one knows the new quest items and creatures by sight. An old client shows the two rewards at the end of the story by name only, so update it before you choose. It also does not know the new camps on the Stormcrown, so movement can stutter near them. Update the server first.
 
 ## Downloads
 

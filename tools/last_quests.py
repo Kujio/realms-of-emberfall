@@ -90,11 +90,11 @@ quest("seven_blankets", "What a Man of Glass Wants with Blankets", "glazier_tarn
       "Round. It is round. He has been keeping it warm. Sixty years! He cannot hatch it, he has no warmth of his own, he is a window. So he steals blankets. ...I always thought that he took it out of spite. Look at how this one is mended. That is not spite. I think that he was the youngest, and nobody had counted him.",
       after=["seven_heels"], xp=0.25, min_level=49)
 quest("seven_cradle", "All the Edges Sanded", "glazier_tarn", 55, REACH, [
-          ("gather", ("cradle_key", ["glass_thrall"], 0.2), 1, "Find the thrall who has the key to the cradle"),
-          ("kill", ["glass_thrall", "deathless_knight"], 6, "Get past 6 glass thralls or deathless knights, to the little window by the Citadel's gate")],
-      "There will be a key. He locks things. I want to know if it is still in there. You need not go in, for goodness' sake, that takes a whole raid and most of an evening. There is a little window at the side of the gate. I have seen the light in it from here, every night. It was the only warm window in the whole of that place. It has been dark since the autumn.",
-      "Do not touch the walls. He can feel it.", "The little window, by the gate. Hold the key up to it. If it is the right one, you will see the lock.",
-      "You saw in? ...Empty. Since the autumn! A cradle, and all of its edges sanded. And he sits at the back, and breaks things. Somebody took it from him! And at just about that time, up there, she began to turn over in her sleep. I was so pleased that it was a story about glass. It is not, is it?",
+          ("kill", ["glass_thrall", "deathless_knight"], 6, "Slay 6 glass thralls or deathless knights, so that nobody stands between Ambrose and the little window"),
+          ("gather", ("cradle_key", ["glass_thrall"], 0.2), 1, "Find the thrall who has the key to the cradle, for Glazier Ambrose Tarn")],
+      "There will be a key. He locks things. I want to know if it is still in there. You need not go in, for goodness' sake, that takes a whole raid and most of an evening. There is a little window at the side of the gate. I have seen the light in it from here, every night. It was the only warm window in the whole of that place. It has been dark since the autumn. I can see in from here, I have ground a glass for it, if only they would not stand about in front.",
+      "Do not touch the walls. He can feel it.", "Bring the key here, to me. I want to hold it up next to the lock, in my long glass, and see if it is the right one.",
+      "That is the one, look, the same teeth! And behind the lock there is... wait. Empty. Since the autumn! A cradle, and all of its edges sanded. And he sits at the back, and breaks things. Somebody took it from him! And at just about that time, up there, she began to turn over in her sleep. I was so pleased that it was a story about glass. It is not, is it?",
       after=["seven_blankets"], xp=0.25, min_level=49)
 quest("seven_orders", "Do NOT Drop It", "glazier_tarn", 56, PEAKS, [
           ("deliver", "cradle_lining", "nestwatcher_gisla", "Take the lining of the cradle to Nestwatcher Gisla on the Stormcrown",

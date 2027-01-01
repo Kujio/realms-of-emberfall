@@ -1132,6 +1132,51 @@ TEST_CASE("feats: all but beaten, and back on their feet before it is over", "[l
   }
 }
 
+TEST_CASE("feats: all but beaten counts even if a healer is quick", "[lessons][feats][last]") {
+  Field f("paladin", 56, {}, feat::kRallied);
+  const EntityId m = f.spawn(foe(56, 0.0f, 50.0f, 1.0f), 0, -2);
+  f.m(m).threat.add(f.me, 1e6);
+  // One blow takes them below the mark, and within the same second they are whole again.
+  const int mark = f.p().stats.max_hp * 33 / 100 + 1;
+  f.p().hp = mark;
+  bool struck = false;
+  CHECK(f.until(20 * 60, [&] {
+    struck = struck || f.p().hp * 100 < f.p().stats.max_hp * 33;
+    f.p().hp = struck ? f.p().stats.max_hp : mark;  // (at once, before anybody looks)
+    return struck;
+  }));
+  CHECK_FALSE(f.done());
+  f.m(m).stunned_until = f.zone.now() + 100000;
+  f.run(25);
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: a blow that the companion's shield answers still counts against them", "[lessons][feats][last]") {
+  for (const bool hard : {false, true}) {
+    Field f("cleric", 53, {"mending_light"}, feat::kWhole, true);
+    const EntityId m = f.spawn(foe(53, 0.0f, 50.0f, hard ? 3.0f : 0.01f), 0, -2);
+    f.m(m).threat.add(f.companion(), 1e6);
+    ActiveBuff thorns;
+    thorns.ability_id = "test_thorns";
+    thorns.expires_tick = 1000000;
+    thorns.mods = {{BuffStat::DamageShield, 500.0f, 1000000}};
+    f.until(20 * 60, [&] {
+      if (!f.zone.find_mob(m) || !f.m(m).alive()) return true;
+      f.m(m).note(f.p().char_id, MobEntity::kMateHurt);
+      f.m(m).note(f.p().char_id, MobEntity::kMendedAgainstIt);
+      auto& c = f.m(f.companion());
+      c.stunned_until = f.zone.now() + 100000;  // only the shield may end it
+      if (c.buffs.empty()) c.buffs.push_back(thorns);
+      c.hp = c.stats.max_hp;
+      f.m(m).hp = 1;
+      return false;
+    });
+    INFO(hard);
+    REQUIRE((!f.zone.find_mob(m) || !f.m(m).alive()));
+    CHECK(f.done() == !hard);
+  }
+}
+
 TEST_CASE("feats: nobody the worse for a fight, by their doing", "[lessons][feats][last]") {
   enum class Left { Whole, Hurt, Fallen, Unmended };
   for (const Left left : {Left::Whole, Left::Hurt, Left::Fallen, Left::Unmended}) {

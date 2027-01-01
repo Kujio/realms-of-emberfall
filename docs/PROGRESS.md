@@ -117,11 +117,13 @@ The protocol stays at v49 and the database at schema v20. Clients of 0.76.0 can 
   | 0.77.0 | 12 of 14 | 37 to 110 | 32 % of the time | 377 |
 
   The two others, the Bard and the Cleric, stood at 59. Of the 359 quests that `--quests` tries, each by itself, 357 were done; the other two (the Drowned Admiral and the Pale Abbot) depend on the dice, as before.
+- **And the whole road, from level 1**: 13 of 14 classes reached 60 in 97 to 207 game hours (the Cleric stood at 59 after 220). Levels 50 to 60 took 0.9 to 1.7 times as long as 1 to 50; the rule is "about as long". They died 860 times between them.
 - **What was left of the last review**: the robot no longer forgets what it knows about its body when it changes zones; the check of who would set upon arrivals counts a camp's errand-goers and the rare creature that may stand in a spot.
 - Tests for the four feats, the story and the lessons.
 
 **Stubbed**
 - Nobody has played the four raid quests: the robot has no raid.
+- High Priest Vaurn in the Deathless Sanctum is too much for most robots, even with hired company (9 of 14 gave him up).
 - The Bard is the slowest by far here and died 61 times on the way, the most of all. How it fares alone past level 50 wants a look.
 - The robot plays alone, with hired company at most.
 

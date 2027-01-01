@@ -3657,6 +3657,8 @@ is another game's race name, and it was replaced.
 - **The quests in the two raid dungeons ask for a raid in plain words** and count for whoever is there, so that a raid has something to do before its boss.
 - **The last lessons are for level 52 to 59 and stay open at 60.** They need none of the earlier ones.
 - **The four new feats, and who is asked for them.** To stand for a minute and to come back from all but beaten are for Warriors and Paladins only. The robot tried them with others, and for a Shadow Knight or a Monk they were mostly a way to die. Half of one's health is enough to have come back: a Monk's Mend would not reach more.
-- **"Nobody is the worse for it" means 90 % of health**, for everybody within 50 metres, and no companion fell. Whole to the last point would depend on the last blow.
+- **"Nobody is the worse for it" means 90 % of health**, for the player, the others of their group and all their companions, as far as they are within 50 metres, and no companion fell. Whole to the last point would depend on the last blow.
+- **A minute without a break is looked at once a second.** Between one creature falling and the next being on them there is always a moment, and that is no break.
+- **A quest for company asks for it in a delve too**: a floor counts for it only with enough players and companions there.
 - **Two at once means within ten seconds.** At the same moment would need a spell for it, which not every class has.
 - **Quests that give a piece of the eighth tier of gear are for level 54 and up**, as the gear itself is. So the story opens again at 54, after its first five parts.

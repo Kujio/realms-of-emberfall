@@ -553,9 +553,11 @@ bool Robot::feat_play(const MobEntity& m, const std::vector<const MobEntity*>& a
       if (const AbilityDef* a = kit_.best(u); a && gem_of(*a) >= 0) {
         if (has_ill(m, *a)) return false;
         if (a->song) {
-          if (ready(*a) && (me_->song.ability != a || me_->song.target != m.id)) {
+          if (me_->song.ability != a || me_->song.target != m.id) {
             if (me_->song.ability == a) send(proto::StopCast{});  // (the same song once more would only end it)
-            send(proto::CastSpell{static_cast<std::uint8_t>(gem_of(*a)), m.id});
+            cast(a, m.id);
+          } else if (horizontal_distance(me_->pos, m.pos) > a->range * 0.8f) {
+            go(m.pos, 1.8f);
           }
           song_at_ = now() + 2.0 * static_cast<double>(content_.rules.songs.pulse_seconds);  // (no other song meanwhile)
           if (hp_of(m) < 0.3f) swing(false);
@@ -768,7 +770,8 @@ bool Robot::grind() {
   if (me_->level >= content_.companions.rules.min_level && std::any_of(dreads_.begin(), dreads_.end(), [&](const auto& d) { return dreads(d.first); }) && me_->coin > 3 * companion_fee(content_.companions.rules, me_->level) && !company(1, me_->class_def->archetype != "healer")) return true;
   const auto suits = [&](const MobSpawn& s) {
     const MobDef* d = content_.find_mob(s.mob);
-    return d && !d->civilian && !d->guard && !d->practice && !d->boss && d->level <= me_->level && d->level >= me_->level - 4 && !dreads(d->id);
+    const int under = feat_ == feat::kStandFast ? 3 : by_themselves() ? 1 : 0;  // (as in fit)
+    return d && !d->civilian && !d->guard && !d->practice && !d->boss && d->level <= me_->level - under && d->level >= me_->level - 4 - under && (under == 0 || con_color(me_->level, d->level, content_.rules.con) != Con::Grey) && !dreads(d->id);
   };
   const ZoneDef* best = nullptr;
   float least = 1e9f;
