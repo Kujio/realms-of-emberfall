@@ -556,7 +556,7 @@ void Zone::player_fire(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
     combat_text(p, "Ranged attack is off.", sink);
   }
   mark_combat(p);
-  if (m.state == AiState::Leash) {
+  if (m.untouchable()) {
     combat_event(m.pos, p.id, m.id, CombatKind::Evade, 0, "", sink);
     return;
   }
@@ -581,7 +581,7 @@ void Zone::player_fire(PlayerEntity& p, MobEntity& m, ZoneSink& sink) {
 void Zone::player_swing(PlayerEntity& p, MobEntity& m, ZoneSink& sink, bool counter, float weapon_mult, const ItemDef* weapon) {
   if (!m.alive() || p.dead || m.is_pet() || m.def->civilian) return;
   mark_combat(p);
-  if (m.state == AiState::Leash) {
+  if (m.untouchable()) {
     combat_event(m.pos, p.id, m.id, CombatKind::Evade, 0, "", sink);
     return;
   }
@@ -610,7 +610,7 @@ void Zone::player_swing(PlayerEntity& p, MobEntity& m, ZoneSink& sink, bool coun
 }
 
 void Zone::mob_swing(MobEntity& m, PlayerEntity& p, ZoneSink& sink, bool counter) {
-  if (!m.alive() || p.dead) return;
+  if (!m.alive() || m.down_until != 0 || p.dead) return;
   // Weakening debuffs (melee_damage_pct below 0) shrink the mob's hits.
   const AttackerView a{m.def->level, m.stats.offense, m.stats.hit, 0.0f,
                        std::max(0.1f, 1.0f + stat_total(m.buffs, BuffStat::MeleeDamagePct) / 100.0f) * (1.0f + m.enrage_pct / 100.0f)};
@@ -644,7 +644,7 @@ void Zone::mob_swing(MobEntity& m, PlayerEntity& p, ZoneSink& sink, bool counter
 void Zone::damage_mob(MobEntity& m, PlayerEntity& attacker, int damage, double bonus_threat, ZoneSink& sink, bool direct,
                       MobEntity* via_pet) {
   if (!m.alive() || damage <= 0) return;
-  if (m.state == AiState::Leash) return;  // Phase 68: on its way home nothing hurts it (a lasting spell still on it neither)
+  if (m.untouchable()) return;  // Phase 68: on its way home nothing hurts it (a lasting spell still on it neither)
   if (m.is_pet() || m.def->civilian) return;  // players and their pets never hurt pets (Phase 36: nor townsfolk)
   if (damage < m.hp) on_mob_damaged(m, direct, sink);  // damage breaks mez (and sometimes root; Phase 79: what kills it breaks nothing)
   // Loot and XP rights count only the HP actually removed, so an overkill finishing blow
@@ -699,6 +699,11 @@ void Zone::damage_player(PlayerEntity& p, int damage, EntityId source, const std
 }
 
 void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
+  if (bond_holds(m, sink)) return;  // Phase 85
+  const MobEntity* twin = bound_to(m);
+  const EntityId falls_too = twin && twin->down_until != 0 ? twin->id : 0;
+  const EntityId by = killer ? killer->id : 0;
+  m.down_until = 0;
   if (m.is_pet() && !m.charmed) return kill_pet(m, sink);
   if (m.is_pet()) {
     // A charmed mob that dies stays dead like any other (its charmer gets no experience for it).
@@ -801,6 +806,7 @@ void Zone::kill_mob(MobEntity& m, PlayerEntity* killer, ZoneSink& sink) {
   if (m.def->practice) corpse.expires_tick = tick_ + ticks(3.0f);  // Phase 78: somebody stands it up again
   start_rolls(corpse, sink);
   if (winner && !m.def->practice) award_kill_xp(m, *winner, sink);
+  if (MobEntity* o = falls_too != 0 ? find_mob(falls_too) : nullptr; o && o->alive()) kill_mob(*o, find(by), sink);  // Phase 85: both, then
 }
 
 std::vector<std::int64_t> Zone::lock_out(const MobEntity& m, const std::vector<std::int64_t>& party, ZoneSink& sink) {

@@ -70,6 +70,7 @@ hand-authored one, a Godot scene). No code changes.
   the named entry of the target zone. Entries must not lie inside a zone line (no bouncing).
 - **Dungeon rooms** stand in for coordinates: spawns, entries and zone lines may name a `room`
   (`entrance`, `boss`, `all` for spawns, or an index). They are placed when the content loads.
+  A spawn for `all` may leave some out: `"except": [2, 10]` (Phase 85: the rooms the bosses on the way have for themselves).
 - `levels` is the zone's band; `persistent` (default: hubs and the test zone) keeps it loaded when
   empty. `raid: true` (Phase 15) marks a raid dungeon: only a raid takes its zone lines in, and its
   bosses lock raiders out of their treasure (`social.raid.lockout_hours`).

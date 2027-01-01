@@ -35,7 +35,8 @@ std::int64_t make(World& w, const std::string& class_id, std::size_t which, cons
   return w.make_character("Robot", r.id, class_id, s.city, why);
 }
 
-// Somebody of that level, with what one has by then: the skills, the spells (but for those left out), gear that suits, and coin.
+}  // namespace
+
 void grow(const Content& c, db::CharacterRecord& rec, const std::string& class_id, const std::string& race_id, int level, const std::function<bool(const std::string&)>& unknown) {
   const ClassDef& cd = *c.find_class(class_id);
   const RaceDef& race = *c.find_race(race_id);
@@ -56,6 +57,8 @@ void grow(const Content& c, db::CharacterRecord& rec, const std::string& class_i
     rec.items.push_back({static_cast<int>(slot), item, d && d->kind == "ammo" ? d->stack : 1, 0.0f});
   }
 }
+
+namespace {
 
 // From the middle of the road: everything that is for lower levels lies behind them, and they stand at the outpost where the
 // land of their level begins.
@@ -114,6 +117,10 @@ QuestTry play_quest(const Content& c, const std::string& quest, const RunOptions
   std::size_t mix = static_cast<std::size_t>(opt.seed);
   for (const char ch : quest) mix = mix * 31 + static_cast<unsigned char>(ch);
   t.class_id = classes[mix % classes.size()];
+  if (!opt.class_id.empty()) {
+    if (std::find(classes.begin(), classes.end(), opt.class_id) == classes.end()) return t.why = "not a quest for a " + opt.class_id, t;
+    t.class_id = opt.class_id;
+  }
   // From the quest's own city, if it is of one.
   std::size_t which = 0;
   std::string home;

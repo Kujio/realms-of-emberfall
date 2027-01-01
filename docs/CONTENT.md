@@ -148,6 +148,28 @@ shelter; pets are spared, hired companions are not). Dying, giving up the chase,
 The content check works out how far anyone could have to walk to be clear and refuses a strike whose `warn`
 is shorter than that walk at `rules.movement.run_speed` plus one second to notice it.
 
+**What a raid does together** (Phase 85). A strike may have a `kind`. Its marks are blue, and the client counts heads over them:
+
+| `kind` | what it asks | what it takes |
+|---|---|---|
+| `leave` (default) | get out of it | |
+| `share` | stand in it together: the harm is divided among all who do. Nobody there: everybody within 60 m takes all of it | one circle at the target |
+| `hold` | `need` people in each mark; every mark not held hits everybody once | `spots` circles, `apart` metres from the creature (`"center": "self"`) |
+
+Hired companions count, pets do not. Both kinds need more `warn`, as people have to get there.
+
+- **`stacks`** on a `proc` or `cast` (2 to 20): its effect lies on the same player up to that many times, and each time weighs more. It cannot
+  be dispelled. Another has to take the creature over until it has worn off.
+- **`{"type": "bond", "mob": "mason_ildra", "seconds": 12, "value": 0.35}`**: at no health it lies down while its partner (who needs the
+  same bond back) still fights, and after `seconds` gets up with `value` of its health. If the partner falls
+  meanwhile, both are dead.
+- **`spell_mult`** of a creature: what the harm of its spells and strikes is multiplied by (`damage_mult` is for its blows).
+- **The size of a raid**: `social.json` `raid.health_per_extra` and `damage_per_extra` say what each player beyond twelve adds to all
+  creatures of a raid dungeon. In a fight it only ever grows.
+
+What the two raid dungeons ask for is all in `tools/raids.py`: the creatures on the way with their rooms, abilities and gear, and how strong
+each is (`MIGHT`). After a change there, let the raid of robots try it (see [BUILD.md](BUILD.md)).
+
 **Fights in stages** (Phase 61): `{"type": "stage", "below": 0.5, "name": "The Shroud Falls", "message": "..."}` begins the
 fight's next stage when the mob's health first falls to half. What comes with it are other specials with `"from": 0.5` (used
 only from then on) and what goes are those with `"until": 0.5` (used only up to then); both go by the lowest its health has

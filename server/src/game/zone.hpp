@@ -725,6 +725,9 @@ struct MobEntity {
     std::vector<StrikeArea> areas;
   };
   Windup windup;
+  // Phase 85: brought down while the one it is bound to still stands (MobSpecialType::Bond): it lies there until then.
+  std::uint32_t down_until = 0;
+  bool untouchable() const { return state == AiState::Leash || down_until != 0; }  // on its way home, or down
   bool rare = false;                         // a named rare in its spawn group's place
   // Phase 12: guards. Damage the city guards dealt this fight, and whether a guard (or another
   // monster) landed the killing blow: either way, the guards may claim the kill (no XP or loot).
@@ -1113,7 +1116,7 @@ class Zone {
   // `caster` and `caster_name` (a mob casting it, Phase 15) are recorded on the effect: a fear runs from
   // its caster.
   StackAction force_effect(EntityId target, const AbilityDef& spell, int caster_level, ZoneSink& sink, EntityId caster = 0,
-                           const std::string& caster_name = "");
+                           const std::string& caster_name = "", int stacks = 1);
   NpcEntity* find_npc(EntityId id);
   void for_each_npc(const std::function<void(const NpcEntity&)>& fn) const;
 
@@ -1770,10 +1773,18 @@ class Zone {
   void mob_specials(MobEntity& m, EntityId target, ZoneSink& sink);
   bool on_hit_ready(MobEntity& m, std::size_t special, ZoneSink& sink);
   void mob_on_hit(MobEntity& m, PlayerEntity& p, ZoneSink& sink);
-  void mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink& sink);
+  // Phase 85: `part` of its damage (a shared strike), and its effect laid on up to `stacks` times.
+  void mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink& sink, float part = 1.0f, int stacks = 1);
   // Phase 20 (audit H10): a mob's on-hit procs and rampage after a hit on a pet, and a proc's spell on a pet.
   void mob_on_hit_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink);
-  void mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneSink& sink);
+  void mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneSink& sink, float part = 1.0f, int stacks = 1);
+  // Phase 85: the one it is bound to (null = none, or it is not in the fight); whether it goes down instead of dying; whether
+  // it still lies there (else it has got up).
+  MobEntity* bound_to(const MobEntity& m);
+  bool bond_holds(MobEntity& m, ZoneSink& sink);
+  bool lies_down(MobEntity& m, ZoneSink& sink);
+  bool mark_ground(MobEntity& m, const MobSpecial& s, std::vector<StrikeArea>& areas) const;
+  void raid_size();  // a raid dungeon's creatures are as hard to bring down as there are people to do it
   // Rampage: one extra swing at another foe on the mob's hate list in reach (a player or a pet), never at
   // `except`. True if it swung.
   bool mob_rampage(MobEntity& m, EntityId except, const std::string& message, ZoneSink& sink);

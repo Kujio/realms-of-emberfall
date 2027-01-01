@@ -776,6 +776,8 @@ def validate_combat(c: Checker, content_dir: Path, rules: dict, races: list[dict
         for k in ("scale", "hp_mult", "damage_mult", "attack_delay", "run_speed", "aggro_radius", "assist_radius",
                   "flee_hp_pct", "wander_radius", "leash_radius", "respawn_seconds"):
             c.number(m, k, w)
+        if "spell_mult" in m and not 0 < c.number(m, "spell_mult", w) <= 10:  # Phase 85
+            c.err(f"{w}: spell_mult must be over 0, and 10 at the most")
         for k in ("assist", "stun_immune"):
             if not isinstance(m.get(k), bool):
                 c.err(f"{w}: '{k}' must be true or false")
@@ -1712,6 +1714,11 @@ def _strike(d: dict, mob: str) -> dict:
     return next(s for s in next(m for m in d["mobs"] if m["id"] == mob)["specials"] if s["type"] == "aoe")
 
 
+def _together(d: dict, mob: str, what: str) -> dict:
+    """The special of a mob that asks people to act together (Phase 85): a share, a hold, one that stacks, a bond."""
+    return next(s for s in _mob(d, mob)["specials"] if what in (s.get("kind"), s["type"]) or (what == "stacks" and "stacks" in s))
+
+
 def _special(d: dict, mob: str, kind: str) -> dict:
     """The first special of this type of a mob in mobs.json (Phase 61)."""
     return next(s for s in next(m for m in d["mobs"] if m["id"] == mob)["specials"] if s["type"] == kind)
@@ -1855,6 +1862,25 @@ SELF_TESTS = [
      "unknown mob spell 'nope'"),
     ("mobs.json", lambda d: d["mobs"][0].__setitem__("faction", "nobody"), "unknown faction 'nobody'"),
     # Phase 60: strikes.
+    # Phase 85: what a raid does together.
+    ("mobs.json", lambda d: _together(d, "old_ashback", "share").__setitem__("kind", "weep"), "unknown kind 'weep'"),
+    ("mobs.json", lambda d: _together(d, "old_ashback", "share").update(shape="line", width=3), "what people are to stand in is a circle"),
+    ("mobs.json", lambda d: _together(d, "old_ashback", "share").__setitem__("spots", 3), "a shared strike is one circle at its target"),
+    ("mobs.json", lambda d: _together(d, "old_ashback", "share").__setitem__("warn", 2.0), "nobody could get there in time"),
+    ("mobs.json", lambda d: _together(d, "old_ashback", "share").__setitem__("need", 2), "'need' and 'apart' are for marks to hold"),
+    ("mobs.json", lambda d: _together(d, "broodwarden_sethra", "hold").__setitem__("need", 7), "marks to hold need 'need' of 1..6 people in each"),
+    ("mobs.json", lambda d: _together(d, "broodwarden_sethra", "hold").__setitem__("need", 5), "its marks need more people than the smallest raid has"),
+    ("mobs.json", lambda d: _together(d, "broodwarden_sethra", "hold").__setitem__("apart", 2.0), "marks to hold lie 'apart' metres off"),
+    ("mobs.json", lambda d: _together(d, "broodwarden_sethra", "hold").__setitem__("apart", 3.5), "its marks would run into each other"),
+    ("mobs.json", lambda d: _together(d, "gatewarden_korrum", "stacks").__setitem__("stacks", 21), "stacks must be 2..20"),
+    ("mobs.json", lambda d: _together(d, "gatewarden_korrum", "stacks").__setitem__("effect", "kiln_breath_55"), "what stacks up has to last"),
+    ("mobs.json", lambda d: _together(d, "old_ashback", "share").__setitem__("stacks", 3), "only a proc or cast lays its effect on again and again"),
+    ("mobs.json", lambda d: _together(d, "mason_orrek", "bond").__setitem__("mob", "nobody"), "its bond is with unknown mob 'nobody'"),
+    ("mobs.json", lambda d: _together(d, "mason_orrek", "bond").__setitem__("mob", "old_ashback"), "'old_ashback' is not bound to it in turn"),
+    ("mobs.json", lambda d: _together(d, "mason_orrek", "bond").__setitem__("seconds", 3), "a bond needs 'seconds' of 5..60"),
+    ("mobs.json", lambda d: _together(d, "mason_orrek", "bond").__setitem__("value", 0), "a bond needs the 'value' of its health"),
+    ("zones/emberwyrm_lair.json", lambda d: next(s for s in d["spawns"] if s.get("except")).__setitem__("except", "six"), "'except' is a list of room numbers"),
+    ("mobs.json", lambda d: _mob(d, "old_ashback").__setitem__("spell_mult", 11), "spell_mult must be over 0, and 10 at the most"),
     ("mobs.json", lambda d: _strike(d, "the_rattle_king").__setitem__("warn", 1.5), "nobody could walk out of this strike in time"),
     ("mobs.json", lambda d: _strike(d, "mirefang").__setitem__("width", 200), "a cone's width must be 10..180 degrees"),
     ("mobs.json", lambda d: _strike(d, "the_rusted_sentinel").__setitem__("arms", 5), "cones may cover at most 270 degrees"),

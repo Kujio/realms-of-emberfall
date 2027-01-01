@@ -5575,7 +5575,47 @@ func _test_strike_marks() -> void:
 	check(str(alert.get("text")) == "Bone Storm" and not bool(alert.get("danger")), "standing clear, only what it is")
 	alert.call("show_strike", {}, false)
 	check(not alert.visible, "and nothing when nothing is coming")
+	# Phase 85: what is to be stood in.
+	var share: Dictionary = {"ability": "Falling Sun", "warn": 5.0, "left": 2.0, "kind": 1, "need": 0}
+	alert.call("show_strike", share, false)
+	check(str(alert.get("text")) == "Falling Sun: share it, into the blue!" and bool(alert.get("danger")), "outside a shared one we are called in")
+	alert.call("show_strike", share, true)
+	check(str(alert.get("text")) == "Falling Sun: stay together!" and not bool(alert.get("danger")), "inside it all is well")
+	var hold: Dictionary = {"ability": "Breaking Seals", "warn": 6.0, "left": 2.0, "kind": 2, "need": 2}
+	alert.call("show_strike", hold, false)
+	check(str(alert.get("text")) == "Breaking Seals: 2 in every blue mark!" and bool(alert.get("danger")), "marks say how many they want")
+	alert.call("show_strike", hold, true)
+	check(str(alert.get("text")) == "Breaking Seals: hold this mark!" and not bool(alert.get("danger")), "and to stay")
 	alert.queue_free()
+
+	var held: Node3D = Marks.new()
+	get_root().add_child(held)
+	held.set("people", func() -> PackedVector2Array: return PackedVector2Array([Vector2(0.0, 1.0), Vector2(1.0, 0.0), Vector2(20.0, 0.5)]))
+	var far: Dictionary = area.call(0, 3.0, 0.0)
+	far["x"] = 20.0
+	held.call("apply", {"strike_id": 8, "entity_id": 41, "ability": "Breaking Seals", "school": 0, "warn_ms": 6000, "land_ms": 6000, "areas": [area.call(0, 3.0, 0.0), far], "kind": 2, "need": 2})
+	var seals: Dictionary = held.call("soonest")
+	check((held.call("standing", seals) as PackedInt32Array) == PackedInt32Array([2, 1]), "who stands in each mark is counted")
+	var labels: Array = seals["counts"]
+	check((labels[0] as Label3D).text == "2 / 2" and (labels[1] as Label3D).text == "1 / 2", "and told over it")
+	check((labels[0] as Label3D).modulate != (labels[1] as Label3D).modulate, "a held mark looks it")
+	held.call("apply", {"strike_id": 9, "entity_id": 42, "ability": "Bone Storm", "school": 1, "warn_ms": 9000, "land_ms": 9000, "areas": [area.call(0, 8.0, 0.0)], "kind": 0, "need": 0})
+	check(str((held.call("over", 0.0, 0.0) as Dictionary)["ability"]) == "Bone Storm", "what has to be left comes first")
+	held.queue_free()
+
+	var Icon: GDScript = load("res://scripts/ui/buff_icon.gd")
+	var brand: Control = Icon.new()
+	get_root().add_child(brand)
+	var info: Dictionary = {"spell_id": "kiln_brand_55", "name": "Kiln Brand", "remaining_ms": 24000, "beneficial": false, "caster": "Gatewarden Korrum", "school": 0, "stacks": 3}
+	brand.call("setup", info, "", Time.get_ticks_msec())
+	check((brand.get("stacks_label") as Label).text == "3" and brand.tooltip_text.contains("3 times over"), "an effect that adds up says how far")
+	brand.queue_free()
+	var plain: Control = Icon.new()
+	get_root().add_child(plain)
+	info["stacks"] = 0
+	plain.call("setup", info, "", Time.get_ticks_msec())
+	check(plain.get("stacks_label") == null, "and one that does not, nothing")
+	plain.queue_free()
 
 
 ## Phase 61: a fight in stages on the target's frame, and the word of a new one.

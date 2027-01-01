@@ -2,7 +2,11 @@
 //   --road [--class X] [--to L]     a new character of each class (or one) from its first steps to level L
 //            [--from F]             ... or from level F on, fitted out for it, with all that is for lower levels done
 //   --quests [--to L]               every quest up to level L, each with a character fit for it
-//   --quest ID                      one of them
+//   --quest ID [--class X]          one of them
+//   --raid ZONE [--size N] [--to L] [--gear shop|rare|raid] [--tries N] [--bosses] [--clumsy P]
+//                                   a raid of robots (Phase 85) clears a raid dungeon, N times over with other luck; --bosses:
+//                                   with nothing in its way but those with names; --clumsy: one of them misses what a
+//                                   strike asks for that often (0.15: as people do)
 //   --hours H   at most so much of the game's time each     --seed N
 //   --jobs N    so many at once (each a process of its own)  --json FILE   all there is to tell
 //   --talk      says what it does as it goes, --hear and what the game tells it (one run)       --strict      exit 1 if somebody did not get to their level in
@@ -12,6 +16,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -22,6 +27,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include "raid.hpp"
 #include "runs.hpp"
 
 namespace {
@@ -108,13 +114,37 @@ void tell_road(const nlohmann::json& j) {
   for (const auto& [what, n] : j["notes"].items()) std::printf("   note: %s x%d\n", what.c_str(), n.get<int>());
 }
 
+void tell_raid(const nlohmann::json& j) {
+  std::printf("\n== %s", j["name"].get<std::string>().c_str());
+  if (j.contains("crashed")) return void(std::printf(": crashed\n"));
+  std::printf(" %s, %d of level %d: %s after %s, %d of %d rooms, %d fights, %d deaths%s%s\n", j["zone"].get<std::string>().c_str(), j["size"].get<int>(), j["level"].get<int>(), j["done"].get<bool>() ? "done" : "NOT",
+              clock_of(j["seconds"]).c_str(), j["cleared"].get<int>(), j["rooms"].get<int>(), j["fights"].get<int>(), j["deaths"].get<int>(), j["why"].get<std::string>().empty() ? "" : ": ", j["why"].get<std::string>().c_str());
+  for (const auto& b : j["bosses"]) {
+    std::printf("   %-24s %s in %d:%02d, %d deaths", b["mob"].get<std::string>().c_str(), b["won"].get<bool>() ? "fell" : ("stood at " + std::to_string(static_cast<int>(b["left"].get<double>() * 100.0)) + " %").c_str(), b["seconds"].get<int>() / 60, b["seconds"].get<int>() % 60,
+                b["deaths"].get<int>());
+    std::map<std::string, double> by;
+    double all = 0.0;
+    for (const auto& [who, n] : b["damage"].items()) by[who.substr(who.find(' ') + 1)] += n.get<double>(), all += n.get<double>();
+    for (const auto& [what, n] : by) std::printf(" %s %d%%", what.c_str(), static_cast<int>(100.0 * n / std::max(1.0, all)));
+    std::printf("\n");
+  }
+  if (!j["killed_by"].empty()) {
+    std::printf("   killed by:");
+    for (const auto& [who, n] : j["killed_by"].items()) std::printf(" %s x%d,", who.c_str(), n.get<int>());
+    std::printf("\n");
+  }
+  for (const auto& [what, n] : j["notes"].items())
+    if (n.get<int>() > 20 || what.rfind("refused", 0) != 0) std::printf("   note: %s x%d\n", what.c_str(), n.get<int>());
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   RunOptions opt;
   std::string content = EF_DEFAULT_CONTENT_DIR, class_id, quest, file;
   bool road = false, quests = false, strict = false, hours_said = false;
-  int jobs = 1;
+  int jobs = 1, tries = 1;
+  RaidOptions raid;
   try {
     for (int i = 1; i < argc; ++i) {
       const std::string a = argv[i];
@@ -125,10 +155,20 @@ int main(int argc, char** argv) {
       if (a == "--road") road = true;
       else if (a == "--quests") quests = true;
       else if (a == "--quest") quest = value();
-      else if (a == "--class") class_id = value();
-      else if (a == "--to") opt.to_level = std::stoi(value());
+      else if (a == "--raid") raid.zone = value();
+      else if (a == "--size") raid.size = std::stoi(value());
+      else if (a == "--tries") tries = std::max(1, std::stoi(value()));
+      else if (a == "--clumsy") raid.clumsy = std::stof(value());
+      else if (a == "--bosses") raid.only_boss = true;
+      else if (a == "--gear") {
+        const std::string g = value();
+        if (g != "shop" && g != "rare" && g != "raid") throw std::runtime_error("--gear is shop, rare or raid");
+        raid.gear = g == "shop" ? Gear::Shop : g == "rare" ? Gear::Rare : Gear::Raid;
+      }
+      else if (a == "--class") class_id = opt.class_id = value();
+      else if (a == "--to") opt.to_level = raid.level = std::stoi(value());
       else if (a == "--from") opt.from_level = std::stoi(value());
-      else if (a == "--hours") opt.hours = std::stod(value()), hours_said = true;
+      else if (a == "--hours") opt.hours = raid.hours = std::stod(value()), hours_said = true;
       else if (a == "--seed") opt.seed = std::stoull(value());
       else if (a == "--jobs") jobs = std::max(1, std::stoi(value()));
       else if (a == "--json") file = value();
@@ -138,7 +178,9 @@ int main(int argc, char** argv) {
       else if (a == "--strict") strict = true;
       else throw std::runtime_error("unknown option " + a);
     }
-    if (!road && !quests && quest.empty()) throw std::runtime_error("one of --road, --quests, --quest");
+    if (!road && !quests && quest.empty() && raid.zone.empty()) throw std::runtime_error("one of --road, --quests, --quest, --raid");
+    if (raid.size < 7 || raid.size > 72) throw std::runtime_error("--size is 7 to 72 (two groups at the least)");
+    raid.talkative = opt.talkative;
   } catch (const std::exception& e) {
     std::cerr << e.what() << "\n";
     return 2;
@@ -148,6 +190,33 @@ int main(int argc, char** argv) {
   try {
     const ef::game::Content c = ef::game::load_content(content);
     nlohmann::json all = nlohmann::json::object();
+    if (!raid.zone.empty()) {
+      ef::game::Content less;
+      if (raid.only_boss) {  // what has no name is left out, but for those who stand by one that has
+        less = ef::game::load_content(content);
+        for (auto& z : less.zones) {
+          if (z.id != raid.zone) continue;
+          const auto named = [&](const ef::game::MobSpawn& s) { const auto* m = less.find_mob(s.mob); return m && m->named; };
+          const auto all_of = z.spawns;
+          std::erase_if(z.spawns, [&](const ef::game::MobSpawn& s) {
+            return !named(s) && std::none_of(all_of.begin(), all_of.end(), [&](const ef::game::MobSpawn& b) { return named(b) && std::hypot(b.x - s.x, b.z - s.z) < 2.0f; });
+          });
+        }
+      }
+      std::vector<std::string> names;
+      names.reserve(static_cast<std::size_t>(tries));
+      for (int i = 0; i < tries; ++i) names.push_back("raid " + std::to_string(i + 1));
+      const auto told = run_all(names, jobs, [&](const std::string& name) {
+        RaidOptions o = raid;
+        o.seed = opt.seed + static_cast<std::uint64_t>(std::stoi(name.substr(5)) - 1);
+        return to_json(play_raid(raid.only_boss ? less : c, o));
+      });
+      int done = 0;
+      for (const auto& j : told) tell_raid(j), done += !j.contains("crashed") && j["done"].get<bool>();
+      std::printf("\n%d of %d raids done\n", done, tries);
+      all_well = all_well && done == tries;
+      all["raids"] = told;
+    }
     if (road) {
       std::vector<std::string> names;
       for (const auto& cd : c.classes)

@@ -8,6 +8,14 @@ const CIRCLE: int = 0
 const RING: int = 1
 const CONE: int = 2
 const LINE: int = 3
+## Phase 85 (game/strikes.hpp StrikeKind): out of it; into it, all together; or so many people in every mark.
+const LEAVE: int = 0
+const SHARE: int = 1
+const HOLD: int = 2
+const FLOORS: Array[Color] = [Color(0.93, 0.08, 0.05), Color(0.06, 0.42, 0.95), Color(0.06, 0.42, 0.95)]
+const EDGES: Array[Color] = [Color(1.0, 0.75, 0.35), Color(0.7, 0.95, 1.0), Color(0.7, 0.95, 1.0)]
+const HELD: Color = Color(0.55, 1.0, 0.6)
+const WANTING: Color = Color(1.0, 0.85, 0.4)
 const HEIGHT: float = 0.1       # over the ground
 const CELL: float = 1.0         # the mesh follows the ground this finely
 const MAX_CELLS: int = 72       # along either side of one mesh
@@ -15,6 +23,8 @@ const FLASH_SECONDS: float = 0.35
 
 ## The zone's ground (zone_geom.gd height(x, z)); null draws flat at 0.
 var geom: RefCounted
+## Phase 85: where the living players in sight stand: func() -> PackedVector2Array of (x, z). Not set: nobody is counted.
+var people: Callable = Callable()
 ## strike id -> {"entity", "ability", "school", "warn", "left" (seconds), "areas": [Dictionary], "nodes": [MeshInstance3D]}
 var strikes: Dictionary = {}
 ## strike id -> whether it landed (or was called off), of the last few.
@@ -50,9 +60,12 @@ func apply(msg: Dictionary) -> void:
 	var id: int = int(msg["strike_id"])
 	_drop(id)
 	var s: Dictionary = {"entity": int(msg["entity_id"]), "ability": str(msg["ability"]), "school": int(msg["school"]),
-		"warn": maxf(0.05, float(msg["warn_ms"]) / 1000.0), "left": float(msg["land_ms"]) / 1000.0, "areas": msg["areas"], "nodes": []}
+		"warn": maxf(0.05, float(msg["warn_ms"]) / 1000.0), "left": float(msg["land_ms"]) / 1000.0, "areas": msg["areas"], "nodes": [],
+		"kind": clampi(int(msg.get("kind", LEAVE)), LEAVE, HOLD), "need": int(msg.get("need", 0)), "counts": []}
 	for a: Variant in msg["areas"]:
-		var m: MeshInstance3D = _mark(a as Dictionary)
+		var m: MeshInstance3D = _mark(a as Dictionary, int(s["kind"]))
+		if int(s["kind"]) != LEAVE:
+			(s["counts"] as Array).append(_counter(m))
 		add_child(m)
 		(s["nodes"] as Array).append(m)
 	strikes[id] = s
@@ -86,12 +99,15 @@ func forget(entity: int) -> void:
 			_drop(int(id))
 
 
-## The strike that will hit (x, z) first, or {}.
+## The strike that will hit (x, z) first, or {}. (Phase 85: what is to be left comes before what is to be stood in.)
 func over(x: float, z: float) -> Dictionary:
 	var best: Dictionary = {}
 	for s: Dictionary in strikes.values():
-		if not best.is_empty() and float(best["left"]) <= float(s["left"]):
-			continue
+		if not best.is_empty():
+			var later: bool = float(best["left"]) <= float(s["left"])
+			var leave: bool = int(s["kind"]) == LEAVE
+			if (later and not (leave and int(best["kind"]) != LEAVE)) or (not leave and int(best["kind"]) == LEAVE):
+				continue
 		for a: Variant in s["areas"]:
 			if contains(a as Dictionary, x, z):
 				best = s
@@ -151,6 +167,43 @@ func _show(s: Dictionary) -> void:
 	var fill: float = clampf(1.0 - float(s["left"]) / float(s["warn"]), 0.0, 1.0)
 	for n: Variant in s["nodes"]:
 		((n as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("fill", fill)
+	if int(s["kind"]) != LEAVE and people.is_valid():
+		_count(s)
+
+
+## Phase 85: how many stand in each area of a strike, by what is in sight here. (The server counts for itself.)
+func standing(s: Dictionary) -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	var all: PackedVector2Array = people.call() if people.is_valid() else PackedVector2Array()
+	for a: Variant in s["areas"]:
+		var n: int = 0
+		for p: Vector2 in all:
+			if contains(a as Dictionary, p.x, p.y):
+				n += 1
+		out.append(n)
+	return out
+
+
+func _count(s: Dictionary) -> void:
+	var now: PackedInt32Array = standing(s)
+	var need: int = int(s["need"])
+	for i: int in mini(now.size(), (s["counts"] as Array).size()):
+		var l: Label3D = s["counts"][i]
+		l.text = "%d / %d" % [now[i], need] if int(s["kind"]) == HOLD else str(now[i])
+		l.modulate = HELD if now[i] >= maxi(need, 2) else WANTING
+
+
+func _counter(m: MeshInstance3D) -> Label3D:
+	var l: Label3D = Label3D.new()
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0011
+	l.font_size = 40
+	l.outline_size = 14
+	l.position = Vector3(0.0, 3.2, 0.0)
+	m.add_child(l)
+	return l
 
 
 func _drop(id: int) -> void:
@@ -166,7 +219,7 @@ func _ground(x: float, z: float) -> float:
 
 
 ## One area's mesh: a grid over its bounds, turned to face its way and laid on the ground. The shader cuts the shape.
-func _mark(a: Dictionary) -> MeshInstance3D:
+func _mark(a: Dictionary, kind: int = LEAVE) -> MeshInstance3D:
 	var shape: int = int(a["shape"])
 	var reach: float = maxf(0.5, float(a["range"]))
 	var width: float = float(a["width"])
@@ -205,6 +258,9 @@ func _mark(a: Dictionary) -> MeshInstance3D:
 	var mat: ShaderMaterial = ShaderMaterial.new()
 	mat.shader = SHADER
 	mat.set_shader_parameter("shape", shape)
+	mat.set_shader_parameter("kind", kind)
+	mat.set_shader_parameter("floor_color", FLOORS[kind])
+	mat.set_shader_parameter("edge_color", EDGES[kind])
 	mat.set_shader_parameter("reach", reach)
 	mat.set_shader_parameter("width", deg_to_rad(width * 0.5) if shape == CONE else (width * 0.5 if shape == LINE else width))
 	var m: MeshInstance3D = MeshInstance3D.new()

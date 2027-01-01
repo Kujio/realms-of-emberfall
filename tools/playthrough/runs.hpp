@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -18,12 +19,16 @@ struct RunOptions {
   int to_level = 35;
   double hours = 60.0;  // of the game's time, at most
   std::uint64_t seed = 1;
+  std::string class_id;  // of this class (only if said: a quest picks one by its name)
   bool talkative = false;
   bool hears = false;  // ... and repeats what the game tells it
 };
 
 // Races that may be of the class, in order.
 std::vector<const game::RaceDef*> races_for(const game::Content& c, const std::string& class_id);
+
+// Somebody of that level, with what one has by then: the skills, the spells (but for those left out), gear that suits, and coin.
+void grow(const game::Content& c, db::CharacterRecord& rec, const std::string& class_id, const std::string& race_id, int level, const std::function<bool(const std::string&)>& unknown);
 
 Story play_road(const game::Content& c, const std::string& class_id, const RunOptions& opt);
 

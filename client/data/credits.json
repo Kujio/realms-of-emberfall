@@ -45,7 +45,7 @@
    "license": "CC0 1.0"
   },
   {
-   "asset": "Emberfall beasts (22, and 4 things of the delves): viper, cobra, horned serpent, bog serpent, basilisk, harpy, thunderhawk, heron, ghoul, imp, riftling, frost giant, storm giant, ogre, moss golem, storm golem, basalt drake, cinder drake, storm drake, and since Phase 76 the orc raider, hexer and warlord, each rigged and with 8 or 9 clips. Used for the creatures no pack had. The things are a pair of doors, a wardstone, a lamp and a chest.",
+   "asset": "Emberfall beasts (27, and 4 things of the delves): viper, cobra, horned serpent, bog serpent, basilisk, harpy, thunderhawk, heron, ghoul, imp, riftling, frost giant, storm giant, ogre, moss golem, storm golem, basalt drake, cinder drake, storm drake, and since Phase 76 the orc raider, hexer and warlord, and since Phase 85 the kiln golem, two giant masons, the broodwarden and the old drake, each rigged and with 8 or 9 clips. Used for the creatures no pack had. The things are a pair of doors, a wardstone, a lamp and a chest.",
    "author": "Realms of Emberfall project",
    "source": "Made by tools/blender/build_beasts.py and build_delve_props.py in Blender, animated by tools/gen_beast_clips.py (no third-party input)",
    "license": "CC0 1.0 (public domain dedication)"

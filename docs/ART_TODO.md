@@ -44,7 +44,8 @@ textured blocks of the layout. Still placeholder or plain:
 Beasts, insects, birds and drakes use Polyfork's animals (CC BY 4.0). Since Phase 67 these have attack, hit,
 death and casting clips (`tools/gen_beast_clips.py`), and the snakes, the basilisk, the harpy, the hawks, the heron, the
 ghouls, the imps and the riftlings are our own models, made in Blender (`tools/blender/`, docs/MODELS.md). Since Phase 70
-so are the frost and storm giants, the ogres, the moss and storm golems and the basalt, cinder and storm drakes.
+so are the frost and storm giants, the ogres, the moss and storm golems and the basalt, cinder and storm drakes,
+and since Phase 85 the five bosses on the way through the two raid dungeons.
 Still missing:
 
 | Missing | Stand-in today |

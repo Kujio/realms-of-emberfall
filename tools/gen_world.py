@@ -1152,11 +1152,14 @@ def dungeon(spec: dict, mobs: list[dict]) -> dict:
     mine = [m for m in mobs if m.get("dungeon") == did]
     trash = sorted([m for m in mine if not m.get("named")], key=lambda m: (m["level"], m["id"]))
     named = sorted([m for m in mine if m.get("named") and not m.get("boss")], key=lambda m: m["id"])
-    boss = [m for m in mine if m.get("boss")]
+    captains = [m for m in mine if "captain_room" in m]  # Phase 85: those who hold a room on the way to the last
+    boss = [m for m in mine if m.get("boss") and m not in captains]
     if not trash or len(boss) != 1:
         sys.exit(f"gen_world: dungeon {did} needs trash and one boss in mobs.json (run tools/gen_mobs.py)")
     raid = spec.get("raid", False)
-    spawns = [{"mob": m["id"], "room": "all", "count": 2 if raid else 1, "radius": 6.0} for m in trash]
+    spawns = [{"mob": m["id"], "room": "all", **({"except": sorted({m["captain_room"] for m in captains})} if captains else {}), "count": 2 if raid else 1, "radius": 6.0} for m in trash]
+    spawns += [{"mob": m["id"], "room": m["captain_room"], "count": 1, "radius": 3.0} for m in captains]
+    spawns += [{"mob": trash[0]["id"], "room": r, "count": 2, "radius": 6.0} for r in sorted({m["captain_room"] for m in captains})]
     # Each named rare haunts one room, in place of its trash type (rooms counted back from the boss's).
     for i, n in enumerate(named):
         spawns.append({"mob": n["rare_of"], "room": max(1, spec["rooms"] - 2 - i), "count": 1, "radius": 4.0, "rare": n["id"], "rare_chance": 0.25})

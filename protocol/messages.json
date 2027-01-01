@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 49,
+  "version": 50,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -270,7 +270,8 @@
       {"name": "remaining_ms", "type": "u32"},
       {"name": "beneficial", "type": "bool"},
       {"name": "caster", "type": "string", "max": 32},
-      {"name": "school", "type": "u8"}
+      {"name": "school", "type": "u8"},
+      {"name": "stacks", "type": "u8", "_comment": "Phase 85: how many times over it lies on them (0: it does not add up)"}
     ],
     "TrainerEntry": [
       {"name": "item_id", "type": "string", "max": 32},
@@ -1153,7 +1154,9 @@
       {"name": "school", "type": "u8", "_comment": "as CombatEvent.school"},
       {"name": "warn_ms", "type": "u32", "_comment": "how long the whole wind-up takes"},
       {"name": "land_ms", "type": "u32", "_comment": "how long until it lands, from now"},
-      {"name": "areas", "type": "array", "of": "StrikeArea", "max": 8}
+      {"name": "areas", "type": "array", "of": "StrikeArea", "max": 8},
+      {"name": "kind", "type": "u8", "_comment": "Phase 85, game/strikes.hpp StrikeKind: 0 get out of it, 1 share it: stand in it together, 2 hold it: `need` people in each area"},
+      {"name": "need", "type": "u8"}
     ]},
     {"id": 158, "name": "AreaWarningEnd", "dir": "s2c", "channel": 0, "_comment": "Phase 60: the strike landed, or was called off (the creature died, was stopped or gave up).", "fields": [
       {"name": "strike_id", "type": "u32"},

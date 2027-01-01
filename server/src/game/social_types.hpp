@@ -179,6 +179,8 @@ struct SocialRules {
   float raid_invite_seconds = 60.0f;
   // Phase 15: hours a raider stays locked out of a raid boss's treasure after sharing its kill (0 = never).
   float raid_lockout_hours = 20.0f;
+  float raid_health_per_extra = 0.08f;  // Phase 85: of a raid dungeon's creatures, for each beyond two groups
+  float raid_damage_per_extra = 0.01f;  // and the harm they do
   float raid_evict_seconds = 30.0f;  // Phase 17: how long someone not in a raid may stay in a raid dungeon
   // Chat.
   std::array<ChannelRate, kChatChannelCount> rates{};

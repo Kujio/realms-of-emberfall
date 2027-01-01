@@ -487,7 +487,7 @@ StackAction Zone::place_buff(std::vector<ActiveBuff>& host, ActiveBuff&& b) {
 
 void Zone::apply_detrimental(PlayerEntity& p, const AbilityDef& a, MobEntity& m, ZoneSink& sink) {
   if (m.def->civilian) return;  // Phase 36: townsfolk are never harmed
-  if (m.state == AiState::Leash) {
+  if (m.untouchable()) {
     combat_event(m.pos, p.id, m.id, CombatKind::Evade, 0, a.name, sink, a.resist);
     return;
   }
@@ -1026,7 +1026,7 @@ void Zone::tick_mob_effects(MobEntity& m, ZoneSink& sink) {
     if (!mm || !mm->alive()) return;
     if (t.amount < 0) {
       PlayerEntity* caster = find(t.caster);
-      if (mm->state == AiState::Leash) continue;  // Phase 68: on its way home nothing hurts it
+      if (mm->untouchable()) continue;  // Phase 68: on its way home nothing hurts it
       combat_event(mm->pos, t.caster, mid, t.drain > 0.0f ? CombatKind::DrainTick : CombatKind::DotTick, static_cast<std::uint32_t>(-t.amount),
                    t.ability, sink, t.school);
       if (caster) {
@@ -1093,10 +1093,16 @@ void Zone::on_mob_damaged(MobEntity& m, bool direct, ZoneSink& sink) {
 }
 
 StackAction Zone::force_effect(EntityId target, const AbilityDef& spell, int caster_level, ZoneSink& sink, EntityId caster,
-                               const std::string& caster_name) {
+                               const std::string& caster_name, int stacks) {
   ActiveBuff b = build_buff(spell, caster_level, caster, 0, caster_name, tick_, 1.0f / dt_, rules_.spells);
   if (!has_lasting_part(b)) return StackAction::Blocked;
+  const auto weigh = [&](const std::vector<ActiveBuff>& on) {  // Phase 85
+    if (stacks <= 1) return;
+    const auto had = std::find_if(on.begin(), on.end(), [&](const ActiveBuff& o) { return o.ability_id == b.ability_id && !o.beneficial; });
+    stack_up(b, had == on.end() ? nullptr : &*had, stacks);
+  };
   if (PlayerEntity* p = find(target)) {
+    weigh(p->buffs);
     const StackAction act = place_buff(p->buffs, std::move(b));
     if (act == StackAction::Add || act == StackAction::Replace) {
       p->buffs_dirty = true;
@@ -1106,6 +1112,7 @@ StackAction Zone::force_effect(EntityId target, const AbilityDef& spell, int cas
     return act;
   }
   if (MobEntity* m = find_mob(target); m && m->alive()) {
+    weigh(m->buffs);
     const StackAction act = place_buff(m->buffs, std::move(b));
     if (act == StackAction::Add || act == StackAction::Replace) {
       m->buffs_dirty = true;
@@ -1128,7 +1135,7 @@ void Zone::send_buff_list(const PlayerEntity& to, EntityId of, ZoneSink& sink) {
     for (const auto& b : *buffs) {
       if (msg.buffs.size() >= 48) break;
       msg.buffs.push_back({b.ability_id, b.name, ms_of(b.expires_tick > tick_ ? b.expires_tick - tick_ : 0, dt_), b.beneficial,
-                           b.caster_name.substr(0, 32), static_cast<std::uint8_t>(b.school)});
+                           b.caster_name.substr(0, 32), static_cast<std::uint8_t>(b.school), static_cast<std::uint8_t>(b.most_stacks > 1 ? b.stacks : 0)});
     }
   }
   send(sink, to, msg);

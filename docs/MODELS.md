@@ -374,7 +374,7 @@ The `eb_*` models and the riftling are made by us in two steps, so that a moveme
 1. `tools/blender/build_beasts.py` builds the body, the skeleton and the colours, and writes
    `client/assets/models/emberfall_beasts/<name>.glb` with no movement in it. `tools/blender/workshop.py` has the
    building blocks (bones, tubes, balls, spikes, blades, sheets, eyes, rocks, rods). Every bone rests with no rotation of its own.
-   The giants, ogres and golems are in `big_folk.py`, the drakes in `drakes.py` (Phase 70), the orcs in `orcs.py` (Phase 76). What is made while `c.holding` is set becomes a mesh
+   The giants, ogres and golems are in `big_folk.py`, the drakes in `drakes.py` (Phase 70), the orcs in `orcs.py` (Phase 76), the five bosses on the way through the raid dungeons in `raid_folk.py` (Phase 85). What is made while `c.holding` is set becomes a mesh
    of its own, `Weapon`, that the model names in `wields`.
 
    ```sh

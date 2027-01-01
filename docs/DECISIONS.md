@@ -3662,3 +3662,19 @@ is another game's race name, and it was replaced.
 - **A quest for company asks for it in a delve too**: a floor counts for it only with enough players and companions there.
 - **Two at once means within ten seconds.** At the same moment would need a spell for it, which not every class has.
 - **Quests that give a piece of the eighth tier of gear are for level 54 and up**, as the gear itself is. So the story opens again at 54, after its first five parts.
+
+## Phase 85: Raids that take a team
+
+- **First the robots, then the changes.** A raid of robots cleared both raid dungeons before anything was altered: every boss fell in about a minute and nobody died. So strength was not the problem. Nothing asked for more than one person's work.
+- **Three things to do together, and no more**: share a blow, hold marks, take a creature over from somebody. Each can be seen on the ground or on the frame, and is done by walking or by a taunt. A fourth, two that fall together, is about watching two bars.
+- **What is to be stood in is blue, what is to be left is red**, and a count of heads stands over it. Everybody had learned for 25 phases to run from a mark.
+- **Left undone, it hits everybody, but it does not kill a healthy raid at once.** One mark forgotten is a fright, three are the end.
+- **Marks to hold never need more than twelve people**, the smallest raid there is. The validator keeps it so.
+- **Companions count in the marks, pets do not.** A companion stands for a player everywhere else, too. Pets would make the Magicians do it all.
+- **What weighs more each time cannot be dispelled.** Otherwise the healer would do the tank's part.
+- **The two masons get up again with a third of their health**, not with all of it: to be a little out of step costs half a minute, not the fight.
+- **Creatures grow with the raid** (8 % health and 1 % harm for each beyond twelve). Before, 24 had it twice as easy as 12. A bigger raid still has it easier, as it should: it is harder to bring together. In a fight it only grows, so nobody is sent out to make it lighter.
+- **The bosses on the way have rooms of their own on the way to the last**, without ordinary folk in them, and come back after two hours like the last. Each has its own lockout of 20 hours.
+- **How good the robots are is turned down for the balance.** They never fail to see a mark. `--clumsy 0.15` lets each overlook one in seven, and for that the numbers are set: twelve in rare gear win about half of the time, and nearly always if nobody slips.
+- **The Bard was left as it is.** The robot sang whatever came next in the book, and never the song that slows a creature's hand. Now it keeps up what matters first.
+- **High Priest Vaurn was made milder** (health 6 times the usual instead of 7, blows 1.3 instead of 1.5, one servant instead of two, his drain every 15 seconds instead of 10). Five classes need his death for their epic, and with hired company only two of fourteen managed it at his level. Now ten can. Healers still want a friend along.

@@ -4,6 +4,7 @@ extends Control
 
 const DANGER: Color = Color(1.0, 0.42, 0.3)
 const CALM: Color = Color(1.0, 0.8, 0.45)
+const GOOD: Color = Color(0.6, 1.0, 0.7)  # Phase 85: where it wants you
 const WIDTH: float = 340.0
 
 var _panel: ColorRect  # dark, behind the words: they stand over the red ground itself
@@ -48,16 +49,28 @@ func _ready() -> void:
 	visible = false
 
 
+## Phase 85: what a strike asks for, by its kind (strike_marks.gd), and whether you stand in it.
+static func words(strike: Dictionary, inside: bool) -> String:
+	var what: String = str(strike["ability"])
+	match int(strike.get("kind", 0)):
+		1:
+			return ("%s: stay together!" if inside else "%s: share it, into the blue!") % what
+		2:
+			return "%s: hold this mark!" % what if inside else "%s: %d in every blue mark!" % [what, int(strike.get("need", 1))]
+	return ("%s: get clear!" if inside else "%s") % what
+
+
 ## `strike`: the one to tell of (strike_marks.gd), {} for none; `inside`: it will hit where you stand.
 func show_strike(strike: Dictionary, inside: bool) -> void:
 	visible = not strike.is_empty()
-	danger = visible and inside
-	text = "" if not visible else ("%s: get clear!" if inside else "%s") % str(strike["ability"])
+	var gathers: bool = visible and int(strike.get("kind", 0)) != 0
+	danger = visible and inside != gathers  # (out of the red; into the blue)
+	text = "" if not visible else words(strike, inside)
 	if not visible:
 		return
-	var c: Color = DANGER if inside else CALM
+	var c: Color = DANGER if danger else (GOOD if gathers else CALM)
 	_label.text = text
-	_label.add_theme_font_size_override("font_size", 26 if inside else 18)
+	_label.add_theme_font_size_override("font_size", 26 if danger else 18)
 	_label.add_theme_color_override("font_color", c)
 	var wide: float = maxf(_label.get_minimum_size().x, _back.size.x) + 24.0
 	_panel.position = Vector2((WIDTH - wide) * 0.5, -2.0)

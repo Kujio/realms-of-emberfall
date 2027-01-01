@@ -140,6 +140,10 @@ def validate_world(c, zones: list[dict], cities: list[dict], npcs: list[dict], t
         if dungeon and not isinstance(dungeon.get("dais", False), bool):
             c.err(f"{w}: dungeon dais must be true or false")
         for sp in z.get("spawns", []):
+            if "except" in sp:  # Phase 85: rooms that have company of their own
+                but = sp["except"]
+                if sp.get("room") != "all" or not isinstance(but, list) or not all(isinstance(r, int) and not isinstance(r, bool) and 0 <= r < rooms for r in but):
+                    c.err(f"{w}: 'except' is a list of room numbers, for room \"all\"")
             if "room" in sp:
                 if not dungeon:
                     c.err(f"{w}: spawn for '{sp.get('mob')}' names a room outside a dungeon")

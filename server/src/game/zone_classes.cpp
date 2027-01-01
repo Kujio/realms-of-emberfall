@@ -40,6 +40,7 @@ std::uint8_t Zone::mob_flags2(const MobEntity& m) const {
   if (m.charmed) f |= kFlag2Charmed;
   if (m.def->civilian) f |= kFlag2Civilian;  // Phase 36
   if (m.working) f |= kFlag2Working;  // Phase 48: busy over something by its camp's fire
+  if (m.down_until != 0) f |= kFlag2Feigned;  // Phase 85: it lies there, and is not dead
   return f;
 }
 

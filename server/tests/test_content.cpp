@@ -548,6 +548,7 @@ TEST_CASE("road patrols are checked: a real road, a stretch of its points, open 
         z["roads"] = json::array({{{"points", json::array({json::array({0, 0}), json::array({5, 0})})}, {"width", 4}}});
         json sp = z["spawns"][0];
         sp.erase("room");
+        sp.erase("except");
         sp["x"] = 0;
         sp["z"] = 0;
         sp["patrol"] = json::parse(R"({"road":0,"from":0,"to":1})");
@@ -555,6 +556,51 @@ TEST_CASE("road patrols are checked: a real road, a stretch of its points, open 
       }
     CHECK(error_of(d).find("is outdoors only") != std::string::npos);
   }
+}
+
+TEST_CASE("Phase 85: what a raid is to do together has to be possible", "[content][raidfight]") {
+  CHECK(error_of(shipped()).empty());
+  const auto bad = [](const char* mob, const char* what, const char* key, const json& value) {
+    auto d = shipped();
+    for (auto& m : d.mobs["mobs"])
+      if (m["id"] == mob)
+        for (auto& s : m["specials"])
+          if (s.value("kind", "") == what || s["type"] == what || s.contains(what)) {
+            s[key] = value;
+            return error_of(d);
+          }
+    return std::string("nothing to change");
+  };
+  const auto has = [](const std::string& err, const char* what) {
+    INFO(err);
+    CHECK(err.find(what) != std::string::npos);
+  };
+  has(bad("old_ashback", "share", "kind", "weep"), "unknown kind 'weep'");
+  has(bad("old_ashback", "share", "shape", "cone"), "what people are to stand in is a circle");
+  has(bad("old_ashback", "share", "spots", 3), "a shared strike is one circle at its target");
+  has(bad("old_ashback", "share", "warn", 2.0), "nobody could get there in time");
+  has(bad("old_ashback", "share", "need", 2), "'need' and 'apart' are for marks to hold");
+  has(bad("broodwarden_sethra", "hold", "need", 7), "marks to hold need 'need' of 1..6 people in each");
+  has(bad("broodwarden_sethra", "hold", "need", 5), "its marks need more people than the smallest raid has");
+  has(bad("broodwarden_sethra", "hold", "apart", 2.0), "marks to hold lie 'apart' metres off");
+  has(bad("broodwarden_sethra", "hold", "apart", 3.5), "its marks would run into each other");
+  has(bad("gatewarden_korrum", "stacks", "stacks", 21), "stacks must be 2..20");
+  has(bad("gatewarden_korrum", "stacks", "effect", "kiln_breath_55"), "what stacks up has to last");
+  has(bad("old_ashback", "share", "stacks", 3), "only a proc or cast lays its effect on again and again");
+  has(bad("mason_orrek", "bond", "mob", "nobody"), "its bond is with unknown mob 'nobody'");
+  has(bad("mason_orrek", "bond", "mob", "old_ashback"), "'old_ashback' is not bound to it in turn");
+  has(bad("mason_orrek", "bond", "seconds", 3), "a bond needs 'seconds' of 5..60");
+  has(bad("mason_orrek", "bond", "value", 0), "a bond needs the 'value' of its health");
+  auto d = shipped();
+  for (auto& m : d.mobs["mobs"])
+    if (m["id"] == "old_ashback") m["spell_mult"] = 11;
+  has(error_of(d), "spell_mult must be over 0, and 10 at the most");
+  d = shipped();
+  for (auto& z : d.zones["zones"])
+    if (z["id"] == "emberwyrm_lair")
+      for (auto& s : z["spawns"])
+        if (s.contains("except")) s["except"] = "six";
+  has(error_of(d), "'except' is a list of room numbers");
 }
 
 TEST_CASE("Phase 36: city life: the watch walks rounds, townsfolk run errands by day, and both are checked", "[content][patrol][civilian]") {
@@ -597,6 +643,7 @@ TEST_CASE("Phase 36: city life: the watch walks rounds, townsfolk run errands by
       if (z["id"] == zone) {
         json sp = z["spawns"][0];
         sp.erase("room");
+        sp.erase("except");
         sp["x"] = 0;
         sp["z"] = 0;
         sp["count"] = 1;

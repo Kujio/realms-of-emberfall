@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import raids  # noqa: E402
 from model_picks import MOB_MODELS, apply as apply_models  # noqa: E402
 from town_roster import KEEPS_LOAD, LOADS, NAMES  # noqa: E402
 import delves  # noqa: E402
@@ -159,6 +160,7 @@ def mob_spell(kind: str, level: int) -> str:
                     "Brackish water closes the wounds."),
         "war_chant": ("War Chant", "buff", "none", [{"type": "buff", "stat": "melee_damage_pct", "value": 20, "duration": 30}],
                       "A war cry that drives allies to strike harder."),
+        **raids.spells(mh),  # Phase 85
     }[kind]
     name, typ, resist, effects, desc = t
     if typ == "cc" and kind not in ("root_quake", "dread_pulse"):
@@ -420,6 +422,10 @@ TRASH_STRIKES = {
 # Phase 61: their fights go in stages, two for a dungeon's boss and three for the last of them and the raids': a "stage"
 # begins when its health first falls to "below", and what has "from" that health is used only from then on ("until": up
 # to it).
+# How many times the health and the blows of its like the boss of a dungeon for one group has, where it is not 7 and 1.5.
+# Phase 85: with all he does besides, two of fourteen classes got the better of Vaurn at his level with hired company; now ten do.
+BOSS_MIGHT = {"high_priest_vaurn": (6.0, 1.3)}
+
 DUNGEONS = [
     {"id": "rattlebone_warren", "trash": [("warren_rat", "a warren rat", "rat", 3), ("rattling_skeleton", "a rattling skeleton", "skeleton", 6),
                                           ("barrow_ghoul", "a barrow ghoul", "skeleton", 8)],
@@ -492,9 +498,9 @@ DUNGEONS = [
          {"type": "aoe", "effect": "soul_reaping", "every": 19, "from": 0.65, "range": 14, "warn": 3.2, "shape": "cone", "width": 110, "message": "draws a scythe of pale light out of the air!"},
          {"type": "stage", "below": 0.3, "name": "The Last Prayer", "message": "Deathless, lend me all of it! All of it!"},
          {"type": "aoe", "effect": "dread_pulse", "every": 27, "range": 10, "center": "self", "warn": 2.6, "message": "Kneel before the Deathless!"},
-         {"type": "cast", "effect": "drain", "every": 10, "range": 35},
+         {"type": "cast", "effect": "drain", "every": 15, "range": 35},
          {"type": "support", "effect": "mend", "every": 18, "range": 30, "below": 0.5, "message": "The Deathless mend their own!"},
-         {"type": "adds", "at": [0.5], "mob": "sanctum_wraith", "count": 2, "message": "Servants, to me!"}])},
+         {"type": "adds", "at": [0.5], "mob": "sanctum_wraith", "count": 1, "message": "Servant, to me!"}])},
     {"id": "obsidian_citadel", "raid": True, "trash": [("citadel_sentinel", "a citadel sentinel", "golem", 52), ("obsidian_warden", "an obsidian warden", "golem", 54),
                                                        ("citadel_flamecaller", "a citadel flamecaller", "cultist", 54)],
      "named": [("the_glass_marshal", "The Glass Marshal", "golem", 56, "obsidian_warden")],
@@ -506,7 +512,7 @@ DUNGEONS = [
           "message": "drives both fists into the floor!"},
          {"type": "stage", "below": 0.3, "name": "The Molten Core", "message": "My shell is nothing. Look upon the fire beneath it!"},
          {"type": "aoe", "effect": "molten_tide", "every": 34, "range": 26, "center": "self", "warn": 3.2, "shape": "ring", "width": 8, "message": "Crawl to me, or burn!"},
-         {"type": "enrage_timer", "seconds": 300, "value": 200, "message": "You have wasted my time. Now you die."},
+         {"type": "enrage_timer", "seconds": raids.PATIENCE["the_obsidian_tyrant"], "value": 200, "message": "You have wasted my time. Now you die."},
          {"type": "adds", "at": [0.7, 0.4], "mob": "citadel_sentinel", "count": 3, "message": "Sentinels! Crush them!"},
          {"type": "summon", "every": 15, "range": 30}])},
     {"id": "emberwyrm_lair", "raid": True, "trash": [("lair_drake", "a lair drake", "drake", 55), ("wyrm_cultist", "a wyrm cultist", "cultist", 56),
@@ -521,7 +527,7 @@ DUNGEONS = [
          {"type": "aoe", "effect": "heart_of_fire", "every": 30, "from": 0.35, "range": 30, "center": "self", "warn": 3.6, "shape": "ring", "width": 10,
           "message": "draws in every flame in the lair!"},
          {"type": "summon", "every": 14, "range": 35, "message": "There is no escape from my lair!"},
-         {"type": "enrage_timer", "seconds": 360, "value": 250, "message": "roars, and its fury knows no bounds!"},
+         {"type": "enrage_timer", "seconds": raids.PATIENCE["the_emberwyrm"], "value": 250, "message": "roars, and its fury knows no bounds!"},
          {"type": "adds", "at": [0.75, 0.5, 0.25], "mob": "emberwyrm_brood", "count": 2, "message": "My brood! Feed!"}])},
 ]
 
@@ -647,19 +653,29 @@ def main() -> int:
     for d in DUNGEONS:
         did = d["id"]
         raid = d.get("raid", False)
+        folk = raids.FOLK.get(did, (1.0, 1.0))  # Phase 85
         for mid, name, fk, lvl in d["trash"]:
             strike = resolve_specials([TRASH_STRIKES[mid]], lvl) if mid in TRASH_STRIKES else []
             rows.append(row(mid, name, fams[fk], lvl, dungeon=did, biomes=[], respawn_seconds=900 if raid else 480,
-                            hp_mult=round(fams[fk]["hp"] * (2.5 if raid else 1.1), 2), aggro_radius=20, assist=True, assist_radius=22, flee_hp_pct=0.0,
+                            hp_mult=round(fams[fk]["hp"] * (2.5 if raid else 1.1) * folk[0], 2), aggro_radius=20, assist=True, assist_radius=22, flee_hp_pct=0.0,
+                            **({"damage_mult": round(fams[fk]["dmg"] * folk[1], 2)} if raid else {}),
                             **({"specials": fams[fk]["specials"](lvl) + strike} if strike else {})))
         for mid, name, fk, lvl, rare_of in d["named"]:
             rows.append(row(mid, name, fams[fk], lvl, dungeon=did, biomes=[], named=True, charm_immune=True, respawn_seconds=1800, rare_of=rare_of,
-                            hp_mult=round(fams[fk]["hp"] * (4.0 if raid else 1.8), 2), damage_mult=round(fams[fk]["dmg"] * 1.15, 2),
+                            hp_mult=round(fams[fk]["hp"] * (4.0 if raid else 1.8) * folk[0] * (2.0 if raid else 1.0), 2), damage_mult=round(fams[fk]["dmg"] * 1.15 * folk[1], 2),
                             scale=round(fams[fk]["scale"] * 1.2, 2), aggro_radius=20, flee_hp_pct=0.0,
                             specials=fams[fk]["specials"](lvl) + resolve_specials(NAMED_STRIKES[mid], lvl)))
+        for mid, c in raids.captains().items():  # Phase 85
+            if c["dungeon"] != did:
+                continue
+            hp, dmg, magic = raids.MIGHT[mid]
+            rows.append(row(mid, c["name"], fams[c["family"]], c["level"], dungeon=did, biomes=[], boss=True, named=True, charm_immune=True, stun_immune=True, captain_room=c["room"],
+                            respawn_seconds=7200, hp_mult=hp, damage_mult=dmg, spell_mult=magic, scale=c["scale"], aggro_radius=20, assist=True, assist_radius=22, flee_hp_pct=0.0,
+                            wander_radius=0, leash_radius=150, specials=resolve_specials(c["specials"], c["level"])))
         bid, bname, fk, lvl, bscale, bspecials = d["boss"]
+        bspecials = bspecials + raids.LAST.get(bid, [])
         rows.append(row(bid, bname, fams[fk], lvl, dungeon=did, biomes=[], boss=True, named=True, charm_immune=True, stun_immune=True,
-                        respawn_seconds=7200 if raid else 2700, hp_mult=30.0 if raid else 7.0, damage_mult=2.2 if raid else 1.5,
+                        respawn_seconds=7200 if raid else 2700, **(dict(zip(("hp_mult", "damage_mult", "spell_mult"), raids.MIGHT[bid])) if raid else dict(zip(("hp_mult", "damage_mult"), BOSS_MIGHT.get(bid, (7.0, 1.5))))),
                         scale=round(fams[fk]["scale"] * bscale, 2), aggro_radius=22, flee_hp_pct=0.0, wander_radius=0, leash_radius=150,
                         specials=resolve_specials(bspecials, lvl)))
     rows += event_rows(fams) + keeper_rows(fams) + [practice_row(fams)]

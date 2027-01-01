@@ -108,13 +108,16 @@ def giant(walk, run, carry: str, heavy: float = 1.0):
 
 ORC_WALK, ORC_RUN = big.Gait(1.05, 0.66, 0.09, 0.6, big.TWO), big.Gait(0.58, 0.95, 0.16, 0.42, big.TWO)  # Phase 76
 CHIEF_WALK, CHIEF_RUN = big.Gait(1.2, 0.62, 0.09, 0.62, big.TWO), big.Gait(0.64, 0.9, 0.15, 0.44, big.TWO)
+MASON_WALK, MASON_RUN = big.Gait(1.25, 0.66, 0.09, 0.62, big.TWO), big.Gait(0.68, 0.96, 0.15, 0.44, big.TWO)  # Phase 85
+WARDEN_WALK, WARDEN_RUN = big.Gait(1.1, 0.56, 0.06, 0.62, big.TWO), big.Gait(0.6, 0.86, 0.1, 0.44, big.TWO)
 SPEEDS = {"serpents": (g.Serpent.speed(1.0, 40), g.Serpent.speed(0.6, 46)), "basilisk": (g.BASILISK_WALK.speed, g.BASILISK_RUN.speed),
           "heron": (g.HERON_WALK.speed, g.HERON_RUN.speed), "ghoul": (g.GHOUL_WALK.speed, g.GHOUL_RUN.speed),
           "imp, riftling": (g.IMP_WALK.speed, g.IMP_RUN.speed), "frost_giant": (big.GIANT_WALK.speed, big.GIANT_RUN.speed),
           "storm_giant": (big.STORM_WALK.speed, big.STORM_RUN.speed), "ogre": (big.OGRE_WALK.speed, big.OGRE_RUN.speed),
           "orc_raider, orc_hexer": (ORC_WALK.speed, ORC_RUN.speed), "orc_warlord": (CHIEF_WALK.speed, CHIEF_RUN.speed),
           "moss_golem": (big.GOLEM_WALK.speed, big.GOLEM_RUN.speed), "basalt_drake": (big.BASALT_WALK.speed, big.BASALT_RUN.speed),
-          "cinder_drake": (big.CINDER_WALK.speed, big.CINDER_RUN.speed)}
+          "cinder_drake": (big.CINDER_WALK.speed, big.CINDER_RUN.speed),
+          "mason_orrek, mason_ildra": (MASON_WALK.speed, MASON_RUN.speed), "broodwarden": (WARDEN_WALK.speed, WARDEN_RUN.speed)}
 
 BEASTS = {
     **{ANIMALS / f"{n}.glb": quad() for n in ("wolf", "ember_hound", "rat")},
@@ -145,6 +148,11 @@ BEASTS = {
     OURS / "storm_golem.glb": lambda rig: big.Floater(rig).clips(),
     OURS / "basalt_drake.glb": big.basalt_drake,
     OURS / "cinder_drake.glb": big.cinder_drake,
+    OURS / "kiln_golem.glb": giant(big.GOLEM_WALK, big.GOLEM_RUN, "fists", 1.9),  # Phase 85
+    OURS / "mason_orrek.glb": giant(MASON_WALK, MASON_RUN, "shoulder", 1.4),
+    OURS / "mason_ildra.glb": giant(MASON_WALK, MASON_RUN, "staff", 0.6),
+    OURS / "broodwarden.glb": giant(WARDEN_WALK, WARDEN_RUN, "staff", 0.2),
+    OURS / "old_drake.glb": big.basalt_drake,
     OURS / "storm_drake.glb": big.storm_drake,
 }
 

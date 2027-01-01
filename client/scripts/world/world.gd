@@ -253,6 +253,7 @@ func _ready() -> void:
 	strike_marks = StrikeMarks.new()
 	strike_marks.name = "StrikeMarks"
 	strike_marks.geom = zone.geom
+	strike_marks.people = _people_standing
 	add_child(strike_marks)
 	event_marks = EventMarks.new()
 	event_marks.name = "EventMarks"
@@ -1342,6 +1343,17 @@ func speech_bubble(channel: int, from_name: String, text: String, speaker: int) 
 
 # ------------------------------------------------------------------------------ server messages
 
+## Phase 85: the living players (and hired companions) in sight, as (x, z): who stands in a mark.
+func _people_standing() -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	if (int(stats.get("flags", 0)) & FLAG_DEAD) == 0:
+		out.append(Vector2(local_player.position.x, local_player.position.z))
+	for r: RemoteEntity in remotes.values():
+		if (r.kind == RemoteEntity.KIND_PLAYER or r.is_companion()) and (r.flags & FLAG_DEAD) == 0:
+			out.append(Vector2(r.position.x, r.position.z))
+	return out
+
+
 ## Phase 60: a creature winds up a strike: the ground it will hit is marked, and it is named in the combat log.
 func _on_strike(msg: Dictionary) -> void:
 	strike_marks.apply(msg)
@@ -1349,7 +1361,13 @@ func _on_strike(msg: Dictionary) -> void:
 	if eid == 0:  # Phase 66: nobody's doing: a body about to burst
 		chat.add_combat("A body swells. Stand clear of it!", Color(1.0, 0.7, 0.35))
 		return
-	chat.add_combat("%s readies %s." % [_cap(_name_of(eid, true)), str(msg["ability"])], Color(1.0, 0.7, 0.35))
+	var asks: String = ""  # Phase 85
+	match int(msg["kind"]):
+		1:
+			asks = " Stand in the blue mark together, and share it out!"
+		2:
+			asks = " Hold every blue mark, %d in each!" % int(msg["need"])
+	chat.add_combat("%s readies %s.%s" % [_cap(_name_of(eid, true)), str(msg["ability"]), asks], Color(1.0, 0.7, 0.35))
 	Audio.play_school("cast", int(msg["school"]))
 	var who: Node3D = _anchor_of(eid)
 	fx.cast(who, int(msg["school"]), str(msg["ability"]), true)

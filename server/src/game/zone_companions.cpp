@@ -653,7 +653,7 @@ void Zone::companion_land(MobEntity& m, const AbilityDef& a, EntityId target, Zo
       for (const EntityId id : near) {
         MobEntity* o = hostile_mob(id);
         // Phase 68: what fights its own side, in sight, and awake (nor does it draw a rift's shard, which goes nowhere).
-        if (!o || o->state == AiState::Leash || o->inert() || !fights_any_of(*o, party) || (control_bits(o->buffs) & kControlMez) != 0 ||
+        if (!o || o->untouchable() || o->inert() || !fights_any_of(*o, party) || (control_bits(o->buffs) & kControlMez) != 0 ||
             !collision_.segment_clear(m.pos, o->pos))
           continue;
         engage_id(*o, m.id, static_cast<double>(e.base + e.per_level * static_cast<float>(L)) * pet_threat_mult(m));
@@ -731,7 +731,7 @@ MobEntity* Zone::companion_foe(MobEntity& m, const PlayerEntity& owner, const st
   float best_rank = 0.0f;
   for (const EntityId id : near) {
     MobEntity* o = hostile_mob(id);
-    if (!o || o->state == AiState::Leash || (control_bits(o->buffs) & kControlMez) != 0) continue;
+    if (!o || o->untouchable() || (control_bits(o->buffs) & kControlMez) != 0) continue;
     if (std::none_of(o->threat.entries().begin(), o->threat.entries().end(), [&](const auto& en) { return ours(en.id); })) continue;
     // What its player is at comes first, so everyone strikes the same one; a tank first turns to what has gone for
     // someone who cannot take it.
@@ -826,7 +826,7 @@ void Zone::companion_think(MobEntity& m, ZoneSink& sink) {
   }
   // Its foe: gone, walking home, or put to sleep by someone (unless it was sent at that one)?
   MobEntity* foe = hostile_mob(m.pet_target);
-  if (foe && (foe->state == AiState::Leash || (!c.ordered && (control_bits(foe->buffs) & kControlMez) != 0))) foe = nullptr;
+  if (foe && (foe->untouchable() || (!c.ordered && (control_bits(foe->buffs) & kControlMez) != 0))) foe = nullptr;
   if (!foe) {
     m.pet_target = 0;
     c.ordered = false;
@@ -973,7 +973,7 @@ void Zone::companion_strike(MobEntity& m, EntityId foe, ZoneSink& sink) {
 
 void Zone::companion_shot(MobEntity& m, MobEntity& foe, ZoneSink& sink) {
   PlayerEntity* owner = find(m.owner);
-  if (!owner || foe.state == AiState::Leash) return;
+  if (!owner || foe.untouchable()) return;
   mark_combat(*owner);
   const Companion& c = *m.companion;
   const AttackerView a{c.body.level, m.stats.offense, {c.body.shot_min, c.body.shot_max}, c.body.crit,

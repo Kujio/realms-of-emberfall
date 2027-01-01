@@ -52,6 +52,7 @@ the gaps recorded below.
 - [x] Phase 79: Class lessons (three quests for each of the 14 classes, levels 3 to 17, that teach what sets it apart: holding a creature's eye, twisting songs, pulling, sleep, servants, playing dead; the trainers give them, and seven new teachers for warriors, rogues and monks; version 0.72.0, protocol v49)
 - [x] Phase 80: Levels 10 to 20 and groups (a story for each of the three cities from the Saltmarsh Fens down to the Sunken Bastion, lessons in fighting side by side that work with a hired companion too, something to do alone at every level to 20, eight new camps; version 0.73.0, protocol v49)
 - [x] Phase 81: Levels 20 to 35 (one story of eleven parts that all three cities share, two more lessons for every class, two quests for each of three dungeons, something to do alone at every level to 35, ten new camps; version 0.74.0, protocol v49)
+- [x] Phase 85: Raids that take a team (marks to hold and blows to share, tanks who take turns, two bosses who fall together; five new bosses with models of their own on the way through the two raid dungeons; raid creatures that grow with the raid; a raid of robots to try it all; version 0.78.0, protocol v50)
 - [x] Phase 84: Levels 50 to 60 (a closing story in twelve parts, a last pair of lessons for every class, errands for every level to 60, three new creatures and sixteen more camps, recruits on the Stormcrown; the robot plays to 60; version 0.77.0, protocol v49)
 - [x] Phase 83: Slower levels, and 35 to 50 (levels take three to four times as long from 15 on, and a death costs half as much; a story in twelve parts, a third pair of lessons for every class, five dungeon quests and thirteen errands; recruiters at two more camps; the robot plays to 50; version 0.76.0, protocol v49)
 - [x] Phase 82: The robot player (a program that plays every class from level 1 to 35 along the real quests in the real server; what it tripped over put right: named creatures that would not come, letters lost for good, quests the map said nothing about, recruiters at three camps; version 0.75.0, protocol v49)
@@ -95,6 +96,41 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 85: Raids that take a team (completed 2027-01-01, version 0.78.0)
+
+The protocol goes to v50 (everybody needs the new client), the database stays at schema v20.
+
+**Why**: nobody had ever played the raid dungeons. A raid of robots did, and both last bosses fell in about a minute without a death.
+
+**Done**
+- **A raid of robots** (`emberfall-playthrough --raid ZONE`): 7 to 72 of them form a raid, walk in and clear the dungeon, as often as asked with other luck. Tanks who take over from each other, healers, somebody for every mark. `--clumsy` lets each miss what a strike asks for now and then.
+- **Strikes that ask for people** (`kind`): a blow to share, marks to hold. Blue on the ground, with a count of heads over them, and words on the screen. **Wounds that stack up** until somebody else takes the creature over, with a number on the icon. **Two bound to each other**, who fall together or get up again.
+- **Creatures of a raid dungeon grow with the raid**: 8 % more health and 1 % more harm for each player beyond twelve. In a fight they only grow.
+- **Five new bosses on the way**, each with a model made in Blender, its own clips, three epic pieces and a lockout: Gatewarden Korrum, the masons Orrek and Ildra (Obsidian Citadel), Broodwarden Sethra and Old Ashback (Emberwyrm's Lair). A title and a deed for all five. The Obsidian Tyrant and the Emberwyrm got two new abilities each, and much more strength.
+- **What the robots make of it**, at level 60 in rare gear; "sloppy" ones each miss one call in seven:
+
+  | | 12, careful | 12, sloppy | 24, sloppy | the last boss takes |
+  |---|---|---|---|---|
+  | Obsidian Citadel | 20 of 20 | 19 of 30 | 12 of 20 | 5 minutes |
+  | Emberwyrm's Lair | 18 of 20 | 14 of 24 | 20 of 20 | 6 to 7 minutes |
+
+- **High Priest Vaurn is milder.** At his level with hired company, 2 of 14 classes got the better of him; now 10 do in a single quest, and 13 on the road from 50 to 60.
+- **The Bard**: nothing was wrong with it. The robot never sang the song that slows a creature's hand, nor the one that hurts everybody near. It does now. On the road from 50 to 60, with 110 game hours each:
+
+  | | at 60 in time | the Bard | deaths, all classes | Vaurn slain |
+  |---|---|---|---|---|
+  | 0.77.0 | 12 of 14 | at 59, 61 deaths | 377 | 9 of 14 |
+  | 0.78.0 | 13 of 14 | 81 to 99 hours, 32 to 51 deaths | 294 | 13 of 14 |
+
+- **Checks**: nine server cases (`test_raid_fights.cpp`), more broken copies in the validator's self-test, client cases for the marks and the numbers on icons.
+
+**Stubbed**
+- The robots do not hear each other: they know who is to stand where. People will need longer to learn a fight than the numbers say.
+- The Citadel stays harder for 24 than the Lair does.
+- The Cleric is still the one class that does not get from 50 to 60 in 110 hours, nor past Vaurn without a friend.
+
+**Next**: homes for players; furniture to choose for halls; harder delves for a few at level 60.
 
 ### Phase 84: Levels 50 to 60 (completed 2027-01-01, version 0.77.0)
 

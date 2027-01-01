@@ -267,6 +267,7 @@ TEST_CASE("the shipped titles: every boss and every outpost's giver has one, and
   for (const auto& t : content().titles) {
     CHECK(texts.insert(t.text).second);
     if (t.slain.size() == 1) slain.insert(t.slain[0]);
+    if (t.id == "long_way_in") slain.insert(t.slain.begin(), t.slain.end());  // (Phase 85: those on the way through a raid, together)
     // Whoever sees it on a plate reads it after a name.
     CHECK((t.text.starts_with("the ") || t.text.starts_with("of ")));
   }

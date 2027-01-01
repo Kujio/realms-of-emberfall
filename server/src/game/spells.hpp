@@ -68,6 +68,10 @@ struct ActiveBuff {
   std::string mount;
   // Phase 35: a travel form: the bearer takes the mount's shape (also its illusion) instead of riding it.
   bool form = false;
+  // Phase 85: laid on again and again it weighs more each time (stack_up): how many times so far, of how many at most.
+  // (most_stacks 1 = it does not.) Nothing cures such a one: it is for the next in line to take the creature over.
+  int stacks = 1;
+  int most_stacks = 1;
 
   std::uint8_t control() const;  // the control bits of the lines still present
   bool ticks() const { return !periodics.empty(); }
@@ -160,8 +164,12 @@ struct StackDecision {
 //  - Otherwise it needs a free slot of its polarity (buff_slots beneficial, debuff_slots detrimental).
 StackDecision decide_stacking(const std::vector<ActiveBuff>& existing, const ActiveBuff& incoming, int buff_slots, int debuff_slots);
 
+// Phase 85: `incoming`, laid on one who may carry it already (`had`, null = not): once more than that, `most` times at the
+// most, and each of its lines worth that many times as much.
+void stack_up(ActiveBuff& incoming, const ActiveBuff* had, int most);
+
 // Indices of up to `count` effects to dispel, newest first: beneficial ones when
-// `remove_beneficial`, detrimental ones otherwise.
+// `remove_beneficial`, detrimental ones otherwise (Phase 85: never one that stacks up).
 std::vector<std::size_t> dispel_targets(const std::vector<ActiveBuff>& buffs, bool remove_beneficial, int count);
 
 std::uint8_t control_bits(const std::vector<ActiveBuff>& buffs);

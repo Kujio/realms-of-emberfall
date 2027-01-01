@@ -424,7 +424,19 @@ $R --road --to 50 --hours 110 --jobs 14 --json road.json        # before a relea
 $R --road --from 50 --to 60 --hours 110 --jobs 14               # ... and the rest of it, each fitted out for level 50 (about as long again)
 $R --quests --to 60 --hours 3 --jobs 14                         # before a release: every quest but epics, crafting, those for raids and those that come again, each with a new character fit for it
 $R --quest hollowpine_captain --hear                            # one quest, saying what it does and what the game tells it
+$R --quest high_priest_vaurn --class druid --seed 2             # ... played by that class, with other luck
 ```
+
+**A raid of robots** (Phase 85) forms a raid, walks into a raid dungeon and clears it up to its last boss, many times over with other luck:
+
+```sh
+$R --raid emberwyrm_lair --size 12 --gear rare --tries 24 --jobs 24 --clumsy 0.15 --json raid.json   # --size 7 to 72, --gear shop, rare or raid
+$R --raid obsidian_citadel --size 24 --tries 1 --bosses --talk                                       # nothing in the way but the named ones; says what it does
+```
+
+They have tanks who take over from each other, healers, and somebody for every mark that has to be held. `--clumsy 0.15` lets each of them miss
+what a strike asks for that often, as people do. Without it they are far too good. Run both dungeons with 12 and 24 after a change to
+`tools/raids.py`, to healing, or to how creatures hit.
 
 `--strict` fails if a class does not reach the level in its hours, or (`--quests`) if a quest is not done. The report of a road
 lists the time at each level, the deaths, and the quests set aside with the reason. A quest it cannot do is not always the game's

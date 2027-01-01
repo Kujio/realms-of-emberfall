@@ -265,10 +265,17 @@ StackDecision decide_stacking(const std::vector<ActiveBuff>& existing, const Act
   return {StackAction::Add, existing.size()};
 }
 
+void stack_up(ActiveBuff& incoming, const ActiveBuff* had, int most) {
+  incoming.most_stacks = std::max(1, most);
+  incoming.stacks = std::clamp(had ? had->stacks + 1 : 1, 1, incoming.most_stacks);
+  for (auto& m : incoming.mods) m.value *= static_cast<float>(incoming.stacks);
+  for (auto& p : incoming.periodics) p.amount *= incoming.stacks;
+}
+
 std::vector<std::size_t> dispel_targets(const std::vector<ActiveBuff>& buffs, bool remove_beneficial, int count) {
   std::vector<std::size_t> out;
   for (std::size_t i = buffs.size(); i-- > 0 && static_cast<int>(out.size()) < count;)
-    if (buffs[i].beneficial == remove_beneficial) out.push_back(i);
+    if (buffs[i].beneficial == remove_beneficial && buffs[i].most_stacks <= 1) out.push_back(i);
   return out;
 }
 
