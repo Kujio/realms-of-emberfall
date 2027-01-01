@@ -32,7 +32,7 @@ bool Robot::outgrown(const QuestDef& q) const { return only_.empty() && !q.lesso
 
 bool Robot::interesting(const QuestDef& q) {
   if (outgrown(q)) return false;
-  if (crafted(q) || q.epic || q.repeatable) return false;
+  if (crafted(q) || q.epic || q.repeatable || for_raids(content_, q)) return false;
   if (only_.empty()) return true;
   if (q.id == only_) return true;
   const QuestDef* o = content_.find_quest(only_);
@@ -281,7 +281,7 @@ bool Robot::wants_company(const QuestDef& q, const QuestStepDef* s) {
   }
   if (s->act == act::kDelve) return true;
   if (s->act != act::kFeat) return false;
-  for (const auto f : {feat::kGuard, feat::kShed, feat::kFront, feat::kBehind, feat::kKeptUp, feat::kBrink, feat::kOneDown, feat::kTogether, feat::kMend, feat::kBested})
+  for (const auto f : {feat::kGuard, feat::kShed, feat::kFront, feat::kBehind, feat::kKeptUp, feat::kWhole, feat::kBrink, feat::kOneDown, feat::kTogether, feat::kMend, feat::kBested})
     if (s->what == f) return true;
   return false;
 }
@@ -328,7 +328,7 @@ bool Robot::do_quests() {
   float least = 1e9f;
   for (const auto& a : me_->quests.active()) {
     const QuestDef* q = content_.find_quest(a.id);
-    if (!q || crafted(*q) || (outgrown(*q) && !me_->quests.ready(*q))) continue;
+    if (!q || crafted(*q) || for_raids(content_, *q) || (outgrown(*q) && !me_->quests.ready(*q))) continue;
     if (const auto it = aside_until_.find(a.id); it != aside_until_.end() && now() < it->second && me_->level < aside_level_[a.id]) continue;
     float cost = 0.0f;
     if (q->level > me_->level + 1) {
@@ -399,9 +399,9 @@ bool Robot::dark(const std::string& what, const QuestDef& q) {
 bool Robot::pursue(const QuestDef& q, int step) {
   const QuestStepDef* s = step < static_cast<int>(q.steps.size()) ? &q.steps[static_cast<std::size_t>(step)] : nullptr;
   // What has failed twice alone is tried with somebody at their side.
-  const bool helped = tries_[q.id] > 0 && me_->level >= content_.companions.rules.min_level;
+  const bool helped = tries_[q.id] > 0 && !(s && (s->what == feat::kStandFast || s->what == feat::kRallied)) && me_->level >= content_.companions.rules.min_level;
   if (s && (wants_company(q, s) || (helped && s->type != QuestStepType::Talk)) && s->act != act::kHire && s->act != act::kLearn) {
-    const bool tank_only = s->what == feat::kBrink || s->what == feat::kKeptUp || s->what == feat::kMend || s->what == feat::kBehind || s->what == feat::kShed || s->what == feat::kGuard || s->what == feat::kUntouched;
+    const bool tank_only = s->what == feat::kBrink || s->what == feat::kKeptUp || s->what == feat::kWhole || s->what == feat::kMend || s->what == feat::kBehind || s->what == feat::kShed || s->what == feat::kGuard || s->what == feat::kUntouched;
     const int many = q.group > 1 && zone_->def().kind != "outdoor" ? 3 : q.group > 1 ? 3 : s->act == act::kDelve ? 2 : tank_only ? 1 : 2;
     if (!company(many, !tank_only)) return true;
     story_.quests[q.id].company = true;
@@ -705,7 +705,7 @@ bool Robot::do_feat(const QuestDef& q, const QuestStepDef& s) {
   if (s.what == feat::kBested) {  // the nearest land where something is better than they are, by a little
     const auto better = [&](const MobSpawn& g) {
       const MobDef* d = content_.find_mob(g.mob);
-      return d && !d->civilian && !d->guard && !d->practice && !d->boss && !d->named && d->level >= me_->level + 2 && d->level <= me_->level + 3;
+      return d && !d->civilian && !d->guard && !d->practice && !d->boss && !d->named && d->level >= better_than_me() && d->level <= me_->level + 3;
     };
     const ZoneDef* to = nullptr;
     int least = 90;
@@ -754,12 +754,13 @@ bool Robot::do_feat(const QuestDef& q, const QuestStepDef& s) {
     }
   }
   // The rest is brought off in fights with whatever suits them.
-  const int together = s.what == feat::kHoldThree || s.what == feat::kManyStruck || s.what == feat::kThreeAsleep || s.what == feat::kThreeDown ? 3 : s.what == feat::kHoldTwo || s.what == feat::kAsleepWin || s.what == feat::kTwoAsleep || s.what == feat::kOneDown ? 2 : 1;
+  const int together = s.what == feat::kHoldThree || s.what == feat::kManyStruck || s.what == feat::kThreeAsleep || s.what == feat::kThreeDown ? 3 : s.what == feat::kHoldTwo || s.what == feat::kAsleepWin || s.what == feat::kTwoAsleep || s.what == feat::kOneDown || s.what == feat::kTwoAtOnce ? 2 : 1;
   const ZoneDef& z = zone_->def();
   if (z.kind == "outdoor" && me_->level >= z.level_min - 1 && me_->level <= z.level_max + 1) {
     std::vector<Spot> spots;
     for (const auto& g : z.spawns)
-      if (const MobDef* d = content_.find_mob(g.mob); d && !d->civilian && !d->guard && !d->practice && !d->boss && d->level <= me_->level && d->level >= me_->level - 4 && g.count >= together)
+      if (const MobDef* d = content_.find_mob(g.mob); d && !d->civilian && !d->guard && !d->practice && !d->boss && d->level <= me_->level - (s.what == feat::kStandFast ? 3 : by_themselves() ? 1 : 0) && d->level >= me_->level - (by_themselves() ? 7 : 4) &&
+          con_color(me_->level, d->level, content_.rules.con) != Con::Grey && g.count >= together)
         spots.push_back({g.x, g.z, std::max(6.0f, g.radius)});
     if (!spots.empty()) return hunt([](const MobEntity&) { return true; }, spots, false, together), true;
   }

@@ -14,6 +14,7 @@
 namespace ef::playthrough {
 
 struct RunOptions {
+  int from_level = 1;
   int to_level = 35;
   double hours = 60.0;  // of the game's time, at most
   std::uint64_t seed = 1;

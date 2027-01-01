@@ -156,13 +156,13 @@ struct City {
 
 }  // namespace
 
-TEST_CASE("lessons: three for every class and twice two more for later, taught wherever the class begins", "[lessons][content]") {
+TEST_CASE("lessons: three for every class and three times two more for later, taught wherever the class begins", "[lessons][content]") {
   for (const auto& cl : content().classes) {
     INFO(cl.id);
     std::vector<const QuestDef*> mine;
     for (const auto& q : content().quests)
       if (q.lesson() && q.classes.front() == cl.id) mine.push_back(&q);
-    REQUIRE(mine.size() == 7);
+    REQUIRE(mine.size() == 9);
     CHECK(mine.front()->min_level <= 4);
     CHECK(mine[1]->prereqs == std::vector<std::string>{mine[0]->id});
     CHECK(mine[2]->prereqs == std::vector<std::string>{mine[1]->id});
@@ -930,18 +930,19 @@ int handed_on(std::string_view last, std::string_view first) {
 TEST_CASE("the far road: one story from the badlands to the tower and home again, handed on from one to the next", "[lessons][quests]") {
   CHECK(handed_on("crown_home", "crown_tin") == 11);
   CHECK(quest("crown_throne").choices.size() == 2);
-  // Each class has two lessons more for what it learns after level 20, the second behind the first, and two after level 35.
+  // Each class has two lessons more for what it learns after level 20, the second behind the first, two after level 35, and two after 50.
   for (const auto& cls : content().classes) {
     std::vector<const QuestDef*> own;
     for (const QuestDef& q : content().quests)
       if (!q.teachers.empty() && q.level >= 20 && q.classes == std::vector<std::string>{cls.id}) own.push_back(&q);
     INFO(cls.id);
-    REQUIRE(own.size() == 4);
-    for (const std::size_t i : {0u, 2u}) {
+    REQUIRE(own.size() == 6);
+    for (const std::size_t i : {0u, 2u, 4u}) {
       CHECK(own[i]->prereqs.empty());
       CHECK(own[i + 1]->prereqs == std::vector<std::string>{own[i]->id});
       CHECK(own[i]->level < own[i + 1]->level);
-      CHECK((own[i]->level > 35) == (i == 2));
+      CHECK((own[i]->level > 35) == (i >= 2));
+      CHECK((own[i]->level > 50) == (i == 4));
     }
   }
 }
@@ -950,6 +951,12 @@ TEST_CASE("the late road: one story from the ice to the ashes and back, and its 
   CHECK(handed_on("post_delivered", "post_bag") == 12);
   CHECK(quest("post_delivered").turn_in == quest("post_bag").giver);
   CHECK(quest("post_singer").choices.size() == 2);
+}
+
+TEST_CASE("the last road: one story from an empty nest to a full one", "[lessons][quests]") {
+  CHECK(handed_on("seven_home", "seven_shells") == 12);
+  CHECK(quest("seven_home").choices.size() == 2);
+  CHECK(quest("seven_home").level == content().rules.max_level);
 }
 
 TEST_CASE("feats: three caught by what falls from the sky on one of them", "[lessons][feats][higher]") {
@@ -1063,5 +1070,86 @@ TEST_CASE("feats: slain while its blows are slow, and by whose doing", "[lessons
     f.finish(m, [&] { f.use("crane_strike", m); });
     INFO(static_cast<int>(by));
     CHECK(f.done() == (by == By::Them));
+  }
+}
+
+// ---------------------------------------------------------------- Phase 84: after level 50
+
+TEST_CASE("feats: two slain at once, and one some time after the other", "[lessons][feats][last]") {
+  for (const float apart : {2.0f, 12.0f}) {
+    Field f("monk", 52, {}, feat::kTwoAtOnce);
+    const char* blows[] = {"crane_strike", "whirlwind_strike", "leg_sweep", "hawk_strike"};  // (any may miss, and then there is another at hand)
+    int next = 0;
+    for (int i = 0; i < 2; ++i) {
+      CHECK_FALSE(f.done());
+      const EntityId m = f.spawn(foe(52), 0, -2);
+      f.m(m).stunned_until = f.zone.now() + 100000;
+      if (i > 0) f.run(static_cast<int>(20 * apart));
+      f.finish(m, [&] { f.use(blows[static_cast<std::size_t>(next++) % std::size(blows)], m); });
+    }
+    INFO(apart);
+    CHECK(f.done() == (apart < 10.0f));
+  }
+}
+
+TEST_CASE("feats: a minute with something after them, without a break", "[lessons][feats][last]") {
+  Field f("warrior", 52, {}, feat::kStandFast);
+  const EntityId m = f.spawn(foe(52), 0, -2);
+  f.run(20 * 62);
+  CHECK_FALSE(f.done());  // it is after nobody
+  const auto press = [&](int seconds) {
+    f.m(m).stunned_until = f.zone.now() + 100000;
+    f.m(m).threat.add(f.me, 1e6);
+    f.run(20 * seconds);
+  };
+  press(40);
+  f.m(m).threat.clear();
+  f.run(40);
+  press(40);
+  CHECK_FALSE(f.done());  // twice forty seconds are no minute
+  f.run(20 * 23);
+  CHECK(f.done());
+}
+
+TEST_CASE("feats: all but beaten, and back on their feet before it is over", "[lessons][feats][last]") {
+  struct Row {
+    int down, up;
+    bool pressed, counts;
+  };
+  for (const Row& row : {Row{20, 70, true, true}, Row{20, 70, false, false}, Row{40, 70, true, false}, Row{20, 45, true, false}}) {
+    Field f("paladin", 56, {}, feat::kRallied);
+    const EntityId m = f.spawn(foe(56), 0, -2);
+    f.m(m).stunned_until = f.zone.now() + 100000;
+    if (row.pressed) f.m(m).threat.add(f.me, 1e6);
+    f.run(25);
+    f.p().hp = f.p().stats.max_hp * row.down / 100;
+    f.run(25);
+    CHECK_FALSE(f.done());
+    f.p().hp = f.p().stats.max_hp * row.up / 100;
+    f.run(25);
+    INFO(row.down << " to " << row.up << (row.pressed ? " pressed" : " left alone"));
+    CHECK(f.done() == row.counts);
+  }
+}
+
+TEST_CASE("feats: nobody the worse for a fight, by their doing", "[lessons][feats][last]") {
+  enum class Left { Whole, Hurt, Fallen, Unmended };
+  for (const Left left : {Left::Whole, Left::Hurt, Left::Fallen, Left::Unmended}) {
+    Field f("cleric", 53, {"mending_light"}, feat::kWhole, true);
+    const EntityId m = f.spawn(foe(53), 0, -20);
+    f.m(m).stunned_until = f.zone.now() + 100000;
+    f.m(m).note(f.p().char_id, MobEntity::kMateHurt);
+    if (left != Left::Unmended) f.m(m).note(f.p().char_id, MobEntity::kMendedAgainstIt);
+    if (left == Left::Fallen) f.p().companions.push_back({f.p().companions.front()}), f.p().companions.back().entity = 0, f.p().companions.back().away_seconds = 60.0f;
+    f.m(m).threat.add(f.companion(), 1e6);
+    f.until(20 * 60, [&] {  // it is the companion who ends it
+      if (!f.zone.find_mob(m) || !f.m(m).alive()) return true;
+      f.m(m).hp = 1;
+      auto& c = f.m(f.companion());
+      c.hp = left == Left::Hurt ? c.stats.max_hp * 8 / 10 : c.stats.max_hp;
+      return false;
+    });
+    INFO(static_cast<int>(left));
+    CHECK(f.done() == (left == Left::Whole));
   }
 }

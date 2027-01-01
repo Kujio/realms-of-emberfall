@@ -1,5 +1,5 @@
 {
-  "_comment": "Phase 62: hired companions. A recruiter in each city, and (Phase 82, 83) at five outposts, offers the people of that place; whoever is hired fills an empty place in the group for a while. Hand-written. 'kinds' says how each sort fights: the class whose stats, common gear and spells they have (a share of a player's: hp_mult, damage_mult, heal_mult), how far off they stand, what they are drawn in ('seen_in', a chest piece), and which of that class's abilities they use ('uses': the best one their level allows, strikes and roars as each is ready). 'people' are who can be hired. A companion's level is always that of whoever hired them. 'talk' (Phase 64) is what two companions of one player say to each other on the road: 'who' the first and the second speaker (a kind, one of the people, or \"\" for anyone), 'where' any, wild, dungeon, town or night, and 2 to 4 'lines', turn about.",
+  "_comment": "Phase 62: hired companions. A recruiter in each city, and (Phase 82 to 84) at six outposts, offers the people of that place; whoever is hired fills an empty place in the group for a while. Hand-written. 'kinds' says how each sort fights: the class whose stats, common gear and spells they have (a share of a player's: hp_mult, damage_mult, heal_mult), how far off they stand, what they are drawn in ('seen_in', a chest piece), and which of that class's abilities they use ('uses': the best one their level allows, strikes and roars as each is ready). 'people' are who can be hired. A companion's level is always that of whoever hired them. 'talk' (Phase 64) is what two companions of one player say to each other on the road: 'who' the first and the second speaker (a kind, one of the people, or \"\" for anyone), 'where' any, wild, dungeon, town or night, and 2 to 4 'lines', turn about.",
   "rules": {
     "_comment": "contract_seconds is time in the world with the companion at one's side. fee = fee_per_level * L + fee_quad * L^2 copper. xp_weight: the share of a member each counts for when a kill's experience is split (they earn none). recover_seconds: how long a fallen one is away, out of a fight. react_*: seconds from a strike showing on the ground to the first step out of it; slow_chance of the times slow_extra more. talk_min..talk_max: seconds between two of them having a word on the road (out of a fight), a line every talk_line_seconds.",
     "min_level": 5,
@@ -277,6 +277,22 @@
     {"id": "jorrim_ashfoot", "name": "Jorrim Ashfoot", "kind": "bowhand", "race": "highlander", "gender": "male", "look": [2, 5, 6, 1, 1, 4, 2], "zone": "ashen_reach",
      "text": "Walks without leaving a track, in a land that is nothing but tracks.", "greeting": "Step on the grey, not on the white. The white is hollow.",
      "errand": {"text": "Trolls ate my dog's grave. The marker, the stones, the lot. He was a good dog.", "mobs": ["ash_troll"], "count": 15,
-      "thanks": "I have dug him a new one. Deeper. And I put a stone on it that not even a troll would eat. I tried it."}}
+      "thanks": "I have dug him a new one. Deeper. And I put a stone on it that not even a troll would eat. I tried it."}},
+    {"id": "gudmund_ironsill", "name": "Gudmund Ironsill", "kind": "shieldbearer", "race": "frostmane", "gender": "male", "look": [2, 4, 3, 2, 5, 7, 1], "zone": "stormcrown_peaks",
+     "text": "Holds doors. Has held one for eleven days, and was sorry when they relieved him.", "greeting": "Is there a door where we are going? No? I shall think of something.",
+     "errand": {"text": "The golems walk over the place where I sleep. Up, and down. They do not even hate me.", "mobs": ["storm_golem"], "count": 15,
+      "thanks": "I slept. I dreamed of a door. It was a very good one."}},
+    {"id": "ylva_hearthlight", "name": "Ylva Hearthlight", "kind": "mender", "race": "highlander", "gender": "female", "look": [1, 3, 0, 4, 2, 6, 5], "zone": "stormcrown_peaks",
+     "text": "Keeps a kettle going at the height where water will hardly boil.", "greeting": "Drink this. It tastes of boot. It is meant to. Now we can go.",
+     "errand": {"text": "I hear the climbers at night, asking how far it is. I want to tell them that it is not far.", "mobs": ["stormlost_climber"], "count": 15,
+      "thanks": "Nobody asked, last night. I put the kettle on all the same. One gets used to people."}},
+    {"id": "tindra_sootwing", "name": "Tindra Sootwing", "kind": "sparkcaller", "race": "tinkerling", "gender": "female", "look": [4, 6, 0, 1, 3, 2, 7], "zone": "stormcrown_peaks",
+     "text": "Was struck by lightning twice, and took it as a compliment.", "greeting": "If my hair stands up, lie down. That is all you need to know about me.",
+     "errand": {"text": "Those callers want to set her off. FIRE is not a toy! I ought to know, I have broken enough of it.", "mobs": ["wyrmcaller"], "count": 20,
+      "thanks": "All out. I trod on the last candle myself. Do you know, I nearly lit it again? Just to see."}},
+    {"id": "eskil_farsight", "name": "Eskil Farsight", "kind": "bowhand", "race": "highlander", "gender": "male", "look": [0, 7, 2, 3, 4, 1, 6], "zone": "stormcrown_peaks",
+     "text": "Can tell you what the weather will be in the next valley, and who is standing in it.", "greeting": "There is somebody coming. ...Ah. It is us.",
+     "errand": {"text": "The stormfangs had my brother's boots, and then they had my brother. He got away. I want the boots.", "mobs": ["stormfang"], "count": 15,
+      "thanks": "One boot! And it is the left, and that is the foot he has still got. This is the best day of his life."}}
   ]
 }

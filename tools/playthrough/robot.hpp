@@ -188,6 +188,7 @@ class Robot {
   const PlayerEntity* me_ = nullptr;
   std::uint32_t seq_ = 0;
   proto::QuestGuide guide_;
+  bool guided_ = false;  // one has come since they entered this zone
   std::optional<proto::DelveState> delve_;
   std::string last_refusal_;
   double blind_until_ = 0.0;  // something stands between them and what they aim at: closer, then
@@ -265,6 +266,10 @@ class Robot {
   };
   std::map<std::string, Dread> dreads_;  // what has killed them while they hunted for no quest, and at what level
   bool dreads(const std::string& mob) const;
+  // A feat that a servant or a companion would only spoil.
+  bool by_themselves() const;
+  // From what level on a creature is the better of the two (as zone_lessons.cpp has it, near the top too).
+  int better_than_me() const { return std::min(me_->level + 2, content_.rules.max_level - 1); }
   bool lull(const MobEntity& m, const std::vector<const MobEntity*>& all);  // puts one to sleep that is after them besides m
   double dark_seen_ = -1.0;
   double dark_since_ = -1.0;  // since when the guide has shown nowhere to go

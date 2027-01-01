@@ -323,8 +323,11 @@ struct PlayerEntity {
   std::uint32_t next_quest_tick = 0;
   std::vector<std::string> bodies;  // Phase 78: the zones their bodies lie in, as last looked up
   bool feats = false;               // Phase 79: the step they are on in some quest is a feat (refresh_feats)
-  bool counts_slain = false;        // Phase 83: ... and the feat is three slain in a short time (refresh_feats)
+  bool counts_slain = false;        // Phase 83: ... and the feat is several slain in a short time (refresh_feats)
   std::array<std::uint32_t, 2> slain_at{};  // when they slew the last two since they were asked for it (0: no such one)
+  std::uint32_t slain_last = 0;             // Phase 84: ... and the last, for two at once
+  std::uint32_t pressed_since = 0;          // Phase 84: since when something has been after them without a break (0: nothing is)
+  bool sank = false;                        // ... and they were all but beaten meanwhile
   struct SharedQuest {             // Phase 60: a quest a group mate has offered (quest nullptr = none)
     const QuestDef* quest = nullptr;
     std::int64_t from_char = 0;

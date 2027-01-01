@@ -1,5 +1,5 @@
 """Phase 79: the lessons of each class: three quests that teach what sets it apart, (Phase 81) two more for what it learns
-after level 20, and (Phase 83) two for what it learns after level 35, given by whoever teaches the class in any city (the trainers; for those who learn no spells, the teachers below). Data only: tools/gen_quests.py makes the quests and
+after level 20, (Phase 83) two for what it learns after level 35, and (Phase 84) the last two, for what it learns after level 50, given by whoever teaches the class in any city (the trainers; for those who learn no spells, the teachers below). Data only: tools/gen_quests.py makes the quests and
 the teachers. `python3 tools/class_lessons.py` lists them.
 
 A step is ("learn", spell), ("use", ability, times), ("feat", feat, times) or ("hire",): server/src/game/quests.hpp says what
@@ -11,6 +11,7 @@ from middle_quests import FEATS as COMPANY_FEATS
 LAST = 25  # nobody above it is sent back to school
 HIGHER_LAST = 40  # ... nor to the second one
 HIGHEST_LAST = 58  # ... nor (Phase 83) to the third
+FINAL_LAST = 60  # (Phase 84: the last ones are for whoever gets there)
 
 # (npc id, name, class, city, x, z, yaw, faction, greeting): the classes with no trainer.
 TEACHERS = [
@@ -63,7 +64,12 @@ FEATS = {
     "bested": ("Slay a creature two levels above you, or more", "Consider it first ({consider}): it must be better than you by two levels at the least (from level 58 on, one of level 59 will do). Go in rested, or with company, and use all that you have."),
     "three_down": ("Slay three creatures within a minute and a half", "Find three that stand near one another, rest, and take them one straight after the other." + WORTH),
     "wearied": ("Defeat a creature while its blows are slowed", "Slow its blows with what you have learned for that, and finish it before that wears off. If it does, do it again." + WORTH),
-    "front": COMPANY_FEATS["front"], "behind": COMPANY_FEATS["behind"], "kept_up": COMPANY_FEATS["kept_up"],
+    # Phase 84
+    "rallied": ("Come back from all but beaten in the midst of a fight", "With less than a third of your health left, and something still at you, heal yourself or be healed until you have half of it back. Keep your best mending for it." + WORTH),
+    "stand_fast": ("Keep a creature after you for a whole minute", "Get something after you, or two of them, and do not hurry to win: it must be at you for a minute without a break. Whoever is with you should stand back." + WORTH),
+    "two_at_once": ("Slay two creatures within ten seconds", "Have two at you at the same time, wear both of them down together, and finish one straight after the other." + WORTH),
+    "whole": ("Win a fight, and have everybody whole again at the end", "Let your companion take the blows, and heal them while it lasts. When the creature falls, nobody may have lost more than a tenth of their health." + WORTH),
+    "together": COMPANY_FEATS["together"], "front": COMPANY_FEATS["front"], "behind": COMPANY_FEATS["behind"], "kept_up": COMPANY_FEATS["kept_up"],
     "feigned": ("Fool what is after you by playing dead", "Get into a fight, then use it and lie still. When the creatures have gone, get up. It can fail: go in with full health." + WORTH),
 }
 
@@ -558,6 +564,151 @@ HIGHEST = {
 }
 
 
+# class -> the last two (Phase 84), for what it learns after level 50, and its teachers' goodbye.
+FINAL = {
+    "warrior": [
+        ("minute", 52, "One Minute", [("use", "unbroken_wall", 1), ("feat", "stand_fast", 2), ("hire",), ("feat", "front", 3)],
+         "There was a gate once, and I stood in it. People ask me how many there were. I do not know. I know how long it was. It was a minute. I thought that it was an afternoon, but somebody had a glass. That is all that anybody will ever ask of you, when it comes to it. Stand there for one minute more.",
+         "You do not have to win. You only have to be there at the end of it.", "You moved off. I do not mind. But the gate would have.",
+         "One minute. And then another. You did not look at the glass once, did you? No. Nobody does, who can do it."),
+        ("world", 59, "The Crack", [("use", "worldbreaker", 2), ("use", "berserkers_fury", 1), ("feat", "rallied", 1), ("feat", "bested", 2)],
+         "This one I cannot show you. I can do everything else, but I never could do this. My own teacher hit a mountain once, and there is a crack in it. You can go and look. So I am not teaching you now. I am only standing behind you, in case you want to look round and see somebody nod.",
+         "Hit it as if it were not there.", "Something better than you. Yes, I know. There is hardly anything left. That is the point.",
+         "There it is. I heard it go, right through the floor. ...I have a boy coming at four, who holds his shield like a tray. Stay, and show him how you stand. Just stand there. That will do him more good than I can."),
+    ],
+    "paladin": [
+        ("fast", 53, "Here I Am", [("learn", "ward_of_valor"), ("feat", "ward_other", 1), ("use", "sunbreaker", 2), ("feat", "stand_fast", 2)],
+         "People think that a vow is something that you say. You said yours years ago, and so did I, and a great many people say them who are never heard of again. It is not in the saying. It is in the minute after, when it has become inconvenient. The vow is 'here I am'. That is all of it. The rest is grammar.",
+         "Say it with your feet.", "You were there, and then you were somewhere else. It is a very human thing. Try again.",
+         "A whole minute, and it wanted you gone the whole time. And there you were. I have read long books that said less."),
+        ("dawn", 56, "It Gets Light Anyway", [("learn", "holy_fervor"), ("use", "holy_fervor", 1), ("feat", "rallied", 2)],
+         "I had a bad night, once. I shall not tell you about it. I had nothing left, and it was still standing there, and it knew. And then it got light. I had done nothing to deserve that. It simply got light, as it does. So I got up. That is the last thing that I have to teach you, and I did not think of it myself.",
+         "Down is allowed. It is staying down that we do not do.", "You were never in any trouble. I am glad. But it does not teach you anything.",
+         "You were as good as finished, and you got up. Now you know it about yourself, and nobody can take it out of you. I have nothing more. Would you take the morning prayers tomorrow? I should like to sit at the back, for once."),
+    ],
+    "shadow_knight": [
+        ("harvest", 52, "An Excellent Vintage", [("learn", "blood_harvest"), ("use", "blood_harvest", 5), ("feat", "bested", 2)],
+         "I have kept something back. I was waiting until you had a palate. What you have been drinking up to now was table wine. This is a harvest. One lets the evening go rather badly. One lets them think that they have won, for it gives it a certain sweetness. And then one drinks, and sits up, and asks whether there is any more.",
+         "Do not gulp.", "You were not thirsty. One must arrive thirsty. It is the whole secret of any good cellar.",
+         "And how do you feel? ...Yes. Like the first warm evening of the year, and somebody else is paying. I thought that you would appreciate it."),
+        ("champion", 58, "The Head of the Table", [("learn", "raise_grave_champion"), ("use", "raise_grave_champion", 1), ("learn", "night_terror_wave"), ("use", "night_terror_wave", 1), ("feat", "hold_three", 2)],
+         "I have said three times that I would teach you nothing more. I lied. One does. But look: you have staff now, and a cellar, and people fall silent when you come in. There is only the last thing, and it cannot be taught, it can only be handed over. When you enter a room, say good evening. To all of them. And then stay until they have gone.",
+         "'Good evening.' Not loud. They should have to lean in.", "You left first. One never leaves first. It is one's house.",
+         "They were all looking at you. Did you see? They were not looking at me at all. ...I believe that I shall sit here by the wall, in the smaller chair. It is draughty, at the head of the table. You will not mind. You are used to it."),
+    ],
+    "ranger": [
+        ("heart", 52, "The Loudest Thing in the Wood", [("use", "heartseeker", 3), ("learn", "ironwood_hide"), ("feat", "ward_other", 1), ("feat", "pull", 3)],
+         "Stand still. Stiller. What is the loudest thing that you can hear? ...No, not the brook. It is your own heart. Everything out here has one, and they all think that nobody hears it. I can hear the hare behind the stump. When you can hear that, you do not have to aim any more. You only have to let go at the right time.",
+         "Between two beats. Its own, not yours.", "You aimed. I saw your shoulder. Listen instead.",
+         "You closed your eyes! I thought so. I did not want to tell you, because it sounds like showing off."),
+        ("wild", 57, "No Footprints", [("learn", "call_of_the_wild"), ("use", "call_of_the_wild", 1), ("learn", "sunfire_brand"), ("feat", "three_down", 2)],
+         "I went along behind you last week, all day. You did not notice, and I did not mind. Do you know what I saw? Nothing. Not a twig. I had to guess where you had been, by where the birds were singing. I have been following people for forty years, and that was the first time that I ever got lost. The wood has one more word, and I think that it will tell you itself.",
+         "Call, and then run. It runs with you.", "The birds are down already. You walked. The wild does not walk.",
+         "I had a whole speech. I was going to say that I have nothing left to teach you. But I came here this morning and the bush was already talking to itself, so I think that you know."),
+    ],
+    "bard": [
+        ("anthem", 53, "A Song With Somebody in It", [("learn", "anthem_of_heroes"), ("hire",), ("feat", "three_songs", 2), ("feat", "together", 3)],
+         "You have sung about kings, and storms, and a great many dead lovers. Very nice. Now look at whoever is standing next to you. They are tired, and they have a hole in their boot. Sing about THAT one. Oh, you may leave out the boot. But let them hear that somebody noticed. They will walk through a wall. I have seen it. There was some trouble about the wall.",
+         "The anthem for them. And look at them while you sing it. People forget that.", "That was lovely, and it was about you. Again.",
+         "Did you see their back? It got straighter in the second verse. Nobody has ever written anything for most of them. That is what we are for. It is not for the money. Good heavens, have you seen the money?"),
+        ("last", 57, "The Last Verse", [("learn", "dirge_of_dust"), ("feat", "caught", 2), ("learn", "aria_of_the_ancients"), ("feat", "three_songs", 2)],
+         "I knew somebody who died in the middle of a song. It is all right, he was ninety. And there was the rest of it, just hanging there, and nobody knew how it went on. So I made it up. It is the best thing that I ever did, and I let everyone think that it was his. This aria is older than both of us. There is a place in it for a last verse. It is empty. It is always empty.",
+         "You will know when. You will be busy with something else.", "They got away, and took the tune with them. Dust on their feet, if you please.",
+         "...Was that yours? The bit at the end? No, do not tell me. I shall go about for the rest of my life not knowing, and humming it. There is a stool in the corner there, and a hat. The stool is mine. You may have the hat."),
+    ],
+    "rogue": [
+        ("polite", 54, "Excuse Me", [("use", "deathblow", 2), ("use", "garrote", 2), ("hire",), ("feat", "behind", 3)],
+         "I was at a party, love, a proper one, with candles. And there was a fellow I had business with. There were a hundred people. Do you know what I said? 'Excuse me.' He stepped aside, and there was his back. People will give you anything if you are polite. So here is one for the throat, so that they do not interrupt, and one for afterwards.",
+         "Quiet, then quick. And mind the carpet.", "He turned round, love. You did not say excuse me.",
+         "Not a sound. I had half a mind to check if you were still here yourself. You have lovely manners. Your mother must be proud. Well. Of the manners."),
+        ("purse", 58, "I Did Not Feel a Thing", [("use", "thousand_cuts", 1), ("hire",), ("use", "shadowstep_feint", 2), ("feat", "behind", 3), ("feat", "three_down", 2)],
+         "Here we are, then. I have got one trick left, and I was going to keep it. Everybody keeps one. That is how you know that you have never really been taught by anybody. But I am getting on, and it would be a pity. So: a thousand little ones. So small that they only notice when they go to sit down. And you, love, are somewhere else entirely.",
+         "And be somewhere else. That is the trick. It has always been the trick.", "They knew it was you. Who else would it be? Have somebody else there.",
+         "Beautiful. Now I have got nothing up my sleeve at all. It feels ever so odd. ...Hang on. Where is my purse? Where is my PURSE? ...Oh, you little darling. When? No. No, don't tell me. I did not feel a thing."),
+    ],
+    "monk": [
+        ("hands", 55, "How Many Hands?", [("use", "tiger_spirit", 1), ("use", "hundred_hands", 1), ("feat", "three_down", 2)],
+         "How many hands have you got? Two. Everybody says two. Watch a cook who is chopping onions, and thinking of something else. How many hands has she got? You cannot see. Neither can she. I was a cook for a while. It was the best school that I ever went to, and there was lunch.",
+         "Do not count. Counting is what makes it two.", "You counted. I saw your lips move. Chop the onions.",
+         "How many was it? ...'How many what?' Good! Oh, that is very good. I shall tell that to everybody."),
+        ("teacher", 57, "Sweeping the Steps", [("use", "crushing_palm", 1), ("use", "phoenix_kick", 3), ("feat", "feigned", 3)],
+         "There is a bird that burns up, and then gets out of the ashes and goes on with what it was doing. People make a great deal of that. But look at it from the bird's side. It is a Tuesday. It fell down, it got up, it had things to do. You have fallen down a good many times, in here. I have counted. Do you know what I was counting?",
+         "Fall down. Get up. Have things to do.", "You did not fall. That is not a fault. It is only not the lesson.",
+         "I was counting how often you got up. It is one more than the other. It is always one more, or you would not be here. That is the end of the teaching. The broom is behind the door. No, for me. You will be busy. There is somebody waiting on the steps, who wants to learn to kick."),
+    ],
+    "cleric": [
+        ("whole", 53, "Everybody Home", [("learn", "aegis_of_devotion"), ("feat", "ward_other", 1), ("learn", "sanctified_return"), ("hire",), ("feat", "whole", 3)],
+         "When I was young I wanted to work wonders. I did work a few. They are very tiring, and the people are embarrassed afterwards. What I want now is an evening when everybody comes home, and hangs up their coat, and there is nothing to tell. No scratch that somebody has not mentioned. Look them over. All of them. Every time.",
+         "Not only alive. Whole. Look behind the ears.", "They won, and one of them is limping and thinks that I will not see it. I do see it. So should you.",
+         "Nothing to tell. Not a mark on anybody. They will have forgotten it by tomorrow, and I shall remember it for as long as I live. That is how it should be shared out."),
+        ("chair", 57, "The Chair Next to Mine", [("learn", "lights_judgment"), ("use", "lights_judgment", 3), ("learn", "sanctified_recovery"), ("hire",), ("feat", "brink", 3)],
+         "I told you about the chair. I have been keeping my coat on it, so that nobody would sit there. Before you do, there are two things. One is for those who ought to have been let go long ago: be quick about it, and be gentle. The other is the strongest mending that I know, and I have used it for one person only. They are still angry with me. It is wonderful, to have somebody angry with you, whom you thought that you had lost.",
+         "Judge what is dead. Mend what is not. By now you can tell them apart in the dark.", "Nearer to the edge than that. I know. I do not like it either.",
+         "Three. Back from where I have only ever been once. ...Well, take my coat off it, then. Sit down. It is not very comfortable. But you can see the door from here, and you will always know who has just come in."),
+    ],
+    "druid": [
+        ("spring", 54, "Nobody Planted This", [("learn", "eternal_spring"), ("learn", "wildheart_renewal"), ("hire",), ("feat", "whole", 3)],
+         "I have a bed of beans, and I fuss over it. I water it, I talk to it. And behind the shed there is a corner where I have never done anything at all, and it is the finest thing in the garden. So. You can mend what is broken, and that is gardening. Or you can make it spring where your friends are standing, and then they will mend by themselves, and never know that it was you.",
+         "Start early. Spring is always earlier than one thinks.", "One of them still has a brown leaf on. Look, there, under the arm.",
+         "All green, all of them. And what did you do? ...'Hardly anything.' You see? That is the corner behind the shed. It took me forty years."),
+        ("acorn", 58, "An Acorn in Your Pocket", [("learn", "heartwood_aegis"), ("feat", "ward_other", 1), ("learn", "wild_regrowth"), ("use", "wild_regrowth", 1), ("feat", "two_at_once", 2)],
+         "You found out what the tall tree knows. Here is what it does about it. It drops acorns. It has been struck four times, and every time it thinks, well, I have had a good look round, and then it drops another thousand. So, strike, if you must strike, and let two go down together, so that neither has to be afraid alone. And then put something in the ground.",
+         "Two, and close together. And then the acorn.", "One fell, and the other had time to think about it. That is not kind.",
+         "Good. Show me your pocket. ...There. I put that in there on your first day. You have been carrying it about ever since, all that way. Put it somewhere with a view. I shall not see how it comes out. Nobody ever does, who plants an oak. It is not about that."),
+    ],
+    "shaman": [
+        ("wolf", 52, "The One Who Chose You", [("learn", "great_spirit_wolf"), ("use", "great_spirit_wolf", 1), ("learn", "rime_ancestor"), ("use", "rime_ancestor", 2), ("feat", "pet_win", 3)],
+         "You think that you call the wolf. Sit down, I have to tell you something. He has been lying outside your door since you were so high. He watched you learn to walk. He thought that it took rather long. Then one day you called, and he got up and stretched and came in, and he let you believe that it was your idea. They are very polite, the great ones. So be a little polite to him.",
+         "Let him go first. He likes to go first.", "It scratched you, and now he is ashamed, and will not come out from under the bench. Tell him that it was not his fault.",
+         "He says that you did that well. He says that he has always said so. He has not, he used to put his paw over his eyes. But I shall not tell on him."),
+        ("knees", 58, "Nothing in My Knees", [("learn", "soul_rot"), ("learn", "ancestral_guard"), ("feat", "ward_other", 1), ("hire",), ("feat", "whole", 3)],
+         "The spirits came to see me last night, all of them, and there were not enough chairs. They had a question, and they were shy about it. They wanted to know if they might go with you from now on. I said, what, all of you? And my grandmother, who never liked anybody, said: that one looks after people. So I said that I would ask.",
+         "They will stand round your friends. Do not step on them. They do not mind, but it is cold.", "Somebody went home with a bump. My grandmother is clicking her tongue. I can hear it from here.",
+         "So it is settled. They are going round your feet already, like cats. And do you know, there is nothing in my knees. Nothing at all! I thought that it was the spirits who kept the pain away. It was the spirits who WERE the pain. They were so heavy. Oh, go on, take them. I am going dancing."),
+    ],
+    "wizard": [
+        ("ring", 53, "The Middle of the Problem", [("learn", "pyroclasm"), ("feat", "two_at_once", 2)],
+         "I must retract a statement. I have said that one should never be standing in the middle of the problem. I now have a paper here, and I am sorry to say that it is a good one, which shows that there is exactly one case where the middle is the best place. It is a ring, you see. It goes outwards. In the middle there is nothing at all. It is like the eye of a storm, or a faculty meeting.",
+         "They come to you, you wait, and then you express yourself. And then you LEAVE.", "One at a time is not a ring. It is a queue.",
+         "Two at a stroke, and your eyebrows are both still there, and level. I have sent the paper back with my congratulations. I have also sent them the bill for the curtains."),
+        ("forge", 59, "To Whom It May Concern", [("learn", "eldritch_cascade"), ("use", "eldritch_cascade", 2), ("learn", "wrath_of_the_forge"), ("feat", "untouched", 3)],
+         "Two spells are left. One is slow, and one is very hot. After that the shelf is empty, I have looked behind it. I ought to examine you, but I do not know what I could ask. So I shall simply require what I have always required, and you may roll your eyes, I know that you do it: that nobody touches you. Not once. Because I should like you to come back, you see. That is what all the distance was for.",
+         "Distance. ...There. I have said it, and now I feel better.", "It touched you. You are quite all right? Sit down. Have a biscuit. And then do it again.",
+         "I have written you a letter. 'To whom it may concern: this person was my student. I taught them everything that I know, and they listened to about half of it, and it was the right half.' It is not sealed. You may use it for anything. ...You could write, now and then. If you have the time. You need not put anything important in it."),
+    ],
+    "magician": [
+        ("tempest", 53, "It Does Not Come When It Is Called", [("learn", "solar_mantle"), ("learn", "call_tempest_servant"), ("use", "call_tempest_servant", 1), ("feat", "ward_other", 1), ("feat", "pet_win", 3)],
+         "Earth is glad to be asked. Fire is flattered. Water will come if it may complain. But the wind does not come when it is called. You have to open a window, and go on with your work, and not look round. And after some time you notice that the papers are moving. Then you can say, oh, there you are. And it pretends that it was only passing.",
+         "Give it a coat of sunlight. It will say that it does not need one. It will keep it on.", "You were hurt, and it has blown all the washing off the line. It does that when it is worried.",
+         "It is still here. Did you notice? You have not held it for an hour, and the window is open. ...I do not think that I have to explain that to you."),
+        ("rage", 57, "On the Same Side of the Table", [("learn", "elemental_rage"), ("use", "elemental_rage", 1), ("learn", "sunburst"), ("feat", "bested", 2)],
+         "There is a spell that makes a servant furious. I did not want to teach it to you. I thought that it was unkind. Then I asked one of them. I had never done that, all those years. I had asked them to do things, but never anything about themselves. And it said: it is not our fury, it is yours. You are always so careful. We should like to see you lose your temper for once. We would be right behind you.",
+         "Together. Something that is better than either of you.", "It was not better than you. It would be polite of you to mention that to your friend.",
+         "You were shouting! The two of you, side by side. I could not tell which was which. All my life I have stood behind them. ...Excuse me. There is an old fire in the stove here, and it has been with me for thirty years. I think that I have to ask it something."),
+    ],
+    "necromancer": [
+        ("king", 53, "A Guest of Rank", [("learn", "nightshade_essence"), ("learn", "raise_deathless_king"), ("use", "raise_deathless_king", 1), ("feat", "three_ills", 3)],
+         "Colleague, I am quite nervous. We are to have a king to supper. A real one. He has been dead for some nine hundred years, so he is likely to be hungry, and I have only the good mushrooms and the one tablecloth. He will want to be asked. One does not fetch a king. And for the table: the nightshade, I think, and your own two dishes. He remembers nightshade. He had it at the end.",
+         "Bow. Only a little. He has lost his crown, and he is sensitive about it.", "Two courses? For a king? Go back into the kitchen.",
+         "He asked for your name. He has not asked for mine in all these years. He said, 'That one sets a proper table.' I shall have to lie down for a moment. I have a coffin for it, it is excellent for the back."),
+        ("lich", 57, "The Other Side of the Soup", [("learn", "doom_plague"), ("learn", "lich_form"), ("use", "lich_form", 1), ("feat", "two_at_once", 2)],
+         "We have always been the cook. Has it ever crossed your mind to wonder what it is like to be a guest? There is a way to go and see. Only half of you goes, and it does come back. It is cool there, and very quiet, and everybody is so considerate. And while you are about it, two places at once, if you please. Nobody should have to eat alone. That is what I have been trying to say, all this time. I do not think that I put it very well.",
+         "Go half way. HALF. Keep a hand on the table.", "One of them sat there by himself for quite some time. It was painful to watch.",
+         "And? What was it like? ...'They kept a chair for you.' For me? They said so? With a cushion? ...Oh. I have been afraid of that for such a long time, you know. One does not say so, in our profession. Thank you, colleague. Now. Is there any of that soup left?"),
+    ],
+    "enchanter": [
+        ("thought", 52, "Yes, and You Thought of It", [("learn", "tash_of_minds"), ("use", "tash_of_minds", 2), ("learn", "absolute_command"), ("use", "absolute_command", 1), ("feat", "pet_win", 2)],
+         "Beginners tell people what to do. You and I ask nicely. But the very best, my dear, never say anything at all. They look a little sad, and somebody jumps up and does it, and is so pleased to have thought of it. First you take away the 'no'. It is only a small word, and most of them hardly use it. And then you wait, and look at the door, as if there were a draught.",
+         "First the 'no'. Then the sad look.", "It hurt you? Then it still had a 'no' somewhere. Look in its pockets.",
+         "It shut the door, and brought you a shawl, and it thinks that it is the kindest creature alive. And do you know, for those three minutes, it was. I often wonder whether that counts."),
+        ("mask", 58, "Who Is It, Under There?", [("learn", "stun_of_thought"), ("use", "stun_of_thought", 2), ("learn", "grand_illusion"), ("use", "grand_illusion", 1), ("feat", "two_asleep", 2)],
+         "I have been tall. I have been a duchess. For a whole summer I was a rather handsome young man, and I got a great many letters. And one morning I came to the glass, and took it all off, one after another, and I could not remember which was the last. Do not look so frightened, it was a Wednesday, and it passed. But I want you to try the largest one of all, with wings. And then I want you to take it off. And tell me what you see.",
+         "Wings first. Then the glass.", "They woke up, and saw you as you are. Were they disappointed? No? You see.",
+         "Well? What was it, in the glass? ...'Only me.' ONLY! Do you know how long I had to look? My dear, you have got one thing that I never could teach you, for I did not have it. Now run along. And if anyone should ask for me, I am the tall one, by the window. Or perhaps I am you."),
+    ],
+}
+
+
 def lesson_id(cls: str, key: str) -> str:
     return f"lesson_{cls}_{key}"
 
@@ -574,6 +725,10 @@ def last_highest_lessons() -> list[str]:
     return [lesson_id(cls, rows[-1][0]) for cls, rows in HIGHEST.items()]
 
 
+def last_final_lessons() -> list[str]:
+    return [lesson_id(cls, rows[-1][0]) for cls, rows in FINAL.items()]
+
+
 def teachers() -> list[tuple]:
     """As tools/gen_quests.py GIVERS has them: (id, name, zone, x, z, yaw, faction, greeting)."""
     return [(tid, name, city, x, z, yaw, faction, greet) for tid, name, _, city, x, z, yaw, faction, greet in TEACHERS]
@@ -586,6 +741,8 @@ TARGETS = {  # what no straw dummy will do for
     "quick_shot": f"It takes a bow in hand and arrows in the ammo slot; any provisioner sells arrows. {DUMMY}",
     "coax_will": "It works on a living creature that is not too strong for it, and only while you have no other servant. A straw dummy has no will to bend.",
     "captivate_will": "It works on a living creature that is not too strong for it, and only while you have no other servant: send yours away first. A straw dummy has no will to bend.",
+    "lights_judgment": "It harms only the undead: wraiths, the deathless and their like. A straw dummy does not feel it.",
+    "absolute_command": "It works on a living creature of level 58 or lower, and only while you have no other servant: send yours away first. A straw dummy has no will to bend.",
 }
 
 
@@ -607,7 +764,8 @@ def quests(coin_for, npcs: list[dict], names: dict[str, str]) -> list[dict]:
     out = _school(LESSONS, LAST, ((0.25, "t1_hands"), (0.3, "t1_head"), (0.3, "t2_waist")), coin_for, npcs, names)
     # (Phase 81: open to whoever is of the level, whether or not they went to the first)
     out += _school(HIGHER, HIGHER_LAST, ((0.2, "t3_wrist"), (0.2, "t4_waist")), coin_for, npcs, names)
-    return out + _school(HIGHEST, HIGHEST_LAST, ((0.2, "t5_wrist"), (0.2, "t6_waist")), coin_for, npcs, names)  # Phase 83
+    out += _school(HIGHEST, HIGHEST_LAST, ((0.2, "t5_wrist"), (0.2, "t6_waist")), coin_for, npcs, names)  # Phase 83
+    return out + _school(FINAL, FINAL_LAST, ((0.2, "t7_waist"), (0.25, "t8_wrist")), coin_for, npcs, names)  # Phase 84
 
 
 def _school(school: dict[str, list[tuple]], last: int, rewards: tuple, coin_for, npcs: list[dict], names: dict[str, str]) -> list[dict]:
@@ -631,5 +789,5 @@ def _school(school: dict[str, list[tuple]], last: int, rewards: tuple, coin_for,
 if __name__ == "__main__":
     for cls, rows in LESSONS.items():
         print(cls)
-        for key, level, name, steps, *_ in rows + HIGHER[cls] + HIGHEST[cls]:
+        for key, level, name, steps, *_ in rows + HIGHER[cls] + HIGHEST[cls] + FINAL[cls]:
             print(f"  {level:2}  {name}: " + ", ".join(" ".join(str(x) for x in s) for s in steps))

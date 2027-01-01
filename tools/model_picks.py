@@ -32,6 +32,7 @@ MOB_MODELS: dict[str, str] = {
     'a deathless acolyte': 'pf_sea_ghost', 'a deathless adept': 'pf_hooded_cultist',
     'a deathless knight': 'pf_dark_knight', 'a deathless wraith': 'pf_sea_ghost',
     'a drowned sailor': 'pf_undead_seaman', 'a fen lurker': 'pf_angler',
+    'a glass thrall': 'pf_cathedral_statue', 'a stormlost climber': 'pf_frost_wraith', 'a wyrmcaller': 'pf_fire_cultist',  # Phase 84
     'a flame imp': 'eb_imp', 'a flamecaller': 'pf_fire_cultist',
     'a frost giant': 'eb_frost_giant', 'a frost specter': 'pf_frost_wraith',
     'a frost wraith': 'pf_frost_wraith', 'a grave rattler': 'pf_skeleton_warrior',
@@ -160,6 +161,8 @@ NPC_MODELS: dict[str, str] = {
     'thornwood_recruiter': 'polyfork_elf_hunter',
     'duskmere_recruiter': 'pf_cove_trader', 'redrock_recruiter': 'pf_strategist', 'steppe_recruiter': 'polyfork_human_warrior',  # Phase 82
     'frostveil_recruiter': 'pf_spear_soldier', 'ashen_recruiter': 'polyfork_human_knight',  # Phase 83
+    'stormcrown_recruiter': 'folk_frostmane_woman_plate', 'nestwatcher_gisla': 'pf_forest_witch', 'ropewarden_halvard': 'folk_frostmane_man_leather',  # Phase 84
+    'sparkwright_dorrit': 'folk_gnome_woman_leather', 'glazier_tarn': 'pf_tradesman', 'breathkeeper_solvi': 'folk_frostmane_woman_leather',
     'postmistress_penn': 'pf_townswoman', 'trapper_sigrun': 'folk_frostmane_woman_leather', 'tunesmith_vail': 'pf_tradesman',
     'saltpetre_nan': 'folk_dwarf_woman_cloth', 'gravekeeper_maudry': 'pf_forest_witch', 'brother_tobias': 'pf_staff_acolyte',
     # ... and those who had stood as plain figures of blocks since Phases 13 to 65

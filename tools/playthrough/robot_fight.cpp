@@ -65,8 +65,9 @@ bool Robot::fit(const MobEntity& m, bool asked_for) {
     if (std::none_of(with.begin(), with.end(), [&](EntityId id) { return m.threat.contains(id); })) return false;
   }
   const int over = m.def->level - me_->level;
-  if (feat_ == feat::kBested && !asked_for) return !m.def->boss && !m.def->named && over >= 2 && over <= 3;
+  if (feat_ == feat::kBested && !asked_for) return !m.def->boss && !m.def->named && m.def->level >= better_than_me() && over <= 3;
   if (asked_for) return over <= 4;
+  if (by_themselves() && over > (feat_ == feat::kStandFast ? -3 : -1)) return false;  // (something that they can bear for a while)
   return !m.def->boss && !m.def->named && over <= 1 && !dreads(m.def->id) && con_color(me_->level, m.def->level, content_.rules.con) != Con::Grey;
 }
 
@@ -135,9 +136,19 @@ void Robot::swing(bool on) {
   if (me_->auto_attack != on) send(proto::AutoAttack{on, false});
 }
 
+bool Robot::by_themselves() const { return feat_ == feat::kStandFast || feat_ == feat::kRallied; }
+
 void Robot::send_mates(EntityId at) {
   if (now() < tried_["send"]) return;
   tried_["send"] = now() + 2.0;
+  if (by_themselves()) {
+    if (mob(me_->pet)) send(proto::PetCommand{static_cast<std::uint8_t>(PetOrder::Dismiss), 0});
+    if (std::any_of(me_->companions.begin(), me_->companions.end(), [](const HiredCompanion& h) { return h.mode != CompanionMode::StandDown; }))
+      send(proto::CompanionCommand{static_cast<std::uint8_t>(CompanionOrder::StandDown), "", 0});
+    return;
+  }
+  if (std::any_of(me_->companions.begin(), me_->companions.end(), [](const HiredCompanion& h) { return h.mode == CompanionMode::StandDown; }))
+    send(proto::CompanionCommand{static_cast<std::uint8_t>(CompanionOrder::Follow), "", 0});
   if (const MobEntity* pet = mob(me_->pet); pet && pet->pet_target != at) send(proto::PetCommand{static_cast<std::uint8_t>(PetOrder::Attack), at});
   if (!me_->companions.empty()) send(proto::CompanionCommand{static_cast<std::uint8_t>(CompanionOrder::Attack), "", at});
 }
@@ -176,6 +187,7 @@ bool Robot::flee(const std::vector<const MobEntity*>& all) {
       upon_me |= m->threat.top() == id_;
     }
     if (!upon_me || mine > (all.size() > 1 ? 0.4f : 0.25f) || theirs < mine * 1.2f) return false;
+    if (feat_ == feat::kRallied && all.size() == 1 && mine > 0.12f) return false;  // (that low is where they want to be)
     flee_until_ = now() + 25.0;
     say("runs from " + std::to_string(all.size()));
   }
@@ -310,6 +322,15 @@ bool Robot::look_after() {
   const AbilityDef* heal = kit_.best(Use::Heal);
   const bool healer = me_->class_def->archetype == "healer";
   const float mine = frac(me_->hp, me_->stats.max_hp);
+  if (feat_ == feat::kRallied && fight_since_ >= 0.0) {
+    if (!me_->sank) return false;  // not yet: first they are to be all but beaten
+    if (mine < 0.55f) {            // and now with everything they have
+      if (heal && cast(heal, id_)) return true;
+      if (const AbilityDef* tap = kit_.best(Use::Tap); tap && quarry_ != 0 && cast(tap, quarry_)) return true;
+      for (const AbilityDef* a : kit_.abilities)
+        if (a->target == TargetType::Self && (a->has(EffectType::HealPct) || a->has(EffectType::Heal)) && press(a, id_)) return true;
+    }
+  }
   if (mine < 0.5f)
     for (const AbilityDef* a : kit_.abilities)
       if (a->target == TargetType::Self && (a->has(EffectType::HealPct) || std::any_of(a->effects.begin(), a->effects.end(), [](const EffectDef& e) { return e.stat == BuffStat::DamageTakenPct && e.base < 0; })) && press(a, id_)) return true;
@@ -317,7 +338,7 @@ bool Robot::look_after() {
   if (const AbilityDef* h = kit_.best(Use::PetHeal); h && me_->pet != 0 && mine >= 0.45f)
     if (const MobEntity* pet = mob(me_->pet); pet && hp_of(*pet) < 0.5f && cast(h, pet->id)) return true;
   if (!heal || (!healer && mine < 0.6f)) return false;
-  const bool brink = feat_ == feat::kBrink, kept = feat_ == feat::kKeptUp || feat_ == feat::kMend;
+  const bool brink = feat_ == feat::kBrink, kept = feat_ == feat::kKeptUp || feat_ == feat::kWhole || feat_ == feat::kMend;
   for (const EntityId id : mates()) {
     const MobEntity* m = mob(id);
     if (!m) continue;
@@ -418,7 +439,7 @@ bool Robot::feat_play(const MobEntity& m, const std::vector<const MobEntity*>& a
   const auto another = [&](float within, bool awake) {  // one more, near this one
     const MobEntity* best = nullptr;
     zone_->for_each_mob([&](const MobEntity& o) {
-      if (o.id == m.id || !can_fight(o) || o.def->practice || horizontal_distance(o.pos, m.pos) > within || o.def->level > me_->level + 3) return;
+      if (o.id == m.id || !can_fight(o) || o.def->practice || horizontal_distance(o.pos, m.pos) > within || o.def->level > me_->level + 3 || (by_themselves() && !fit(o, false))) return;
       if (con_color(me_->level, o.def->level, content_.rules.con) == Con::Grey || (awake && asleep(o))) return;
       if (!best || horizontal_distance(o.pos, m.pos) < horizontal_distance(best->pos, m.pos)) best = &o;
     });
@@ -445,8 +466,13 @@ bool Robot::feat_play(const MobEntity& m, const std::vector<const MobEntity*>& a
     return wait_by(3.0f);
   }
   if (feat_ == feat::kShed) {
-    const AbilityDef* drop = kit_.ability_with(EffectType::ThreatDrop);
-    if (begun && mine && drop && ready(*drop) && std::any_of(with.begin(), with.end(), [&](EntityId id) { return m.threat.threat_of(id) > 0.35 * m.threat.threat_of(id_); })) return press(drop, m.id);
+    if (!begun || !mine) return false;
+    for (const AbilityDef* a : kit_.abilities)
+      for (const EffectDef& e : a->effects)
+        if (e.type == EffectType::ThreatDrop && ready(*a)) {  // once what it leaves them is less than what somebody else has done
+          const double left = 1.0 - static_cast<double>(e.value) / 100.0;
+          if (std::any_of(with.begin(), with.end(), [&](EntityId id) { return m.threat.threat_of(id) > 1.15 * left * m.threat.threat_of(id_); })) return press(a, m.id);
+        }
     return false;
   }
   if (feat_ == feat::kFront) {
@@ -465,7 +491,7 @@ bool Robot::feat_play(const MobEntity& m, const std::vector<const MobEntity*>& a
     if (m.threat.threat_of(id_) > 0.55 * lead && hp_of(m) > 0.12f) return wait_by(kit_.melee ? 3.0f : 18.0f);
     return attack(m, !kit_.melee), true;
   }
-  if (feat_ == feat::kKeptUp || feat_ == feat::kBrink || feat_ == feat::kMend) {
+  if (feat_ == feat::kKeptUp || feat_ == feat::kWhole || feat_ == feat::kBrink || feat_ == feat::kMend) {
     if (with.empty()) return false;
     if (mine && begun && frac(me_->hp, me_->stats.max_hp) < 0.6f) return false;
     return wait_by(15.0f);  // (look_after does the rest)
@@ -526,6 +552,15 @@ bool Robot::feat_play(const MobEntity& m, const std::vector<const MobEntity*>& a
     for (const Use u : {Use::Root, Use::Snare})
       if (const AbilityDef* a = kit_.best(u); a && gem_of(*a) >= 0) {
         if (has_ill(m, *a)) return false;
+        if (a->song) {
+          if (ready(*a) && (me_->song.ability != a || me_->song.target != m.id)) {
+            if (me_->song.ability == a) send(proto::StopCast{});  // (the same song once more would only end it)
+            send(proto::CastSpell{static_cast<std::uint8_t>(gem_of(*a)), m.id});
+          }
+          song_at_ = now() + 2.0 * static_cast<double>(content_.rules.songs.pulse_seconds);  // (no other song meanwhile)
+          if (hp_of(m) < 0.3f) swing(false);
+          return hp_of(m) < 0.3f;
+        }
         return cast(a, m.id) || hp_of(m) < 0.4f;  // (it holds back rather than kill it loose)
       }
     if (const AbilityDef* a = kit_.ability_with(EffectType::Snare); a && !has_ill(m, *a)) return press(a, m.id) || hp_of(m) < 0.3f;
@@ -629,6 +664,39 @@ bool Robot::feat_play(const MobEntity& m, const std::vector<const MobEntity*>& a
     const AbilityDef* fear = kit_.best(Use::Fear);
     if (!fear || gem_of(*fear) < 0 || hp_of(m) > 0.4f) return false;
     if (!has_ill(m, *fear)) return cast(fear, m.id) || hp_of(m) < 0.3f;
+    return false;
+  }
+  if (by_themselves()) {  // no hurry to end it
+    if (!begun) return false;
+    send_mates(m.id);  // (keeps them out of it)
+    const float left = frac(me_->hp, me_->stats.max_hp);
+    if (feat_ == feat::kStandFast ? left < 0.4f || me_->pressed_since == 0 : me_->sank && left > 0.55f) return false;
+    if (me_->song.ability && hp_of(m) < 0.25f) send(proto::StopCast{});
+    if (hp_of(m) < 0.5f && all.size() == 1 && left > 0.5f && !me_->sank)  // what shields them wears it down: the next one, then, before it falls
+      if (const MobEntity* o = another(35.0f, false)) {
+        aim(o->id);
+        if (reach_out(*o)) return true;
+        go(o->pos, 1.8f);
+        return true;
+      }
+    swing(hp_of(m) > 0.75f);  // (and no slow poison, which would end it)
+    aim(m.id);
+    if (d > 2.4f) go(m.pos, 1.8f);
+    else halt(), face(m.pos);
+    return true;
+  }
+  if (feat_ == feat::kTwoAtOnce) {  // both worn down together, and then one straight after the other
+    const MobEntity* other = nullptr;
+    for (const MobEntity* o : all)
+      if (o != &m && (!other || o->hp < other->hp)) other = o;
+    if (!other && begun && hp_of(m) > 0.35f && frac(me_->hp, me_->stats.max_hp) > 0.5f)
+      if (const MobEntity* o = another(35.0f, false)) {
+        aim(o->id);
+        if (reach_out(*o)) return true;
+        go(o->pos, kit_.melee ? 1.8f : 15.0f);
+        return true;
+      }
+    if (other && hp_of(m) < 0.25f && hp_of(*other) > 0.25f) return attack(*other, false), true;
     return false;
   }
   if (feat_ == feat::kOneDown) {

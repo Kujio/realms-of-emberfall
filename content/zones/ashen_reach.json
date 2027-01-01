@@ -1056,6 +1056,10 @@
     {"mob": "deathless_wraith", "x": -100.0, "z": 480.0, "count": 3, "radius": 14.0},
     {"mob": "deathless_wraith", "x": 330.0, "z": 180.0, "count": 3, "radius": 14.0},
     {"mob": "ash_wyrmling", "x": 60.0, "z": -60.0, "count": 3, "radius": 14.0},
+    {"mob": "glass_thrall", "x": -450.0, "z": -420.0, "count": 3, "radius": 14.0},
+    {"mob": "glass_thrall", "x": -480.0, "z": -250.0, "count": 3, "radius": 14.0},
+    {"mob": "glass_thrall", "x": -290.0, "z": -490.0, "count": 3, "radius": 14.0},
+    {"mob": "deathless_knight", "x": 430.0, "z": -40.0, "count": 3, "radius": 14.0},
     {"mob": "ashbone_legionnaire", "x": -180.0, "z": -390.0, "count": 3, "radius": 5.0},
     {"mob": "deathless_adept", "x": 179.4, "z": -426.7, "count": 2, "radius": 0.0, "patrol": {"road": 1, "from": 15, "to": 33}},
     {"mob": "deathless_adept", "x": 28.0, "z": 438.6, "count": 2, "radius": 0.0, "patrol": {"road": 0, "from": 14, "to": 32}}

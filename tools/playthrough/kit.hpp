@@ -27,6 +27,9 @@ struct Kit {
   const AbilityDef* best(Use u) const;
   const AbilityDef* ability_with(game::EffectType t) const;
 };
+// It asks for something that lives only where a raid may go.
+bool for_raids(const game::Content& c, const game::QuestDef& q);
+
 Kit kit_of(const Content& c, const PlayerEntity& p);
 
 // Which spells to memorize: what is asked for first, then the bread and butter.

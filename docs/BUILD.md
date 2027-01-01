@@ -421,7 +421,8 @@ buys gear and scrolls, hires company for dungeons, and fetches its body when it 
 R=build/release/tools/playthrough/emberfall-playthrough
 $R --road --to 10 --hours 4 --jobs "$(nproc)" --strict          # what CI runs: every class from level 1 to 10
 $R --road --to 50 --hours 110 --jobs 14 --json road.json        # before a release: the whole road (about an hour on a big machine)
-$R --quests --to 50 --hours 3 --jobs 14                         # before a release: every quest but epics, crafting and those that come again, each with a new character fit for it
+$R --road --from 50 --to 60 --hours 110 --jobs 14               # ... and the rest of it, each fitted out for level 50 (about as long again)
+$R --quests --to 60 --hours 3 --jobs 14                         # before a release: every quest but epics, crafting, those for raids and those that come again, each with a new character fit for it
 $R --quest hollowpine_captain --hear                            # one quest, saying what it does and what the game tells it
 ```
 
