@@ -2217,6 +2217,12 @@ func _delve_run(world: Node, lp: Node3D) -> void:
 			if str(info.get("zone_id", "")) == "emberhold" and since > 1.0:
 				tell.call("/gm delve open 5 red_muster")
 				_items_goto("elder_door")
+			elif since > 3.0:  # (what they were struck with may outlast the fight, and nobody leaves in one: once more in a moment)
+				_log("autotest: not let go yet, asking again")
+				_items_goto("ward_gone")
+		"ward_gone":
+			(ui.get("_leave") as Button).pressed.emit()
+			_items_goto("elder")
 		"elder_door":
 			if bool(st.get("elder", false)) and int(st.get("phase", 0)) == 1 and since > 2.0:
 				if int(st["doors"]) != 3:

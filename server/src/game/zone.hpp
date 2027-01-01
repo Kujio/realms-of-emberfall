@@ -537,7 +537,7 @@ struct MobEntity {
   std::vector<std::pair<std::int64_t, int>> damage_by;  // char id -> damage dealt (loot/XP rights)
   // Phase 79: by char id, what there has been between it and them in this fight, for the lessons (zone_lessons.cpp). Phase 80:
   // and between it and those who are with them (`Mate...`: hired companions; other players have notes of their own).
-  enum Fought : std::uint8_t { kHurtThem = 1, kPetAtIt = 2, kMateHurt = 4, kMateAtIt = 8, kStruckIt = 16, kMendedAgainstIt = 32, kMateMended = 64 };
+  enum Fought : std::uint8_t { kHurtThem = 1, kPetAtIt = 2, kMateHurt = 4, kMateAtIt = 8, kStruckIt = 16, kMendedAgainstIt = 32, kMateMended = 64, kMateFell = 128 };  // (the last: Phase 84)
   std::vector<std::pair<std::int64_t, std::uint8_t>> fought;
   std::vector<EntityId> hurt_hired;  // which hired companions it has hurt
   void note(std::int64_t char_id, Fought what) {

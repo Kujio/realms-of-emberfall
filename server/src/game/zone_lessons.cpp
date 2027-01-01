@@ -132,10 +132,7 @@ void Zone::company_feats(PlayerEntity& p, const MobEntity& m, ZoneSink& sink) {
       const MobEntity* o = find_mob(b);
       return !o || well(o->pos, o->hp - (landing_.who == b ? landing_.damage : 0), o->stats.max_hp);
     });
-    const bool none_fell = std::all_of(all.begin(), all.end(), [&](std::int64_t cid) {
-      const PlayerEntity* o = find_by_char(cid);
-      return !o || std::none_of(o->companions.begin(), o->companions.end(), [](const HiredCompanion& h) { return h.away_seconds > 0.0f; });
-    });
+    const bool none_fell = std::none_of(all.begin(), all.end(), [&](std::int64_t cid) { return m.noted(cid, MobEntity::kMateFell); });
     if (all_well && none_fell) feat_done(p, feat::kWhole, sink);
   }
   if (!m.noted(p.char_id, MobEntity::kStruckIt)) return;

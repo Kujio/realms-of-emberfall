@@ -1177,6 +1177,21 @@ TEST_CASE("feats: a blow that the companion's shield answers still counts agains
   }
 }
 
+TEST_CASE("feats: a companion who fell is remembered by the fight, even once sent off", "[lessons][feats][last]") {
+  Field f("cleric", 53, {"mending_light"}, feat::kWhole, true);
+  const EntityId m = f.spawn(foe(53, 0.0f, 50.0f, 3.0f), 0, -2);
+  const EntityId other = f.spawn(foe(53), 0, -40);
+  f.m(m).threat.add(f.companion(), 1e6);
+  REQUIRE(f.until(20 * 60, [&] {
+    if (f.p().companions.front().away_seconds > 0.0f) return true;
+    f.m(f.companion()).hp = 1;
+    return false;
+  }));
+  f.p().companions.clear();
+  CHECK(f.m(m).noted(f.p().char_id, MobEntity::kMateFell));
+  CHECK_FALSE(f.m(other).noted(f.p().char_id, MobEntity::kMateFell));
+}
+
 TEST_CASE("feats: nobody the worse for a fight, by their doing", "[lessons][feats][last]") {
   enum class Left { Whole, Hurt, Fallen, Unmended };
   for (const Left left : {Left::Whole, Left::Hurt, Left::Fallen, Left::Unmended}) {
@@ -1185,7 +1200,7 @@ TEST_CASE("feats: nobody the worse for a fight, by their doing", "[lessons][feat
     f.m(m).stunned_until = f.zone.now() + 100000;
     f.m(m).note(f.p().char_id, MobEntity::kMateHurt);
     if (left != Left::Unmended) f.m(m).note(f.p().char_id, MobEntity::kMendedAgainstIt);
-    if (left == Left::Fallen) f.p().companions.push_back({f.p().companions.front()}), f.p().companions.back().entity = 0, f.p().companions.back().away_seconds = 60.0f;
+    if (left == Left::Fallen) f.m(m).note(f.p().char_id, MobEntity::kMateFell);
     f.m(m).threat.add(f.companion(), 1e6);
     f.until(20 * 60, [&] {  // it is the companion who ends it
       if (!f.zone.find_mob(m) || !f.m(m).alive()) return true;
