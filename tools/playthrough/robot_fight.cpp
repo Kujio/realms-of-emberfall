@@ -334,7 +334,7 @@ bool Robot::look_after() {
   if (mine < 0.5f)
     for (const AbilityDef* a : kit_.abilities)
       if (a->target == TargetType::Self && (a->has(EffectType::HealPct) || std::any_of(a->effects.begin(), a->effects.end(), [](const EffectDef& e) { return e.stat == BuffStat::DamageTakenPct && e.base < 0; })) && press(a, id_)) return true;
-  if (heal && mine < (feat_ == feat::kWhole ? 0.93f : healer ? 0.6f : 0.45f) && cast(heal, id_)) return true;
+  if (heal && mine < (healer ? 0.6f : 0.45f) && cast(heal, id_)) return true;
   if (const AbilityDef* h = kit_.best(Use::PetHeal); h && me_->pet != 0 && mine >= 0.45f)
     if (const MobEntity* pet = mob(me_->pet); pet && hp_of(*pet) < 0.5f && cast(h, pet->id)) return true;
   if (!heal || (!healer && mine < 0.6f)) return false;
@@ -345,6 +345,7 @@ bool Robot::look_after() {
     const float left = hp_of(*m);
     if (left < (brink ? 0.29f : kept ? 0.93f : 0.55f) && cast(heal, id)) return true;
   }
+  if (feat_ == feat::kWhole && mine < 0.93f) return cast(heal, id_);  // (they themselves count, too)
   return false;
 }
 

@@ -1151,6 +1151,19 @@ TEST_CASE("feats: all but beaten counts even if a healer is quick", "[lessons][f
   CHECK(f.done());
 }
 
+TEST_CASE("feats: whoever dies has not come back on their feet", "[lessons][feats][last]") {
+  Field f("paladin", 56, {}, feat::kRallied);
+  const EntityId m = f.spawn(foe(56, 0.0f, 50.0f, 1.0f), 0, -2);
+  f.m(m).threat.add(f.me, 1e6);
+  REQUIRE(f.until(20 * 60, [&] {
+    if (f.p().dead) return true;
+    f.p().hp = 1;
+    return false;
+  }));
+  CHECK_FALSE(f.p().sank);
+  CHECK(f.p().pressed_since == 0);
+}
+
 TEST_CASE("feats: a blow that the companion's shield answers still counts against them", "[lessons][feats][last]") {
   for (const bool hard : {false, true}) {
     Field f("cleric", 53, {"mending_light"}, feat::kWhole, true);

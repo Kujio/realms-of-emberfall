@@ -842,6 +842,8 @@ void Zone::kill_player(PlayerEntity& p, EntityId killer, const std::string& kill
   }
   if (left) combat_text(p, "Your companions break off as you fall.", sink);
   p.dead = true;
+  p.pressed_since = 0;  // Phase 84: (they may be up again before the next look)
+  p.sank = false;
   p.hp = 0;
   stop_attacks(p);
   p.sitting = false;

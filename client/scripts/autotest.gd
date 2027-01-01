@@ -2212,17 +2212,16 @@ func _delve_run(world: Node, lp: Node3D) -> void:
 		"ward_up":
 			if int(st.get("phase", 0)) == 3 and since > 8.0:
 				(ui.get("_leave") as Button).pressed.emit()
+				_leave_again = 3.0
 				_items_goto("elder")
 		"elder":
 			if str(info.get("zone_id", "")) == "emberhold" and since > 1.0:
 				tell.call("/gm delve open 5 red_muster")
 				_items_goto("elder_door")
-			elif since > 3.0:  # (what they were struck with may outlast the fight, and nobody leaves in one: once more in a moment)
+			elif since > _leave_again:  # (what they were struck with may outlast the fight, and nobody leaves in one: once more in a moment)
 				_log("autotest: not let go yet, asking again")
-				_items_goto("ward_gone")
-		"ward_gone":
-			(ui.get("_leave") as Button).pressed.emit()
-			_items_goto("elder")
+				_leave_again = since + 3.0
+				(ui.get("_leave") as Button).pressed.emit()
 		"elder_door":
 			if bool(st.get("elder", false)) and int(st.get("phase", 0)) == 1 and since > 2.0:
 				if int(st["doors"]) != 3:
@@ -3738,6 +3737,7 @@ const ARMOR_OF: Dictionary = {"warrior": "plate", "paladin": "plate", "shadow_kn
 	"necromancer": "cloth", "enchanter": "cloth"}
 var _items_step: String = ""
 var _items_t: float = 0.0
+var _leave_again: float = 3.0  # Phase 84: how far into the step to ask once more to be let out of a delve
 var _items_npc: int = 0
 var _items_mark: Dictionary = {}
 
