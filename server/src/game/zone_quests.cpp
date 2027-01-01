@@ -518,8 +518,18 @@ void Zone::quest_progress(PlayerEntity& p, const std::vector<std::string>& moved
 }
 
 // Phase 78: what a player does, for the quests that ask for it.
-void Zone::quest_on_act(PlayerEntity& p, std::string_view act, ZoneSink& sink, std::string_view what) {
-  if (!p.quests.active().empty()) quest_progress(p, p.quests.on_act(active_quest_defs(p), act, what), sink);
+void Zone::quest_on_act(PlayerEntity& p, std::string_view act, ZoneSink& sink, std::string_view what, int party) {
+  if (p.quests.active().empty()) return;
+  auto defs = active_quest_defs(p);
+  if (party > 0)  // Phase 84
+    std::erase_if(defs, [&](const QuestDef* q) {
+      if (party >= q->group) return false;
+      const ActiveQuest* a = p.quests.find(q->id);
+      if (a && a->step >= 0 && a->step < static_cast<int>(q->steps.size()) && q->steps[static_cast<std::size_t>(a->step)].act == act)
+        send(sink, p, proto::ChatMessage{kChatSystem, "", q->name + ": this does not count, it takes " + std::to_string(q->group) + " of a group."});
+      return true;
+    });
+  quest_progress(p, p.quests.on_act(defs, act, what), sink);
 }
 
 void Zone::quest_settle_acts(PlayerEntity& p, ZoneSink& sink) {

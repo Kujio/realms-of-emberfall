@@ -675,6 +675,7 @@ void Zone::damage_player(PlayerEntity& p, int damage, EntityId source, const std
   if (MobEntity* by = find_mob(source)) by->note(p.char_id, MobEntity::kHurtThem);  // Phase 79
   p.hp -= damage;
   p.changed_tick = tick_;
+  if (p.feats) feat_sank(p);  // Phase 84
   // Damage breaks mez on players too (only the mez line; the rest of that spell stays).
   bool woke = false;
   for (auto& b : p.buffs) woke |= strip_control(b, kControlMez);
@@ -841,6 +842,8 @@ void Zone::kill_player(PlayerEntity& p, EntityId killer, const std::string& kill
   }
   if (left) combat_text(p, "Your companions break off as you fall.", sink);
   p.dead = true;
+  p.pressed_since = 0;  // Phase 84: (they may be up again before the next look)
+  p.sank = false;
   p.hp = 0;
   stop_attacks(p);
   p.sitting = false;

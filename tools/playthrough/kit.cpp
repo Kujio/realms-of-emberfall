@@ -22,7 +22,7 @@ Use use_of(const AbilityDef& a) {
   if (a.target == TargetType::Area && a.has(EffectType::Damage)) return Use::AreaNuke;
   if (a.target == TargetType::Enemy) {
     if (!a.requires_body.empty()) return Use::Other;
-    if (a.song) return a.has(EffectType::Dot) || a.has(EffectType::Damage) ? Use::SongDot : a.has(EffectType::Slow) ? Use::Slow : Use::Other;
+    if (a.song) return a.has(EffectType::Dot) || a.has(EffectType::Damage) ? Use::SongDot : a.has(EffectType::Slow) ? Use::Slow : a.has(EffectType::Snare) ? Use::Snare : Use::Other;
     if (a.has(EffectType::Fear)) return Use::Fear;
     if (a.has(EffectType::Lifetap)) return Use::Tap;
     if (a.has(EffectType::Dot) || a.has(EffectType::Drain)) return Use::Dot;
@@ -60,6 +60,17 @@ const AbilityDef* Kit::ability_with(EffectType t) const {
     for (const AbilityDef* a : *list)
       if (a->has(t)) return a;
   return nullptr;
+}
+
+bool for_raids(const Content& c, const QuestDef& q) {
+  return std::any_of(q.steps.begin(), q.steps.end(), [&](const QuestStepDef& s) {
+    bool raid = false, elsewhere = false;
+    for (const auto& z : c.zones)
+      for (const auto& at : z.spawns)
+        for (const auto& mob : s.quarry())
+          if (at.mob == mob || at.rare == mob) (z.raid ? raid : elsewhere) = true;
+    return raid && !elsewhere;
+  });
 }
 
 Kit kit_of(const Content& c, const PlayerEntity& p) {

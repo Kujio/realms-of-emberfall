@@ -52,6 +52,7 @@ the gaps recorded below.
 - [x] Phase 79: Class lessons (three quests for each of the 14 classes, levels 3 to 17, that teach what sets it apart: holding a creature's eye, twisting songs, pulling, sleep, servants, playing dead; the trainers give them, and seven new teachers for warriors, rogues and monks; version 0.72.0, protocol v49)
 - [x] Phase 80: Levels 10 to 20 and groups (a story for each of the three cities from the Saltmarsh Fens down to the Sunken Bastion, lessons in fighting side by side that work with a hired companion too, something to do alone at every level to 20, eight new camps; version 0.73.0, protocol v49)
 - [x] Phase 81: Levels 20 to 35 (one story of eleven parts that all three cities share, two more lessons for every class, two quests for each of three dungeons, something to do alone at every level to 35, ten new camps; version 0.74.0, protocol v49)
+- [x] Phase 84: Levels 50 to 60 (a closing story in twelve parts, a last pair of lessons for every class, errands for every level to 60, three new creatures and sixteen more camps, recruits on the Stormcrown; the robot plays to 60; version 0.77.0, protocol v49)
 - [x] Phase 83: Slower levels, and 35 to 50 (levels take three to four times as long from 15 on, and a death costs half as much; a story in twelve parts, a third pair of lessons for every class, five dungeon quests and thirteen errands; recruiters at two more camps; the robot plays to 50; version 0.76.0, protocol v49)
 - [x] Phase 82: The robot player (a program that plays every class from level 1 to 35 along the real quests in the real server; what it tripped over put right: named creatures that would not come, letters lost for good, quests the map said nothing about, recruiters at three camps; version 0.75.0, protocol v49)
 - [x] Phase 69: Cities under attack (raiders come to the gates of the three cities and the watch fights beside the players; an event nobody stops leads to a worse one; five marks over a player's name for the deeds they have done; version 0.62.0, protocol v41)
@@ -94,6 +95,39 @@ the gaps recorded below.
 - [x] Phase 32: Dungeon ceilings (a ceiling over every room and corridor at the walls' tops, hung with stone ribs, timber beams or stalactites by style; columns rise to carry it; the follow camera, the dais light and spells from the sky keep below it, and a view from above sees in; the dungeon's fittings lit per sector; client only; version 0.25.0, protocol v26)
 
 ## Phase notes
+
+### Phase 84: Levels 50 to 60 (completed 2027-01-01, version 0.77.0)
+
+The protocol stays at v49 and the database at schema v20. Clients of 0.76.0 can still play.
+
+**Why**: the robot player had no quest to do for about half of its time between 50 and 60, and eleven of the fourteen classes were not through after 110 game hours.
+
+**Done**
+- **The seventh egg** (`tools/last_quests.py`): a story in twelve parts, from level 51 to 60, on the Stormcrown and in the Ashen Reach. The Emberwyrm is turning over in her sleep because one of her eggs is missing. All of it can be done alone. A choice of two pieces for the ear and a title at the end.
+- **Twelve errands** to do alone, a delve in company, and four quests for raids in the Obsidian Citadel and the Emberwyrm's Lair. Every city has something to do alone at every level to 60, and the validator keeps it so.
+- **A last pair of lessons for each class**, 28 in all, for levels 52 to 59, with four new feats: a creature after you for a whole minute, back from less than a third of your health to half of it in the midst of a fight, two slain within ten seconds, and a fight after which nobody with you is the worse for it.
+- **Three new creatures** for the gap between level 52 and 57: glass thralls, stormlost climbers and wyrmcallers. Sixteen more camps in the two zones.
+- **Five new people for the story, a recruiter on the Stormcrown and four companions** for hire there.
+- **The robot plays from any level on** (`--from`), to level 60. It does the new feats, and leaves quests for raids alone.
+- **What the robot did**, each class fitted out for level 50 and given 110 game hours:
+
+  | Levels 50 to 60 | at 60 in time | hours | no quest to do | deaths, all classes |
+  |---|---|---|---|---|
+  | 0.76.0 | 3 of 14 | 97 to 108 | 47 % of the time | 301 |
+  | 0.77.0 | 12 of 14 | 37 to 110 | 32 % of the time | 377 |
+
+  The two others, the Bard and the Cleric, stood at 59. Of the 359 quests that `--quests` tries, each by itself, 357 were done; the other two (the Drowned Admiral and the Pale Abbot) depend on the dice, as before.
+- **And the whole road, from level 1**: 13 of 14 classes reached 60 in 97 to 207 game hours (the Cleric stood at 59 after 220). Levels 50 to 60 took 0.9 to 1.7 times as long as 1 to 50; the rule is "about as long". They died 860 times between them.
+- **What was left of the last review**: the robot no longer forgets what it knows about its body when it changes zones; the check of who would set upon arrivals counts a camp's errand-goers and the rare creature that may stand in a spot.
+- Tests for the four feats, the story and the lessons.
+
+**Stubbed**
+- Nobody has played the four raid quests: the robot has no raid.
+- High Priest Vaurn in the Deathless Sanctum is too much for most robots, even with hired company (9 of 14 gave him up).
+- The Bard is the slowest by far here and died 61 times on the way, the most of all. How it fares alone past level 50 wants a look.
+- The robot plays alone, with hired company at most.
+
+**Next**: homes for players; furniture to choose for halls; raids with more to them than strength.
 
 ### Phase 83: Slower levels, and 35 to 50 (completed 2026-12-31, version 0.76.0)
 

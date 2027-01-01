@@ -323,8 +323,11 @@ struct PlayerEntity {
   std::uint32_t next_quest_tick = 0;
   std::vector<std::string> bodies;  // Phase 78: the zones their bodies lie in, as last looked up
   bool feats = false;               // Phase 79: the step they are on in some quest is a feat (refresh_feats)
-  bool counts_slain = false;        // Phase 83: ... and the feat is three slain in a short time (refresh_feats)
+  bool counts_slain = false;        // Phase 83: ... and the feat is several slain in a short time (refresh_feats)
   std::array<std::uint32_t, 2> slain_at{};  // when they slew the last two since they were asked for it (0: no such one)
+  std::uint32_t slain_last = 0;             // Phase 84: ... and the last, for two at once
+  std::uint32_t pressed_since = 0;          // Phase 84: since when something has been after them without a break (0: nothing is)
+  bool sank = false;                        // ... and they were all but beaten meanwhile
   struct SharedQuest {             // Phase 60: a quest a group mate has offered (quest nullptr = none)
     const QuestDef* quest = nullptr;
     std::int64_t from_char = 0;
@@ -534,7 +537,7 @@ struct MobEntity {
   std::vector<std::pair<std::int64_t, int>> damage_by;  // char id -> damage dealt (loot/XP rights)
   // Phase 79: by char id, what there has been between it and them in this fight, for the lessons (zone_lessons.cpp). Phase 80:
   // and between it and those who are with them (`Mate...`: hired companions; other players have notes of their own).
-  enum Fought : std::uint8_t { kHurtThem = 1, kPetAtIt = 2, kMateHurt = 4, kMateAtIt = 8, kStruckIt = 16, kMendedAgainstIt = 32, kMateMended = 64 };
+  enum Fought : std::uint8_t { kHurtThem = 1, kPetAtIt = 2, kMateHurt = 4, kMateAtIt = 8, kStruckIt = 16, kMendedAgainstIt = 32, kMateMended = 64, kMateFell = 128 };  // (the last: Phase 84)
   std::vector<std::pair<std::int64_t, std::uint8_t>> fought;
   std::vector<EntityId> hurt_hired;  // which hired companions it has hurt
   void note(std::int64_t char_id, Fought what) {
@@ -1462,6 +1465,10 @@ class Zone {
   void engage_id(MobEntity& m, EntityId id, double threat);
   // The melee damage-shield answer to an attacker that landed a hit on `defender` (player or pet).
   void reflect_damage_shield(MobEntity& attacker, EntityId defender, int shield, ZoneSink& sink);
+  struct {
+    EntityId who = 0;
+    int damage = 0;
+  } landing_;  // Phase 84: a blow at a servant that its shield answers before it is taken off their health
   void call_assist(MobEntity& m, EntityId target);
   void drop_from_threat(EntityId player);
   std::uint32_t cooldown_ready(const PlayerEntity& p, std::string_view ability) const;
@@ -1692,7 +1699,8 @@ class Zone {
   void quest_on_craft(PlayerEntity& p, const RecipeDef& r, ZoneSink& sink);  // Phase 16
   void quest_progress(PlayerEntity& p, const std::vector<std::string>& moved, ZoneSink& sink);
   // Phase 78: `p` has done `act` (quests.hpp); and the acts that are already so: they are there, wear it, have company.
-  void quest_on_act(PlayerEntity& p, std::string_view act, ZoneSink& sink, std::string_view what = {});
+  // `party`: how many were at it, where that matters (0: it does not). A quest for more of a group does not move with fewer.
+  void quest_on_act(PlayerEntity& p, std::string_view act, ZoneSink& sink, std::string_view what = {}, int party = 0);
   void quest_settle_acts(PlayerEntity& p, ZoneSink& sink);
   // Phase 79 (zone_lessons.cpp): the lessons of a class, and the feats they ask for.
   void feat_done(PlayerEntity& p, std::string_view what, ZoneSink& sink);
@@ -1706,6 +1714,7 @@ class Zone {
   bool feat_counts(const PlayerEntity& p, const MobEntity& m) const;  // worth the trouble: no dummy, pet or townsperson, nor grey
   void feats_on_kill(const MobEntity& m, const std::vector<std::int64_t>& party, ZoneSink& sink);
   void feats_each_second(PlayerEntity& p, ZoneSink& sink);
+  static void feat_sank(PlayerEntity& p);  // Phase 84: with every blow too: a healer may be quicker than the look each second
   void feat_songs(PlayerEntity& p, ZoneSink& sink);
   bool lesson_waits(const PlayerEntity& p, const NpcDef& n) const;    // `n` has one for them, or hears how theirs goes
   void tell_of_lessons(PlayerEntity& p, int from_level, ZoneSink& sink);  // ... that their new level has opened

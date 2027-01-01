@@ -17,6 +17,11 @@ constexpr float kAsleepReach = 50.0f;
 constexpr float kLeftAlone = 0.25f;  // Phase 80: a creature that has lost no more than this share of its health to a group was left alone
 
 constexpr float kThreeDownSeconds = 90.0f;  // Phase 83: from the first of three to the last
+constexpr float kAtOnceSeconds = 10.0f;     // Phase 84: between two who are slain at once
+constexpr float kStandSeconds = 60.0f;      // ... and as long as they are to stand fast
+constexpr std::int64_t kSankPct = 33;       // ... all but beaten themselves: less than this much of their health left
+constexpr std::int64_t kRalliedPct = 50;    // ... and back on their feet
+constexpr std::int64_t kWholePct = 90;      // ... and somebody who is none the worse for a fight
 constexpr int kBestedBy = 2;                // ... and levels above them, for a creature to be the better of the two
 
 constexpr std::int64_t kAllButDeadPct = 30;  // Phase 81: somebody on the brink has less than this much of their health left
@@ -43,9 +48,10 @@ void Zone::refresh_feats(PlayerEntity& p) const {
     const QuestStepDef& s = q->steps[static_cast<std::size_t>(a.step)];
     if (s.act != act::kFeat) continue;
     p.feats = true;
-    counts |= s.what == feat::kThreeDown;
+    counts |= s.what == feat::kThreeDown || s.what == feat::kTwoAtOnce;
   }
-  if (counts != p.counts_slain) p.slain_at = {};  // (those slain before they were asked are none of the three)
+  if (counts != p.counts_slain) p.slain_at = {}, p.slain_last = 0;  // (those slain before they were asked are none of the three)
+  if (!p.feats) p.pressed_since = 0, p.sank = false;
   p.counts_slain = counts;
 }
 
@@ -79,6 +85,10 @@ void Zone::feats_on_kill(const MobEntity& m, const std::vector<std::int64_t>& pa
       p->slain_at = {};  // (the next three are three others)
       feat_done(*p, feat::kThreeDown, sink);
     }
+    if (const std::uint32_t before = counts_slain ? std::exchange(p->slain_last, tick_) : 0; before != 0 && tick_ - before <= ticks(kAtOnceSeconds)) {
+      p->slain_last = 0;  // Phase 84 (the next two are two others)
+      feat_done(*p, feat::kTwoAtOnce, sink);
+    }
     if (!worn(*p, EquipSlot::Primary)) feat_done(*p, feat::kBareWin, sink);
     if (!m.noted(cid, MobEntity::kHurtThem)) {
       feat_done(*p, feat::kUntouched, sink);
@@ -107,19 +117,30 @@ void Zone::company_feats(PlayerEntity& p, const MobEntity& m, ZoneSink& sink) {
     mate_hurt |= m.noted(cid, MobEntity::kMateHurt) || (cid != p.char_id && m.noted(cid, MobEntity::kHurtThem));
     mate_mended |= m.noted(cid, MobEntity::kMateMended) || (cid != p.char_id && m.noted(cid, MobEntity::kMendedAgainstIt));
   }
-  if (mate_hurt && m.noted(p.char_id, MobEntity::kMendedAgainstIt)) feat_done(p, feat::kKeptUp, sink);
-  if (!m.noted(p.char_id, MobEntity::kStruckIt)) return;
-  const bool hurt = m.noted(p.char_id, MobEntity::kHurtThem);
-  if (hurt && !mate_hurt && (mate_at_it || mate_mended)) feat_done(p, feat::kFront, sink);  // (one who only healed them stood behind them too)
-  if (!mate_at_it) return;
-  feat_done(p, feat::kTogether, sink);
-  if (mate_hurt && !hurt) feat_done(p, feat::kBehind, sink);
   std::vector<EntityId> bodies, near;
   for (const std::int64_t cid : all)
     if (const PlayerEntity* o = find_by_char(cid)) {
       bodies.push_back(o->id);
       add_companions(*o, bodies);
     }
+  if (mate_hurt && m.noted(p.char_id, MobEntity::kMendedAgainstIt)) {
+    feat_done(p, feat::kKeptUp, sink);
+    // Phase 84: nobody of those who are here is the worse for it, and no companion fell.
+    const auto well = [&](const Vec3& at, int hp, int max_hp) { return horizontal_distance(at, p.pos) > kAsleepReach || std::int64_t{hp} * 100 >= kWholePct * max_hp; };
+    const bool all_well = std::all_of(bodies.begin(), bodies.end(), [&](EntityId b) {
+      if (const PlayerEntity* o = find(b)) return well(o->pos, o->dead ? 0 : o->hp, o->stats.max_hp);
+      const MobEntity* o = find_mob(b);
+      return !o || well(o->pos, o->hp - (landing_.who == b ? landing_.damage : 0), o->stats.max_hp);
+    });
+    const bool none_fell = std::none_of(all.begin(), all.end(), [&](std::int64_t cid) { return m.noted(cid, MobEntity::kMateFell); });
+    if (all_well && none_fell) feat_done(p, feat::kWhole, sink);
+  }
+  if (!m.noted(p.char_id, MobEntity::kStruckIt)) return;
+  const bool hurt = m.noted(p.char_id, MobEntity::kHurtThem);
+  if (hurt && !mate_hurt && (mate_at_it || mate_mended)) feat_done(p, feat::kFront, sink);  // (one who only healed them stood behind them too)
+  if (!mate_at_it) return;
+  feat_done(p, feat::kTogether, sink);
+  if (mate_hurt && !hurt) feat_done(p, feat::kBehind, sink);
   grid_.query(m.pos.x, m.pos.z, kHoldReach, near);
   for (const EntityId id : near) {
     const MobEntity* o = id != m.id ? find_mob(id) : nullptr;
@@ -165,9 +186,13 @@ void Zone::note_mended(const PlayerEntity& healer, const Vec3& from, EntityId wh
   }
 }
 
+void Zone::feat_sank(PlayerEntity& p) {
+  if (std::int64_t{p.hp} * 100 < kSankPct * p.stats.max_hp) p.sank = true;
+}
+
 // What is so for a while, rather than done at a stroke.
 void Zone::feats_each_second(PlayerEntity& p, ZoneSink& sink) {
-  if (p.dead) return;
+  if (p.dead) return void((p.pressed_since = 0, p.sank = false));
   std::vector<EntityId> near;
   grid_.query(p.pos.x, p.pos.z, kAsleepReach, near);
   int after = 0, asleep = 0;
@@ -187,6 +212,18 @@ void Zone::feats_each_second(PlayerEntity& p, ZoneSink& sink) {
   if (asleep >= 2) feat_done(p, feat::kTwoAsleep, sink);
   if (asleep >= 3) feat_done(p, feat::kThreeAsleep, sink);  // Phase 83
   if (p.hidden && beside) feat_done(p, feat::kUnseen, sink);
+  // Phase 84
+  if (after == 0) return void((p.pressed_since = 0, p.sank = false));
+  if (p.pressed_since == 0) p.pressed_since = tick_;
+  if (tick_ - p.pressed_since >= ticks(kStandSeconds)) {
+    p.pressed_since = tick_;  // (and another minute, if they are to do it again)
+    feat_done(p, feat::kStandFast, sink);
+  }
+  feat_sank(p);
+  if (p.sank && std::int64_t{p.hp} * 100 >= kRalliedPct * p.stats.max_hp) {
+    p.sank = false;
+    feat_done(p, feat::kRallied, sink);
+  }
 }
 
 void Zone::feat_songs(PlayerEntity& p, ZoneSink& sink) {

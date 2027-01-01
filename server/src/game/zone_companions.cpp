@@ -259,6 +259,8 @@ void Zone::send_away(HiredCompanion& h, ZoneSink& sink) {
 
 void Zone::companion_falls(MobEntity& m, ZoneSink& sink) {
   combat_event(m.pos, 0, m.id, CombatKind::PetDeath, 0, "", sink);
+  for (auto& [id, foe] : mobs_)  // Phase 84: whoever was in that fight (their hirer may send them off before it ends)
+    if (foe.threat.contains(m.id) || std::find(foe.hurt_hired.begin(), foe.hurt_hired.end(), m.id) != foe.hurt_hired.end()) foe.note(m.owner_char, MobEntity::kMateFell);
   if (PlayerEntity* p = find(m.owner))
     if (HiredCompanion* h = find_hired(*p, m.companion->def->id)) {
       h->entity = 0;

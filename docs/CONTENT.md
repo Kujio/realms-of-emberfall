@@ -241,7 +241,7 @@ a lesson that asks for something its class cannot have at its `min_level`. A new
 the lessons in fighting side by side (feats that need company: another player of the group, or a hired companion). Its people, quest
 items and the cloaks at the end of each story are there too; the looks of the cloaks go into `worn_as` in `content/appearance.json`.
 Camps it needs that the seed does not scatter are `SET_CAMPS` in `tools/gen_world.py`. The validator wants something to do alone at
-every level to 50 for each city; how far off its giver may be is `WIDER` in `tools/first_hour_check.py`.
+every level to 60 for each city; how far off its giver may be is `WIDER` in `tools/first_hour_check.py`.
 
 **Levels 20 to 35** (Phase 81) are in `tools/far_quests.py`, in the same form: the story of the crown, two quests for each of three
 dungeons, and errands. The second lessons of each class are `HIGHER` in `tools/class_lessons.py`.
@@ -249,6 +249,10 @@ dungeons, and errands. The second lessons of each class are `HIGHER` in `tools/c
 **Levels 35 to 50** (Phase 83) are in `tools/late_quests.py`: the story of the Last Post, two quests for each of three dungeons, and
 errands. The third lessons are `HIGHEST` in `tools/class_lessons.py`. Lessons that want three creatures close together need a camp where
 they stand so: `TIGHT_CAMPS` in `tools/gen_world.py` (past level 30 the seed scatters pairs).
+
+**Levels 50 to 60** (Phase 84) are in `tools/last_quests.py`: the story of the seventh egg, errands, and four quests for raids. Only a raid
+gets into the Obsidian Citadel and the Emberwyrm's Lair, so nothing of the story happens in there. The last lessons are `FINAL` in
+`tools/class_lessons.py`, and the creatures that live in these camps alone are `HIGH_WILDS` in `tools/gen_mobs.py`.
 
 **How fast levels go** is `xp` in `rules.json`. The curve (`base`, `growth`, ...) says what a level costs; changing it changes the level of
 characters who already exist. `pace` says how much of the experience of kills and quests is paid: all of it to `from_level`, then less and less

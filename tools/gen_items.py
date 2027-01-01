@@ -543,6 +543,7 @@ def quest_items_and_epics(effects: dict) -> list[dict]:
     from delves import DELVE_GEAR, HOARD_GEAR, TALLIES
     from middle_quests import STORY_GEAR, STORY_LEVEL
     import far_quests
+    import last_quests
     import late_quests
     from world_events import MUSTER_GEAR, TOKENS
     rows = [{"id": iid, "name": name, "kind": "quest", "stack": 10, "value": 0, "no_trade": True, "description": desc}
@@ -564,6 +565,7 @@ def quest_items_and_epics(effects: dict) -> list[dict]:
     chests += [(story, STORY_LEVEL, slots, 1.5) for story, slots in STORY_GEAR.items()]  # Phase 80
     chests += [(story, far_quests.STORY_LEVEL, slots, 1.5) for story, slots in far_quests.STORY_GEAR.items()]  # Phase 81
     chests += [(story, late_quests.STORY_LEVEL, slots, 1.5) for story, slots in late_quests.STORY_GEAR.items()]  # Phase 83
+    chests += [(story, last_quests.STORY_LEVEL, slots, 1.5) for story, slots in last_quests.STORY_GEAR.items()]  # Phase 84
     for board, blvl, slots, much in chests:
         for slot, mystic, martial in slots:
             for flavor, (iid, name, desc) in (("mystic", mystic), ("martial", martial)):

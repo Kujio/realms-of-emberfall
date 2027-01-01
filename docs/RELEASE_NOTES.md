@@ -1,3 +1,25 @@
+# Realms of Emberfall 0.77.0
+
+There is a story for the last ten levels now, and something to do alone at every one of them. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.76.0 can still play, but only the new one knows the new quest items and creatures by sight. An old client shows the two rewards at the end of the story by name only, so update it before you choose. It also does not know the new camps on the Stormcrown, so movement can stutter near them. Update the server first.
+
+## Downloads
+
+- `EmberfallSetup-0.77.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.77.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Six and One.** An old woman on the Stormcrown has counted the shells in the Emberwyrm's nest: six shells, and seven hollows. Twelve parts, from level 51 to 60, on the Stormcrown and in the Ashen Reach, all to be done alone, with a choice of two pieces for the ear and a title for whoever sees it through. Talk to Nestwatcher Gisla Rook at the outpost of the Stormcrown Peaks.
+- **Two last lessons for every class**, 28 in all, for what it learns between 52 and 59. You need not have taken the earlier ones.
+- **Twelve errands to do alone**, so that every level up to 60 has something for one player.
+- **Four quests for raids** in the Obsidian Citadel and the Emberwyrm's Lair, and one for a delve in company.
+- **Three new creatures**: glass thralls in the Ashen Reach, stormlost climbers and wyrmcallers on the Stormcrown.
+- **A recruiter on the Stormcrown**, with four new people for hire.
+
 # Realms of Emberfall 0.76.0
 
 Levels take longer now, and there is much more to do between 35 and 50. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.75.0 can still play, but only the new one knows the new quest items. An old client shows the two rewards at the end of the new story by name only, without what they do, so update it before you choose. Update the server first.

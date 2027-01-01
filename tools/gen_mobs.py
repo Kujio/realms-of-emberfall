@@ -549,6 +549,22 @@ def row(mid: str, name: str, fam: dict, level: int, **over) -> dict:
     return r
 
 
+# Phase 84: for the last stretch (tools/last_quests.py), where there was little between level 52 and 57 out in the open. At home
+# nowhere, so that the camps which the seed scatters stay as they were: tools/gen_world.py SET_CAMPS has them.
+# (id, name, family, level, what is different)
+HIGH_WILDS = [
+    ("glass_thrall", "a glass thrall", "golem", 54, {"scale": 0.95, "hp_mult": 1.05, "damage_mult": 1.0, "attack_delay": 2.8, "run_speed": 5.5, "stun_immune": False}),
+    ("stormlost_climber", "a stormlost climber", "wraith", 55, {"specials": ["frostbite"]}),
+    ("wyrmcaller", "a wyrmcaller", "cultist", 56, {"barks": "cult_camp", "specials": ["firebolt", "mend"]}),
+]
+
+
+def high_wilds(fams: dict[str, dict]) -> list[dict]:
+    casts = {"frostbite": {"type": "cast", "effect": "frostbite", "every": 16, "range": 30}, "firebolt": {"type": "cast", "effect": "firebolt", "every": 11, "range": 35},
+             "mend": {"type": "support", "effect": "mend", "every": 16, "range": 25, "below": 0.6, "message": "chants to the mountain."}}
+    return [row(mid, name, fams[fk], lvl, **{**over, "biomes": [], "specials": resolve_specials([casts[s] for s in over.get("specials", [])], lvl)}) for mid, name, fk, lvl, over in HIGH_WILDS]
+
+
 def resolve_specials(specials: list[dict], level: int) -> list[dict]:
     """Boss specials name a spell kind; size it for the boss's level."""
     out = []
@@ -627,6 +643,7 @@ def main() -> int:
         for mid, name, lvl in f["tiers"]:
             rows.append(row(mid, name, f, lvl, **({"barks": CAMP_BARKS[f["key"]]} if f["key"] in CAMP_BARKS else {}),
                             **({"model": ORC_MODELS[next(k for i, _, _, k in ORCS if i == mid)]} if f["key"] == "orc" else {})))
+    rows += [{k: v for k, v in r.items() if not (k == "specials" and not v)} for r in high_wilds(fams)]
     for d in DUNGEONS:
         did = d["id"]
         raid = d.get("raid", False)

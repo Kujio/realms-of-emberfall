@@ -9,7 +9,7 @@ chain of three quests ending in its epic weapon (defined below; tools/gen_items.
 Phase 16: every tradeskill has a two-quest chain at a city's crafting yard ("craft" steps count successful
 combines), rewarding the tradeskill's recipe books, volumes II and III (tools/gen_crafts.py).
 Phase 80: the stories and lessons of levels 10 to 20 are in tools/middle_quests.py; Phase 81: those of 20 to 35 in tools/far_quests.py;
-Phase 83: those of 35 to 50 in tools/late_quests.py.
+Phase 83: those of 35 to 50 in tools/late_quests.py; Phase 84: those of 50 to 60 in tools/last_quests.py.
 Phase 59: the outposts' quests, bounty boards and seal rewards for levels 20-60 are in tools/frontier_quests.py.
 
   python3 tools/gen_quests.py          # write
@@ -27,6 +27,7 @@ from deeds import contracts, deeds, marks, titles
 import class_lessons  # noqa: E402
 import first_steps  # noqa: E402
 import far_quests  # noqa: E402
+import last_quests  # noqa: E402
 import late_quests  # noqa: E402
 import middle_quests  # noqa: E402
 from delves import DELVE_GEAR, TALLIES, TALLY_PRICE, WARDENS  # noqa: E402
@@ -54,7 +55,7 @@ QUEST_ITEMS = [
     ("ancient_shard", "Ancient Shard", "A fragment of a power older than the realm. It hums in your hand."),
     ("drakeling_egg", "Drakeling Egg", "A warm, speckled egg from a steppe drake's clutch. Something inside is kicking."),  # Phase 35
     ("lost_parcel", "Lost Parcel", "A parcel in brown paper, the string cut and tied again by clumsy hands. The label says where it should be."),  # Phase 46
-] + middle_quests.ITEMS + far_quests.ITEMS + late_quests.ITEMS + FRONTIER_ITEMS
+] + middle_quests.ITEMS + far_quests.ITEMS + late_quests.ITEMS + last_quests.ITEMS + FRONTIER_ITEMS
 
 # Epic weapons: class -> (id, name, weapon type, delay, slots, visual, proc school, stats emphasis). Level 46, epic, lore, no trade.
 EPICS = {
@@ -573,6 +574,7 @@ def build(zones: dict, mobs: dict, npcs: list[dict], ability_names: dict[str, st
     out += middle_quests.quests(coin_for)  # Phase 80
     out += far_quests.quests(coin_for)  # Phase 81
     out += late_quests.quests(coin_for)  # Phase 83
+    out += last_quests.quests(coin_for)  # Phase 84
     for q in Q:
         qd = {"id": q["id"], "name": q["name"], "giver": q["giver"], "level": q["level"]}
         if q["min_level"]:
@@ -705,7 +707,7 @@ def givers() -> list[dict]:
     clerks = [(gid, name, zone, x, z, 3.1, "", greet) for gid, name, zone, x, z, _, greet in BOARDS.values()]
     from gen_world import HUB_TOWNSFOLK, W  # (here: gen_world reads this module's neighbours, not this one)
     clerks += [(gid, name, zone, x, z, W, HUB_FACTION[zone], greet) for gid, zone, name, x, z, _, greet in MUSTER_MASTERS]
-    for gid, name, zone, x, z, yaw, faction, greet in GIVERS + middle_quests.PEOPLE + far_quests.PEOPLE + late_quests.PEOPLE + FRONTIER_GIVERS + first_steps.guides() + class_lessons.teachers() + clerks:
+    for gid, name, zone, x, z, yaw, faction, greet in GIVERS + middle_quests.PEOPLE + far_quests.PEOPLE + late_quests.PEOPLE + last_quests.PEOPLE + FRONTIER_GIVERS + first_steps.guides() + class_lessons.teachers() + clerks:
         row = {"id": gid, "name": name, "role": "questgiver", "model": "humanoid", "level": 50, "zone": zone, "x": x, "z": z, "yaw": yaw, "greeting": greet}
         if faction:
             row["faction"] = faction

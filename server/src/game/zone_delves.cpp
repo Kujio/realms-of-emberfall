@@ -476,7 +476,10 @@ void Zone::delve_reward(PlayerEntity& p, ZoneSink& sink) {
   }
   if (coin > 0) add_coin(p.id, coin, sink);
   count_deed(p, tally::kDelve);
-  quest_on_act(p, act::kDelve, sink);  // Phase 78
+  int there = f.party;
+  for (const auto& [id, o] : players_)
+    if (!o.transferring) there += companions_near(o, o.pos);
+  quest_on_act(p, act::kDelve, sink, {}, there);  // Phase 78
   if (const int before = p.quests.deeds().count(tally::kDelveDepth); s.depth > before) count_deed(p, tally::kDelveDepth, s.depth - before);
   // (Someone brought along by friends far above them learns what they can make sense of.)
   award_xp(p, static_cast<std::uint64_t>(std::llround(pay.kills * static_cast<double>(kill_xp(p.level, std::min(s.level, p.level + 3), rules_.xp, rules_.con)))), sink);

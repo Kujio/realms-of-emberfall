@@ -328,7 +328,7 @@ RECRUITERS = {
     "cragmouth": ("Musterer Odrik Coalhand", -6.5, 38.0, E, "Good arms, fair price, no singing. Well. One of them sings. Pick your lot."),
 }
 
-# Phase 82, 83: and at the five outposts nearest the dungeons of levels 15 to 53, so that company is not a walk of three zones
+# Phase 82 to 84: and at the six outposts nearest the dungeons of levels 15 to 60, so that company is not a walk of three zones
 # away. zone -> (id, name, x and z from the outpost's fire, yaw, greeting).
 CAMP_RECRUITERS = {
     "duskmere_shore": ("duskmere_recruiter", "Crewmistress Bodil Varn", 9.0, 0.5, W, "Going down into the Bastion? Not alone, you are not. These will wade in with you, for a price."),
@@ -337,6 +337,8 @@ CAMP_RECRUITERS = {
     # Phase 83
     "frostveil_tundra": ("frostveil_recruiter", "Icewarden Hallbera Voss", -9.5, 2.5, E, "Nobody goes down into those caves alone, not since the six. I have four who will go with you, and they all know the way back up."),
     "ashen_reach": ("ashen_recruiter", "Captain Idony Farrow", 9.0, 0.5, W, "What is left of my company is looking for work. They have been to the Sanctum's door. They would like to see the inside, once, and leave."),
+    # Phase 84
+    "stormcrown_peaks": ("stormcrown_recruiter", "Banner-Sergeant Tyra Kolde", -9.5, 2.5, E, "I had sixty under the banner. I have four who are still bored. Take them up there, please, before they teach the giants to play dice."),
 }
 
 # Phase 64: who cries the group board's notices, across the road from the recruiter, facing it. name, x, z, yaw, greeting.
@@ -408,12 +410,17 @@ SET_CAMPS = {
                          ("shadowsilk_stalker", 250.0, -420.0)],
     "cinderspire_wastes": [("ember_scarab", -330.0, 180.0), ("magma_imp", 150.0, 380.0), ("magma_imp", -120.0, 330.0), ("cinder_drake", -300.0, 400.0)],
     "ashen_reach": [("ashbone_legionnaire", -330.0, 330.0), ("deathless_adept", -60.0, 200.0), ("deathless_wraith", -100.0, 480.0), ("deathless_wraith", 330.0, 180.0),
-                    ("ash_wyrmling", 60.0, -60.0)],
+                    ("ash_wyrmling", 60.0, -60.0),
+                    # Phase 84: and the last stretch (tools/last_quests.py).
+                    ("glass_thrall", -450.0, -420.0), ("glass_thrall", -480.0, -250.0), ("glass_thrall", -290.0, -490.0), ("deathless_knight", 430.0, -40.0)],
+    "stormcrown_peaks": [("stormfang", -330.0, 170.0), ("stormfang", 50.0, -240.0), ("stormlost_climber", -480.0, -130.0), ("stormlost_climber", -320.0, -430.0),
+                         ("stormlost_climber", 90.0, -400.0), ("wyrmcaller", 190.0, -470.0), ("wyrmcaller", 440.0, -450.0), ("wyrmcaller", 370.0, -30.0),
+                         ("thunderhawk", -60.0, 230.0), ("ash_wyrmling", -230.0, 320.0), ("storm_giant", 530.0, -250.0), ("storm_drake", -470.0, -470.0)],
 }
 
 # Phase 82: a camp set by hand for somebody alone, of beasts that all come when one is struck (the robot player died 22 times
 # at the three wolves together): its three keep this far from its middle, each out of the others' call.
-SPREAD_CAMPS = {("shattered_steppe", "plains_stalker"): 26.0, ("frostveil_tundra", "ice_wolf"): 26.0}
+SPREAD_CAMPS = {("shattered_steppe", "plains_stalker"): 26.0, ("frostveil_tundra", "ice_wolf"): 26.0, ("stormcrown_peaks", "stormfang"): 26.0}
 
 # Phase 83: and three close together, for whoever is to catch them with one spell (tools/class_lessons.py): after level 35 the
 # seed scatters its creatures two by two.

@@ -225,7 +225,7 @@ def validate(content_dir: Path) -> list[str]:
     mob_spells = c.list_of(load(content_dir / "mob_spells.json", c), "spells", "mob_spells.json")
     quests = c.list_of(load(content_dir / "quests.json", c), "quests", "quests.json")
     progression_check.check_bands(c, zones, mobs, max_level)
-    check_arrivals(c, travel, zones, mobs)
+    check_arrivals(c, travel, zones, mobs, camp_errand_reach(load(content_dir / "social.json", c)))
     movement = rules.get("movement") if isinstance(rules, dict) else None
     run_speed = movement.get("run_speed") if isinstance(movement, dict) else None
     if isinstance(run_speed, bool) or not isinstance(run_speed, (int, float)) or not 0 < run_speed <= 50:
@@ -1332,9 +1332,17 @@ def patrol_way(z: dict, sp: dict) -> list[tuple[float, float]]:
     return [(p[0], p[1]) for p in way] if len(way) > 1 else []
 
 
-def check_arrivals(c: Checker, travel: list, zones: list, mobs: dict) -> None:
+def camp_errand_reach(social: object) -> float:
+    """The furthest from its fire that a camp's member walks on an errand (Phase 41); 0 if it is wrong (social_check reports it)."""
+    camp = social.get("camp") if isinstance(social, dict) else None
+    span = camp.get("errand_distance") if isinstance(camp, dict) else None
+    return float(span[1]) if isinstance(span, list) and len(span) == 2 and finite_numbers({"to": span[1]}, ("to",)) else 0.0
+
+
+def check_arrivals(c: Checker, travel: list, zones: list, mobs: dict, errand_reach: float = 0.0) -> None:
     """Phase 83: whoever arrives at a travel point is not set upon before they can look about (a wolf's place lay by the
-    Frostveil Ring): no spot of a creature that attacks on sight reaches it, nor its patrol's way."""
+    Frostveil Ring): no spot of a creature that attacks on sight reaches it, nor its patrol's way, nor (Phase 84) a camp's
+    errand-goer, nor the rare one that may stand there instead."""
     zone_by_id = {z["id"]: z for z in zones if isinstance(z, dict) and isinstance(z.get("id"), str)}
     for t in travel:
         z = zone_by_id.get(t["zone"]) if isinstance(t, dict) and isinstance(t.get("zone"), str) else None
@@ -1343,14 +1351,18 @@ def check_arrivals(c: Checker, travel: list, zones: list, mobs: dict) -> None:
         for sp in z.get("spawns") or []:
             if not isinstance(sp, dict) or not isinstance(sp.get("mob"), str) or not finite_numbers(sp, ("x", "z")):
                 continue
-            m = mobs.get(sp["mob"])
-            if not isinstance(m, dict) or m.get("guard") or m.get("civilian") or m.get("practice") or not finite_numbers(m, ("aggro_radius",)):
-                continue
-            # A patrol keeps to its way; any other has its home somewhere in the spot, and strays from there.
-            way = patrol_way(z, sp)
-            strays = 0.0 if way else sum(d[k] for d, k in ((sp, "radius"), (m, "wander_radius")) if finite_numbers(d, (k,)))
-            if m["aggro_radius"] > 0 and line_distance(t["x"], t["z"], way or [(sp["x"], sp["z"])] * 2) < strays + m["aggro_radius"]:
-                c.err(f"zone '{z['id']}': '{sp['mob']}' at {sp['x']}, {sp['z']} would set upon whoever arrives at '{t.get('id')}'")
+            for mob in dict.fromkeys(v for v in (sp["mob"], sp.get("rare")) if isinstance(v, str)):
+                m = mobs.get(mob)
+                if not isinstance(m, dict) or m.get("guard") or m.get("civilian") or m.get("practice") or not finite_numbers(m, ("aggro_radius",)):
+                    continue
+                # A patrol keeps to its way; any other has its home somewhere in the spot, and strays from there. One of a camp
+                # walks out from the fire, as long as somebody else stays by it.
+                way = patrol_way(z, sp)
+                strays = 0.0 if way else sum(d[k] for d, k in ((sp, "radius"), (m, "wander_radius")) if finite_numbers(d, (k,)))
+                if sp.get("camp") is True and finite_numbers(sp, ("count",)) and sp["count"] > 1:
+                    strays = max(strays, errand_reach)
+                if m["aggro_radius"] > 0 and line_distance(t["x"], t["z"], way or [(sp["x"], sp["z"])] * 2) < strays + m["aggro_radius"]:
+                    c.err(f"zone '{z['id']}': '{mob}' at {sp['x']}, {sp['z']} would set upon whoever arrives at '{t.get('id')}'")
 
 
 def placed_npcs(npcs: list, zones: list) -> dict[str, dict]:
@@ -2588,6 +2600,9 @@ SELF_TESTS = [
     # Phase 83: how fast levels come, and who waits at a travel point.
     ("zones/frostveil_tundra.json", lambda d: next(s for s in d["spawns"] if s["mob"] == "ice_wolf").update(x=137.5, z=247.0), "would set upon whoever arrives at 'ring_frostveil'"),
     ("zones/ashen_reach.json", lambda d: next(s for s in d["spawns"] if "patrol" in s).__setitem__("patrol", {"route": [[200.0, -100.0], [300.0, -101.0]]}), "would set upon whoever arrives at 'ring_ashen'"),
+    # Phase 84: nor whoever a camp sends out, nor a rare one with a longer reach than the one whose place it takes.
+    ("zones/frostveil_tundra.json", lambda d: next(s for s in d["spawns"] if s["mob"] == "frost_giant" and s.get("camp")).update(x=150.0, z=294.0), "'frost_giant' at 150.0, 294.0 would set upon whoever arrives at 'ring_frostveil'"),
+    ("zones/frostveil_tundra.json", lambda d: next(s for s in d["spawns"] if s["mob"] == "ice_wolf").update(x=205.0, z=250.0, radius=26.0, rare="scorchwing", rare_chance=0.25), "'scorchwing' at 205.0, 250.0 would set upon whoever arrives at 'ring_frostveil'"),
     ("rules.json", lambda d: d["xp"]["pace"].__setitem__("kills", 0), "rules.xp.pace: kills and quests must be in [0.01, 10]"),
     ("rules.json", lambda d: d["xp"]["pace"].__setitem__("from_level", 15), "rules.xp.pace: from_level must be at least 1 and below to_level"),
     # Phase 81: and on to level 35, with the second lessons.

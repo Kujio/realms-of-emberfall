@@ -1,5 +1,6 @@
 // emberfall-playthrough (Phase 82): the robot player.
 //   --road [--class X] [--to L]     a new character of each class (or one) from its first steps to level L
+//            [--from F]             ... or from level F on, fitted out for it, with all that is for lower levels done
 //   --quests [--to L]               every quest up to level L, each with a character fit for it
 //   --quest ID                      one of them
 //   --hours H   at most so much of the game's time each     --seed N
@@ -126,6 +127,7 @@ int main(int argc, char** argv) {
       else if (a == "--quest") quest = value();
       else if (a == "--class") class_id = value();
       else if (a == "--to") opt.to_level = std::stoi(value());
+      else if (a == "--from") opt.from_level = std::stoi(value());
       else if (a == "--hours") opt.hours = std::stod(value()), hours_said = true;
       else if (a == "--seed") opt.seed = std::stoull(value());
       else if (a == "--jobs") jobs = std::max(1, std::stoi(value()));

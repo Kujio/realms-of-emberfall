@@ -35,6 +35,47 @@ std::int64_t make(World& w, const std::string& class_id, std::size_t which, cons
   return w.make_character("Robot", r.id, class_id, s.city, why);
 }
 
+// Somebody of that level, with what one has by then: the skills, the spells (but for those left out), gear that suits, and coin.
+void grow(const Content& c, db::CharacterRecord& rec, const std::string& class_id, const std::string& race_id, int level, const std::function<bool(const std::string&)>& unknown) {
+  const ClassDef& cd = *c.find_class(class_id);
+  const RaceDef& race = *c.find_race(race_id);
+  rec.level = level;
+  rec.xp = total_xp_for_level(level, c.rules.xp);
+  rec.coin = static_cast<std::uint64_t>(4 * companion_fee(c.companions.rules, level) + 2000);
+  rec.spellbook.clear();
+  for (const AbilityDef* a : c.spells_for(class_id))
+    if (a->level <= level && !unknown(a->id)) rec.spellbook.push_back(a->id);
+  rec.skills.clear();
+  for (const auto& [sid, cap] : cd.skills) rec.skills.emplace_back(sid, skill_cap(cap, level));
+  std::vector<db::StoredItem> bags;
+  for (const auto& it : rec.items)
+    if (const ItemDef* d = c.find_item(it.item_id); d && d->is_bag()) bags.push_back(it);
+  rec.items = bags;
+  for (const auto& [slot, item] : recommended_kit(c, race, cd, level)) {
+    const ItemDef* d = c.find_item(item);
+    rec.items.push_back({static_cast<int>(slot), item, d && d->kind == "ammo" ? d->stack : 1, 0.0f});
+  }
+}
+
+// From the middle of the road: everything that is for lower levels lies behind them, and they stand at the outpost where the
+// land of their level begins.
+bool start_at(World& w, std::int64_t id, Story& s, int level, std::string& why) {
+  const Content& c = w.content();
+  auto rec = w.load(id);
+  if (!rec) return why = "the character is not there", false;
+  grow(c, *rec, s.class_id, s.race, level, [](const std::string&) { return false; });
+  nlohmann::json done = nlohmann::json::array();
+  for (const auto& q : c.quests)
+    if (!q.repeatable && !q.epic && (q.level < level || q.first_steps)) done.push_back(q.id);
+  rec->quests = QuestBook::from_json(nlohmann::json{{"active", nlohmann::json::array()}, {"done", done}, {"first_steps", 2}}.dump()).to_json();
+  const ZoneDef* at = nullptr;
+  for (const auto& n : c.npcs)
+    if (const ZoneDef* z = n.role == "binder" ? c.find_zone(n.zone) : nullptr; z && z->level_min <= level && (!at || z->level_min > at->level_min))
+      at = z, rec->x = n.x + 2.0f, rec->z = n.z + 2.0f;
+  if (at) rec->zone = at->id, rec->y = at->ground_at(rec->x, rec->z);
+  return w.save(*rec) || (why = "the character could not be saved", false);
+}
+
 }  // namespace
 
 Story play_road(const Content& c, const std::string& class_id, const RunOptions& opt) {
@@ -43,6 +84,7 @@ Story play_road(const Content& c, const std::string& class_id, const RunOptions&
   std::string why;
   const std::int64_t id = make(w, class_id, static_cast<std::size_t>(opt.seed), "", s, why);
   if (id == 0) return ++s.notes["no character: " + why], s;
+  if (opt.from_level > 1 && !start_at(w, id, s, opt.from_level, why)) return ++s.notes[why], s;
   Robot r(w, s, opt.talkative, opt.hears);
   if (!r.enter(id)) return ++s.notes["could not enter the world"], s;
   while (r.now() < opt.hours * 3600.0 && !s.cut_off && s.levels.back().first < opt.to_level) {
@@ -55,7 +97,7 @@ Story play_road(const Content& c, const std::string& class_id, const RunOptions&
 std::vector<const QuestDef*> quests_up_to(const Content& c, int level) {
   std::vector<const QuestDef*> out;
   for (const auto& q : c.quests)
-    if (q.level <= level && !q.repeatable && !q.epic && std::none_of(q.steps.begin(), q.steps.end(), [](const QuestStepDef& s) { return s.type == QuestStepType::Craft; }))
+    if (q.level <= level && !q.repeatable && !q.epic && !for_raids(c, q) && std::none_of(q.steps.begin(), q.steps.end(), [](const QuestStepDef& s) { return s.type == QuestStepType::Craft; }))
       out.push_back(&q);
   return out;
 }
@@ -106,26 +148,8 @@ QuestTry play_quest(const Content& c, const std::string& quest, const RunOptions
       rec->y = z->ground_at(rec->x, rec->z);
     }
   if (t.level > 1) {
-    const ClassDef& cd = *c.find_class(t.class_id);
-    const RaceDef& race = *c.find_race(s.race);
-    rec->level = t.level;
-    rec->xp = total_xp_for_level(t.level, c.rules.xp);
-    rec->coin = static_cast<std::uint64_t>(4 * companion_fee(c.companions.rules, t.level) + 2000);
-    rec->spellbook.clear();
     // What a lesson is to teach they do not know yet.
-    const auto to_learn = [&](const std::string& spell) { return std::any_of(q->steps.begin(), q->steps.end(), [&](const QuestStepDef& st) { return st.act == act::kLearn && st.what == spell; }); };
-    for (const AbilityDef* a : c.spells_for(t.class_id))
-      if (a->level <= t.level && !to_learn(a->id)) rec->spellbook.push_back(a->id);
-    rec->skills.clear();
-    for (const auto& [sid, cap] : cd.skills) rec->skills.emplace_back(sid, skill_cap(cap, t.level));
-    std::vector<db::StoredItem> bags;
-    for (const auto& it : rec->items)
-      if (const ItemDef* d = c.find_item(it.item_id); d && d->is_bag()) bags.push_back(it);
-    rec->items = bags;
-    for (const auto& [slot, item] : recommended_kit(c, race, cd, t.level)) {
-      const ItemDef* d = c.find_item(item);
-      rec->items.push_back({static_cast<int>(slot), item, d && d->kind == "ammo" ? d->stack : 1, 0.0f});
-    }
+    grow(c, *rec, t.class_id, s.race, t.level, [&](const std::string& spell) { return std::any_of(q->steps.begin(), q->steps.end(), [&](const QuestStepDef& st) { return st.act == act::kLearn && st.what == spell; }); });
   }
   if (q->first_steps) {  // They come straight from the steps before it, with what those gave.
     const auto pack = [&](const std::string& item, int count) {

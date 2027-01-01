@@ -10,6 +10,8 @@ A step is one of
   ("talk", npc, journal text, what they say)
   ("feat", feat, count)       server/src/game/quests.hpp says what each is
   ("visit", zone, journal text, how)
+  ("sit", journal text, how)
+  ("delve", journal text, how, delve-warden)
 {name} in a `how` is the key of that action."""
 from __future__ import annotations
 
@@ -290,6 +292,10 @@ def _step(s: tuple) -> dict:
         return {"type": "deliver", "npc": s[2], "item": s[1], "text": s[3], "say": s[4]}
     if kind == "visit":
         return {"type": "act", "act": "visit", "what": s[1], "text": s[2], "how": s[3]}
+    if kind == "sit":
+        return {"type": "act", "act": "sit", "text": s[1], "how": s[2]}
+    if kind == "delve":
+        return {"type": "act", "act": "delve", "text": s[1], "how": s[2], "npc": s[3]}
     text, how = FEATS[s[1]]
     return {"type": "act", "act": "feat", "what": s[1], "count": s[2], "text": text, "how": how}
 

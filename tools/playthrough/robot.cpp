@@ -71,6 +71,7 @@ void Robot::open(const std::vector<std::uint8_t>& data) {
     zone_id_ = in.zone_id;
     if (in.zone_change) seq_ += Zone::kZoneChangeSeqGap;  // (as the client counts on: anything lower is taken for old)
     guide_ = {};
+    guided_ = false;
     delve_.reset();
     halt();
     quarry_ = 0;
@@ -86,6 +87,7 @@ void Robot::open(const std::vector<std::uint8_t>& data) {
   }
   if (proto::QuestGuide g; proto::decode_packet(data, g)) {
     guide_ = std::move(g);
+    guided_ = true;
     if (hears_) {
       std::string all = "   guide:";
       for (const auto& at : guide_.goals) all += " " + at.quest_id + "/" + std::to_string(at.kind) + (at.zone != zone_id_ ? ">" + at.zone : "");
@@ -491,6 +493,7 @@ bool Robot::fetch_body() {
     pause(2.0);
     return true;
   }
+  if (!guided_) return false;  // (just come into this zone: not told yet where it lies)
   body_tries_ = 0;
   body_since_ = -1.0;
   body_deaths_ = 0;
@@ -548,7 +551,8 @@ std::vector<const AbilityDef*> Robot::wanted() {
       add(Use::Pet, 1);
       if (kit_.of(Use::Pet).empty()) add(Use::Charm, 1);
     }
-    if (s.what == feat::kMend || s.what == feat::kBrink || s.what == feat::kKeptUp) add(Use::Heal, 1);
+    if (s.what == feat::kMend || s.what == feat::kBrink || s.what == feat::kKeptUp || s.what == feat::kWhole || s.what == feat::kRallied) add(Use::Heal, 1);
+    if (s.what == feat::kRallied) add(Use::Tap, 1);
   }
   return out;
 }
@@ -582,7 +586,7 @@ bool Robot::keep_up() {
     doing("casts");
     return true;
   };
-  if (const AbilityDef* a = kit_.best(Use::Pet); a && !to_charm_ && (me_->pet == 0 || !mob(me_->pet)))
+  if (const AbilityDef* a = kit_.best(Use::Pet); a && !to_charm_ && !by_themselves() && (me_->pet == 0 || !mob(me_->pet)))
     if (lay(a, id_, 15.0)) return true;
   for (const Use u : {Use::SelfBuff, Use::FriendBuff})
     for (const AbilityDef* a : kit_.of(u))
