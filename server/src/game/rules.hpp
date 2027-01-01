@@ -95,7 +95,8 @@ struct GroupXpShare {
 int group_level_floor(int highest, int level_window, float level_fraction);
 // Shares one kill's experience. The mob cons against the highest member in range (so a high-level
 // member makes a trivial mob give nothing), members below group_level_floor get nothing, and the rest
-// split the kill (with the group bonus for each sharer) by level, as split_group_xp does.
+// split the kill (with the group bonus for each sharer) by level, as split_group_xp does, each at the pace of their own level
+// (xp_pace: somebody still at the full measure keeps it in the company of those who are not).
 std::vector<GroupXpShare> group_xp_shares(int mob_level, const std::vector<GroupXpMember>& members, const XpRules& xp, const ConRules& con,
                                           int level_window, float level_fraction, double toughness = 1.0, std::size_t bonus_cap = 0,
                                           double helper_levels = 0.0);

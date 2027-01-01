@@ -116,7 +116,7 @@ The protocol stays at v49 and the database at schema v20. Clients of 0.75.0 can 
 - **Eight new people, eight new companions**: six with quests, and a recruiter each at the camps of the Tundra and the Reach.
 - **Tight camps**: four places where three creatures stand close together, for spells that catch several.
 - **People who stood as block figures** since Phases 13 to 65 (33 of them: soulbinders, bounty clerks, stewards and others) have proper looks.
-- **The hall-stewards stood in the muster-masters**, in the same spot in each city, since Phase 77. They have moved, and the validator refuses it now.
+- **The hall-stewards stood in the muster-masters**, in the same spot in each city, since Phase 77. They have moved, and the validator refuses it now, as it does creatures that would set upon whoever arrives at a Druid ring or another travel point.
 - **The robot plays to level 50.** It has learned to use spells that fall on an area, to put a second foe to sleep, to keep away from what has killed it twice and to hire company when a hunt goes badly.
 - **What the robot did**: all fourteen classes went from level 1 to 50, the warrior fastest (45 hours, 5 deaths), the shaman slowest (98 hours, 55 deaths). Of the 296 quests up to level 50 that `--quests` tries, each by itself, 294 were done; the other two (the Drowned Admiral and the Pale Abbot) depend on the dice.
 - **What it had to learn on the way**: an archer keeps to the bow and buys arrows; a body that costs three more deaths to reach waits; whoever cannot see their target goes nearer; and a fight that goes on for twenty minutes is reported and left.

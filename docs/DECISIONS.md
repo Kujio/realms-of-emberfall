@@ -3633,14 +3633,15 @@ is another game's race name, and it was replaced.
 ## Phase 83: Slower levels, and 35 to 50
 
 - **The curve is as it was; kills and quests pay less.** The database keeps a character's total experience, so a steeper curve would have taken levels away from everybody. Now nobody loses anything, and what lies ahead takes longer.
-- **The first five levels are as before.** They teach the game, and Phase 78 tuned them. From level 5 the pay goes down evenly until level 15, and from there a kill pays 35 % and a quest 45 % of what it did.
+- **The first five levels are as before.** They teach the game, and Phase 78 tuned them. From level 5 the pay goes down evenly until level 15, and from there a kill pays 35 % and a quest 45 % of what it did. For a kill the level of the player counts, for a quest the level of the quest: one of level 6 pays a little less to whoever does it at level 4.
+- **In a group each is paid at their own pace.** Otherwise somebody of level 5 would get less for walking with somebody of level 10.
 - **A death costs half as much** (5 % of the level, from 10 %). With slower levels, the same share would have cost three times the time.
 - **Coin was left alone.** More creatures per level means more coin per level. Prices past level 35 are steep, and a level is worth more anyway.
 - **World events, bounties and contracts follow the same pace.** Otherwise the quickest way up would be whichever one was forgotten.
 - **Quests no longer cover the whole road.** The rest is hunting. Something to do alone is there at every level for every city, to level 50, and `first_hour_check.py` keeps it so.
 - **The story has twelve parts, most to be done alone.** The ones in dungeons ask for company, hired company included. It stands on its own, like the one before it.
 - **The third lessons are for level 36 and up and close at 58,** and need neither of the earlier ones.
-- **Four new feats, each something the player sees happen**: three asleep at once; a creature two levels above you slain; three slain within a minute and a half; one slain while your spell kept its blows slow.
+- **Four new feats, each something the player sees happen**: three asleep at once; a creature two levels above you slain; three slain within a minute and a half; one slain while your spell kept its blows slow. Near the top nothing is two levels above anybody, so from level 58 on a creature of level 59 will do.
 - **Three creatures close together are set by hand** (`TIGHT_CAMPS`). Some spells are learned in order to catch several at once, and past level 30 the seed scatters creatures in ones and twos.
 - **Two more camps have a recruiter** (the Frostveil Tundra, the Ashen Reach), as the dungeons of these levels are by them.
 - **The robot learns from its deaths**: what has killed it twice it leaves alone, or hires company for. A person would.

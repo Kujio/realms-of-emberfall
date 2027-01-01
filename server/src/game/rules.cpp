@@ -169,13 +169,22 @@ std::uint64_t quest_xp(double xp_levels, int level, int max_level, const XpRules
   return static_cast<std::uint64_t>(std::llround(static_cast<double>(xp_to_next(at, xp)) * std::min(xp_levels, 5.0) * xp_pace(at, xp.quest_pace, xp)));
 }
 
-std::uint64_t kill_xp(int player_level, int mob_level, const XpRules& xp, const ConRules& con, double toughness) {
-  const Con c = con_color(player_level, mob_level, con);
+namespace {
+
+// A kill's worth as it cons at one level, at the pace of another (in a group: at the highest member's, and at each one's own).
+std::uint64_t kill_xp_at_pace(int con_level, int pace_level, int mob_level, const XpRules& xp, const ConRules& con, double toughness) {
+  const Con c = con_color(con_level, mob_level, con);
   const double mult = xp.con_multipliers[static_cast<std::size_t>(c)];
   if (mult <= 0.0) return 0;
   const double L = static_cast<double>(std::max(1, mob_level));
   const double t = std::isfinite(toughness) ? std::clamp(toughness, 0.0, 100.0) : 1.0;
-  return static_cast<std::uint64_t>(std::max(1.0, std::round(xp.kill_base * std::pow(L, xp.level_exponent) * mult * t * xp_pace(player_level, xp.kill_pace, xp))));
+  return static_cast<std::uint64_t>(std::max(1.0, std::round(xp.kill_base * std::pow(L, xp.level_exponent) * mult * t * xp_pace(pace_level, xp.kill_pace, xp))));
+}
+
+}  // namespace
+
+std::uint64_t kill_xp(int player_level, int mob_level, const XpRules& xp, const ConRules& con, double toughness) {
+  return kill_xp_at_pace(player_level, player_level, mob_level, xp, con, toughness);
 }
 
 std::vector<std::uint64_t> split_group_xp(std::uint64_t base_xp, const std::vector<int>& member_levels, const XpRules& r, std::size_t bonus_cap,
@@ -219,9 +228,13 @@ std::vector<GroupXpShare> group_xp_shares(int mob_level, const std::vector<Group
     levels.push_back(std::max(1, members[i].level));
     who.push_back(i);
   }
-  const std::uint64_t base = kill_xp(highest, mob_level, xp, con, toughness);
-  const auto shares = split_group_xp(base, levels, xp, bonus_cap, helper_levels);
-  for (std::size_t k = 0; k < who.size(); ++k) out[who[k]].xp = shares[k];
+  for (std::size_t k = 0; k < who.size(); ++k) {
+    if (k > 0 && levels[k] == levels[k - 1]) {  // (as most groups are)
+      out[who[k]].xp = out[who[k - 1]].xp;
+      continue;
+    }
+    out[who[k]].xp = split_group_xp(kill_xp_at_pace(highest, levels[k], mob_level, xp, con, toughness), levels, xp, bonus_cap, helper_levels)[k];
+  }
   return out;
 }
 

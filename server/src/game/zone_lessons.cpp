@@ -35,10 +35,18 @@ void Zone::feat_done(PlayerEntity& p, std::string_view what, ZoneSink& sink) {
 }
 
 void Zone::refresh_feats(PlayerEntity& p) const {
-  p.feats = std::any_of(p.quests.active().begin(), p.quests.active().end(), [&](const ActiveQuest& a) {
+  p.feats = false;
+  bool counts = false;
+  for (const ActiveQuest& a : p.quests.active()) {
     const QuestDef* q = content_.find_quest(a.id);
-    return q && a.step >= 0 && a.step < static_cast<int>(q->steps.size()) && q->steps[static_cast<std::size_t>(a.step)].act == act::kFeat;
-  });
+    if (!q || a.step < 0 || a.step >= static_cast<int>(q->steps.size())) continue;
+    const QuestStepDef& s = q->steps[static_cast<std::size_t>(a.step)];
+    if (s.act != act::kFeat) continue;
+    p.feats = true;
+    counts |= s.what == feat::kThreeDown;
+  }
+  if (counts != p.counts_slain) p.slain_at = {};  // (those slain before they were asked are none of the three)
+  p.counts_slain = counts;
 }
 
 void Zone::feat_pull(PlayerEntity& p, const MobEntity& m, ZoneSink& sink) {
@@ -54,6 +62,7 @@ void Zone::feats_on_kill(const MobEntity& m, const std::vector<std::int64_t>& pa
   for (const std::int64_t cid : party) {
     PlayerEntity* p = find_by_char(cid);
     if (!p || !p->feats || p->dead || !feat_counts(*p, m)) continue;
+    const bool counts_slain = p->counts_slain;  // (not if this very one brings them to it)
     company_feats(*p, m, sink);
     if (std::none_of(m.damage_by.begin(), m.damage_by.end(), [&](const auto& d) { return d.first == cid; })) continue;
     if (std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) { return b.caster == p->id && ((b.control() & kControlRoot) != 0 || slows_steps(b, tick_)); }))
@@ -64,8 +73,9 @@ void Zone::feats_on_kill(const MobEntity& m, const std::vector<std::int64_t>& pa
       feat_done(*p, feat::kFled, sink);  // Phase 81
     // Phase 83
     if (std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) { return b.caster == p->id && lowers(b, BuffStat::AttackSpeedPct, tick_); })) feat_done(*p, feat::kWearied, sink);
-    if (m.def->level >= p->level + kBestedBy) feat_done(*p, feat::kBested, sink);
-    if (const std::uint32_t first = std::exchange(p->slain_at[0], std::exchange(p->slain_at[1], tick_)); first != 0 && tick_ - first <= ticks(kThreeDownSeconds)) {
+    // (Near the top none are two levels above them: the highest creatures out in the open are of the last level but one.)
+    if (m.def->level >= std::min(p->level + kBestedBy, rules_.max_level - 1)) feat_done(*p, feat::kBested, sink);
+    if (const std::uint32_t first = counts_slain ? std::exchange(p->slain_at[0], std::exchange(p->slain_at[1], tick_)) : 0; first != 0 && tick_ - first <= ticks(kThreeDownSeconds)) {
       p->slain_at = {};  // (the next three are three others)
       feat_done(*p, feat::kThreeDown, sink);
     }

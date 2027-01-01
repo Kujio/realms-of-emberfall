@@ -60,7 +60,7 @@ FEATS = {
     "brink": ("Heal somebody who is all but dead", "Somebody else, with less than 30% of their health left. Keep your quickest healing ready, and your hand steady."),
     # Phase 83
     "three_asleep": ("Have three creatures asleep at once", "Walk into the midst of a camp and put up the lights: whatever is within a dozen paces sleeps. If one is left out, put it to sleep by itself before the others wake." + WORTH),
-    "bested": ("Slay a creature two levels above you, or more", "Consider it first ({consider}): it must be better than you by two levels at the least. Go in rested, or with company, and use all that you have."),
+    "bested": ("Slay a creature two levels above you, or more", "Consider it first ({consider}): it must be better than you by two levels at the least (from level 58 on, one of level 59 will do). Go in rested, or with company, and use all that you have."),
     "three_down": ("Slay three creatures within a minute and a half", "Find three that stand near one another, rest, and take them one straight after the other." + WORTH),
     "wearied": ("Defeat a creature while its blows are slowed", "Slow its blows with what you have learned for that, and finish it before that wears off. If it does, do it again." + WORTH),
     "front": COMPANY_FEATS["front"], "behind": COMPANY_FEATS["behind"], "kept_up": COMPANY_FEATS["kept_up"],

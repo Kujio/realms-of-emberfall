@@ -408,6 +408,7 @@ void Robot::when_dead() {
   resting_ = false;
   if (dead_since_ < 0.0) {
     dead_since_ = now();
+    let_lie_.erase(zone_id_);  // (there is one here now that is worth the way)
     Death d;
     d.level = me_->level;
     d.zone = zone_id_;
@@ -443,11 +444,19 @@ void Robot::when_dead() {
   }
 }
 
+bool Robot::asks_for(const std::string& item) const {
+  return std::any_of(me_->quests.active().begin(), me_->quests.active().end(), [&](const ActiveQuest& a) {
+    const QuestDef* q = content_.find_quest(a.id);
+    return q && std::any_of(q->steps.begin(), q->steps.end(), [&](const QuestStepDef& s) { return s.item == item; });
+  });
+}
+
 bool Robot::fetch_body() {
   for (const auto& g : guide_.goals) {
     if (g.kind != kGoalCorpse) continue;
     if (now() < tried_["bodies"]) return false;
-    if (let_lie_.contains(g.zone + std::to_string(g.npc_id))) continue;
+    // (From another zone the guide knows only that something of theirs lies there, not which.)
+    if (const auto lie = let_lie_.find(g.zone); lie != let_lie_.end() && (g.npc_id == 0 || lie->second.contains(g.npc_id))) continue;
     if (body_tries_ > 2) {
       if (now() < tried_["body"]) return false;
       body_tries_ = 0;
@@ -475,7 +484,9 @@ bool Robot::fetch_body() {
       tried_["body"] = now() + 420.0;
       tried_["sell"] = 0.0;
       // With what they wear on them again, the rest is not worth another way there.
-      if (!me_->inv.equip[static_cast<std::size_t>(EquipSlot::Primary)].empty() && !me_->inv.equip[static_cast<std::size_t>(EquipSlot::Chest)].empty()) let_lie_.insert(g.zone + std::to_string(g.npc_id));
+      const auto body = zone_->corpses().find(g.npc_id);
+      const bool asked_for = body != zone_->corpses().end() && std::any_of(body->second.items.begin(), body->second.items.end(), [&](const CorpseItem& i) { return !i.empty() && asks_for(i.stack.item_id); });
+      if (!asked_for && !me_->inv.equip[static_cast<std::size_t>(EquipSlot::Primary)].empty() && !me_->inv.equip[static_cast<std::size_t>(EquipSlot::Chest)].empty()) let_lie_[g.zone].insert(g.npc_id);
     }
     pause(2.0);
     return true;
@@ -766,11 +777,7 @@ bool Robot::sell_off(bool now_that_we_are_here) {
       const AbilityDef* a = content_.find_spell(it.spell);
       return a && a->class_id == me_->class_id && !me_->knows_spell(a->id);
     }
-    for (const auto& a : me_->quests.active())
-      if (const QuestDef* q = content_.find_quest(a.id))
-        for (const auto& s : q->steps)
-          if (s.item == it.id) return true;
-    return false;
+    return asks_for(it.id);
   };
   std::vector<std::pair<SlotCode, int>> out;
   me_->inv.for_each([&](SlotCode s, const ItemStackState& st) {

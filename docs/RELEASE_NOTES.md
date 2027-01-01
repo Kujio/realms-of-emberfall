@@ -1,6 +1,6 @@
 # Realms of Emberfall 0.76.0
 
-Levels take longer now, and there is much more to do between 35 and 50. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.75.0 can still play, but only the new one knows the new quest items. Update the server first.
+Levels take longer now, and there is much more to do between 35 and 50. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.75.0 can still play, but only the new one knows the new quest items. An old client shows the two rewards at the end of the new story by name only, without what they do, so update it before you choose. Update the server first.
 
 ## Downloads
 

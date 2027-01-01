@@ -403,7 +403,7 @@ SET_CAMPS = {
     "shattered_steppe": [("steppe_drakeling", -330.0, -60.0), ("steppe_drakeling", 420.0, 90.0), ("plains_stalker", 160.0, 200.0), ("plains_stalker", -170.0, 330.0),
                          ("ashen_acolyte", -230.0, 440.0), ("cliff_harpy", 380.0, -440.0)],
     # Phase 83: and the late road (tools/late_quests.py).
-    "frostveil_tundra": [("ice_wolf", 160.0, 260.0), ("ice_wolf", -130.0, 330.0), ("frost_spider", 200.0, 400.0), ("frost_spider", -200.0, 160.0),
+    "frostveil_tundra": [("ice_wolf", 235.0, 255.0), ("ice_wolf", -130.0, 330.0), ("frost_spider", 200.0, 400.0), ("frost_spider", -200.0, 160.0),
                          ("frost_specter", 180.0, 60.0), ("frost_specter", -300.0, -40.0), ("shadowsilk_stalker", -180.0, -330.0), ("shadowsilk_stalker", -470.0, -300.0),
                          ("shadowsilk_stalker", 250.0, -420.0)],
     "cinderspire_wastes": [("ember_scarab", -330.0, 180.0), ("magma_imp", 150.0, 380.0), ("magma_imp", -120.0, 330.0), ("cinder_drake", -300.0, 400.0)],

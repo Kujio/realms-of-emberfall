@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <tuple>
 
 #include "zone_support.hpp"
 
@@ -998,6 +999,40 @@ TEST_CASE("feats: a creature two levels above them, not one", "[lessons][feats][
     INFO(over);
     CHECK(f.done() == (over == 2));
   }
+}
+
+TEST_CASE("feats: near the top, where nothing is two levels above them, one of the last level but one will do", "[lessons][feats][highest]") {
+  const int top = content().rules.max_level;
+  for (const auto& [mine, theirs, enough] : {std::tuple{top - 3, top - 2, false}, std::tuple{top - 3, top - 1, true}, std::tuple{top - 1, top - 2, false},
+                                             std::tuple{top - 1, top - 1, true}, std::tuple{top, top - 1, true}}) {
+    Field f("warrior", mine, {}, feat::kBested);
+    const EntityId m = f.spawn(foe(theirs), 0, -2);
+    f.m(m).stunned_until = f.zone.now() + 100000;
+    f.finish(m, [&] { f.use("rising_kick", m); });
+    INFO(mine << " against " << theirs);
+    CHECK(f.done() == enough);
+  }
+  // And there is such a one, neither named nor a boss.
+  CHECK(std::any_of(content().mobs.begin(), content().mobs.end(), [&](const MobDef& d) { return d.level == top - 1 && !d.named && !d.boss; }));
+}
+
+TEST_CASE("feats: those slain before they were asked for three are none of the three", "[lessons][feats][highest]") {
+  Field f("warrior", 38, {}, feat::kPull);
+  const auto slay = [&] {
+    const EntityId m = f.spawn(foe(38), 0, -2);
+    f.m(m).stunned_until = f.zone.now() + 100000;
+    f.finish(m, [&] { f.use("rising_kick", m); });
+    f.run(5);
+  };
+  slay();
+  slay();
+  f.ask(feat::kThreeDown);
+  slay();
+  CHECK_FALSE(f.done());
+  slay();
+  CHECK_FALSE(f.done());
+  slay();
+  CHECK(f.done());
 }
 
 TEST_CASE("feats: the third within a minute and a half, and three slow ones are none", "[lessons][feats][highest]") {

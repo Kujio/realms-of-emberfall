@@ -23,6 +23,7 @@ import hall_check  # noqa: E402
 import event_check  # noqa: E402
 import first_hour_check  # noqa: E402
 import route_check  # noqa: E402
+from world_routes import line_distance  # noqa: E402
 import json
 import math
 import re
@@ -224,6 +225,7 @@ def validate(content_dir: Path) -> list[str]:
     mob_spells = c.list_of(load(content_dir / "mob_spells.json", c), "spells", "mob_spells.json")
     quests = c.list_of(load(content_dir / "quests.json", c), "quests", "quests.json")
     progression_check.check_bands(c, zones, mobs, max_level)
+    check_arrivals(c, travel, zones, mobs)
     movement = rules.get("movement") if isinstance(rules, dict) else None
     run_speed = movement.get("run_speed") if isinstance(movement, dict) else None
     if isinstance(run_speed, bool) or not isinstance(run_speed, (int, float)) or not 0 < run_speed <= 50:
@@ -1309,6 +1311,44 @@ def check_elbow_room(c: Checker, people: list[dict]) -> None:
         for b in stood[i + 1:]:
             if a.get("zone") == b.get("zone") and math.hypot(a["x"] - b["x"], a["z"] - b["z"]) < 1.0:
                 c.err(f"npc '{b['id']}' stands in '{a['id']}'")
+
+
+def patrol_way(z: dict, sp: dict) -> list[tuple[float, float]]:
+    """The points a patrol walks between (its stretch of a road, or its own route); none for whoever keeps their place, or for a
+    patrol that is wrong (reported where it is checked)."""
+    pt = sp.get("patrol")
+    if not isinstance(pt, dict):
+        return []
+    way = pt.get("route")
+    road, first, last = pt.get("road"), pt.get("from"), pt.get("to")
+    roads = z.get("roads")
+    if way is None and isinstance(roads, list) and all(type(v) is int and v >= 0 for v in (road, first, last)) and road < len(roads) and isinstance(roads[road], dict):
+        pts = roads[road].get("points")
+        way = pts[first:last + 1] if isinstance(pts, list) else None
+    if not isinstance(way, list) or not all(isinstance(p, list) and len(p) == 2 and finite_numbers({"x": p[0], "z": p[1]}, ("x", "z")) for p in way):
+        return []
+    if pt.get("loop") is True:
+        way = [*way, *way[:1]]
+    return [(p[0], p[1]) for p in way] if len(way) > 1 else []
+
+
+def check_arrivals(c: Checker, travel: list, zones: list, mobs: dict) -> None:
+    """Phase 83: whoever arrives at a travel point is not set upon before they can look about (a wolf's place lay by the
+    Frostveil Ring): no spot of a creature that attacks on sight reaches it, nor its patrol's way."""
+    zone_by_id = {z["id"]: z for z in zones if isinstance(z, dict) and isinstance(z.get("id"), str)}
+    for t in travel:
+        z = zone_by_id.get(t["zone"]) if isinstance(t, dict) and isinstance(t.get("zone"), str) else None
+        if z is None or not finite_numbers(t, ("x", "z")):
+            continue
+        for sp in z.get("spawns") or []:
+            if not isinstance(sp, dict) or not isinstance(sp.get("mob"), str) or not finite_numbers(sp, ("x", "z")):
+                continue
+            m = mobs.get(sp["mob"])
+            if not isinstance(m, dict) or m.get("guard") or m.get("civilian") or m.get("practice") or not finite_numbers(m, ("aggro_radius",)):
+                continue
+            radius = sp["radius"] if finite_numbers(sp, ("radius",)) else 0.0
+            if m["aggro_radius"] > 0 and line_distance(t["x"], t["z"], patrol_way(z, sp) or [(sp["x"], sp["z"])] * 2) < radius + m["aggro_radius"]:
+                c.err(f"zone '{z['id']}': '{sp['mob']}' at {sp['x']}, {sp['z']} would set upon whoever arrives at '{t.get('id')}'")
 
 
 def placed_npcs(npcs: list, zones: list) -> dict[str, dict]:
@@ -2543,7 +2583,9 @@ SELF_TESTS = [
     ("npcs.json", lambda d: next(n for n in d["npcs"] if n["id"] == "keeper_lowell").__setitem__("zone", "stormcrown_peaks"), "nothing to do there at level 19"),
     ("quests.json", lambda d: _quest(d, "group_front")["steps"][0].__setitem__("what", "in_front"), "feat names 'in_front', which nobody can bring off"),
     ("quests.json", lambda d: [_quest(d, q).__setitem__("prereqs", ["group_together"]) for q in ("fen_idols", "tongue_stones")], "nothing to do there at level 13"),
-    # Phase 83: how fast levels come.
+    # Phase 83: how fast levels come, and who waits at a travel point.
+    ("zones/frostveil_tundra.json", lambda d: next(s for s in d["spawns"] if s["mob"] == "ice_wolf").update(x=137.5, z=247.0), "would set upon whoever arrives at 'ring_frostveil'"),
+    ("zones/ashen_reach.json", lambda d: next(s for s in d["spawns"] if "patrol" in s).__setitem__("patrol", {"route": [[200.0, -100.0], [300.0, -101.0]]}), "would set upon whoever arrives at 'ring_ashen'"),
     ("rules.json", lambda d: d["xp"]["pace"].__setitem__("kills", 0), "rules.xp.pace: kills and quests must be in [0.01, 10]"),
     ("rules.json", lambda d: d["xp"]["pace"].__setitem__("from_level", 15), "rules.xp.pace: from_level must be at least 1 and below to_level"),
     # Phase 81: and on to level 35, with the second lessons.

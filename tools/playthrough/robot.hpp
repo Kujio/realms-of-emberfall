@@ -96,6 +96,7 @@ class Robot {
   bool no_room_ = false;  // somebody had something for them, and their pack was full
   int room() const;
   bool archer() const;  // (has abilities that take a bow)
+  bool asks_for(const std::string& item) const;  // some quest of theirs does
   bool shoots() const;
   int arrows() const;  // places free in the pack and its bags
   bool tidy();
@@ -226,7 +227,7 @@ class Robot {
   double dead_since_ = -1.0;
   int body_tries_ = 0;
   int body_deaths_ = 0;            // on the way to it
-  std::set<std::string> let_lie_;  // (zone and number) bodies with nothing in them worth another way
+  std::map<std::string, std::set<EntityId>> let_lie_;  // by zone: bodies with nothing in them worth another way
   double body_since_ = -1.0;
   std::string last_lesson_;
   int lesson_tries_ = 0;

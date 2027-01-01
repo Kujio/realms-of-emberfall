@@ -212,6 +212,10 @@ bool Robot::lull(const MobEntity& m, const std::vector<const MobEntity*>& all) {
     if (horizontal_distance(o->pos, me_->pos) > sleep->range * 0.9f) continue;
     tried_["lull " + std::to_string(o->id)] = now() + 4.0;
     if (!sleep->song) return cast(sleep, o->id);
+    if (me_->song.ability == sleep) {  // (the same song once more would only end it)
+      if (me_->song.target == o->id) return false;
+      send(proto::StopCast{});
+    }
     send(proto::CastSpell{static_cast<std::uint8_t>(gem_of(*sleep)), o->id});  // one verse of it lasts a while
     song_at_ = now() + 1.0;
     return true;
@@ -260,6 +264,8 @@ bool Robot::fight() {
     fight_since_ = now();
     if (!quest_.empty())
       if (const QuestDef* q = content_.find_quest(quest_)) set_aside(*q, "a fight without end");
+    for (const MobEntity* o : all) leave_be_[o->id] = now() + 600.0;
+    flee_until_ = now() + 40.0;  // (however well they are)
   }
   if (begun && dodge(all)) return true;
   if (begun && flee(all)) return true;

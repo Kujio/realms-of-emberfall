@@ -157,6 +157,17 @@ TEST_CASE("XP curves whose total would overflow are rejected", "[content]") {
   CHECK(error_of(d).empty());
 }
 
+TEST_CASE("the pace of levels may be a hundredth, and no less", "[content][pace]") {
+  auto d = docs(good_races());
+  for (const char* what : {"kills", "quests"}) {
+    d.rules["xp"]["pace"] = {{"from_level", 5}, {"to_level", 15}, {"kills", 0.5}, {"quests", 0.5}};
+    d.rules["xp"]["pace"][what] = 0.01;
+    CHECK(error_of(d).empty());
+    d.rules["xp"]["pace"][what] = 0.0099;
+    CHECK(error_of(d).find("rules.xp.pace") != std::string::npos);
+  }
+}
+
 TEST_CASE("a rules section that is present but not an object is an error", "[content]") {
   auto d = docs(good_races());
   d.rules["death"] = json::array();

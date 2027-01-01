@@ -300,6 +300,15 @@ TEST_CASE("group XP: con by the highest member, level floor, bonus and level-wei
   auto grey = group_xp_shares(10, {{50, true}, {10, true}}, xp, con, 50, 1.0f);
   CHECK(grey[0].xp == 0);
   CHECK(grey[1].xp == 0);
+  // Phase 83: each at the pace of their own level: the company of a level 10 costs a level 5 nothing of the full measure.
+  XpRules even = xp;
+  even.kill_pace = 1.0;
+  const auto paced = group_xp_shares(10, {{5, true}, {10, true}}, xp, con, 5, 0.25f);
+  const auto full = group_xp_shares(10, {{5, true}, {10, true}}, even, con, 5, 0.25f);
+  REQUIRE(xp.kill_pace < 1.0);
+  CHECK(paced[0].xp > 0);
+  CHECK(paced[0].xp == full[0].xp);
+  CHECK(paced[1].xp < full[1].xp);
   // Nobody in range: nothing.
   auto none = group_xp_shares(10, {{10, false}}, xp, con, 5, 0.25f);
   CHECK(none[0].xp == 0);
