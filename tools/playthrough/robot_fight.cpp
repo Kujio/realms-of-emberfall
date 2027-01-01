@@ -190,6 +190,19 @@ bool Robot::flee(const std::vector<const MobEntity*>& all) {
     for (const MobEntity* m : all) near = std::min(near, horizontal_distance(p, m->pos));
     if (near > most) most = near, to = &p;
   }
+  Vec3 aside;
+  if ((!to || horizontal_distance(*to, me_->pos) < 5.0f) && now() < away_until_) {  // (they have only just come here)
+    to = nullptr;
+    trail_.clear();  // (or a few steps on it would lead them back)
+    for (int i = 0; i < 16; ++i) {
+      const float a = static_cast<float>(i) * 0.3927f;
+      const Vec3 at{me_->pos.x + std::sin(a) * 30.0f, 0.0f, me_->pos.z + std::cos(a) * 30.0f};
+      if (!zone_->nav().empty() && !zone_->nav().walkable(at.x, at.z)) continue;
+      float near = 1e9f;
+      for (const MobEntity* m : all) near = std::min(near, horizontal_distance(at, m->pos));
+      if (!to || near > most) most = near, aside = at, to = &aside;
+    }
+  }
   if (!to || horizontal_distance(*to, me_->pos) < 5.0f) {
     flee_until_ = 0.0;
     tried_["flee"] = now() + 60.0;
@@ -265,7 +278,7 @@ bool Robot::fight() {
     if (!quest_.empty())
       if (const QuestDef* q = content_.find_quest(quest_)) set_aside(*q, "a fight without end");
     for (const MobEntity* o : all) leave_be_[o->id] = now() + 600.0;
-    flee_until_ = now() + 40.0;  // (however well they are)
+    flee_until_ = away_until_ = now() + 40.0;  // (however well they are)
   }
   if (begun && dodge(all)) return true;
   if (begun && flee(all)) return true;

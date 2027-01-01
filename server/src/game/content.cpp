@@ -182,8 +182,8 @@ void parse_rules(Parser& p, const json& rules, Rules& r) {
   const auto& pace = section(xp, "pace");
   r.xp.pace_from = p.integer(pace, "from_level", "rules.xp.pace", r.xp.pace_from, false);
   r.xp.pace_to = p.integer(pace, "to_level", "rules.xp.pace", r.xp.pace_to, false);
-  r.xp.kill_pace = p.dbl(pace, "kills", "rules.xp.pace", r.xp.kill_pace);
-  r.xp.quest_pace = p.dbl(pace, "quests", "rules.xp.pace", r.xp.quest_pace);
+  r.xp.kill_pace = p.number(pace, "kills", "rules.xp.pace", r.xp.kill_pace, false);
+  r.xp.quest_pace = p.number(pace, "quests", "rules.xp.pace", r.xp.quest_pace, false);
   const auto& cm = section(xp, "con_multipliers");
   const char* con_names[kConCount] = {"grey", "green", "blue", "white", "yellow", "red"};
   for (std::size_t i = 0; i < kConCount; ++i) r.xp.con_multipliers[i] = p.dbl(cm, con_names[i], "rules.xp.con_multipliers", r.xp.con_multipliers[i]);

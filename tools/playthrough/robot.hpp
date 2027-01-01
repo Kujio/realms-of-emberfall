@@ -200,6 +200,7 @@ class Robot {
   std::vector<Spot> danger_;
   std::vector<Vec3> trail_;  // where it has come by, while nothing was after it
   double flee_until_ = 0.0;
+  double away_until_ = 0.0;  // ... and they are to get away whatever it takes
   std::vector<float> cost_;  // (of plan(): kept to save the room)
   std::vector<std::int32_t> from_;
   std::size_t path_at_ = 0;
@@ -249,6 +250,7 @@ class Robot {
   void mind_step();  // sees what the quest they are at asks for by now
   std::string feat_;   // the feat its step asks for ("" = none)
   const AbilityDef* to_use_ = nullptr;
+  bool to_charm_ = false;  // their step asks for a charm: no servant of their own meanwhile
   std::string progress_;
   double progress_at_ = 0.0;
   struct Headway {

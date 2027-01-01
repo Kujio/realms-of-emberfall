@@ -1346,8 +1346,10 @@ def check_arrivals(c: Checker, travel: list, zones: list, mobs: dict) -> None:
             m = mobs.get(sp["mob"])
             if not isinstance(m, dict) or m.get("guard") or m.get("civilian") or m.get("practice") or not finite_numbers(m, ("aggro_radius",)):
                 continue
-            radius = sp["radius"] if finite_numbers(sp, ("radius",)) else 0.0
-            if m["aggro_radius"] > 0 and line_distance(t["x"], t["z"], patrol_way(z, sp) or [(sp["x"], sp["z"])] * 2) < radius + m["aggro_radius"]:
+            # A patrol keeps to its way; any other has its home somewhere in the spot, and strays from there.
+            way = patrol_way(z, sp)
+            strays = 0.0 if way else sum(d[k] for d, k in ((sp, "radius"), (m, "wander_radius")) if finite_numbers(d, (k,)))
+            if m["aggro_radius"] > 0 and line_distance(t["x"], t["z"], way or [(sp["x"], sp["z"])] * 2) < strays + m["aggro_radius"]:
                 c.err(f"zone '{z['id']}': '{sp['mob']}' at {sp['x']}, {sp['z']} would set upon whoever arrives at '{t.get('id')}'")
 
 

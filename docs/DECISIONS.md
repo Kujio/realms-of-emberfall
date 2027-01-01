@@ -3634,6 +3634,7 @@ is another game's race name, and it was replaced.
 
 - **The curve is as it was; kills and quests pay less.** The database keeps a character's total experience, so a steeper curve would have taken levels away from everybody. Now nobody loses anything, and what lies ahead takes longer.
 - **The first five levels are as before.** They teach the game, and Phase 78 tuned them. From level 5 the pay goes down evenly until level 15, and from there a kill pays 35 % and a quest 45 % of what it did. For a kill the level of the player counts, for a quest the level of the quest: one of level 6 pays a little less to whoever does it at level 4.
+- **The curve is read as it always was** (by way of a float). Read more exactly, it moves by a few points, and a character who stands right at the start of a level would be a level lower. A test holds the totals.
 - **In a group each is paid at their own pace.** Otherwise somebody of level 5 would get less for walking with somebody of level 10.
 - **A death costs half as much** (5 % of the level, from 10 %). With slower levels, the same share would have cost three times the time.
 - **Coin was left alone.** More creatures per level means more coin per level. Prices past level 35 are steep, and a level is worth more anyway.

@@ -107,7 +107,7 @@ The protocol stays at v49 and the database at schema v20. Clients of 0.75.0 can 
   | Robot player, game hours to level | 10 | 15 | 20 | 35 | 40 | 50 |
   |---|---|---|---|---|---|---|
   | 0.75.0 | about 1 | | about 3 | 6 to 10 | | |
-  | 0.76.0 | 0.9 to 1.4 | 2.4 to 3.5 | 5.3 to 7.3 | 19 to 34 | 26 to 50 | 45 to 98 |
+  | 0.76.0 (two climbs) | 0.9 to 2.0 | 2.4 to 3.7 | 5.0 to 7.3 | 17 to 34 | 25 to 50 | 45 to 98 |
 
   The robot never reads or looks around, so a person takes longer.
 - **The Last Post** (`tools/late_quests.py`): a story in twelve parts, from level 36 to 50, through the Frostveil Tundra, the Cinderspire Wastes and the Ashen Reach, about sixty years of letters nobody delivered. A choice of neck piece and a title at the end.
@@ -118,7 +118,7 @@ The protocol stays at v49 and the database at schema v20. Clients of 0.75.0 can 
 - **People who stood as block figures** since Phases 13 to 65 (33 of them: soulbinders, bounty clerks, stewards and others) have proper looks.
 - **The hall-stewards stood in the muster-masters**, in the same spot in each city, since Phase 77. They have moved, and the validator refuses it now, as it does creatures that would set upon whoever arrives at a Druid ring or another travel point.
 - **The robot plays to level 50.** It has learned to use spells that fall on an area, to put a second foe to sleep, to keep away from what has killed it twice and to hire company when a hunt goes badly.
-- **What the robot did**: all fourteen classes went from level 1 to 50, the warrior fastest (45 hours, 5 deaths), the shaman slowest (98 hours, 55 deaths). Of the 296 quests up to level 50 that `--quests` tries, each by itself, 294 were done; the other two (the Drowned Admiral and the Pale Abbot) depend on the dice.
+- **What the robot did**: all fourteen classes went from level 1 to 50, twice. The warrior was the fastest both times (45 and 47 hours, 5 and 10 deaths); the slowest took 98 and 88. Of the 296 quests up to level 50 that `--quests` tries, each by itself, 294 were done; the other two (the Drowned Admiral and the Pale Abbot) depend on the dice.
 - **What it had to learn on the way**: an archer keeps to the bow and buys arrows; a body that costs three more deaths to reach waits; whoever cannot see their target goes nearer; and a fight that goes on for twenty minutes is reported and left.
 - Tests for the pace, the four feats, the story and the lessons.
 

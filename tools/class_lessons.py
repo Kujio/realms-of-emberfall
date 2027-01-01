@@ -584,8 +584,8 @@ TARGETS = {  # what no straw dummy will do for
     "sanctified_flame": "It harms only the undead: the restless and the drowned dead, skeletons and their like. A straw dummy does not feel it.",
     "dawns_judgment": "It harms only the undead: the restless dead, skeletons, wraiths and their like. A straw dummy does not feel it.",
     "quick_shot": f"It takes a bow in hand and arrows in the ammo slot; any provisioner sells arrows. {DUMMY}",
-    "coax_will": "It works on a living creature that is not too strong for it. A straw dummy has no will to bend.",
-    "captivate_will": "It works on a living creature that is not too strong for it. A straw dummy has no will to bend.",
+    "coax_will": "It works on a living creature that is not too strong for it, and only while you have no other servant. A straw dummy has no will to bend.",
+    "captivate_will": "It works on a living creature that is not too strong for it, and only while you have no other servant: send yours away first. A straw dummy has no will to bend.",
 }
 
 

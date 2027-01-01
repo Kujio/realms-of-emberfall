@@ -318,6 +318,8 @@ void Robot::mind_step() {
   const QuestStepDef* s = a && a->step >= 0 && a->step < static_cast<int>(q->steps.size()) ? &q->steps[static_cast<std::size_t>(a->step)] : nullptr;
   feat_ = s && s->act == act::kFeat ? s->what : "";
   if (!s || s->act != act::kAbility) to_use_ = nullptr;
+  const AbilityDef* asked = s && s->act == act::kAbility && !s->what.empty() ? content_.find_spell(s->what) : nullptr;
+  to_charm_ = asked && asked->has(EffectType::Charm);
 }
 
 bool Robot::do_quests() {
@@ -476,9 +478,11 @@ bool Robot::use(const AbilityDef& a) {
   }
   to_use_ = &a;
   doing("tries an ability");
-  if (a.has(EffectType::SummonPet) && me_->pet != 0) {  // one at a time: the one they have is sent away
-    if (now() >= tried_["dismiss"]) send(proto::PetCommand{static_cast<std::uint8_t>(PetOrder::Dismiss), 0});
-    tried_["dismiss"] = now() + 3.0;
+  if ((a.has(EffectType::SummonPet) || a.has(EffectType::Charm)) && me_->pet != 0) {  // one at a time: the one they have is sent away
+    if (now() >= tried_["dismiss"]) {
+      send(proto::PetCommand{static_cast<std::uint8_t>(PetOrder::Dismiss), 0});
+      tried_["dismiss"] = now() + 3.0;
+    }
     return true;
   }
   if (a.target == TargetType::Self || a.target == TargetType::Friendly || a.target == TargetType::Group || (a.target == TargetType::Area && a.range <= 0.0f)) {

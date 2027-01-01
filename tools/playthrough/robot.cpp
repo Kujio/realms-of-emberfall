@@ -582,7 +582,7 @@ bool Robot::keep_up() {
     doing("casts");
     return true;
   };
-  if (const AbilityDef* a = kit_.best(Use::Pet); a && (me_->pet == 0 || !mob(me_->pet)))
+  if (const AbilityDef* a = kit_.best(Use::Pet); a && !to_charm_ && (me_->pet == 0 || !mob(me_->pet)))
     if (lay(a, id_, 15.0)) return true;
   for (const Use u : {Use::SelfBuff, Use::FriendBuff})
     for (const AbilityDef* a : kit_.of(u))
