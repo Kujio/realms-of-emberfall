@@ -1333,6 +1333,7 @@ Content parse_content(const ContentDocs& docs) {
       m.respawn_seconds = p.num(j, "respawn_seconds", w, 60.0f);
       m.stun_immune = p.boolean(j, "stun_immune", w, false);
       m.charm_immune = p.boolean(j, "charm_immune", w, false, false);
+      m.spell_mult = p.opt(j, "spell_mult", w, 1.0f);
       m.guard = p.boolean(j, "guard", w, false, false);
       m.civilian = p.boolean(j, "civilian", w, false, false);
       m.practice = p.boolean(j, "practice", w, false, false);
@@ -1352,7 +1353,8 @@ Content parse_content(const ContentDocs& docs) {
               {"proc", MobSpecialType::Proc},       {"cast", MobSpecialType::Cast},        {"aoe", MobSpecialType::Aoe},
               {"enrage", MobSpecialType::Enrage},   {"enrage_timer", MobSpecialType::EnrageTimer},
               {"rampage", MobSpecialType::Rampage}, {"summon", MobSpecialType::Summon},    {"adds", MobSpecialType::Adds},
-              {"support", MobSpecialType::Support}, {"stage", MobSpecialType::Stage}};
+              {"support", MobSpecialType::Support}, {"stage", MobSpecialType::Stage},
+              {"bond", MobSpecialType::Bond}};
           MobSpecial s;
           const std::string type = p.str(sp[k], "type", ws);
           bool known = false;
@@ -1377,6 +1379,11 @@ Content parse_content(const ContentDocs& docs) {
           s.arms = p.integer(sp[k], "arms", ws, 1, false);
           s.spots = p.integer(sp[k], "spots", ws, 1, false);
           s.charge = p.boolean(sp[k], "charge", ws, false, false);
+          s.need = p.integer(sp[k], "need", ws, 0, false);
+          s.apart = p.opt(sp[k], "apart", ws, 0.0f);
+          s.stacks = p.integer(sp[k], "stacks", ws, 1, false);
+          if (const std::string kind = p.str(sp[k], "kind", ws, false, "leave"); !parse_strike_kind(kind, s.kind))
+            errors.push_back(ws + ": unknown kind '" + kind + "'");
           s.name = p.str(sp[k], "name", ws, false);
           s.from = p.opt(sp[k], "from", ws, 1.0f);
           s.until = p.opt(sp[k], "until", ws, 0.0f);

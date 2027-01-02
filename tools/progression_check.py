@@ -8,10 +8,13 @@ import math
 
 # How far a camp may stray from its zone's band (bosses and named rares may sit at the top of it).
 BAND_SLACK = 2
-SPECIAL_TYPES = {"proc", "cast", "aoe", "enrage", "enrage_timer", "rampage", "summon", "adds", "support", "stage"}
+SPECIAL_TYPES = {"proc", "cast", "aoe", "enrage", "enrage_timer", "rampage", "summon", "adds", "support", "stage", "bond"}
 MAX_SPECIALS = 12  # of one mob, and of those
 MAX_STAGES = 6  # (Phase 61) so many stages
 MOB_SPELL_EFFECTS = {"damage", "dot", "debuff", "slow", "snare", "root", "stun", "fear", "mez"}
+STRIKE_KINDS = ("leave", "share", "hold")  # Phase 85
+FEWEST_RAIDERS = 12  # what a raid's fights are made for (server strikes.hpp kFewestRaiders), and ...
+GATHER_FROM = 20.0  # ... from how far off people come to stand in one (kGatherFrom)
 SUPPORT_SPELL_EFFECTS = {"heal", "hot", "buff"}  # Phase 15: friendly mob spells, cast by support specials
 
 
@@ -47,7 +50,14 @@ def check_strike(c, w: str, s: dict, run_speed: float) -> None:
     if not isinstance(shape, str) or shape not in STRIKE_SHAPES:
         c.err(f"{w}: unknown shape '{shape}'")
         return
+    if s.get("kind", "leave") not in STRIKE_KINDS:
+        c.err(f"{w}: unknown kind '{s.get('kind')}'")
+        return
+    if s.get("kind") != "hold" and ("need" in s or "apart" in s):
+        c.err(f"{w}: 'need' and 'apart' are for marks to hold")
     if "warn" not in s:
+        if "kind" in s:
+            c.err(f"{w}: a kind of strike needs a wind-up ('warn')")
         if any(k in s for k in ("shape", "width", "arms", "spots", "charge")):
             c.err(f"{w}: shape, width, arms, spots and charge need a wind-up ('warn')")
         return
@@ -62,8 +72,9 @@ def check_strike(c, w: str, s: dict, run_speed: float) -> None:
     on_self = s.get("center", "target") == "self"
     if not isinstance(charge, bool):
         c.err(f"{w}: charge must be true or false")
-    if not 1 <= warn <= 6:
-        c.err(f"{w}: warn must be 1..6 seconds")
+    gathers = s.get("kind", "leave") != "leave"  # Phase 85: for people to come and stand in
+    if not 1 <= warn <= (9 if gathers else 6):
+        c.err(f"{w}: warn must be 1..{9 if gathers else 6} seconds")
     elif warn >= c.number(s, "every", w):
         c.err(f"{w}: warn must be shorter than 'every'")
     if shape == "circle" and width != 0:
@@ -80,7 +91,7 @@ def check_strike(c, w: str, s: dict, run_speed: float) -> None:
     if not 1 <= arms <= MAX_STRIKE_AREAS or (shape in ("circle", "ring") and arms != 1):
         c.err(f"{w}: a cone or line may have 1..8 arms, other shapes one")
         return
-    if not 1 <= spots <= MAX_STRIKE_AREAS or (spots != 1 and (shape != "circle" or on_self)):
+    if not 1 <= spots <= MAX_STRIKE_AREAS or (spots != 1 and s.get("kind") != "hold" and (shape != "circle" or on_self)):
         c.err(f"{w}: a circle round the target may mark 1..8 spots, other strikes one")
     if charge and (shape != "line" or arms != 1):
         c.err(f"{w}: a charge is a line with one arm")
@@ -88,9 +99,60 @@ def check_strike(c, w: str, s: dict, run_speed: float) -> None:
         c.err(f"{w}: a cone or line starts at the mob and goes for its target: it has no center")
     if shape == "ring" and not on_self:
         c.err(f"{w}: a ring lies round the mob (center self)")
+    if gathers:
+        check_gathering(c, w, s, warn, reach, spots, on_self, run_speed)
+        return
     least = STRIKE_NOTICE + strike_escape(shape, reach, width, arms) / run_speed
     if warn < least - 0.005:
         c.err(f"{w}: nobody could walk out of this strike in time: warn must be at least {least:.2f} seconds")
+
+
+def check_gathering(c, w: str, s: dict, warn: float, reach: float, spots: int, on_self: bool, run_speed: float) -> None:
+    """Phase 85: a strike that people are to stand in (server/src/game/strikes.hpp StrikeKind) can be come to, and held."""
+    if s.get("shape", "circle") != "circle":
+        c.err(f"{w}: what people are to stand in is a circle")
+    if s["kind"] == "share" and (on_self or spots != 1):
+        c.err(f"{w}: a shared strike is one circle at its target")
+    if s["kind"] == "hold":
+        need, apart = c.integer(s, "need", w), c.number(s, "apart", w)
+        if not on_self:
+            c.err(f"{w}: marks to hold lie round the mob (center self)")
+        if not 1 <= need <= 6:
+            c.err(f"{w}: marks to hold need 'need' of 1..6 people in each")
+        if need * spots > FEWEST_RAIDERS:
+            c.err(f"{w}: its marks need more people than the smallest raid has")
+        if not reach < apart <= 25:
+            c.err(f"{w}: marks to hold lie 'apart' metres off: more than their range, 25 at the most")
+        elif 1 < spots <= MAX_STRIKE_AREAS and 2 * apart * math.sin(math.pi / spots) < 2 * reach + 1:
+            c.err(f"{w}: its marks would run into each other: further apart, or fewer, or smaller")
+    least = STRIKE_NOTICE + GATHER_FROM / run_speed
+    if warn < least - 0.005:
+        c.err(f"{w}: nobody could get there in time: warn must be at least {least:.2f} seconds")
+
+
+def check_together(c, mid: str, s: dict, mobs: dict, spells: dict) -> None:
+    """Phase 85: what lies on one ever more heavily, and two that fall together."""
+    w, t = f"mob '{mid}'", s.get("type")
+    if "stacks" in s:
+        if t not in ("proc", "cast"):
+            c.err(f"{w}: only a proc or cast lays its effect on again and again ('stacks')")
+        if not 2 <= c.integer(s, "stacks", w) <= 20:
+            c.err(f"{w}: stacks must be 2..20")
+        kinds = {e.get("type") for e in (spells.get(s.get("effect")) or {}).get("effects", [])}
+        if kinds - {"debuff", "dot", "damage"}:
+            c.err(f"{w}: what stacks up is a debuff or damage over time")
+        if kinds and not kinds & {"debuff", "dot"}:
+            c.err(f"{w}: what stacks up has to last")
+    if t == "bond":
+        twin = mobs.get(s["mob"]) if isinstance(s.get("mob"), str) else None
+        if twin is None or s.get("mob") == mid:
+            c.err(f"{w}: its bond is with unknown mob '{s.get('mob')}'")
+        elif not any(x.get("type") == "bond" and x.get("mob") == mid for x in twin.get("specials", [])):
+            c.err(f"{w}: '{s.get('mob')}' is not bound to it in turn")
+        if not 5 <= c.number(s, "seconds", w) <= 60:
+            c.err(f"{w}: a bond needs 'seconds' of 5..60")
+        if not 0 < c.number(s, "value", w) <= 1:
+            c.err(f"{w}: a bond needs the 'value' of its health (0, 1] it gets up with")
 
 
 def check_stages(c, mid: str, specials: list[dict]) -> None:
@@ -114,8 +176,8 @@ def check_stages(c, mid: str, specials: list[dict]) -> None:
             c.err(f"{w}: only a stage has a name")
         since = c.number(s, "from", f"{w} {t}") if "from" in s else 1.0
         until = c.number(s, "until", f"{w} {t}") if "until" in s else 0.0
-        if (since != 1 or until != 0) and t in ("stage", "adds", "enrage", "enrage_timer"):
-            c.err(f"{w}: 'from' and 'until' are for what it does over and over (not stage, adds, enrage or enrage_timer)")
+        if (since != 1 or until != 0) and t in ("stage", "adds", "enrage", "enrage_timer", "bond"):
+            c.err(f"{w}: 'from' and 'until' are for what it does over and over (not stage, adds, enrage, enrage_timer or bond)")
         if not 0 <= until < since <= 1:
             c.err(f"{w}: 'from' and 'until' must satisfy 0 <= until < from <= 1")
     if stages > MAX_STAGES:
@@ -215,6 +277,7 @@ def check_mobs(c, mobs: dict, mob_spells: list[dict], factions: list[dict], race
             if t in ("cast", "aoe", "summon") and not 2 <= float(s.get("every", 0)) <= 600:
                 c.err(f"mob '{mid}': {t} needs 'every' of 2..600 seconds")
             check_strike(c, f"mob '{mid}' {t}", s, run_speed)
+            check_together(c, mid, s, mobs, {x.get("id"): x for x in mob_spells})
             if t == "adds":
                 add = mobs.get(s.get("mob", ""))
                 if add is None:

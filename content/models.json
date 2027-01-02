@@ -2911,6 +2911,79 @@
       }
     },
     {
+      "id": "eb_kiln_golem",
+      "scene": "res://assets/models/emberfall_beasts/kiln_golem.glb",
+      "scale": 0.95,
+      "nameplate_height": 2.25,
+      "collision_radius": 0.6,
+      "yaw_offset_deg": 180,
+      "animations": "eb_kiln_golem",
+      "vertex_colors": true,
+      "placeholder": {"shape": "upright", "color": "#a5583a"}
+    },
+    {
+      "id": "eb_mason_orrek",
+      "scene": "res://assets/models/emberfall_beasts/mason_orrek.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.25,
+      "collision_radius": 0.55,
+      "yaw_offset_deg": 180,
+      "animations": "eb_mason_orrek",
+      "vertex_colors": true,
+      "wields": ["Weapon"],
+      "placeholder": {"shape": "upright", "color": "#6b4a30"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [0.0, -0.09, 0.012], "scale": 1.1},
+        "carry": {"bone": "Chest", "position": [0.0, -0.05, 0.55], "scale": 1.1},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.1}
+      }
+    },
+    {
+      "id": "eb_mason_ildra",
+      "scene": "res://assets/models/emberfall_beasts/mason_ildra.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.25,
+      "collision_radius": 0.5,
+      "yaw_offset_deg": 180,
+      "animations": "eb_mason_ildra",
+      "vertex_colors": true,
+      "wields": ["Weapon"],
+      "placeholder": {"shape": "upright", "color": "#b5832e"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [0.0, -0.08, 0.012], "scale": 1.1},
+        "carry": {"bone": "Chest", "position": [0.0, -0.05, 0.55], "scale": 1.1},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.1}
+      }
+    },
+    {
+      "id": "eb_broodwarden",
+      "scene": "res://assets/models/emberfall_beasts/broodwarden.glb",
+      "scale": 1.0,
+      "nameplate_height": 2.05,
+      "collision_radius": 0.4,
+      "yaw_offset_deg": 180,
+      "animations": "eb_broodwarden",
+      "vertex_colors": true,
+      "wields": ["Weapon"],
+      "placeholder": {"shape": "upright", "color": "#8c2f1e"},
+      "attachments": {
+        "main_hand": {"bone": "RightHand", "position": [0.0, -0.044, 0.012], "scale": 1.1},
+        "carry": {"bone": "Chest", "position": [0.0, -0.05, 0.4], "scale": 1.1},
+        "head": {"bone": "Head", "position": [0.0, 0.15, 0.0], "scale": 1.1}
+      }
+    },
+    {
+      "id": "eb_old_drake",
+      "scene": "res://assets/models/emberfall_beasts/old_drake.glb",
+      "scale": 0.95,
+      "nameplate_height": 1.65,
+      "collision_radius": 0.65,
+      "yaw_offset_deg": 180,
+      "animations": "eb_old_drake",
+      "vertex_colors": true,
+      "placeholder": {"shape": "low", "color": "#8d877d"}
+    },
+    {
       "id": "eb_moss_golem",
       "scene": "res://assets/models/emberfall_beasts/moss_golem.glb",
       "scale": 0.95,
@@ -3235,6 +3308,36 @@
     {
       "id": "eb_orc_warlord",
       "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.83}, "run": {"clip": "Run", "ground_speed": 3.2}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack", "from": 0.36}, "sit": {"clip": "Sit"}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_kiln_golem",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.47}, "run": {"clip": "Run", "ground_speed": 1.44}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack", "from": 0.36}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_mason_orrek",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.85}, "run": {"clip": "Run", "ground_speed": 3.21}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack", "from": 0.36}, "sit": {"clip": "Sit"}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_mason_ildra",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.85}, "run": {"clip": "Run", "ground_speed": 3.21}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack2", "from": 0.36}, "sit": {"clip": "Sit"}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_broodwarden",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.82}, "run": {"clip": "Run", "ground_speed": 3.26}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Attack2", "from": 0.36}, "sit": {"clip": "Sit"}},
+      "walk_run_threshold": 2.4,
+      "blend": 0.15
+    },
+    {
+      "id": "eb_old_drake",
+      "clips": {"idle": {"clip": "Idle"}, "walk": {"clip": "Walk", "ground_speed": 0.43}, "run": {"clip": "Run", "ground_speed": 1.53}, "attack1": {"clip": "Attack"}, "attack2": {"clip": "Attack2"}, "hit": {"clip": "Hit"}, "death": {"clip": "Death"}, "cast": {"clip": "Cast"}, "release": {"clip": "Breath", "from": 0.24}},
       "walk_run_threshold": 2.4,
       "blend": 0.15
     },

@@ -9,6 +9,7 @@ uniform float reach = 5.0;    // metres out
 uniform float width = 0.0;    // ring: safe middle; cone: half its angle, radians; line: half its width
 uniform float fill = 0.0;     // 0..1
 uniform float glow = 1.0;     // 1 while it is coming; the flash as it lands
+uniform int kind = 0;         // Phase 85, game/strikes.hpp StrikeKind: 1 share, 2 hold: to be stood in, so it closes inward
 uniform vec4 floor_color : source_color = vec4(0.93, 0.08, 0.05, 1.0);
 uniform vec4 edge_color : source_color = vec4(1.0, 0.75, 0.35, 1.0);
 
@@ -39,7 +40,13 @@ void fragment() {
 	if (inside < 0.0) {
 		discard;
 	}
+	if (kind != 0) {
+		along = 1.0 - along;
+	}
 	float edge = 1.0 - smoothstep(0.12, 0.34, inside);
+	if (kind != 0) {  // a second ring inside the first: told apart without its colour
+		edge = max(edge, 1.0 - smoothstep(0.05, 0.14, abs(inside - reach * 0.28)));
+	}
 	float filled = 1.0 - step(fill, along);
 	float front = filled * smoothstep(fill - 0.06, fill, along);
 	ALBEDO = mix(floor_color.rgb, edge_color.rgb, clamp(edge + front * 0.6, 0.0, 1.0));

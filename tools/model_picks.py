@@ -60,6 +60,7 @@ MOB_MODELS: dict[str, str] = {
     'an ironstone golem': 'pf_furnace_golem', 'an obsidian sentinel': 'pf_furnace_golem',
     'an obsidian warden': 'pf_furnace_golem', 'an ogre brute': 'eb_ogre',
     'an outlaw marksman': 'pf_crossbowman', 'drowned bones': 'pf_undead_seaman',
+    'Gatewarden Korrum': 'eb_kiln_golem', 'Mason Orrek': 'eb_mason_orrek', 'Mason Ildra': 'eb_mason_ildra', 'Broodwarden Sethra': 'eb_broodwarden',  # Phase 85
 }
 
 # Creatures (Polyfork animals, with their own clips; tools/model_picks.py keeps them apart from the
@@ -80,6 +81,7 @@ MOB_MODELS.update({
     'Gnawbone': 'pf_cave_rat',
     'Grimjaw the Ancient': 'pf_wolf',
     'Scorchwing': 'eb_cinder_drake',
+    'Old Ashback': 'eb_old_drake',  # Phase 85
     'Silkmother Ysk': 'pf_orb_weaver',
     'The Emberwyrm': 'pf_red_dragon',
     'The Tunnel Queen': 'pf_ant_queen',

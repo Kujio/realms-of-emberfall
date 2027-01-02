@@ -133,6 +133,7 @@ struct MobSpawn {
   // Dungeons: place the group in a room instead ("entrance", "boss", "all", or a room index). Resolved
   // to x/z/radius when the content loads ("all" becomes one group per room besides entrance and boss).
   std::string room{};
+  std::vector<int> except{};  // Phase 85: ... but for these ("all"): somebody else holds them
   // A named rare: when a member respawns, `rare_chance` of the time it is `rare` instead (one at a time).
   std::string rare{};
   float rare_chance = 0.0f;
@@ -521,7 +522,13 @@ struct LootTable {
 // `from`, until it first falls to `until`. (By the lowest its health has been: healed up again, it does not go back.)
 // `message` is said aloud when it fires.
 // Phase 15: Support heals or buffs an ally in the fight (a friendly mob spell).
-enum class MobSpecialType : std::uint8_t { Proc, Cast, Aoe, Enrage, EnrageTimer, Rampage, Summon, Adds, Support, Stage };
+//   bond         Phase 85: it and mob `mob` fall together or not at all: brought down while the other still stands, it lies
+//                there and nothing touches it; if the other is not brought down within `seconds`, it gets up again with
+//                `value` of its health
+// Phase 85: a strike of another `kind` (strikes.hpp StrikeKind) is for people to stand in: together, or `need` in each of
+// `spots` marks `apart` metres from the creature. A proc or cast with `stacks` lays its effect on ever more heavily, so
+// many times at the most.
+enum class MobSpecialType : std::uint8_t { Proc, Cast, Aoe, Enrage, EnrageTimer, Rampage, Summon, Adds, Support, Stage, Bond };
 struct MobSpecial {
   MobSpecialType type = MobSpecialType::Proc;
   std::string effect;  // content/mob_spells.json id
@@ -542,6 +549,11 @@ struct MobSpecial {
   int arms = 1;
   int spots = 1;
   bool charge = false;
+  // Phase 85: for a raid to do together
+  StrikeKind kind = StrikeKind::Leave;
+  int need = 0;
+  float apart = 0.0f;
+  int stacks = 1;
   std::string message;
   // Phase 61: fights in stages
   std::string name;    // stage: what it is called
@@ -560,7 +572,7 @@ struct MobDef {
   float scale = 1.0f;
   float hp_mult = 1.0f;
   float damage_mult = 1.0f;
-  float spell_mult = 1.0f;     // Phase 66: of its spells and strikes; not in the content (a delve sets it)
+  float spell_mult = 1.0f;     // Phase 66: of its spells and strikes (a delve makes it more; Phase 85: a raid's have more of their own)
   float attack_delay = 2.5f;
   float run_speed = 6.0f;
   float aggro_radius = 0.0f;

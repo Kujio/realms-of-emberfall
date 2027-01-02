@@ -1,3 +1,26 @@
+# Realms of Emberfall 0.78.0
+
+The two raid dungeons ask for a team now, and there are five new bosses on the way through them. **The protocol is v50: everybody needs the new client**, and an old one is told so when it connects. The database is unchanged (schema v20). Update the server and the clients together.
+
+## Downloads
+
+- `EmberfallSetup-0.78.0.exe`: Windows installer (per-user, no administrator prompt).
+- `EmberfallClient.exe`: the same client as one portable file.
+- `emberfall-server-0.78.0-docker.tar.gz`: the server image (`docker load < file`), also on GHCR.
+- `SHA256SUMS.txt`: checksums.
+
+The Windows builds are not code-signed: SmartScreen asks once (More info → Run anyway).
+
+## What is new
+
+- **Blue marks are for standing in.** In the two raid dungeons some marks on the ground have to be held: so many people in each, or it hits everybody. Another is a blow too heavy for one, divided among all who stand in it together. A count over each mark shows how many are there, and for those to hold also how many it takes.
+- **Tanks have to take turns.** Some bosses wear down whoever holds them, a little more each time. The number on the icon says how far it has gone. Somebody else has to taunt the boss away until it has worn off.
+- **Five new bosses on the way.** Gatewarden Korrum and the masons Orrek and Ildra in the Obsidian Citadel, Broodwarden Sethra and Old Ashback in the Emberwyrm's Lair. The two masons fall together or not at all. Each has a model made for it, three epic pieces of its own, and a lockout of 20 hours like the other raid bosses.
+- **The Obsidian Tyrant and the Emberwyrm are much harder.** They used to fall in about a minute. Now it takes five to seven, and a raid that works together. Bring at least twelve at level 60, with good gear.
+- **Raid dungeons grow with the raid.** Everything in them has more health, and hits a little harder (35 % at the most), for each player beyond twelve.
+- **A new title and a new deed** for all five of the new bosses.
+- **High Priest Vaurn is milder.** One player with hired company has a fair chance against him now.
+
 # Realms of Emberfall 0.77.0
 
 There is a story for the last ten levels now, and something to do alone at every one of them. The protocol is still v49 and the database is unchanged (schema v20): clients of 0.76.0 can still play, but only the new one knows the new quest items and creatures by sight. An old client shows the two rewards at the end of the story by name only, so update it before you choose. It also does not know the new camps on the Stormcrown, so movement can stutter near them. Update the server first.

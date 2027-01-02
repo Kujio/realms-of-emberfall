@@ -234,7 +234,7 @@ void Zone::pet_think(MobEntity& m, ZoneSink& sink) {
   // A mob walking home (leashing) is no longer a fight: forget it.
   auto fightable = [&](EntityId id) -> MobEntity* {
     MobEntity* x = hostile_mob(id);
-    return x && x->state != AiState::Leash ? x : nullptr;
+    return x && !x->untouchable() ? x : nullptr;
   };
   MobEntity* t = fightable(m.pet_target);
   if (!t) m.pet_target = 0;
@@ -256,7 +256,7 @@ void Zone::pet_think(MobEntity& m, ZoneSink& sink) {
         MobEntity* op = find_mob(oid);
         if (!op) continue;
         MobEntity& o = *op;
-        if (!o.alive() || o.is_pet() || o.state == AiState::Leash) continue;
+        if (!o.alive() || o.is_pet() || o.untouchable()) continue;
         if (!o.threat.contains(owner->id) && !o.threat.contains(m.id)) continue;
         const float d = horizontal_distance(o.pos, owner->pos);
         if (d <= best) {
@@ -303,7 +303,7 @@ void Zone::pet_swing(MobEntity& pet, MobEntity& target, ZoneSink& sink) {
   PlayerEntity* owner = find(pet.owner);
   if (!owner) return;
   mark_combat(*owner);
-  if (target.state == AiState::Leash) {
+  if (target.untouchable()) {
     combat_event(target.pos, pet.id, target.id, CombatKind::Evade, 0, "", sink);
     pet.pet_target = 0;
     return;
@@ -319,7 +319,7 @@ void Zone::pet_swing(MobEntity& pet, MobEntity& target, ZoneSink& sink) {
 }
 
 void Zone::mob_swing_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink, bool extra) {
-  if (!m.alive() || !pet.alive() || !pet.is_pet()) return;
+  if (!m.alive() || m.down_until != 0 || !pet.alive() || !pet.is_pet()) return;
   const AttackerView a{m.def->level, m.stats.offense, m.stats.hit, 0.0f,
                        std::max(0.1f, 1.0f + stat_total(m.buffs, BuffStat::MeleeDamagePct) / 100.0f) * (1.0f + m.enrage_pct / 100.0f)};  // Phase 18: enraged at pets too
   const int avoid = pet.stats.avoid_skill;
@@ -370,8 +370,8 @@ void Zone::damage_pet(MobEntity& pet, int damage, EntityId source, ZoneSink& sin
 
 // Phase 12: a city guard and a wild monster fighting each other.
 void Zone::mob_swing_mob(MobEntity& m, MobEntity& target, ZoneSink& sink) {
-  if (!m.alive() || !target.alive() || !mobs_hostile(m, target)) return;
-  if (target.state == AiState::Leash) {  // walking home to reset: it cannot be hurt
+  if (!m.alive() || m.down_until != 0 || !target.alive() || !mobs_hostile(m, target)) return;
+  if (target.untouchable()) {  // walking home to reset: it cannot be hurt
     combat_event(target.pos, m.id, target.id, CombatKind::Evade, 0, "", sink);
     m.threat.remove(target.id);
     return;

@@ -8,6 +8,7 @@ from __future__ import annotations
 import far_quests
 import last_quests
 import late_quests
+import raids
 from class_lessons import last_final_lessons, last_higher_lessons, last_highest_lessons, last_lessons
 from middle_quests import last_of_stories  # noqa: E402
 
@@ -89,6 +90,8 @@ BOSS_TITLES = {
     "the_obsidian_tyrant": ("tyrant_breaker", "the Tyrant-Breaker"),
     "the_emberwyrm": ("wyrm_quencher", "the Wyrm-Quencher"),
 }
+# Phase 85: one for all of those on the way to the last of the raid dungeons, and what the deed for it says.
+CAPTAINS = list(raids.captains())
 CONTRACT_TITLES = [("contractor", "the Contractor", 1), ("reliable", "the Reliable", 8), ("contract_keeper", "the Keeper of Contracts", 24)]
 EVENT_TITLES = [("answerer", "the Answerer", 10), ("stalwart", "the Stalwart", 50)]
 SIEGE_TITLE = ("gate_warden", "the Gate-Warden", 5)  # Phase 69
@@ -127,6 +130,7 @@ def titles(quests: list[dict], mobs: dict, giver_names: dict) -> list[dict]:
         out.append({"id": tid, "text": text, "how": f"Slay {mobs[boss]['name']}.", "slain": [boss]})
     out.append({"id": "deep_delver", "text": "the Deep-Delver", "how": "Slay the boss of every dungeon but the two that want a raid.",
                 "slain": [b for b in BOSS_TITLES if b not in ("the_obsidian_tyrant", "the_emberwyrm")]})
+    out.append({"id": "long_way_in", "text": "of the Long Way In", "how": "Slay each of the five who stand between a raid and the Tyrant or the Emberwyrm.", "slain": CAPTAINS})
     out.append({"id": "heir", "text": "the Heir of Legends", "how": "Finish your class's epic quest.",
                 "any_quest": [q["id"] for q in quests if q.get("epic") and q["id"].endswith("_3")]})
     out.append({"id": "well_taught", "text": "the Well-Taught", "how": "Finish the last lesson of your class's teachers.", "any_quest": last_lessons()})  # Phase 79
@@ -193,10 +197,11 @@ def deeds(quests: list[dict], mobs: dict, zones: dict) -> list[dict]:
     for n, name, points in [(1, "Somebody", 5), (25, "Name Dropper", 10), (100, "The Long List", 20)]:
         deed("Battles", f"named_{n}", name, f"Slay {n} named creatures or bosses." if n > 1 else "Slay a named creature or a boss.", points, tally="named", count=n)
 
-    raids = {b for b in BOSS_TITLES if b in ("the_obsidian_tyrant", "the_emberwyrm")}
-    small = [b for b in BOSS_TITLES if b not in raids]
+    last = {b for b in BOSS_TITLES if b in ("the_obsidian_tyrant", "the_emberwyrm")}
+    small = [b for b in BOSS_TITLES if b not in last]
     deed("Battles", "dungeon_bosses", "Eight Thrones Empty", "Slay the boss of every dungeon a group can clear.", 25, slain=small)
-    deed("Battles", "raid_bosses", "Tyrant and Wyrm", "Slay the Obsidian Tyrant and the Emberwyrm.", 50, slain=[b for b in BOSS_TITLES if b in raids])
+    deed("Battles", "raid_bosses", "Tyrant and Wyrm", "Slay the Obsidian Tyrant and the Emberwyrm.", 50, slain=[b for b in BOSS_TITLES if b in last])
+    deed("Battles", "raid_captains", "Past the Gate, the Wall and the Nest", "Slay Korrum, Orrek, Ildra, Sethra and Old Ashback.", 30, slain=CAPTAINS)
 
     for n, name, points in [(5, "Odd Jobs", 5), (50, "On the Board", 10), (200, "The Clerks Know You", 25)]:
         deed("Work", f"bounties_{n}", name, f"Turn in {n} daily bounties.", points, tally="bounty", count=n)

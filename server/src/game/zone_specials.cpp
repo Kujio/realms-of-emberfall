@@ -15,6 +15,8 @@ namespace ef::game {
 
 namespace {
 constexpr float kStageOpens = 3.0f;   // Phase 61: after a stage begins, before the first of what it brings
+constexpr float kUndoneReach = 60.0f; // Phase 85: how far what was left undone reaches
+constexpr float kTwinReach = 80.0f;   // ... and how far off one it is bound to may be
 constexpr float kStrikePause = 2.0f;  // and after one strike lands, before the next may be wound up
 
 // A stun held for `ticks` whole ticks, in ms: what the target really waits (a longer stun it already had
@@ -29,7 +31,7 @@ void Zone::mob_say(const MobEntity& m, const std::string& text, ZoneSink& sink) 
   broadcast(m.pos, proto::ChatMessage{does ? static_cast<std::uint8_t>(ChatChannel::Emote) : kChatSay, m.def->name, text, m.id}, sink);
 }
 
-void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink& sink) {
+void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink& sink, float part, int stacks) {
   if (p.dead || !m.alive()) return;
   // Resisted like a player's spell, against the player's own resist and buffs.
   const auto rt = static_cast<std::size_t>(a.resist);
@@ -45,7 +47,7 @@ void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink
   const EntityId pid = p.id;
   for (const auto& e : a.effects) {
     if (e.type != EffectType::Damage) continue;
-    const int dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(effect_amount(e, m.def->level)) * m.stats.spells * roll.fraction)));
+    const int dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(effect_amount(e, m.def->level)) * m.stats.spells * roll.fraction * part)));
     combat_event(p.pos, m.id, p.id, CombatKind::SpellHit, static_cast<std::uint32_t>(dmg), a.name, sink, a.resist);
     damage_player(p, dmg, m.id, m.def->name, sink);
     if (!find(pid) || p.dead) return;
@@ -72,14 +74,14 @@ void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink
     eligible = a;
     std::erase_if(eligible->effects, capped);
   }
-  if (m.stats.spells != 1.0f && a.has(EffectType::Dot)) {
+  if (const float times = m.stats.spells * part; times != 1.0f && a.has(EffectType::Dot)) {
     if (!eligible) eligible = a;
-    scale_dots(*eligible, m.stats.spells);
+    scale_dots(*eligible, times);
   }
   const AbilityDef& lasting = eligible ? *eligible : a;
   ActiveBuff probe = build_buff(lasting, m.def->level, 0, 0, "", tick_, 1.0f / dt_, rules_.spells);
   if (!has_lasting_part(probe)) return;
-  const StackAction act = force_effect(p.id, lasting, m.def->level, sink, m.id, m.def->name);
+  const StackAction act = force_effect(p.id, lasting, m.def->level, sink, m.id, m.def->name, stacks);
   if (act == StackAction::Add || act == StackAction::Replace) {
     CombatKind kind = CombatKind::Debuff;
     if (lasting.has(EffectType::Root)) kind = CombatKind::Root;
@@ -87,6 +89,93 @@ void Zone::mob_cast(MobEntity& m, const AbilityDef& a, PlayerEntity& p, ZoneSink
     else if (lasting.has(EffectType::Snare)) kind = CombatKind::Snare;
     const std::uint32_t ms = static_cast<std::uint32_t>(std::lround(lasting.lasting_seconds() * 1000.0f));
     combat_event(p.pos, m.id, p.id, kind, ms, a.name, sink, a.resist);
+  }
+}
+
+// ------------------------------------------------------------------ Phase 85: what a raid does together
+
+// Marks to be held, evenly round it: turned until each has floor under it and nothing between, and closer in if need be.
+bool Zone::mark_ground(MobEntity& m, const MobSpecial& s, std::vector<StrikeArea>& areas) const {
+  const Bounds b = bounds();
+  for (int closer = 0; s.apart - static_cast<float>(closer) > s.range; ++closer) {
+    const float out = s.apart - static_cast<float>(closer);
+    for (int turn = 0; turn < 12; ++turn) {
+      const float first = m.yaw + static_cast<float>(turn) * kPi / 6.0f / static_cast<float>(s.spots);
+      areas.clear();
+      for (int k = 0; k < s.spots; ++k) {
+        const Vec3 f = forward_of(first + static_cast<float>(k) * 2.0f * kPi / static_cast<float>(s.spots));
+        const Vec3 at{m.pos.x + f.x * out, m.pos.y, m.pos.z + f.z * out};
+        if (at.x < b.min_x || at.x > b.max_x || at.z < b.min_z || at.z > b.max_z) break;
+        if (!collision_.segment_clear(m.pos, at) || !collision_.sweep_clear(m.pos.x, m.pos.z, at.x, at.z, kMobBodyRadius)) break;
+        areas.push_back({StrikeShape::Circle, at.x, at.z, 0.0f, s.range, 0.0f});
+      }
+      if (static_cast<int>(areas.size()) == s.spots) return true;
+    }
+  }
+  areas.clear();
+  return false;
+}
+
+MobEntity* Zone::bound_to(const MobEntity& m) {
+  for (const MobSpecial& s : m.def->specials) {
+    if (s.type != MobSpecialType::Bond || m.is_pet()) continue;
+    for (auto& [id, o] : mobs_)
+      if (id != m.id && o.alive() && !o.is_pet() && o.def->id == s.mob && (o.down_until != 0 || o.state == AiState::Chase || o.state == AiState::Aggro || o.state == AiState::Flee) &&
+          horizontal_distance(o.pos, m.pos) <= kTwinReach)
+        return &o;
+  }
+  return nullptr;
+}
+
+bool Zone::bond_holds(MobEntity& m, ZoneSink& sink) {
+  if (m.down_until != 0) return false;  // (the other has fallen)
+  const MobEntity* twin = bound_to(m);
+  if (!twin || twin->down_until != 0) return false;
+  const auto bond = std::find_if(m.def->specials.begin(), m.def->specials.end(), [](const MobSpecial& s) { return s.type == MobSpecialType::Bond; });
+  m.hp = 1;
+  m.down_until = tick_ + std::max<std::uint32_t>(1, ticks(bond->seconds));
+  m.buffs.clear();
+  m.buffs_dirty = true;
+  m.changed_tick = tick_;
+  stop_strike(m, sink);
+  mob_say(m, bond->message.empty() ? "falls, but does not die!" : bond->message, sink);
+  return true;
+}
+
+bool Zone::lies_down(MobEntity& m, ZoneSink& sink) {
+  const MobEntity* twin = bound_to(m);
+  if (twin && tick_ < m.down_until) return true;
+  const auto bond = std::find_if(m.def->specials.begin(), m.def->specials.end(), [](const MobSpecial& s) { return s.type == MobSpecialType::Bond; });
+  m.down_until = 0;
+  m.hp = std::max(1, static_cast<int>(static_cast<float>(m.stats.max_hp) * (bond != m.def->specials.end() ? bond->value : 1.0f)));
+  m.hurt_to = std::numeric_limits<int>::max();
+  m.last_melee_tick = tick_;
+  m.changed_tick = tick_;
+  mob_say(m, "gets up again!", sink);
+  return false;
+}
+
+// What is at rest is made for those who are there now; in a fight it only ever grows, as hurt as it was.
+void Zone::raid_size() {
+  const auto here = static_cast<int>(std::count_if(players_.begin(), players_.end(), [](const auto& e) { return !e.second.transferring; }));
+  const SocialRules& so = content_.social;
+  const float mult = raid_mult(here, kFewestRaiders, so.raid_health_per_extra);
+  const float harm = std::min(raid_mult(here, kFewestRaiders, so.raid_damage_per_extra), 1.0f + so.raid_damage_most);
+  for (auto& [id, m] : mobs_) {
+    if (!m.alive() || m.is_pet() || m.def->civilian) continue;
+    const MobStats made = mob_stats(*m.def, rules_.mob_scaling);
+    const bool rests = (m.state == AiState::Idle || m.state == AiState::Wander) && m.hp == m.stats.max_hp;
+    if (const float spells = made.spells * harm; rests || spells > m.stats.spells) {
+      m.stats.spells = spells;
+      m.stats.hit = {static_cast<int>(std::lround(static_cast<float>(made.hit.min) * harm)), static_cast<int>(std::lround(static_cast<float>(made.hit.max) * harm))};
+    }
+    const int now = static_cast<int>(std::lround(static_cast<float>(made.max_hp) * mult));
+    if (now == m.stats.max_hp) continue;
+    if (!rests && now < m.stats.max_hp) continue;
+    m.hp = rests ? now : std::max(1, static_cast<int>(static_cast<double>(m.hp) * now / std::max(1, m.stats.max_hp)));
+    if (!rests) m.hurt_to = std::numeric_limits<int>::max();
+    m.stats.max_hp = now;
+    m.changed_tick = tick_;
   }
 }
 
@@ -105,6 +194,7 @@ void Zone::reset_specials(MobEntity& m, ZoneSink& sink) {
   m.timer_enraged = false;
   m.lowest = 1.0f;
   m.hurt_to = std::numeric_limits<int>::max();
+  m.down_until = 0;
   if (std::exchange(m.stage, 1) != 1) tell_watchers(m.id, stage_msg(m), sink);
   stop_strike(m, sink);
   // A boss that resets takes its summoned helpers with it.
@@ -218,8 +308,8 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
           if (!collision_.segment_clear(m.pos, *aim)) break;
           m.special_ready[i] = tick_ + ticks(s.every);
           mob_say(m, s.message, sink);
-          if (vp) mob_cast(m, *a, *vp, sink);
-          else if (MobEntity* c = find_mob(victim)) mob_cast_pet(m, *a, *c, sink);
+          if (vp) mob_cast(m, *a, *vp, sink, 1.0f, s.stacks);
+          else if (MobEntity* c = find_mob(victim)) mob_cast_pet(m, *a, *c, sink, 1.0f, s.stacks);
           break;
         }
         // Area: everyone within `range` of the target (or of the mob). Phase 18: a blast aimed at a target
@@ -261,6 +351,7 @@ void Zone::mob_specials(MobEntity& m, EntityId target, ZoneSink& sink) {
       case MobSpecialType::Proc:
       case MobSpecialType::Rampage:  // both on a landed hit (mob_swing)
       case MobSpecialType::Stage:    // advance_stage
+      case MobSpecialType::Bond:     // bond_holds
         break;
     }
   }
@@ -319,6 +410,8 @@ proto::AreaWarning Zone::strike_msg(const MobEntity& m) const {
   msg.entity_id = m.id;
   msg.ability = a ? a->name : "";
   msg.school = a ? static_cast<std::uint8_t>(a->resist) : 0;
+  msg.kind = static_cast<std::uint8_t>(s.kind);
+  msg.need = static_cast<std::uint8_t>(s.need);
   const std::uint32_t left = m.windup.land_tick > tick_ ? m.windup.land_tick - tick_ : 0;
   msg.land_ms = static_cast<std::uint32_t>(std::lround(static_cast<float>(left) * dt_ * 1000.0f));
   msg.warn_ms = static_cast<std::uint32_t>(std::lround(s.warn * 1000.0f));
@@ -331,7 +424,9 @@ bool Zone::start_strike(MobEntity& m, std::size_t special, const Vec3* target, Z
   const AbilityDef* a = content_.find_mob_spell(s.effect);
   if (!a) return false;
   std::vector<StrikeArea> areas;
-  if (s.on_self) {  // needs no player target: a pet may be holding it
+  if (s.kind == StrikeKind::Hold) {
+    if (!mark_ground(m, s, areas)) return false;
+  } else if (s.on_self) {  // needs no player target: a pet may be holding it
     areas = strike_arms(s.shape, m.pos.x, m.pos.z, m.yaw, s.range, s.width, 1);
   } else {
     // At its target: within the spell's reach and in sight, as any spell it aims.
@@ -386,7 +481,7 @@ bool Zone::start_strike(MobEntity& m, std::size_t special, const Vec3* target, Z
   if (next_strike_ == 0) next_strike_ = 1;
   mob_say(m, s.message, sink);
   tell_watchers(m.id, strike_msg(m), sink);
-  warn_companions(m);  // Phase 62
+  if (s.kind == StrikeKind::Leave) warn_companions(m);  // Phase 62
   return true;
 }
 
@@ -401,8 +496,8 @@ void Zone::land_strike(MobEntity& m, ZoneSink& sink) {
   const MobEntity::Windup w = std::move(m.windup);
   m.windup = {};
   const EntityId mid = m.id;
-  tell_watchers(mid, proto::AreaWarningEnd{w.id, true}, sink);
   const MobSpecial& s = m.def->specials[w.special];
+  if (s.kind == StrikeKind::Leave) tell_watchers(mid, proto::AreaWarningEnd{w.id, true}, sink);
   // Phase 61: time to look about before the next: a creature with several of them never runs one into another.
   for (std::size_t i = 0; i < m.def->specials.size() && i < m.special_ready.size(); ++i)
     if (m.def->specials[i].warn > 0.0f) m.special_ready[i] = std::max(m.special_ready[i], tick_ + ticks(kStrikePause));
@@ -416,15 +511,36 @@ void Zone::land_strike(MobEntity& m, ZoneSink& sink) {
     return static_cast<std::int32_t>(p.arrived_tick - w.start_tick) < 0 && std::binary_search(p.known.begin(), p.known.end(), mid);
   };
   std::vector<EntityId> hit;
-  for (const StrikeArea& r : w.areas) {
+  std::vector<int> standing(w.areas.size(), 0);
+  for (std::size_t k = 0; k < w.areas.size(); ++k) {
+    const StrikeArea& r = w.areas[k];
     const Vec3 from{r.x, m.pos.y, r.z};
     scratch_near_.clear();
     grid_.query(r.x, r.z, strike_reach(r), scratch_near_);
     for (const EntityId id : scratch_near_) {
       const Vec3* at = nullptr;  // where someone it can hit stands
       if (const PlayerEntity* p = find(id); p && !p->dead && !p->transferring && warned(*p) && !event_spares(m, *p)) at = &p->pos;
-      if (const MobEntity* c = find_mob(id); c && c->alive() && companion_warned(*c, w.id)) at = &c->pos;
-      if (at && in_strike(r, at->x, at->z) && collision_.segment_clear(from, *at) && std::find(hit.begin(), hit.end(), id) == hit.end()) hit.push_back(id);
+      if (const MobEntity* c = find_mob(id); c && c->alive() && (s.kind == StrikeKind::Leave ? companion_warned(*c, w.id) : c->companion != nullptr)) at = &c->pos;
+      if (!at || !in_strike(r, at->x, at->z)) continue;
+      // (What people are to stand in counts whoever is in the circle, as they see it: no pillar takes them out again.)
+      if (s.kind == StrikeKind::Leave && !collision_.segment_clear(from, *at)) continue;
+      ++standing[k];
+      if (std::find(hit.begin(), hit.end(), id) == hit.end()) hit.push_back(id);
+    }
+  }
+  float part = 1.0f;
+  if (s.kind != StrikeKind::Leave) {  // Phase 85: for people to stand in
+    const int unheld = marks_unheld(standing, s.kind == StrikeKind::Hold ? s.need : 1);
+    tell_watchers(mid, proto::AreaWarningEnd{w.id, s.kind == StrikeKind::Share || unheld > 0}, sink);
+    if (s.kind == StrikeKind::Share && !hit.empty()) {
+      part = share_of(static_cast<int>(hit.size()));
+    } else {
+      // Left undone, it comes down on everybody in the fight, wherever they stand: once for each mark that was not held.
+      hit.clear();
+      part = static_cast<float>(unheld);
+      if (unheld > 0)
+        for (const auto& [id, p] : players_)
+          if (!p.dead && !p.transferring && warned(p) && !event_spares(m, p) && horizontal_distance(p.pos, m.pos) <= kUndoneReach) hit.push_back(id);
     }
   }
   if (s.charge && !w.areas.empty()) {
@@ -438,8 +554,8 @@ void Zone::land_strike(MobEntity& m, ZoneSink& sink) {
   for (const EntityId id : hit) {
     const MobEntity* still = find_mob(mid);
     if (!still || !still->alive()) return;
-    if (PlayerEntity* p = find(id)) mob_cast(m, *a, *p, sink);
-    else if (MobEntity* c = find_mob(id)) mob_cast_pet(m, *a, *c, sink);
+    if (PlayerEntity* p = find(id)) mob_cast(m, *a, *p, sink, part);
+    else if (MobEntity* c = find_mob(id)) mob_cast_pet(m, *a, *c, sink, part);
   }
 }
 
@@ -511,12 +627,12 @@ void Zone::mob_on_hit(MobEntity& m, PlayerEntity& p, ZoneSink& sink) {
   const EntityId pid = p.id;
   for (std::size_t i = 0; i < m.def->specials.size(); ++i) {
     const MobSpecial& s = m.def->specials[i];
-    if (!m.alive() || !find(pid) || p.dead) return;
+    if (!m.alive() || m.down_until != 0 || !find(pid) || p.dead) return;  // (Phase 85: a shield may have laid it low)
     if (!on_hit_ready(m, i, sink)) continue;
     if (s.type == MobSpecialType::Proc && rng_.chance(s.chance)) {
       if (const AbilityDef* a = content_.find_mob_spell(s.effect)) {
         mob_say(m, s.message, sink);
-        mob_cast(m, *a, p, sink);
+        mob_cast(m, *a, p, sink, 1.0f, s.stacks);
       }
     } else if (s.type == MobSpecialType::Rampage && rng_.chance(s.chance)) {
       mob_rampage(m, pid, s.message, sink);
@@ -530,12 +646,12 @@ void Zone::mob_on_hit_pet(MobEntity& m, MobEntity& pet, ZoneSink& sink) {
   for (std::size_t i = 0; i < m.def->specials.size(); ++i) {
     const MobSpecial& s = m.def->specials[i];
     MobEntity* still = find_mob(pid);
-    if (!m.alive() || !still || !still->alive() || !still->is_pet()) return;
+    if (!m.alive() || m.down_until != 0 || !still || !still->alive() || !still->is_pet()) return;
     if (!on_hit_ready(m, i, sink)) continue;
     if (s.type == MobSpecialType::Proc && rng_.chance(s.chance)) {
       if (const AbilityDef* a = content_.find_mob_spell(s.effect)) {
         mob_say(m, s.message, sink);
-        mob_cast_pet(m, *a, *still, sink);
+        mob_cast_pet(m, *a, *still, sink, 1.0f, s.stacks);
       }
     } else if (s.type == MobSpecialType::Rampage && rng_.chance(s.chance)) {
       mob_rampage(m, pid, s.message, sink);
@@ -568,7 +684,7 @@ bool Zone::mob_rampage(MobEntity& m, EntityId except, const std::string& message
 
 // Phase 20 (audit H10): a mob's spell on a pet: resisted against the pet's resists, its damage dealt to the
 // pet, and its lasting part (a DoT, root, snare, stun or fear) placed on the pet with the mob as caster.
-void Zone::mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneSink& sink) {
+void Zone::mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneSink& sink, float part, int stacks) {
   if (!m.alive() || !pet.alive() || !pet.is_pet()) return;
   const bool deals = a.has(EffectType::Damage);
   const float chance = resist_chance(a.resist, mob_resist(pet, a.resist), m.def->level, pet.def->level, rules_.spells);
@@ -581,7 +697,7 @@ void Zone::mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneS
   const EntityId mid = m.id;
   for (const auto& e : a.effects) {
     if (e.type != EffectType::Damage) continue;
-    const int dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(effect_amount(e, m.def->level)) * m.stats.spells * roll.fraction)));
+    const int dmg = std::max(1, static_cast<int>(std::lround(static_cast<float>(effect_amount(e, m.def->level)) * m.stats.spells * roll.fraction * part)));
     combat_event(pet.pos, mid, pid, CombatKind::SpellHit, static_cast<std::uint32_t>(dmg), a.name, sink, a.resist);
     if (MobEntity* still = find_mob(pid); still && still->alive()) damage_pet(*still, dmg, mid, sink);
     const MobEntity* still = find_mob(pid);
@@ -609,14 +725,14 @@ void Zone::mob_cast_pet(MobEntity& m, const AbilityDef& a, MobEntity& pet, ZoneS
     eligible = a;
     std::erase_if(eligible->effects, capped);
   }
-  if (m.stats.spells != 1.0f && a.has(EffectType::Dot)) {
+  if (const float times = m.stats.spells * part; times != 1.0f && a.has(EffectType::Dot)) {
     if (!eligible) eligible = a;
-    scale_dots(*eligible, m.stats.spells);
+    scale_dots(*eligible, times);
   }
   const AbilityDef& lasting = eligible ? *eligible : a;
   ActiveBuff probe = build_buff(lasting, m.def->level, 0, 0, "", tick_, 1.0f / dt_, rules_.spells);
   if (!has_lasting_part(probe)) return;
-  const StackAction act = force_effect(pid, lasting, m.def->level, sink, mid, m.def->name);
+  const StackAction act = force_effect(pid, lasting, m.def->level, sink, mid, m.def->name, stacks);
   if (act != StackAction::Add && act != StackAction::Replace) return;
   CombatKind kind = CombatKind::Debuff;
   if (lasting.has(EffectType::Root)) kind = CombatKind::Root;

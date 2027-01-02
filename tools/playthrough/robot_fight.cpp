@@ -157,6 +157,44 @@ bool Robot::has_ill(const MobEntity& m, const AbilityDef& a) {
   return std::any_of(m.buffs.begin(), m.buffs.end(), [&](const ActiveBuff& b) { return b.stack_group == a.stack_group && b.caster == id_ && b.expires_tick > zone_->now() + 20; });
 }
 
+// Which song now: the first of those that matter that is about to fade, or else the one that hurts with every beat.
+// After three in a row for the creature there is one for themselves, or those would keep each other going for good.
+const AbilityDef* Robot::next_song(const MobEntity& m) {
+  const auto over = [&](const AbilityDef& a, const auto& buffs) {
+    const auto soon = zone_->now() + zone_->ticks(content_.rules.songs.pulse_seconds);
+    return std::none_of(buffs.begin(), buffs.end(), [&](const ActiveBuff& b) { return b.stack_group == a.stack_group && b.expires_tick > soon; });
+  };
+  const bool sleepers = std::any_of(last_foes_.begin(), last_foes_.end(), [&](EntityId id) { return mob(id) && asleep(*mob(id)); });
+  const AbilityDef* beat = nullptr;
+  const auto of_use = [&](Use u, bool area) -> const AbilityDef* {
+    for (const AbilityDef* a : kit_.of(u))
+      if (a->song && gem_of(*a) >= 0 && (a->target == TargetType::Area) == area) {
+        if (a->has(EffectType::Damage)) beat = a;
+        else if (over(*a, m.buffs)) return a;
+      }
+    return nullptr;
+  };
+  const auto for_us = [&]() -> const AbilityDef* {  // (the one sung the longest ago, so that each gets its turn)
+    const AbilityDef* due = nullptr;
+    for (const AbilityDef* a : kit_.of(Use::Song))
+      if (gem_of(*a) >= 0 && over(*a, me_->buffs) && (!due || sung_[a] < sung_[due])) due = a;
+    return due;
+  };
+  if (++songs_at_foe_ > 3) {
+    songs_at_foe_ = 0;
+    if (const AbilityDef* a = for_us()) return a;
+  }
+  const bool long_yet = hp_of(m) > 0.25f;
+  const auto near = std::count_if(last_foes_.begin(), last_foes_.end(), [&](EntityId id) { return mob(id) && horizontal_distance(mob(id)->pos, me_->pos) < 9.0f; });
+  if (!sleepers && near >= 2 && crowd(m, 14.0f) < static_cast<int>(last_foes_.size()))  // (nobody near who is not in it yet)
+    if (const AbilityDef* a = of_use(Use::SongDot, true)) return a;
+  if (long_yet)
+    if (const AbilityDef* a = of_use(Use::Slow, false)) return a;
+  if (const AbilityDef* a = of_use(Use::SongDot, false); a && long_yet) return a;
+  if (const AbilityDef* a = for_us()) return songs_at_foe_ = 0, a;
+  return beat ? beat : of_use(Use::SongDot, false);
+}
+
 // Out of what is about to land, once it has had the time to notice.
 bool Robot::dodge(const std::vector<const MobEntity*>& all) {
   for (const MobEntity* m : all) {
@@ -372,18 +410,12 @@ void Robot::attack(const MobEntity& m, bool gently) {
     if (gently) return;
   } else {
     // Their songs, one after another.
-    if (const auto songs = kit_.of(Use::Song), harm = kit_.of(Use::SongDot); !songs.empty() || !harm.empty()) {
-      std::vector<const AbilityDef*> all;
-      for (const AbilityDef* a : harm)
-        if (gem_of(*a) >= 0 && (a->target != TargetType::Area || std::none_of(last_foes_.begin(), last_foes_.end(), [&](EntityId id) { return mob(id) && asleep(*mob(id)); }))) all.push_back(a);
-      for (const AbilityDef* a : songs)
-        if (gem_of(*a) >= 0) all.push_back(a);
-      if (!all.empty() && now() >= song_at_ && d < 25.0f) {
-        const AbilityDef* a = all[song_++ % all.size()];
+    if (now() >= song_at_ && d < 25.0f)
+      if (const AbilityDef* a = next_song(m)) {
         if (me_->song.ability != a) send(proto::CastSpell{static_cast<std::uint8_t>(gem_of(*a)), a->beneficial() ? id_ : m.id});
+        sung_[a] = now();
         song_at_ = now() + static_cast<double>(content_.rules.songs.pulse_seconds);
       }
-    }
     if (kit_.mana && !gently && mana > 0.2f && hp_of(m) > 0.3f) {
       for (const AbilityDef* a : kit_.of(Use::Dot))
         if (gem_of(*a) >= 0 && d < a->range * 0.8f && !has_ill(m, *a) && cast(a, m.id)) return;

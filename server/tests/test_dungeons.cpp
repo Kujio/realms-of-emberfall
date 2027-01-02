@@ -66,6 +66,7 @@ TEST_CASE("every dungeon: one boss with a mechanic in the boss room, named rares
   const Content& c = content();
   int dungeons = 0;
   std::map<int, int> per_band;
+  std::map<std::string, int> captains;
   for (const auto& z : c.zones) {
     if (!z.has_dungeon) continue;
     ++dungeons;
@@ -80,6 +81,15 @@ TEST_CASE("every dungeon: one boss with a mechanic in the boss room, named rares
     for (const auto& sp : z.spawns) {
       const MobDef* m = c.find_mob(sp.mob);
       REQUIRE(m);
+      // Phase 85: a raid meets others on its way to the one at the end; they have gear of their own.
+      const LootTable* own = c.find_loot(m->loot);
+      const auto of_its_own = [&](const LootDrop& d) { const ItemDef* it = c.find_item(d.item); return it && it->source == "boss:" + m->id; };
+      if (m->boss && own && std::any_of(own->drops.begin(), own->drops.end(), of_its_own)) {
+        CHECK(z.raid);
+        CHECK(std::count_if(own->drops.begin(), own->drops.end(), of_its_own) >= 3);
+        ++captains[z.id];
+        continue;
+      }
       if (m->boss) bosses.push_back(m);
       if (!sp.rare.empty()) rares.insert(sp.rare);
       CHECK_FALSE(CollisionMap({}, {}, z.layout->tiles).overlaps(sp.x, sp.z, 0.5f));
@@ -102,6 +112,8 @@ TEST_CASE("every dungeon: one boss with a mechanic in the boss room, named rares
     CHECK(named >= 6);
   }
   CHECK(dungeons >= 8);
+  CHECK(captains.size() == 2);
+  for (const auto& [zone, n] : captains) CHECK(n >= 2);
   CHECK(per_band[0] >= 2);
   CHECK(per_band[1] >= 2);
   CHECK(per_band[2] >= 2);

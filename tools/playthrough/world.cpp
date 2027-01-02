@@ -31,10 +31,10 @@ bool for_the_eye(std::uint16_t id) {
 
 }  // namespace
 
-World::World(const game::Content& content, std::uint64_t seed) : content_(content) {
+World::World(const game::Content& content, std::uint64_t seed, std::uint32_t players) : content_(content) {
   if (!auth::init_crypto()) throw std::runtime_error("no crypto");
   cfg_.rng_seed = seed == 0 ? 1 : seed;
-  cfg_.max_players = 8;
+  cfg_.max_players = players;
   cfg_.start_zone = "";  // the real cities
   auto repo = std::make_unique<db::SqliteRepository>(":memory:");
   repo_ = repo.get();
@@ -62,38 +62,43 @@ void World::tick() {
   server_->tick();
 }
 
-std::int64_t World::make_character(const std::string& name, const std::string& race, const std::string& class_id, const std::string& city, std::string& why) {
-  server_->on_connect(kPeer, "127.0.0.1:1");
-  send(proto::Hello{proto::kProtocolVersion, "robot"});
-  const auto hello = last_of<proto::HelloResult>(mail_);
+std::int64_t World::make_character(const std::string& name, const std::string& race, const std::string& class_id, const std::string& city, std::string& why, net::PeerId peer) {
+  Line& line = lines_[peer];
+  const std::string ip = "127.0.0." + std::to_string(peer), user = peer == kPeer ? "robot" : "robot" + std::to_string(peer);
+  server_->on_connect(peer, ip + ":1");
+  send(proto::Hello{proto::kProtocolVersion, "robot"}, peer);
+  const auto hello = last_of<proto::HelloResult>(line.mail);
   if (!hello || !hello->ok) return why = "no greeting", 0;
-  const auto in = auth_->authenticate({"robot", "robot-password", true, hello->session_nonce, "127.0.0.1"}, std::chrono::seconds(5));
+  const auto in = auth_->authenticate({user, "robot-password", true, hello->session_nonce, ip}, std::chrono::seconds(5));
   if (!in.ok) return why = "no account", 0;
-  send(proto::TicketLogin{in.ticket});
+  send(proto::TicketLogin{in.ticket}, peer);
   tick();
-  send(proto::CharCreate{name, race, class_id, city, 0, 0});
+  send(proto::CharCreate{name, race, class_id, city, 0, 0}, peer);
   tick();
-  const auto made = last_of<proto::CharCreateResult>(mail_);
-  mail_.clear();
+  const auto made = last_of<proto::CharCreateResult>(line.mail);
+  line.mail.clear();
   if (!made || !made->ok) return why = made ? made->message : "no answer", 0;
   const auto account = repo_->find_account_by_character(name);
   if (!account) return why = "the account is gone", 0;
-  account_ = account->id;
+  line.account = account->id;
   return static_cast<std::int64_t>(made->character.id);
 }
 
-std::vector<std::vector<std::uint8_t>> World::take_mail() {
+std::vector<std::vector<std::uint8_t>> World::take_mail(net::PeerId peer) {
   std::vector<std::vector<std::uint8_t>> out;
-  out.swap(mail_);
+  out.swap(lines_[peer].mail);
   return out;
 }
 
 void World::send(net::PeerId peer, std::uint8_t, std::span<const std::uint8_t> data, bool) {
   std::uint16_t id = 0;
-  if (peer != kPeer || !proto::peek_id(data, id) || for_the_eye(id)) return;
-  mail_.emplace_back(data.begin(), data.end());
+  const auto line = lines_.find(peer);
+  if (line == lines_.end() || !proto::peek_id(data, id) || for_the_eye(id)) return;
+  line->second.mail.emplace_back(data.begin(), data.end());
 }
 
-void World::disconnect_later(net::PeerId peer) { cut_off_ = cut_off_ || peer == kPeer; }
+void World::disconnect_later(net::PeerId peer) {
+  if (const auto line = lines_.find(peer); line != lines_.end()) line->second.cut_off = true;
+}
 
 }  // namespace ef::playthrough

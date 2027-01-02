@@ -75,6 +75,46 @@
    "id": "eb_basilisk",
    "walk_run_threshold": 2.4
   },
+  "eb_broodwarden": {
+   "blend": 0.15,
+   "clips": {
+    "attack1": {
+     "clip": "Attack"
+    },
+    "attack2": {
+     "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
+    },
+    "death": {
+     "clip": "Death"
+    },
+    "hit": {
+     "clip": "Hit"
+    },
+    "idle": {
+     "clip": "Idle"
+    },
+    "release": {
+     "clip": "Attack2",
+     "from": 0.36
+    },
+    "run": {
+     "clip": "Run",
+     "ground_speed": 3.26
+    },
+    "sit": {
+     "clip": "Sit"
+    },
+    "walk": {
+     "clip": "Walk",
+     "ground_speed": 0.82
+    }
+   },
+   "id": "eb_broodwarden",
+   "walk_run_threshold": 2.4
+  },
   "eb_cinder_drake": {
    "blend": 0.15,
    "clips": {
@@ -298,6 +338,123 @@
    "id": "eb_imp",
    "walk_run_threshold": 2.4
   },
+  "eb_kiln_golem": {
+   "blend": 0.15,
+   "clips": {
+    "attack1": {
+     "clip": "Attack"
+    },
+    "attack2": {
+     "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
+    },
+    "death": {
+     "clip": "Death"
+    },
+    "hit": {
+     "clip": "Hit"
+    },
+    "idle": {
+     "clip": "Idle"
+    },
+    "release": {
+     "clip": "Attack",
+     "from": 0.36
+    },
+    "run": {
+     "clip": "Run",
+     "ground_speed": 1.44
+    },
+    "walk": {
+     "clip": "Walk",
+     "ground_speed": 0.47
+    }
+   },
+   "id": "eb_kiln_golem",
+   "walk_run_threshold": 2.4
+  },
+  "eb_mason_ildra": {
+   "blend": 0.15,
+   "clips": {
+    "attack1": {
+     "clip": "Attack"
+    },
+    "attack2": {
+     "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
+    },
+    "death": {
+     "clip": "Death"
+    },
+    "hit": {
+     "clip": "Hit"
+    },
+    "idle": {
+     "clip": "Idle"
+    },
+    "release": {
+     "clip": "Attack2",
+     "from": 0.36
+    },
+    "run": {
+     "clip": "Run",
+     "ground_speed": 3.21
+    },
+    "sit": {
+     "clip": "Sit"
+    },
+    "walk": {
+     "clip": "Walk",
+     "ground_speed": 0.85
+    }
+   },
+   "id": "eb_mason_ildra",
+   "walk_run_threshold": 2.4
+  },
+  "eb_mason_orrek": {
+   "blend": 0.15,
+   "clips": {
+    "attack1": {
+     "clip": "Attack"
+    },
+    "attack2": {
+     "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
+    },
+    "death": {
+     "clip": "Death"
+    },
+    "hit": {
+     "clip": "Hit"
+    },
+    "idle": {
+     "clip": "Idle"
+    },
+    "release": {
+     "clip": "Attack",
+     "from": 0.36
+    },
+    "run": {
+     "clip": "Run",
+     "ground_speed": 3.21
+    },
+    "sit": {
+     "clip": "Sit"
+    },
+    "walk": {
+     "clip": "Walk",
+     "ground_speed": 0.85
+    }
+   },
+   "id": "eb_mason_orrek",
+   "walk_run_threshold": 2.4
+  },
   "eb_moss_golem": {
    "blend": 0.15,
    "clips": {
@@ -373,6 +530,43 @@
     }
    },
    "id": "eb_ogre",
+   "walk_run_threshold": 2.4
+  },
+  "eb_old_drake": {
+   "blend": 0.15,
+   "clips": {
+    "attack1": {
+     "clip": "Attack"
+    },
+    "attack2": {
+     "clip": "Attack2"
+    },
+    "cast": {
+     "clip": "Cast"
+    },
+    "death": {
+     "clip": "Death"
+    },
+    "hit": {
+     "clip": "Hit"
+    },
+    "idle": {
+     "clip": "Idle"
+    },
+    "release": {
+     "clip": "Breath",
+     "from": 0.24
+    },
+    "run": {
+     "clip": "Run",
+     "ground_speed": 1.53
+    },
+    "walk": {
+     "clip": "Walk",
+     "ground_speed": 0.43
+    }
+   },
+   "id": "eb_old_drake",
    "walk_run_threshold": 2.4
   },
   "eb_orc_hexer": {
@@ -2480,6 +2674,10 @@
   }
  },
  "armor_of": {
+  "ashback_scale": {
+   "look": "plate_7",
+   "piece": "cloak_back_4"
+  },
   "bounty_deathless_mask": {
    "look": "plate_7",
    "piece": "mask_face_4"
@@ -2535,6 +2733,10 @@
   "bounty_worgpelt_cloak": {
    "look": "leather_7",
    "piece": "cloak_back_4"
+  },
+  "broodhide_gloves": {
+   "look": "leather_8",
+   "piece": "leather_hands_4"
   },
   "chain_t1_arms": {
    "look": "chain_1",
@@ -3120,6 +3322,10 @@
    "look": "cloth_8",
    "piece": "cloth_wrist_4"
   },
+  "cowl_of_hushing": {
+   "look": "cloth_8",
+   "piece": "cloth_head_4"
+  },
   "deathless_plate": {
    "look": "plate_7",
    "piece": "plate_chest_4"
@@ -3279,6 +3485,14 @@
   "hollowmere_robe": {
    "look": "cloth_4",
    "piece": "cloth_chest_2"
+  },
+  "kiln_gate_mantle": {
+   "look": "cloth_8",
+   "piece": "cloth_shoulders_4"
+  },
+  "kilnplate_greaves": {
+   "look": "plate_8",
+   "piece": "plate_legs_4"
   },
   "leather_t1_arms": {
    "look": "leather_1",
@@ -4072,6 +4286,18 @@
    "look": "cloth_1",
    "piece": "cloth_chest_1"
   },
+  "scaffold_boots": {
+   "look": "leather_8",
+   "piece": "leather_feet_4"
+  },
+  "slagscale_leggings": {
+   "look": "chain_8",
+   "piece": "chain_legs_4"
+  },
+  "stonegrip_gauntlets": {
+   "look": "chain_8",
+   "piece": "chain_hands_4"
+  },
   "stormspire_plate": {
    "look": "plate_5",
    "piece": "plate_chest_3"
@@ -4111,6 +4337,14 @@
   "sunken_robe": {
    "look": "cloth_3",
    "piece": "cloth_chest_2"
+  },
+  "vaultbreaker_helm": {
+   "look": "plate_8",
+   "piece": "plate_head_4"
+  },
+  "veil_of_marble_dust": {
+   "look": "cloth_6",
+   "piece": "veil_face_3"
   }
  },
  "class_armor": {
@@ -4384,6 +4618,7 @@
   "epic_shaman": "staff_basic",
   "epic_warrior": "sword_basic",
   "epic_wizard": "staff_basic",
+  "gatewardens_bulwark": "shield_round",
   "gloomroot_blade": "sword_basic",
   "gloomroot_bow": "bow_on_back",
   "gloomroot_staff": "staff_basic",
@@ -4426,6 +4661,7 @@
   "hollowmere_blade": "sword_basic",
   "hollowmere_bow": "bow_on_back",
   "hollowmere_staff": "staff_basic",
+  "ildras_finest": "dagger_basic",
   "kite_shield_t1": "shield_round",
   "kite_shield_t2": "shield_round",
   "kite_shield_t3": "shield_round",
@@ -4485,9 +4721,11 @@
   "mirefang_blade": "sword_basic",
   "mirefang_bow": "bow_on_back",
   "mirefang_staff": "staff_basic",
+  "nestwardens_crook": "staff_basic",
   "obsidian_blade": "sword_basic",
   "obsidian_bow": "bow_on_back",
   "obsidian_staff": "staff_basic",
+  "orreks_breaker": "staff_basic",
   "rapier_t1": "dagger_basic",
   "rapier_t10": "dagger_basic",
   "rapier_t11": "dagger_basic",
@@ -5192,6 +5430,52 @@
    "vertex_colors": true,
    "yaw_offset_deg": 180
   },
+  "eb_broodwarden": {
+   "animations": "eb_broodwarden",
+   "attachments": {
+    "carry": {
+     "bone": "Chest",
+     "position": [
+      0.0,
+      -0.05,
+      0.4
+     ],
+     "scale": 1.1
+    },
+    "head": {
+     "bone": "Head",
+     "position": [
+      0.0,
+      0.15,
+      0.0
+     ],
+     "scale": 1.1
+    },
+    "main_hand": {
+     "bone": "RightHand",
+     "position": [
+      0.0,
+      -0.044,
+      0.012
+     ],
+     "scale": 1.1
+    }
+   },
+   "collision_radius": 0.4,
+   "id": "eb_broodwarden",
+   "nameplate_height": 2.05,
+   "placeholder": {
+    "color": "#8c2f1e",
+    "shape": "upright"
+   },
+   "scale": 1.0,
+   "scene": "res://assets/models/emberfall_beasts/broodwarden.glb",
+   "vertex_colors": true,
+   "wields": [
+    "Weapon"
+   ],
+   "yaw_offset_deg": 180
+  },
   "eb_cinder_drake": {
    "animations": "eb_cinder_drake",
    "collision_radius": 0.6,
@@ -5373,6 +5657,20 @@
    "vertex_colors": true,
    "yaw_offset_deg": 180
   },
+  "eb_kiln_golem": {
+   "animations": "eb_kiln_golem",
+   "collision_radius": 0.6,
+   "id": "eb_kiln_golem",
+   "nameplate_height": 2.25,
+   "placeholder": {
+    "color": "#a5583a",
+    "shape": "upright"
+   },
+   "scale": 0.95,
+   "scene": "res://assets/models/emberfall_beasts/kiln_golem.glb",
+   "vertex_colors": true,
+   "yaw_offset_deg": 180
+  },
   "eb_marsh_viper": {
    "animations": "eb_serpent",
    "collision_radius": 0.45,
@@ -5388,6 +5686,98 @@
     "*": "#b4d8a4"
    },
    "vertex_colors": true,
+   "yaw_offset_deg": 180
+  },
+  "eb_mason_ildra": {
+   "animations": "eb_mason_ildra",
+   "attachments": {
+    "carry": {
+     "bone": "Chest",
+     "position": [
+      0.0,
+      -0.05,
+      0.55
+     ],
+     "scale": 1.1
+    },
+    "head": {
+     "bone": "Head",
+     "position": [
+      0.0,
+      0.15,
+      0.0
+     ],
+     "scale": 1.1
+    },
+    "main_hand": {
+     "bone": "RightHand",
+     "position": [
+      0.0,
+      -0.08,
+      0.012
+     ],
+     "scale": 1.1
+    }
+   },
+   "collision_radius": 0.5,
+   "id": "eb_mason_ildra",
+   "nameplate_height": 2.25,
+   "placeholder": {
+    "color": "#b5832e",
+    "shape": "upright"
+   },
+   "scale": 1.0,
+   "scene": "res://assets/models/emberfall_beasts/mason_ildra.glb",
+   "vertex_colors": true,
+   "wields": [
+    "Weapon"
+   ],
+   "yaw_offset_deg": 180
+  },
+  "eb_mason_orrek": {
+   "animations": "eb_mason_orrek",
+   "attachments": {
+    "carry": {
+     "bone": "Chest",
+     "position": [
+      0.0,
+      -0.05,
+      0.55
+     ],
+     "scale": 1.1
+    },
+    "head": {
+     "bone": "Head",
+     "position": [
+      0.0,
+      0.15,
+      0.0
+     ],
+     "scale": 1.1
+    },
+    "main_hand": {
+     "bone": "RightHand",
+     "position": [
+      0.0,
+      -0.09,
+      0.012
+     ],
+     "scale": 1.1
+    }
+   },
+   "collision_radius": 0.55,
+   "id": "eb_mason_orrek",
+   "nameplate_height": 2.25,
+   "placeholder": {
+    "color": "#6b4a30",
+    "shape": "upright"
+   },
+   "scale": 1.0,
+   "scene": "res://assets/models/emberfall_beasts/mason_orrek.glb",
+   "vertex_colors": true,
+   "wields": [
+    "Weapon"
+   ],
    "yaw_offset_deg": 180
   },
   "eb_moss_golem": {
@@ -5448,6 +5838,20 @@
    "wields": [
     "Weapon"
    ],
+   "yaw_offset_deg": 180
+  },
+  "eb_old_drake": {
+   "animations": "eb_old_drake",
+   "collision_radius": 0.65,
+   "id": "eb_old_drake",
+   "nameplate_height": 1.65,
+   "placeholder": {
+    "color": "#8d877d",
+    "shape": "low"
+   },
+   "scale": 0.95,
+   "scene": "res://assets/models/emberfall_beasts/old_drake.glb",
+   "vertex_colors": true,
    "yaw_offset_deg": 180
   },
   "eb_orc_hexer": {

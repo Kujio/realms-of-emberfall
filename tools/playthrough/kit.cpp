@@ -103,7 +103,15 @@ std::vector<const AbilityDef*> gems_for(const Content& c, const PlayerEntity& p,
     if (std::find(p.spellbook.begin(), p.spellbook.end(), a->id) != p.spellbook.end()) add(a);
   const auto songs = k.of(Use::Song);
   add(k.best(Use::SongDot));
-  if (!songs.empty()) add(songs.front());
+  if (!songs.empty()) {
+    // What a Bard alone lives by: what slows the other's hand, what mends their own wounds, what quickens their blade,
+    // and the songs that hurt (one of them everybody near).
+    if (const AbilityDef* slow = k.best(Use::Slow); slow && slow->song) add(slow);
+    for (const BuffStat s : {BuffStat::HpRegen, BuffStat::AttackSpeedPct})
+      if (const auto it = std::find_if(songs.begin(), songs.end(), [&](const AbilityDef* a) { return std::any_of(a->effects.begin(), a->effects.end(), [&](const EffectDef& e) { return e.type == EffectType::Buff && e.stat == s; }); }); it != songs.end()) add(*it);
+    for (const AbilityDef* a : k.of(Use::SongDot)) add(a);
+    add(songs.front());
+  }
   add(k.best(Use::Pet));
   add(k.best(Use::Heal));
   add(k.best(Use::Nuke));

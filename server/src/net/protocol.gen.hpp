@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 49;
+inline constexpr std::uint16_t kProtocolVersion = 50;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -1071,6 +1071,7 @@ struct BuffInfo {
   bool beneficial{};
   std::string caster;
   std::uint8_t school{};
+  std::uint8_t stacks{};
   void encode(Writer& w) const {
     w.str(spell_id, 32);
     w.str(name, 48);
@@ -1078,6 +1079,7 @@ struct BuffInfo {
     w.boolean(beneficial);
     w.str(caster, 32);
     w.u8(school);
+    w.u8(stacks);
   }
   bool decode(Reader& r) {
     if (!r.str(spell_id, 32)) return false;
@@ -1086,6 +1088,7 @@ struct BuffInfo {
     if (!r.boolean(beneficial)) return false;
     if (!r.str(caster, 32)) return false;
     if (!r.u8(school)) return false;
+    if (!r.u8(stacks)) return false;
     return true;
   }
 };
@@ -4989,6 +4992,8 @@ struct AreaWarning {
   std::uint32_t warn_ms{};
   std::uint32_t land_ms{};
   std::vector<StrikeArea> areas;
+  std::uint8_t kind{};
+  std::uint8_t need{};
   void encode(Writer& w) const {
     w.u32(strike_id);
     w.u32(entity_id);
@@ -5002,6 +5007,8 @@ struct AreaWarning {
         areas[i].encode(w);
       }
     }
+    w.u8(kind);
+    w.u8(need);
   }
   bool decode(Reader& r) {
     if (!r.u32(strike_id)) return false;
@@ -5020,6 +5027,8 @@ struct AreaWarning {
         areas.push_back(v);
       }
     }
+    if (!r.u8(kind)) return false;
+    if (!r.u8(need)) return false;
     return true;
   }
 };

@@ -34,6 +34,7 @@ from town_roster import all_wares  # noqa: E402
 from gen_crafts import SUPPLIER_TEMPLATE, SUPPLIES, balance_values, drops_for, material_items  # noqa: E402
 import json
 import math
+import raids
 import sys
 from pathlib import Path
 
@@ -535,6 +536,48 @@ def named(effects: dict) -> list[dict]:
     return rows
 
 
+def captains_gear(effects: dict) -> list[dict]:
+    """Phase 85: what the raid dungeons' captains leave behind (tools/raids.py GEAR)."""
+    rows = []
+    them = raids.captains()
+    for di, (mob, gear) in enumerate(raids.GEAR.items()):
+        lvl = them[mob]["level"]
+        for iid, name, spec, desc in gear:
+            row = {"id": iid, "name": name, "stack": 1, "rarity": "epic", "req_level": lvl, "magic": True, "lore": True, "no_trade": True, "source": f"boss:{mob}"}
+            if spec[0] == "weapon":
+                _, wtype, stat = spec
+                delay, mult, visual, slots = {"2h_blunt": (3.8, 1.3, "staff_basic", ["primary"]), "1h_pierce": (2.0, 1.0, "dagger_basic", ["primary", "secondary"])}[wtype]
+                row.update({"kind": "weapon", "weapon": wtype, "delay": delay, "damage": weapon_damage(lvl, delay, mult, "epic") + 1, "slots": slots, "visual": visual, "value": value_of(lvl, 0.25, "epic")})
+                split = {"int": [("int", 0.35), ("wis", 0.35), ("mana", 0.3)], "str": [("str", 0.45), ("sta", 0.3), ("hp", 0.25)], "dex": [("dex", 0.4), ("agi", 0.3), ("sta", 0.3)]}[stat]
+                stats, hp, mana = stat_block(budget_for(lvl, "epic", 0.3), split)
+                school, pname, resist = PROC_SCHOOLS[di % len(PROC_SCHOOLS)]
+                eid = proc_effect_id(school, lvl + 3)
+                effects[eid] = proc_effect(eid, pname, resist, lvl + 3)
+                row["proc"] = {"effect": eid, "rate": 0.07}
+            elif spec[0] == "armor":
+                _, kind, slot = spec
+                share = SLOT_SHARE[slot]
+                row.update({"kind": "armor", "armor": kind, "slots": [slot], "value": value_of(lvl, share, "epic"), "ac": int(round(ARMOR_WEIGHT[kind] * share * (1.5 * lvl + 5) * 1.3))})
+                stats, hp, mana = stat_block(budget_for(lvl, "epic", share), ARMOR_STATS[kind])
+                row["resists"] = {RESIST_CYCLE[di % 5]: 18}
+            elif spec[0] == "shield":
+                row.update({"kind": "shield", "weapon": "shield", "slots": ["secondary"], "visual": "shield_round", "value": value_of(lvl, SLOT_SHARE["shield"], "epic"),
+                            "ac": int(round(SLOT_SHARE["shield"] * (1.5 * lvl + 5) * 1.5))})
+                stats, hp, mana = stat_block(budget_for(lvl, "epic", 0.15), [("sta", 0.5), ("hp", 0.5)])
+                row["resists"] = {"fire": 18}
+            else:
+                _, flavor, slot = spec
+                share = SLOT_SHARE[slot]
+                row.update({"kind": "jewelry", "slots": [slot], "value": value_of(lvl, share, "epic") * 2})
+                if slot in ("back", "face"):
+                    row["ac"] = int(round(share * (0.5 * lvl + 2) * 1.6))
+                stats, hp, mana = stat_block(budget_for(lvl, "epic", share), FLAVOR[flavor])
+            row.update({k: v for k, v in (("stats", stats), ("hp", hp), ("mana", mana)) if v})
+            row["description"] = desc
+            rows.append(row)
+    return rows
+
+
 # ------------------------------------------------------------------------------------------- quest items and epic weapons
 
 def quest_items_and_epics(effects: dict) -> list[dict]:
@@ -717,6 +760,10 @@ def loot_tables(items: list[dict], mobs: list[dict], old: dict, scrolls: list[di
     for i in items:
         if str(i.get("source", "")).startswith("dungeon:"):
             named_by_dungeon.setdefault(i["source"].split(":", 1)[1], []).append(i["id"])
+    of_captain: dict[str, list[str]] = {}  # Phase 85
+    for i in items:
+        if str(i.get("source", "")).startswith("boss:"):
+            of_captain.setdefault(i["source"].split(":", 1)[1], []).append(i["id"])
     # Every mob's table: an old one keeps its coin and drops; a new one gets coin by level and its family's trade loot,
     # and a dungeon's boss and named rares carry its named items.
     for tid, m in mob_of.items():
@@ -728,8 +775,8 @@ def loot_tables(items: list[dict], mobs: list[dict], old: dict, scrolls: list[di
                 drops.append({"item": m["trade"], "chance": 0.5, "min": 1, "max": 2 if lvl < 30 else 1})
             tables[tid] = {"id": tid, "coin_min": coin_max // 3, "coin_max": coin_max, "drops": drops}
         if m.get("dungeon") and (m.get("boss") or m.get("named")):
-            named = named_by_dungeon.get(m["dungeon"], [])
-            chance = 0.35 if m.get("boss") else 0.08
+            named = of_captain.get(m["id"]) or named_by_dungeon.get(m["dungeon"], [])
+            chance = 0.5 if m["id"] in of_captain else 0.35 if m.get("boss") else 0.08
             keep = [d for d in tables[tid].get("drops", []) if d["item"] not in named]
             tables[tid]["drops"] = keep + [{"item": n, "chance": chance, "min": 1, "max": 1} for n in named]
     # Phase 35: found mounts, each on its own mob's table at its own chance.
@@ -795,7 +842,7 @@ def main() -> None:
     keep = [i for i in old_items if i.get("kind") == "scroll" or i.get("summoned")]
     trade_loot = [i for i in old_items if i.get("kind") == "loot"]
     effects: dict[str, dict] = {}
-    gen = TRAINING + armor() + weapons(effects) + shields() + jewelry() + ammo() + consumables(effects) + mounts(effects) + bags() + named(effects) + \
+    gen = TRAINING + armor() + weapons(effects) + shields() + jewelry() + ammo() + consumables(effects) + mounts(effects) + bags() + named(effects) + captains_gear(effects) + \
         quest_items_and_epics(effects) + material_items()
     gen_ids = {i["id"] for i in gen}
     # Phase 59: a new quest item must not take a trade loot item's id (and with it what drops and buys that item).

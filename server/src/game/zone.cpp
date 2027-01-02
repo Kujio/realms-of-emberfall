@@ -857,7 +857,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     } else if (m.is_pet()) {
       stand_up(m);  // Phase 39: charmed in its sleep by a camp's fire, it gets up to follow its new master
       pet_think(m, sink);
-    } else {
+    } else if (m.down_until == 0 || !lies_down(m, sink)) {  // Phase 85
       mob_think(m, sink);
     }
     if (m.alive() && (m.carry != m.carry_sent || m.eating != m.eating_sent || m.bought != m.bought_sent || tray_changed(m)))
@@ -878,6 +878,7 @@ void Zone::tick(std::uint32_t server_tick, ZoneSink& sink) {
     if (!p.companions.empty() && (tick_ + p.id) % second == 0) tick_companions(p, 1.0f, sink);  // Phase 62
   if (event_ && tick_ % second == 0) event_tick(sink);  // Phase 65
   if (delve_ && tick_ % second == 0) delve_tick(sink);  // Phase 66
+  if (def_.raid && tick_ % second == 0) raid_size();   // Phase 85
   if (delve_ && !delve_->bursts.empty()) delve_bursts(sink);
   process_respawns();
   expire_corpses(sink);

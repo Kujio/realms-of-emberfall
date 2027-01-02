@@ -417,7 +417,9 @@ TEST_CASE("every shipped boss fights in stages, and every dungeon has its strike
       CHECK(marks.empty());
       continue;
     }
-    CHECK((giant || !marks.empty()));
+    // (Phase 85: of two that fall together, the other is what the fight is about.)
+    const bool bound = std::any_of(m.specials.begin(), m.specials.end(), [](const MobSpecial& s) { return s.type == MobSpecialType::Bond; });
+    CHECK((giant || bound || !marks.empty()));
     // Each brings something: some special begins with it, and nothing begins or ends but with a stage.
     for (const float b : marks) CHECK(std::any_of(m.specials.begin(), m.specials.end(), [&](const MobSpecial& s) { return s.type != MobSpecialType::Stage && s.from == b; }));
     for (const auto& s : m.specials) {

@@ -13,6 +13,22 @@ namespace {
 constexpr float kRad = kPi / 180.0f;
 }  // namespace
 
+bool parse_strike_kind(std::string_view name, StrikeKind& out) {
+  if (name == "leave") out = StrikeKind::Leave;
+  else if (name == "share") out = StrikeKind::Share;
+  else if (name == "hold") out = StrikeKind::Hold;
+  else return false;
+  return true;
+}
+
+float strike_least_gathering(float run_speed) { return kStrikeNotice + kGatherFrom / std::max(0.1f, run_speed); }
+
+float share_of(int standing) { return 1.0f / static_cast<float>(std::max(1, standing)); }
+
+int marks_unheld(const std::vector<int>& standing, int need) {
+  return static_cast<int>(std::count_if(standing.begin(), standing.end(), [&](int n) { return n < need; }));
+}
+
 bool parse_strike_shape(std::string_view name, StrikeShape& out) {
   if (name == "circle") out = StrikeShape::Circle;
   else if (name == "ring") out = StrikeShape::Ring;

@@ -177,6 +177,9 @@ void parse_social(Parser& p, const ContentDocs& docs, Content& c) {
     s.raid_max_groups = p.integer(*r, "max_groups", w, s.raid_max_groups);
     s.raid_invite_seconds = p.num(*r, "invite_seconds", w, s.raid_invite_seconds);
     s.raid_lockout_hours = p.num(*r, "lockout_hours", w, s.raid_lockout_hours);
+    s.raid_health_per_extra = p.num(*r, "health_per_extra", w, s.raid_health_per_extra);
+    s.raid_damage_per_extra = p.num(*r, "damage_per_extra", w, s.raid_damage_per_extra);
+    s.raid_damage_most = p.num(*r, "damage_most", w, s.raid_damage_most);
     s.raid_evict_seconds = p.num(*r, "evict_seconds", w, s.raid_evict_seconds);
   }
   if (const json* ch = object(doc, "chat", "social.json")) {
@@ -501,6 +504,9 @@ void validate_social(const Content& c, std::vector<std::string>& e) {
   if (s.group_level_fraction < 0.0f || s.group_level_fraction > 1.0f) e.emplace_back("social.group.level_fraction must be 0..1");
   if (s.raid_max_groups < 2 || s.raid_max_groups > 12) e.emplace_back("social.raid.max_groups must be 2..12 (the wire carries twelve)");
   if (s.raid_invite_seconds < 5.0f || s.raid_invite_seconds > 600.0f) e.emplace_back("social.raid.invite_seconds must be 5..600");
+  if (!(s.raid_health_per_extra >= 0.0f && s.raid_health_per_extra <= 1.0f)) e.emplace_back("social.raid.health_per_extra must be 0..1");
+  if (!(s.raid_damage_per_extra >= 0.0f && s.raid_damage_per_extra <= 0.1f)) e.emplace_back("social.raid.damage_per_extra must be 0..0.1");
+  if (!(s.raid_damage_most >= 0.0f && s.raid_damage_most <= 2.0f)) e.emplace_back("social.raid.damage_most must be 0..2");
   if (s.raid_lockout_hours < 0.0f || s.raid_lockout_hours > 336.0f) e.emplace_back("social.raid.lockout_hours must be 0..336 (two weeks)");
   if (s.raid_evict_seconds < 5.0f || s.raid_evict_seconds > 600.0f) e.emplace_back("social.raid.evict_seconds must be 5..600");
   for (const char* name : kRateChannels) {

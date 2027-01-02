@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 49
+const PROTOCOL_VERSION: int = 50
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -1239,6 +1239,7 @@ static func _enc_BuffInfo(w: Writer, m: Dictionary) -> void:
 	w.boolean(bool(m.get("beneficial", false)))
 	w.text(str(m.get("caster", "")), 32)
 	w.u8(int(m.get("school", 0)))
+	w.u8(int(m.get("stacks", 0)))
 
 static func _dec_BuffInfo(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
@@ -1248,6 +1249,7 @@ static func _dec_BuffInfo(r: Reader) -> Dictionary:
 	m["beneficial"] = r.boolean()
 	m["caster"] = r.text(32)
 	m["school"] = r.u8()
+	m["stacks"] = r.u8()
 	return m
 
 static func _enc_TrainerEntry(w: Writer, m: Dictionary) -> void:
@@ -4096,6 +4098,8 @@ static func encode_area_warning(m: Dictionary = {}) -> PackedByteArray:
 	w.u16(cnt_areas)
 	for i in range(cnt_areas):
 		_enc_StrikeArea(w, arr_areas[i])
+	w.u8(int(m.get("kind", 0)))
+	w.u8(int(m.get("need", 0)))
 	return w.data()
 
 static func _dec_msg_157(r: Reader) -> Dictionary:
@@ -4115,6 +4119,8 @@ static func _dec_msg_157(r: Reader) -> Dictionary:
 		if not r.ok:
 			break
 	m["areas"] = arr_areas
+	m["kind"] = r.u8()
+	m["need"] = r.u8()
 	return m
 
 static func encode_area_warning_end(m: Dictionary = {}) -> PackedByteArray:

@@ -75,6 +75,16 @@ void parse_spawns(Parser& p, const json& j, const std::string& w, std::vector<Mo
     s.mob = p.str(sp[k], "mob", ws);
     s.room = room_of(p, sp[k], ws);
     const bool in_room = !s.room.empty();
+    if (has(sp[k], "except")) {  // Phase 85
+      const auto& but = sp[k].at("except");
+      if (s.room != "all" || !but.is_array()) p.error(ws + ": 'except' is a list of room numbers, for room \"all\"");
+      else
+        for (const auto& i : but) {
+          // (Not narrowed unseen: 2^32 + 1 is no room 1.)
+          if (i.is_number_integer() && i >= 0 && i <= 1000) s.except.push_back(i.get<int>());
+          else p.error(ws + ": 'except' is a list of room numbers, for room \"all\"");
+        }
+    }
     s.x = p.num(sp[k], "x", ws, 0.0f, !in_room);
     s.z = p.num(sp[k], "z", ws, 0.0f, !in_room);
     s.count = p.integer(sp[k], "count", ws, 1, false);
@@ -233,9 +243,11 @@ void build_dungeon(ZoneDef& z, std::vector<std::string>& errors) {
       continue;
     }
     std::vector<int> rooms;
+    for (const int i : s.except)
+      if (i < 0 || i >= static_cast<int>(d.rooms.size())) errors.push_back(w + "spawn for '" + s.mob + "' leaves out room " + std::to_string(i) + ", which the layout does not have");
     if (s.room == "all") {
       for (int i = 1; i < static_cast<int>(d.rooms.size()); ++i)
-        if (i != d.boss) rooms.push_back(i);
+        if (i != d.boss && std::find(s.except.begin(), s.except.end(), i) == s.except.end()) rooms.push_back(i);
     } else if (const int i = room_index(d, s.room); i >= 0) {
       rooms.push_back(i);
     } else {
@@ -950,6 +962,7 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
     const std::string w = "mob '" + m.id + "': ";
     if (m.specials.size() > kMaxMobSpecials) e.push_back(w + "at most " + std::to_string(kMaxMobSpecials) + " specials");
     if (m.boss && !m.named) e.push_back(w + "a boss must also be named");
+    if (!(m.spell_mult > 0.0f && m.spell_mult <= 10.0f)) e.push_back(w + "spell_mult must be over 0, and 10 at the most");
     float last_stage = 1.0f;
     std::size_t stages = 0;
     for (const auto& s : m.specials) {
@@ -963,8 +976,8 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
         e.push_back(w + "only a stage has a name");
       }
       if (s.from != 1.0f || s.until != 0.0f) {
-        if (s.type == MobSpecialType::Stage || s.type == MobSpecialType::Adds || s.type == MobSpecialType::Enrage || s.type == MobSpecialType::EnrageTimer)
-          e.push_back(w + "'from' and 'until' are for what it does over and over (not stage, adds, enrage or enrage_timer)");
+        if (s.type == MobSpecialType::Stage || s.type == MobSpecialType::Adds || s.type == MobSpecialType::Enrage || s.type == MobSpecialType::EnrageTimer || s.type == MobSpecialType::Bond)
+          e.push_back(w + "'from' and 'until' are for what it does over and over (not stage, adds, enrage, enrage_timer or bond)");
         if (!(s.until >= 0.0f && s.until < s.from && s.from <= 1.0f)) e.push_back(w + "'from' and 'until' must satisfy 0 <= until < from <= 1");
       }
       const bool supports = s.type == MobSpecialType::Support;
@@ -990,7 +1003,8 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
         const bool round = s.shape == StrikeShape::Circle || s.shape == StrikeShape::Ring;
         const bool armed = s.shape == StrikeShape::Cone || s.shape == StrikeShape::Line;
         if (s.type != MobSpecialType::Aoe) e.push_back(w + "only an aoe special has a wind-up ('warn')");
-        if (!(s.warn >= 1.0f && s.warn <= 6.0f)) e.push_back(w + "warn must be 1..6 seconds");
+        const bool gathers = s.kind != StrikeKind::Leave;  // Phase 85: more time to come from further off
+        if (!(s.warn >= 1.0f && s.warn <= (gathers ? 9.0f : 6.0f))) e.push_back(w + (gathers ? "warn must be 1..9 seconds" : "warn must be 1..6 seconds"));
         else if (s.warn >= s.every) e.push_back(w + "warn must be shorter than 'every'");
         if (s.shape == StrikeShape::Circle && s.width != 0.0f) e.push_back(w + "a circle has no width");
         if (s.shape == StrikeShape::Ring && !(s.width >= 2.0f && s.width < s.range)) e.push_back(w + "a ring's width (its safe middle) must be 2 metres or more and under its range");
@@ -998,13 +1012,41 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
         if (s.shape == StrikeShape::Cone && s.width * static_cast<float>(s.arms) > 270.0f) e.push_back(w + "cones may cover at most 270 degrees together");
         if (s.shape == StrikeShape::Line && !(s.width >= 1.0f && s.width <= 20.0f)) e.push_back(w + "a line's width must be 1..20 metres");
         if (s.arms < 1 || s.arms > kMaxStrikeAreas || (round && s.arms != 1)) e.push_back(w + "a cone or line may have 1..8 arms, other shapes one");
-        if (s.spots < 1 || s.spots > kMaxStrikeAreas || (s.spots != 1 && (s.shape != StrikeShape::Circle || s.on_self)))
+        if (s.spots < 1 || s.spots > kMaxStrikeAreas || (s.spots != 1 && s.kind != StrikeKind::Hold && (s.shape != StrikeShape::Circle || s.on_self)))
           e.push_back(w + "a circle round the target may mark 1..8 spots, other strikes one");
         if (s.charge && (s.shape != StrikeShape::Line || s.arms != 1)) e.push_back(w + "a charge is a line with one arm");
         if (armed && s.on_self) e.push_back(w + "a cone or line starts at the mob and goes for its target: it has no center");
         if (s.shape == StrikeShape::Ring && !s.on_self) e.push_back(w + "a ring lies round the mob (center self)");
-        if (const float least = strike_least_warning(s.shape, s.range, s.width, std::max(1, s.arms), c.rules.movement.run_speed); s.warn < least - 0.005f)
+        if (gathers) {
+          if (s.shape != StrikeShape::Circle) e.push_back(w + "what people are to stand in is a circle");
+          if (s.kind == StrikeKind::Share && (s.on_self || s.spots != 1)) e.push_back(w + "a shared strike is one circle at its target");
+          if (s.kind == StrikeKind::Hold && !s.on_self) e.push_back(w + "marks to hold lie round the mob (center self)");
+          if (s.kind == StrikeKind::Hold && !(s.need >= 1 && s.need <= 6)) e.push_back(w + "marks to hold need 'need' of 1..6 people in each");
+          if (s.kind == StrikeKind::Hold && static_cast<std::int64_t>(s.need) * s.spots > kFewestRaiders) e.push_back(w + "its marks need more people than the smallest raid has");
+          if (s.kind == StrikeKind::Hold && !(s.apart > s.range && s.apart <= 25.0f)) e.push_back(w + "marks to hold lie 'apart' metres off: more than their range, 25 at the most");
+          if (s.kind == StrikeKind::Hold && s.spots > 1 && 2.0f * s.apart * std::sin(kPi / static_cast<float>(s.spots)) < 2.0f * s.range + 1.0f)
+            e.push_back(w + "its marks would run into each other: further apart, or fewer, or smaller");
+          if (const float least = strike_least_gathering(c.rules.movement.run_speed); s.warn < least - 0.005f)
+            e.push_back(w + "nobody could get there in time: warn must be at least " + std::to_string(least).substr(0, 4) + " seconds");
+        } else if (const float least = strike_least_warning(s.shape, s.range, s.width, std::max(1, s.arms), c.rules.movement.run_speed); s.warn < least - 0.005f)
           e.push_back(w + "nobody could walk out of this strike in time: warn must be at least " + std::to_string(least).substr(0, 4) + " seconds");
+      }
+      if (s.warn == 0.0f && s.kind != StrikeKind::Leave) e.push_back(w + "a kind of strike needs a wind-up ('warn')");
+      if (s.kind != StrikeKind::Hold && (s.need != 0 || s.apart != 0.0f)) e.push_back(w + "'need' and 'apart' are for marks to hold");
+      if (s.stacks != 1) {
+        if (s.type != MobSpecialType::Proc && s.type != MobSpecialType::Cast) e.push_back(w + "only a proc or cast lays its effect on again and again ('stacks')");
+        if (s.stacks < 2 || s.stacks > 20) e.push_back(w + "stacks must be 2..20");
+        if (spell && std::any_of(spell->effects.begin(), spell->effects.end(), [](const EffectDef& x) { return x.type != EffectType::Debuff && x.type != EffectType::Dot && x.type != EffectType::Damage; }))
+          e.push_back(w + "what stacks up is a debuff or damage over time");
+        if (spell && !spell->has(EffectType::Debuff) && !spell->has(EffectType::Dot)) e.push_back(w + "what stacks up has to last");
+      }
+      if (s.type == MobSpecialType::Bond) {  // Phase 85
+        const MobDef* twin = c.find_mob(s.mob);
+        if (!twin || twin == &m) e.push_back(w + "its bond is with unknown mob '" + s.mob + "'");
+        else if (std::none_of(twin->specials.begin(), twin->specials.end(), [&](const MobSpecial& x) { return x.type == MobSpecialType::Bond && x.mob == m.id; }))
+          e.push_back(w + "'" + s.mob + "' is not bound to it in turn");
+        if (!(s.seconds >= 5.0f && s.seconds <= 60.0f)) e.push_back(w + "a bond needs 'seconds' of 5..60");
+        if (!(s.value > 0.0f && s.value <= 1.0f)) e.push_back(w + "a bond needs the 'value' of its health (0, 1] it gets up with");
       }
       if (s.type == MobSpecialType::Enrage && (s.below <= 0.0f || s.below >= 1.0f)) e.push_back(w + "enrage needs 'below' in (0, 1)");
       if ((s.type == MobSpecialType::Enrage || s.type == MobSpecialType::EnrageTimer) && (s.value <= 0.0f || s.value > 1000.0f))

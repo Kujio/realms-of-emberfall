@@ -15,9 +15,14 @@
     {"id": "exit", "room": "entrance", "hx": 3.0, "hz": 1.5, "to": "ashen_reach", "entry": "from_obsidian_citadel"}
   ],
   "spawns": [
-    {"mob": "citadel_sentinel", "room": "all", "count": 2, "radius": 6.0},
-    {"mob": "citadel_flamecaller", "room": "all", "count": 2, "radius": 6.0},
-    {"mob": "obsidian_warden", "room": "all", "count": 2, "radius": 6.0},
+    {"mob": "citadel_sentinel", "room": "all", "except": [2, 10], "count": 2, "radius": 6.0},
+    {"mob": "citadel_flamecaller", "room": "all", "except": [2, 10], "count": 2, "radius": 6.0},
+    {"mob": "obsidian_warden", "room": "all", "except": [2, 10], "count": 2, "radius": 6.0},
+    {"mob": "gatewarden_korrum", "room": 2, "count": 1, "radius": 3.0},
+    {"mob": "mason_ildra", "room": 10, "count": 1, "radius": 3.0},
+    {"mob": "mason_orrek", "room": 10, "count": 1, "radius": 3.0},
+    {"mob": "citadel_sentinel", "room": 2, "count": 2, "radius": 6.0},
+    {"mob": "citadel_sentinel", "room": 10, "count": 2, "radius": 6.0},
     {"mob": "obsidian_warden", "room": 13, "count": 1, "radius": 4.0, "rare": "the_glass_marshal", "rare_chance": 0.25},
     {"mob": "the_obsidian_tyrant", "room": "boss", "count": 1, "radius": 0.0},
     {"mob": "obsidian_warden", "room": "boss", "count": 2, "radius": 8.0}

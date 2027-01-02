@@ -138,6 +138,8 @@ struct MobStats {
   float spells = 1.0f;  // Phase 66: what the harm of its spells and strikes is multiplied by
 };
 MobStats mob_stats(const MobDef& def, const MobScaling& s);
+// Phase 85: how many times the health (or the harm) a raid dungeon's creatures have with `players` there, beyond the `least` it is made for.
+float raid_mult(int players, int least, float per_extra);
 
 enum class SwingResult : std::uint8_t { Miss, Hit, Crit, Dodge, Parry, Riposte };
 

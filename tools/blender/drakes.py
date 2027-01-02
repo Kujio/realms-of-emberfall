@@ -31,12 +31,13 @@ def leg(c, end, up, joints, radii, foot, claw, toes=4):
         c.spike([(x, a.y * 0.5, z - foot * 0.12), (x + k * 0.006, a.y * 0.55, z + foot * 0.25), (x + k * 0.01, 0.004, z + foot * 0.5)], foot * 0.13, claw, f"Left{end}Foot", True)
 
 
-def head(c, at, long, wide, tall, eye, teeth=6, horn=BONE_WHITE):
-    """Skull, snout and jaw from the point `at` (the back of the skull) forward, with teeth and a pair of eyes."""
+def head(c, at, long, wide, tall, eye, teeth=6, horn=BONE_WHITE, gape=0.0):
+    """Skull, snout and jaw from the point `at` (the back of the skull) forward, with teeth and a pair of eyes. `gape`
+    hangs the jaw lower (of `tall`), so that its lips do not melt into the snout's."""
     x, y, z = at
     c.tube([(0, y, z - 0.04 * long, wide * 0.72, tall * 0.9), (0, y + tall * 0.18, z + 0.2 * long, wide, tall), (0, y + tall * 0.1, z + 0.45 * long, wide * 0.78, tall * 0.72),
             (0, y - tall * 0.05, z + 0.75 * long, wide * 0.5, tall * 0.5), (0, y - tall * 0.08, z + 0.95 * long, wide * 0.4, tall * 0.4), (0, y - tall * 0.12, z + long, wide * 0.2, tall * 0.2)], ["Head"], sides=14)
-    j = y - tall * 0.85
+    j = y - tall * (0.85 + gape)
     c.tube([(0, j + tall * 0.12, z + 0.08 * long, wide * 0.72, tall * 0.34), (0, j, z + 0.35 * long, wide * 0.72, tall * 0.3), (0, j, z + 0.7 * long, wide * 0.42, tall * 0.24),
             (0, j + tall * 0.05, z + 0.93 * long, wide * 0.26, tall * 0.16)], ["Jaw"], sides=12)
     c.ball((wide * 0.62, y + tall * 0.82, z + 0.32 * long), (wide * 0.3, tall * 0.22, long * 0.13), ["Head"], True, (10, 0, -14))

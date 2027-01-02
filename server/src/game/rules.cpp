@@ -327,6 +327,8 @@ MobStats mob_stats(const MobDef& def, const MobScaling& s) {
   return m;
 }
 
+float raid_mult(int players, int least, float per_extra) { return 1.0f + per_extra * static_cast<float>(std::max(0, players - least)); }
+
 int mitigate(int raw, int ac, int attacker_level, float damage_taken_mult, const CombatRules& r) {
   const float after = static_cast<float>(raw) * (1.0f - mitigation(ac, attacker_level, r)) * std::max(0.0f, damage_taken_mult);
   return std::max(1, round_int(after));
