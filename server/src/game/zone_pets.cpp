@@ -256,7 +256,7 @@ void Zone::pet_think(MobEntity& m, ZoneSink& sink) {
         MobEntity* op = find_mob(oid);
         if (!op) continue;
         MobEntity& o = *op;
-        if (!o.alive() || o.is_pet() || o.state == AiState::Leash) continue;
+        if (!o.alive() || o.is_pet() || o.untouchable()) continue;
         if (!o.threat.contains(owner->id) && !o.threat.contains(m.id)) continue;
         const float d = horizontal_distance(o.pos, owner->pos);
         if (d <= best) {

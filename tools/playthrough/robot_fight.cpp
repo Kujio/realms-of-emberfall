@@ -158,6 +158,7 @@ bool Robot::has_ill(const MobEntity& m, const AbilityDef& a) {
 }
 
 // Which song now: the first of those that matter that is about to fade, or else the one that hurts with every beat.
+// After three in a row for the creature there is one for themselves, or those would keep each other going for good.
 const AbilityDef* Robot::next_song(const MobEntity& m) {
   const auto over = [&](const AbilityDef& a, const auto& buffs) {
     const auto soon = zone_->now() + zone_->ticks(content_.rules.songs.pulse_seconds);
@@ -173,6 +174,15 @@ const AbilityDef* Robot::next_song(const MobEntity& m) {
       }
     return nullptr;
   };
+  const auto for_us = [&]() -> const AbilityDef* {
+    for (const AbilityDef* a : kit_.of(Use::Song))
+      if (gem_of(*a) >= 0 && over(*a, me_->buffs)) return a;
+    return nullptr;
+  };
+  if (++songs_at_foe_ > 3) {
+    songs_at_foe_ = 0;
+    if (const AbilityDef* a = for_us()) return a;
+  }
   const bool long_yet = hp_of(m) > 0.25f;
   const auto near = std::count_if(last_foes_.begin(), last_foes_.end(), [&](EntityId id) { return mob(id) && horizontal_distance(mob(id)->pos, me_->pos) < 9.0f; });
   if (!sleepers && near >= 2 && crowd(m, 14.0f) < static_cast<int>(last_foes_.size()))  // (nobody near who is not in it yet)
@@ -180,8 +190,7 @@ const AbilityDef* Robot::next_song(const MobEntity& m) {
   if (long_yet)
     if (const AbilityDef* a = of_use(Use::Slow, false)) return a;
   if (const AbilityDef* a = of_use(Use::SongDot, false); a && long_yet) return a;
-  for (const AbilityDef* a : kit_.of(Use::Song))
-    if (gem_of(*a) >= 0 && over(*a, me_->buffs)) return a;
+  if (const AbilityDef* a = for_us()) return songs_at_foe_ = 0, a;
   return beat ? beat : of_use(Use::SongDot, false);
 }
 

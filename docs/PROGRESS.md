@@ -106,7 +106,7 @@ The protocol goes to v50 (everybody needs the new client), the database stays at
 **Done**
 - **A raid of robots** (`emberfall-playthrough --raid ZONE`): 7 to 72 of them form a raid, walk in and clear the dungeon, as often as asked with other luck. Tanks who take over from each other, healers, somebody for every mark. `--clumsy` lets each miss what a strike asks for now and then.
 - **Strikes that ask for people** (`kind`): a blow to share, marks to hold. Blue on the ground, with a count of heads over them, and words on the screen. **Wounds that stack up** until somebody else takes the creature over, with a number on the icon. **Two bound to each other**, who fall together or get up again.
-- **Creatures of a raid dungeon grow with the raid**: 8 % more health and 1 % more harm for each player beyond twelve. In a fight they only grow.
+- **Creatures of a raid dungeon grow with the raid**: 8 % more health and 1 % more harm (35 % at the most) for each player beyond twelve. In a fight they only grow.
 - **Five new bosses on the way**, each with a model made in Blender, its own clips, three epic pieces and a lockout: Gatewarden Korrum, the masons Orrek and Ildra (Obsidian Citadel), Broodwarden Sethra and Old Ashback (Emberwyrm's Lair). A title and a deed for all five. The Obsidian Tyrant and the Emberwyrm got two new abilities each, and much more strength.
 - **What the robots make of it**, at level 60 in rare gear; "sloppy" ones each miss one call in seven:
 
@@ -121,13 +121,16 @@ The protocol goes to v50 (everybody needs the new client), the database stays at
   | | at 60 in time | the Bard | deaths, all classes | Vaurn slain |
   |---|---|---|---|---|
   | 0.77.0 | 12 of 14 | at 59, 61 deaths | 377 | 9 of 14 |
-  | 0.78.0 | 13 of 14 | 81 to 99 hours, 32 to 51 deaths | 294 | 13 of 14 |
+  | 0.78.0 | 13 of 14 | at 60 after 81 hours, 32 deaths | 294 | 13 of 14 |
 
-- **Checks**: nine server cases (`test_raid_fights.cpp`), more broken copies in the validator's self-test, client cases for the marks and the numbers on icons.
+  Five more Bards, with other luck: four at 60 after 78 to 99 hours with 31 to 51 deaths, one at 59 when its time was up (55 deaths, and Vaurn not slain). Luck still weighs much with this class.
+
+- **Checks**: ten server cases (`test_raid_fights.cpp`), more broken copies in the validator's self-test, client cases for the marks and the numbers on icons.
 
 **Stubbed**
 - The robots do not hear each other: they know who is to stand where. People will need longer to learn a fight than the numbers say.
 - The Citadel stays harder for 24 than the Lair does.
+- The very largest raids (60 and 72) were only tried three times each, in the Citadel and with raid gear: won each time.
 - The Cleric is still the one class that does not get from 50 to 60 in 110 hours, nor past Vaurn without a friend.
 
 **Next**: homes for players; furniture to choose for halls; harder delves for a few at level 60.

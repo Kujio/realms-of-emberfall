@@ -13,11 +13,11 @@ The Windows builds are not code-signed: SmartScreen asks once (More info → Run
 
 ## What is new
 
-- **Blue marks are for standing in.** In the two raid dungeons some marks on the ground have to be held: so many people in each, or it hits everybody. Another is a blow too heavy for one, divided among all who stand in it together. A count over each mark shows how many are there and how many it takes.
+- **Blue marks are for standing in.** In the two raid dungeons some marks on the ground have to be held: so many people in each, or it hits everybody. Another is a blow too heavy for one, divided among all who stand in it together. A count over each mark shows how many are there, and for those to hold also how many it takes.
 - **Tanks have to take turns.** Some bosses wear down whoever holds them, a little more each time. The number on the icon says how far it has gone. Somebody else has to taunt the boss away until it has worn off.
 - **Five new bosses on the way.** Gatewarden Korrum and the masons Orrek and Ildra in the Obsidian Citadel, Broodwarden Sethra and Old Ashback in the Emberwyrm's Lair. The two masons fall together or not at all. Each has a model made for it, three epic pieces of its own, and a lockout of 20 hours like the other raid bosses.
 - **The Obsidian Tyrant and the Emberwyrm are much harder.** They used to fall in about a minute. Now it takes five to seven, and a raid that works together. Bring at least twelve at level 60, with good gear.
-- **Raid dungeons grow with the raid.** Everything in them has more health, and hits a little harder, for each player beyond twelve.
+- **Raid dungeons grow with the raid.** Everything in them has more health, and hits a little harder (35 % at the most), for each player beyond twelve.
 - **A new title and a new deed** for all five of the new bosses.
 - **High Priest Vaurn is milder.** One player with hired company has a fair chance against him now.
 

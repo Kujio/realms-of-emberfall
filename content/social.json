@@ -15,6 +15,7 @@
     "lockout_hours": 20,
     "health_per_extra": 0.08,
     "damage_per_extra": 0.01,
+    "damage_most": 0.35,
     "evict_seconds": 30
   },
   "chat": {

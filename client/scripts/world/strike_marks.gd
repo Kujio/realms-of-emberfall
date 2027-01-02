@@ -190,7 +190,7 @@ func _count(s: Dictionary) -> void:
 	for i: int in mini(now.size(), (s["counts"] as Array).size()):
 		var l: Label3D = s["counts"][i]
 		l.text = "%d / %d" % [now[i], need] if int(s["kind"]) == HOLD else str(now[i])
-		l.modulate = HELD if now[i] >= maxi(need, 2) else WANTING
+		l.modulate = HELD if now[i] >= (need if int(s["kind"]) == HOLD else 2) else WANTING
 
 
 func _counter(m: MeshInstance3D) -> Label3D:

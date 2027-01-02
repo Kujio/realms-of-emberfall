@@ -165,7 +165,7 @@ Hired companions count, pets do not. Both kinds need more `warn`, as people have
   meanwhile, both are dead.
 - **`spell_mult`** of a creature: what the harm of its spells and strikes is multiplied by (`damage_mult` is for its blows).
 - **The size of a raid**: `social.json` `raid.health_per_extra` and `damage_per_extra` say what each player beyond twelve adds to all
-  creatures of a raid dungeon. In a fight it only ever grows.
+  creatures of a raid dungeon, and `damage_most` how far their harm may grow. In a fight it only ever grows.
 
 What the two raid dungeons ask for is all in `tools/raids.py`: the creatures on the way with their rooms, abilities and gear, and how strong
 each is (`MIGHT`). After a change there, let the raid of robots try it (see [BUILD.md](BUILD.md)).

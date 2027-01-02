@@ -1870,6 +1870,7 @@ SELF_TESTS = [
     ("mobs.json", lambda d: _together(d, "old_ashback", "share").__setitem__("need", 2), "'need' and 'apart' are for marks to hold"),
     ("mobs.json", lambda d: _together(d, "broodwarden_sethra", "hold").__setitem__("need", 7), "marks to hold need 'need' of 1..6 people in each"),
     ("mobs.json", lambda d: _together(d, "broodwarden_sethra", "hold").__setitem__("need", 5), "its marks need more people than the smallest raid has"),
+    ("mobs.json", lambda d: _together(d, "broodwarden_sethra", "hold").__setitem__("spots", 10**400), "a circle round the target may mark 1..8 spots"),
     ("mobs.json", lambda d: _together(d, "broodwarden_sethra", "hold").__setitem__("apart", 2.0), "marks to hold lie 'apart' metres off"),
     ("mobs.json", lambda d: _together(d, "broodwarden_sethra", "hold").__setitem__("apart", 3.5), "its marks would run into each other"),
     ("mobs.json", lambda d: _together(d, "gatewarden_korrum", "stacks").__setitem__("stacks", 21), "stacks must be 2..20"),

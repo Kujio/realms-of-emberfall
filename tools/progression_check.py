@@ -123,7 +123,7 @@ def check_gathering(c, w: str, s: dict, warn: float, reach: float, spots: int, o
             c.err(f"{w}: its marks need more people than the smallest raid has")
         if not reach < apart <= 25:
             c.err(f"{w}: marks to hold lie 'apart' metres off: more than their range, 25 at the most")
-        elif spots > 1 and 2 * apart * math.sin(math.pi / spots) < 2 * reach + 1:
+        elif 1 < spots <= MAX_STRIKE_AREAS and 2 * apart * math.sin(math.pi / spots) < 2 * reach + 1:
             c.err(f"{w}: its marks would run into each other: further apart, or fewer, or smaller")
     least = STRIKE_NOTICE + GATHER_FROM / run_speed
     if warn < least - 0.005:

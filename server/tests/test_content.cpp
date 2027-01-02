@@ -601,6 +601,11 @@ TEST_CASE("Phase 85: what a raid is to do together has to be possible", "[conten
       for (auto& s : z["spawns"])
         if (s.contains("except")) s["except"] = "six";
   has(error_of(d), "'except' is a list of room numbers");
+  for (auto& z : d.zones["zones"])
+    if (z["id"] == "emberwyrm_lair")
+      for (auto& s : z["spawns"])
+        if (s.contains("except")) s["except"] = nlohmann::json::array({4294967297LL});  // (no room 1)
+  has(error_of(d), "'except' is a list of room numbers");
 }
 
 TEST_CASE("Phase 36: city life: the watch walks rounds, townsfolk run errands by day, and both are checked", "[content][patrol][civilian]") {

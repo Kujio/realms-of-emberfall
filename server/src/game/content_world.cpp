@@ -80,7 +80,8 @@ void parse_spawns(Parser& p, const json& j, const std::string& w, std::vector<Mo
       if (s.room != "all" || !but.is_array()) p.error(ws + ": 'except' is a list of room numbers, for room \"all\"");
       else
         for (const auto& i : but) {
-          if (i.is_number_integer()) s.except.push_back(i.get<int>());
+          // (Not narrowed unseen: 2^32 + 1 is no room 1.)
+          if (i.is_number_integer() && i >= 0 && i <= 1000) s.except.push_back(i.get<int>());
           else p.error(ws + ": 'except' is a list of room numbers, for room \"all\"");
         }
     }
@@ -1021,7 +1022,7 @@ void validate_world(const Content& c, std::vector<std::string>& e) {
           if (s.kind == StrikeKind::Share && (s.on_self || s.spots != 1)) e.push_back(w + "a shared strike is one circle at its target");
           if (s.kind == StrikeKind::Hold && !s.on_self) e.push_back(w + "marks to hold lie round the mob (center self)");
           if (s.kind == StrikeKind::Hold && !(s.need >= 1 && s.need <= 6)) e.push_back(w + "marks to hold need 'need' of 1..6 people in each");
-          if (s.kind == StrikeKind::Hold && s.need * s.spots > kFewestRaiders) e.push_back(w + "its marks need more people than the smallest raid has");
+          if (s.kind == StrikeKind::Hold && static_cast<std::int64_t>(s.need) * s.spots > kFewestRaiders) e.push_back(w + "its marks need more people than the smallest raid has");
           if (s.kind == StrikeKind::Hold && !(s.apart > s.range && s.apart <= 25.0f)) e.push_back(w + "marks to hold lie 'apart' metres off: more than their range, 25 at the most");
           if (s.kind == StrikeKind::Hold && s.spots > 1 && 2.0f * s.apart * std::sin(kPi / static_cast<float>(s.spots)) < 2.0f * s.range + 1.0f)
             e.push_back(w + "its marks would run into each other: further apart, or fewer, or smaller");

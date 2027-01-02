@@ -118,7 +118,9 @@ bool Raiders::muster(std::string& why) {
     r.peer = static_cast<net::PeerId>(i + 1);
     r.class_id = classes[i];
     r.name = "Raider" + letters(static_cast<int>(i));
-    r.group = static_cast<int>(i) / content_.social.group_max;
+    // (Nobody is a group of their own: one left over takes the last of the group before along.)
+    const std::size_t per = static_cast<std::size_t>(content_.social.group_max);
+    r.group = static_cast<int>((classes.size() % per == 1 && i + 2 == classes.size() ? i + 1 : i) / per);
     const std::string& kind = content_.find_class(r.class_id)->archetype;
     r.role = kind == "tank" ? Role::Tank : kind == "healer" ? Role::Healer : kind == "caster" ? Role::Caster : Role::Melee;
     const auto races = races_for(content_, r.class_id);
@@ -148,19 +150,26 @@ bool Raiders::muster(std::string& why) {
   for (const auto& r : who_)
     if (r.id == 0) return why = r.name + " could not enter: " + r.refused, false;
   // The groups, each by its first member, and then the raid, by the first of them all.
-  const auto per = static_cast<std::size_t>(content_.social.group_max);
-  for (std::size_t k = 1; k < per; ++k) {
-    for (std::size_t i = k; i < who_.size(); i += per) send(who_[i - k], proto::SlashCommand{"invite " + who_[i].name});
+  // All of them at once, as a raid dungeon soon puts out whoever is in no raid.
+  std::vector<std::vector<Raider*>> groups(static_cast<std::size_t>(who_.back().group) + 1);
+  for (auto& r : who_) groups[static_cast<std::size_t>(r.group)].push_back(&r);
+  const auto in_turn = [&](std::size_t k, const auto& say_to) {
+    for (auto& g : groups)
+      if (k < g.size()) say_to(*g.front(), *g[k]);
     wait(25);
-    for (std::size_t i = k; i < who_.size(); i += per) send(who_[i], proto::SlashCommand{"join"});
-    wait(25);
+  };
+  for (std::size_t k = 1; k < static_cast<std::size_t>(content_.social.group_max); ++k) {
+    in_turn(k, [&](Raider& first, Raider& r) { send(first, proto::SlashCommand{"invite " + r.name}); });
+    in_turn(k, [&](Raider&, Raider& r) { send(r, proto::SlashCommand{"join"}); });
   }
-  for (std::size_t i = per; i < who_.size(); i += per) {
-    send(who_[0], proto::SlashCommand{"raidinvite " + who_[i].name});
+  const auto into_raid = [&](std::size_t from, std::size_t to) {
+    for (std::size_t g = from; g < to; ++g) send(who_[0], proto::SlashCommand{"raidinvite " + groups[g].front()->name}), wait(5);
+    wait(20);
+    for (std::size_t g = from; g < to; ++g) send(*groups[g].front(), proto::SlashCommand{"raidaccept"});
     wait(25);
-    send(who_[i], proto::SlashCommand{"raidaccept"});
-    wait(25);
-  }
+  };
+  into_raid(1, 2);  // (an invitation is to the raid there is then: the first two groups make it)
+  into_raid(2, groups.size());
   // From the first room to the last, by the way that leads there.
   const DungeonLayout& d = *z->layout;
   for (int at = d.boss; at >= 0; at = d.rooms[static_cast<std::size_t>(at)].parent) way_.insert(way_.begin(), at);
@@ -253,6 +262,7 @@ void Raiders::step() {
     if (story_.why.empty()) story_.why = "somebody is no longer there";
     return;
   }
+  note_damage();
   if (world_.ticks() % kThinkEvery == 0) direct();
   if (over_) return;
   for (auto& r : who_)
@@ -274,8 +284,32 @@ void Raiders::end_boss(bool won) {
   b.won = won;
   if (won) b.left = 0.0f;
   say("== " + b.mob + (won ? " has fallen" : " still stands, at " + std::to_string(static_cast<int>(b.left * 100.0f)) + " %") + " after " + std::to_string(static_cast<int>(b.seconds)) + " s, " + std::to_string(b.deaths) + " deaths");
+  const int fell = b.deaths;
   boss_ = SIZE_MAX;
   boss_id_ = 0;
+  for (const auto& [index, id] : bound_) {
+    BossFight& o = story_.bosses[index];
+    o.seconds = now() - o.at;
+    o.won = won;
+    o.deaths = fell;  // (of the fight, which is one)
+    if (won) o.left = 0.0f;
+  }
+  bound_.clear();
+}
+
+// Who did how much so far. (With every tick, as a creature that falls forgets it at once.)
+void Raiders::note_damage() {
+  const auto note = [&](std::size_t index, EntityId id) {
+    const MobEntity* who = zone_->find_mob(id);
+    if (!who || !who->alive()) return;
+    BossFight& b = story_.bosses[index];
+    b.left = frac(who->hp, who->stats.max_hp);
+    for (const auto& [cid, dmg] : who->damage_by)
+      for (const auto& r : who_)
+        if (r.char_id == cid) b.damage[r.name + " " + r.class_id] = dmg;
+  };
+  if (boss_ != SIZE_MAX) note(boss_, boss_id_);
+  for (const auto& [index, id] : bound_) note(index, id);
 }
 
 // What the raid does next.
@@ -283,14 +317,14 @@ void Raiders::direct() {
   const auto living = std::count_if(who_.begin(), who_.end(), [](const Raider& r) { return !r.me->dead; });
   // The named one they are at.
   if (boss_ != SIZE_MAX) {
-    BossFight& b = story_.bosses[boss_];
     const MobEntity* m = zone_->find_mob(boss_id_);
-    if (m && m->alive()) {
-      b.left = frac(m->hp, m->stats.max_hp);
-      for (const auto& [cid, dmg] : m->damage_by)
-        for (const auto& r : who_)
-          if (r.char_id == cid) b.damage[r.name + " " + r.class_id] = dmg;
-    }
+    // Whoever is bound to it is in the same fight, and has a place of their own in the report.
+    for (const MobEntity* o : foes_)
+      if (m && o->id != boss_id_ && std::any_of(o->def->specials.begin(), o->def->specials.end(), [&](const MobSpecial& s) { return s.type == MobSpecialType::Bond && s.mob == m->def->id; }) &&
+          std::none_of(bound_.begin(), bound_.end(), [&](const auto& x) { return x.second == o->id; })) {
+        bound_.emplace_back(story_.bosses.size(), o->id);
+        story_.bosses.push_back({o->def->id, now(), 0.0, false, 1.0f, 0, {}});
+      }
     if (m && m->down_until != 0) quiet_since_ = now();  // (it is not over)
     if (!m || !m->alive()) end_boss(true);
     else if (foes_.empty() && now() - quiet_since_ > 3.0) end_boss(false);
@@ -376,7 +410,8 @@ void Raiders::direct() {
     if (!next || off(m) < off(*next)) next = &m;
   });
   if (phase_ == Phase::Pull) {
-    if (!mob(prey_) || !hostile(*mob(prey_)) || now() - phase_since_ > 45.0) turn(Phase::Advance);
+    const MobEntity* prey = mob(prey_);
+    if (!prey || !hostile(*prey) || now() - phase_since_ > 45.0) turn(Phase::Advance);
     return;
   }
   if (next) {

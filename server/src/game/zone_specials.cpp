@@ -158,7 +158,9 @@ bool Zone::lies_down(MobEntity& m, ZoneSink& sink) {
 // What is at rest is made for those who are there now; in a fight it only ever grows, as hurt as it was.
 void Zone::raid_size() {
   const auto here = static_cast<int>(std::count_if(players_.begin(), players_.end(), [](const auto& e) { return !e.second.transferring; }));
-  const float mult = raid_mult(here, kFewestRaiders, content_.social.raid_health_per_extra), harm = raid_mult(here, kFewestRaiders, content_.social.raid_damage_per_extra);
+  const SocialRules& so = content_.social;
+  const float mult = raid_mult(here, kFewestRaiders, so.raid_health_per_extra);
+  const float harm = std::min(raid_mult(here, kFewestRaiders, so.raid_damage_per_extra), 1.0f + so.raid_damage_most);
   for (auto& [id, m] : mobs_) {
     if (!m.alive() || m.is_pet() || m.def->civilian) continue;
     const MobStats made = mob_stats(*m.def, rules_.mob_scaling);
@@ -518,8 +520,10 @@ void Zone::land_strike(MobEntity& m, ZoneSink& sink) {
     for (const EntityId id : scratch_near_) {
       const Vec3* at = nullptr;  // where someone it can hit stands
       if (const PlayerEntity* p = find(id); p && !p->dead && !p->transferring && warned(*p) && !event_spares(m, *p)) at = &p->pos;
-      if (const MobEntity* c = find_mob(id); c && c->alive() && companion_warned(*c, w.id)) at = &c->pos;
-      if (!at || !in_strike(r, at->x, at->z) || !collision_.segment_clear(from, *at)) continue;
+      if (const MobEntity* c = find_mob(id); c && c->alive() && (s.kind == StrikeKind::Leave ? companion_warned(*c, w.id) : c->companion != nullptr)) at = &c->pos;
+      if (!at || !in_strike(r, at->x, at->z)) continue;
+      // (What people are to stand in counts whoever is in the circle, as they see it: no pillar takes them out again.)
+      if (s.kind == StrikeKind::Leave && !collision_.segment_clear(from, *at)) continue;
       ++standing[k];
       if (std::find(hit.begin(), hit.end(), id) == hit.end()) hit.push_back(id);
     }

@@ -258,6 +258,23 @@ TEST_CASE("two bound together fall together, or one of them gets up again", "[ra
     CHECK(r.zone->find_mob(orrek)->hp == Approx(static_cast<float>(r.zone->find_mob(orrek)->stats.max_hp) * tie.value).epsilon(0.02));
     CHECK(r.zone->find_mob(ildra)->alive());
   }
+  SECTION("the blow that lays one down leaves nothing on it") {
+    // (At 60 and with any skill a warrior's Sundering Blow hurts, and then weakens the armour for half a minute.)
+    for (int i = 0; i < 40 && r.zone->find_mob(orrek)->down_until == 0; ++i) {
+      const Vec3 by = r.zone->find_mob(orrek)->pos;
+      r.hero(0).pos = {by.x + 1.5f, 0, by.z};
+      r.hero(0).yaw = std::atan2(by.x - r.hero(0).pos.x, -(by.z - r.hero(0).pos.z));
+      r.hero(0).target = orrek;
+      r.hero(0).endurance = r.hero(0).stats.max_endurance;
+      r.hero(0).cooldowns.clear();
+      r.zone->find_mob(orrek)->hp = 1;
+      r.zone->find_mob(orrek)->buffs.clear();
+      r.zone->use_ability(r.heroes[0], "sundering_blow", orrek, r.sink);
+      if (r.zone->find_mob(orrek)->down_until == 0) r.run(40);
+    }
+    REQUIRE(r.zone->find_mob(orrek)->down_until != 0);
+    CHECK(r.zone->find_mob(orrek)->buffs.empty());
+  }
   SECTION("both in time, and it is over for both") {
     fell(orrek);
     REQUIRE(r.zone->find_mob(orrek)->down_until != 0);
@@ -298,6 +315,21 @@ TEST_CASE("a raid dungeon's creatures are as hard as there are people, and a fig
   r.run(30);
   CHECK(r.zone->find_mob(b)->stats.max_hp == with_more);
   CHECK(r.zone->find_mob(b)->stats.spells == Approx(made.spells * harm));
+}
+
+TEST_CASE("the harm a raid's creatures do grows only so far, however many come", "[raid][raidfight][zone]") {
+  Muster r;
+  r.def.raid = true;
+  std::vector<std::pair<float, float>> crowd;
+  for (int i = 0; i < 72; ++i) crowd.emplace_back(200.0f + static_cast<float>(i % 12), 200.0f + static_cast<float>(i / 12));
+  r.open(crowd);
+  const EntityId b = r.zone->spawn_mob(*r.c.find_mob("old_ashback"), {0, 0, 0});
+  r.run(30);
+  const SocialRules& so = r.c.social;
+  REQUIRE(raid_mult(72, kFewestRaiders, so.raid_damage_per_extra) > 1.0f + so.raid_damage_most);
+  const MobStats made = mob_stats(*r.c.find_mob("old_ashback"), r.c.rules.mob_scaling);
+  CHECK(r.zone->find_mob(b)->stats.spells == Approx(made.spells * (1.0f + so.raid_damage_most)));
+  CHECK(r.zone->find_mob(b)->stats.max_hp == Approx(static_cast<float>(made.max_hp) * raid_mult(72, kFewestRaiders, so.raid_health_per_extra)).epsilon(0.001));
 }
 
 TEST_CASE("every strike to stand in leaves time to come, and can be done by the smallest raid", "[raid][raidfight][content]") {

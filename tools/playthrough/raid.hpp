@@ -112,6 +112,7 @@ class Raiders {
   // --- raid.cpp: the raid as a whole, mail and walking
   void look();
   void direct();
+  void note_damage();
   void read_mail(Raider& r);
   void drive(Raider& r);
   bool go(Raider& r, const game::Vec3& to, float within);
@@ -185,6 +186,7 @@ class Raiders {
   double quiet_since_ = 0.0;
   std::size_t boss_ = SIZE_MAX;  // in story_.bosses, of the named one they are at
   game::EntityId boss_id_ = 0;
+  std::vector<std::pair<std::size_t, game::EntityId>> bound_;  // and those who fall together with it: where in story_.bosses, and who
   std::set<game::EntityId> counted_kills_;
   std::map<std::string, double> said_;
 };

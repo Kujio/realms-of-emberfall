@@ -181,6 +181,7 @@ struct SocialRules {
   float raid_lockout_hours = 20.0f;
   float raid_health_per_extra = 0.08f;  // Phase 85: of a raid dungeon's creatures, for each beyond two groups
   float raid_damage_per_extra = 0.01f;  // and the harm they do
+  float raid_damage_most = 0.35f;       // ... up to this much more: one tank takes the blows, however many have come
   float raid_evict_seconds = 30.0f;  // Phase 17: how long someone not in a raid may stay in a raid dungeon
   // Chat.
   std::array<ChannelRate, kChatChannelCount> rates{};

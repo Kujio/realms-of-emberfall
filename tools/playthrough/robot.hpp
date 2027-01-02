@@ -242,6 +242,7 @@ class Robot {
   std::string spot_for_;
   std::size_t song_ = 0;  // (of a twist)
   double song_at_ = 0.0;
+  int songs_at_foe_ = 0;  // in a row
   bool bare_ = false;       // fights with empty hands for now
   bool holding_ = false;    // lets others do the fighting
   double feigned_until_ = 0.0;

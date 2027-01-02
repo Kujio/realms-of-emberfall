@@ -509,7 +509,7 @@ void Zone::apply_detrimental(PlayerEntity& p, const AbilityDef& a, MobEntity& m,
   bool landed = true;
   bool damaged = false;
   for (const auto& e : a.effects) {
-    if (!m.alive() || !find(p.id)) return;
+    if (!m.alive() || m.untouchable() || !find(p.id)) return;  // (Phase 85: its own blow may have laid a bound one down)
     switch (e.type) {
       case EffectType::Damage: {
         if (!magical) {  // a physical ability: weapon-skill hit roll and armor
@@ -608,7 +608,7 @@ void Zone::apply_detrimental(PlayerEntity& p, const AbilityDef& a, MobEntity& m,
   }
   if (!find(p.id)) return;
   MobEntity* alive = find_mob(mid);
-  if (!alive || !alive->alive() || !landed) return;
+  if (!alive || !alive->alive() || alive->untouchable() || !landed) return;
   // A lasting line capped below the target's level (a root, mez, or fear) is dropped on its own;
   // the spell's other lasting lines still land.
   const bool any_capped = std::any_of(a.effects.begin(), a.effects.end(), [&](const EffectDef& e) {
