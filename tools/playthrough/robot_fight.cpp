@@ -174,10 +174,11 @@ const AbilityDef* Robot::next_song(const MobEntity& m) {
       }
     return nullptr;
   };
-  const auto for_us = [&]() -> const AbilityDef* {
+  const auto for_us = [&]() -> const AbilityDef* {  // (the one sung the longest ago, so that each gets its turn)
+    const AbilityDef* due = nullptr;
     for (const AbilityDef* a : kit_.of(Use::Song))
-      if (gem_of(*a) >= 0 && over(*a, me_->buffs)) return a;
-    return nullptr;
+      if (gem_of(*a) >= 0 && over(*a, me_->buffs) && (!due || sung_[a] < sung_[due])) due = a;
+    return due;
   };
   if (++songs_at_foe_ > 3) {
     songs_at_foe_ = 0;
@@ -412,6 +413,7 @@ void Robot::attack(const MobEntity& m, bool gently) {
     if (now() >= song_at_ && d < 25.0f)
       if (const AbilityDef* a = next_song(m)) {
         if (me_->song.ability != a) send(proto::CastSpell{static_cast<std::uint8_t>(gem_of(*a)), a->beneficial() ? id_ : m.id});
+        sung_[a] = now();
         song_at_ = now() + static_cast<double>(content_.rules.songs.pulse_seconds);
       }
     if (kit_.mana && !gently && mana > 0.2f && hp_of(m) > 0.3f) {

@@ -125,13 +125,14 @@ The protocol goes to v50 (everybody needs the new client), the database stays at
 
   Five more Bards, with other luck: four at 60 after 78 to 99 hours with 31 to 51 deaths, one at 59 when its time was up (55 deaths, and Vaurn not slain). Luck still weighs much with this class.
 
+- **The whole road from 1 to 60**: all 14 classes get there, the Warrior after 86 game hours, the Wizard after 202, most of them after 100 to 180. 13 slay High Priest Vaurn on the way (not the Shadow Knight). Of 359 quests 357 were done at the first try; the Drowned Admiral and the Pale Abbot wanted other luck or another class.
 - **Checks**: ten server cases (`test_raid_fights.cpp`), more broken copies in the validator's self-test, client cases for the marks and the numbers on icons.
 
 **Stubbed**
 - The robots do not hear each other: they know who is to stand where. People will need longer to learn a fight than the numbers say.
 - The Citadel stays harder for 24 than the Lair does.
 - The very largest raids (60 and 72) were only tried three times each, in the Citadel and with raid gear: won each time.
-- The Cleric is still the one class that does not get from 50 to 60 in 110 hours, nor past Vaurn without a friend.
+- The Cleric was the one class that did not get from 50 to 60 in 110 hours, started at 50; on the whole road it did, and slew Vaurn.
 
 **Next**: homes for players; furniture to choose for halls; harder delves for a few at level 60.
 

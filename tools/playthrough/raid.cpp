@@ -170,6 +170,9 @@ bool Raiders::muster(std::string& why) {
   };
   into_raid(1, 2);  // (an invitation is to the raid there is then: the first two groups make it)
   into_raid(2, groups.size());
+  const Zone* inside = world_.server().zone(opt_.zone);
+  for (const auto& r : who_)
+    if (const PlayerEntity* p = inside->find(r.id); !p || !inside->raid_of(*p)) return why = r.name + " did not get into the raid", false;
   // From the first room to the last, by the way that leads there.
   const DungeonLayout& d = *z->layout;
   for (int at = d.boss; at >= 0; at = d.rooms[static_cast<std::size_t>(at)].parent) way_.insert(way_.begin(), at);
