@@ -23,10 +23,11 @@ SUPPLIER_WORDS = "Coal, thread, flour and salts. The guild's own benches are by 
 CLERK_WORDS = "The board here is the board everywhere. Only the chairs are better."
 
 SUPPLIES = ("forge_coal", "smithing_hammer", "tanning_salts", "spool_of_thread", "sewing_needle", "flax_bundle", "flour_sack", "cooking_spices",
-            "root_vegetables", "jar_of_honey", "water_flask", "empty_vial", "ashwood_branch", "goose_feathers", "fletching_knife", "jewelers_loupe")
+            "root_vegetables", "jar_of_honey", "water_flask", "empty_vial", "ashwood_branch", "goose_feathers", "fletching_knife", "jewelers_loupe",
+            "carpenters_saw", "box_of_nails", "pot_of_varnish")
 
 STATIONS = {"forge": ("Forge", "station_forge"), "loom": ("Loom", "station_loom"), "oven": ("Oven", "station_oven"), "brewing_vat": ("Brewing Vat", "station_brewing"),
-            "fletching_bench": ("Fletching Bench", "station_fletching"), "jewelers_bench": ("Jeweler's Bench", "station_jeweler")}
+            "workbench": ("Workbench", "station_workbench"), "fletching_bench": ("Fletching Bench", "station_fletching"), "jewelers_bench": ("Jeweler's Bench", "station_jeweler")}
 
 
 def _rows(xs, zs):
@@ -56,7 +57,7 @@ HALLS = [
      "barrels": [(6.0, -22.0), (10.9, -22.0), (11.6, -21.6), (13.9, 21.8), (13.2, 22.0)],
      "shelves": [("north", -10.9, -6.3, 2.5, 0.45, "coffers"), ("north", 6.3, 10.9, 2.5, 0.45, "jars"), ("south", 12.4, 13.6, 2.2, 0.4, "books")],
      "steward": (5.8, -14.4, S), "banker": (-8.4, -20.8, S), "supplier": (8.4, -20.8, S), "clerk": None,
-     "stations": [("forge", -11.0, 20.9), ("loom", -6.5, 20.9), ("oven", 6.5, 20.9)]},
+     "stations": [("forge", -11.0, 20.9), ("loom", -6.5, 20.9), ("oven", 6.5, 20.9), ("workbench", 10.2, 20.9)]},
     {"id": "keep", "name": "The Keep", "style": "marble", "cost": 4_000_000, "places": 104, "size": (40.0, 66.0), "height": 10.0,
      "text": "What a guild builds when it means to be remembered. A place for every trophy there is, every bench of every trade, and a broker's clerk who comes to you.",
      "posts": [(x, z, 1.0) for x, z in _rows((-11.6, 11.6), (-24.0, -16.0, -8.0, 0.0, 8.0, 16.0, 24.0))],
@@ -67,7 +68,7 @@ HALLS = [
      "shelves": [("north", -12.6, -7.4, 3.0, 0.5, "coffers"), ("north", 7.4, 12.0, 3.0, 0.5, "jars"), ("north", 13.2, 17.4, 3.0, 0.5, "books"),
                  ("north", -17.4, -13.4, 3.0, 0.5, "books")],
      "steward": (7.6, -20.4, S), "banker": (-10.0, -30.6, S), "supplier": (10.0, -30.6, S), "clerk": (15.0, -30.6, S),
-     "stations": [("forge", -16.0, 30.9), ("loom", -11.0, 30.9), ("oven", -6.0, 30.9), ("brewing_vat", 6.0, 30.9), ("fletching_bench", 11.0, 30.9), ("jewelers_bench", 16.0, 30.9)]},
+     "stations": [("forge", -16.0, 30.9), ("loom", -11.0, 30.9), ("oven", -6.0, 30.9), ("brewing_vat", 6.0, 30.9), ("fletching_bench", 11.0, 30.9), ("jewelers_bench", 16.0, 30.9), ("workbench", -16.0, 27.0)]},
 ]
 
 PEOPLE = {  # (steward, banker, supplier, clerk) of each hall

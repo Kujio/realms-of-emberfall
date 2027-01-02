@@ -104,7 +104,7 @@ inline constexpr std::string_view kAll[] = {kGuard, kHoldTwo, kShed, kPull, kCau
 
 // Phase 46: the NPC roles a talk or delivery step may name (speaking to one opens its window as ever).
 // Phase 66: a delve-warden trades for tallies as any quest giver does for tokens.
-inline bool quest_giver_role(std::string_view role) { return role == "questgiver" || role == "delver"; }
+inline bool quest_giver_role(std::string_view role) { return role == "questgiver" || role == "delver" || role == "deedkeeper"; }
 // Phase 79: ... and a class's lessons are given by its teachers, who may be trainers.
 inline bool lesson_giver_role(std::string_view role) { return role == "questgiver" || role == "trainer"; }
 inline bool quest_talk_role(std::string_view role) { return role == "questgiver" || role == "vendor" || role == "banker" || role == "binder"; }

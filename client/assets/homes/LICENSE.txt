@@ -1,0 +1,8 @@
+Emberfall homes and furniture
+=============================
+
+The homes and the furniture in this folder were made for Realms of Emberfall, with no third-party input: shapes, paint and light by
+tools/blender/build_homes.py (run in Blender), the furniture by tools/blender/furniture.py.
+They are dedicated to the public domain under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+  garret.glb, cottage.glb, townhouse.glb, furniture.glb

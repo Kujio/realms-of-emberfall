@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import first_steps  # noqa: E402
 from delves import WARDENS  # noqa: E402
 from halls import STEWARDS  # noqa: E402
+import homes  # noqa: E402
 from npc_order import render as render_npcs  # noqa: E402
 from gen_crafts import SUPPLIER_NAMES, SUPPLIER_TEMPLATE, stations, supplier_spot  # noqa: E402
 from gen_items import MOUNTS, STABLEMASTER_TEMPLATE  # noqa: E402
@@ -267,7 +268,7 @@ DUNGEONS = [
 
 # ------------------------------------------------------------------------------------------- world NPCs
 # Roles this generator owns in content/npcs.json (it keeps every other row).
-WORLD_ROLES = ("binder", "teleporter", "ferry", "station", "recruiter", "herald", "delver", "barber", "steward")
+WORLD_ROLES = ("binder", "teleporter", "ferry", "station", "recruiter", "herald", "delver", "barber", "steward", "deedkeeper")
 WORLD_TAG = "world"  # hub clones of trainers/vendors carry "origin": "world" so they can be told apart
 
 # Hub services: (template id in npcs.json, new name). Templates are the test zone's NPCs; the clones
@@ -1117,6 +1118,7 @@ def hub_npcs(spec: dict) -> list[dict]:
     kname, kx, kz, kside, ktext = STEWARDS[hid]  # Phase 77
     out.append({"id": f"{hid}_steward", "name": kname, "role": "steward", "model": "humanoid", "level": 50, "zone": hid,
                 "x": kx, "z": kz, "yaw": E if kside == "E" else W, "greeting": ktext, "faction": HUB_FACTION[hid]})
+    out += [{**n, "faction": HUB_FACTION[hid]} for n in homes.townsfolk(hid)]  # Phase 86
     # Phase 46: the city's hawker, out on their rounds by day (the NPC is the townsperson it `walks`; its place here is
     # their door), with a tray of goods no shop has, new every day.
     hx, hz = HUB_TOWNSFOLK[hid]["hawker"][0]

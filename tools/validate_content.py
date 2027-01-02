@@ -20,6 +20,7 @@ import companion_check  # noqa: E402
 import look_check  # noqa: E402
 import delve_check  # noqa: E402
 import hall_check  # noqa: E402
+import home_check  # noqa: E402
 import event_check  # noqa: E402
 import first_hour_check  # noqa: E402
 import route_check  # noqa: E402
@@ -276,6 +277,8 @@ def validate(content_dir: Path) -> list[str]:
     skills = crafts_doc.get("tradeskills") if isinstance(crafts_doc, dict) else None
     hall_check.check_halls(c, load(content_dir / "halls.json", c), social_doc, items, mobs, npcs,
                            {s["station"] for s in skills if isinstance(s, dict) and isinstance(s.get("station"), str)} if isinstance(skills, list) else set())
+    # Phase 86: homes and furniture.
+    home_check.check_homes(c, load(content_dir / "homes.json", c), load(content_dir / "halls.json", c), items, npcs)
     return c.errors
 
 
@@ -326,14 +329,14 @@ RULE_SECTIONS = {
     "world": ("real_ms_per_game_minute", "epoch_minute", "dawn_hour", "dusk_hour"),
     "quests": ("daily_offers", "daily_reset_hour"),
 }
-ITEM_KINDS = {"weapon", "armor", "shield", "jewelry", "ammo", "consumable", "scroll", "bag", "loot", "quest", "tradeskill", "book", "mount", "keepsake"}
+ITEM_KINDS = {"weapon", "armor", "shield", "jewelry", "ammo", "consumable", "scroll", "bag", "loot", "quest", "tradeskill", "book", "mount", "keepsake", "furniture"}
 WORN_KINDS = {"weapon", "armor", "shield", "jewelry", "ammo"}
 ITEM_SLOTS = {"head", "face", "neck", "shoulders", "back", "chest", "arms", "wrist", "hands", "finger", "waist", "legs", "feet", "primary",
               "secondary", "ranged", "ammo", "ear"}
 RARITIES = {"common", "uncommon", "rare", "epic"}
 ARMOR_TYPES = ("cloth", "leather", "chain", "plate")
 STAT_KEYS = {"str", "sta", "agi", "dex", "wis", "int", "cha"}
-NPC_ROLES = {"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver", "station", "mount", "recruiter", "herald", "delver", "barber", "steward"}
+NPC_ROLES = {"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver", "station", "mount", "recruiter", "herald", "delver", "barber", "steward", "deedkeeper"}
 
 
 def check_ability(c: "Checker", a: dict, w: str, spell: bool, class_skills: dict, skill_ids: set, max_level: int,
@@ -1127,7 +1130,7 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
     for n in npcs:
         w = f"npc '{n.get('id')}'"
         if n.get("role") not in NPC_ROLES:
-            c.err(f"{w}: role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, recruiter, herald, delver, barber, steward, questgiver, station, or mount")
+            c.err(f"{w}: role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, recruiter, herald, delver, barber, steward, deedkeeper, questgiver, station, or mount")
         z = zone_by_id.get(n.get("zone"))
         if n.get("role") != "mount" and ("offers" in n or "keeper" in n):
             c.err(f"{w}: only a mount for sale names what it offers and its keeper")
@@ -1136,12 +1139,12 @@ def validate_spells(c: Checker, content_dir: Path, rules: dict, classes: list[di
         if n.get("role") == "mount":
             check_rail_mount(c, w, n, standing, item_by_id, zone_by_id, mount_fx, npc_range)
             continue
-        if n.get("role") in ("teleporter", "ferry", "binder", "questgiver", "delver"):  # travel and quests: tools/world_check.py
+        if n.get("role") in ("teleporter", "ferry", "binder", "questgiver", "delver", "deedkeeper"):  # travel and quests: tools/world_check.py
             at = standing.get(n["id"], n) if isinstance(n.get("id"), str) else n  # (a scene's marker goes before npcs.json)
             z = zone_by_id.get(at.get("zone"))
             if z is None:
                 c.err(f"{w}: unknown zone '{at.get('zone')}'")
-            elif n.get("role") == "delver" and not inside(z, at):
+            elif n.get("role") in ("delver", "deedkeeper") and not inside(z, at):
                 c.err(f"{w}: position is outside the zone")
             if n.get("classes") or n.get("sells") or n.get("stock"):
                 c.err(f"{w}: travel NPCs teach and sell nothing")
@@ -2068,10 +2071,24 @@ SELF_TESTS = [
     ("halls.json", lambda d: d["crest"]["colours"].append("#ffffff"), "'colours' must hold 1..16 choices"),
     ("halls.json", lambda d: d["crest"]["symbols"].append("cat"), "each of 'symbols' must be two texts"),
     ("npcs.json", lambda d: d.__setitem__("npcs", [n for n in d["npcs"] if n.get("role") != "steward"]), "no city has a hall-steward"),
+    # Phase 86: homes and furniture.
+    ("homes.json", lambda d: d["rules"].__setitem__("crate", 0), "crate is out of range"),
+    ("homes.json", lambda d: d["homes"][1].__setitem__("cost", 10), "must cost more than the one before it"),
+    ("homes.json", lambda d: d["homes"][0].__setitem__("pieces", 999), "pieces must be 1..240"),
+    ("homes.json", lambda d: d["homes"][0]["zone"]["walls"].append({"x": 0, "z": 4.4, "hx": 9, "hz": 0.1}), "nobody can walk out of it"),
+    ("homes.json", lambda d: d["homes"][0]["hangings"][0].__setitem__("yaw", 0.7), "must look straight out of its wall"),
+    ("homes.json", lambda d: d["homes"][0]["hangings"][0].__setitem__("x0", -90.0), "lies outside the room"),
+    ("homes.json", lambda d: d["halls"].pop(), "'keep' is missing"),
+    ("homes.json", lambda d: d["furniture"][0].__setitem__("item", "copper_bar"), "is no item of the kind 'furniture'"),
+    ("homes.json", lambda d: d["furniture"][0].__setitem__("item", "ox_wheel"), "Godot makes something else of one"),
+    ("homes.json", lambda d: d["furniture"].pop(), "furniture that homes.json does not know"),
+    ("homes.json", lambda d: d["furniture"][0].__setitem__("place", "roof"), "place must be stand, rug, wall or top"),
+    ("homes.json", lambda d: d["furniture"][0].__setitem__("hang", {"foot": 1, "tall": 1}), "what goes on a wall needs 'hang'"),
+    ("npcs.json", lambda d: d.__setitem__("npcs", [n for n in d["npcs"] if n.get("role") != "deedkeeper"]), "no city has a deed-keeper"),
     # Phase 66: delves.
     ("loot.json", lambda d: d["loot_tables"][-1].__setitem__("pools", d["loot_tables"][-1]["pools"] * 9), "at most 8 pools"),
     ("quests.json", lambda d: _in(d, "titles", "deepwalker").__setitem__("tally", "delves"), "nothing counts 'delves'"),
-    ("quests.json", lambda d: _in(d, "quests", "tallies_emberhold_slate").__setitem__("giver", "emberhold_herald"), "must have role questgiver or delver"),
+    ("quests.json", lambda d: _in(d, "quests", "tallies_emberhold_slate").__setitem__("giver", "emberhold_herald"), "must have role questgiver, delver or deedkeeper"),
     ("npcs.json", lambda d: _npc(d, "emberhold_delver").__setitem__("role", "digger"), "role must be trainer"),
     ("npcs.json", lambda d: _npc(d, "emberhold_delver").__setitem__("role", "questgiver"), "nobody opens the ways down in 'emberhold'"),
     ("npcs.json", lambda d: _npc(d, "emberhold_delver").__setitem__("x", 90000.0), "position is outside the zone"),

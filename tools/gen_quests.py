@@ -44,6 +44,7 @@ CONTENT = ROOT / "content"
 
 # Quest items: (id, name, description). Kind quest: no trade, worth nothing to merchants.
 QUEST_ITEMS = [
+    ("buried_antler", "Buried Antler", "Gnawed at one end, and quite magnificent at the other."),  # Phase 86
     ("sealed_letter", "Sealed Letter", "A letter sealed with Emberhold's forge-stamp."),
     ("briar_reply", "Briar-bound Reply", "A reply wrapped in a living briar leaf."),
     ("stone_seal", "Stone-stamped Seal", "Cragmouth's answer, pressed into a disc of slate."),
@@ -395,6 +396,27 @@ quest("the_emberwyrm", "The Emberwyrm", "ashwarden_kell", 60, "emberwyrm_lair", 
       done="The Emberwyrm is slain. The fires that scarred the reach are cold at last. You are a legend.", choices=chest(8))
 
 
+# Phase 86: each city's deed-keeper sends a newcomer with a little coin to the furnisher, who gives them something to begin with.
+for _hub, _carry, _offer, _say, _done in (
+        ("emberhold", [("straw_pallet", 1), ("small_chest", 1)],
+         "You sleep in your boots, do you not? I can always tell. Before you buy a roof, have something to put under it. Talk to Odo Plumley, up the street. Say Tamsin sent you.",
+         "Tamsin sent you! Then you will be wanting a room soon. Here: a straw pallet and a little chest. Nobody has ever been sorry to own a chest.",
+         "Now you own a bed and have nowhere to put it. That is how it begins. Come and see me when the purse allows: the Garret is five silver a stair, more or less."),
+        ("thornwood", [("woven_rug", 1), ("table_candle", 2)],
+         "Everything that sleeps in this wood has made its own nest. You have not. Go and see Liss Merrowood, who can tell you what a room wants first.",
+         "A room wants a rug first. Everybody says a bed, and everybody has cold feet. Take this one, and two candles to see it by.",
+         "A rug and a candle. That is half of a home. I keep the other half, when you are ready."),
+        ("cragmouth", [("plank_stool", 2), ("oak_barrel", 1)],
+         "No house, no chair, no table. What do you lean on when you are tired? Go and talk to Hesk Broadbench. Do not let him make you dance.",
+         "Dorrin sends me all the strays. Two stools and a barrel: that is a table for two, that is. I proposed over one of those.",
+         "Ha! He gave you the barrel. He likes you. I have four walls that would go round it, if you ever want them.")):
+    quest(f"{_hub}_hearth", "Something to Begin With", f"{_hub}_deedkeeper", 6, _hub, "rounds", [(f"{_hub}_furnisher", "Talk to the furnisher", _say)], items=_carry, xp=0.2,
+          min_level=5, faction={HUB_FACTION[_hub]: 10}, offer=_offer, done=_done)
+quest("buried_antlers", "What the Wolves Buried", "artisan_ysolde", 9, "briarwatch_wood", "gather", ("buried_antler", ["wolf"]), 4,
+      items=[("mounted_antlers", 1)], faction={"thornwood_wardens": 10},
+      offer="A stag sheds the finest thing it owns every winter, and the wolves of Briarwatch bury it like a bone. Bring me four antlers. I will make them into something, and one of the somethings is yours.",
+      done="Look at that curve. No chisel did that. Here, yours, on a board of yew. Tell people it was eleven feet tall. I always do.")
+
 # Phase 16: crafting chains. (tradeskill, giver, hub, first: (id, name, level, recipe, count, offer, done),
 # second: (...)); the first rewards volume II of the tradeskill's recipe book, the second volume III.
 CRAFT_CHAINS = [
@@ -426,6 +448,13 @@ CRAFT_CHAINS = [
      ("craft_fletched_arrows", "Feathers and Steel", 12, "fletched_arrows", 2,
       "Now fletch them properly. The notes I gave you show how: make two bundles of fletched arrows.",
       "These would fly true in a gale. You have earned the next volume.")),
+    ("woodworking", "artisan_ysolde", "thornwood",
+     ("craft_ashwood_planks", "Along the Grain", 3, "ashwood_planks", 3,
+      "A branch wants to be a branch. To be a plank it has to be asked with a saw. The workbench is beside the furnisher, on the gate road: three times, and cut along the grain.",
+      "Flat, and nobody is bleeding. Here are some drawings. Start with a stool: a stool forgives."),
+     ("craft_yew_planks", "Stubborn as Yew", 14, "yew_planks", 3,
+      "Yew does not split where you tell it. It splits where it likes, and one learns to like it too. The drawings show how. Saw it three times.",
+      "See how the red runs through it? Somebody will eat breakfast off that for forty years. Take the next drawings.")),
     ("brewing", "artisan_dunmar", "cragmouth",
      ("craft_minor_draughts", "A Healer's Start", 3, "minor_draught", 3,
       "Silverleaf, a vial, and patience. Brew three minor draughts at the vat and bring your skill back to me.",
@@ -442,7 +471,7 @@ CRAFT_CHAINS = [
       "They burn like coals in the light. The next volume is yours.")),
 ]
 CRAFT_STATIONS = {"smithing": "forge", "cooking": "oven", "tailoring": "loom", "fletching": "fletching bench", "brewing": "brewing vat",
-                  "jewelcraft": "jeweler's bench"}
+                  "jewelcraft": "jeweler's bench", "woodworking": "workbench"}
 for _ts, _giver, _hub, _first, _second in CRAFT_CHAINS:
     for _vol, (_qid, _name, _lvl, _recipe, _count, _offer, _done) in ((2, _first), (3, _second)):
         quest(_qid, _name, _giver, _lvl, _hub, "craft", _recipe, _count, xp=0.25, faction={HUB_FACTION[_hub]: 10},

@@ -18,7 +18,7 @@ namespace ef::proto {
 using ef::net::Reader;
 using ef::net::Writer;
 
-inline constexpr std::uint16_t kProtocolVersion = 50;
+inline constexpr std::uint16_t kProtocolVersion = 51;
 inline constexpr std::uint8_t kChannelReliable = 0;
 inline constexpr std::uint8_t kChannelUnreliable = 1;
 inline constexpr std::uint8_t kChannelCount = 2;  // ENet channels
@@ -193,6 +193,14 @@ enum class MsgId : std::uint16_t {
   HallState = 202,
   EntityCrest = 203,
   Consider = 204,
+  HomeOpen = 205,
+  HomeWindow = 206,
+  HomeAct = 207,
+  RoomState = 208,
+  Furnish = 209,
+  HomeStoreOpen = 210,
+  HomeStore = 211,
+  HomeStoreMove = 212,
 };
 
 struct CharSummary {
@@ -579,6 +587,63 @@ struct HallGuest {
     if (!r.str(guild, 32)) return false;
     if (!r.str(hall, 32)) return false;
     if (!r.u8(inside)) return false;
+    return true;
+  }
+};
+
+struct HomeGuest {
+  std::string owner;
+  std::string home;
+  std::uint8_t inside{};
+  void encode(Writer& w) const {
+    w.str(owner, 32);
+    w.str(home, 32);
+    w.u8(inside);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(owner, 32)) return false;
+    if (!r.str(home, 32)) return false;
+    if (!r.u8(inside)) return false;
+    return true;
+  }
+};
+
+struct RoomPiece {
+  std::uint32_t uid{};
+  std::uint8_t item{};
+  std::int32_t x{};
+  std::int32_t y{};
+  std::int32_t z{};
+  std::uint8_t turn{};
+  void encode(Writer& w) const {
+    w.u32(uid);
+    w.u8(item);
+    w.i32(x);
+    w.i32(y);
+    w.i32(z);
+    w.u8(turn);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(uid)) return false;
+    if (!r.u8(item)) return false;
+    if (!r.i32(x)) return false;
+    if (!r.i32(y)) return false;
+    if (!r.i32(z)) return false;
+    if (!r.u8(turn)) return false;
+    return true;
+  }
+};
+
+struct CrateStack {
+  std::string item_id;
+  std::uint16_t count{};
+  void encode(Writer& w) const {
+    w.str(item_id, 32);
+    w.u16(count);
+  }
+  bool decode(Reader& r) {
+    if (!r.str(item_id, 32)) return false;
+    if (!r.u16(count)) return false;
     return true;
   }
 };
@@ -2084,6 +2149,7 @@ struct EnterWorldResult {
   bool dark{};
   bool vault{};
   std::string hall;
+  std::string home;
   void encode(Writer& w) const {
     w.boolean(ok);
     w.str(message, 256);
@@ -2113,6 +2179,7 @@ struct EnterWorldResult {
     w.boolean(dark);
     w.boolean(vault);
     w.str(hall, 32);
+    w.str(home, 32);
   }
   bool decode(Reader& r) {
     if (!r.boolean(ok)) return false;
@@ -2143,6 +2210,7 @@ struct EnterWorldResult {
     if (!r.boolean(dark)) return false;
     if (!r.boolean(vault)) return false;
     if (!r.str(hall, 32)) return false;
+    if (!r.str(home, 32)) return false;
     return true;
   }
 };
@@ -6567,6 +6635,300 @@ struct Consider {
   bool decode(Reader& /*r*/) { return true; }
 };
 
+struct HomeOpen {
+  static constexpr MsgId kId = MsgId::HomeOpen;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "HomeOpen";
+  std::uint32_t npc_id{};
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    return true;
+  }
+};
+
+struct HomeWindow {
+  static constexpr MsgId kId = MsgId::HomeWindow;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "HomeWindow";
+  std::uint32_t npc_id{};
+  std::string name;
+  std::string text;
+  std::string home;
+  std::uint8_t door{};
+  std::uint16_t pieces{};
+  std::uint16_t stored{};
+  std::vector<HomeGuest> guests;
+  void encode(Writer& w) const {
+    w.u32(npc_id);
+    w.str(name, 64);
+    w.str(text, 256);
+    w.str(home, 32);
+    w.u8(door);
+    w.u16(pieces);
+    w.u16(stored);
+    { const std::size_t count = std::min<std::size_t>(guests.size(), 24);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        guests[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(npc_id)) return false;
+    if (!r.str(name, 64)) return false;
+    if (!r.str(text, 256)) return false;
+    if (!r.str(home, 32)) return false;
+    if (!r.u8(door)) return false;
+    if (!r.u16(pieces)) return false;
+    if (!r.u16(stored)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 24) return r.fail();
+      guests.clear();
+      guests.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        HomeGuest v;
+        if (!v.decode(r)) return false;
+        guests.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
+struct HomeAct {
+  static constexpr MsgId kId = MsgId::HomeAct;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "HomeAct";
+  std::uint8_t act{};
+  std::uint32_t npc_id{};
+  std::string what;
+  std::uint32_t value{};
+  void encode(Writer& w) const {
+    w.u8(act);
+    w.u32(npc_id);
+    w.str(what, 32);
+    w.u32(value);
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(act)) return false;
+    if (!r.u32(npc_id)) return false;
+    if (!r.str(what, 32)) return false;
+    if (!r.u32(value)) return false;
+    return true;
+  }
+};
+
+struct RoomState {
+  static constexpr MsgId kId = MsgId::RoomState;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "RoomState";
+  std::string owner;
+  bool may{};
+  bool may_take{};
+  std::uint8_t door{};
+  std::uint8_t most{};
+  std::uint16_t crate_most{};
+  std::uint8_t holds{};
+  std::vector<std::string> items;
+  std::vector<RoomPiece> pieces;
+  std::vector<CrateStack> crate;
+  std::vector<std::string> trophies;
+  void encode(Writer& w) const {
+    w.str(owner, 32);
+    w.boolean(may);
+    w.boolean(may_take);
+    w.u8(door);
+    w.u8(most);
+    w.u16(crate_most);
+    w.u8(holds);
+    { const std::size_t count = std::min<std::size_t>(items.size(), 250);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        w.str(items[i], 32);
+      }
+    }
+    { const std::size_t count = std::min<std::size_t>(pieces.size(), 250);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        pieces[i].encode(w);
+      }
+    }
+    { const std::size_t count = std::min<std::size_t>(crate.size(), 200);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        crate[i].encode(w);
+      }
+    }
+    { const std::size_t count = std::min<std::size_t>(trophies.size(), 64);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        w.str(trophies[i], 32);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.str(owner, 32)) return false;
+    if (!r.boolean(may)) return false;
+    if (!r.boolean(may_take)) return false;
+    if (!r.u8(door)) return false;
+    if (!r.u8(most)) return false;
+    if (!r.u16(crate_most)) return false;
+    if (!r.u8(holds)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 250) return r.fail();
+      items.clear();
+      items.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        std::string v;
+        if (!r.str(v, 32)) return false;
+        items.push_back(std::move(v));
+      }
+    }
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 250) return r.fail();
+      pieces.clear();
+      pieces.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        RoomPiece v;
+        if (!v.decode(r)) return false;
+        pieces.push_back(v);
+      }
+    }
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 200) return r.fail();
+      crate.clear();
+      crate.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        CrateStack v;
+        if (!v.decode(r)) return false;
+        crate.push_back(std::move(v));
+      }
+    }
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 64) return r.fail();
+      trophies.clear();
+      trophies.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        std::string v;
+        if (!r.str(v, 32)) return false;
+        trophies.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
+struct Furnish {
+  static constexpr MsgId kId = MsgId::Furnish;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "Furnish";
+  std::uint8_t act{};
+  std::uint32_t uid{};
+  std::uint16_t slot{};
+  std::string item_id;
+  std::int32_t x{};
+  std::int32_t z{};
+  std::uint8_t turn{};
+  void encode(Writer& w) const {
+    w.u8(act);
+    w.u32(uid);
+    w.u16(slot);
+    w.str(item_id, 32);
+    w.i32(x);
+    w.i32(z);
+    w.u8(turn);
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(act)) return false;
+    if (!r.u32(uid)) return false;
+    if (!r.u16(slot)) return false;
+    if (!r.str(item_id, 32)) return false;
+    if (!r.i32(x)) return false;
+    if (!r.i32(z)) return false;
+    if (!r.u8(turn)) return false;
+    return true;
+  }
+};
+
+struct HomeStoreOpen {
+  static constexpr MsgId kId = MsgId::HomeStoreOpen;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "HomeStoreOpen";
+  std::uint32_t uid{};
+  void encode(Writer& w) const {
+    w.u32(uid);
+  }
+  bool decode(Reader& r) {
+    if (!r.u32(uid)) return false;
+    return true;
+  }
+};
+
+struct HomeStore {
+  static constexpr MsgId kId = MsgId::HomeStore;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ServerToClient;
+  static constexpr const char* kName = "HomeStore";
+  std::uint8_t places{};
+  std::vector<GuildBankStack> items;
+  void encode(Writer& w) const {
+    w.u8(places);
+    { const std::size_t count = std::min<std::size_t>(items.size(), 64);
+      w.u16(static_cast<std::uint16_t>(count));
+      for (std::size_t i = 0; i < count; ++i) {
+        items[i].encode(w);
+      }
+    }
+  }
+  bool decode(Reader& r) {
+    if (!r.u8(places)) return false;
+    { std::uint16_t count = 0;
+      if (!r.u16(count) || count > 64) return r.fail();
+      items.clear();
+      items.reserve(count);
+      for (std::uint16_t i = 0; i < count; ++i) {
+        GuildBankStack v;
+        if (!v.decode(r)) return false;
+        items.push_back(std::move(v));
+      }
+    }
+    return true;
+  }
+};
+
+struct HomeStoreMove {
+  static constexpr MsgId kId = MsgId::HomeStoreMove;
+  static constexpr std::uint8_t kChannel = 0;
+  static constexpr Direction kDirection = Direction::ClientToServer;
+  static constexpr const char* kName = "HomeStoreMove";
+  bool deposit{};
+  std::uint16_t slot{};
+  std::string item_id;
+  std::uint16_t count{};
+  void encode(Writer& w) const {
+    w.boolean(deposit);
+    w.u16(slot);
+    w.str(item_id, 32);
+    w.u16(count);
+  }
+  bool decode(Reader& r) {
+    if (!r.boolean(deposit)) return false;
+    if (!r.u16(slot)) return false;
+    if (!r.str(item_id, 32)) return false;
+    if (!r.u16(count)) return false;
+    return true;
+  }
+};
+
 inline const char* msg_name(std::uint16_t id) {
   switch (id) {
     case 1: return "Hello";
@@ -6735,6 +7097,14 @@ inline const char* msg_name(std::uint16_t id) {
     case 202: return "HallState";
     case 203: return "EntityCrest";
     case 204: return "Consider";
+    case 205: return "HomeOpen";
+    case 206: return "HomeWindow";
+    case 207: return "HomeAct";
+    case 208: return "RoomState";
+    case 209: return "Furnish";
+    case 210: return "HomeStoreOpen";
+    case 211: return "HomeStore";
+    case 212: return "HomeStoreMove";
     default: return "Unknown";
   }
 }
@@ -6908,6 +7278,14 @@ inline bool msg_info(std::uint16_t id, Direction& dir, std::uint8_t& channel) {
     case 202: dir = Direction::ServerToClient; channel = 0; return true;
     case 203: dir = Direction::ServerToClient; channel = 0; return true;
     case 204: dir = Direction::ClientToServer; channel = 0; return true;
+    case 205: dir = Direction::ClientToServer; channel = 0; return true;
+    case 206: dir = Direction::ServerToClient; channel = 0; return true;
+    case 207: dir = Direction::ClientToServer; channel = 0; return true;
+    case 208: dir = Direction::ServerToClient; channel = 0; return true;
+    case 209: dir = Direction::ClientToServer; channel = 0; return true;
+    case 210: dir = Direction::ClientToServer; channel = 0; return true;
+    case 211: dir = Direction::ServerToClient; channel = 0; return true;
+    case 212: dir = Direction::ClientToServer; channel = 0; return true;
     default: return false;
   }
 }
@@ -7120,6 +7498,14 @@ bool visit_packet(std::span<const std::uint8_t> data, Fn&& fn) {
     case 202: { HallState m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 203: { EntityCrest m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     case 204: { Consider m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 205: { HomeOpen m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 206: { HomeWindow m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 207: { HomeAct m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 208: { RoomState m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 209: { Furnish m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 210: { HomeStoreOpen m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 211: { HomeStore m; if (!decode_packet(data, m)) return false; fn(m); return true; }
+    case 212: { HomeStoreMove m; if (!decode_packet(data, m)) return false; fn(m); return true; }
     default: return false;
   }
 }

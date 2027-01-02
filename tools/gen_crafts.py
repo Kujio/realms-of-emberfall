@@ -2,7 +2,7 @@
 """Generate Realms of Emberfall's tradeskills (Phase 13).
 
 Writes (deterministically; commit the output):
-  content/crafts.json   the six tradeskills, their stations, the combine rules and every recipe
+  content/crafts.json   the seven tradeskills, their stations, the combine rules and every recipe
 
 and defines what the other generators place:
   MATERIALS      the materials and tools (tools/gen_items.py adds them to content/items.json)
@@ -11,7 +11,7 @@ and defines what the other generators place:
   STATIONS/YARDS the stations and where each city keeps them (tools/gen_world.py places them)
 
 Design (docs/DECISIONS.md, Phase 13):
-  * Six tradeskills, one station each. A skill runs 0..rules.max_skill and rises through combines.
+  * Seven tradeskills (Phase 86: woodworking, which makes furniture), one station each. A skill runs 0..rules.max_skill and rises through combines.
   * Materials come in four tiers, one per level band (1-15, 15-30, 30-45, 45-60). Raw materials drop
     from fitting monsters (hides and meat from animals, ore from constructs and giants, herbs from
     plants, beasts and insects, gems from humanoids); the basics are sold by each city's supplier.
@@ -32,6 +32,8 @@ import json
 import math
 import sys
 from pathlib import Path
+
+from homes import WORKBENCHES, made
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
@@ -60,6 +62,7 @@ TRADESKILLS = [
      "Steeping herbs into drinks, healing draughts, mana tonics and elixirs."),
     ("fletching", "Fletching", "fletching_bench", "Fletching Bench", "station_fletching", "Shaping wood into shafts, arrows, bows and staves."),
     ("jewelcraft", "Jewelcraft", "jewelers_bench", "Jeweler's Bench", "station_jeweler", "Cutting gems and setting them in rings, pendants, earrings and masks."),
+    ("woodworking", "Woodworking", "workbench", "Workbench", "station_workbench", "Sawing planks, and joining them into furniture for homes and halls."),
 ]
 
 # The crafting yard of each city: its centre (a ring of stations and the supplier around it). Found clear of
@@ -84,7 +87,7 @@ def yard_spots(hub: str) -> list[tuple[float, float, float]]:
 def stations(hub: str) -> list[dict]:
     """The station NPCs of a city's yard (role "station"; tools/gen_world.py adds them to npcs.json)."""
     rows = []
-    for (tid, _, kind, name, model, _), (x, z, yaw) in zip(TRADESKILLS, yard_spots(hub)):
+    for (tid, _, kind, name, model, _), (x, z, yaw) in zip(TRADESKILLS, [*yard_spots(hub)[:6], WORKBENCHES[hub]]):  # (the workbench is the furnisher's)
         rows.append({"id": f"{hub}_{kind}", "name": name, "role": "station", "model": model, "level": 1, "zone": hub, "x": x, "z": z,
                      "yaw": yaw, "station": kind, "greeting": ""})
     return rows
@@ -124,11 +127,12 @@ WOOD = [("ashwood_branch", "Ashwood Branch", "ashwood_shafts", "Ashwood Shafts")
 GEMS = [("rough_agate", "Rough Agate", "cut_agate", "Cut Agate"), ("rough_garnet", "Rough Garnet", "cut_garnet", "Cut Garnet"),
         ("rough_sapphire", "Rough Sapphire", "cut_sapphire", "Cut Sapphire"),
         ("rough_emberstone", "Rough Emberstone", "cut_emberstone", "Cut Emberstone")]
+PLANKS = [("ashwood_planks", "Ashwood Planks"), ("yew_planks", "Yew Planks"), ("livingwood_planks", "Livingwood Planks"), ("heartwood_planks", "Heartwood Planks")]  # Phase 86
 HERBS = [("silverleaf", "Silverleaf"), ("bloodroot", "Bloodroot"), ("moonpetal", "Moonpetal"), ("starbloom", "Starbloom")]
 
 RAW_TEXT = {
     "ore": "Ore for the forge. Smelt it into bars.", "fiber": "Fibre for the loom. Weave it into cloth.",
-    "hide": "An untanned hide. Cure it at a loom with tanning salts.", "wood": "Wood for the fletching bench.",
+    "hide": "An untanned hide. Cure it at a loom with tanning salts.", "wood": "Wood for the fletching bench and the workbench.",
     "gem": "An uncut stone. A jeweler can cut it.", "herb": "A herb for the brewing vat.",
 }
 REFINED_TEXT = {
@@ -159,10 +163,13 @@ SUPPLY_ITEMS = [
     ("goose_feathers", "Goose Feathers", 2, 20, "Grey feathers for fletching."),
     ("fletching_knife", "Fletching Knife", 40, 1, "A fletcher's knife. Needed to shape bows and staves; never used up."),
     ("jewelers_loupe", "Jeweler's Loupe", 60, 1, "A jeweler's lens. Needed to cut and set stones; never used up."),
+    ("carpenters_saw", "Carpenter's Saw", 50, 1, "A fine-toothed saw. Needed at the workbench; never used up."),
+    ("box_of_nails", "Box of Nails", 4, 20, "Square nails, mostly straight."),
+    ("pot_of_varnish", "Pot of Varnish", 12, 20, "Brush it on thin, and keep the cat out until morning."),
     ("arcane_dust", "Arcane Dust", 60, 20, "Glittering dust left where magic has pooled. Uncommon crafted pieces need it."),
     ("ember_essence", "Ember Essence", 400, 20, "A warm, slowly pulsing mote. Rare crafted pieces need it."),
 ]
-TOOLS = {"smithing": "smithing_hammer", "tailoring": "sewing_needle", "fletching": "fletching_knife", "jewelcraft": "jewelers_loupe"}
+TOOLS = {"smithing": "smithing_hammer", "tailoring": "sewing_needle", "fletching": "fletching_knife", "jewelcraft": "jewelers_loupe", "woodworking": "carpenters_saw"}
 
 # Phase 16: recipe books. A recipe trivial at FREE_TRIVIAL or less is known from the start; above it, volume v
 # teaches the recipes trivial in (50 (v - 1), 50 v]. (volume, value, rarity).
@@ -170,7 +177,7 @@ FREE_TRIVIAL = 50
 BOOK_VOLUMES = [(2, 300, "common"), (3, 1500, "uncommon"), (4, 5000, "rare"), (5, 15000, "rare"), (6, 35000, "epic")]
 ROMAN = {2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI"}
 BOOK_TITLES = {"smithing": "Forgemaster's Folio", "tailoring": "Weaver's Pattern Book", "cooking": "Hearthkeeper's Recipes",
-               "brewing": "Brewer's Ledger", "fletching": "Fletcher's Notes", "jewelcraft": "Gemcutter's Codex"}
+               "brewing": "Brewer's Ledger", "fletching": "Fletcher's Notes", "jewelcraft": "Gemcutter's Codex", "woodworking": "Joiner's Drawings"}
 # Where volumes III-VI drop ("*": any monster): (volume, min level, max level, chance per book), plus a better
 # chance on named monsters and bosses.
 BOOK_DROPS = [(3, 15, 29, 0.004), (4, 25, 39, 0.003), (5, 35, 49, 0.003), (6, 45, 60, 0.002)]
@@ -228,6 +235,8 @@ def material_items() -> list[dict]:
             if raw_name:
                 add(raw, raw_name, TIER_VALUE[t], RAW_TEXT[family] + f" (tier {t + 1})")
             add(ref, ref_name, int(round(TIER_VALUE[t] * 2.5)), REFINED_TEXT[family] + f" (tier {t + 1})")
+    for t, (pid, name) in enumerate(PLANKS):
+        add(pid, name, int(round(TIER_VALUE[t] * 1.5)), f"Sawn boards, planed on one side. (tier {t + 1})")
     for t, (hid, name) in enumerate(HERBS):
         add(hid, name, TIER_VALUE[t], RAW_TEXT["herb"] + f" (tier {t + 1})")
     for iid, name, value, stack, desc in SUPPLY_ITEMS:
@@ -454,6 +463,7 @@ def recipes(items: dict[str, dict]) -> list[dict]:
     b.add("brewing", "vintage_ember_cordial", 1, [(herb[3], 4), ("jar_of_honey", 2), ("empty_vial", 1), ("ember_essence", 1)], top)
     b.add("fletching", "heartwood_totem", 1, [(wood(3), 4), (gem(3), 1), ("ember_essence", 2)], top, (knife,))
     b.add("jewelcraft", "starfire_mosaic", 1, [(gem(3), 4), (bar(3), 2), ("ember_essence", 2)], top, (loupe,))
+    furniture(b, items)
     missing = sorted({m[0] for m in MASTERWORKS} - {r["id"] for r in b.rows})
     if missing:
         sys.exit(f"gen_crafts: masterworks without a recipe: {missing}")
@@ -466,6 +476,48 @@ def recipes(items: dict[str, dict]) -> list[dict]:
         if vol > 1:
             r["book"] = book_id(r["tradeskill"], vol)
     return sorted(b.rows, key=lambda r: ([t[0] for t in TRADESKILLS].index(r["tradeskill"]), r["trivial"], r["id"]))
+
+
+# Phase 86: furniture. (what, tradeskill, trivial, what it takes, how many it makes). In what it takes, a letter and a tier are a
+# material: P planks, B bars, C cloth, L leather, G cut gems. woodworking's planks are made below.
+FURNITURE = [
+    ("packing_crate", "woodworking", 14, "P0 2, box_of_nails 1"), ("plank_stool", "woodworking", 18, "P0 2"), ("oak_barrel", "woodworking", 24, "P0 3, B0 1"),
+    ("pine_bench", "woodworking", 30, "P0 3, box_of_nails 1"), ("wall_shelf", "woodworking", 34, "P0 2, box_of_nails 1"), ("side_table", "woodworking", 38, "P0 3, box_of_nails 1"),
+    ("kitchen_chair", "woodworking", 42, "P0 3, pot_of_varnish 1"), ("small_chest", "woodworking", 46, "P0 4, B0 1, box_of_nails 1"), ("pantry_shelf", "woodworking", 50, "P0 5, box_of_nails 1"),
+    ("plank_table", "woodworking", 56, "P0 6, pot_of_varnish 1"), ("round_table", "woodworking", 62, "P0 5, pot_of_varnish 1"), ("herb_planter", "woodworking", 66, "P0 3, silverleaf 2, bloodroot 1"),
+    ("low_bookcase", "woodworking", 70, "P0 5, pot_of_varnish 1, box_of_nails 1"),
+    ("plank_bed", "woodworking", 78, "P1 3, C0 2, box_of_nails 1"), ("ladder_back_chair", "woodworking", 86, "P1 2, pot_of_varnish 1"), ("mounted_antlers", "woodworking", 92, "P1 1, thick_hide 2"),
+    ("cushioned_chair", "woodworking", 100, "P1 3, C1 1, goose_feathers 2"), ("rocking_chair", "woodworking", 108, "P1 4, pot_of_varnish 1"), ("weapon_rack", "woodworking", 116, "P1 4, B1 2"),
+    ("folding_screen", "woodworking", 124, "P1 3, C1 2, pot_of_varnish 1"), ("wine_rack", "woodworking", 130, "P1 6, pot_of_varnish 1"), ("travel_trunk", "woodworking", 138, "P1 4, L1 2, B1 1"),
+    ("kitchen_dresser", "woodworking", 150, "P2 4, pot_of_varnish 1"), ("hearth_settle", "woodworking", 158, "P2 3, C1 2"), ("armour_stand", "woodworking", 166, "P2 3, B2 1"),
+    ("writing_desk", "woodworking", 174, "P2 4, pot_of_varnish 2"), ("high_backed_chair", "woodworking", 182, "P2 3, C2 1, goose_feathers 2"), ("game_board", "woodworking", 190, "P2 2, G2 1"),
+    ("quilted_bed", "woodworking", 198, "P2 5, C2 2, goose_feathers 6"), ("tall_wardrobe", "woodworking", 208, "P2 8, arcane_dust 1, pot_of_varnish 2"),
+    ("ironbound_chest", "woodworking", 228, "P3 5, B3 2, ember_essence 1"), ("feast_table", "woodworking", 246, "P3 8, ember_essence 1, pot_of_varnish 3"),
+    ("canopy_bed", "woodworking", 268, "P3 8, C3 3, ember_essence 2"), ("heartwood_harp", "woodworking", 300, "P3 6, B3 1, bowstring 6, ember_essence 2"),
+    ("oil_lamp", "smithing", 62, "B0 4, empty_vial 1, jar_of_honey 1"), ("tea_set", "smithing", 70, "B0 5"), ("wall_lantern", "smithing", 82, "B1 2, empty_vial 1"),
+    ("iron_candelabrum", "smithing", 90, "B1 2, jar_of_honey 1"), ("coal_brazier", "smithing", 106, "B1 4, forge_coal 4"), ("lantern_post", "smithing", 122, "B1 4, empty_vial 2"),
+    ("crossed_blades", "smithing", 168, "B2 3, P2 1"),
+    ("table_candle", "brewing", 20, "jar_of_honey 1, spool_of_thread 1", 2),
+    ("reed_mat", "tailoring", 12, "flax_bundle 3"), ("woven_rug", "tailoring", 84, "C1 2, spool_of_thread 1"), ("round_rug", "tailoring", 112, "C1 4, spool_of_thread 2"),
+    ("wolfskin_rug", "tailoring", 126, "thick_hide 4, C1 1"), ("flame_tapestry", "tailoring", 172, "C2 4, spool_of_thread 3, arcane_dust 1"),
+    ("stag_tapestry", "tailoring", 178, "C2 4, spool_of_thread 3, arcane_dust 1"), ("star_carpet", "tailoring", 264, "C3 6, G3 1, ember_essence 1, spool_of_thread 4"),
+    ("hourglass", "jewelcraft", 128, "G1 2, B1 1, empty_vial 2"), ("silvered_mirror", "jewelcraft", 156, "G2 1, B2 1, P2 1"),
+]
+
+
+def furniture(b: Book, items: dict[str, dict]) -> None:
+    saw = TOOLS["woodworking"]
+    for t in range(4):
+        b.add("woodworking", PLANKS[t][0], 2, [(WOOD[t][0], 1)], INTER_TRIVIAL[t], (saw,))
+    tables = {"P": [p[0] for p in PLANKS], "B": [m[2] for m in ORE], "C": [m[2] for m in FIBER], "L": [m[2] for m in HIDE], "G": [m[2] for m in GEMS]}
+    for what, skill, trivial, takes, *many in FURNITURE:
+        need = []
+        for part in takes.split(", "):
+            iid, n = part.split()
+            need.append((tables[iid[0]][int(iid[1])] if iid[0] in tables and iid[1:].isdigit() else iid, int(n)))
+        b.add(skill, what, many[0] if many else 1, need, trivial, (TOOLS[skill],) if skill in TOOLS else ())
+    if {f[0] for f in FURNITURE} != set(made()):
+        sys.exit(f"gen_crafts: tools/homes.py and the recipes differ on what is made: {sorted({f[0] for f in FURNITURE} ^ set(made()))}")
 
 
 # ------------------------------------------------------------------------------------------- vendor arbitrage

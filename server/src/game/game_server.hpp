@@ -95,6 +95,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     net::PeerRateLimiter limiter;
     ChatGuard chat;                               // per-channel chat rates and repeat (spam) detection
     net::TokenBucket command_limiter{4.0, 10.0};  // slash commands
+    net::TokenBucket furnish_limiter{6.0, 12.0};  // Phase 86: pieces of furniture set down, moved or put away
     net::TokenBucket action_limiter{10.0, 20.0};  // combat/loot intents per second
     net::TokenBucket item_limiter{20.0, 40.0};    // item moves (dragging things around is quick)
     std::uint32_t violations = 0;
@@ -118,6 +119,7 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     SocialLists social;            // friends, ignore list, muted channels (saved with the character)
     std::string reply_to;          // who last sent this character a tell (/reply)
     std::string race;              // for /who
+    std::uint32_t chest_open = 0;  // Phase 86: the chest of their home they look into (0 = none)
     bool guild_bank_open = false;  // Phase 70: they look at their guild's bank, and are shown what changes in it
     bool guild_pending = false;    // a guild creation is waiting on the database
     bool friends_dirty = false;    // send FriendsList with the next social tick
@@ -221,6 +223,11 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void handle(Session& s, const proto::DelveAct& m);
   void handle(Session& s, const proto::HallOpen& m);
   void handle(Session& s, const proto::HallAct& m);
+  void handle(Session& s, const proto::HomeOpen& m);
+  void handle(Session& s, const proto::HomeAct& m);
+  void handle(Session& s, const proto::Furnish& m);
+  void handle(Session& s, const proto::HomeStoreOpen& m);
+  void handle(Session& s, const proto::HomeStoreMove& m);
   void handle(Session& s, const proto::BoardJoin& m);
   void handle(Session& s, const proto::BoardAnswer& m);
   void handle(Session& s, const proto::ChatSend& m);
@@ -323,14 +330,16 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   bool delve_command(Session& s, const Command& c);
   void gm_delve(Session& s, const Command& c);
   // Guild halls (Phase 77, game_server_halls.cpp).
-  struct HallCopy {                 // a guild's hall, while somebody is in it (and a little longer)
+  struct HallCopy {                 // a guild's hall or somebody's home, while anybody is in it (and a little longer)
     std::int64_t guild = 0;
+    std::int64_t home = 0;          // Phase 86: whose home it is; 0 = it is a guild's
     int tier = 0;
     std::unique_ptr<ZoneDef> def;   // (its zone lives in here)
+    std::unique_ptr<RoomPlan> plan; // Phase 86: where furniture may stand in it
     double empty_since = -1.0;      // nobody is in it since (below 0: somebody is)
   };
   int guild_places(const Guild& g) const;  // in its bank: what was bought there, and the hall's vault
-  const HallCopy* hall_copy(const std::string& zone_id) const;  // nullptr: that zone is no guild's hall
+  const HallCopy* hall_copy(const std::string& zone_id) const;  // nullptr: that zone is no guild's hall and nobody's home
   Destination hall_door(std::int64_t char_id) const;  // where they come out of the hall they are in
   Zone* open_hall(const Guild& g);
   void close_hall(const std::string& zone_id);  // (nobody is in it)
@@ -347,6 +356,27 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   void send_hall_state(Session& s);
   bool hall_command(Session& s, const Command& c);
   void gm_hall(Session& s, const Command& c);
+  // Homes, and the furniture in them and in halls (Phase 86, game_server_homes.cpp).
+  static db::HomeRecord home_record(const Home& h);
+  void load_homes();
+  Home* home_of(std::int64_t char_id);  // nullptr: they have none
+  bool may_visit(const Home& h, const Session& s) const;
+  void home_friends(const Session& s);
+  Zone* open_home(const Home& h);
+  FurnishedRoom* room_in(const HallCopy& copy);
+  void furniture_stands(const std::string& zone_id);
+  void home_enter(Session& s, const Home& h);
+  void home_visit(Session& s, const std::string& who);
+  void home_buy(Session& s, const std::string& what);
+  void home_door(Session& s, Home& h, std::uint32_t who);
+  void send_home_window(Session& s, const NpcEntity& keeper);
+  void send_room_state(Session& s);
+  bool has_won(const PlayerEntity& p, const TrophyDef& t) const;
+  void room_changed(const HallCopy& copy, const std::string& zone_id);
+  Home* home_chest(Session& s, std::uint32_t uid, float reach);
+  void send_home_store(Session& s, const Home& h);
+  bool home_command(Session& s, const Command& c);
+  void gm_home(Session& s, const Command& c);
   Zone* add_zone(const ZoneDef& def, std::uint64_t seed);
   static std::uint64_t bytes_hash(const std::vector<std::uint8_t>& b);  // never 0 (0 = nothing sent yet)
   // Raids (Phase 14, game_server_raids.cpp).
@@ -487,7 +517,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   // batch becomes the new carry. Returns true when everything is stored.
   bool commit_with_carry(db::Repository& repo, std::vector<db::CharacterRecord> chars, std::vector<db::AuctionRecord> up,
                          const std::vector<std::int64_t>& del, std::vector<db::CorpseRecord> corpse_up = {},
-                         const std::vector<std::int64_t>& corpse_del = {}, std::vector<db::GuildBankRecord> banks = {});
+                         const std::vector<std::int64_t>& corpse_del = {}, std::vector<db::GuildBankRecord> banks = {},
+                         std::vector<db::HomeRecord> homes = {});
   // Auctions: collect what sold or expired for this seller, then show the board.
   void collect_auctions(Session& s, Zone& z);
   void send_auction_page(Session& s, const AuctionQuery& q);
@@ -568,6 +599,11 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
   proto::CreateOptions create_options_;
   AuctionHouse auctions_;
   bool auctions_loaded_ = false;
+  std::unordered_map<std::int64_t, Home> homes_;  // Phase 86: everybody's, by character
+  std::set<std::int64_t> pending_homes_;          // ... changed since the last flush
+  bool homes_loaded_ = false;
+  bool homes_loading_ = false;
+  std::uint32_t home_retry_tick_ = 0;
   std::set<std::int64_t> pending_banks_;     // Phase 70: guilds whose bank changed since the last flush
   std::set<std::int64_t> pending_auctions_;  // listing ids changed since the last flush (game thread)
   bool retry_saves_ = false;                  // a save batch failed: flush again even with nothing new (game thread)
@@ -589,7 +625,8 @@ class GameServer final : public net::TransportHandler, public ZoneSink {
     std::map<std::int64_t, db::CorpseRecord> corpse_up;  // Phase 18: newest per corpse
     std::set<std::int64_t> corpse_del;
     std::map<std::int64_t, db::GuildBankRecord> banks;  // Phase 70: newest per guild
-    bool empty() const { return chars.empty() && up.empty() && del.empty() && corpse_up.empty() && corpse_del.empty() && banks.empty(); }
+    std::map<std::int64_t, db::HomeRecord> homes;       // Phase 86: newest per character
+    bool empty() const { return chars.empty() && up.empty() && del.empty() && corpse_up.empty() && corpse_del.empty() && banks.empty() && homes.empty(); }
   };
   SaveCarry carry_;
   std::vector<std::uint8_t> send_buf_;

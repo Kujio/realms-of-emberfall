@@ -1,6 +1,6 @@
 {
   "_comment": "Realms of Emberfall wire protocol. Edit this file, then run `python tools/gen_protocol.py` to regenerate C++ and GDScript. Bump `version` on any breaking change.",
-  "version": 50,
+  "version": 51,
   "encoding": "Little-endian. Packet = u16 message id + fields in order. string = u16 byte length + UTF-8 (max enforced). array = u16 count + elements (max enforced). f32 must be finite. Trailing bytes are rejected.",
   "channels": {
     "0": "reliable ordered: handshake, auth, characters, spawns, chat, combat events, loot, items, trade, auctions",
@@ -116,6 +116,23 @@
       {"name": "guild", "type": "string", "max": 32},
       {"name": "hall", "type": "string", "max": 32, "_comment": "which kind of hall (content/halls.json)"},
       {"name": "inside", "type": "u8", "_comment": "how many are in it now"}
+    ],
+    "HomeGuest": [
+      {"name": "owner", "type": "string", "max": 32},
+      {"name": "home", "type": "string", "max": 32, "_comment": "which kind of home (content/homes.json)"},
+      {"name": "inside", "type": "u8", "_comment": "how many are in it now"}
+    ],
+    "RoomPiece": [
+      {"name": "uid", "type": "u32"},
+      {"name": "item", "type": "u8", "_comment": "its place in `items`"},
+      {"name": "x", "type": "i32", "_comment": "centimetres, as y and z"},
+      {"name": "y", "type": "i32"},
+      {"name": "z", "type": "i32"},
+      {"name": "turn", "type": "u8", "_comment": "0..23, by fifteen degrees: 0 = it looks north"}
+    ],
+    "CrateStack": [
+      {"name": "item_id", "type": "string", "max": 32},
+      {"name": "count", "type": "u16"}
     ],
     "HallTrophy": [
       {"name": "id", "type": "string", "max": 32, "_comment": "content/halls.json trophies"},
@@ -553,7 +570,8 @@
       {"name": "rooms", "type": "u8", "_comment": "a delve's floor: how many rooms it has"},
       {"name": "dark", "type": "bool", "_comment": "a delve's floor: one sees hardly any way"},
       {"name": "vault", "type": "bool", "_comment": "Phase 76: a delve's floor: it has a room behind its keeper's (DungeonParams.vault)"},
-      {"name": "hall", "type": "string", "max": 32, "_comment": "Phase 77: which kind of guild hall this is (content/halls.json): nothing of it is bundled by its zone's id. \"\" = not one"}
+      {"name": "hall", "type": "string", "max": 32, "_comment": "Phase 77: which kind of guild hall this is (content/halls.json): nothing of it is bundled by its zone's id. \"\" = not one"},
+      {"name": "home", "type": "string", "max": 32, "_comment": "Phase 86: likewise which kind of home (content/homes.json)"}
     ]},
     {"id": 29, "name": "Logout", "dir": "c2s", "channel": 0, "fields": []},
     {"id": 30, "name": "LogoutResult", "dir": "s2c", "channel": 0, "fields": [
@@ -1439,6 +1457,60 @@
       {"name": "entity_id", "type": "u32"},
       {"name": "crest", "type": "u32"}
     ]},
-    {"id": 204, "name": "Consider", "dir": "c2s", "channel": 0, "_comment": "Phase 78: they sized up their target (what they read of it is the client's: TargetInfo has told it). For the quests that ask for it.", "fields": []}
+    {"id": 204, "name": "Consider", "dir": "c2s", "channel": 0, "_comment": "Phase 78: they sized up their target (what they read of it is the client's: TargetInfo has told it). For the quests that ask for it.", "fields": []},
+    {"id": 205, "name": "HomeOpen", "dir": "c2s", "channel": 0, "_comment": "Phase 86: asks a deed-keeper in a city. Answered with HomeWindow.", "fields": [
+      {"name": "npc_id", "type": "u32"}
+    ]},
+    {"id": 206, "name": "HomeWindow", "dir": "s2c", "channel": 0, "fields": [
+      {"name": "npc_id", "type": "u32"},
+      {"name": "name", "type": "string", "max": 64},
+      {"name": "text", "type": "string", "max": 256},
+      {"name": "home", "type": "string", "max": 32, "_comment": "the kind you have; \"\" = none"},
+      {"name": "door", "type": "u8", "_comment": "who may come in besides you: 0 nobody, 1 friends, 2 your guild, 3 anybody"},
+      {"name": "pieces", "type": "u16", "_comment": "how much furniture stands in it"},
+      {"name": "stored", "type": "u16", "_comment": "how many places its chests have filled"},
+      {"name": "guests", "type": "array", "of": "HomeGuest", "max": 24, "_comment": "others' homes you may visit"}
+    ]},
+    {"id": 207, "name": "HomeAct", "dir": "c2s", "channel": 0, "fields": [
+      {"name": "act", "type": "u8", "_comment": "0 go into your home, 1 into that of the character `what`, 2 leave the home you are in, 3 buy the kind `what`, 4 let in only `value` (HomeWindow.door)"},
+      {"name": "npc_id", "type": "u32", "_comment": "the deed-keeper asked (not for act 2, nor for act 4 in your own home)"},
+      {"name": "what", "type": "string", "max": 32},
+      {"name": "value", "type": "u32"}
+    ]},
+    {"id": 208, "name": "RoomState", "dir": "s2c", "channel": 0, "_comment": "Phase 86: to everyone in a home or a guild's hall, on coming in and whenever its furniture changes.", "fields": [
+      {"name": "owner", "type": "string", "max": 32, "_comment": "a character, or in a hall the guild"},
+      {"name": "may", "type": "bool", "_comment": "you may furnish it"},
+      {"name": "may_take", "type": "bool", "_comment": "... and take out of it what is put away"},
+      {"name": "door", "type": "u8", "_comment": "your own home: as HomeWindow.door"},
+      {"name": "most", "type": "u8", "_comment": "how many pieces it takes"},
+      {"name": "crate_most", "type": "u16", "_comment": "how many may be put away"},
+      {"name": "holds", "type": "u8", "_comment": "your own home: what its chests hold"},
+      {"name": "items", "type": "array", "of": "string", "max": 250, "max_len": 32, "_comment": "item ids, each once; \"trophy:ID\" is a trophy (content/halls.json) on its plinth"},
+      {"name": "pieces", "type": "array", "of": "RoomPiece", "max": 250},
+      {"name": "crate", "type": "array", "of": "CrateStack", "max": 200, "_comment": "put away (only for those who may furnish it)"},
+      {"name": "trophies", "type": "array", "of": "string", "max": 64, "max_len": 32, "_comment": "your own home: what you have won that does not stand in it"}
+    ]},
+    {"id": 209, "name": "Furnish", "dir": "c2s", "channel": 0, "_comment": "Phase 86: answered with RoomState, or with why not.", "fields": [
+      {"name": "act", "type": "u8", "_comment": "0 put there what is in pack slot `slot`, 1 what is put away, 2 move `uid` there, 3 put `uid` away, 4 take one from what is put away into the pack, 5 put the stack in pack slot `slot` away, 6 put the trophy `item_id` there"},
+      {"name": "uid", "type": "u32"},
+      {"name": "slot", "type": "u16"},
+      {"name": "item_id", "type": "string", "max": 32, "_comment": "what the player saw there"},
+      {"name": "x", "type": "i32", "_comment": "centimetres"},
+      {"name": "z", "type": "i32"},
+      {"name": "turn", "type": "u8"}
+    ]},
+    {"id": 210, "name": "HomeStoreOpen", "dir": "c2s", "channel": 0, "_comment": "Phase 86: opens the chest `uid` of your home; 0 = done with it. Answered with HomeStore.", "fields": [
+      {"name": "uid", "type": "u32"}
+    ]},
+    {"id": 211, "name": "HomeStore", "dir": "s2c", "channel": 0, "fields": [
+      {"name": "places", "type": "u8", "_comment": "0 = it is shut"},
+      {"name": "items", "type": "array", "of": "GuildBankStack", "max": 64}
+    ]},
+    {"id": 212, "name": "HomeStoreMove", "dir": "c2s", "channel": 0, "_comment": "Phase 86: a stack from the pack into the open chest, or out of it into the pack.", "fields": [
+      {"name": "deposit", "type": "bool"},
+      {"name": "slot", "type": "u16", "_comment": "deposit: a pack slot code; else the chest's slot"},
+      {"name": "item_id", "type": "string", "max": 32},
+      {"name": "count", "type": "u16", "_comment": "0 = the whole stack"}
+    ]}
   ]
 }

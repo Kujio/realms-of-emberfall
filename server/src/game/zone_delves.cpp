@@ -621,20 +621,7 @@ void Zone::delve_hoard_go(EntityId player, ZoneSink& sink) {
   p->save_dirty = true;
 }
 
-const NpcEntity* Zone::delver_open(EntityId player, EntityId npc, ZoneSink& sink) {
-  PlayerEntity* p = find(player);
-  if (!p) return nullptr;
-  const auto no = [&](const char* text) -> const NpcEntity* {
-    send(sink, *p, proto::ChatMessage{kChatSystem, "", text});
-    return nullptr;
-  };
-  if (p->dead) return no("You are dead.");
-  const NpcEntity* n = npc_in_reach(*p, npc, "delver");
-  if (!n) return no("There is no delve-warden within reach.");
-  if (npc_refuses(*p, *n, sink)) return nullptr;
-  advance_at_npc(*p, *n, sink);
-  return n;
-}
+const NpcEntity* Zone::delver_open(EntityId player, EntityId npc, ZoneSink& sink) { return counsel(player, npc, "delver", "There is no delve-warden within reach.", sink); }
 
 // ---------------------------------------------------------------- what is shown of it
 

@@ -12,6 +12,7 @@
 
 #include "game/guild_bank.hpp"
 #include "game/halls.hpp"
+#include "game/homes.hpp"
 #include "game/social_types.hpp"
 
 namespace ef::game {
@@ -33,6 +34,7 @@ struct Guild {
   std::vector<GuildMember> members;
   GuildBank bank;  // Phase 70
   GuildHall hall;  // Phase 77
+  FurnishedRoom room;  // Phase 86: the hall's furniture
   GuildMember* member(std::int64_t char_id);
   const GuildMember* member(std::int64_t char_id) const;
   const GuildMember* member_named(std::string_view who) const;

@@ -4,7 +4,7 @@
 
 namespace ef::game {
 
-bool GuildBank::put(std::string_view item_id, int count, int stack_max, int slots) {
+bool put_stacks(std::map<int, GuildBankStack>& items, std::string_view item_id, int count, int stack_max, int slots) {
   if (count <= 0 || item_id.empty()) return false;
   stack_max = std::max(1, stack_max);
   std::map<int, GuildBankStack> next = items;
@@ -26,18 +26,22 @@ bool GuildBank::put(std::string_view item_id, int count, int stack_max, int slot
   return true;
 }
 
-GuildBankStack GuildBank::peek(int slot, std::string_view item_id, int count) const {
+GuildBankStack peek_stack(const std::map<int, GuildBankStack>& items, int slot, std::string_view item_id, int count) {
   const auto it = items.find(slot);
   if (it == items.end() || it->second.item_id != item_id) return {"", 0};
   return {it->second.item_id, count <= 0 ? it->second.count : std::min(count, it->second.count)};
 }
 
-void GuildBank::take(int slot, int count) {
+void take_stack(std::map<int, GuildBankStack>& items, int slot, int count) {
   const auto it = items.find(slot);
   if (it == items.end() || count <= 0) return;
   it->second.count -= count;
   if (it->second.count <= 0) items.erase(it);
 }
+
+bool GuildBank::put(std::string_view item_id, int count, int stack_max, int slots) { return put_stacks(items, item_id, count, stack_max, slots); }
+GuildBankStack GuildBank::peek(int slot, std::string_view item_id, int count) const { return peek_stack(items, slot, item_id, count); }
+void GuildBank::take(int slot, int count) { take_stack(items, slot, count); }
 
 bool GuildBank::put_coin(std::uint64_t amount) {
   if (coin > kGuildBankMaxCoin || amount > kGuildBankMaxCoin - coin) return false;

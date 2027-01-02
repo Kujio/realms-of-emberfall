@@ -1212,6 +1212,7 @@ Content parse_content(const ContentDocs& docs) {
   content_detail::parse_events(p, docs, c);
   content_detail::parse_delves(p, docs, c);
   content_detail::parse_halls(p, docs, c);
+  content_detail::parse_homes(p, docs, c);
   if (const auto* list = p.list(docs.abilities, "abilities", "abilities.json")) {
     for (std::size_t i = 0; i < list->size(); ++i) c.abilities.push_back(parse_ability(p, (*list)[i], "abilities[" + std::to_string(i) + "]", false, true));
   }
@@ -1657,7 +1658,7 @@ void validate_loot(const Content& c, std::vector<std::string>& e) {
 
 void validate_npcs(const Content& c, std::vector<std::string>& e) {
   static const std::set<std::string, std::less<>> kRoles{"trainer", "lockbox", "vendor", "banker", "auctioneer", "teleporter", "ferry", "binder", "questgiver",
-                                                         "station", "mount", "recruiter", "herald", "delver", "barber", "steward"};
+                                                         "station", "mount", "recruiter", "herald", "delver", "barber", "steward", "deedkeeper"};
   std::vector<std::pair<const NpcDef*, const ZoneDef*>> rows;
   rows.reserve(c.npcs.size() + 16);
   for (const auto& n : c.npcs) rows.emplace_back(&n, c.find_zone(n.zone));
@@ -1667,7 +1668,7 @@ void validate_npcs(const Content& c, std::vector<std::string>& e) {
     const NpcDef& n = *row;
     const std::string w = "npc '" + n.id + "': ";
     if (!kRoles.contains(n.role))
-      e.push_back(w + "role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, recruiter, herald, delver, barber, or steward");
+      e.push_back(w + "role must be trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, recruiter, herald, delver, barber, steward, or deedkeeper");
     if (n.role != "station" && !n.station.empty()) e.push_back(w + "only stations name a station kind");
     if (n.level < 1 || n.level > 255) e.push_back(w + "level must be 1..255");
     if (n.greeting.size() > 256) e.push_back(w + "greeting must be at most 256 chars");
@@ -1964,6 +1965,7 @@ std::vector<std::string> validate_content(const Content& c) {
   content_detail::validate_events(c, e);
   content_detail::validate_delves(c, e);
   content_detail::validate_halls(c, e);
+  content_detail::validate_homes(c, e);
   for (const auto& city : c.cities) {
     const auto* z = c.find_zone(city.zone);
     if (!z) {
@@ -2275,6 +2277,7 @@ ContentDocs read_content_docs(const std::filesystem::path& dir) {
   d.events = read_json(dir / "events.json", errors);
   d.delves = read_json(dir / "delves.json", errors);
   d.halls = read_json(dir / "halls.json", errors);
+  d.homes = read_json(dir / "homes.json", errors);
   d.skills = read_json(dir / "skills.json", errors);
   d.abilities = read_json(dir / "abilities.json", errors);
   d.items = read_json(dir / "items.json", errors);
@@ -2290,7 +2293,7 @@ ContentDocs read_content_docs(const std::filesystem::path& dir) {
   // an object with its list.
   const std::pair<const char*, const nlohmann::json*> files[] = {
       {"rules.json", &d.rules}, {"races.json", &d.races},         {"classes.json", &d.classes}, {"cities.json", &d.cities},
-      {"zones/", &d.zones}, {"zones/scenes/", &d.zone_scenes}, {"travel.json", &d.travel}, {"mob_spells.json", &d.mob_spells}, {"factions.json", &d.factions}, {"quests.json", &d.quests}, {"social.json", &d.social}, {"crafts.json", &d.crafts}, {"companions.json", &d.companions}, {"looks.json", &d.looks}, {"events.json", &d.events}, {"delves.json", &d.delves}, {"halls.json", &d.halls}, {"skills.json", &d.skills},       {"abilities.json", &d.abilities}, {"items.json", &d.items},
+      {"zones/", &d.zones}, {"zones/scenes/", &d.zone_scenes}, {"travel.json", &d.travel}, {"mob_spells.json", &d.mob_spells}, {"factions.json", &d.factions}, {"quests.json", &d.quests}, {"social.json", &d.social}, {"crafts.json", &d.crafts}, {"companions.json", &d.companions}, {"looks.json", &d.looks}, {"events.json", &d.events}, {"delves.json", &d.delves}, {"halls.json", &d.halls}, {"homes.json", &d.homes}, {"skills.json", &d.skills},       {"abilities.json", &d.abilities}, {"items.json", &d.items},
       {"loot.json", &d.loot},   {"mobs.json", &d.mobs},             {"spells.json", &d.spells},   {"npcs.json", &d.npcs},
       {"pets.json", &d.pets},
       {"models.json", &d.models}, {"appearance.json", &d.appearance}, {"item_effects.json", &d.item_effects}};

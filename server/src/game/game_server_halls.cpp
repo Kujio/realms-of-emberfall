@@ -51,9 +51,11 @@ Zone* GameServer::open_hall(const Guild& g) {
   copy.tier = g.hall.tier;
   copy.def = hall_zone(*h, id, h->name + " of " + g.name);
   if (!copy.def) return nullptr;
+  copy.plan = hall_plan(content_.homes, *h);
   const ZoneDef& zd = *copy.def;
   hall_copies_[id] = std::move(copy);
   Zone* z = add_zone(zd, event_rng_.next());
+  furniture_stands(id);  // Phase 86
   spdlog::info("guild hall '{}' opened: {} of <{}>", id, h->id, g.name);
   return z;
 }
@@ -79,7 +81,7 @@ void GameServer::close_hall(const std::string& zone_id) {
   zone_empty_since_.erase(zone_id);
   zone_weather_.erase(zone_id);
   hall_copies_.erase(zone_id);
-  spdlog::info("guild hall '{}' closed", zone_id);
+  spdlog::info("'{}' closed", zone_id);
 }
 
 void GameServer::hall_enter(Session& s, const Guild& g) {
@@ -115,7 +117,7 @@ void GameServer::hall_move(Session& s, const Zone& to) {
 
 void GameServer::hall_leave(Session& s) {
   Zone* z = zone_for(s);
-  std::string why = "You are not in a guild hall.";
+  std::string why = "You are not in a home or a guild hall.";
   if (!z || !z->leave_hall(s.entity, hall_door(s.char_id), *this, why)) return system_to(s, why);
   process_transfers();
 }
@@ -134,6 +136,18 @@ void GameServer::halls_tick() {
     const HallCopy* copy = hall_copy(s.zone_id);
     const PlayerEntity* p = copy ? player_of(s) : nullptr;
     if (!p || p->dead || p->transferring) continue;
+    if (copy->home != 0) {  // Phase 86
+      const Home* h = home_of(copy->home);
+      if (h && (may_visit(*h, s) || s.is_admin)) {
+        if (h->tier != copy->tier)
+          if (const Zone* to = open_home(*h)) hall_move(s, *to);
+        continue;
+      }
+      system_to(s, h ? h->owner + "'s door is shut to you now. You are shown out." : "This home is nobody's any more. You are shown out.");
+      std::string why;
+      if (Zone* z = zone_for(s)) z->leave_hall(s.entity, hall_door(s.char_id), *this, why);
+      continue;
+    }
     const Guild* g = guilds_.find(copy->guild);
     if (g && g->hall.tier > 0 && (g->hall.open || g->member(s.char_id) || s.is_admin)) {
       // The guild has a better one since: they are in that now.
@@ -154,8 +168,10 @@ void GameServer::halls_tick() {
       continue;
     }
     if (copy.empty_since < 0.0) copy.empty_since = now_;
-    const Guild* g = guilds_.find(copy.guild);
-    if (!z || !g || g->hall.tier != copy.tier || now_ - copy.empty_since >= static_cast<double>(content_.halls.rules.empty_seconds)) done.push_back(id);
+    const Home* h = copy.home != 0 ? home_of(copy.home) : nullptr;  // Phase 86
+    const Guild* g = copy.home != 0 ? nullptr : guilds_.find(copy.guild);
+    const bool stands = h ? h->tier == copy.tier : g && g->hall.tier == copy.tier;
+    if (!z || !stands || now_ - copy.empty_since >= static_cast<double>(h ? content_.homes.rules.empty_seconds : content_.halls.rules.empty_seconds)) done.push_back(id);
   }
   for (const std::string& id : done) close_hall(id);
 }
@@ -281,11 +297,14 @@ void GameServer::hall_buy(Session& s, Guild& g, const std::string& what) {
   if (next->id != what) return;  // what they saw offered: a second click, or an old window, does not buy the next one too
   if (!g.bank.take_coin(next->cost)) return system_to(s, "The guild bank does not hold the " + format_coin(next->cost) + " that " + next->name + " costs.");
   ++g.hall.tier;
+  const bool furnished = !g.room.pieces.empty();
+  g.room.pack_up();  // Phase 86: for its new places
   g.hall.fill(static_cast<int>(next->plinths.size()));
   g.bank.note(unix_now(), s.char_name, GuildBankKind::Hall, "", next->cost, content_.social.guild_bank_log);
   spdlog::info("'{}' bought the hall '{}' for the guild <{}>", s.char_name, next->id, g.name);
   guild_broadcast(g, s.char_name + " has bought the guild a hall: " + next->name + ". Any hall-steward shows you in, and the guild bank now has " +
                          std::to_string(guild_places(g)) + " places.");
+  if (furnished) guild_broadcast(g, "The furniture was carried over: it is put away in the new hall.");
   hall_changed(g);
   guild_dirty(g.id);
   guild_bank_changed(s, g);
@@ -346,6 +365,7 @@ void GameServer::gm_hall(Session& s, const Command& c) {
     Guild as = *g;
     as.hall.tier = tier;
     if (!g->bank.items.empty() && g->bank.items.rbegin()->first >= guild_places(as)) return system_to(s, "There are things in the bank beyond what that hall has places for.");
+    if (tier != g->hall.tier) g->room.pack_up();
     g->hall.tier = tier;
     for (GuildTrophy& t : g->hall.trophies)
       if (t.place > plinths()) t.place = 0;

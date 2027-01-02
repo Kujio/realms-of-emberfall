@@ -61,6 +61,7 @@ jobs:
           python3 tools/gen_events.py --check
           python3 tools/gen_delves.py --check
           python3 tools/gen_halls.py --check
+          python3 tools/gen_homes.py --check
           python3 tools/gen_sounds.py --check
           python3 tools/gen_icons.py --check
           python3 tools/gen_textures.py --check

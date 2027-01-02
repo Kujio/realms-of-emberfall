@@ -22,6 +22,9 @@ signal bank_coin(deposit: bool, amount: int)
 signal guild_bank_look(open: bool)
 signal guild_bank_move(deposit: bool, code: int, item_id: String, count: int)
 signal guild_bank_coin(deposit: bool, amount: int)
+## Phase 86: into the open chest of our home, or out of it; and a piece of furniture is to be put somewhere in this room.
+signal chest_move(deposit: bool, code: int, item_id: String, count: int)
+signal place_furniture(code: int, item_id: String)
 signal guild_bank_room(slots: int)  # Phase 71
 signal guild_bank_limit(rank: int, stacks: int, coin: int)
 signal trade_respond(from_id: int, accept: bool)
@@ -41,7 +44,11 @@ signal roll_choice(roll_id: int, choice: int)
 signal notice(text: String)
 
 const LOOT_ALL: int = 255
-const KINDS: Array[String] = ["", "weapon", "armor", "shield", "jewelry", "ammo", "consumable", "bag", "scroll", "loot", "tradeskill", "book", "mount"]
+const Icons := preload("res://scripts/ui/icons.gd")
+const KINDS: Array[String] = ["", "weapon", "armor", "shield", "jewelry", "ammo", "consumable", "bag", "scroll", "loot", "tradeskill", "book", "mount", "furniture"]
+
+var chest_open: Callable  # Phase 86: () -> bool: a chest of our home is open
+var may_furnish: Callable  # () -> bool: this room is ours to furnish
 
 var items: Dictionary = {}  # slot code -> {item_id, count, expires_ms}
 var coin: int = 0
@@ -555,6 +562,17 @@ func count_of(id: String) -> int:
 	return n
 
 
+## Phase 86: the furniture we carry, by name.
+func furniture() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for c: int in items:
+		var id: String = str((items[c] as Dictionary)["item_id"])
+		if not ItemDb.in_bank(c) and str(ItemDb.item(id).get("kind", "")) == "furniture":
+			out.append({"code": c, "item_id": id, "count": int((items[c] as Dictionary)["count"])})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return ItemDb.name_of(str(a["item_id"])) < ItemDb.name_of(str(b["item_id"])))
+	return out
+
+
 ## Phase 63: the keepsakes we carry (not those in the bank), each kind once, by name.
 func keepsakes() -> Array[String]:
 	var out: Array[String] = []
@@ -694,6 +712,14 @@ func _on_dropped(data: Dictionary, target: Control) -> void:
 		if role == "inv" and not ItemDb.in_bank(int(target.get("code"))):
 			guild_bank_move.emit(false, from, str(data.get("item_id", "")), n)
 		return
+	if source == "chest":  # Phase 86: likewise out of a chest
+		if role == "inv" and not ItemDb.in_bank(int(target.get("code"))):
+			chest_move.emit(false, from, str(data.get("item_id", "")), n)
+		return
+	if role == "chest":
+		if source == "inv":
+			chest_move.emit(true, from, str(data.get("item_id", "")), n)
+		return
 	if role == "gbank":
 		if source == "inv":
 			_to_guild_bank(from, str(data.get("item_id", "")), n)
@@ -738,7 +764,13 @@ func _on_used(target: Control) -> void:
 		if guild_page.may(false):
 			guild_bank_move.emit(false, c, id, 0)
 		return
+	if role == "chest":
+		chest_move.emit(false, c, id, 0)
+		return
 	if role not in ["inv", "equip"]:
+		return
+	if role == "inv" and chest_open.is_valid() and bool(chest_open.call()):  # Phase 86
+		chest_move.emit(true, c, id, 0)
 		return
 	if role == "inv" and is_guild_bank_open():
 		_to_guild_bank(c, id, 0)
@@ -759,6 +791,9 @@ func _on_used(target: Control) -> void:
 			notice.emit("Your pack is full.")
 		else:
 			move_item.emit(c, to2, 0)
+		return
+	if str(ItemDb.item(id).get("kind", "")) == "furniture" and not ItemDb.in_bank(c) and may_furnish.is_valid() and bool(may_furnish.call()):
+		place_furniture.emit(c, id)
 		return
 	use_item.emit(c)
 
@@ -793,8 +828,16 @@ func show_vendor(w: Dictionary) -> void:
 		var id: String = str(e["item_id"])
 		var row: HBoxContainer = HBoxContainer.new()
 		_vendor_list.add_child(row)
+		var seen: bool = str(ItemDb.item(id).get("kind", "")) == "furniture"  # Phase 86: one wants to see it
+		if seen:
+			var pic: Control = Control.new()
+			pic.custom_minimum_size = Vector2(40.0, 40.0)
+			pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(pic)
+			Icons.show(Icons.make(pic, 0.0), Icons.for_item(ItemDb.item(id)))
 		var name_l: Label = Label.new()
 		name_l.text = ItemDb.name_of(id)
+		name_l.clip_text = seen  # (its picture takes the room a long name would)
 		name_l.add_theme_color_override("font_color", ItemDb.rarity_color(id))
 		name_l.tooltip_text = ItemDb.tooltip(id, 1, ItemDb.comparison_item(ItemDb.item(id), worn_by_index()))
 		name_l.mouse_filter = Control.MOUSE_FILTER_STOP

@@ -36,6 +36,7 @@ const EventUi := preload("res://scripts/ui/event_ui.gd")
 const StrikeAlert := preload("res://scripts/ui/strike_alert.gd")
 const RailManners := preload("res://scripts/world/rail_manners.gd")
 const StageBanner := preload("res://scripts/ui/stage_banner.gd")
+const RoomView := preload("res://scripts/world/room_view.gd")
 
 ## Remote entities are drawn this far behind the newest snapshot so there are always two to blend.
 const INTERP_DELAY: float = 0.1
@@ -185,6 +186,8 @@ var _music_check: float = 0.0
 ## told the weather yet.
 var sky: SkyCycle = null
 var _weather_known: bool = false
+var room_view: RoomView = null  # Phase 86: the furniture of the home or hall we are in
+var _chest: int = 0  # the chest of our home we look into
 var _doors_known: bool = false  # Phase 76: a delve has told us how its doors stand
 
 
@@ -198,6 +201,8 @@ func _ready() -> void:
 		zone.load_delve(str(info["delve"]), str(info["zone_id"]), str(info["zone_name"]), int(info["rooms"]), int(info["seed"]), bool(info["dark"]), bool(info["vault"]))
 	elif str(info.get("hall", "")) != "":  # Phase 77
 		zone.load_hall(str(info["hall"]), str(info["zone_id"]), str(info["zone_name"]))
+	elif str(info.get("home", "")) != "":  # Phase 86
+		zone.load_home(str(info["home"]), str(info["zone_id"]), str(info["zone_name"]))
 	else:
 		zone.load_file(str(info["zone_id"]), int(info.get("seed", 0)))
 	_start_zone_audio()
@@ -274,8 +279,16 @@ func _ready() -> void:
 		_camera_rig.room = zone.bounds.grow(-1.25)  # (its walls are a metre thick, and the door's frame stands out)
 		_camera_rig.ceiling = float(zone.hall["height"])
 	add_child(_camera_rig)
+	if not zone.hall.is_empty():  # Phase 86 (after the camera: the wheel turns what hangs on the mouse)
+		room_view = RoomView.new()
+		room_view.name = "RoomView"
+		room_view.setup(zone, local_player)
+		room_view.people = _bodies
+		add_child(room_view)
 
 	_build_hud()
+	if room_view != null:
+		_connect_room()
 	fx.roof = _camera_rig.ceiling  # Phase 32: bolts and meteors start under a dungeon's ceiling
 	chat.my_name = local_player.display_name
 	hud.my_name = local_player.display_name
@@ -491,6 +504,9 @@ func _process(delta: float) -> void:
 	local_player.input_enabled = not _typing() and not _menu.visible and not _overlay_open()
 	if target_id != 0 and remotes.has(target_id):
 		hud.set_target_hp((remotes[target_id] as RemoteEntity).hp_pct)
+	if _chest != 0 and room_view.chest_near(_chest) == 0:  # Phase 86: walked away from it
+		_chest = 0
+		hud.homes.call("close_chest")
 	reticle.follow(_anchor_of(target_id) if target_id != 0 else null, delta)
 	var coming: Dictionary = strike_marks.over(local_player.position.x, local_player.position.z) if (flags & FLAG_DEAD) == 0 else {}
 	strike_alert.show_strike(coming if not coming.is_empty() else strike_marks.soonest(), not coming.is_empty())
@@ -515,6 +531,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _overlay_open():
 		return  # Settings (it may be capturing a new binding) or Credits owns the keyboard
 	var handled: bool = true
+	if room_view != null and not _menu.visible and room_view.key(k.keycode):  # Phase 86
+		get_viewport().set_input_as_handled()
+		return
 	match k.keycode:
 		KEY_ENTER, KEY_KP_ENTER:
 			if not _menu.visible:
@@ -825,6 +844,9 @@ func interact() -> void:
 		var near: int = _beside(func(r: RemoteEntity) -> bool: return r.kind == RemoteEntity.KIND_NPC or (r.can_hail() and r.is_alive() and (r.is_civilian() or r.is_guard())))
 		if near != 0:
 			set_target(near)
+	if room_view != null and target_id == 0 and room_view.chest_near() != 0:  # Phase 86
+		open_chest(room_view.chest_near())
+		return
 	if target_id == 0 or not remotes.has(target_id):
 		chat.add_system("Target someone to talk to them (click them, then press T).")
 		return
@@ -847,6 +869,9 @@ func interact() -> void:
 		"steward":  # Phase 77
 			hud.halls.set("wanted", true)
 			Net.send(Proto.encode_hall_open({"npc_id": target_id}))
+		"deedkeeper":  # Phase 86
+			hud.homes.set("wanted", true)
+			Net.send(Proto.encode_home_open({"npc_id": target_id}))
 		"barber":  # Phase 75
 			hud.barber.set("wanted", true)
 			Net.send(Proto.encode_barber_open({"npc_id": target_id}))
@@ -1128,6 +1153,49 @@ func _on_crest(eid: int, crest: int) -> void:
 		local_player.visual.set_crest(crest)
 	elif remotes.has(eid):
 		(remotes[eid] as RemoteEntity).set_crest(crest)
+
+
+## Phase 86: the room we are in, and the panel it is furnished with.
+func _connect_room() -> void:
+	hud.homes.set("at_home", str(info.get("home", "")) != "")
+	room_view.furnish.connect(furnish)
+	room_view.held_changed.connect(func(item: String) -> void: hud.homes.call("set_holding", item))
+	room_view.refused.connect(func(why: String) -> void: chat.add_system(why))
+	room_view.chest_clicked.connect(open_chest)
+	hud.homes.connect("taken_up", func(act: int, item: String, slot: int) -> void: room_view.take_up(act, item, slot))
+	hud.homes.connect("editing", func(on: bool) -> void:
+		room_view.editing = on
+		if not on:
+			room_view.let_go())
+	hud.items.connect("place_furniture", func(code: int, item: String) -> void:
+		hud.homes.call("open_panel", true)
+		room_view.take_up(0, item, code))
+
+
+func furnish(fields: Dictionary) -> void:
+	Net.send(Proto.encode_furnish(fields))
+
+
+func home_act(act: int, npc_id: int, what: String, value: int) -> void:
+	Net.send(Proto.encode_home_act({"act": act, "npc_id": npc_id, "what": what, "value": value}))
+
+
+func open_chest(uid: int) -> void:
+	_chest = uid
+	Net.send(Proto.encode_home_store_open({"uid": uid}))
+
+
+func chest_move(deposit: bool, code: int, item_id: String, count: int) -> void:
+	Net.send(Proto.encode_home_store_move({"deposit": deposit, "slot": code, "item_id": item_id, "count": count}))
+
+
+## Everybody who takes up floor, as (x, z): nothing is set down on them.
+func _bodies() -> PackedVector2Array:
+	var out: PackedVector2Array = PackedVector2Array()
+	for r: RemoteEntity in remotes.values():
+		if r.kind == RemoteEntity.KIND_PLAYER or r.kind == RemoteEntity.KIND_NPC:
+			out.append(Vector2(r.position.x, r.position.z))
+	return out
 
 
 ## Phase 77: what was asked of a hall-steward.
@@ -1713,6 +1781,20 @@ func _on_world_message(msg: Dictionary) -> void:
 					_close_other_npc_windows()
 					hud.crafts.call("close_windows")
 				hud.halls.call("show_window", msg)
+		Proto.HOME_WINDOW:  # Phase 86
+			if bool(hud.homes.call("window_wanted")):
+				if not bool(hud.homes.call("any_window_open")):
+					_close_other_npc_windows()
+					hud.crafts.call("close_windows")
+				hud.homes.call("show_window", msg)
+		Proto.ROOM_STATE:
+			if room_view != null:
+				room_view.show_state(msg)
+				hud.homes.call("show_room", msg)
+		Proto.HOME_STORE:
+			if int(msg["places"]) > 0 and not bool(hud.homes.call("is_chest_open")) and not hud.items.call("is_inventory_open"):
+				hud.items.call("toggle_inventory")
+			hud.homes.call("show_store", msg)
 		Proto.HALL_STATE:
 			var hall: Node = get_node_or_null("HallView")
 			if hall != null:
@@ -2238,6 +2320,10 @@ func _build_hud() -> void:
 	hud.class_ui.connect("hotbar_command", run_hotbar_command)
 	hud.barber.connect("restyle_chosen", restyle)
 	hud.halls.connect("acted", hall_act)
+	hud.homes.connect("acted", home_act)
+	hud.homes.connect("furnish", furnish)
+	hud.homes.connect("chest_shut", func() -> void: open_chest(0))
+	hud.items.connect("chest_move", chest_move)
 	hud.barber.set("self_source", _in_the_chair)
 	hud.companions.connect("hire_chosen", hire_companion)
 	hud.companions.connect("ordered", order_companions)
@@ -2381,6 +2467,7 @@ func _close_offers() -> void:
 	hud.delves.call("close_windows")
 	hud.barber.call("close_windows")
 	hud.halls.call("close_windows")
+	hud.homes.call("close_npc_window")
 
 
 ## Opening a station closes every other NPC window: the vendor, bank and auction (items), the trainer,
@@ -2394,6 +2481,7 @@ func _close_other_npc_windows() -> void:
 	hud.delves.call("close_windows")
 	hud.barber.call("close_windows")
 	hud.halls.call("close_windows")
+	hud.homes.call("close_npc_window")
 
 
 func _overlay_open() -> bool:

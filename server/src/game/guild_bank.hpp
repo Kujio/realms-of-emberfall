@@ -48,6 +48,11 @@ struct GuildBankTaken {
 // Days since 1970, UTC: the allowance is whole again at midnight UTC.
 constexpr std::int64_t guild_bank_day(std::int64_t unix_seconds) { return unix_seconds / 86400; }
 
+// Stacks by slot, as a guild's bank and a home's chests (homes.hpp) hold them: what GuildBank's put, peek and take do.
+bool put_stacks(std::map<int, GuildBankStack>& items, std::string_view item_id, int count, int stack_max, int slots);
+GuildBankStack peek_stack(const std::map<int, GuildBankStack>& items, int slot, std::string_view item_id, int count);
+void take_stack(std::map<int, GuildBankStack>& items, int slot, int count);
+
 struct GuildBank {
   std::uint64_t coin = 0;
   int rooms = 0;  // Phase 71: how many of social.guild.bank_more were bought

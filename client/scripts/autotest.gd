@@ -202,7 +202,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 		"expect-peers": "0", "screenshot": "", "result": "", "timeout": "60", "linger": "0",
 		"reset-pins": "false", "expect-error": "", "fight": "0", "camp": "50,0", "die-at": "",
 		"death-screenshot": "", "show-windows": "false", "caster": "0", "pet": "0", "bard": "0", "gender": "0", "look": "", "expect-peer-look": "", "expect-anims": "",
-		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "barber": "false", "hall": "false", "first-steps": "false", "lessons": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "event": "", "delve": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
+		"expect-models": "false", "expect-voices": "false", "breakfast": "false", "preview-screenshot": "", "camera-distance": "", "items": "false", "zone-walk": "false", "quest": "false", "craft": "false", "barber": "false", "hall": "false", "home": "false", "first-steps": "false", "lessons": "false", "walkers": "false", "camp-watch": "", "rail": "", "tray-buy": "", "town-talk": "", "town-news": "", "stable": "", "supper": "", "trades": "", "morning": "", "ride-still": "false", "bounty": "", "event": "", "delve": "", "strike": "", "fight-stages": "", "companions": "", "friend": "",
 		"social": "", "board": "", "partner": "", "guild": "", "polish": "", "window": "", "quality": "", "raid": "",
 	}
 	var i: int = 0
@@ -223,7 +223,7 @@ func _parse_args(args: PackedStringArray) -> Dictionary:
 			o["timeout"] = "300"
 		elif str(o["trades"]) != "" or str(o["ride-still"]) == "true":
 			o["timeout"] = "120"
-		elif str(o["event"]) != "" or str(o["delve"]) != "" or str(o["hall"]) == "true":
+		elif str(o["event"]) != "" or str(o["delve"]) != "" or str(o["hall"]) == "true" or str(o["home"]) == "true":
 			o["timeout"] = "200"
 	return o
 
@@ -349,6 +349,13 @@ func _goto(state: String) -> void:
 			if str(opts["hall"]) == "true":  # Phase 77
 				_phase = "hall"
 				if not _items_step in ["lodge", "great_hall", "keep", "outside"]:  # (where its doors, or a better hall, took us)
+					_items_goto("settle")
+				else:
+					_items_t = _state_time
+				return
+			if str(opts["home"]) == "true":  # Phase 86
+				_phase = "home"
+				if not _items_step in ["inside", "outside", "inside_again"]:
 					_items_goto("settle")
 				else:
 					_items_t = _state_time
@@ -606,6 +613,9 @@ func _combat_step() -> void:
 		return
 	if _phase == "hall":
 		_hall_run(world, lp)
+		return
+	if _phase == "home":
+		_home_run(world, lp)
 		return
 	if _phase == "lessons":
 		_lessons_run(world, lp)
@@ -2112,6 +2122,7 @@ func _event_run(world: Node, lp: Node3D) -> void:
 var _event_at: Vector2 = Vector2.ZERO
 var _delve_depth: int = 0
 var _hall_next: String = ""
+var _home_mouse: Vector2 = Vector2.ZERO
 
 
 ## Phase 66: --delve LEVEL (an admin): asks Emberhold's warden for the ways down, takes the first, sees the floor and what is
@@ -3205,8 +3216,18 @@ func _hall_run(world: Node, lp: Node3D) -> void:
 					tell.call("/gm hall set %d" % (2 if _hall_next == "great_hall" else 3))
 					_items_goto(_hall_next)
 				else:
-					tell.call("/gm tp here -10 -27")
-					_items_goto("banker")
+					_home_n = 0
+					_home_at = -9.0
+					_items_goto("furnish")
+		"furnish":  # Phase 86: a hall is furnished as a home is
+			if _home_furnish(world, HALL_ROOM):
+				_result["hall_pieces"] = ((world.get("room_view") as Node).get("pieces") as Array).size()
+				shot.call("furnished", 0.3)
+				_items_goto("furnished")
+		"furnished":
+			if since > 1.0:
+				tell.call("/gm tp here -10 -27")
+				_items_goto("banker")
 		"banker":
 			if since > 1.5:
 				_walk_to_npc(world, lp, "banker", "", "bank")
@@ -3234,6 +3255,216 @@ func _hall_run(world: Node, lp: Node3D) -> void:
 			elif str(info.get("zone_id", "")) == "emberhold" and since > 1.0:
 				lp.set("goto_active", false)
 				_result["hall_out"] = [snappedf(lp.position.x, 0.1), snappedf(lp.position.z, 0.1)]
+				_items_goto("done")
+				_phase = "report"
+				_capture_and_report()
+
+
+## Phase 86: what the home run puts where: item, x, z, turn (18 looks east, 12 south, 6 west).
+const HOME_ROOM: Array = [["plank_bed", -3.9, 0.5, 18], ["round_rug", 1.5, -1.0, 0], ["round_table", 1.5, -1.0, 0], ["kitchen_chair", 1.5, -1.85, 12], ["kitchen_chair", 2.35, -1.0, 6],
+	["table_candle", 1.5, -1.0, 0], ["fruit_bowl", 1.15, -0.8, 0], ["bookshelf", 3.5, -5.7, 12], ["forge_painting", 0.2, -5.9, 0], ["reading_armchair", -0.9, -4.6, 12], ["wall_lantern", 4.9, -2.6, 0]]
+const HOUSE_ROOM: Array = [["star_carpet", 0.0, 3.0, 0], ["feast_table", 0.0, 3.0, 0], ["high_backed_chair", -0.9, 2.0, 12], ["high_backed_chair", 0.9, 2.0, 12], ["high_backed_chair", -0.9, 4.0, 0],
+	["high_backed_chair", 0.9, 4.0, 0], ["oil_lamp", 0.0, 3.0, 0], ["tea_set", -0.8, 3.1, 0], ["game_board", 0.9, 2.9, 0], ["wyrmscale_rug", -7.0, 4.6, 6], ["hearth_settle", -5.4, 4.6, 6],
+	["armour_stand", 2.6, -2.2, 12], ["heartwood_harp", 7.6, 0.6, 9], ["star_globe", -2.7, -2.1, 0], ["flagship_wheel_relic", 0.0, -2.7, 0], ["flame_tapestry", -7.8, -2.7, 0], ["stag_tapestry", 8.2, -2.7, 0],
+	["little_tree", 5.9, -2.2, 0], ["iron_candelabrum", -3.0, 6.2, 0], ["iron_candelabrum", 3.0, 6.2, 0]]
+const HALL_ROOM: Array = [["round_rug", 2.6, 17.0, 0], ["round_table", 2.6, 17.0, 0], ["oil_lamp", 2.6, 17.0, 0]]
+var _home_n: int = 0  # which of them is next
+var _home_at: float = 0.0
+
+
+## Puts the next piece of `what` there, out of the pack (a game master's gift). True when all stand.
+func _home_furnish(world: Node, what: Array) -> bool:
+	var view: Node = world.get("room_view") as Node
+	var ui: Node = _items_ui(world)
+	if _home_n >= what.size():
+		return (view.get("pieces") as Array).size() >= what.size()
+	var row: Array = what[_home_n]
+	var code: int = int(ui.call("find_item", str(row[0]), false))
+	if code == 0xFFFF:
+		if _state_time - _home_at > 1.6:
+			_home_at = _state_time
+			(world.get("chat") as Node).call("say", "/gm item %s" % str(row[0]))
+		return false
+	if (view.get("pieces") as Array).size() < _home_n or _state_time - _items_t < 0.5:  # (what went out of the pack last is out of it by then)
+		return false
+	view.call("take_up", 0, str(row[0]), code)
+	(view.get("held") as Dictionary)["turn"] = int(row[3])
+	view.call("aim", Vector3(float(row[1]), 2.0, float(row[2])), Vector3.DOWN)
+	if not bool(view.call("set_down")):
+		_finish(false, "%s cannot stand at %s: %s" % [str(row[0]), str(row.slice(1)), str((view.get("_spot") as Dictionary).get("why", ""))])
+		return false
+	_home_n += 1
+	_items_t = _state_time
+	return false
+
+
+func _home_run(world: Node, lp: Node3D) -> void:
+	var hud: Node = world.get("hud") as Node
+	var ui: Node = hud.get("homes") as Node
+	var info: Dictionary = world.get("info")
+	var view: Node = world.get("room_view") as Node
+	var since: float = _state_time - _items_t
+	if since > 45.0 and _items_step != "done":
+		_finish(false, "home run stuck at step '%s' (%d)" % [_items_step, _home_n])
+		return
+	if str(info.get("home", "")) != "" and bool(world.get("layout_mismatch")):
+		_finish(false, "the home is not laid out as the server has it")
+		return
+	var shot: Callable = func(what: String, after: float) -> void:
+		if str(opts["screenshot"]) != "":
+			_screenshot_soon(str(opts["screenshot"]).get_basename() + "_%s.png" % what, after)
+	match _items_step:
+		"settle":
+			if _p58_orders(world, ["/gm tp emberhold 0 37", "/gm setlevel 40", "/gm home 0", "/gm item flagship_wheel_relic 5"], "emberhold"):
+				_items_goto("to_shop")
+		"to_shop":
+			_walk_to_npc(world, lp, "vendor", "Plumley", "shop")
+		"shop":
+			if since > 1.5 and not (world.get("last_vendor") as Dictionary).is_empty():
+				shot.call("shop", 0.3)
+				_items_goto("sell")
+		"sell":
+			if since > 1.5:
+				world.call("vendor_sell", _items_npc, int(_items_ui(world).call("find_item", "flagship_wheel_relic", false)), 0)
+				_items_goto("sold")
+		"sold":
+			if since > 1.0 and int(_items_ui(world).get("coin")) >= 5000:
+				hud.call("close_windows")
+				_items_goto("walk")
+		"walk":
+			_walk_to_npc(world, lp, "deedkeeper", "", "deeds")
+		"deeds":
+			if bool(ui.call("any_window_open")) and since > 1.0:
+				shot.call("deeds", 0.3)
+				_items_goto("buy")
+		"buy":
+			if since > 1.5:
+				var buy: Button = (ui.get("_homes") as Node).get_child(0).get_child(1) as Button
+				buy.pressed.emit()
+				ui.set("_sure_ms", int(ui.get("_sure_ms")) - 1000)
+				buy.pressed.emit()
+				_items_goto("bought")
+		"bought":
+			if str((ui.get("state") as Dictionary).get("home", "")) != "":
+				_result["home_bought"] = str((ui.get("state") as Dictionary)["home"])
+				(ui.get("_go") as Button).pressed.emit()
+				_items_goto("inside")
+		"inside":
+			if str(info.get("home", "")) == "garret" and since > 2.0 and not (view.get("state") as Dictionary).is_empty():
+				(ui.get("_open") as Button).pressed.emit()
+				_home_n = 0
+				_home_at = -9.0  # (the clock begins anew in every zone)
+				_items_goto("furnish")
+		"furnish":
+			if _home_furnish(world, HOME_ROOM):
+				(world.get("chat") as Node).call("say", "/gm item small_chest")
+				_items_goto("click")
+		"click":  # the chest, with the mouse as a player does it
+			var code: int = int(_items_ui(world).call("find_item", "small_chest", false))
+			if code != 0xFFFF and since > 1.0:
+				_items_ui(world).emit_signal("place_furniture", code, "small_chest")
+				(view.get("held") as Dictionary)["turn"] = 12
+				var cam: Camera3D = get_viewport().get_camera_3d()
+				var at: Vector2 = cam.unproject_position(Vector3(-1.6, 0.0, 1.2))
+				var move: InputEventMouseMotion = InputEventMouseMotion.new()
+				move.position = at
+				get_viewport().push_input(move, true)
+				shot.call("ghost", 0.5)
+				_home_mouse = at
+				_items_goto("clicked")
+		"clicked":
+			if since > 1.5:
+				for b: MouseButton in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_LEFT]:
+					for down: bool in [true, false]:
+						var e: InputEventMouseButton = InputEventMouseButton.new()
+						e.button_index = b
+						e.pressed = down
+						e.position = _home_mouse
+						get_viewport().push_input(e, true)
+				_items_goto("stands")
+		"stands":
+			var pieces: Array = view.get("pieces")
+			if pieces.size() > HOME_ROOM.size():
+				var last: Dictionary = pieces[-1]
+				_result["home_pieces"] = pieces.size()
+				_result["home_clicked"] = str(last["item"]) == "small_chest" and int(last["turn"]) == 13 and absf(float(last["x"]) + 1.6) < 0.1 and absf(float(last["z"]) - 1.2) < 0.1
+				_log("autotest: the chest stands at %s" % last)
+				_items_goto("seen")
+		"seen":
+			if since > 1.0:
+				shot.call("panel", 0.1)
+				_items_goto("tidy")
+		"tidy":
+			if since > 0.6:
+				hud.call("close_windows")
+				shot.call("garret", 0.4)
+				_items_goto("into_it")
+		"into_it":  # straight at the table: we walk into it, not through it
+			if since > 1.0:
+				_go(lp, Vector3(1.5, 0.0, -1.0), 0.2)
+				if since > 4.0:
+					lp.set("goto_active", false)
+					var gap: float = Vector2(lp.position.x - 1.5, lp.position.z + 1.0).length()
+					_result["home_blocked"] = gap > 0.8 and gap < 1.6
+					_log("autotest: stopped %.2f m from the middle of the table" % gap)
+					_items_goto("to_chest")
+		"to_chest":
+			_go(lp, Vector3(-1.2, 0.0, 2.4), 0.3)
+			if since > 2.5:
+				lp.set("goto_active", false)
+				world.call("set_target", 0)
+				world.call("interact")
+				_items_goto("chest")
+		"chest":
+			if bool(ui.call("is_chest_open")):
+				world.call("chest_move", true, int(_items_ui(world).call("find_item", "trail_rations", false)), "trail_rations", 0)
+				_items_goto("stored")
+		"stored":
+			if str(((ui.get("_grid") as Node).get_child(0) as Control).get("item_id")) == "trail_rations" and since > 0.5:
+				_result["home_stored"] = int(((ui.get("_grid") as Node).get_child(0) as Control).get("count"))
+				shot.call("chest", 0.3)
+				_items_goto("leave")
+		"leave":
+			if since > 1.2:
+				hud.call("close_windows")
+				(world.get("chat") as Node).call("say", "/gm home 3")  # (moving house takes us along)
+				_items_goto("inside_again")
+		"outside":
+			if str(info.get("home", "")) != "":
+				if since > 1.0:
+					_go(lp, Vector3(0.0, 0.0, 12.6), 0.2)
+			elif since > 2.0:
+				lp.set("goto_active", false)
+				_result["home_out"] = [snappedf(lp.position.x, 0.1), snappedf(lp.position.z, 0.1)]
+				_items_goto("again")
+		"again":
+			_walk_to_npc(world, lp, "deedkeeper", "", "larger")
+		"larger":
+			if bool(ui.call("any_window_open")) and since > 1.0:
+				shot.call("deeds_again", 0.1)
+				_items_goto("last")
+		"inside_again":
+			if str(info.get("home", "")) == "townhouse" and since > 2.0 and not (view.get("state") as Dictionary).is_empty():
+				_home_n = 0
+				_home_at = -9.0
+				_items_goto("furnish_again")
+		"furnish_again":
+			if _home_furnish(world, HOUSE_ROOM):
+				_result["house_pieces"] = (view.get("pieces") as Array).size()
+				_go(lp, Vector3(0.0, 0.0, 8.6), 0.2)
+				shot.call("house", 2.0)
+				_items_goto("other_way")
+		"other_way":
+			if since > 2.8:
+				lp.set("goto_active", false)
+				lp.set("yaw", 1.2)
+				shot.call("house_west", 1.2)
+				_items_goto("house_seen")
+		"house_seen":
+			if since > 2.0:
+				_items_goto("outside")
+		"last":
+			if since > 2.0:
 				_items_goto("done")
 				_phase = "report"
 				_capture_and_report()
@@ -3561,9 +3792,12 @@ func _capture_and_report() -> void:
 	if str(opts["first-steps"]) == "true":
 		ok = ok and _result.has("what_next") and (_result["first_steps"] as Array).size() >= 10
 	if str(opts["hall"]) == "true":
-		ok = ok and _result.has("hall_out") and bool(_result.get("crest_worn", false)) and int(_result.get("trophies", 0)) == (Crest.doc()["trophies"] as Array).size()
+		ok = ok and _result.has("hall_out") and int(_result.get("hall_pieces", 0)) >= HALL_ROOM.size() and bool(_result.get("crest_worn", false)) and int(_result.get("trophies", 0)) == (Crest.doc()["trophies"] as Array).size()
 		for h: Dictionary in Crest.doc()["halls"]:  # (more are won than any hall but the last has plinths for)
 			ok = ok and int(_result.get("stand_" + str(h["id"]), 0)) == mini((h["plinths"] as Array).size(), int(_result.get("trophies", 0)))
+	if str(opts["home"]) == "true":
+		ok = ok and _result.get("home_bought", "") == "garret" and _result.has("home_out") and bool(_result.get("home_clicked", false)) and bool(_result.get("home_blocked", false)) \
+			and int(_result.get("home_pieces", 0)) == HOME_ROOM.size() + 1 and int(_result.get("home_stored", 0)) > 0 and int(_result.get("house_pieces", 0)) == HOUSE_ROOM.size()
 	if str(opts["board"]) != "":
 		ok = ok and bool(_result.get("board_grouped", false)) and bool(_result.get("board_seen", false)) and bool(_result.get("board_on_screen", false))
 	if str(opts["raid"]) != "":

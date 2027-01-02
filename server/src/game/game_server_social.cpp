@@ -42,6 +42,7 @@ const char* const kHelp[] = {
     "World events: /events (what is on, and where) /events go (there, from a city).",
     "Delves: /delve (where you are, or how to begin) /delve join | deeper | leave.",
     "Guild halls: /hall (into your guild's, from any city) /hall GUILD (into another's, if its doors are open) /hall leave.",
+    "Homes: /home (into your own, from any city) /home NAME (into another's, if they let you in) /home leave.",
     ("Raids (whole groups): /raidinvite [NAME] (a group leader) /raidaccept /raiddecline /raidleave /raidkick NAME /raidleader NAME "
      "/raidloot master|ng /raiddisband /raid /lockouts."),
     ("Raid roles: /raidassist [NAME|clear] /maintank [1-3] [NAME|clear] /puller [NAME|clear] /tmt [1-3] (target a main tank) "
@@ -106,6 +107,7 @@ void GameServer::on_world_enter_social(Session& s) {
   online_chars_[s.char_id] = s.peer;
   online_names_[lower(s.char_name)] = s.char_id;
   s.group_hash = 0;
+  home_friends(s);  // Phase 86
   if (auto note = auth::mute_notice(s.muted_until, unix_now())) system_to(s, *note);
   if (Guild* g = guilds_.of(s.char_id)) {
     if (GuildMember* m = g->member(s.char_id); m)
@@ -386,7 +388,7 @@ void GameServer::command(Session& s, const Command& c) {
   }
   if (is({"time"})) return time_command(s);  // Phase 24
   if (is({"gm"})) return gm_command(s, c);
-  if (raid_command(s, c) || board_command(s, c) || events_command(s, c) || delve_command(s, c) || hall_command(s, c)) return;
+  if (raid_command(s, c) || board_command(s, c) || events_command(s, c) || delve_command(s, c) || hall_command(s, c) || home_command(s, c)) return;
   if (is({"help", "commands", "?"})) {
     for (const char* line : kHelp) system_to(s, line);
     return;
@@ -574,6 +576,7 @@ void GameServer::load_guilds() {
           g.hall.open = b.hall_open;
           g.hall.crest = crest_allowed(content_.halls, b.crest) ? b.crest : 0;
           for (const auto& t : b.trophies) g.hall.trophies.push_back({t.id, t.who, t.at, t.place});
+          g.room = FurnishedRoom::from_json(b.room, content_.homes);  // Phase 86
         }
         // Left over from a cleanup that did not finish: an empty guild is deleted (freeing its name) ...
         if (g.members.empty()) {
@@ -807,7 +810,7 @@ void GameServer::guild_leave(Session& s) {
   const std::int64_t gid = g->id;
   const std::int64_t cid = s.char_id;
   const bool empty = check.members.empty();
-  if (empty && guild_bank_holds(*g)) return system_to(s, "You are the last of your guild, and its bank is not empty. Empty it at a banker first.");
+  if (empty && guild_bank_holds(*g)) return system_to(s, "You are the last of your guild, and its bank is not empty, or there is furniture in its hall. Empty them first.");
   guild_write(
       gid, s.peer,
       [this, cid, gid, empty](db::Repository& repo) {
@@ -924,7 +927,7 @@ void GameServer::guild_disband(Session& s) {
   if (guild_busy(s, g->id)) return;
   const GuildMember* me = g->member(s.char_id);
   if (!me || !guild_allows(content_.social, me->rank, GuildPerm::Disband)) return system_to(s, guild_error_text(GuildError::NoPermission));
-  if (guild_bank_holds(*g)) return system_to(s, "The guild bank is not empty. Empty it at a banker before you disband the guild.");
+  if (guild_bank_holds(*g)) return system_to(s, "The guild bank is not empty, or there is furniture in the hall. Empty them before you disband the guild.");
   const std::int64_t gid = g->id;
   const std::string actor_name = s.char_name;
   guild_write(gid, s.peer, [this, gid](db::Repository& repo) { return end_guild(repo, gid); },
@@ -1120,6 +1123,7 @@ void GameServer::friend_toggle(Session& s, const std::string& raw, int mode) {
     return system_to(s, "Your friends list is full (" + std::to_string(content_.social.max_friends) + ").");
   system_to(s, added ? name + " is now on your friends list." : name + " is no longer on your friends list.");
   mark_dirty(s);
+  home_friends(s);  // Phase 86
   send_friends(s);
 }
 
