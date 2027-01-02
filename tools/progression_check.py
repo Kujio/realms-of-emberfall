@@ -317,8 +317,8 @@ def check_quests(c, quests: list[dict], npcs: dict, mobs: dict, items: dict, fac
         n = npcs.get(nid or "")
         if n is None:
             c.err(f"{w}: {what} '{nid}' is not an NPC")
-        elif n.get("role") not in ("questgiver", "delver"):
-            c.err(f"{w}: {what} '{nid}' must have role questgiver or delver")
+        elif n.get("role") not in ("questgiver", "delver", "deedkeeper"):
+            c.err(f"{w}: {what} '{nid}' must have role questgiver, delver or deedkeeper")
 
     def no_bag(w: str, it) -> None:  # handing one over would take what is in it too, or leave that nowhere
         if it is not None and it.get("kind") == "bag":

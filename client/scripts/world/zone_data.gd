@@ -9,6 +9,7 @@ const DungeonGen := preload("res://scripts/world/dungeon_gen.gd")
 const DATA_DIR: String = "res://data/zones"
 const DELVES: String = "res://data/delves.json"
 const HALLS: String = "res://data/halls.json"
+const HOMES: String = "res://data/homes.json"
 
 var id: String = ""
 var name: String = ""
@@ -59,19 +60,28 @@ func load_delve(place: String, zone_id: String, zone_name: String, rooms: int, s
 	return true
 
 
+## Phase 86: somebody's home. The same zone as home_zone in server/src/game/homes.cpp.
+func load_home(home_id: String, zone_id: String, zone_name: String) -> bool:
+	return _load_room(HOMES, "homes", home_id, zone_id, zone_name, {"dir": "res://assets/homes"})
+
+
 ## Phase 77: a guild's copy of a hall. The same zone as hall_zone in server/src/game/halls.cpp.
 func load_hall(hall_id: String, zone_id: String, zone_name: String) -> bool:
+	return _load_room(HALLS, "halls", hall_id, zone_id, zone_name, {})
+
+
+func _load_room(path: String, list: String, hall_id: String, zone_id: String, zone_name: String, more: Dictionary) -> bool:
 	id = zone_id
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(HALLS))
-	for h: Variant in ((parsed as Dictionary).get("halls", []) as Array if parsed is Dictionary else []):
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	for h: Variant in ((parsed as Dictionary).get(list, []) as Array if parsed is Dictionary else []):
 		if str((h as Dictionary)["id"]) != hall_id:
 			continue
 		var d: Dictionary = ((h as Dictionary)["zone"] as Dictionary).duplicate()
-		d.merge({"id": zone_id, "name": zone_name, "kind": "hall", "theme": {"biome": "lodge" if str((h as Dictionary)["style"]) == "timber" else "hall", "fog": "#1c1512"}})
+		d.merge({"id": zone_id, "name": zone_name, "kind": "hall", "theme": {"biome": "lodge" if str((h as Dictionary)["style"]) in ["timber", "plaster"] else "hall", "fog": "#1c1512"}})
 		from_doc(d)
-		hall = h as Dictionary
+		hall = (h as Dictionary).merged(more)
 		return true
-	push_warning("no bundled data for a hall '%s'" % hall_id)
+	push_warning("no bundled data for '%s' in %s" % [hall_id, path])
 	return false
 
 

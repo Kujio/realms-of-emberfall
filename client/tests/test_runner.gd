@@ -11,6 +11,10 @@ const HallUi := preload("res://scripts/ui/hall_ui.gd")
 const LoadingScreen := preload("res://scripts/ui/loading_screen.gd")
 const HallView := preload("res://scripts/world/hall_view.gd")
 const Crest := preload("res://scripts/ui/crest.gd")
+const HomeUi := preload("res://scripts/ui/home_ui.gd")
+const RoomView := preload("res://scripts/world/room_view.gd")
+const RoomRules := preload("res://scripts/world/room_rules.gd")
+const ItemSlot := preload("res://scripts/ui/item_slot.gd")
 const ArmorMesh := preload("res://scripts/world/armor_mesh.gd")
 const VisualLibrary := preload("res://scripts/world/visual_library.gd")
 const CharacterVisual := preload("res://scripts/world/character_visual.gd")
@@ -129,6 +133,7 @@ func _run() -> void:
 	await _test_events()
 	await _test_delves()
 	await _test_halls()
+	_test_homes()
 	_test_keybinds()
 	_test_server_probe()
 	_test_sound_events()
@@ -1655,6 +1660,232 @@ func _test_look_windows() -> void:
 	barber.close_windows()
 	check(not barber.any_window_open() and barber.preview.visual == null, "closed, nothing turns behind it")
 	barber.queue_free()
+
+
+## Phase 86: homes, and the furniture in them.
+func _test_homes() -> void:
+	section("homes")
+	var placements: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/placements.json"))
+	for h: Dictionary in RoomRules.doc()["homes"]:
+		var id: String = str(h["id"])
+		var z: ZoneData = ZoneData.new()
+		check(z.load_home(id, "home:7:1", "Aldric's home") and z.loaded and z.kind == "hall", "%s is laid out" % id)
+		check(z.layout_hash() == int(PINNED_HOMES[id]), "%s lays out as the server does (got %d)" % [id, z.layout_hash()])
+		var place: Node3D = Node3D.new()
+		root.add_child(place)
+		ZoneBuilder.build(place, z)
+		check((place.get_node("HallView") as Node3D).get_node_or_null("Room") != null and place.get_node_or_null("WayOut") != null, "with its room and a way out")
+		place.queue_free()
+		var solid: Vector2i = Vector2i(z.geom.circles.size(), z.geom.boxes.size())
+		var pieces: Array = []
+		var wrong: Array = []
+		var stood: int = 0
+		for row: Array in placements[id]:
+			var item: String = str(row[0])
+			if item == "":
+				pieces = []
+				continue
+			var x: float = float(row[1]) / 100.0
+			var at: float = float(row[2]) / 100.0
+			var turn: int = int(row[3])
+			var why: String = ""
+			if str(RoomRules.def_of(item).get("place", "")) == "wall":
+				var on: Dictionary = RoomRules.hang(RoomRules.hangings(z), RoomRules.def_of(item), x, at)
+				if on.is_empty():
+					why = "That hangs on a wall. There is none near enough with room for it."
+				else:
+					x = float(on["x"])
+					at = float(on["z"])
+					turn = int(on["turn"])
+			if why == "":
+				why = RoomRules.trouble(z, solid, pieces, item, x, at, turn, 0, PackedVector2Array())
+			if row.size() == 5:  # the server would not have it (whether the door is shut off is for it alone to say)
+				if why != str(row[4]) and not (why == "" and str(row[4]).begins_with("That would shut off")):
+					wrong.append([row, why])
+				continue
+			stood += 1
+			if why != "" or absf(x * 100.0 - float(row[5])) > 1.0 or absf(at * 100.0 - float(row[6])) > 1.0 or turn != int(row[7]):
+				wrong.append([row, why, x, at, turn])
+			pieces.append({"uid": int(row[4]), "item": item, "x": float(row[5]) / 100.0, "y": float(row[8]) / 100.0, "z": float(row[6]) / 100.0, "turn": int(row[7])})
+		check(wrong.is_empty() and stood > 10, "%s: furniture stands where the server lets it (%d stood; %d answers differ: %s)" % [id, stood, wrong.size(), wrong.slice(0, 3)])
+	check(not ZoneData.new().load_home("castle", "home:1:9", "?") and LoadingScreen.subtitle({"home": "garret"}) == "Home", "a home we do not know is not guessed at")
+	section("furniture")
+	var kinds: Dictionary = RoomView.meshes()
+	var short: Array = []
+	for f: Dictionary in RoomRules.doc()["furniture"]:
+		var item: String = str(f["item"])
+		if not kinds.has(item) or str(IconsLib.for_item(ItemDb.item(item))[0]) != "piece:%d" % RoomRules.order_of(item) or IconsLib.texture(str(IconsLib.for_item(ItemDb.item(item))[0])) == null or ItemDb.furniture_lines(item).is_empty():
+			short.append(item)
+	check(short.is_empty() and kinds.size() == (RoomRules.doc()["furniture"] as Array).size(), "every piece has its model, its picture and its words (%s)" % [short])
+	var zone: ZoneData = ZoneData.new()
+	zone.load_home("townhouse", "home:7:3", "Aldric's home")
+	var boxes: int = zone.geom.boxes.size()
+	var me: Node3D = Node3D.new()
+	root.add_child(me)
+	var view: RoomView = RoomView.new()
+	view.setup(zone, me)
+	root.add_child(view)
+	var spawn: Dictionary = zone.hall["zone"]["safe_spawn"]
+	me.position = Vector3(float(spawn["x"]), 0.0, float(spawn["z"]))
+	var sent: Array = []
+	view.furnish.connect(func(f: Dictionary) -> void: sent.append(f))
+	var refusals: Array = []
+	view.refused.connect(func(why: String) -> void: refusals.append(why))
+	# A table, a candle on it and a picture, out of what the server wrote down; and a trophy.
+	var table: Array = []
+	for row: Array in placements["townhouse"]:
+		if row.size() > 5 and float(RoomRules.def_of(str(row[0])).get("top", 0.0)) >= RoomRules.TABLE_HIGH and table.is_empty():
+			table = row
+	var high: int = roundi(float(RoomRules.def_of(str(table[0]))["top"]) * 100.0)
+	var state: Dictionary = {"owner": "Aldric", "may": true, "may_take": true, "door": 1, "most": 90, "crate_most": 60, "holds": 12, "items": [str(table[0]), "table_candle", "trophy:rattle_crown", "small_chest"],
+		"pieces": [{"uid": 1, "item": 0, "x": table[5], "y": 0, "z": table[6], "turn": table[7]}, {"uid": 2, "item": 1, "x": table[5], "y": high, "z": table[6], "turn": 0}],
+		"crate": [{"item_id": "table_candle", "count": 2}], "trophies": ["rattle_crown"]}
+	view.show_state(state)
+	check(view.pieces.size() == 2 and zone.geom.boxes.size() + zone.geom.circles.size() > boxes, "what stands in the room is in our way")
+	check(absf((view.get_node("Piece2") as Node3D).position.y - high / 100.0) < 0.02 and view._lamps.size() == 1, "a candle stands on the table, and is lit")
+	var top: Vector3 = Vector3(float(table[5]) / 100.0, float(high) / 100.0, float(table[6]) / 100.0)
+	check(view.piece_at(top + Vector3(0.0, 1.5, 0.0), Vector3.DOWN) == 2, "the piece under the mouse is found")
+	# Moved a hair, the table takes its candle along: that is not in its way.
+	view.take_up(2, str(table[0]), 0, 1)
+	check(not (view.get_node("Piece1") as Node3D).visible, "a piece taken up is where the mouse is, not where it stood")
+	view.aim(Vector3(top.x, 3.0, top.z), Vector3.DOWN)
+	check(str(view._spot["why"]) == "", "a table may be put back under its candle (%s)" % str(view._spot["why"]))
+	view.turn_held(-1)
+	view.turn_held(1)
+	check(view.set_down() and sent.size() == 1 and int(sent[0]["act"]) == 2 and int(sent[0]["uid"]) == 1 and absi(int(sent[0]["x"]) - int(table[5])) <= 1 and int(sent[0]["turn"]) == int(table[7]), "and is asked for where it was set down (%s)" % [sent])
+	check(view.held.is_empty() and (view.get_node("Piece1") as Node3D).visible, "with that it is out of our hands")
+	sent.clear()
+	view.take_up(1, "table_candle")
+	view.aim(Vector3(top.x, 3.0, top.z), Vector3.DOWN)
+	check(str(view._spot["why"]) != "" and absf(float(view._spot["y"]) - top.y) < 0.02 and not view.set_down() and refusals.size() == 1 and sent.is_empty(), "two candles do not stand in one place")
+	check(view.key(KEY_ESCAPE) and view.held.is_empty() and not view.key(KEY_ESCAPE), "Escape lets go, and then is anybody's again")
+	view.take_up(6, "trophy:rattle_crown")
+	view.aim(Vector3(me.position.x, 3.0, me.position.z), Vector3.DOWN)
+	check(str(view._spot["why"]) != "" and view._ghost.get_child_count() == 2, "a trophy comes with its plinth, and not inside the door")
+	state["pieces"] = []
+	state["may"] = false
+	view.show_state(state)
+	check(view.held.is_empty() and view.get_node_or_null("Piece1") == null and zone.geom.boxes.size() == boxes and view._lamps.is_empty(), "taken out of the room, nothing of it is left")
+	view.take_up(1, "table_candle")
+	check(view.held.is_empty(), "who may not furnish takes nothing up")
+	state["pieces"] = [{"uid": 9, "item": 3, "x": roundi(me.position.x * 100.0) + 150, "y": 0, "z": roundi(me.position.z * 100.0), "turn": 0}]
+	view.show_state(state)
+	check(view.chest_near() == 9 and view.chest_near(9) == 9 and view.chest_near(8) == 0, "a chest beside us can be opened")
+	me.position.z -= 9.0
+	check(view.chest_near() == 0, "one across the room cannot")
+	state["holds"] = 0
+	me.position.z += 9.0
+	view.show_state(state)
+	check(view.chest_near() == 0, "nor one that is not ours")
+	# From the front room, at the wall between it and the rooms behind: the picture hangs on this side of it.
+	state["may"] = true
+	state["pieces"] = []
+	view.show_state(state)
+	view.take_up(1, "sea_painting")
+	view.aim(Vector3(0.0, 2.0, 5.0), Vector3(0.0, -0.05, -1.0).normalized())
+	check(str(view._spot["why"]) == "" and absf(float(view._spot["z"]) + 2.85) < 0.1 and int(view._spot["turn"]) == 12, "a picture goes on the wall one points at, also inside a home (%s)" % [view._spot])
+	view.let_go()
+	view.queue_free()
+	me.queue_free()
+	section("the deed-keeper")
+	var ui: HomeUi = HomeUi.new()
+	ui.pack = func() -> Array: return [{"code": 0x102, "item_id": "table_candle", "count": 3}]
+	ui.make_slot = func(code: int) -> Control:
+		var s: Panel = ItemSlot.new()
+		s.set("role", "chest")
+		s.set("code", code)
+		return s
+	root.add_child(ui)
+	var asked: Array = []
+	ui.acted.connect(func(act: int, npc: int, what: String, value: int) -> void: asked.append([act, npc, what, value]))
+	check(not ui.window_wanted() and not ui.any_window_open(), "no window comes unasked")
+	var msg: Dictionary = {"npc_id": 4, "name": "Odda", "text": "A roof of your own?", "home": "", "door": 0, "pieces": 0, "stored": 0, "guests": [{"owner": "Brenna", "home": "cottage", "inside": 2}]}
+	ui.show_window(msg.duplicate())
+	check(ui._homes.get_child_count() == 3 and not ui._go.visible and not ui._door_row.visible and ui._mine.text.contains("no rent"), "without a home there are three to choose from")
+	(ui._guests.get_child(0).get_child(1) as Button).pressed.emit()
+	check(asked == [[1, 4, "Brenna", 0]], "and others to visit")
+	asked.clear()
+	var buy: Button = ui._homes.get_child(1).get_child(1) as Button
+	buy.pressed.emit()
+	buy.pressed.emit()
+	check(asked.is_empty() and buy.text.begins_with("Spend"), "a double click does not buy a home")
+	(ui._homes.get_child(0).get_child(1) as Button).pressed.emit()
+	check(buy.text == "Buy", "asking about another forgets the first")
+	buy.pressed.emit()
+	ui._sure_ms -= 1000
+	buy.pressed.emit()
+	check(asked == [[3, 4, "cottage", 0]], "a second thought does")
+	asked.clear()
+	msg.merge({"home": "cottage", "door": 2, "pieces": 1, "stored": 2, "guests": []}, true)
+	ui.show_window(msg.duplicate())
+	check(ui._go.visible and ui._door.selected == 2 and ui._homes.get_child_count() == 2, "with one, only a larger one is offered")
+	check(HomeUi.price(RoomRules.home_row("townhouse"), "cottage") == int(RoomRules.home_row("townhouse")["cost"]) - int(RoomRules.home_row("cottage")["cost"]), "less what the first one cost")
+	check(ui._mine.text.contains("1 piece of furniture stands in it. Its chests hold 2 stacks."), ui._mine.text)
+	ui._go.pressed.emit()
+	ui._door.item_selected.emit(3)
+	check(asked == [[0, 4, "", 0], [4, 4, "", 3]], "one goes in, or says who may")
+	section("furnishing")
+	var edits: Array = []
+	ui.editing.connect(func(on: bool) -> void: edits.append(on))
+	var took: Array = []
+	ui.taken_up.connect(func(act: int, item: String, slot: int) -> void: took.append([act, item, slot]))
+	var puts: Array = []
+	ui.furnish.connect(func(f: Dictionary) -> void: puts.append([f["act"], f["item_id"], f["slot"]]))
+	ui.at_home = true
+	state["may"] = false
+	ui.show_room(state)
+	check(not ui._open.visible, "a guest furnishes nothing")
+	state["may"] = true
+	ui.show_room(state)
+	check(ui._open.visible and not ui.is_editing(), "whose room it is may")
+	ui._open.pressed.emit()
+	check(ui.is_editing() and edits == [true] and not ui._open.visible and ui._room_door_row.visible, "the panel opens")
+	var names: Array = []
+	for row: Node in ui._rows.get_children():
+		for b: Node in row.get_children():
+			if b is Button:
+				names.append((b as Button).text)
+				(b as Button).pressed.emit()
+	check(names == ["Place", "Put away", "Place", "To pack", "Place"], "with what is in the pack, what is put away and what was won (%s)" % [names])
+	check(took == [[0, "table_candle", 0x102], [1, "table_candle", 0], [6, "trophy:rattle_crown", 0]] and puts == [[5, "table_candle", 0x102], [4, "table_candle", 0]], "each asks for its own thing (%s, %s)" % [took, puts])
+	ui.set_holding("table_candle")
+	check(ui._hint.text.contains("wheel"), "how it is turned is said when it matters")
+	check(HomeUi.piece_name("trophy:rattle_crown") != "trophy:rattle_crown", "a trophy has a name")
+	section("a chest")
+	var shut: Array = []
+	ui.chest_shut.connect(func() -> void: shut.append(1))
+	ui.show_store({"places": 12, "items": [{"slot": 3, "item_id": "table_candle", "count": 2}]})
+	check(ui.is_chest_open() and ui._grid.get_child_count() == 12 and str(ui._grid.get_child(3).get("item_id")) == "table_candle", "what is in it is seen")
+	ui.show_store({"places": 4, "items": []})
+	check(not (ui._grid.get_child(11) as Control).visible and str(ui._grid.get_child(3).get("item_id")) == "", "and what is no longer in it is not")
+	ui.show_store({"places": 0, "items": []})
+	check(not ui.is_chest_open() and shut.is_empty(), "the server shuts it")
+	ui.show_store({"places": 4, "items": []})
+	ui.close_windows()
+	check(shut.size() == 1 and not ui.any_window_open() and edits[-1] == false, "and so do we")
+	ui.queue_free()
+	var bag: ItemUi = ItemUi.new()
+	root.add_child(bag)
+	var moves: Array = []
+	bag.chest_move.connect(func(d: bool, c: int, id: String, n: int) -> void: moves.append([d, c, id, n]))
+	bag.place_furniture.connect(func(c: int, id: String) -> void: moves.append([c, id]))
+	bag.items = {0x102: {"item_id": "table_candle", "count": 3, "expires_ms": 0}}
+	check(bag.furniture() == [{"code": 0x102, "item_id": "table_candle", "count": 3}], "the furniture we carry is known")
+	var sq: Control = bag._slot("inv", 0x102)
+	sq.call("set_item", "table_candle", 3)
+	bag.may_furnish = func() -> bool: return true
+	bag._on_used(sq)
+	bag.chest_open = func() -> bool: return true
+	bag._on_used(sq)
+	var box: Control = bag._slot("chest", 5)
+	box.call("set_item", "table_candle", 1)
+	bag._on_used(box)
+	bag._on_dropped({"kind": "item", "code": 0x102, "item_id": "table_candle", "count": 1, "source": "inv"}, box)
+	bag._on_dropped({"kind": "item", "code": 5, "item_id": "table_candle", "count": 1, "source": "chest"}, sq)
+	check(moves == [[0x102, "table_candle"], [true, 0x102, "table_candle", 0], [false, 5, "table_candle", 0], [true, 0x102, "table_candle", 1], [false, 5, "table_candle", 1]], "right-click and drag go where they should (%s)" % [moves])
+	sq.free()
+	box.free()
+	bag.queue_free()
 
 
 ## Phase 77: guild halls and crests.
@@ -4831,6 +5062,7 @@ func _reach_below_head(m: Mesh, half_span: float, across_only: bool = false) -> 
 
 ## A floor of each kind of place a delve leads to (8 rooms, seed 4242), as test_delves.cpp has it from the server.
 ## How the halls lie, as server/tests/test_halls.cpp has it.
+const PINNED_HOMES: Dictionary = {"garret": 253090493, "cottage": 3712667081, "townhouse": 2323428292}  # (server/tests/test_homes.cpp)
 const PINNED_HALLS: Dictionary = {"lodge": 2948542986, "great_hall": 4086916673, "keep": 1536497388}
 const PINNED_DELVES: Dictionary = {
 	"bonewright_cellars": 3320540570,

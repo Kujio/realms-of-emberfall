@@ -523,7 +523,7 @@ TEST_CASE("a Phase 3 (schema v3) database upgrades to v4 in place", "[db][models
     sqlite3_stmt* st = nullptr;
     REQUIRE(sqlite3_prepare_v2(raw, "PRAGMA user_version;", -1, &st, nullptr) == SQLITE_OK);
     REQUIRE(sqlite3_step(st) == SQLITE_ROW);
-    CHECK(sqlite3_column_int(st, 0) == 20);  // migrated all the way to the current schema
+    CHECK(sqlite3_column_int(st, 0) == 21);  // migrated all the way to the current schema
     sqlite3_finalize(st);
     sqlite3_close(raw);
   }
@@ -618,7 +618,7 @@ TEST_CASE("a Phase 4 (schema v5) database upgrades to v6: the 16-slot pack becom
                       "ALTER TABLE characters DROP COLUMN lockouts; ALTER TABLE raids DROP COLUMN main_assist; "
                       "ALTER TABLE raids DROP COLUMN tank1; ALTER TABLE raids DROP COLUMN tank2; "
                       "ALTER TABLE raids DROP COLUMN tank3; ALTER TABLE raids DROP COLUMN puller; "
-                      "ALTER TABLE characters DROP COLUMN books; ALTER TABLE characters DROP COLUMN companions; ALTER TABLE characters DROP COLUMN look; ALTER TABLE characters DROP COLUMN free_restyles; ALTER TABLE guilds DROP COLUMN bank_coin; ALTER TABLE guilds DROP COLUMN bank_rooms; ALTER TABLE guilds DROP COLUMN hall; ALTER TABLE guilds DROP COLUMN hall_open; ALTER TABLE guilds DROP COLUMN crest; DROP TABLE guild_trophies; "
+                      "ALTER TABLE characters DROP COLUMN books; ALTER TABLE characters DROP COLUMN companions; ALTER TABLE characters DROP COLUMN look; ALTER TABLE characters DROP COLUMN free_restyles; ALTER TABLE guilds DROP COLUMN bank_coin; ALTER TABLE guilds DROP COLUMN bank_rooms; ALTER TABLE guilds DROP COLUMN hall; ALTER TABLE guilds DROP COLUMN hall_open; ALTER TABLE guilds DROP COLUMN crest; DROP TABLE guild_trophies; ALTER TABLE guilds DROP COLUMN room; DROP TABLE homes; "
                       "DROP TABLE guild_members; DROP TABLE guilds; DROP TABLE audit_log;";
     sql += "INSERT INTO character_items (char_id, slot, item_id, count, seconds_left) VALUES (" + std::to_string(id) + ", 2, 'rat_whisker', 3, 0), (" +
            std::to_string(id) + ", 12, 'bone_chips', 5, 0);";
@@ -881,7 +881,7 @@ TEST_CASE("a Phase 11 (schema v8) database upgrades to v9 in place", "[db][socia
     REQUIRE(sqlite3_exec(raw, "DROP TABLE group_members; DROP TABLE groups; ALTER TABLE characters DROP COLUMN lockouts; "
                               "ALTER TABLE raids DROP COLUMN main_assist; "
                               "ALTER TABLE raids DROP COLUMN tank1; ALTER TABLE raids DROP COLUMN tank2; "
-                              "ALTER TABLE raids DROP COLUMN tank3; ALTER TABLE raids DROP COLUMN puller; ALTER TABLE characters DROP COLUMN books; ALTER TABLE characters DROP COLUMN companions; ALTER TABLE characters DROP COLUMN look; ALTER TABLE characters DROP COLUMN free_restyles; ALTER TABLE guilds DROP COLUMN bank_coin; ALTER TABLE guilds DROP COLUMN bank_rooms; ALTER TABLE guilds DROP COLUMN hall; ALTER TABLE guilds DROP COLUMN hall_open; ALTER TABLE guilds DROP COLUMN crest; DROP TABLE guild_trophies; "
+                              "ALTER TABLE raids DROP COLUMN tank3; ALTER TABLE raids DROP COLUMN puller; ALTER TABLE characters DROP COLUMN books; ALTER TABLE characters DROP COLUMN companions; ALTER TABLE characters DROP COLUMN look; ALTER TABLE characters DROP COLUMN free_restyles; ALTER TABLE guilds DROP COLUMN bank_coin; ALTER TABLE guilds DROP COLUMN bank_rooms; ALTER TABLE guilds DROP COLUMN hall; ALTER TABLE guilds DROP COLUMN hall_open; ALTER TABLE guilds DROP COLUMN crest; DROP TABLE guild_trophies; ALTER TABLE guilds DROP COLUMN room; DROP TABLE homes; "
                               "PRAGMA user_version = 8;", nullptr, nullptr, nullptr) == SQLITE_OK);
     sqlite3_close(raw);
   }
@@ -930,7 +930,7 @@ TEST_CASE("a migration that fails rolls back and lets go of the database", "[db]
   sqlite3* raw = nullptr;
   REQUIRE(sqlite3_open(path.string().c_str(), &raw) == SQLITE_OK);
   REQUIRE(sqlite3_exec(raw, "ALTER TABLE raids DROP COLUMN tank2; ALTER TABLE raids DROP COLUMN tank3; "
-                            "ALTER TABLE raids DROP COLUMN puller; ALTER TABLE characters DROP COLUMN companions; ALTER TABLE characters DROP COLUMN look; ALTER TABLE characters DROP COLUMN free_restyles; ALTER TABLE guilds DROP COLUMN bank_coin; ALTER TABLE guilds DROP COLUMN bank_rooms; ALTER TABLE guilds DROP COLUMN hall; ALTER TABLE guilds DROP COLUMN hall_open; ALTER TABLE guilds DROP COLUMN crest; DROP TABLE guild_trophies; PRAGMA user_version = 12;", nullptr, nullptr, nullptr) == SQLITE_OK);
+                            "ALTER TABLE raids DROP COLUMN puller; ALTER TABLE characters DROP COLUMN companions; ALTER TABLE characters DROP COLUMN look; ALTER TABLE characters DROP COLUMN free_restyles; ALTER TABLE guilds DROP COLUMN bank_coin; ALTER TABLE guilds DROP COLUMN bank_rooms; ALTER TABLE guilds DROP COLUMN hall; ALTER TABLE guilds DROP COLUMN hall_open; ALTER TABLE guilds DROP COLUMN crest; DROP TABLE guild_trophies; ALTER TABLE guilds DROP COLUMN room; DROP TABLE homes; PRAGMA user_version = 12;", nullptr, nullptr, nullptr) == SQLITE_OK);
   sqlite3_close(raw);
   CHECK_THROWS(SqliteRepository(path.string()));
   // Nothing half-done is left behind, and no lock: another connection writes at once.
@@ -976,7 +976,7 @@ TEST_CASE("a Phase 13 (schema v9) database upgrades to v10 in place", "[db][soci
     sqlite3* raw = nullptr;
     REQUIRE(sqlite3_open(path.string().c_str(), &raw) == SQLITE_OK);
     REQUIRE(sqlite3_exec(raw, "DROP TABLE raid_groups; DROP TABLE raids; ALTER TABLE characters DROP COLUMN lockouts; "
-                              "ALTER TABLE characters DROP COLUMN books; ALTER TABLE characters DROP COLUMN companions; ALTER TABLE characters DROP COLUMN look; ALTER TABLE characters DROP COLUMN free_restyles; ALTER TABLE guilds DROP COLUMN bank_coin; ALTER TABLE guilds DROP COLUMN bank_rooms; ALTER TABLE guilds DROP COLUMN hall; ALTER TABLE guilds DROP COLUMN hall_open; ALTER TABLE guilds DROP COLUMN crest; DROP TABLE guild_trophies; PRAGMA user_version = 9;", nullptr, nullptr, nullptr) == SQLITE_OK);
+                              "ALTER TABLE characters DROP COLUMN books; ALTER TABLE characters DROP COLUMN companions; ALTER TABLE characters DROP COLUMN look; ALTER TABLE characters DROP COLUMN free_restyles; ALTER TABLE guilds DROP COLUMN bank_coin; ALTER TABLE guilds DROP COLUMN bank_rooms; ALTER TABLE guilds DROP COLUMN hall; ALTER TABLE guilds DROP COLUMN hall_open; ALTER TABLE guilds DROP COLUMN crest; DROP TABLE guild_trophies; ALTER TABLE guilds DROP COLUMN room; DROP TABLE homes; PRAGMA user_version = 9;", nullptr, nullptr, nullptr) == SQLITE_OK);
     sqlite3_close(raw);
   }
   {
@@ -1147,7 +1147,7 @@ TEST_CASE("a Phase 76 (schema v19) guild keeps its bank through the upgrade to v
   }
   sqlite3* raw = nullptr;
   REQUIRE(sqlite3_open(path.string().c_str(), &raw) == SQLITE_OK);
-  REQUIRE(sqlite3_exec(raw, "ALTER TABLE guilds DROP COLUMN hall; ALTER TABLE guilds DROP COLUMN hall_open; ALTER TABLE guilds DROP COLUMN crest; DROP TABLE guild_trophies; PRAGMA user_version = 19;", nullptr, nullptr, nullptr) == SQLITE_OK);
+  REQUIRE(sqlite3_exec(raw, "ALTER TABLE guilds DROP COLUMN hall; ALTER TABLE guilds DROP COLUMN hall_open; ALTER TABLE guilds DROP COLUMN crest; DROP TABLE guild_trophies; ALTER TABLE guilds DROP COLUMN room; DROP TABLE homes; PRAGMA user_version = 19;", nullptr, nullptr, nullptr) == SQLITE_OK);
   sqlite3_close(raw);
   for (int start = 0; start < 2; ++start) {  // (the second start finds nothing left to do)
     SqliteRepository repo(path.string());
@@ -1194,7 +1194,7 @@ TEST_CASE("a character's look and free visits to a barber are saved, and those f
   sqlite3* raw = nullptr;
   REQUIRE(sqlite3_open(path.string().c_str(), &raw) == SQLITE_OK);
   REQUIRE(sqlite3_exec(raw, "ALTER TABLE characters DROP COLUMN look; ALTER TABLE characters DROP COLUMN free_restyles;"
-                            "ALTER TABLE guilds DROP COLUMN hall; ALTER TABLE guilds DROP COLUMN hall_open; ALTER TABLE guilds DROP COLUMN crest; DROP TABLE guild_trophies; PRAGMA user_version = 17;", nullptr, nullptr, nullptr) == SQLITE_OK);
+                            "ALTER TABLE guilds DROP COLUMN hall; ALTER TABLE guilds DROP COLUMN hall_open; ALTER TABLE guilds DROP COLUMN crest; DROP TABLE guild_trophies; ALTER TABLE guilds DROP COLUMN room; DROP TABLE homes; PRAGMA user_version = 17;", nullptr, nullptr, nullptr) == SQLITE_OK);
   sqlite3_close(raw);
   {
     SqliteRepository repo(path.string());
@@ -1202,6 +1202,58 @@ TEST_CASE("a character's look and free visits to a barber are saved, and those f
     REQUIRE(got);
     CHECK(got->look == 0);
     CHECK(got->free_restyles == 1);
+  }
+  std::filesystem::remove(path);
+}
+
+TEST_CASE("homes are saved whole, replaced, and go with their owner; a Phase 85 (schema v20) database gets them in place", "[db][homes]") {
+  const auto path = std::filesystem::temp_directory_path() / ("emberfall_test_v20_" + std::to_string(::getpid()) + ".db");
+  std::filesystem::remove(path);
+  std::int64_t acct = 0, id = 0, gid = 0;
+  {
+    SqliteRepository repo(path.string());
+    REQUIRE(repo.create_account("owner", "h", acct) == DbStatus::Ok);
+    auto a = make_char(acct, "Founder");
+    REQUIRE(repo.create_character(a, 4) == DbStatus::Ok);
+    id = a.id;
+    REQUIRE(repo.create_guild("The Iron Vow", id, gid) == DbStatus::Ok);
+  }
+  sqlite3* raw = nullptr;
+  REQUIRE(sqlite3_open(path.string().c_str(), &raw) == SQLITE_OK);
+  REQUIRE(sqlite3_exec(raw, "ALTER TABLE guilds DROP COLUMN room; DROP TABLE homes; PRAGMA user_version = 20;", nullptr, nullptr, nullptr) == SQLITE_OK);
+  sqlite3_close(raw);
+  {
+    SqliteRepository repo(path.string());
+    REQUIRE(repo.load_homes());
+    CHECK(repo.load_homes()->empty());
+    REQUIRE(repo.load_guild_banks()->size() == 1);
+    CHECK(repo.load_guild_banks()->front().room == "{}");
+    HomeRecord h;
+    h.char_id = id;
+    h.tier = 1;
+    HomeRecord nobody = h;
+    nobody.char_id = id + 99;  // deleted meanwhile: skipped, and holds nothing back
+    REQUIRE(repo.apply_batch({}, {}, {}, {}, {}, {}, {nobody, h}) == DbStatus::Ok);
+    h.tier = 2;
+    h.door = 3;
+    h.friends = R"(["Second"])";
+    h.room = R"({"next":2})";
+    h.store = R"([[0,"iron_ore",7]])";
+    GuildBankRecord b;
+    b.guild_id = gid;
+    b.room = R"({"next":9})";
+    REQUIRE(repo.apply_batch({}, {}, {}, {}, {}, {b}, {h}) == DbStatus::Ok);
+  }
+  {
+    SqliteRepository repo(path.string());
+    const auto homes = repo.load_homes();
+    REQUIRE(homes);
+    REQUIRE(homes->size() == 1);
+    const HomeRecord& h = homes->front();
+    CHECK((h.char_id == id && h.owner == "Founder" && h.tier == 2 && h.door == 3 && h.friends == R"(["Second"])" && h.room == R"({"next":2})" && h.store == R"([[0,"iron_ore",7]])"));
+    CHECK(repo.load_guild_banks()->front().room == R"({"next":9})");
+    REQUIRE(repo.delete_character(acct, id) == DbStatus::Ok);
+    CHECK(repo.load_homes()->empty());
   }
   std::filesystem::remove(path);
 }

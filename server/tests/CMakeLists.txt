@@ -39,6 +39,7 @@ add_executable(emberfall-tests
   test_events.cpp
   test_delves.cpp
   test_halls.cpp
+  test_homes.cpp
   test_deeds.cpp
   test_board.cpp
   test_first_steps.cpp

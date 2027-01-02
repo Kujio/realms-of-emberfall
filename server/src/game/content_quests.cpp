@@ -213,7 +213,7 @@ void validate_quests(const Content& c, std::vector<std::string>& e) {
   auto quest_npc = [&](const std::string& id, const std::string& w, const char* what) {
     const NpcDef* n = c.find_npc(id);
     if (!n) e.push_back(w + what + " '" + id + "' is not an NPC");
-    else if (!quest_giver_role(n->role)) e.push_back(w + what + " '" + id + "' must have role questgiver or delver");
+    else if (!quest_giver_role(n->role)) e.push_back(w + what + " '" + id + "' must have role questgiver, delver or deedkeeper");
   };
   // Phase 46: a talk or delivery step may also be at a city's merchant, banker or soulbinder.
   auto talk_npc = [&](const std::string& id, const std::string& w) {

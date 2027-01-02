@@ -34,6 +34,7 @@ from town_roster import all_wares  # noqa: E402
 from gen_crafts import SUPPLIER_TEMPLATE, SUPPLIES, balance_values, drops_for, material_items  # noqa: E402
 import json
 import math
+import homes
 import raids
 import sys
 from pathlib import Path
@@ -779,14 +780,14 @@ def loot_tables(items: list[dict], mobs: list[dict], old: dict, scrolls: list[di
             chance = 0.5 if m["id"] in of_captain else 0.35 if m.get("boss") else 0.08
             keep = [d for d in tables[tid].get("drops", []) if d["item"] not in named]
             tables[tid]["drops"] = keep + [{"item": n, "chance": chance, "min": 1, "max": 1} for n in named]
-    # Phase 35: found mounts, each on its own mob's table at its own chance.
-    for i in items:
+    # Phase 35: found mounts (and, Phase 86, furniture), each on its own mob's table at its own chance: the rarest goes first.
+    for i in sorted(items, key=lambda i: -float(str(i.get("source", "")).split(":")[2]) if str(i.get("source", "")).startswith("drop:") else 0.0):
         src = str(i.get("source", ""))
         if src.startswith("drop:"):
             _, mob_id, chance = src.split(":")
             src_mob = next((m for m in mobs if m["id"] == mob_id), None)
             if src_mob is None or not src_mob.get("loot"):
-                raise SystemExit(f"gen_items: mount '{i['id']}' drops from '{mob_id}', which is not a mob with a loot table")
+                raise SystemExit(f"gen_items: '{i['id']}' drops from '{mob_id}', which is not a mob with a loot table")
             tid = src_mob["loot"]
             keep = [d for d in tables[tid].get("drops", []) if d["item"] != i["id"]]
             tables[tid]["drops"] = [{"item": i["id"], "chance": float(chance), "min": 1, "max": 1}] + keep  # first: max_drops never cuts it
@@ -843,7 +844,7 @@ def main() -> None:
     trade_loot = [i for i in old_items if i.get("kind") == "loot"]
     effects: dict[str, dict] = {}
     gen = TRAINING + armor() + weapons(effects) + shields() + jewelry() + ammo() + consumables(effects) + mounts(effects) + bags() + named(effects) + captains_gear(effects) + \
-        quest_items_and_epics(effects) + material_items()
+        quest_items_and_epics(effects) + material_items() + homes.items()
     gen_ids = {i["id"] for i in gen}
     # Phase 59: a new quest item must not take a trade loot item's id (and with it what drops and buys that item).
     trades = {i["id"] for i in trade_loot} | {m["trade"] for m in read("mobs.json")["mobs"] if m.get("trade")}

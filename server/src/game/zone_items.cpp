@@ -263,6 +263,8 @@ void Zone::use_item(EntityId player, SlotCode slot, EntityId target, ZoneSink& s
     }
     return move_item(player, slot, dest, 0, sink);
   }
+  if (def->kind == "furniture")  // Phase 86 (in a room of one's own the client puts it somewhere instead)
+    return send(sink, p, proto::ChatMessage{kChatSystem, "", def->name + " goes into your home, or your guild's hall. The deed-keepers in the three cities sell homes."});
   send(sink, p, proto::ChatMessage{kChatSystem, "", "You can't use " + def->name + "."});
 }
 
@@ -663,6 +665,22 @@ bool Zone::at_banker(EntityId player, ZoneSink& sink) {
   if (is_banking(player)) return true;
   send(sink, *p, proto::ChatMessage{kChatSystem, "", "You must be at a banker."});
   return false;
+}
+
+int Zone::can_store_at_home(EntityId player, SlotCode slot, std::string_view item_id, ZoneSink& sink) {
+  PlayerEntity* pp = find(player);
+  if (!pp || items_locked(*pp, sink)) return 0;
+  PlayerEntity& p = *pp;
+  auto say = [&](const std::string& text) { send(sink, p, proto::ChatMessage{kChatSystem, "", text}); };
+  const ItemStackState* s = pack_slot(slot) && slot_valid(p.inv, slot, content_, move_context(p).bank_slots) ? p.inv.at(slot) : nullptr;
+  if (!s || s->empty()) return say("Put things into the chest from your pack."), 0;
+  if (s->item_id != item_id) return say("That slot holds something else now; choose the item again."), 0;
+  const ItemDef* d = content_.find_item(s->item_id);
+  // (Of a lore item there may be one, wherever it is: a pack and a bank are looked through, a chest at home is not.)
+  if (!d || d->summoned || d->lore) return say("That cannot be left in a chest. Keep it with you, or in your bank."), 0;
+  if (d->is_bag() && bag_has_items(p.inv, slot)) return say("Empty the bag first."), 0;
+  if (p.cast.casting() && p.cast.item_slot == slot) return say("You are using that item."), 0;
+  return s->count;
 }
 
 int Zone::can_bank_for_guild(EntityId player, SlotCode slot, std::string_view item_id, ZoneSink& sink) {

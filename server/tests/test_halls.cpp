@@ -329,7 +329,7 @@ TEST_CASE("In and out of a hall: from the city and back to it, by the door, by a
   // By asking.
   t.b.cmd("hall leave");
   t.h.tick(2);
-  CHECK(told(t.h, t.b, "You are not in a guild hall.") == 1);
+  CHECK(told(t.h, t.b, "You are not in a home or a guild hall.") == 1);
   t.b.cmd("hall");
   t.h.tick(10);
   REQUIRE(in(t.h, t.zone_id(1), t.ib));

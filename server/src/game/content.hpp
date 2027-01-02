@@ -23,6 +23,7 @@
 #include "game/looks.hpp"
 #include "game/delves.hpp"
 #include "game/halls.hpp"
+#include "game/homes.hpp"
 #include "game/events.hpp"
 #include "game/craft_types.hpp"
 #include "game/social_types.hpp"
@@ -401,8 +402,8 @@ inline constexpr std::array<const char*, 4> kRarities{"common", "uncommon", "rar
 // Item kinds. weapon/armor/shield/jewelry/ammo are worn; consumables are used up; bags hold items.
 // Phase 16: books teach a tradeskill's recipes when read.
 // Phase 33: mounts are ridden by clicking them.
-inline constexpr std::array<const char*, 14> kItemKinds{"weapon", "armor", "shield", "jewelry", "ammo", "consumable",
-                                                        "scroll", "bag", "loot", "quest", "tradeskill", "book", "mount", "keepsake"};
+inline constexpr std::array<const char*, 15> kItemKinds{"weapon", "armor", "shield", "jewelry", "ammo", "consumable",
+                                                        "scroll", "bag", "loot", "quest", "tradeskill", "book", "mount", "keepsake", "furniture"};
 
 // A spell effect an item carries (content/item_effects.json ids).
 struct ItemProc {
@@ -693,7 +694,7 @@ struct TravelOptionDef {
 struct NpcDef {
   std::string id;
   std::string name;
-  std::string role;  // trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, recruiter, herald, delver, barber, steward
+  std::string role;  // trainer, lockbox, vendor, banker, auctioneer, teleporter, ferry, binder, questgiver, station, mount, recruiter, herald, delver, barber, steward, deedkeeper
   std::string model = "humanoid";
   int level = 50;
   std::string zone;
@@ -998,6 +999,7 @@ struct Content {
   EventContent events;                        // content/events.json (Phase 65)
   DelveContent delves;                        // content/delves.json (Phase 66)
   HallContent halls;                          // content/halls.json (Phase 77)
+  HomeContent homes;                          // content/homes.json (Phase 86)
 
   const RaceDef* find_race(std::string_view id) const;
   const ClassDef* find_class(std::string_view id) const;
@@ -1071,6 +1073,7 @@ struct ContentDocs {
   nlohmann::json events;       // content/events.json (Phase 65)
   nlohmann::json delves;       // content/delves.json (Phase 66)
   nlohmann::json halls;        // content/halls.json (Phase 77)
+  nlohmann::json homes;        // content/homes.json (Phase 86)
 };
 
 const char* resist_name(ResistType r);

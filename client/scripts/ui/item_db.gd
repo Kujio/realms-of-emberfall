@@ -3,6 +3,8 @@
 ## The server stays authoritative: this only decides how things look.
 extends RefCounted
 
+const Rules := preload("res://scripts/world/room_rules.gd")
+
 const DATA_PATH: String = "res://data/items.json"
 
 # Slot codes: (container << 8) | index, the same as the server (game/items.hpp).
@@ -228,6 +230,17 @@ static func keepsake_lines(it: Dictionary) -> Array[String]:
 	return out
 
 
+## Phase 86: where a piece of furniture goes, and what it is good for.
+static func furniture_lines(id: String) -> Array[String]:
+	var d: Dictionary = Rules.def_of(id)
+	var out: Array[String] = [str({"rug": "Furniture: lies on the floor", "top": "Furniture: stands on a table, or on the floor", "wall": "Furniture: hangs on a wall"}.get(str(d.get("place", "")), "Furniture: stands on the floor"))]
+	if int(d.get("holds", 0)) > 0:
+		out.append("In your home it holds %d stacks" % int(d["holds"]))
+	if d.has("light"):
+		out.append("Gives light")
+	return out
+
+
 ## The lines of a tooltip. `worn` is the item currently in the slot this one would go in ({} = none).
 static func tooltip_lines(id: String, count: int, worn: Dictionary = {}) -> Array[String]:
 	var it: Dictionary = item(id)
@@ -261,6 +274,8 @@ static func tooltip_lines(id: String, count: int, worn: Dictionary = {}) -> Arra
 		elif kind == "keepsake":  # Phase 63
 			lines.append("Keepsake: for a companion who is a friend")
 			lines.append_array(keepsake_lines(it))
+		elif kind == "furniture":  # Phase 86
+			lines.append_array(furniture_lines(id))
 		else:
 			lines.append("Crafting material" if kind == "tradeskill" else kind.capitalize())
 	if kind == "weapon" or (kind == "ammo" and int(it.get("damage", 0)) > 0):

@@ -24,6 +24,7 @@ std::string stack_text(const ItemDef& d, int count) { return (count > 1 ? std::t
 
 bool GameServer::guild_bank_holds(const Guild& g) const {
   if (g.bank.coin > 0) return true;
+  if (g.hall.tier > 0 && !g.room.empty()) return true;  // Phase 86
   // Something whose item is no longer in the game can never be taken out, so it does not count.
   return std::any_of(g.bank.items.begin(), g.bank.items.end(), [&](const auto& kv) { return content_.find_item(kv.second.item_id) != nullptr; });
 }

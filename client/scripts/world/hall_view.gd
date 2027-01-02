@@ -13,7 +13,7 @@ const PLINTH_HIGH: float = 1.0
 const PLATE_SEEN: float = 9.0  # from how far a plinth's words are read
 const FOLDS: int = 8  # a banner's, across
 ## Each style's grain, and the cloth of those who have no crest.
-const STYLES: Dictionary = {"timber": ["timber", "#6d1f26", "#cf9c38"], "stone": ["blocks", "#6d1f26", "#cf9c38"], "marble": ["tiles", "#28344f", "#cf9c38"]}
+const STYLES: Dictionary = {"plaster": ["timber", "#6d1f26", "#cf9c38"], "timber": ["timber", "#6d1f26", "#cf9c38"], "stone": ["blocks", "#6d1f26", "#cf9c38"], "marble": ["tiles", "#28344f", "#cf9c38"]}
 
 ## The scene's own light: little, as the room has its lamps' painted on (EnvironmentArt.settings' keys).
 const LIGHT: Dictionary = {"ambient_color": "#8a7a68", "ambient": 0.85, "fog_density": 0.002}
@@ -37,7 +37,7 @@ static func build(parent: Node3D, z: ZoneData) -> Node3D:
 func _build(hall: Dictionary) -> void:
 	row = hall
 	var style: Array = STYLES.get(str(row.get("style", "")), STYLES["stone"]) as Array
-	var path: String = DIR.path_join(str(row.get("id", "")) + ".glb")
+	var path: String = str(row.get("dir", DIR)).path_join(str(row.get("id", "")) + ".glb")
 	var ps: PackedScene = load(path) as PackedScene if ResourceLoader.exists(path) else null
 	if ps == null:
 		push_warning("hall: no %s" % path)

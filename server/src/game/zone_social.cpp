@@ -226,7 +226,7 @@ void Zone::set_guild_tag(EntityId player, const std::string& tag, std::uint32_t 
   }
 }
 
-const NpcEntity* Zone::steward_open(EntityId player, EntityId npc, ZoneSink& sink) {
+const NpcEntity* Zone::counsel(EntityId player, EntityId npc, const char* role, const char* nobody, ZoneSink& sink) {
   PlayerEntity* p = find(player);
   if (!p) return nullptr;
   const auto no = [&](const char* text) -> const NpcEntity* {
@@ -234,16 +234,36 @@ const NpcEntity* Zone::steward_open(EntityId player, EntityId npc, ZoneSink& sin
     return nullptr;
   };
   if (p->dead) return no("You are dead.");
-  const NpcEntity* n = npc_in_reach(*p, npc, "steward");
-  if (!n) return no("There is no hall-steward within reach.");
+  const NpcEntity* n = npc_in_reach(*p, npc, role);
+  if (!n) return no(nobody);
   if (npc_refuses(*p, *n, sink)) return nullptr;
   advance_at_npc(*p, *n, sink);
   return n;
 }
 
+const NpcEntity* Zone::steward_open(EntityId player, EntityId npc, ZoneSink& sink) { return counsel(player, npc, "steward", "There is no hall-steward within reach.", sink); }
+
+const NpcEntity* Zone::deedkeeper_open(EntityId player, EntityId npc, ZoneSink& sink) { return counsel(player, npc, "deedkeeper", "There is no deed-keeper within reach.", sink); }
+
+void Zone::set_furniture(const std::vector<Obstacle>& circles, const std::vector<WallBox>& boxes) {
+  std::vector<Obstacle> round = def_.obstacles;
+  round.insert(round.end(), circles.begin(), circles.end());
+  std::vector<WallBox> walls = def_.walls;
+  walls.insert(walls.end(), boxes.begin(), boxes.end());
+  collision_ = CollisionMap(std::move(round), std::move(walls), {});
+  nav_.build(bounds(), def_.nav_cell, collision_, kMobBodyRadius + 0.1f);
+}
+
+std::vector<Vec3> Zone::standing() const {
+  std::vector<Vec3> out;
+  out.reserve(players_.size());
+  for (const auto& [id, p] : players_) out.push_back(p.pos);
+  return out;
+}
+
 bool Zone::leave_hall(EntityId player, const Destination& door, ZoneSink& sink, std::string& why) {
   PlayerEntity* p = find(player);
-  if (!p || def_.kind != "hall") return why = "You are not in a guild hall.", false;
+  if (!p || def_.kind != "hall") return why = "You are not in a home or a guild hall.", false;
   if (p->dead) return why = "You are dead.", false;
   if (p->transferring) return why = "You are on your way already.", false;
   move_player_to(*p, door, sink, "hall left");

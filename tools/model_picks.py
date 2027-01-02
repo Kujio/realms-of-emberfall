@@ -170,6 +170,8 @@ NPC_MODELS: dict[str, str] = {
     # ... and those who had stood as plain figures of blocks since Phases 13 to 65
     'supplier_marta': 'pf_townswoman', 'emberhold_supplier_marta': 'pf_townswoman', 'thornwood_supplier_marta': 'folk_elf_woman_leather', 'cragmouth_supplier_marta': 'folk_dwarf_man_cloth',
     'emberhold_steward': 'folk_human_woman_cloth', 'thornwood_steward': 'folk_elf_man_cloth', 'cragmouth_steward': 'folk_dwarf_woman_cloth',
+    'emberhold_deedkeeper': 'pf_townswoman', 'thornwood_deedkeeper': 'folk_halfling_woman_leather', 'cragmouth_deedkeeper': 'folk_dwarf_man_cloth',  # Phase 86
+    'emberhold_furnisher': 'pf_merchant', 'thornwood_furnisher': 'folk_elf_woman_leather', 'cragmouth_furnisher': 'folk_dwarf_man_cloth',
     'artisan_corwin': 'pf_tradesman', 'artisan_ysolde': 'folk_elf_woman_leather', 'artisan_dunmar': 'polyfork_dwarf_berserker',
     'muster_emberhold': 'polyfork_human_knight', 'muster_thornwood': 'polyfork_elf_hunter', 'muster_cragmouth': 'polyfork_dwarf_knight',
     'redrock_soulbinder': 'pf_staff_acolyte', 'hollowpine_soulbinder': 'pf_mirwen', 'gloomfen_soulbinder': 'pf_staff_acolyte', 'frostveil_soulbinder': 'folk_frostmane_woman_cloth',

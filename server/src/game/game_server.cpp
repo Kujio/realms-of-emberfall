@@ -105,6 +105,7 @@ db::GuildBankRecord bank_record(const Guild& g) {
   r.hall_open = g.hall.open;
   r.crest = g.hall.crest;
   for (const auto& t : g.hall.trophies) r.trophies.push_back({t.id, t.who, t.at, t.place});
+  r.room = g.room.to_json();  // Phase 86
   return r;
 }
 
@@ -153,6 +154,7 @@ GameServer::GameServer(const Config& cfg, const Content& content, net::Transport
   load_corpses();
   load_auctions();
   load_guilds();
+  load_homes();
   load_groups();
   load_delve_marks();
 
@@ -754,7 +756,7 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
     if (guild_busy_.contains(g->id))
       return send(s.peer, proto::CharDeleteResult{false, m.char_id, "Their guild's roster is being updated. Try again in a moment."});
     if (g->members.size() == 1 && guild_bank_holds(*g))
-      return send(s.peer, proto::CharDeleteResult{false, m.char_id, "They are the last of <" + g->name + ">, whose guild bank is not empty. Empty it first."});
+      return send(s.peer, proto::CharDeleteResult{false, m.char_id, "They are the last of <" + g->name + ">, whose guild bank or hall is not empty. Empty it first."});
     guild_id = g->id;
     ends_guild = g->members.size() == 1;
   }
@@ -781,6 +783,7 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
     }
     if (st == db::DbStatus::Ok) {
       carry_.chars.erase(char_id);  // nothing left to retry for a deleted character
+      carry_.homes.erase(char_id);
       for (const auto& l : listings) carry_.up.erase(l.id);
       std::erase_if(carry_.corpse_up, [&](const auto& e) { return e.second.char_id == char_id; });  // went with it
     }
@@ -794,6 +797,8 @@ void GameServer::handle(Session& s, const proto::CharDelete& m) {
       if (ok) {
         guild_after_character_deleted(char_id);
         if (promote) guild_promote_if_leaderless(guild_id);
+        homes_.erase(char_id);  // Phase 86: with all that was in it (who is in there is shown out: halls_tick)
+        pending_homes_.erase(char_id);
         delve_list_.forget(char_id);  // Phase 66
         delve_solo_.forget(char_id);
         delve_choices_.erase(char_id);  // Phase 68
@@ -971,11 +976,15 @@ void GameServer::send_enter_result(Session& s, Zone& zone, const PlayerEntity& p
     r.vault = zd.dungeon.vault;
   }
   const HallCopy* hall = hall_copy(zd.id);  // Phase 77: likewise
-  if (const HallDef* h = hall ? content_.halls.hall(hall->tier) : nullptr) r.hall = h->id;
+  if (const HomeDef* h = hall && hall->home != 0 ? content_.homes.home(hall->tier) : nullptr) r.home = h->id;  // Phase 86
+  if (const HallDef* h = hall && hall->home == 0 ? content_.halls.hall(hall->tier) : nullptr) r.hall = h->id;
   send(s.peer, r);
   send_world_time(s, zd, game_now(), false);  // Phase 24: the clock and this zone's weather
   zone.send_initial_state(p.id, *this);
-  if (hall) send_hall_state(s);
+  if (hall) {
+    send_hall_state(s);
+    send_room_state(s);  // Phase 86
+  }
   if (p.guild_crest != 0) send(s.peer, proto::EntityCrest{p.id, p.guild_crest});  // (their own cloak: nothing else says it before the guild's news)
   send(s.peer, proto::ChatMessage{kChatSystem, "", "You have entered " + zd.name + "."});
 }
@@ -1662,13 +1671,17 @@ void GameServer::flush_item_saves(bool all, std::vector<db::CorpseRecord> corpse
   for (std::int64_t id : pending_banks_)
     if (const Guild* g = guilds_.find(id)) banks.push_back(bank_record(*g));
   pending_banks_.clear();
-  if (batch.empty() && up.empty() && del.empty() && corpse_up.empty() && corpse_del.empty() && banks.empty() && !retry_saves_) return;
+  std::vector<db::HomeRecord> homes;  // Phase 86
+  for (std::int64_t id : pending_homes_)
+    if (const auto it = homes_.find(id); it != homes_.end()) homes.push_back(home_record(it->second));
+  pending_homes_.clear();
+  if (batch.empty() && up.empty() && del.empty() && corpse_up.empty() && corpse_del.empty() && banks.empty() && homes.empty() && !retry_saves_) return;
   retry_saves_ = false;
   db_.post([this, batch = std::move(batch), up = std::move(up), del = std::move(del), corpse_up = std::move(corpse_up),
-            corpse_del = std::move(corpse_del), banks = std::move(banks)](db::Repository& repo, db::DbWorker& w) mutable {
-    if (commit_with_carry(repo, std::move(batch), std::move(up), del, std::move(corpse_up), corpse_del, std::move(banks))) return;
+            corpse_del = std::move(corpse_del), banks = std::move(banks), homes = std::move(homes)](db::Repository& repo, db::DbWorker& w) mutable {
+    if (commit_with_carry(repo, std::move(batch), std::move(up), del, std::move(corpse_up), corpse_del, std::move(banks), std::move(homes))) return;
     w.complete([this] {
-      spdlog::error("saving characters, auction listings, guild banks and corpses failed three times; they are kept and retried with the next save");
+      spdlog::error("saving characters, auction listings, guild banks, homes and corpses failed three times; they are kept and retried with the next save");
       retry_saves_ = true;
     });
   });
@@ -1676,7 +1689,7 @@ void GameServer::flush_item_saves(bool all, std::vector<db::CorpseRecord> corpse
 
 bool GameServer::commit_with_carry(db::Repository& repo, std::vector<db::CharacterRecord> chars, std::vector<db::AuctionRecord> up,
                                    const std::vector<std::int64_t>& del, std::vector<db::CorpseRecord> corpse_up,
-                                   const std::vector<std::int64_t>& corpse_del, std::vector<db::GuildBankRecord> banks) {
+                                   const std::vector<std::int64_t>& corpse_del, std::vector<db::GuildBankRecord> banks, std::vector<db::HomeRecord> homes) {
   // What failed before goes out with this batch; anything newer in this batch replaces it.
   SaveCarry merged = std::move(carry_);
   carry_ = {};
@@ -1698,6 +1711,7 @@ bool GameServer::commit_with_carry(db::Repository& repo, std::vector<db::Charact
     merged.corpse_del.insert(id);
   }
   for (auto& b : banks) merged.banks.insert_or_assign(b.guild_id, std::move(b));
+  for (auto& h : homes) merged.homes.insert_or_assign(h.char_id, std::move(h));
   if (merged.empty()) return true;
   std::vector<db::CharacterRecord> all_chars;
   all_chars.reserve(merged.chars.size());
@@ -1713,12 +1727,15 @@ bool GameServer::commit_with_carry(db::Repository& repo, std::vector<db::Charact
   std::vector<db::GuildBankRecord> all_banks;
   all_banks.reserve(merged.banks.size());
   for (const auto& [id, b] : merged.banks) all_banks.push_back(b);
+  std::vector<db::HomeRecord> all_homes;
+  all_homes.reserve(merged.homes.size());
+  for (const auto& [id, h] : merged.homes) all_homes.push_back(h);
   db::DbStatus st = db::DbStatus::Error;
   for (int attempt = 0; attempt < 3 && st != db::DbStatus::Ok; ++attempt) {
     if (attempt > 0) std::this_thread::sleep_for(std::chrono::milliseconds(50 * attempt));
     // Phase 18: one path for every batch. It skips rows (listings, corpses) whose character was deleted
     // meanwhile instead of failing on the foreign key, which would hold back every later save.
-    st = repo.apply_batch(all_chars, all_up, all_del, all_corpses, all_corpse_del, all_banks);
+    st = repo.apply_batch(all_chars, all_up, all_del, all_corpses, all_corpse_del, all_banks, all_homes);
   }
   if (st == db::DbStatus::Ok) return true;
   carry_ = std::move(merged);
@@ -1755,6 +1772,7 @@ void GameServer::tick() {
   if (!auctions_loaded_ && !auctions_loading_ && auction_retry_tick_ != 0 && tick_ >= auction_retry_tick_) load_auctions();
   if (tick_ % std::max<std::uint32_t>(1, cfg_.tick_rate * 60) == 0) expire_auctions();
   if (!guilds_loaded_ && !guilds_loading_ && guild_retry_tick_ != 0 && tick_ >= guild_retry_tick_) load_guilds();
+  if (!homes_loaded_ && !homes_loading_ && home_retry_tick_ != 0 && tick_ >= home_retry_tick_) load_homes();
   if (!delve_marks_loaded_ && !delve_marks_loading_ && delve_marks_retry_tick_ != 0 && tick_ >= delve_marks_retry_tick_) load_delve_marks();
   if (!groups_loaded_ && !groups_loading_ && group_retry_tick_ != 0 && tick_ >= group_retry_tick_) load_groups();
   if (tick_ >= next_social_tick_) {

@@ -17069,6 +17069,18 @@
    "scene": "res://zones/props/station_oven.tscn",
    "static": true
   },
+  "station_workbench": {
+   "collision_radius": 1.0,
+   "id": "station_workbench",
+   "nameplate_height": 2.0,
+   "placeholder": {
+    "color": "#7a5a34",
+    "shape": "low"
+   },
+   "scale": 1.0,
+   "scene": "res://zones/props/station_workbench.tscn",
+   "static": true
+  },
   "straw_dummy": {
    "collision_radius": 0.5,
    "id": "straw_dummy",

@@ -10,7 +10,12 @@ extends RefCounted
 
 const Effects := preload("res://scripts/world/effects.gd")
 const ItemDb := preload("res://scripts/ui/item_db.gd")
+const Rules := preload("res://scripts/world/room_rules.gd")
 const DIR: String = "res://assets/icons"
+## Phase 86: a picture of each piece of furniture (tools/blender/furniture_icons.py), as "piece:N".
+const PICTURES: String = "res://assets/homes/pictures.png"
+const PICTURE_SIDE: int = 96
+const PICTURE_COLUMNS: int = 10
 const GLYPHS_PATH: String = "res://data/icon_glyphs.json"
 const DARK: String = "#1a1418"
 ## Phase 22: each sigil's colour; the element sigils take the spell's school colour instead.
@@ -59,6 +64,13 @@ static var _composed: Dictionary = {}
 
 
 static func texture(name: String) -> Texture2D:
+	if not _tex.has(name) and name.begins_with("piece:"):
+		var sheet: Texture2D = load(PICTURES) as Texture2D if ResourceLoader.exists(PICTURES) else null
+		var n: int = int(name.trim_prefix("piece:"))
+		var one: AtlasTexture = AtlasTexture.new()
+		one.atlas = sheet
+		one.region = Rect2(n % PICTURE_COLUMNS * PICTURE_SIDE, n / PICTURE_COLUMNS * PICTURE_SIDE, PICTURE_SIDE, PICTURE_SIDE)
+		_tex[name] = one if sheet != null else null
 	if not _tex.has(name):
 		var path: String = DIR.path_join(name + ".svg")
 		_tex[name] = load(path) as Texture2D if ResourceLoader.exists(path) else null
@@ -224,6 +236,9 @@ static func for_item(item: Dictionary) -> Array:
 		"keepsake":  # Phase 63: a trinket on a cord, coloured by what it adds
 			var adds: Dictionary = item.get("keepsake", {}) as Dictionary
 			return ["neck", Color("#7fd08a") if adds.has("heal") else (Color("#e08a5c") if adds.has("damage") else Color("#9db8e0")), {}]
+		"furniture":  # Phase 86
+			if Rules.order_of(id) >= 0:
+				return ["piece:%d" % Rules.order_of(id), Color.WHITE]
 		"mount":  # Phase 33
 			return ["pet", Color("#c89a64"), {"sigil": "boot", "sigil_color": "#f0e2c0"}]
 		_:

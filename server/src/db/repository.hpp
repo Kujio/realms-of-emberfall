@@ -192,6 +192,19 @@ struct GuildBankRecord {
   bool hall_open = false;
   std::uint32_t crest = 0;
   std::vector<GuildTrophyRecord> trophies;
+  std::string room = "{}";  // Phase 86: the hall's furniture, as the game layer serializes it (JSON)
+};
+
+// Phase 86: a character's home, and what is in it.
+struct HomeRecord {
+  std::int64_t char_id = 0;
+  std::string owner;  // the character's name (read with it, not stored)
+  int tier = 0;       // 1 = the first of content/homes.json, ...
+  int door = 0;
+  // As the game layer serializes them (JSON): the friends let in, the furniture, what the chests hold.
+  std::string friends = "[]";
+  std::string room = "{}";
+  std::string store = "[]";
 };
 
 // A group (Phase 12): its leader, loot rule and members in joining order. Name, level and class come
@@ -283,10 +296,11 @@ class Repository {
   // Phase 18: characters, listings and corpses in one transaction (a death, a corpse looted or a
   // resurrection, together with every save still waiting), so a failure keeps them all for the retry
   // and a crash never stores one side of a move without the other. Missing listings and corpses are skipped.
-  // Phase 70: guild banks too (the bank of a guild that is gone is skipped).
+  // Phase 70: guild banks too (the bank of a guild that is gone is skipped). Phase 86: and homes.
   virtual DbStatus apply_batch(const std::vector<CharacterRecord>& chars, const std::vector<AuctionRecord>& auction_upserts,
                                const std::vector<std::int64_t>& auction_deletes, const std::vector<CorpseRecord>& corpse_upserts,
-                               const std::vector<std::int64_t>& corpse_deletes, const std::vector<GuildBankRecord>& guild_banks) = 0;
+                               const std::vector<std::int64_t>& corpse_deletes, const std::vector<GuildBankRecord>& guild_banks,
+                               const std::vector<HomeRecord>& homes = {}) = 0;
 
   // Moderation (Phase 7).
   // The account that owns a character (case-insensitive name), for bans and mutes by character name.
@@ -303,6 +317,8 @@ class Repository {
   virtual std::optional<std::vector<GuildRecord>> load_guilds() = 0;
   // Phase 70: every guild bank that holds or ever held something. nullopt when the read did not complete.
   virtual std::optional<std::vector<GuildBankRecord>> load_guild_banks() = 0;
+  // Phase 86: every home there is. nullopt when the read did not complete.
+  virtual std::optional<std::vector<HomeRecord>> load_homes() = 0;
   // Creates the guild with `leader_char` as its leader (rank 0). Duplicate if the name is taken (any case).
   virtual DbStatus create_guild(std::string_view name, std::int64_t leader_char, std::int64_t& out_id) = 0;
   virtual DbStatus delete_guild(std::int64_t guild_id) = 0;

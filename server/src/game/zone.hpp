@@ -1040,6 +1040,8 @@ class Zone {
   bool at_banker(EntityId player, ZoneSink& sink);
   // How many of this pack stack may go into a guild's bank: 0 when it may not, and they are told why.
   int can_bank_for_guild(EntityId player, SlotCode slot, std::string_view item_id, ZoneSink& sink);
+  // Phase 86: likewise into a chest of their own home, but for what one may have only once.
+  int can_store_at_home(EntityId player, SlotCode slot, std::string_view item_id, ZoneSink& sink);
   bool take_for_guild(EntityId player, SlotCode slot, int count);  // right after can_bank_for_guild allowed it
   void take_coin(EntityId player, std::uint64_t amount);
   void add_coin(EntityId player, std::uint64_t amount, ZoneSink& sink);
@@ -1157,6 +1159,11 @@ class Zone {
   // Phase 77 (zone_social.cpp): the hall-steward `npc`, if they are within reach of the player and will have to do with them (else
   // says why not); and out of a guild's hall by their own choice, to `door`.
   const NpcEntity* steward_open(EntityId player, EntityId npc, ZoneSink& sink);
+  const NpcEntity* deedkeeper_open(EntityId player, EntityId npc, ZoneSink& sink);  // Phase 86: the same
+  // Phase 86: what furniture stands in the way here, besides the room's own walls (a home's or a hall's: homes.hpp).
+  void set_furniture(const std::vector<Obstacle>& circles, const std::vector<WallBox>& boxes);
+  // Where everybody in here stands, and those who follow them.
+  std::vector<Vec3> standing() const;
   bool leave_hall(EntityId player, const Destination& door, ZoneSink& sink, std::string& why);
   // /assist: targets what `helped` (a player here) is targeting. False (and answers) when there is nothing.
   bool assist(EntityId player, EntityId helped, ZoneSink& sink);
@@ -1766,6 +1773,8 @@ class Zone {
   void faction_hits(PlayerEntity& p, const FactionDef& f, ZoneSink& sink);
   // A service NPC of a faction that thinks too little of the player says so and refuses.
   bool npc_refuses(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);
+  // One of this role, near enough to ask and willing (nullptr: they were told why not).
+  const NpcEntity* counsel(EntityId player, EntityId npc, const char* role, const char* nobody, ZoneSink& sink);
   void send_barber(PlayerEntity& p, const NpcEntity& n, ZoneSink& sink);  // Phase 75
   void send_factions(PlayerEntity& p, ZoneSink& sink);
 

@@ -2,7 +2,7 @@
 # Little-endian, bounds-checked codec. Messages are Dictionaries keyed by field name.
 extends RefCounted
 
-const PROTOCOL_VERSION: int = 50
+const PROTOCOL_VERSION: int = 51
 const CHANNEL_RELIABLE: int = 0
 const CHANNEL_UNRELIABLE: int = 1
 const CHANNEL_COUNT: int = 2
@@ -174,6 +174,14 @@ const HALL_ACT: int = 201
 const HALL_STATE: int = 202
 const ENTITY_CREST: int = 203
 const CONSIDER: int = 204
+const HOME_OPEN: int = 205
+const HOME_WINDOW: int = 206
+const HOME_ACT: int = 207
+const ROOM_STATE: int = 208
+const FURNISH: int = 209
+const HOME_STORE_OPEN: int = 210
+const HOME_STORE: int = 211
+const HOME_STORE_MOVE: int = 212
 
 const NAMES: Dictionary = {
 	1: "Hello",
@@ -342,6 +350,14 @@ const NAMES: Dictionary = {
 	202: "HallState",
 	203: "EntityCrest",
 	204: "Consider",
+	205: "HomeOpen",
+	206: "HomeWindow",
+	207: "HomeAct",
+	208: "RoomState",
+	209: "Furnish",
+	210: "HomeStoreOpen",
+	211: "HomeStore",
+	212: "HomeStoreMove",
 }
 
 const CHANNELS: Dictionary = {
@@ -511,6 +527,14 @@ const CHANNELS: Dictionary = {
 	202: 0,
 	203: 0,
 	204: 0,
+	205: 0,
+	206: 0,
+	207: 0,
+	208: 0,
+	209: 0,
+	210: 0,
+	211: 0,
+	212: 0,
 }
 
 
@@ -896,6 +920,46 @@ static func _dec_HallGuest(r: Reader) -> Dictionary:
 	m["guild"] = r.text(32)
 	m["hall"] = r.text(32)
 	m["inside"] = r.u8()
+	return m
+
+static func _enc_HomeGuest(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("owner", "")), 32)
+	w.text(str(m.get("home", "")), 32)
+	w.u8(int(m.get("inside", 0)))
+
+static func _dec_HomeGuest(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["owner"] = r.text(32)
+	m["home"] = r.text(32)
+	m["inside"] = r.u8()
+	return m
+
+static func _enc_RoomPiece(w: Writer, m: Dictionary) -> void:
+	w.u32(int(m.get("uid", 0)))
+	w.u8(int(m.get("item", 0)))
+	w.i32(int(m.get("x", 0)))
+	w.i32(int(m.get("y", 0)))
+	w.i32(int(m.get("z", 0)))
+	w.u8(int(m.get("turn", 0)))
+
+static func _dec_RoomPiece(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["uid"] = r.u32()
+	m["item"] = r.u8()
+	m["x"] = r.i32()
+	m["y"] = r.i32()
+	m["z"] = r.i32()
+	m["turn"] = r.u8()
+	return m
+
+static func _enc_CrateStack(w: Writer, m: Dictionary) -> void:
+	w.text(str(m.get("item_id", "")), 32)
+	w.u16(int(m.get("count", 0)))
+
+static func _dec_CrateStack(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["item_id"] = r.text(32)
+	m["count"] = r.u16()
 	return m
 
 static func _enc_HallTrophy(w: Writer, m: Dictionary) -> void:
@@ -1967,6 +2031,7 @@ static func encode_enter_world_result(m: Dictionary = {}) -> PackedByteArray:
 	w.boolean(bool(m.get("dark", false)))
 	w.boolean(bool(m.get("vault", false)))
 	w.text(str(m.get("hall", "")), 32)
+	w.text(str(m.get("home", "")), 32)
 	return w.data()
 
 static func _dec_msg_28(r: Reader) -> Dictionary:
@@ -1999,6 +2064,7 @@ static func _dec_msg_28(r: Reader) -> Dictionary:
 	m["dark"] = r.boolean()
 	m["vault"] = r.boolean()
 	m["hall"] = r.text(32)
+	m["home"] = r.text(32)
 	return m
 
 static func encode_logout(_m: Dictionary = {}) -> PackedByteArray:
@@ -5276,6 +5342,226 @@ static func _dec_msg_204(r: Reader) -> Dictionary:
 	var m: Dictionary = {}
 	return m
 
+static func encode_home_open(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(205)
+	w.u32(int(m.get("npc_id", 0)))
+	return w.data()
+
+static func _dec_msg_205(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["npc_id"] = r.u32()
+	return m
+
+static func encode_home_window(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(206)
+	w.u32(int(m.get("npc_id", 0)))
+	w.text(str(m.get("name", "")), 64)
+	w.text(str(m.get("text", "")), 256)
+	w.text(str(m.get("home", "")), 32)
+	w.u8(int(m.get("door", 0)))
+	w.u16(int(m.get("pieces", 0)))
+	w.u16(int(m.get("stored", 0)))
+	var arr_guests: Array = m.get("guests", [])
+	var cnt_guests: int = mini(arr_guests.size(), 24)
+	w.u16(cnt_guests)
+	for i in range(cnt_guests):
+		_enc_HomeGuest(w, arr_guests[i])
+	return w.data()
+
+static func _dec_msg_206(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["npc_id"] = r.u32()
+	m["name"] = r.text(64)
+	m["text"] = r.text(256)
+	m["home"] = r.text(32)
+	m["door"] = r.u8()
+	m["pieces"] = r.u16()
+	m["stored"] = r.u16()
+	var cnt_guests: int = r.u16()
+	if cnt_guests > 24:
+		r.ok = false
+	var arr_guests: Array = []
+	for _i in range(cnt_guests if r.ok else 0):
+		arr_guests.append(_dec_HomeGuest(r))
+		if not r.ok:
+			break
+	m["guests"] = arr_guests
+	return m
+
+static func encode_home_act(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(207)
+	w.u8(int(m.get("act", 0)))
+	w.u32(int(m.get("npc_id", 0)))
+	w.text(str(m.get("what", "")), 32)
+	w.u32(int(m.get("value", 0)))
+	return w.data()
+
+static func _dec_msg_207(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["act"] = r.u8()
+	m["npc_id"] = r.u32()
+	m["what"] = r.text(32)
+	m["value"] = r.u32()
+	return m
+
+static func encode_room_state(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(208)
+	w.text(str(m.get("owner", "")), 32)
+	w.boolean(bool(m.get("may", false)))
+	w.boolean(bool(m.get("may_take", false)))
+	w.u8(int(m.get("door", 0)))
+	w.u8(int(m.get("most", 0)))
+	w.u16(int(m.get("crate_most", 0)))
+	w.u8(int(m.get("holds", 0)))
+	var arr_items: Array = m.get("items", [])
+	var cnt_items: int = mini(arr_items.size(), 250)
+	w.u16(cnt_items)
+	for i in range(cnt_items):
+		w.text(str(arr_items[i]), 32)
+	var arr_pieces: Array = m.get("pieces", [])
+	var cnt_pieces: int = mini(arr_pieces.size(), 250)
+	w.u16(cnt_pieces)
+	for i in range(cnt_pieces):
+		_enc_RoomPiece(w, arr_pieces[i])
+	var arr_crate: Array = m.get("crate", [])
+	var cnt_crate: int = mini(arr_crate.size(), 200)
+	w.u16(cnt_crate)
+	for i in range(cnt_crate):
+		_enc_CrateStack(w, arr_crate[i])
+	var arr_trophies: Array = m.get("trophies", [])
+	var cnt_trophies: int = mini(arr_trophies.size(), 64)
+	w.u16(cnt_trophies)
+	for i in range(cnt_trophies):
+		w.text(str(arr_trophies[i]), 32)
+	return w.data()
+
+static func _dec_msg_208(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["owner"] = r.text(32)
+	m["may"] = r.boolean()
+	m["may_take"] = r.boolean()
+	m["door"] = r.u8()
+	m["most"] = r.u8()
+	m["crate_most"] = r.u16()
+	m["holds"] = r.u8()
+	var cnt_items: int = r.u16()
+	if cnt_items > 250:
+		r.ok = false
+	var arr_items: Array = []
+	for _i in range(cnt_items if r.ok else 0):
+		arr_items.append(r.text(32))
+		if not r.ok:
+			break
+	m["items"] = arr_items
+	var cnt_pieces: int = r.u16()
+	if cnt_pieces > 250:
+		r.ok = false
+	var arr_pieces: Array = []
+	for _i in range(cnt_pieces if r.ok else 0):
+		arr_pieces.append(_dec_RoomPiece(r))
+		if not r.ok:
+			break
+	m["pieces"] = arr_pieces
+	var cnt_crate: int = r.u16()
+	if cnt_crate > 200:
+		r.ok = false
+	var arr_crate: Array = []
+	for _i in range(cnt_crate if r.ok else 0):
+		arr_crate.append(_dec_CrateStack(r))
+		if not r.ok:
+			break
+	m["crate"] = arr_crate
+	var cnt_trophies: int = r.u16()
+	if cnt_trophies > 64:
+		r.ok = false
+	var arr_trophies: Array = []
+	for _i in range(cnt_trophies if r.ok else 0):
+		arr_trophies.append(r.text(32))
+		if not r.ok:
+			break
+	m["trophies"] = arr_trophies
+	return m
+
+static func encode_furnish(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(209)
+	w.u8(int(m.get("act", 0)))
+	w.u32(int(m.get("uid", 0)))
+	w.u16(int(m.get("slot", 0)))
+	w.text(str(m.get("item_id", "")), 32)
+	w.i32(int(m.get("x", 0)))
+	w.i32(int(m.get("z", 0)))
+	w.u8(int(m.get("turn", 0)))
+	return w.data()
+
+static func _dec_msg_209(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["act"] = r.u8()
+	m["uid"] = r.u32()
+	m["slot"] = r.u16()
+	m["item_id"] = r.text(32)
+	m["x"] = r.i32()
+	m["z"] = r.i32()
+	m["turn"] = r.u8()
+	return m
+
+static func encode_home_store_open(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(210)
+	w.u32(int(m.get("uid", 0)))
+	return w.data()
+
+static func _dec_msg_210(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["uid"] = r.u32()
+	return m
+
+static func encode_home_store(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(211)
+	w.u8(int(m.get("places", 0)))
+	var arr_items: Array = m.get("items", [])
+	var cnt_items: int = mini(arr_items.size(), 64)
+	w.u16(cnt_items)
+	for i in range(cnt_items):
+		_enc_GuildBankStack(w, arr_items[i])
+	return w.data()
+
+static func _dec_msg_211(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["places"] = r.u8()
+	var cnt_items: int = r.u16()
+	if cnt_items > 64:
+		r.ok = false
+	var arr_items: Array = []
+	for _i in range(cnt_items if r.ok else 0):
+		arr_items.append(_dec_GuildBankStack(r))
+		if not r.ok:
+			break
+	m["items"] = arr_items
+	return m
+
+static func encode_home_store_move(m: Dictionary = {}) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	w.u16(212)
+	w.boolean(bool(m.get("deposit", false)))
+	w.u16(int(m.get("slot", 0)))
+	w.text(str(m.get("item_id", "")), 32)
+	w.u16(int(m.get("count", 0)))
+	return w.data()
+
+static func _dec_msg_212(r: Reader) -> Dictionary:
+	var m: Dictionary = {}
+	m["deposit"] = r.boolean()
+	m["slot"] = r.u16()
+	m["item_id"] = r.text(32)
+	m["count"] = r.u16()
+	return m
+
 ## Decodes a packet. Returns {} on any malformed input; otherwise the message
 ## fields plus "_id" (int) and "_name" (String).
 static func decode(data: PackedByteArray) -> Dictionary:
@@ -5617,6 +5903,22 @@ static func decode(data: PackedByteArray) -> Dictionary:
 			m = _dec_msg_203(r)
 		204:
 			m = _dec_msg_204(r)
+		205:
+			m = _dec_msg_205(r)
+		206:
+			m = _dec_msg_206(r)
+		207:
+			m = _dec_msg_207(r)
+		208:
+			m = _dec_msg_208(r)
+		209:
+			m = _dec_msg_209(r)
+		210:
+			m = _dec_msg_210(r)
+		211:
+			m = _dec_msg_211(r)
+		212:
+			m = _dec_msg_212(r)
 		_:
 			return {}
 	if not r.ok or not r.at_end():

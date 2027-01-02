@@ -151,11 +151,15 @@ TEST_CASE("check_combine: missing ingredients and tools, and room for what is ma
 
 TEST_CASE("shipped tradeskills: stations in every city, tools for sale, every ingredient obtainable, a steady ladder", "[crafts][content]") {
   const Content& c = content();
-  REQUIRE(c.crafts.tradeskills.size() == 6);
+  REQUIRE(c.crafts.tradeskills.size() == 7);
   const std::vector<std::string> tools{"smithing_hammer", "sewing_needle", "fletching_knife", "jewelers_loupe"};
   for (const auto& city : c.cities) {
     INFO(city.id);
     std::set<std::string> kinds;
+    // (Phase 86: the joiner's saw is the furnisher's to sell.)
+    CHECK(std::any_of(c.npcs.begin(), c.npcs.end(), [&](const NpcDef& n) {
+      return n.zone == city.zone && n.role == "vendor" && std::any_of(n.stock.begin(), n.stock.end(), [](const VendorStock& s) { return s.item == "carpenters_saw"; });
+    }));
     bool supplier = false;
     for (const auto& n : c.npcs) {
       if (n.zone != city.zone) continue;
@@ -242,7 +246,7 @@ TEST_CASE("combining at the Emberhold forge: the window, a bar made, a skill gai
   // Every tradeskill's value arrived on entering the world.
   auto skills = y.sink.all<proto::CraftSkills>(p);
   REQUIRE_FALSE(skills.empty());
-  CHECK(skills.front().skills.size() == 6);
+  CHECK(skills.front().skills.size() == 7);
 
   y.zone->craft_combine(p, y.station, "copper_bar", y.sink, 7);
   auto started = y.sink.last<proto::CraftStarted>(p);

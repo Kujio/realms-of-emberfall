@@ -326,6 +326,7 @@ void Zone::npc_choose(EntityId player, EntityId npc, std::string_view key, ZoneS
   if (p.trade != 0) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You cannot do that while trading."});  // Phase 68
   const NpcEntity* n = npc_in_reach(p, npc, "questgiver");
   if (!n) n = npc_in_reach(p, npc, "delver");  // Phase 66
+  if (!n) n = npc_in_reach(p, npc, "deedkeeper");  // Phase 86
   if (!n) n = npc_in_reach(p, npc, "trainer");  // Phase 79
   if (n && n->def->role == "trainer" && std::find(n->def->classes.begin(), n->def->classes.end(), p.class_id) == n->def->classes.end()) return;
   if (!n) return send(sink, p, proto::ChatMessage{kChatSystem, "", "You are too far away."});
